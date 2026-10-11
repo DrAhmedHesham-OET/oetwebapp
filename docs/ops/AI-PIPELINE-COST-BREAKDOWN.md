@@ -58,3 +58,37 @@ built-in default time limit of the Writing API hop is 300 s (was 150 s); a saved
 through independent paths: stage components + other features vs the full usage ledger, gross vs ledger + live voice,
 call counts, Claude models missing from the rate card, the re-pricing delta vs stored estimates, graded letters vs
 completed Writing evaluations, and live voice attribution/reporting. It is admin-only, on demand, read-only.
+
+## Verified live (2026-10-11, admin round)
+
+Real screenshots captured from production `/admin/ai-pipelines` while signed in as an admin (images in
+`docs/ops/images/`):
+
+![Writing grading — Model check green, Anthropic API hop at 300 s per attempt](images/ai-pipelines-writing-grade-model-check.png)
+
+![Writing reviewer — Model check green, reviewer on](images/ai-pipelines-writing-reviewer-model-check.png)
+
+![Reconciliation, last 30 days — all checks pass](images/ai-pipelines-reconciliation-30d.png)
+
+![Reconciliation, all time — one Review flag](images/ai-pipelines-reconciliation-all-time.png)
+
+![Live voice rate — both providers still on assumed starting estimates](images/ai-pipelines-live-voice-rates.png)
+
+Results, 2026-10-11:
+
+- **Model check**: `writing.grade` v9 and `writing.grade.review` v2 both report **Claude API uses
+  claude-opus-5-5** (green). The Writing API hop's saved **Seconds per attempt is 300** (the raised
+  built-in default; the saved order no longer carries 150 anywhere).
+- **Reconciliation, 30d**: all checks **Pass** (ledger $86.47 = components, 2,383 calls match, live
+  voice 321.4 min fully attributed).
+- **Reconciliation, all time**: 7 Pass, 1 **Review** — 215 graded letters in the usage ledger vs 171
+  completed Writing evaluations (tolerance 18). The gap is historical (free samples/retries counting);
+  worth a one-off audit if it keeps growing.
+- **Live voice rates**: OpenAI GPT Live ($0.12/min) and Gemini Live ($0.04/min) still show
+  **"Assumed starting estimate"**. Owner invoice figures are still needed — enter them in the
+  Live voice rate cards and press Save rates.
+- **Credits & grants**: the Anthropic $200 grant (start 2026-10-09) shows $5.13 consumed, ~$195
+  remaining, $0 out of pocket.
+- **Z.AI (GLM)**: re-Tested **ok** on 2026-10-11 against the subscription coding endpoint
+  (`https://api.z.ai/api/coding/paas/v4`); the earlier `rate_limited` (429 Insufficient balance) is
+  cleared. Row stays Active with automatic selection OFF; assistant routes point at `glm-5.3-flash`.
