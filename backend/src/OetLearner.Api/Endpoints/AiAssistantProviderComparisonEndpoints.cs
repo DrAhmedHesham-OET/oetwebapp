@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using OetLearner.Api.Services;
 using OetLearner.Api.Services.AiAssistant;
+using OetLearner.Api.Services.Companion;
 
 namespace OetLearner.Api.Endpoints;
 
@@ -28,6 +29,9 @@ namespace OetLearner.Api.Endpoints;
 public static class AiAssistantProviderComparisonEndpoints
 {
     private const int MaxModels = 4;
+    private const int MaxCustomPrompts = 3;
+    private const int MaxCustomPromptChars = 6000;
+    private const int MaxAudioBytes = 15 * 1024 * 1024;
 
     public static IEndpointRouteBuilder MapAiAssistantProviderComparisonEndpoints(this IEndpointRouteBuilder app)
     {
@@ -39,7 +43,7 @@ public static class AiAssistantProviderComparisonEndpoints
         group.MapGet("/options", () => Results.Ok(new
         {
             models = AssistantComparisonRunner.Options(),
-            prompts = AssistantComparisonPack.Prompts.Select(p => new { p.Id, p.Title, p.Expectation }),
+            prompts = AssistantComparisonPack.Prompts.Select(p => new { p.Id, p.Title, p.Expectation, p.Test }),
             maxModels = MaxModels,
         }));
 
@@ -74,9 +78,54 @@ public static class AiAssistantProviderComparisonEndpoints
                     throw ApiException.Validation("COMPARISON_UNKNOWN_PROMPT", "None of the requested prompts exist.");
             }
 
-            var run = runner.Start(adminId, requested, prompts);
+            // Admin-supplied prompts (for example a transcribed voice note) are sent to every model
+            // exactly like the fixed pack. Capped so a run stays a handful of calls per model.
+            var custom = (request?.CustomPrompts ?? [])
+                .Where(c => !string.IsNullOrWhiteSpace(c.Text))
+                .Take(MaxCustomPrompts)
+                .Select((c, i) => new ComparisonPrompt(
+                    $"custom-{i + 1}",
+                    string.IsNullOrWhiteSpace(c.Title) ? $"Custom prompt {i + 1}" : c.Title.Trim(),
+                    string.IsNullOrWhiteSpace(c.Expectation) ? "Judge against the brief you gave." : c.Expectation.Trim(),
+                    c.Text.Trim().Length > MaxCustomPromptChars ? c.Text.Trim()[..MaxCustomPromptChars] : c.Text.Trim(),
+                    Test: c.Test ?? 0))
+                .ToList();
+
+            var run = runner.Start(adminId, requested, prompts.Concat(custom).ToList());
             return Results.Accepted($"/v1/admin/ai-assistant/provider-comparison/{run.Id}", new { runId = run.Id });
         }).RequireRateLimiting("PerUserWrite");
+
+        // The voice-note test. The platform's own speech-to-text path (the same service Sami's voice
+        // input uses) transcribes the file ONCE; the admin adds that transcript as a custom prompt so
+        // every model receives the identical text. The response names the STT provider and duration,
+        // which is the "which speech-to-text path was used" record.
+        group.MapPost("/transcribe", async (
+            IFormFile audio,
+            [FromServices] ICompanionVoiceService voice,
+            CancellationToken ct) =>
+        {
+            if (audio is null || audio.Length == 0)
+                return new ApiErrorResult(400, "audio_empty", "Choose an audio file.");
+            if (audio.Length > MaxAudioBytes)
+                return new ApiErrorResult(413, "audio_too_large", "That recording is larger than 15 MB.");
+
+            await using var buffer = new MemoryStream((int)audio.Length);
+            await audio.CopyToAsync(buffer, ct);
+
+            var mime = string.IsNullOrWhiteSpace(audio.ContentType) ? "audio/webm" : audio.ContentType;
+            // Same locale argument the production voice-note path passes, so this measures production.
+            var transcript = await voice.TranscribeAsync(buffer.ToArray(), mime, locale: "en", ct);
+
+            return Results.Ok(new
+            {
+                ok = transcript.Ok,
+                text = transcript.Text,
+                provider = transcript.Provider,
+                durationMs = transcript.DurationMs,
+                locale = "en",
+                error = transcript.Error,
+            });
+        }).RequireRateLimiting("PerUserWrite").DisableAntiforgery();
 
         group.MapGet("/{runId}", (
             string runId,
@@ -126,7 +175,7 @@ public static class AiAssistantProviderComparisonEndpoints
                 totalCalls = run.TotalCalls,
                 doneCalls = results.Count,
                 models = run.Models,
-                prompts = run.Prompts.Select(p => new { p.Id, p.Title, p.Expectation }),
+                prompts = run.Prompts.Select(p => new { p.Id, p.Title, p.Expectation, p.Test, p.ChainId }),
                 perModel,
                 results,
             });
@@ -136,4 +185,10 @@ public static class AiAssistantProviderComparisonEndpoints
     }
 }
 
-public sealed record StartProviderComparisonRequest(List<string>? Models, List<string>? PromptIds);
+public sealed record StartProviderComparisonRequest(
+    List<string>? Models,
+    List<string>? PromptIds,
+    List<ComparisonCustomPrompt>? CustomPrompts = null);
+
+/// <summary>An admin-supplied prompt (for example the transcript of a voice note).</summary>
+public sealed record ComparisonCustomPrompt(string? Title, string Text, string? Expectation = null, int? Test = null);

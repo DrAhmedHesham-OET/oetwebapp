@@ -23,6 +23,28 @@ export interface ComparisonPromptInfo {
   title: string;
   /** What a good answer looks like — for the human judging the side-by-side. */
   expectation: string;
+  /** The owner's test number (1-10); 0 for an ad-hoc prompt. */
+  test?: number;
+  /** Set on a follow-up turn: the prompt that opened its conversation. */
+  chainId?: string | null;
+}
+
+/** An admin-supplied prompt sent to every model exactly like the fixed pack. */
+export interface ComparisonCustomPrompt {
+  title?: string;
+  text: string;
+  expectation?: string;
+  test?: number;
+}
+
+export interface VoiceNoteTranscript {
+  ok: boolean;
+  text: string;
+  /** The speech-to-text provider the platform used (the "STT path" record). */
+  provider: string | null;
+  durationMs: number;
+  locale: string;
+  error: string | null;
 }
 
 export interface ComparisonOptions {
@@ -85,8 +107,26 @@ export async function fetchComparisonOptions(): Promise<ComparisonOptions> {
   return apiClient.get<ComparisonOptions>(`${BASE}/options`);
 }
 
-export async function startComparison(models: string[], promptIds?: string[]): Promise<{ runId: string }> {
-  return apiClient.post<{ runId: string }>(BASE, { models, promptIds: promptIds ?? null });
+export async function startComparison(
+  models: string[],
+  promptIds?: string[],
+  customPrompts?: ComparisonCustomPrompt[],
+): Promise<{ runId: string }> {
+  return apiClient.post<{ runId: string }>(BASE, {
+    models,
+    promptIds: promptIds ?? null,
+    customPrompts: customPrompts && customPrompts.length > 0 ? customPrompts : null,
+  });
+}
+
+/** Transcribes one voice note through the platform's own STT path, once, for all models. */
+export async function transcribeVoiceNote(file: File): Promise<VoiceNoteTranscript> {
+  const form = new FormData();
+  form.append('audio', file);
+  return apiClient.postForm<VoiceNoteTranscript>(`${BASE}/transcribe`, form, undefined, {
+    maxRetries: 0,
+    timeoutMs: 120_000,
+  });
 }
 
 export async function fetchComparisonRun(runId: string): Promise<ComparisonRunState> {

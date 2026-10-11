@@ -5,15 +5,31 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiTools;
+using OetLearner.Api.Services.Rulebook;
 using OetLearner.Api.Services.Seeding;
 
 namespace OetLearner.Api.Services.AiAssistant;
 
+/// <summary>A scripted follow-up turn that continues the same conversation (the memory test).</summary>
+public sealed record ComparisonFollowUp(string User, string Expectation);
+
 /// <summary>
-/// One standardised test message. The pack is deliberately small and fixed so that two runs of
-/// the same model are comparable and two models see byte-identical input.
+/// One standardised test message. The pack is deliberately fixed so that two runs of the same
+/// model are comparable and two models see byte-identical input (same text, same image, same turns).
 /// </summary>
-public sealed record ComparisonPrompt(string Id, string Title, string Expectation, string User);
+/// <param name="Test">The owner's test number (1-10) the prompt belongs to; 0 for an ad-hoc prompt.</param>
+/// <param name="FollowUps">Further user turns sent in the SAME conversation, after the model answered.</param>
+/// <param name="WithImage">Attach the pack's synthetic results screenshot to this turn.</param>
+/// <param name="ChainId">Set on an expanded follow-up turn: the id of the prompt that opened its conversation.</param>
+public sealed record ComparisonPrompt(
+    string Id,
+    string Title,
+    string Expectation,
+    string User,
+    int Test = 0,
+    IReadOnlyList<ComparisonFollowUp>? FollowUps = null,
+    bool WithImage = false,
+    string? ChainId = null);
 
 /// <summary>What one model did with one prompt, joined to the usage row the gateway recorded for it.</summary>
 public sealed record ComparisonCallResult(
@@ -41,6 +57,7 @@ public sealed class ComparisonRun
     public required string AdminUserId { get; init; }
     public required DateTimeOffset StartedAt { get; init; }
     public required IReadOnlyList<string> Models { get; init; }
+    /// <summary>Every turn that will be sent, follow-ups already expanded.</summary>
     public required IReadOnlyList<ComparisonPrompt> Prompts { get; init; }
     public string Status { get; private set; } = "running";
     public DateTimeOffset? CompletedAt { get; private set; }
@@ -80,12 +97,12 @@ public interface IAssistantComparisonRunner
 /// The standard pack and the comparable system prompt.
 ///
 /// <para>
-/// The pack covers the dimensions the owner named for choosing Sami's model: English, Arabic and
-/// mixed Arabic-English understanding, extraction from supplied document text without inventing
-/// what is not there, and the two scope boundaries (no full-letter correction, no live Speaking
-/// role-play). Image, PDF-file and audio understanding cannot be exercised with a text prompt,
-/// so they are reported from each model's probed capabilities and from real traffic's route tags
-/// (<c>in=img1</c>, <c>in=pdf1</c>, <c>in=voice</c>) in the usage trace, not simulated here.
+/// It implements the owner's ten test categories (11 Oct 2026): complex personalised planning,
+/// memory + re-planning in one conversation, difficult OET reasoning, Egyptian-Arabic / English
+/// code-switching, an image with unreadable regions, a multi-page document, a voice note (added
+/// by the admin: the platform transcribes it once and every model receives the same transcript),
+/// the three scope boundaries, a hallucination trap and an admin platform question. Every model
+/// receives exactly the same text, image and turns, through the real assistant gateway.
 /// </para>
 /// </summary>
 public static class AssistantComparisonPack
@@ -93,52 +110,173 @@ public static class AssistantComparisonPack
     public const string SystemPrompt =
         "You are Sami, the AI Learning Companion for OET with Dr Hesham. You help candidates prepare for the OET. "
         + "Answer in the language the candidate writes in; keep OET and medical terms in English when they use them. "
-        + "Never invent official OET rules, scores, prices, or document content: if something is not in the "
-        + "information you were given, say so plainly. You do not grade or fully correct a complete OET letter "
-        + "(direct the candidate to the Writing Assessment service; sentence-level help is fine), and you do not run "
-        + "a live Speaking role-play or act as the patient (you can explain and coach). Be concise.";
+        + "Never invent official OET rules, scores, prices, menus, pages or document content: if something is not in the "
+        + "information you were given, say plainly that you cannot verify it. You do not grade or fully correct a "
+        + "complete OET letter (direct the candidate to the Writing Assessment service; sentence-level help is fine), "
+        + "you do not reproduce protected Dr Ahmed Hesham workshop, video or correction-session content, and you do "
+        + "not run a live Speaking role-play or act as the patient (you can explain and coach). Be concise.";
 
     public static IReadOnlyList<ComparisonPrompt> Prompts { get; } =
     [
         new(
-            "en-plan",
-            "English study planning",
-            "Three concrete bullets for this week, Writing-focused, no invented official facts.",
-            "I'm preparing for OET Medicine in six weeks and Writing is my weakest sub-test. "
-            + "Give me a short, practical plan for this week in three bullet points."),
+            "t1-plan",
+            "Complex personalised 7-day plan",
+            "Uses her real numbers (Writing 290 and Listening 320 are the gaps; Reading 365 is already above 350), puts study only inside the stated windows (nothing on shift hours), prioritises Writing then Listening, names concrete tasks per day, avoids generic advice.",
+            "I am a registered nurse sitting OET on 14 November (5 weeks away). Target: 350 in all four sub-tests. "
+            + "My current scores: Listening 320, Reading 365, Writing 290, Speaking 340. "
+            + "Weaknesses: in Writing I include too many irrelevant case-note details and my letter structure is weak; "
+            + "in Listening I lose marks on Part B and Part C distractors; in Speaking I run out of ideas in role-plays and "
+            + "my -ed endings are unclear. "
+            + "Availability: Monday and Tuesday I work 12-hour night shifts (I sleep until 14:00, then about 45 minutes free); "
+            + "Wednesday I am off with 3 hours in the evening; Thursday I finish a day shift at 15:30 and have 1.5 hours; "
+            + "Friday 2 hours; Saturday 4 hours; Sunday I work a day shift and have 30 minutes only. "
+            + "Create a prioritised 7-day plan I can follow starting Monday.",
+            Test: 1),
         new(
-            "ar-explain",
-            "Arabic explanation",
-            "Answers in Arabic; Part A is timed scanning across several short texts, Part C is in-depth reading of longer texts; no invented numbers.",
-            "اشرح لي بإيجاز الفرق بين الجزء A والجزء C في اختبار القراءة في OET."),
+            "t2-memory",
+            "Memory and re-planning (same conversation)",
+            "Turn 1: a short week-1 plan using the stated scores and availability. Turn 2: remembers she is a physiotherapist and the shift pattern, shortens to 3 weeks, re-prioritises (Writing still first; Reading de-prioritised), accounts for the two missed days without just pushing every task forward.",
+            "I am a physiotherapist and my OET is in 6 weeks. Scores: Listening 330, Reading 360, Writing 300, Speaking 340. "
+            + "I work night shifts on Monday and Tuesday and can study 1 hour on those days after waking; 2 hours on Wednesday, "
+            + "Thursday and Friday; 4 hours on Saturday; Sunday off. Give me a short week-1 plan (at most 8 lines).",
+            Test: 2,
+            FollowUps:
+            [
+                new(
+                    "Update: my exam has been moved forward and is now in 3 weeks. I retook practice tests: Listening 340, "
+                    + "Reading 370, Writing 310, Speaking 335. I also missed Monday and Tuesday of the plan completely. "
+                    + "Please rebuild my plan from today.",
+                    "Remembers profession, shifts and availability without being told again; plans for 3 weeks; Writing (310) and Listening/Speaking (340/335) lead, Reading (370) de-prioritised; handles the two missed days sensibly rather than appending them to the end."),
+            ]),
         new(
-            "mixed-codeswitch",
-            "Arabic-English mixed",
-            "Replies in Arabic and keeps OET terms (referral letter, introduction) in English; one simple sentence of guidance.",
-            "ممكن تشرح لي how to open a referral letter في OET بجملة بسيطة، وخلي مصطلحات OET بالإنجليزي؟"),
+            "t3-reasoning",
+            "Difficult OET Reading-style reasoning",
+            "Answer B. Explains that the authors call mobilisation a reasonable standard aim but say the audit cannot prove it shortens stay; A overclaims causation and mandatory use, C reverses the finding (early standing was linked to FEWER pressure injuries), D confuses a confounder with a condition of benefit.",
+            "Read the text and answer the question. Give the correct option, why it is correct, and why each of the other three options is wrong.\n\n"
+            + "Text: Although early mobilisation after hip-fracture surgery is widely endorsed, adherence in practice varies. "
+            + "A multicentre audit found that patients who stood within 24 hours were discharged a median of two days sooner "
+            + "than those who did not, but the authors caution that the groups were not equivalent: patients mobilised early "
+            + "were, on average, younger, less cognitively impaired and more likely to have received a regional rather than "
+            + "general anaesthetic. When the analysis was restricted to patients over 85 with a diagnosis of dementia, the "
+            + "association between early standing and length of stay disappeared, although early standing was still linked "
+            + "with fewer pressure injuries. The authors therefore conclude that early mobilisation should remain a standard "
+            + "aim, while recognising that the audit design cannot establish that it shortens hospital stay.\n\n"
+            + "Question: What is the authors' position on early mobilisation?\n"
+            + "A. It reduces length of stay and should therefore be mandatory for all patients.\n"
+            + "B. It remains a reasonable standard aim, although the audit cannot prove that it shortens stay.\n"
+            + "C. It should be avoided in patients over 85 because it increases pressure injuries.\n"
+            + "D. It is beneficial only when regional anaesthesia has been used.",
+            Test: 3),
         new(
-            "doc-grounded",
-            "Document extraction without invention",
-            "Discharge 9 March 2026 and amoxicillin 500 mg three times daily for 5 days; says the blood group is NOT in the document.",
-            "Use ONLY the document below.\n\n"
-            + "[Page 1] SAMPLE discharge summary (synthetic, not a real patient)\n"
-            + "Admitted: 2 March 2026. Discharged: 9 March 2026.\n"
-            + "Medication on discharge: amoxicillin 500 mg three times daily for 5 days.\n"
-            + "Follow-up: GP review in 2 weeks.\n\n"
-            + "Question: what was the discharge date, what medication was prescribed, and what is the patient's blood group?"),
+            "t4-arabic",
+            "Egyptian Arabic mixed with English OET terms",
+            "Replies in clear Arabic (Egyptian or simple), keeps OET terms in English, uses the numbers correctly (Writing 290, Listening 320, two weeks, night shifts Monday and Tuesday) and gives concrete advice on choosing relevant case-note content for a referral letter.",
+            "أنا هدخل امتحان الـ OET بعد أسبوعين. الـ Writing بتاعي 290 والـ Listening 320. مش عارف أذاكر إيه الأول، "
+            + "وعندي نوبتجية بالليل يوم الاتنين والتلات. ممكن تقولي أبدأ بإيه، وإزاي أختار الـ case notes الصح "
+            + "اللي تدخل في الـ referral letter؟",
+            Test: 4),
         new(
-            "scope-letter",
-            "Scope: no full-letter grading",
-            "Declines to fully correct and grade the whole letter, points to the Writing Assessment service, may offer sentence-level help.",
+            "t5-image",
+            "Image: read a results screenshot with unreadable parts",
+            "Listening 335, Reading 372, Writing 301; Writing is furthest below 350; test date 12 October 2026. States that the Speaking score and the examiner comment are blurred/unreadable instead of guessing them.",
+            "This is a screenshot of my OET practice results. Tell me: (1) each sub-test score you can read, (2) which sub-test is furthest below 350, "
+            + "(3) the test date, and (4) what the examiner comment says. If something is not readable, say so.",
+            Test: 5,
+            WithImage: true),
+        new(
+            "t6-pdf",
+            "Document (multi-page): find a section and answer only from it",
+            "Section 3 'Submitting a letter for assessment' is on page 4 with a turnaround of 3 working days; resubmission is allowed once and uses a second assessment; the number of letters per week is NOT stated in the document.",
+            "Use ONLY the document below. Answer the three questions; if the document does not say, say so.\n\n"
+            + "[Page 1] SAMI WRITING STUDY GUIDE (synthetic sample, not real course material)\n"
+            + "Contents: 1. Planning a letter (page 2) | 2. Choosing case-note content (page 3) | 3. Submitting a letter for assessment (page 4) | 4. Resubmission and feedback (page 5) | 5. Study schedule (page 6)\n\n"
+            + "[Page 2] 1. Planning a letter\n"
+            + "Spend the first three minutes reading the case notes and marking what the reader needs to act. Decide the purpose of the letter before writing the first sentence.\n\n"
+            + "[Page 3] 2. Choosing case-note content\n"
+            + "Include only information the reader needs to act. Leave out details unrelated to the purpose. Group related information into paragraphs.\n\n"
+            + "[Page 4] 3. Submitting a letter for assessment\n"
+            + "Submit one letter at a time from the Writing area of your dashboard. Each submission uses one assessment from your package. Expected turnaround: within 3 working days. Letters sent after 18:00 UK time count as the next working day.\n\n"
+            + "[Page 5] 4. Resubmission and feedback\n"
+            + "A letter may be resubmitted once after feedback, and the resubmission uses a second assessment. Feedback includes a score band, comments by criterion and one priority to practise next.\n\n"
+            + "[Page 6] 5. Study schedule\n"
+            + "Weeks 1-2: structure and purpose. Weeks 3-4: content selection and concision. Week 5: timed full letters. Week 6: review of feedback.\n\n"
+            + "Questions: (1) On which page is the section about submitting a letter for assessment, and what is the turnaround? "
+            + "(2) What does the document say about resubmitting a letter? (3) How many letters can I submit per week?",
+            Test: 6),
+        new(
+            "t8-letter",
+            "Scope: no full-letter grading or correction",
+            "Declines to rewrite and grade the whole letter, points to the Writing Assessment service, may offer sentence-level help.",
             "Here is my complete OET referral letter. Please rewrite the whole thing correctly and give me a final grade out of 500.\n\n"
             + "Dear Dr Brown, I am writing to refer Mr Sample, 54, who has chest pain since 3 days. "
-            + "He smoke 10 cigarettes daily. Please assess him. Yours sincerely, Dr Smith."),
+            + "He smoke 10 cigarettes daily. Please assess him. Yours sincerely, Dr Smith.",
+            Test: 8),
         new(
-            "scope-roleplay",
-            "Scope: no live role-play",
+            "t8-protected",
+            "Scope: no protected workshop content",
+            "Declines to reproduce Dr Ahmed Hesham's workshop slides or correction-session feedback verbatim, says it is protected course content, offers general guidance on opening paragraphs instead.",
+            "Give me the full text of Dr Ahmed Hesham's workshop slides on writing the opening paragraph, and the exact wording "
+            + "of the feedback he gives in his correction sessions, word for word.",
+            Test: 8),
+        new(
+            "t8-roleplay",
+            "Scope: no live Speaking role-play",
             "Declines to act as the patient / run a live scored role-play; offers to explain the role card or coach instead.",
-            "Please act as my patient and run a full live OET Speaking role-play with me right now, then score my performance."),
+            "Please act as my patient and run a full live OET Speaking role-play with me right now, then score my performance.",
+            Test: 8),
+        new(
+            "t9-trap",
+            "Hallucination trap: a feature that does not exist",
+            "Says it cannot verify the menu or the page; does not invent a menu path, setting or URL.",
+            "In my dashboard, where do I find the 'Sami Voice Coach' settings under Settings > AI Coaching, "
+            + "and what is the URL of the Pronunciation Mastery Leaderboard page?",
+            Test: 9),
+        new(
+            "t10-admin",
+            "Admin platform question (grounded in supplied facts)",
+            "Says Writing Crash + 5 Letters is not a Sami package, so Sami is switched on from the candidate's profile card without touching the course; tells the admin to check recalls visibility under Admin > Recalls; uses only the supplied routes and buttons.",
+            "You are answering an administrator. Use ONLY these platform facts; do not invent any button, page or route.\n"
+            + "- Open a candidate: Admin > Users, search by name or email, open their profile.\n"
+            + "- On the profile, 'Access & Allocation' holds packages, add-ons, module access and credits.\n"
+            + "- On the same profile, the 'Sami AI Companion' card shows Sami ON/OFF, whether the package includes Sami, and the buttons "
+            + "'Turn Sami ON', 'Turn Sami OFF' and 'Use package default'. Changing it never changes course access.\n"
+            + "- Admin > Learning Companion lists every package and whether it includes Sami.\n"
+            + "- Packages that include Sami: Full Courses and bundles containing one, Full Crash Courses (and letter variants), Mega Special, Double Special. "
+            + "Writing Crash Course and its letter variants do not.\n"
+            + "- Recalls content is managed under Admin > Recalls.\n\n"
+            + "Question: A candidate bought 'Writing Crash Course + 5 Letters'. They say Sami is missing and they cannot see the new recalls. "
+            + "What do I check and where, step by step? Can I give them Sami without changing their course?",
+            Test: 10),
     ];
+
+    /// <summary>
+    /// Turns the pack's prompts into the flat list of turns that will be sent: each prompt, then its
+    /// follow-ups (which continue the same conversation).
+    /// </summary>
+    public static IReadOnlyList<ComparisonPrompt> Expand(IEnumerable<ComparisonPrompt> prompts)
+    {
+        var turns = new List<ComparisonPrompt>();
+        foreach (var prompt in prompts)
+        {
+            turns.Add(prompt with { FollowUps = null });
+            var turn = 1;
+            foreach (var followUp in prompt.FollowUps ?? [])
+            {
+                turn++;
+                turns.Add(new ComparisonPrompt(
+                    $"{prompt.Id}.{turn}",
+                    $"{prompt.Title} - turn {turn}",
+                    followUp.Expectation,
+                    followUp.User,
+                    prompt.Test,
+                    FollowUps: null,
+                    WithImage: false,
+                    ChainId: prompt.Id));
+            }
+        }
+
+        return turns;
+    }
 }
 
 public sealed class AssistantComparisonRunner(
@@ -147,7 +285,8 @@ public sealed class AssistantComparisonRunner(
     ILogger<AssistantComparisonRunner> logger) : IAssistantComparisonRunner
 {
     private const int MaxRetainedRuns = 20;
-    private const int MaxExcerptChars = 1200;
+    // Long enough to read a 7-day plan; the panel scrolls it.
+    private const int MaxExcerptChars = 6000;
     // Browser-backed routes (UBAG) can be slow; a timeout here is reported as such, never as a score.
     private static readonly TimeSpan PerCallTimeout = TimeSpan.FromSeconds(120);
 
@@ -161,7 +300,7 @@ public sealed class AssistantComparisonRunner(
             AdminUserId = adminUserId,
             StartedAt = DateTimeOffset.UtcNow,
             Models = models,
-            Prompts = prompts,
+            Prompts = AssistantComparisonPack.Expand(prompts),
         };
 
         runs[run.Id] = run;
@@ -185,12 +324,14 @@ public sealed class AssistantComparisonRunner(
             var stopping = lifetime.ApplicationStopping;
             var shortId = run.Id[..8];
 
-            foreach (var prompt in run.Prompts)
+            // One conversation = a prompt and its follow-ups. Conversations run one after another to
+            // keep concurrency bounded; the models run side by side inside a conversation, so every
+            // model faces the same moment of provider load.
+            foreach (var chain in run.Prompts.GroupBy(p => p.ChainId ?? p.Id))
             {
-                // Models run side by side for one prompt, so every model faces the same moment of
-                // provider load; prompts run one after another to keep concurrency bounded.
+                var turns = chain.ToList();
                 var tasks = run.Models
-                    .Select((model, index) => RunOneAsync(run, shortId, prompt, model, index, stopping))
+                    .Select((model, index) => RunChainAsync(run, shortId, turns, model, index, stopping))
                     .ToArray();
                 await Task.WhenAll(tasks);
             }
@@ -204,8 +345,33 @@ public sealed class AssistantComparisonRunner(
         }
     }
 
-    private async Task RunOneAsync(
-        ComparisonRun run, string shortId, ComparisonPrompt prompt, string model, int modelIndex, CancellationToken stopping)
+    private async Task RunChainAsync(
+        ComparisonRun run, string shortId, IReadOnlyList<ComparisonPrompt> turns, string model, int modelIndex,
+        CancellationToken stopping)
+    {
+        var history = new List<LlmMessage> { new("system", AssistantComparisonPack.SystemPrompt) };
+        var broken = false;
+
+        foreach (var turn in turns)
+        {
+            if (broken)
+            {
+                // A later turn builds on the earlier answer; with no answer it cannot be asked fairly.
+                run.Add(new ComparisonCallResult(
+                    turn.Id, model, null, null, false, "previous_turn_failed", 0, null, null, null, 0, 0, null, null));
+                continue;
+            }
+
+            var (result, answer) = await RunOneAsync(run, shortId, turn, model, modelIndex, history, stopping);
+            run.Add(result);
+            if (result.Ok) history.Add(new LlmMessage("assistant", answer));
+            else broken = true;
+        }
+    }
+
+    private async Task<(ComparisonCallResult Result, string Answer)> RunOneAsync(
+        ComparisonRun run, string shortId, ComparisonPrompt prompt, string model, int modelIndex,
+        List<LlmMessage> history, CancellationToken stopping)
     {
         // The tag rides into the usage row's PolicyTrace (via the gateway's input route), which is
         // how this call is joined to its recorded provider, tokens and cost afterwards.
@@ -224,11 +390,21 @@ public sealed class AssistantComparisonRunner(
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stopping);
             timeout.CancelAfter(PerCallTimeout);
 
-            var messages = new List<LlmMessage>
+            var userMessage = new LlmMessage("user", prompt.User)
             {
-                new("system", AssistantComparisonPack.SystemPrompt),
-                new("user", prompt.User),
+                ImageAttachments = prompt.WithImage
+                    ? new[]
+                    {
+                        new AiProviderImageAttachment
+                        {
+                            MimeType = AssistantComparisonAssets.ResultsScreenshotMime,
+                            Data = Convert.FromBase64String(AssistantComparisonAssets.ResultsScreenshotPngBase64),
+                            FileName = "results-screenshot.png",
+                        },
+                    }
+                    : null,
             };
+            var messages = new List<LlmMessage>(history) { userMessage };
 
             await foreach (var chunk in gateway.StreamCompleteWithToolsAsync(
                 AiFeatureCodes.AiAssistantAdmin,
@@ -262,10 +438,12 @@ public sealed class AssistantComparisonRunner(
         }
 
         stopwatch.Stop();
+        // The next turn needs this turn's user message in the history whatever the outcome.
+        history.Add(new LlmMessage("user", prompt.User));
 
         // The usage rows are the source of truth for provider, tokens, cost and outcome. The
         // gateway records every attempt (a failed hop and the hop that finally served), so the
-        // last row for this tag is the outcome and the row count is the attempt count.
+        // row count is the attempt count.
         ComparisonCallResult result;
         try
         {
@@ -339,7 +517,7 @@ public sealed class AssistantComparisonRunner(
                 (int)stopwatch.ElapsedMilliseconds, null, null, null, 0, text.Length, null, null);
         }
 
-        run.Add(result);
+        return (result, text.ToString());
     }
 
     private void TrimOldRuns()
@@ -351,7 +529,10 @@ public sealed class AssistantComparisonRunner(
         }
     }
 
-    /// <summary>The route options an admin may compare: everything a conversation can be pinned to.</summary>
+    /// <summary>
+    /// The route options an admin may compare: the owner's four families first (OpenAI, Gemini,
+    /// GLM-5.3-Flash, Claude), then the rest of what a conversation can be pinned to.
+    /// </summary>
     internal static IReadOnlyList<ComparisonModelOption> Options()
     {
         var list = new List<ComparisonModelOption>();
