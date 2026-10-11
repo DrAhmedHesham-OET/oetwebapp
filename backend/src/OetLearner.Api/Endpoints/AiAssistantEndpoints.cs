@@ -318,7 +318,9 @@ public static class AiAssistantEndpoints
 
             var success = await orchestrator.ArchiveThreadAsync(threadId, userId, ct);
             return success ? Results.NoContent() : Results.NotFound();
-        });
+        // Archiving is database-only CRUD, not an AI request. Repeated deletes
+        // must not consume the group's six-per-minute model-call budget.
+        }).RequireRateLimiting("PerUserWrite");
 
         // Admin endpoints for thread monitoring
         var adminGroup = app.MapGroup("/v1/admin/ai-assistant")
