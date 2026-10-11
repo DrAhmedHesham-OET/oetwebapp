@@ -325,32 +325,17 @@ public sealed class AiQuotaService(
         // ── Period counter check ─────────────────────────────────────────────
         var now = DateTimeOffset.UtcNow;
         var monthKey = $"month:{now:yyyy-MM}";
-        var dayKey = $"day:{now:yyyy-MM-dd}";
 
         var monthCounter = await db.AiQuotaCounters.AsNoTracking()
             .FirstOrDefaultAsync(x => x.UserId == userId && x.PeriodKey == monthKey, ct);
-        var dayCounter = await db.AiQuotaCounters.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.UserId == userId && x.PeriodKey == dayKey, ct);
 
-        var monthlyCap = userOverride?.MonthlyTokenCapOverride ?? plan.MonthlyTokenCap;
-        var dailyCap = userOverride?.DailyTokenCapOverride ?? plan.DailyTokenCap;
-
+        // Owner directive (12 Oct 2026): there are NO monthly, weekly or daily AI token quotas. The
+        // caps on quota plans and per-user overrides are removed from the data and are not read here,
+        // so nothing can refuse a call for "tokens used". Usage is still counted (CommitAsync) for
+        // reporting, and the controls that are not quotas remain: the per-feature kill list, the
+        // global kill switch, the per-user AI disable, the plan feature allow-list, learner credits
+        // and attempts, and the admin-owned dollar-spend switch.
         var monthlyUsed = monthCounter?.TokensUsed ?? 0;
-        var dailyUsed = dayCounter?.TokensUsed ?? 0;
-
-        // Monthly cap (primary)
-        if (monthlyCap > 0 && monthlyUsed >= monthlyCap)
-        {
-            return ApplyOveragePolicy(plan, global, userOverride,
-                scope: "monthly", used: monthlyUsed, cap: monthlyCap);
-        }
-
-        // Daily safety cap
-        if (dailyCap > 0 && dailyUsed >= dailyCap)
-        {
-            return ApplyOveragePolicy(plan, global, userOverride,
-                scope: "daily", used: dailyUsed, cap: dailyCap);
-        }
 
         return new AiQuotaDecision(
             Allowed: true,
@@ -358,7 +343,7 @@ public sealed class AiQuotaService(
             PolicyTrace: $"plan.{plan.Code}.ok",
             GlobalPolicy: global, Plan: plan, Override: userOverride,
             TokensUsedThisPeriod: monthlyUsed,
-            TokensCapThisPeriod: monthlyCap);
+            TokensCapThisPeriod: int.MaxValue);
     }
 
     public async Task CommitAsync(
@@ -471,8 +456,10 @@ public sealed class AiQuotaService(
         return new AiUserPolicySnapshot(
             PlanCode: plan.Code,
             PlanName: plan.Name,
-            MonthlyTokenCap: userOverride?.MonthlyTokenCapOverride ?? plan.MonthlyTokenCap,
-            DailyTokenCap: userOverride?.DailyTokenCapOverride ?? plan.DailyTokenCap,
+            // 0 = no cap. Token quotas were removed (12 Oct 2026); a stored value is never reported
+            // as a limit, so no screen can present a cap that nothing enforces.
+            MonthlyTokenCap: 0,
+            DailyTokenCap: 0,
             TokensUsedThisMonth: month?.TokensUsed ?? 0,
             TokensUsedToday: day?.TokensUsed ?? 0,
             RequestsThisMonth: month?.RequestsCount ?? 0,

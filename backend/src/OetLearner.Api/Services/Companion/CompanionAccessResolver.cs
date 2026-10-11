@@ -183,24 +183,22 @@ public sealed class CompanionAccessResolver(
             return new CompanionAccessDecision(false, CompanionAccessReasons.KillSwitch, source, policy.PlanCode, policy.PlanName);
         }
 
-        // An empty allow-list means "every feature"; a populated one is exhaustive.
-        var allowedCsv = await db.AiQuotaPlans
-            .AsNoTracking()
-            .Where(p => p.Code == policy.PlanCode && p.IsActive)
-            .Select(p => p.AllowedFeaturesCsv)
-            .FirstOrDefaultAsync(ct);
-
-        if (!string.IsNullOrWhiteSpace(allowedCsv))
-        {
-            var allowed = allowedCsv
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-            if (!CompanionFeatureCodes.Any(allowed.Contains))
-            {
-                return new CompanionAccessDecision(false, CompanionAccessReasons.PlanExcludesCompanion, source, policy.PlanCode, policy.PlanName);
-            }
-        }
+        // The AI quota plan's feature allow-list is deliberately NOT consulted here (12 Oct 2026).
+        //
+        // It used to be: a populated allow-list that lacked every companion code denied the turn with
+        // plan_excludes_companion. That made a generic metering list a second, hidden entitlement
+        // gate on top of the package/override decision above, and it failed in production for almost
+        // every learner: the live "free" quota plan (the plan a learner falls back to whenever their
+        // billing plan code has no quota plan of its own) carried an older 8-code list that predates
+        // the companion codes, so a learner with an eligible package and no override was told
+        // "Your current plan does not include the AI Learning Companion".
+        //
+        // Sami is included with the package, not metered (SAMI §1.2, below), and the gateway already
+        // skips the quota reserve (and with it this allow-list) for these feature codes, so the list
+        // protected nothing here. Entitlement is the package, the per-plan override and the per-user
+        // override; AI-wide stops remain the account disable and the kill switch checked above.
+        // CompanionAccessReasons.PlanExcludesCompanion stays defined for the client union but is no
+        // longer produced.
 
         // SAMI §1.2 / §9 (commit 7988b7596): Sami chat is included with an eligible
         // package, NOT metered. Launch must not depend on a candidate-facing

@@ -153,6 +153,26 @@ Status vocabulary follows `SAMI-RUN-STATE.md`: nothing here is "tested" — ther
   reports provider, detected language, duration and word error rate against the reference text; every model
   then receives the identical transcript. Synthetic speech is cleaner than a real voice note.
 
+## 3c. Incident 12 Oct 2026: "[COMPANION_ACCESS_DENIED] Your current plan does not include the AI Learning Companion"
+
+* **Symptom.** Almost every candidate, including ones on an eligible package, got the refusal on their first
+  message ("Not sent. Retry").
+* **Root cause.** The access resolver had a second, hidden gate after the package decision: the learner's AI
+  *quota plan* feature allow-list. A learner whose billing plan code has no quota plan of its own falls back to
+  the `free` quota plan, and the live `free` row still carried an 8-code allow-list written before the companion
+  codes existed (`ai_assistant.learner`, `companion.chat.v1`, `companion.action.v1` were never in it - the seeder
+  only inserts missing rows, it never repairs an existing one). A populated list is exhaustive, so every such
+  learner was refused with `plan_excludes_companion`, *after* the package check had already passed. The gateway
+  itself never applied that list to Sami (it skips the quota reserve for included companion chat), so the check
+  protected nothing.
+* **Fix.** The resolver no longer reads the quota plan's allow-list. Entitlement is the package, the per-plan
+  override and the per-user override; AI-wide stops are the account disable and the kill switch.
+* **Quotas removed (owner directive).** There are no monthly, weekly or daily AI token quotas any more: the
+  quota check no longer reads plan or per-user caps, the policy snapshot reports 0 (no cap), and migration
+  `20270122090000_RemoveAiTokenQuotaCaps` zeroes every plan cap and clears every per-user cap override. Not
+  quotas, and untouched: the per-feature kill list, the global kill switch, per-user AI disable, the plan feature
+  allow-list for non-Sami features, learner credits/attempts, rate limits and the admin dollar-spend switch.
+
 ## 4. Name, icon, branding (P1, completed against the FINAL PDF)
 
 * Learner-facing identity is **Sami** everywhere the learner sees the assistant: panel title, launcher,
