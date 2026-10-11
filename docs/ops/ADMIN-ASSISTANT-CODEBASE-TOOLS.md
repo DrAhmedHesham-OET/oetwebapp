@@ -114,3 +114,6 @@ only what it opened. `CodebaseRetriever` already did this correctly in both of i
   uncapped listing previously dumped the entire publish directory into the prompt.
 - **No automated tests exist** in this repo, so none cover these tools. Correctness evidence is
   compilation, the static guards, and operator use.
+
+## 2026-10-11: hash embeddings are not semantic search
+Admin codebase retrieval now uses a dedicated semantic-query embedding path. Without an embedding credential, or when the configured endpoint is UBAG's deterministic hash facade, it skips vector ranking and uses keyword search. Real embedding API failures also fall back to keyword search through the existing failure handler; physical-call accounting remains intact. Configure a real semantic embedding endpoint and rebuild the source index before enabling semantic retrieval. A healthy source index alone does not prove semantic relevance.
