@@ -4,6 +4,11 @@ export function assistantModelLabel(model: string): string {
     'chatgpt_web|GPT-6': 'ChatGPT 6 Sol',
     'gemini_web|3.8 Flash High': 'Gemini 3.8 Flash High',
     deepseek_web: 'Deepseek',
+    'claude-sonnet-5-5': 'Claude Sonnet 5.5',
+    'claude-haiku-5-5': 'Claude Haiku 5.5',
+    'claude-opus-5-5': 'Claude Opus 5.5',
+    'claude-fable-5-1': 'Claude Fable 5.1',
   };
-  return labels[model] ?? model;
+  const [native, effort] = model.split('|effort=');
+  return labels[native] ? `${labels[native]}${effort ? ` · ${effort}` : ''}` : model;
 }

@@ -57,12 +57,12 @@ public sealed class CoreAiProviderSeeder(
     /// not a hard-coded route the registry/pricing configuration could
     /// otherwise resolve — it is deliberately NOT removed.
     /// </summary>
-    public const string AnthropicDefaultModel = "claude-sonnet-5";
+    public const string AnthropicDefaultModel = "claude-sonnet-5-5";
 
     /// <summary>Claude API ids the chatbot picker may offer. Kept next to
     /// the default so seeder + picker cannot drift.</summary>
     public const string AnthropicAllowedModelsCsv =
-        "claude-sonnet-5,claude-haiku-5,claude-fable-5,claude-opus-4-8,claude-haiku-4-5-20251001";
+        "claude-sonnet-5-5,claude-haiku-5-5,claude-opus-5-5,claude-fable-5-1";
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -111,6 +111,35 @@ public sealed class CoreAiProviderSeeder(
                     UpdatedAt = now,
                 });
                 inserted++;
+            }
+
+            // Refresh only the requested Claude catalog/preferences; keys and pricing stay owned by the operator.
+            var upgrades = new Dictionary<string, string>
+            {
+                ["claude-sonnet-5"] = "claude-sonnet-5-5",
+                ["claude-haiku-5"] = "claude-haiku-5-5",
+                ["claude-haiku-4-5-20251001"] = "claude-haiku-5-5",
+                ["claude-fable-5"] = "claude-fable-5-1",
+                ["claude-opus-4-8"] = "claude-opus-5-5",
+            };
+            var anthropic = await db.AiProviders.FirstOrDefaultAsync(p => p.Code == "anthropic", cancellationToken);
+            if (anthropic is not null)
+            {
+                if (anthropic.AllowedModelsCsv != AnthropicAllowedModelsCsv)
+                {
+                    anthropic.AllowedModelsCsv = AnthropicAllowedModelsCsv;
+                    inserted++;
+                }
+                if (upgrades.TryGetValue(anthropic.DefaultModel ?? "", out var updated))
+                {
+                    anthropic.DefaultModel = updated;
+                    inserted++;
+                }
+            }
+            foreach (var (oldModel, newModel) in upgrades)
+            {
+                await db.AiAssistantThreads.Where(t => t.ModelOverride == oldModel)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.ModelOverride, newModel), cancellationToken);
             }
 
             if (inserted > 0)

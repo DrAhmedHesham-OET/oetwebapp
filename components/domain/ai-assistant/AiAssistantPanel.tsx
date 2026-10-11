@@ -116,6 +116,10 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
     setRenamingId(null);
   };
 
+  const [selectedModel, selectedEffort = ''] = (threadModel ?? '').split('|effort=');
+  const claudeSelected = modelGroups.some((g) => g.provider === 'anthropic' && g.models.includes(selectedModel));
+  const effortLabel = selectedModel.includes('haiku') || selectedModel.includes('opus') ? 'Default (Medium)' : 'Default (High)';
+
   return (
     <div
       className="fixed bottom-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+4.25rem)] right-3 z-50 flex h-[600px] max-h-[calc(100dvh-9rem)] w-[400px] max-w-[calc(100vw-1.5rem)] flex-col rounded-2xl border border-border bg-surface shadow-xl md:w-[450px] lg:bottom-24 lg:right-6 lg:max-h-[calc(100dvh-8rem)]"
@@ -268,16 +272,20 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
       )}
 
       {/* Learners have one server-enforced assistant; provider identifiers stay out of the UI. */}
-      {!isLearner && <div className="flex items-center gap-2 border-b border-border px-4 py-2">
+      {!isLearner && <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
         <label htmlFor="assistant-model" className="shrink-0 text-xs font-medium text-muted">
           Model
         </label>
         <select
           id="assistant-model"
           aria-label="AI model for this conversation"
-          value={threadModel ?? ''}
+          value={selectedModel}
           disabled={modelsLoading || isStreaming}
-          onChange={(e) => void setThreadModel(e.target.value === '' ? null : e.target.value)}
+          onChange={(e) => {
+            const model = e.target.value;
+            const isClaude = modelGroups.some((g) => g.provider === 'anthropic' && g.models.includes(model));
+            void setThreadModel(model === '' ? null : isClaude && selectedEffort ? `${model}|effort=${selectedEffort}` : model);
+          }}
           className="min-w-0 flex-1 truncate rounded-lg border border-border bg-background px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
         >
           <option value="">Default</option>
@@ -293,8 +301,8 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
                       ))}
                     </optgroup>
                   ))}
-                  {threadModel && !modelGroups.some((group) => group.models.includes(threadModel)) && (
-                    <option value={threadModel}>{assistantModelLabel(threadModel)} (unavailable)</option>
+                  {selectedModel && !modelGroups.some((group) => group.models.includes(selectedModel)) && (
+                    <option value={selectedModel}>{assistantModelLabel(selectedModel)} (unavailable)</option>
                   )}
                 </>
               )
@@ -304,6 +312,24 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
                 </option>
               ))}
         </select>
+        {claudeSelected && <div className="flex w-full items-center gap-2">
+          <label htmlFor="assistant-claude-effort" className="shrink-0 text-xs font-medium text-muted">Reasoning effort</label>
+          <select
+            id="assistant-claude-effort"
+            aria-label="Claude reasoning effort"
+            value={selectedEffort}
+            disabled={modelsLoading || isStreaming}
+            onChange={(e) => void setThreadModel(e.target.value ? `${selectedModel}|effort=${e.target.value}` : selectedModel)}
+            className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
+          >
+            <option value="">{effortLabel}</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="xhigh">Extra High</option>
+            <option value="max">Max</option>
+          </select>
+        </div>}
       </div>}
 
       {/* The conversation lives on the server, so a dropped connection is a status, not a loss. */}

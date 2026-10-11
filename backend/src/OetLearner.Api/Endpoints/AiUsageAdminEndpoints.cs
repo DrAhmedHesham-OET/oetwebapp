@@ -1054,9 +1054,18 @@ public static class AiUsageAdminEndpoints
 
             var client = httpFactory.CreateClient("ai-provider-discovery");
             client.Timeout = TimeSpan.FromSeconds(15);
-            var url = $"{providerRow.BaseUrl.TrimEnd('/')}/models";
+            var unsafeReason = AiProviderConnectionTester.GetUnsafeBaseUrlReason(providerRow.BaseUrl);
+            if (unsafeReason is not null) return new ApiErrorResult(400, "ai_provider_base_url_unsafe", unsafeReason);
+            var url = providerRow.Dialect == AiProviderDialect.Anthropic
+                ? $"{AnthropicProvider.NormalizeBaseUrl(providerRow.BaseUrl)}/v1/models?limit=100"
+                : $"{providerRow.BaseUrl.TrimEnd('/')}/models";
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
+            if (providerRow.Dialect == AiProviderDialect.Anthropic)
+            {
+                req.Headers.TryAddWithoutValidation(AnthropicProvider.ApiKeyHeaderName, apiKey);
+                req.Headers.TryAddWithoutValidation(AnthropicProvider.VersionHeaderName, AnthropicProvider.ApiVersion);
+            }
+            else req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
             req.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
             try
             {

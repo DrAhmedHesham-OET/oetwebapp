@@ -567,7 +567,7 @@ internal static class AiProviderPayloadBuilder
         return pending.Count == 0;
     }
 
-    public static List<Dictionary<string, object?>> BuildAnthropicMessages(AiProviderRequest request)
+    public static List<Dictionary<string, object?>> BuildAnthropicMessages(AiProviderRequest request, IDataProtectionProvider? protection = null)
     {
         var source = request.Messages is { Count: > 0 }
             ? request.Messages.Where(message => !string.Equals(message.Role, "system", StringComparison.OrdinalIgnoreCase)).ToList()
@@ -609,6 +609,15 @@ internal static class AiProviderPayloadBuilder
                     ["role"] = "user",
                     ["content"] = toolResults,
                 });
+                continue;
+            }
+
+            if (role == "assistant" && message.ProviderState?.StartsWith(AnthropicProviderState.Prefix, StringComparison.Ordinal) == true)
+            {
+                if (protection is null || string.IsNullOrWhiteSpace(request.SessionKey))
+                    throw new InvalidOperationException("Claude continuation protection is unavailable.");
+                using var nativeContent = JsonDocument.Parse(AnthropicProviderState.Unprotect(protection, request.SessionKey, message.ProviderState));
+                output.Add(new Dictionary<string, object?> { ["role"] = role, ["content"] = nativeContent.RootElement.Clone() });
                 continue;
             }
 

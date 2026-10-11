@@ -48,13 +48,15 @@ public static class AssistantModelCatalog
 
 
     public static readonly string[] ClaudeApiModels =
-    [
-        "claude-sonnet-5",
-        "claude-haiku-5",
-        "claude-fable-5",
-        "claude-opus-4-8",
-        "claude-haiku-4-5-20251001",
-    ];
+        CoreAiProviderSeeder.AnthropicAllowedModelsCsv.Split(',');
+
+    public static readonly string[] ClaudeEfforts = ["low", "medium", "high", "xhigh", "max"];
+
+    // Persist the atomic model/effort preference in the existing thread override.
+    // Only the native model ID is ever sent to Anthropic.
+    public static string NativeClaudeModel(string model) => model.Split("|effort=", 2, StringSplitOptions.None)[0];
+    public static string? ClaudeEffort(string? model)
+        => model?.Split("|effort=", 2, StringSplitOptions.None) is { Length: 2 } parts ? parts[1] : null;
 
     private static readonly HashSet<string> ClaudeApiModelSet = new(ClaudeApiModels, StringComparer.OrdinalIgnoreCase);
 
@@ -87,7 +89,9 @@ public static class AssistantModelCatalog
     public static IReadOnlyList<string> LearnerModels { get; } = ZaiProviderDefaults.CuratedChatModels;
 
     public static bool IsClaudeApiModel(string? model) =>
-        !string.IsNullOrWhiteSpace(model) && ClaudeApiModelSet.Contains(model.Trim());
+        !string.IsNullOrWhiteSpace(model)
+        && ClaudeApiModelSet.Contains(NativeClaudeModel(model.Trim()))
+        && (ClaudeEffort(model.Trim()) is not { } effort || ClaudeEfforts.Contains(effort, StringComparer.Ordinal));
 
     public static bool IsUbagModel(string? model) =>
         !string.IsNullOrWhiteSpace(model) && UbagModelSet.Contains(model.Trim());

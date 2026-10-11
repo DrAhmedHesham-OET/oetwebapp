@@ -394,7 +394,11 @@ public sealed class AiAssistantGateway(
             var candidateRequest = new AiProviderRequest
             {
                 ProviderCode = candidate.ProviderCode,
-                Model = candidate.Model,
+                Model = candidate.ProviderCode == AssistantModelCatalog.AnthropicProviderCode
+                    ? AssistantModelCatalog.NativeClaudeModel(candidate.Model) : candidate.Model,
+                EnableExtendedThinking = candidate.ProviderCode == AssistantModelCatalog.AnthropicProviderCode,
+                ThinkingEffort = candidate.ProviderCode == AssistantModelCatalog.AnthropicProviderCode
+                    ? AssistantModelCatalog.ClaudeEffort(candidate.Model) ?? (candidate.Model.Contains("haiku") || candidate.Model.Contains("opus") ? "medium" : "high") : null,
                 SystemPrompt = systemMsg?.Content ?? "",
                 UserPrompt = userPrompt,
                 Temperature = 0.7,
@@ -750,9 +754,10 @@ public sealed class AiAssistantGateway(
         //
         // The order differs because the entitlement differs: a learner must never be silently moved
         // onto a staff-grade provider, whereas a failed staff request can afford the longer walk.
-        if (string.Equals(primaryProviderCode, "ubag", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(primaryProviderCode, "ubag", StringComparison.OrdinalIgnoreCase)
+            || AssistantModelCatalog.IsClaudeApiModel(primaryModel))
         {
-            // An explicit browser selection must not silently become an API model.
+            // Explicit browser/Claude selections must not silently become another provider.
         }
         else if (isLearner)
         {

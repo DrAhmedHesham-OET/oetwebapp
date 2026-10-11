@@ -106,6 +106,14 @@ public static class AiAssistantEndpoints
                 return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "Only Sami is available to learners.");
             if (model is not null && !AssistantModelCatalog.IsThreadSelectable(model))
                 return new ApiErrorResult(400, "ai_assistant_model_unknown", "Unknown assistant model.");
+            if (AssistantModelCatalog.IsClaudeApiModel(model))
+            {
+                var row = await providerRegistry.FindByCodeAsync(AssistantModelCatalog.AnthropicProviderCode, ct);
+                var native = AssistantModelCatalog.NativeClaudeModel(model!);
+                if (row?.IsActive != true || string.IsNullOrWhiteSpace(row.ApiKeyHint)
+                    || (!string.IsNullOrWhiteSpace(row.AllowedModelsCsv) && !row.AllowedModelsCsv.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Contains(native, StringComparer.OrdinalIgnoreCase)))
+                    return new ApiErrorResult(400, "ai_assistant_model_unavailable", "This Claude model is not available right now.");
+            }
             if (AssistantModelCatalog.IsUbagModel(model))
             {
                 var row = await providerRegistry.FindByCodeAsync(UbagProviderRouteDefaults.ProviderCode, ct);
@@ -188,13 +196,17 @@ public static class AiAssistantEndpoints
             var ubagModels = ubagRow is null || string.IsNullOrWhiteSpace(ubagRow.ApiKeyHint)
                 ? Array.Empty<string>()
                 : AssistantModelCatalog.UbagModels.Where(m => ubagAllowed.Contains(m)).ToArray();
-            var groups = new List<object>
-            {
-                new { provider = AssistantModelCatalog.AnthropicProviderCode, label = "Claude (API)", models = AssistantModelCatalog.ClaudeApiModels },
-            };
+            var claudeRow = await providerRegistry.FindByCodeAsync(AssistantModelCatalog.AnthropicProviderCode, ct);
+            var claudeAllowed = (claudeRow?.AllowedModelsCsv ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var claudeModels = claudeRow?.IsActive == true && !string.IsNullOrWhiteSpace(claudeRow.ApiKeyHint)
+                ? AssistantModelCatalog.ClaudeApiModels.Where(m => claudeAllowed.Length == 0 || claudeAllowed.Contains(m, StringComparer.OrdinalIgnoreCase)).ToArray()
+                : Array.Empty<string>();
+            var groups = new List<object>();
+            if (claudeModels.Length > 0)
+                groups.Add(new { provider = AssistantModelCatalog.AnthropicProviderCode, label = "Claude (API)", models = claudeModels });
             if (ubagModels.Length > 0)
                 groups.Add(new { provider = UbagProviderRouteDefaults.ProviderCode, label = "UBAG", models = ubagModels });
-            var models = AssistantModelCatalog.ClaudeApiModels.Concat(ubagModels);
+            var models = claudeModels.Concat(ubagModels);
 
             // Z.AI group for staff. Offered only while that row is active and credentialed, so the
             // picker never advertises a model the admin has not actually set up. Free-to-call ids are

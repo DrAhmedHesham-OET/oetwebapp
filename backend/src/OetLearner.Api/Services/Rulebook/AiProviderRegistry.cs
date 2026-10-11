@@ -670,7 +670,8 @@ public sealed class RegistryBackedProvider(
 public sealed class AnthropicProvider(
     IHttpClientFactory httpClientFactory,
     IAiProviderRegistry registry,
-    OetLearner.Api.Services.Ai.AiPlatformConcurrencyGate? platformGate = null) : IAiModelProvider
+    OetLearner.Api.Services.Ai.AiPlatformConcurrencyGate? platformGate = null,
+    IDataProtectionProvider? stateProtection = null) : IAiModelProvider
 {
     public string Name => "anthropic";
 
@@ -708,7 +709,8 @@ public sealed class AnthropicProvider(
         return m.StartsWith("claude-sonnet-5", StringComparison.Ordinal)
             || m.StartsWith("claude-fable-5", StringComparison.Ordinal)
             || m.StartsWith("claude-haiku-5", StringComparison.Ordinal)
-            || m.StartsWith("claude-opus-4-8", StringComparison.Ordinal);
+            || m.StartsWith("claude-opus-4-8", StringComparison.Ordinal)
+            || m.StartsWith("claude-opus-5", StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -805,7 +807,7 @@ public sealed class AnthropicProvider(
         var payload = new Dictionary<string, object?>
         {
             ["model"] = request.Model,
-            ["messages"] = AiProviderPayloadBuilder.BuildAnthropicMessages(request),
+            ["messages"] = AiProviderPayloadBuilder.BuildAnthropicMessages(request, stateProtection),
             ["max_tokens"] = request.MaxTokens ?? 1024,
         };
         if (supportsTemperature)
@@ -932,7 +934,13 @@ public sealed class AnthropicProvider(
         }
 
         var finishReason = root.TryGetProperty("stop_reason", out var stopReason) ? stopReason.GetString() : null;
-        return new AiProviderCompletion { Text = sb.ToString(), Usage = usage, ToolCalls = toolCalls, FinishReason = finishReason };
+        return new AiProviderCompletion
+        {
+            Text = sb.ToString(), Usage = usage, ToolCalls = toolCalls, FinishReason = finishReason,
+            ServedModel = root.TryGetProperty("model", out var served) ? served.GetString() : request.Model,
+            ProviderState = stateProtection is not null && !string.IsNullOrWhiteSpace(request.SessionKey)
+                ? AnthropicProviderState.Protect(stateProtection, request.SessionKey, contentParts.GetRawText()) : null,
+        };
         }
         finally
         {
