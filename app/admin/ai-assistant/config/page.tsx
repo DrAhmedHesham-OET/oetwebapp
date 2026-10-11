@@ -29,8 +29,18 @@ interface RoleConfig {
 interface AssistantConfig {
   roles: RoleConfig[];
   availableModels: string[];
+  /** Same list without Claude: Claude is staff-only, so the candidate role never offers it. */
+  learnerAvailableModels?: string[];
+  modelLabels?: Record<string, string>;
   availableTools: string[];
 }
+
+/** Who each configured role is, in the owner's words. */
+const ROLE_LABELS: Record<string, string> = {
+  learner: 'Sami for candidates',
+  admin: 'Sami for admins',
+  expert: 'Sami for tutors',
+};
 
 type PageStatus = 'loading' | 'success' | 'error';
 type ToastState = { variant: 'success' | 'error'; message: string } | null;
@@ -160,12 +170,17 @@ export default function AiAssistantConfigPage() {
 
             {activeTab === 'models' && (
               <div className="space-y-4">
+                <p className="text-xs text-admin-fg-muted">
+                  This is the global default: it applies to every candidate (and to admins and tutors under their own
+                  card) until a conversation is pinned to another model. There is no per-candidate model setting yet.
+                  Click Save Configuration after changing a model.
+                </p>
                 {config.roles.map((rc) => (
                   <Card key={rc.role}>
                     <CardContent className="p-4">
                       <div className="mb-3 flex items-center gap-2">
-                        <Badge variant="primary" intensity="tinted">{rc.role}</Badge>
-                        <span className="text-sm font-bold text-admin-fg-strong">Model & Token Limits</span>
+                        <Badge variant="primary" intensity="tinted">{ROLE_LABELS[rc.role] ?? rc.role}</Badge>
+                        <span className="text-sm font-bold text-admin-fg-strong">Model / provider</span>
                       </div>
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         <div>
@@ -174,7 +189,10 @@ export default function AiAssistantConfigPage() {
                             value={rc.model}
                             onChange={(e) => updateRoleConfig(rc.role, { model: e.target.value })}
                             className="h-8 text-xs"
-                            options={config.availableModels.map((m) => ({ value: m, label: m }))}
+                            options={(rc.role === 'learner' && config.learnerAvailableModels
+                              ? config.learnerAvailableModels
+                              : config.availableModels
+                            ).map((m) => ({ value: m, label: config.modelLabels?.[m] ?? m }))}
                           />
                         </div>
                         <div>

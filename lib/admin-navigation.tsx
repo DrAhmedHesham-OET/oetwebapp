@@ -341,6 +341,22 @@ export const adminNavGroups: AdminNavGroup[] = [
         matchPrefix: '/admin/companion',
         requiredPermissions: [AdminPermission.AiConfig],
       },
+      // Where the owner chooses which model/provider powers Sami (candidates, admins, tutors) and
+      // reads provider usage and the model comparison. Previously reachable only by typing the URL.
+      {
+        href: '/admin/ai-assistant/config',
+        label: 'Sami Model & Provider',
+        icon: <Cpu className={iconClassName} />,
+        matchPrefix: '/admin/ai-assistant/config',
+        requiredPermissions: [AdminPermission.AiConfig],
+      },
+      {
+        href: '/admin/ai-assistant/analytics',
+        label: 'Sami Usage & Model Comparison',
+        icon: <Gauge className={iconClassName} />,
+        matchPrefix: '/admin/ai-assistant/analytics',
+        requiredPermissions: [AdminPermission.AiConfig],
+      },
       // SAMI §13.2 operator dashboards (F-127/F-128/F-129). Listed separately
       // rather than nested under the access page: they answer a different
       // question (what the companion got wrong, and what it had no source for)
@@ -419,6 +435,13 @@ export const adminNavGroups: AdminNavGroup[] = [
         label: 'Subscriptions & Packages',
         icon: <Package className={iconClassName} />,
         matchPrefix: '/admin/billing/subscriptions-packages',
+        requiredPermissions: [AdminPermission.BillingRead],
+      },
+      {
+        href: '/admin/billing/sami-pricing',
+        label: 'Sami Pricing',
+        icon: <CreditCard className={iconClassName} />,
+        matchPrefix: '/admin/billing/sami-pricing',
         requiredPermissions: [AdminPermission.BillingRead],
       },
       {
@@ -645,6 +668,7 @@ const adminPageTitleRules: AdminPageTitleRule[] = [
   { prefix: '/admin/billing/pricing', title: 'Pricing' },
   { prefix: '/admin/billing/storefront', title: 'Catalog Storefront' },
   { prefix: '/admin/billing/subscriptions-packages', title: 'Subscriptions & Packages' },
+  { prefix: '/admin/billing/sami-pricing', title: 'Sami Pricing' },
   { prefix: '/admin/billing/wallet-tiers', title: 'Wallet Tiers' },
   { prefix: '/admin/billing/manual-payments', title: 'Orders & Payments' },
   { prefix: '/admin/billing/payment-methods', title: 'Payment Methods' },

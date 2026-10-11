@@ -426,6 +426,16 @@ public static class AdminEndpoints
             => Results.Ok(await service.BackfillSubscriptionInvoicesAsync(ct)))
             .WithAdminWrite("AdminBillingCatalogWrite");
 
+        // Owner decision 2 (11 Oct 2026): the Sami price increase, previewed and applied from one
+        // audited table. POST only changes plans still at their list price; see AdminService.SamiPricing.
+        admin.MapGet("/billing/sami-pricing", async (AdminService service, CancellationToken ct)
+            => Results.Ok(await service.GetSamiPricingAsync(ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        admin.MapPost("/billing/sami-pricing/apply", async (HttpContext http, AdminService service, CancellationToken ct)
+            => Results.Ok(await service.ApplySamiPricingAsync(http.AdminId(), http.AdminName(), ct)))
+            .WithAdminWrite("AdminBillingCatalogWrite");
+
         admin.MapPut("/billing/plans/{planId}", async (string planId, HttpContext http, AdminBillingPlanUpdateRequest request, AdminService service, CancellationToken ct)
             => Results.Ok(await service.UpdateBillingPlanAsync(http.AdminId(), http.AdminName(), planId, request, ct)))
             .WithAdminWrite("AdminBillingCatalogWrite");

@@ -141,8 +141,6 @@ function DashboardSubscriptionStrip({
     // No legacy "AI credits" chip: entitlement.aiCreditsRemaining is never decremented on
     // spend, so it overstates the balance. The ledger-backed card below is authoritative.
     entitlement?.tutorBookUnlocked ? { icon: BookOpen, label: 'Tutor Book' } : null,
-    // Owner rule 5: a Full Course / Full Crash Course package states that it includes Sami.
-    entitlement?.includesCompanion ? { icon: Sparkles, label: 'Sami AI Chatbot' } : null,
   ].filter(Boolean) as { icon: typeof Timer; label: string }[];
 
   return (
@@ -187,6 +185,17 @@ function DashboardSubscriptionStrip({
             </span>
           ))}
         </div>
+      ) : null}
+
+      {entitlement?.includesCompanion && !isLoading && !hasError ? (
+        // Owner decision 3: eligible learners see the inclusion plainly, with a way in.
+        <Link
+          href="/companion"
+          className="flex items-center gap-2 rounded-lg bg-lavender/60 px-2.5 py-1.5 text-xs font-semibold text-primary ring-1 ring-primary/20 transition-colors hover:bg-lavender"
+        >
+          <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0">Includes Sami &mdash; your Personal OET AI Learning Companion</span>
+        </Link>
       ) : null}
 
       <Link

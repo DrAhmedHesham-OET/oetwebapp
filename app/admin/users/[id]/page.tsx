@@ -38,6 +38,7 @@ import { Modal } from '@/components/ui/modal';
 import { AiCreditSummary } from '@/components/admin/user-access/ai-credit-summary';
 import { CreditBucketAdjuster } from '@/components/admin/user-access/credit-bucket-adjuster';
 import { ManageAccessPanel } from '@/components/admin/user-access/manage-access-panel';
+import { SamiAccessCard } from '@/components/admin/user-access/sami-access-card';
 import { QuickGrantModal } from '@/components/admin/user-access/quick-grant-modal';
 import type { AiPackageCreditSnapshot } from '@/lib/billing-types';
 import type { GrantUserPackageInput, UserAccessSubscriptionRow } from '@/lib/api/user-access-packages';
@@ -1597,6 +1598,16 @@ export default function UserDetailPage() {
                         )}
                       </div>
                     ) : null}
+                  </SettingsSection>
+                ) : null}
+
+                {user.role === 'learner' ? (
+                  <SettingsSection
+                    id="sami"
+                    title="Sami AI Companion"
+                    description="Turn Sami on or off for this learner, and see whether their package already includes it."
+                  >
+                    <SamiAccessCard userId={user.id} />
                   </SettingsSection>
                 ) : null}
 

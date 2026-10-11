@@ -156,9 +156,14 @@ public static class AiAssistantEndpoints
             var ubagAllowed = new HashSet<string>(
                 (ubagRow?.AllowedModelsCsv ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
                 StringComparer.OrdinalIgnoreCase);
+            // Owner decision 8 (11 Oct 2026): staff see only OpenAI, Gemini, GLM-5.3-Flash and Claude.
+            // The learner list is its own allowlist and is not narrowed here.
             var ubagModels = ubagRow?.IsActive != true || string.IsNullOrWhiteSpace(ubagRow.ApiKeyHint)
                 ? Array.Empty<string>()
-                : AssistantModelCatalog.UbagModels.Where(m => ubagAllowed.Contains(m)).ToArray();
+                : AssistantModelCatalog.UbagModels
+                    .Where(m => ubagAllowed.Contains(m))
+                    .Where(m => isLearner || AssistantModelCatalog.IsStaffSamiModel(m))
+                    .ToArray();
             var claudeRow = await providerRegistry.FindByCodeAsync(AssistantModelCatalog.AnthropicProviderCode, ct);
             var claudeAllowed = (claudeRow?.AllowedModelsCsv ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             var claudeModels = claudeRow?.IsActive == true && !string.IsNullOrWhiteSpace(claudeRow.ApiKeyHint)
@@ -186,6 +191,7 @@ public static class AiAssistantEndpoints
                 var zaiModels = AssistantModelCatalog.ZaiModels
                     .Where(m => !isLearner || AssistantModelCatalog.IsLearnerSelectable(m))
                     .Where(m => zaiAllowed.Count == 0 || zaiAllowed.Contains(m))
+                    .Where(m => isLearner || AssistantModelCatalog.IsStaffSamiModel(m))
                     .Where(m => IsOfferableAssistantModel(
                         probeMap.TryGetValue(m, out var staffCap) ? staffCap : null))
                     .ToArray();
@@ -201,14 +207,8 @@ public static class AiAssistantEndpoints
                 }
             }
 
-            var openCodeModels = await GetOpenCodeModelsAsync(providerRegistry, ct);
-            if (!isLearner && (GetUserRole(ctx.User) is ApplicationUserRoles.Admin or ApplicationUserRoles.Expert)
-                && openCodeModels.Length > 0)
-            {
-                groups.Add(new { provider = OpenCodeProviderDefaults.ProviderCode, label = "Direct OpenCode gateway", models = openCodeModels });
-                models = models.Concat(openCodeModels);
-            }
-
+            // The direct OpenCode gateway is no longer offered in the staff selector (owner decision 8).
+            // Its adapter is untouched and a thread already pinned to it keeps working.
             return Results.Ok(new { groups, models = models.ToArray() });
         }).RequireRateLimiting("PerUser");
 
@@ -653,12 +653,6 @@ public static class AiAssistantEndpoints
                 .Select(t => t.Code)
                 .ToListAsync(ct);
 
-            var providerModels = await db.AiProviders
-                .AsNoTracking()
-                .Where(p => p.IsActive && p.Category == AiProviderCategory.TextChat)
-                .Select(p => p.DefaultModel)
-                .ToListAsync(ct);
-
             var roles = AssistantRoles.Select(role =>
             {
                 var featureCode = AssistantFeatureCodeForRole(role);
@@ -685,15 +679,34 @@ public static class AiAssistantEndpoints
                 };
             }).ToArray();
 
-            // Union in the currently-routed and compiled-in defaults so the
-            // <select> always contains the value it is asked to display.
-            var availableModels = providerModels
-                .Concat(routes.Select(r => r.Model ?? string.Empty))
+            // Owner decision 8 (11 Oct 2026): the selector offers only OpenAI, Gemini, GLM-5.3-Flash and
+            // Claude (admin / tutor roles). Whatever a role is routed to today is still included so the
+            // <select> always contains the value it is asked to display. Claude is staff-only, so the
+            // candidate (learner) role gets the same list without it.
+            var routedModels = routes
+                .Select(r => r.Model ?? string.Empty)
                 .Concat(AiAssistantConfiguration.RoleDefaults.Values.Select(d => d.DefaultModel))
+                .Where(m => !string.IsNullOrWhiteSpace(m));
+            var curated = AssistantModelCatalog.StaffSamiNonClaudeModels
+                .Concat(AssistantModelCatalog.ClaudeApiModels)
+                .Concat(routedModels)
                 .Where(m => !string.IsNullOrWhiteSpace(m))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
+            var availableModels = curated;
+            var learnerFeatureCode = AssistantFeatureCodeForRole(ApplicationUserRoles.Learner);
+            var learnerCurrent = new[]
+            {
+                routes.FirstOrDefault(r => r.FeatureCode == learnerFeatureCode && r.IsActive)?.Model,
+                AiAssistantConfiguration.RoleDefaults[ApplicationUserRoles.Learner].DefaultModel,
+            };
+            var learnerAvailableModels = AssistantModelCatalog.StaffSamiNonClaudeModels
+                .Concat(learnerCurrent.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m!))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            var modelLabels = curated.ToDictionary(m => m, AssistantModelCatalog.SamiModelLabel, StringComparer.Ordinal);
 
             var availableTools = catalogTools
                 .Concat(grants.Select(g => g.ToolCode))
@@ -701,7 +714,7 @@ public static class AiAssistantEndpoints
                 .OrderBy(t => t, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
 
-            return Results.Ok(new { roles, availableModels, availableTools });
+            return Results.Ok(new { roles, availableModels, learnerAvailableModels, modelLabels, availableTools });
         });
 
         // NOT IMPLEMENTED BY DESIGN.

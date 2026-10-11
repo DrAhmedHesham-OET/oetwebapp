@@ -148,6 +148,7 @@ public static class CompanionAccessAdminEndpoints
             string userId,
             LearnerDbContext db,
             ICompanionAccessResolver access,
+            IEffectiveEntitlementResolver entitlements,
             CancellationToken ct) =>
         {
             var exists = await db.Users.AsNoTracking().AnyAsync(u => u.Id == userId, ct);
@@ -156,7 +157,7 @@ public static class CompanionAccessAdminEndpoints
                 return Results.NotFound(new { code = "unknown_user", message = $"User {userId} does not exist.", userId });
             }
 
-            return Results.Ok(await BuildUserAccessItemAsync(db, access, userId, ct));
+            return Results.Ok(await BuildUserAccessItemAsync(db, access, entitlements, userId, ct));
         });
 
         // ── Per-user enable / disable (upsert, with provenance) ───────────────
@@ -170,6 +171,7 @@ public static class CompanionAccessAdminEndpoints
             HttpContext http,
             LearnerDbContext db,
             ICompanionAccessResolver access,
+            IEffectiveEntitlementResolver entitlements,
             CancellationToken ct) =>
         {
             if (request is null)
@@ -262,7 +264,7 @@ public static class CompanionAccessAdminEndpoints
             });
 
             await db.SaveChangesAsync(ct);
-            return Results.Ok(await BuildUserAccessItemAsync(db, access, userId, ct));
+            return Results.Ok(await BuildUserAccessItemAsync(db, access, entitlements, userId, ct));
         });
 
         // ── Clear the per-user override (back to package truth) ───────────────
@@ -271,6 +273,7 @@ public static class CompanionAccessAdminEndpoints
             HttpContext http,
             LearnerDbContext db,
             ICompanionAccessResolver access,
+            IEffectiveEntitlementResolver entitlements,
             CancellationToken ct) =>
         {
             var row = await db.CompanionUserAccesses
@@ -298,7 +301,7 @@ public static class CompanionAccessAdminEndpoints
             });
 
             await db.SaveChangesAsync(ct);
-            return Results.Ok(await BuildUserAccessItemAsync(db, access, userId, ct));
+            return Results.Ok(await BuildUserAccessItemAsync(db, access, entitlements, userId, ct));
         });
 
         // ── Tutor/support handoff queue (F-123) ────────────────────────────
@@ -371,11 +374,28 @@ public static class CompanionAccessAdminEndpoints
     private static async Task<CompanionUserAccessItem> BuildUserAccessItemAsync(
         LearnerDbContext db,
         ICompanionAccessResolver access,
+        IEffectiveEntitlementResolver entitlements,
         string userId,
         CancellationToken ct)
     {
         var decision = await access.ResolveAsync(userId, ct);
         var row = await ReadUserOverrideAsync(db, userId, ct);
+
+        // Whether the learner's PACKAGE includes Sami, independent of any per-user override, so the
+        // operator can still see "this package includes it" while a manual disable is in force.
+        var snapshot = await entitlements.ResolveAsync(userId, ct);
+        var planOverrides = await db.PlanModuleOverrides
+            .AsNoTracking()
+            .Where(o => o.ModuleKey == ModuleKeys.AiCompanion)
+            .Select(o => new { o.PlanCode, o.Enabled })
+            .ToListAsync(ct);
+        bool? planOverride = string.IsNullOrWhiteSpace(snapshot.PlanCode)
+            ? null
+            : planOverrides.FirstOrDefault(o => string.Equals(o.PlanCode, snapshot.PlanCode, StringComparison.OrdinalIgnoreCase))?.Enabled;
+        var packageIncludes = planOverride is not false
+            && (planOverride is true
+                || snapshot.IsModuleEnabled(ModuleKeys.AiCompanion)
+                || snapshot.HasCompanionEligiblePackage);
 
         return new CompanionUserAccessItem(
             userId,
@@ -389,7 +409,8 @@ public static class CompanionAccessAdminEndpoints
             row?.ExpiresAt,
             row?.Note,
             row?.UpdatedByAdminId,
-            row?.UpdatedAt);
+            row?.UpdatedAt,
+            packageIncludes);
     }
 
     /// <summary>
@@ -466,7 +487,8 @@ public sealed record CompanionUserAccessItem(
     DateTimeOffset? OverrideExpiresAt,
     string? OverrideNote,
     string? UpdatedByAdminId,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+    bool PackageIncludesCompanion);
 
 /// <summary>One plan's effective companion access and where it comes from.</summary>
 public sealed record CompanionPlanAccessItem(

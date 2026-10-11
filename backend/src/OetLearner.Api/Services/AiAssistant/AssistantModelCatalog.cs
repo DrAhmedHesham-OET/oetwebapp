@@ -90,6 +90,34 @@ public static class AssistantModelCatalog
     public static IReadOnlyList<string> LearnerModels { get; } =
         new[] { LearnerDefaultModel, LearnerClaudeModel }.Concat(UbagModels).ToArray();
 
+    /// <summary>
+    /// The only non-Claude models the staff Sami selector offers (owner decision 8, 11 Oct 2026:
+    /// OpenAI, Gemini, GLM-5.3-Flash, Claude). Every other adapter stays built and reachable per
+    /// thread, it is simply not offered, so an experiment never clutters the active configuration.
+    /// </summary>
+    public static readonly string[] StaffSamiNonClaudeModels =
+    [
+        "chatgpt_web|GPT-6",
+        "gemini_web|3.8 Flash High",
+        ZaiProviderDefaults.DefaultModel,
+    ];
+
+    /// <summary>True when a model belongs to one of the four families the staff selector offers.</summary>
+    public static bool IsStaffSamiModel(string? model) =>
+        !string.IsNullOrWhiteSpace(model)
+        && (IsClaudeApiModel(model)
+            || StaffSamiNonClaudeModels.Contains(model.Trim(), StringComparer.Ordinal));
+
+    /// <summary>Plain-language label for the config selector; unknown ids show as themselves.</summary>
+    public static string SamiModelLabel(string model)
+    {
+        if (string.Equals(model, "chatgpt_web|GPT-6", StringComparison.Ordinal)) return "OpenAI (ChatGPT) — GPT-6";
+        if (string.Equals(model, "gemini_web|3.8 Flash High", StringComparison.Ordinal)) return "Google Gemini — 3.8 Flash High";
+        if (string.Equals(model, ZaiProviderDefaults.DefaultModel, StringComparison.OrdinalIgnoreCase)) return "GLM-5.3-Flash (Z.AI)";
+        if (IsClaudeApiModel(model)) return $"Claude — {NativeClaudeModel(model)}";
+        return model;
+    }
+
     public static bool IsClaudeApiModel(string? model) =>
         !string.IsNullOrWhiteSpace(model)
         && ClaudeApiModelSet.Contains(NativeClaudeModel(model.Trim()))

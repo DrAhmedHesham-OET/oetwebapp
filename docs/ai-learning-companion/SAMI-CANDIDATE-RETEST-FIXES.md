@@ -88,39 +88,44 @@ Status vocabulary follows `SAMI-RUN-STATE.md`: nothing here is "tested" — ther
 * Per-turn budget is ~36,000 characters across up to 3 documents. Very long documents are answered from
   the selected pages and say so.
 
-## 3. Package → Sami access (P0 — owner's FINAL SAMI CHATBOT ACCESS RULE, 11 Oct 2026)
+## 3. Package -> Sami access (P0 - owner's FINAL SAMI COMMERCIAL + ACCESS DECISIONS, 11 Oct 2026)
 
-* Source of truth: the owner's **FINAL SAMI CHATBOT ACCESS RULE**, which supersedes the §10.1 table of the
-  v1.1 handover PDF wherever they differ (the PDF listed Writing/Speaking crash variants and Mega Special; the
-  owner's rule excludes them). `CompanionPackagePolicy` implements it from the catalog `ProductCategory` (or,
-  with no category, the plan-code prefix). The frontend mirror is `lib/companion-package-policy.ts`.
+* Source of truth: the owner's final decisions message of 11 Oct 2026, which supersedes the earlier
+  "FINAL SAMI CHATBOT ACCESS RULE" and the v1.1 PDF table wherever they differ. `CompanionPackagePolicy`
+  implements it from the catalog `ProductCategory` (or, with no category, the plan-code prefix). The
+  frontend mirror is `lib/companion-package-policy.ts`.
 
-  | Rule group | Catalog categories | Plans (current catalog) | Sami |
-  | --- | --- | --- | --- |
-  | Full Courses and every bundle containing one (Full + Tutor Book, Nursing + Assessment, Nursing Premium) | `full_course`, `full_course_bundle` | `full-condensed-medicine`, `full-condensed-medicine-tbook`, `full-nursing`, `full-nursing-assessment`, `full-nursing-premium`, `full-pharmacy`, `full-physiotherapy`, `full-allied-health` | **Automatic** |
-  | Full Crash Course and its "+ N letters" variants (and any equivalent variant configured later) | `crash_course`, `crash_course_bundle` | `crash-course`, `crash-3letters`, `crash-5letters` | **Automatic** |
-  | Writing Crash Course (+ 2/3/5/7/10 letters) | `writing_crash`, `writing_crash_bundle` | `writing-crash`, `writing-crash-2/3/5/7/10` | Not automatic |
-  | Speaking-only courses and private Speaking sessions | `speaking_crash`, `speaking_session` | `speaking-crash`, `speaking-1session`, `speaking-2sessions` | Not automatic |
-  | Combo packs with no Full Course in them (unclear, so held for approval — rule 6) | `combo_double`, `combo_mega` | `double-special`, `mega-special` | Not automatic |
-  | Tutor Book, Listening Recalls, Basic English, add-ons, `pkg_*` AI/mock packages | everything else | `tutor-book`, `listening-recalls`, `basic-english`, `addon-*`, `pkg_*` | Not automatic |
+  | Rule group | Catalog categories | Plans (current catalog) | Sami | Price rule |
+  | --- | --- | --- | --- | --- |
+  | Full Courses and every bundle containing one | `full_course`, `full_course_bundle` | the 8 `full-*` plans | **Automatic** | +GBP 5 |
+  | Full Crash Course and "+ N letters" variants (and any equivalent variant configured later) | `crash_course`, `crash_course_bundle` | `crash-course`, `crash-3letters`, `crash-5letters` | **Automatic** | +GBP 5 |
+  | Mega Special, Double Special (named explicitly, no Full Course inside) | `combo_mega`, `combo_double` | `mega-special`, `double-special` | **Automatic** | +GBP 3 |
+  | Writing Crash (all letter variants), Speaking crash / private sessions | `writing_crash*`, `speaking_crash`, `speaking_session` | `writing-crash*`, `speaking-*` | Not automatic | none |
+  | Tutor Book, Recalls, Basic English, add-ons, `pkg_*` AI/mock packages | everything else | `tutor-book`, `listening-recalls`, `basic-english`, `addon-*`, `pkg_*` | Not automatic | none |
 
 * It only ever **adds** a grant: a per-plan "off" override and a per-user disable still win, and disabling
   Sami never touches course access (separate table). Eligibility is derived at read time from the live
-  entitlement, so **existing eligible users are covered on deploy with no backfill job** — and a learner whose
-  only package is now excluded (for example Writing Crash) stops receiving Sami automatically; an admin can
-  still enable Sami for that individual. It clears on course expiry. A learner holding a Full Course plus any
-  other product is eligible through the Full Course.
-* Admin: `/admin/companion/access` lists every active plan with its effective state and source
-  (`Full Course` for category-eligible plans, `override`, `manifest`, `none`) — that screen is the audit view
-  of this mapping. Per-plan grant/revoke/reset write `AuditEvent` rows; per-user enable/disable were already audited.
-* **Package copy (rule 5).** The bullet **"Full access to Sami AI Chatbot"** is appended to the feature list of
-  every eligible package at render time (`applyWebsitePackageOverlay`, so an admin overlay that replaces or
-  empties the list cannot drop it) and to the static factory default; it is not added to any other package.
-  The learner dashboard subscription strip shows a **Sami AI Chatbot** chip when the learner's package includes
-  Sami (`includesCompanion` on `GET /v1/me/entitlement-snapshot`).
+  entitlement, so **existing eligible users - including existing Mega and Double Special owners - are
+  covered on deploy with no backfill job**. A learner whose only package is now excluded (for example
+  Writing Crash) stops receiving Sami automatically; an admin can still enable them individually.
+* **Package copy.** Every eligible package carries the headline "Full access to Sami - your Personal OET AI
+  Learning Companion" plus four supporting lines (planning, platform questions, uploads, memory), appended at
+  render time (`applyWebsitePackageOverlay`) so an admin overlay cannot drop them. The learner dashboard shows
+  the same inclusion with a link to Sami (`includesCompanion` on `GET /v1/me/entitlement-snapshot`).
+* **Prices.** `Admin > Billing > Sami Pricing` (`/admin/billing/sami-pricing`) lists every package with
+  old price, increase, new price and "Sami included", and applies the increase in one confirmed click. It
+  changes only plans still at their website list price (a plan already at the new price, or at some other
+  price, is shown and left alone), mints a normal catalog version and writes one `SamiPriceUplift` audit
+  event per plan, which is also the "already applied" marker.
 
-Not applied (commercial decision, not code): the **+£5 price uplift** on the eligible packages. Prices are
-`BillingPlan` rows edited in Admin > Billing; they were not changed here.
+### Where the admin controls are
+
+| Question | Where |
+| --- | --- |
+| Which model/provider powers Sami (global default) | `Admin > Sami Model & Provider` (`/admin/ai-assistant/config`, tab "Models & Limits"): one card per audience - candidates, admins, tutors. Candidates are never offered Claude. Click "Save Configuration". |
+| Different provider per candidate | Not implemented. A candidate can pin a model per conversation from the Sami panel (limited list). |
+| Sami on/off for one candidate | `Admin > Users > (candidate) > Sami AI Companion` card: ON/OFF badge, source ("included through package" / "switched on or off by an admin"), package name, "Package includes Sami", Turn Sami ON / OFF / Use package default. Same data as `/admin/companion/access`. Never touches course access. |
+| Which packages include Sami | `Admin > Learning Companion` (`/admin/companion/access`), per-plan table. |
 
 ## 4. Name, icon, branding (P1, completed against the FINAL PDF)
 
