@@ -3372,6 +3372,7 @@ app.MapPrivateSpeakingEndpoints();
 app.MapSpeakingAliasEndpoints();
 app.MapLiveClassEndpoints();
 app.MapTutorEndpoints();
+app.MapCompanionTutorBriefEndpoints();
 app.MapSpeakingCalibrationEndpoints();
 app.MapSpeakingGraderCalibrationEndpoints();
 app.MapSpeakingAudioProbeEndpoints();
