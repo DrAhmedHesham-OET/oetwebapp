@@ -98,3 +98,10 @@ public static class CompanionTutorBriefEndpoints
         return app;
     }
 }
+
+file static class CompanionTutorBriefHttpContextExtensions
+{
+    internal static string UserId(this HttpContext httpContext)
+        => httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+           ?? throw new InvalidOperationException("Authenticated user id is required.");
+}
