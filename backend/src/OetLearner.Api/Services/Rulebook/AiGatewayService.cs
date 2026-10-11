@@ -1184,6 +1184,7 @@ public sealed class AiGatewayService(
                 }
 
                 if (classification.Disposition != AiRetryDisposition.Retry
+                    || string.Equals(providerRequest.ProviderCode, "ubag", StringComparison.OrdinalIgnoreCase)
                     || attempt >= classification.MaxRetries)
                 {
                     throw;

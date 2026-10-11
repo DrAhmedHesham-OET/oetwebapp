@@ -105,6 +105,14 @@ public static class AiAssistantEndpoints
                 return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "Only the OET Personal Ai Assistant is available to learners.");
             if (model is not null && !AssistantModelCatalog.IsThreadSelectable(model))
                 return new ApiErrorResult(400, "ai_assistant_model_unknown", "Unknown assistant model.");
+            if (AssistantModelCatalog.IsUbagModel(model))
+            {
+                var row = await providerRegistry.FindByCodeAsync(UbagProviderRouteDefaults.ProviderCode, ct);
+                if (row is null || string.IsNullOrWhiteSpace(row.ApiKeyHint)
+                    || !row.AllowedModelsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Contains(model, StringComparer.OrdinalIgnoreCase))
+                    return new ApiErrorResult(400, "ai_assistant_model_unavailable", "This UBAG model is not available right now.");
+            }
 
             if (AssistantModelCatalog.IsOpenCodeModel(model))
             {
@@ -172,12 +180,19 @@ public static class AiAssistantEndpoints
                     models = learnerModels
                 });
             }
-            var ubagModels = AssistantModelCatalog.UbagModels.ToArray();
+            var ubagRow = await providerRegistry.FindByCodeAsync(UbagProviderRouteDefaults.ProviderCode, ct);
+            var ubagAllowed = new HashSet<string>(
+                (ubagRow?.AllowedModelsCsv ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                StringComparer.OrdinalIgnoreCase);
+            var ubagModels = ubagRow is null || string.IsNullOrWhiteSpace(ubagRow.ApiKeyHint)
+                ? Array.Empty<string>()
+                : AssistantModelCatalog.UbagModels.Where(m => ubagAllowed.Contains(m)).ToArray();
             var groups = new List<object>
             {
                 new { provider = AssistantModelCatalog.AnthropicProviderCode, label = "Claude (API)", models = AssistantModelCatalog.ClaudeApiModels },
-                new { provider = UbagProviderRouteDefaults.ProviderCode, label = "UBAG (browser)", models = ubagModels },
             };
+            if (ubagModels.Length > 0)
+                groups.Add(new { provider = UbagProviderRouteDefaults.ProviderCode, label = "UBAG (browser)", models = ubagModels });
             var models = AssistantModelCatalog.ClaudeApiModels.Concat(ubagModels);
 
             // Z.AI group for staff. Offered only while that row is active and credentialed, so the

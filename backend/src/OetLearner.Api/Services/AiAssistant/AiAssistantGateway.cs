@@ -83,6 +83,11 @@ public sealed class AiAssistantGateway(
         // Z.AI ids stay on z-ai, OpenCode ids stay on opencode.
         var route = await routeResolver.ResolveAsync(featureCode, ct);
         var isLearner = featureCode == AiFeatureCodes.AiAssistantLearner;
+        if (modelOverride is not null && !AssistantModelCatalog.IsThreadSelectable(modelOverride))
+        {
+            yield return new LlmTextChunk("This conversation's selected model is no longer available. Choose a current model before sending another message.");
+            yield break;
+        }
 
         // Owner directive 2026-10-09: the learner is UNPINNED. Both the model and its provider used
         // to be hardcoded here, so no admin screen could change the chatbot every real learner uses.
@@ -328,32 +333,6 @@ public sealed class AiAssistantGateway(
         providerCode = chain[0].ProviderCode;
         model = chain[0].Model;
         isOpenCode = IsOpenCodeCode(providerCode);
-
-        // UBAG's browser facade cannot serve tool calls (see
-        // RegistryBackedProvider.CallOpenAiCompatibleAsync) — every assistant
-        // turn resolves tools for its feature, so a UBAG-routed thread would
-        // always burn a budget-reserved round trip only to fail. Refuse
-        // up front with an actionable message instead.
-        if (tools.Count > 0 && string.Equals(providerCode, "ubag", StringComparison.OrdinalIgnoreCase))
-        {
-            await RecordFailureAsync(
-                featureCode,
-                userId,
-                providerCode,
-                model,
-                AiCallOutcome.GatewayRefused,
-                "ubag_tools_unsupported",
-                "The selected model does not support the assistant's tools.",
-                requestSystemPrompt: null,
-                requestUserPrompt: messages.LastOrDefault(m => m.Role == "user")?.Content,
-                startedAt,
-                stopwatch,
-                CancellationToken.None,
-                policyTrace: quotaDecision?.PolicyTrace);
-            yield return new LlmTextChunk(
-                "The selected model doesn't support this assistant's tools. Pick a Claude model instead.");
-            yield break;
-        }
 
         DirectAiOperationLease? lease = null;
         if (directRecorder is not null)
@@ -766,7 +745,11 @@ public sealed class AiAssistantGateway(
         //
         // The order differs because the entitlement differs: a learner must never be silently moved
         // onto a staff-grade provider, whereas a failed staff request can afford the longer walk.
-        if (isLearner)
+        if (string.Equals(primaryProviderCode, "ubag", StringComparison.OrdinalIgnoreCase))
+        {
+            // An explicit browser selection must not silently become an API model.
+        }
+        else if (isLearner)
         {
             Add(OpenCodeProviderDefaults.ProviderCode, OpenCodeProviderDefaults.DefaultModel);
             Add(AssistantModelCatalog.AnthropicProviderCode, CoreAiProviderSeeder.AnthropicDefaultModel);
@@ -785,17 +768,11 @@ public sealed class AiAssistantGateway(
             ct.ThrowIfCancellationRequested();
             if (!seen.Add(code)) continue;
 
-            // A learner must never be routed to UBAG: the browser facade cannot serve tools and is a
-            // staff-grade surface. ResolveProviderAsync would find it, so it is excluded here.
+            // Browser providers remain a staff-only surface; learner entitlements are unchanged.
             if (isLearner && string.Equals(code, "ubag", StringComparison.OrdinalIgnoreCase)) continue;
 
             var resolved = await ResolveProviderAsync(code, model, ct);
             if (resolved is null) continue;
-
-            // UBAG is in no learner's chain and no staff chain worth serving a tool turn through; the
-            // caller's tool guard already refuses it, but keeping it out of the chain avoids the
-            // wasted attempt entirely.
-            if (string.Equals(resolved.ProviderCode, "ubag", StringComparison.OrdinalIgnoreCase)) continue;
 
             chain.Add(resolved);
         }

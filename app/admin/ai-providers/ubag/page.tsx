@@ -70,65 +70,15 @@ interface BoardGroup {
 
 const UBAG_PROVIDER_CODE = 'ubag';
 
-/**
- * Operator-curated ChatGPT default: GPT-5.6 Sol at Medium thinking. The
- * facade also accepts every manifest choice value (older models, o3,
- * Instant/High), but those are legacy/advanced — the board surfaces Sol +
- * Medium only so the operator can never pick a stale or wrong-effort combo.
- * Full catalog (incl. duck.ai reasoning, gemini flashes, deepseek modes)
- * stays one click away via Discover models.
- */
-const CHATGPT_MODEL = 'chatgpt_web|GPT-5.6 Sol';
-const CHATGPT_THINKING = 'chatgpt_web|Medium';
-const CHATGPT_SOL_MEDIUM = 'chatgpt_web|GPT-5.6 Sol + Medium';
-
+// Chat models verified through OET's production credential. Discovery may
+// narrow this list, but cannot reintroduce settings, mocks or retired providers.
 const UBAG_MODEL_FALLBACK = [
-  'mock',
-  'mock|mock-fast',
-  'mock|mock-deep',
-  'mock|standard',
-  'mock|extended',
+  'chatgpt_web|GPT-5.6 Sol',
+  'duckai_web|GPT-6 Luna',
   'deepseek_web',
-  'deepseek_web|Expert',
-  'deepseek_web|Instant',
-  'deepseek_web|Vision',
-  'chatgpt_web',
-  CHATGPT_SOL_MEDIUM,
-  'claude_web',
-  'gemini_web',
-  'gemini_web|3.8 Flash',
-  'gemini_web|3.7 Flash',
-  'gemini_web|3.6 Flash',
-  'gemini_web|3.5 Flash',
-  'gemini_web|3.1 Flash-Lite',
-  'gemini_web|3.1 Pro',
-  'mistral_lechat',
-  'perplexity_web',
-  'duckai_web',
-  'duckai_web|GPT-5.6 Luna',
-  'duckai_web|GPT-5.4 mini',
-  'duckai_web|Claude Haiku 4.5',
-  'duckai_web|Mistral Small 4',
-  'duckai_web|gpt-oss 120B',
-  'duckai_web|Gemma 4 31B',
-  'duckai_web|Fast',
-  'duckai_web|Reasoning',
-  'generic_chat',
-  'generic_form',
-  'whisper-1',
 ];
-
-/**
- * Display labels for composite facade IDs. The facade model string stays the
- * wire value; the label is what the operator reads.
- */
-const MODEL_LABELS: Record<string, string> = {
-  [CHATGPT_SOL_MEDIUM]: 'chatgpt_web · GPT-5.6 Sol + Medium (recommended)',
-};
-
-const modelLabel = (m: string) => MODEL_LABELS[m] ?? m;
-
-const CHATGPT = 'chatgpt_web';
+const modelLabel = (m: string) => m;
+const CHATGPT = 'chatgpt_web|GPT-5.6 Sol';
 const DEEPSEEK = 'deepseek_web';
 
 const GROUPS: BoardGroup[] = [
@@ -356,30 +306,14 @@ export default function UbagBoardPage() {
     [knownCodes],
   );
 
-  // The full discovered facade catalog is the source of truth for "any UBAG
-  // model": every selector unions it with the fallback list and with any
-  // draft/route value, so an operator can always pick any model UBAG serves.
-  const allUbagModels = useMemo(() => {
-    const seen = new Set<string>();
-    const all: string[] = [];
-    for (const m of [...models, ...UBAG_MODEL_FALLBACK, ubag?.defaultModel ?? '']) {
-      if (m && !seen.has(m)) {
-        seen.add(m);
-        all.push(m);
-      }
-    }
-    return all;
-  }, [models, ubag?.defaultModel]);
-
+  const allUbagModels = useMemo(
+    () => ubagReady ? UBAG_MODEL_FALLBACK.filter((m) => models.includes(m)) : [],
+    [models, ubagReady],
+  );
   const modelOptionsFor = useCallback(
-    (draft: string) =>
-      (allUbagModels.includes(draft) || draft === '' ? allUbagModels : [...allUbagModels, draft]).map((m) => ({
-        value: m,
-        label: modelLabel(m),
-      })),
+    (_draft: string) => allUbagModels.map((m) => ({ value: m, label: modelLabel(m) })),
     [allUbagModels],
   );
-
   const facadeTestModelOptions = useMemo(
     () => allUbagModels
       .filter((model) => model !== 'whisper-1' && model !== 'generic_form')

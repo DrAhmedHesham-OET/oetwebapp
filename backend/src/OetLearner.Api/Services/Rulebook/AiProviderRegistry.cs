@@ -384,11 +384,9 @@ public sealed class RegistryBackedProvider(
         var tools = AiProviderPayloadBuilder.BuildOpenAiTools(request.Tools);
         if (ubagFacade && tools.Count > 0)
         {
-            throw new InvalidOperationException(
-                "UBAG provider call failed: the UBAG browser facade does not support native function calling (tools/tool_choice). " +
-                "Route tool-using features to an Anthropic/OpenAI row, or call a UBAG text-only feature without tools.");
+            UbagToolBridge.Prepare((List<Dictionary<string, object?>>)payload["messages"]!, request);
         }
-        if (tools.Count > 0)
+        if (!ubagFacade && tools.Count > 0)
         {
             payload["tools"] = tools;
             var toolChoice = AiProviderPayloadBuilder.ResolveToolChoice(request.ToolChoice, baseUrl);
@@ -416,7 +414,7 @@ public sealed class RegistryBackedProvider(
 
             try
             {
-                if (supportsStreaming && OetLearner.Api.Services.Ai.StreamingChatCompletionsCall.IsStreamingEnabled())
+                if (!ubagFacade && supportsStreaming && OetLearner.Api.Services.Ai.StreamingChatCompletionsCall.IsStreamingEnabled())
                 {
                     var streamed = await OetLearner.Api.Services.Ai.StreamingChatCompletionsCall.CompleteStreamingAsync(
                         client, payload, request, providerLabel, sendStreamOptions: openCode, ct);
@@ -511,7 +509,11 @@ public sealed class RegistryBackedProvider(
         var servedModel = root.TryGetProperty("model", out var servedEl) && servedEl.ValueKind == JsonValueKind.String
             ? servedEl.GetString()
             : null;
-        if (toolCalls is null)
+        if (ubagFacade && request.Tools is { Count: > 0 })
+        {
+            (text, toolCalls) = UbagToolBridge.Parse(text, request);
+        }
+        else if (toolCalls is null)
         {
             toolCalls = AiProviderPayloadBuilder.CoerceToolCallsFromJsonText(
                 text, request.Tools, request.ToolChoice);
@@ -527,7 +529,7 @@ public sealed class RegistryBackedProvider(
         var finishReason = choice.TryGetProperty("finish_reason", out var finish) ? finish.GetString() : null;
         return new AiProviderCompletion
         {
-            Text = text, Usage = usage, ToolCalls = toolCalls, FinishReason = finishReason, ServedModel = servedModel,
+            Text = text, Usage = usage, ToolCalls = toolCalls, FinishReason = toolCalls is { Count: > 0 } ? "tool_calls" : finishReason, ServedModel = servedModel,
             ReasoningContent = openCode && message.TryGetProperty("reasoning_content", out var reasoning)
                 && reasoning.ValueKind == JsonValueKind.String ? reasoning.GetString() : null,
         };

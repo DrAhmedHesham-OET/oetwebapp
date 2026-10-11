@@ -61,8 +61,7 @@ public static class AssistantModelCatalog
 
     private static readonly HashSet<string> UbagModelSet = new(
         UbagProviderRouteDefaults.AllowedModelsCsv
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Append(UbagCompositeModel),
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
         StringComparer.Ordinal);
 
     public static IReadOnlyList<string> UbagModels { get; } = UbagModelSet
