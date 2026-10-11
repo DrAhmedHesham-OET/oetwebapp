@@ -46,7 +46,6 @@ public static class AssistantModelCatalog
     public static string LearnerDefaultProviderCode
         => ProviderCodeForModel(LearnerDefaultModel) ?? ZaiProviderDefaults.ProviderCode;
 
-    public const string UbagCompositeModel = "chatgpt_web|GPT-5.6 Sol + Medium";
 
     public static readonly string[] ClaudeApiModels =
     [

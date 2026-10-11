@@ -73,12 +73,12 @@ const UBAG_PROVIDER_CODE = 'ubag';
 // Chat models verified through OET's production credential. Discovery may
 // narrow this list, but cannot reintroduce settings, mocks or retired providers.
 const UBAG_MODEL_FALLBACK = [
-  'chatgpt_web|GPT-5.6 Sol',
+  'chatgpt_web|GPT-6',
   'duckai_web|GPT-6 Luna',
   'deepseek_web',
 ];
 const modelLabel = (m: string) => m;
-const CHATGPT = 'chatgpt_web|GPT-5.6 Sol';
+const CHATGPT = 'chatgpt_web|GPT-6';
 const DEEPSEEK = 'deepseek_web';
 
 const GROUPS: BoardGroup[] = [

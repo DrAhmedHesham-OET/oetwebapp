@@ -279,7 +279,10 @@ public sealed class RegistryBackedProvider(
             // check, which is a property of that gateway's protocol and not of the model list.
             var declaredModels = first.AllowedModelsCsv
                 .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            if (declaredModels.Length > 0 && !declaredModels.Contains(request.Model, StringComparer.OrdinalIgnoreCase))
+            // The transcription endpoint's compatibility alias is not a chat
+            // model and must never appear in the assistant's chooser.
+            var transcriptionAlias = first.Code == "ubag" && request.AudioAttachments is { Count: > 0 } && request.Model == "whisper-1";
+            if (!transcriptionAlias && declaredModels.Length > 0 && !declaredModels.Contains(request.Model, StringComparer.OrdinalIgnoreCase))
                 throw new InvalidOperationException(
                     $"Model '{request.Model}' is not in the allow-list for provider '{first.Code}'. Check /admin/ai-providers.");
             if (OpenCodeProviderDefaults.ProviderCode.Equals(first.Code, StringComparison.OrdinalIgnoreCase)

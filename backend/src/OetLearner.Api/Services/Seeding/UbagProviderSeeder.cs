@@ -29,7 +29,7 @@ namespace OetLearner.Api.Services.Seeding;
 // rows. Everything starts OFF; the admin enables group by group.
 //
 // Model naming: the facade accepts a UBAG target (e.g. `chatgpt_web`) or
-// `target|setting` (e.g. `chatgpt_web|GPT-5.6 Sol`); see
+// `target|setting` (e.g. `chatgpt_web|GPT-6`); see
 // GET /v1/openai/models. Connection checks use a real verified browser model.
 //
 // Safe fallback: UBAG failures (including the private-network guard when
@@ -53,7 +53,7 @@ public static class UbagProviderRouteDefaults
 
     // Production-canary-verified chat choices; settings and mocks are not models.
     public const string AllowedModelsCsv =
-        "chatgpt_web|GPT-5.6 Sol,duckai_web|GPT-6 Luna,deepseek_web";
+        "chatgpt_web|GPT-6,duckai_web|GPT-6 Luna,deepseek_web";
 }
 
 /// <summary>Idempotent startup seeder for the UBAG provider row.</summary>
@@ -110,6 +110,11 @@ public static class UbagProviderSeeder
 
         if (provider is not null)
         {
+            if (provider.DefaultModel.StartsWith("chatgpt_web", StringComparison.Ordinal) && provider.DefaultModel != "chatgpt_web|GPT-6")
+            {
+                provider.DefaultModel = "chatgpt_web|GPT-6";
+                inserted++;
+            }
             if (provider.DefaultModel == "mock")
             {
                 provider.DefaultModel = UbagProviderRouteDefaults.DefaultModel;
@@ -122,6 +127,14 @@ public static class UbagProviderSeeder
             }
         }
         if (inserted > 0) await db.SaveChangesAsync(ct);
+        // Owner requested GPT-6 for ChatGPT. Upgrade routing preferences, while
+        // retaining immutable message/job provenance from the older models.
+        await db.AiAssistantThreads
+            .Where(t => t.ModelOverride != null && t.ModelOverride.StartsWith("chatgpt_web") && t.ModelOverride != "chatgpt_web|GPT-6")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.ModelOverride, "chatgpt_web|GPT-6"), ct);
+        await db.AiFeatureRoutes
+            .Where(r => r.ProviderCode == UbagProviderRouteDefaults.ProviderCode && r.Model != null && r.Model.StartsWith("chatgpt_web") && r.Model != "chatgpt_web|GPT-6")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.Model, "chatgpt_web|GPT-6"), ct);
         return inserted;
     }
 }
