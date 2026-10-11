@@ -102,8 +102,21 @@ public static class AiPipelineJson
 public static class AiPipelineDefaults
 {
     public const string MaxProvider = "writing-claude-sub";
+
+    /// <summary>The second Claude Max subscription account (the "Max pool"). Seeded inactive, so a plan only
+    /// includes it once an admin has activated the row after its sidecar login.</summary>
+    public const string MaxProvider2 = "writing-claude-sub-2";
+
     public const string ClaudeApiProvider = "anthropic";
     public const string CodexProvider = "writing-codex-sub";
+
+    /// <summary>
+    /// The owner's Google Gemini API as a TEXT grading route (owner directive 2026-10-11): the final grading fallback,
+    /// after Claude Max and the paid Anthropic API, replacing Codex in the two grading stages. Reviewers and live voice
+    /// are untouched. Registry row <c>gemini-text</c> (OpenAI-compatible endpoint of the Gemini API); distinct from the
+    /// live-voice provider key <c>gemini</c> and from the pronunciation audio row so the three never share a card.
+    /// </summary>
+    public const string GeminiProvider = "gemini-text";
 
     /// <summary>
     /// Z.AI / GLM — the owner's LAST-RESORT hop (owner directive 2026-10-09).
@@ -127,28 +140,35 @@ public static class AiPipelineDefaults
     public const string ClaudeModel = "claude-opus-5-5";
     public const string CodexModel = "gpt-6.1-sol";
 
+    /// <summary>The Gemini model the platform already calls with the owner's key (pronunciation scoring).</summary>
+    public const string GeminiModel = "gemini-3.5-flash";
+
     /// <summary>GLM's multimodal default. Multimodal because a pipeline call can carry an excerpt,
     /// and JSON-capable because every grading/review hop parses a typed DTO.</summary>
     public const string ZaiModel = "glm-5.3-flash";
 
     public static IReadOnlyList<AiPipelineHop> For(string stageKey) => stageKey switch
     {
+        // Grading (owner directive 2026-10-11): Claude Max pool -> paid Anthropic API -> Gemini API, Gemini final.
+        // This is the PERMANENT order (used for first setup and "Restore built-in order"). The temporary
+        // promotional-credit period (API first until 24 Oct 2026) is a scheduled change, see AiPipelineOwnerSchedules.
         AiPipelineStageKeys.WritingGrade =>
         [
             new(MaxProvider, ClaudeModel, true, 2, 420),
+            new(MaxProvider2, ClaudeModel, true, 2, 420),
             // 300 s (was 150): the paid-API hop now runs extended thinking at the approved HIGH effort
             // (owner directive 2026-10-10), which takes longer than Claude's default depth.
             new(ClaudeApiProvider, ClaudeModel, true, 1, 300),
-            new(CodexProvider, CodexModel, true, 2, 420),
-            new(ZaiProvider, ZaiModel, true, 1, 180),
+            new(GeminiProvider, GeminiModel, true, 2, 240),
         ],
         AiPipelineStageKeys.SpeakingGrade =>
         [
             new(MaxProvider, ClaudeModel, true, 1, 900),
+            new(MaxProvider2, ClaudeModel, true, 1, 900),
             // Owner correction 9 Oct 2026: the API hop is the approved claude-opus-5-5, never sonnet-5
             // (the initial seed predated the pipeline API-first flip).
             new(ClaudeApiProvider, ClaudeModel, true, 1, 900),
-            new(ZaiProvider, ZaiModel, true, 1, 300),
+            new(GeminiProvider, GeminiModel, true, 1, 300),
         ],
         AiPipelineStageKeys.WritingReview or AiPipelineStageKeys.SpeakingReview =>
         [

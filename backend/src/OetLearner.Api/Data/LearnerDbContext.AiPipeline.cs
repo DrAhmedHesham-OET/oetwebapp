@@ -10,6 +10,7 @@ public partial class LearnerDbContext
     public DbSet<AiPipelineStage> AiPipelineStages => Set<AiPipelineStage>();
     public DbSet<AiPipelineStageRevision> AiPipelineStageRevisions => Set<AiPipelineStageRevision>();
     public DbSet<AiCreditGrant> AiCreditGrants => Set<AiCreditGrant>();
+    public DbSet<AiPipelineScheduledChange> AiPipelineScheduledChanges => Set<AiPipelineScheduledChange>();
 
     // AI Pipeline Control Center phase 2: pins GrantUsd to the numeric(12,2) the
     // hand-authored 20270118090000_AddAiCreditGrants migration created, so the

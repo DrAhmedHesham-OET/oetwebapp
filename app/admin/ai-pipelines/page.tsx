@@ -15,7 +15,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, GripVertical, History, KeyRound, Plus, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CalendarClock, GripVertical, History, KeyRound, Plus, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import { AdminSettingsLayout, SettingsSection } from '@/components/admin/layout/admin-settings-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
@@ -37,7 +37,9 @@ import { CostBreakdownPanel } from '@/components/domain/admin/ai-pipelines/cost-
 import { InfoTip } from '@/components/domain/admin/ai-pipelines/info-tip';
 import { PipelineGuide } from '@/components/domain/admin/ai-pipelines/pipeline-guide';
 import {
+  cancelPipelineSchedule,
   createCreditGrant,
+  createPipelineSchedule,
   deleteCreditGrant,
   drainSubscriptionAccount,
   fetchBenchmarkRuns,
@@ -53,10 +55,12 @@ import {
   type BenchmarkRun,
   type CreditGrantInput,
   type OverviewWindow,
+  type PipelineHop,
   type PipelineHopInput,
   type PipelineOverview,
   type PipelineProvider,
   type PipelineRevision,
+  type PipelineSchedule,
   type PipelineStage,
   type PipelineSubscriptionAccountView,
   type PipelinesResponse,
@@ -490,6 +494,20 @@ export default function AiPipelinesPage() {
 
   const maxBanners = data.stages.filter((s) => s.maxNotFirst || s.maxDisabled);
 
+  // The promotional-credit guard only acts while the paid API stands AHEAD of the Claude Max pool (it protects "credit
+  // first"). In the permanent order (Max first) the API is an ordinary fallback and the guard is idle.
+  const guardProvider = overview?.creditGuard?.providerCode ?? 'anthropic';
+  const guardActsOnAGradingStage = data.stages.some((s) => {
+    if (s.kind !== 'grading') return false;
+    let seenMax = false;
+    for (const h of s.hops) {
+      if (!h.enabled) continue;
+      if (h.provider === guardProvider) return !seenMax;
+      if (h.provider.startsWith(MAX_CODE)) seenMax = true;
+    }
+    return false;
+  });
+
   return (
     <AdminSettingsLayout {...layoutProps}>
       {maxBanners.length > 0 && (
@@ -499,16 +517,33 @@ export default function AiPipelinesPage() {
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
               Claude Max is not first in every grading stage
             </p>
-            {maxBanners.map((s) => (
-              <p key={s.stageKey} className="text-admin-fg-default">
-                {s.label}: {s.maxDisabled ? 'Claude Max is switched off' : 'Claude Max is not the first step'}
-                {s.lastChange ? ` (version ${s.lastChange.version} by ${s.lastChange.changedBy ?? 'unknown'}, ${new Date(s.lastChange.at).toLocaleString()})` : ''}.
-                Use &ldquo;Restore built-in order&rdquo; to put it back first.
-              </p>
-            ))}
+            {maxBanners.map((s) => {
+              // A pending scheduled change that puts Claude Max first again is the planned end of this state.
+              const maxFirstAgain = (data.schedules ?? [])
+                .filter((c) => c.stageKey === s.stageKey && c.status === 'pending' && c.hops.find((h) => h.enabled)?.provider === MAX_CODE)
+                .sort((a, b) => new Date(a.effectiveAt).getTime() - new Date(b.effectiveAt).getTime())[0];
+              return (
+                <p key={s.stageKey} className="text-admin-fg-default">
+                  {s.label}: {s.maxDisabled ? 'Claude Max is switched off' : 'Claude Max is not the first step'}
+                  {s.lastChange ? ` (version ${s.lastChange.version} by ${s.lastChange.changedBy ?? 'unknown'}, ${new Date(s.lastChange.at).toLocaleString()})` : ''}.
+                  {maxFirstAgain
+                    ? ` A scheduled change puts Claude Max first again on ${new Date(maxFirstAgain.effectiveAt).toLocaleString()}.`
+                    : ' Use “Restore built-in order” to put it back first.'}
+                </p>
+              );
+            })}
           </CardContent>
         </Card>
       )}
+
+      <ScheduleSection
+        schedules={data.schedules ?? []}
+        stages={data.stages}
+        nameOf={nameOf}
+        drafts={drafts}
+        disableMaxConfirmation={data.disableMaxConfirmation}
+        onChanged={load}
+      />
 
       <SettingsSection
         id="guide"
@@ -1101,7 +1136,15 @@ export default function AiPipelinesPage() {
             </table>
           </div>
         )}
-        {overview?.creditGuard?.active ? (
+        {overview?.creditGuard?.active && !guardActsOnAGradingStage ? (
+          <p className="mt-3 rounded-md border border-admin-border bg-admin-bg-subtle px-3 py-2 text-sm text-admin-fg-default" role="status">
+            <strong className="font-semibold">Credit guard idle</strong> — the Claude Max pool already stands ahead of
+            the {overview.creditGuard.providerCode} step in the saved order, so the API is an ordinary paid fallback and
+            the promotional balance ({fmtUsd(overview.creditGuard.remainingUsd)} of {fmtUsd(overview.creditGuard.grantUsd)})
+            does not remove it.
+          </p>
+        ) : null}
+        {overview?.creditGuard?.active && guardActsOnAGradingStage ? (
           <p className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-admin-fg" role="status">
             <strong className="font-semibold">Credit guard {overview.creditGuard.mode}</strong>{' '}
             — promotional balance {fmtUsd(overview.creditGuard.remainingUsd)} remaining of{' '}
@@ -1239,6 +1282,235 @@ export default function AiPipelinesPage() {
         )}
       </SettingsSection>
     </AdminSettingsLayout>
+  );
+}
+
+const SCHEDULE_STATUS: Record<PipelineSchedule['status'], { label: string; variant: 'info' | 'warning' | 'success' | 'muted' | 'danger' }> = {
+  pending: { label: 'Scheduled', variant: 'info' },
+  applying: { label: 'Applying…', variant: 'warning' },
+  applied: { label: 'Applied', variant: 'success' },
+  cancelled: { label: 'Cancelled', variant: 'muted' },
+  failed: { label: 'Failed', variant: 'danger' },
+};
+
+/** "1. Claude API → 2. Claude Max → 3. Gemini" plus the steps that are switched off. */
+function OrderChips({ hops, name }: { hops: PipelineHop[]; name: (code: string) => string }) {
+  const on = hops.filter((h) => h.enabled);
+  const off = hops.filter((h) => !h.enabled);
+  return (
+    <div className="space-y-1">
+      <ol className="flex flex-wrap items-center gap-1 text-sm" aria-label="Resulting order">
+        {on.map((h, i) => (
+          <li key={h.provider} className="flex items-center gap-1">
+            {i > 0 && <span className="text-admin-fg-muted" aria-hidden="true">→</span>}
+            <Badge variant={i === 0 ? 'info' : 'muted'}>{i + 1}. {name(h.provider)}</Badge>
+          </li>
+        ))}
+      </ol>
+      {off.length > 0 && (
+        <p className="text-2xs text-admin-fg-muted">Off: {off.map((h) => name(h.provider)).join(', ')}</p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Scheduled routing changes (owner directive 2026-10-11): "use the promotional credit first until 24 Oct, then Claude
+ * Max first from 25 Oct". A scheduled change is only a request until it falls due; then the server applies it as a normal
+ * new saved version (History shows it as kind "scheduled"). Nothing here changes the live order today.
+ */
+function ScheduleSection({
+  schedules,
+  stages,
+  nameOf,
+  drafts,
+  disableMaxConfirmation,
+  onChanged,
+}: {
+  schedules: PipelineSchedule[];
+  stages: PipelineStage[];
+  nameOf: (stageKey: string, code: string) => string;
+  drafts: Record<string, Draft>;
+  disableMaxConfirmation: string;
+  onChanged: () => Promise<void>;
+}) {
+  const [stageKey, setStageKey] = useState<string>(stages.find((s) => s.kind === 'grading')?.stageKey ?? stages[0]?.stageKey ?? '');
+  const [when, setWhen] = useState('');
+  const [title, setTitle] = useState('');
+  const [reason, setReason] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const stage = stages.find((s) => s.stageKey === stageKey);
+  const draft = stage ? drafts[stage.stageKey] ?? toDraft(stage) : null;
+  const disablesMax =
+    !!stage && !!draft && stage.kind === 'grading' &&
+    stage.hops.some((h) => h.provider === MAX_CODE && h.enabled) &&
+    !draft.hops.some((h) => h.provider === MAX_CODE && h.enabled);
+  const timeZone = typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'local time';
+
+  const ordered = useMemo(() => {
+    const pending = schedules
+      .filter((s) => s.status === 'pending' || s.status === 'applying')
+      .sort((a, b) => new Date(a.effectiveAt).getTime() - new Date(b.effectiveAt).getTime());
+    const done = schedules
+      .filter((s) => s.status !== 'pending' && s.status !== 'applying')
+      .sort((a, b) => new Date(b.effectiveAt).getTime() - new Date(a.effectiveAt).getTime());
+    return [...pending, ...done];
+  }, [schedules]);
+
+  async function create() {
+    if (!stage || !draft) return;
+    const at = new Date(when);
+    if (!when || Number.isNaN(at.getTime())) {
+      toast.error('Choose the date and time the change should take effect.');
+      return;
+    }
+    setBusy('create');
+    try {
+      await createPipelineSchedule({
+        stageKey: stage.stageKey,
+        effectiveAt: at.toISOString(),
+        stageEnabled: draft.stageEnabled,
+        hops: draft.hops,
+        title: title.trim() || undefined,
+        reason: reason.trim() || undefined,
+        confirmation: confirmation.trim() || undefined,
+      });
+      toast.success(`Scheduled: ${stage.label} changes on ${at.toLocaleString()}.`);
+      setWhen('');
+      setTitle('');
+      setReason('');
+      setConfirmation('');
+      await onChanged();
+    } catch (err) {
+      toast.error(errorText(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function cancel(id: string) {
+    setBusy(id);
+    try {
+      await cancelPipelineSchedule(id);
+      toast.success('Scheduled change cancelled.');
+      await onChanged();
+    } catch (err) {
+      toast.error(errorText(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <SettingsSection
+      id="schedules"
+      title="Scheduled changes"
+      description="Temporary routing, set once and applied automatically: for example the promotional-credit order until 24 Oct and Claude Max first from 25 Oct. A scheduled change does nothing until its time; then the server saves it as a normal new version (shown in History as “scheduled”), so you can still restore any earlier order."
+      actions={
+        <InfoTip label="Scheduled changes">
+          The order, and which steps are on or off, becomes the saved order at the chosen time. Model, attempts and
+          time limit stay as saved for steps that already exist. Changing the order by hand before then does not cancel
+          a schedule: cancel it here if you no longer want it.
+        </InfoTip>
+      }
+    >
+      {ordered.length === 0 ? (
+        <p className="text-sm text-admin-fg-muted">No scheduled changes.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-start text-2xs uppercase tracking-wider text-admin-fg-muted">
+                <th className="px-3 py-2 text-start">When</th>
+                <th className="px-3 py-2 text-start">Pipeline</th>
+                <th className="px-3 py-2 text-start">Status</th>
+                <th className="px-3 py-2 text-start">Order after the change</th>
+                <th className="px-3 py-2 text-start"><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {ordered.map((c) => {
+                const label = stages.find((s) => s.stageKey === c.stageKey)?.label ?? c.stageKey;
+                const meta = SCHEDULE_STATUS[c.status] ?? SCHEDULE_STATUS.pending;
+                return (
+                  <tr key={c.id} className="border-t border-admin-border align-top">
+                    <td className="px-3 py-2">
+                      <span className="flex items-center gap-1 font-medium text-admin-fg-strong">
+                        <CalendarClock className="h-4 w-4 shrink-0 text-admin-fg-muted" aria-hidden="true" />
+                        {new Date(c.effectiveAt).toLocaleString()}
+                      </span>
+                      <span className="block text-2xs text-admin-fg-muted">{new Date(c.effectiveAt).toISOString().replace('T', ' ').slice(0, 16)} UTC</span>
+                    </td>
+                    <td className="px-3 py-2">
+                      {label}
+                      {c.title ? <span className="block text-2xs text-admin-fg-muted">{c.title}</span> : null}
+                    </td>
+                    <td className="px-3 py-2">
+                      <Badge variant={meta.variant}>{meta.label}</Badge>
+                      {c.appliedVersion !== null ? <span className="block text-2xs text-admin-fg-muted">v{c.appliedVersion}</span> : null}
+                      {c.outcome && c.status !== 'applied' ? <span className="block max-w-[16rem] text-2xs text-admin-fg-muted">{c.outcome}</span> : null}
+                    </td>
+                    <td className="px-3 py-2">
+                      <OrderChips hops={c.hops} name={(code) => nameOf(c.stageKey, code)} />
+                    </td>
+                    <td className="px-3 py-2">
+                      {c.status === 'pending' && (
+                        <Button variant="ghost" size="sm" disabled={busy !== null} onClick={() => void cancel(c.id)}>
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          Cancel
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="mt-4 rounded-admin-lg border border-admin-border p-3">
+        <p className="mb-1 text-sm font-semibold text-admin-fg-strong">Schedule a change</p>
+        <p className="mb-3 text-2xs text-admin-fg-muted">
+          Arrange the order and switches you want in the pipeline card below (do not press Save order), then choose the
+          pipeline and the time here. The arrangement currently on screen for that pipeline is what is scheduled.
+          Times are in your time zone ({timeZone}).
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 sm:items-end">
+          <NativeSelect
+            label="Pipeline"
+            value={stageKey}
+            options={stages.map((s) => ({ value: s.stageKey, label: s.label }))}
+            onChange={(e) => setStageKey(e.target.value)}
+          />
+          <Input label="Takes effect" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+          <Input label="Title (shown in the list)" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <Input label="Reason (kept in the audit trail)" value={reason} onChange={(e) => setReason(e.target.value)} />
+        </div>
+        {draft && (
+          <div className="mt-3">
+            <p className="mb-1 text-2xs uppercase tracking-wider text-admin-fg-muted">Order that will be scheduled</p>
+            <OrderChips hops={draft.hops} name={(code) => nameOf(stageKey, code)} />
+          </div>
+        )}
+        {disablesMax && (
+          <div className="mt-3 rounded-admin-lg border border-admin-danger p-3">
+            <p className="mb-2 text-sm text-admin-fg-default">
+              This arrangement switches Claude Max off. Type <strong>{disableMaxConfirmation}</strong> to confirm.
+            </p>
+            <Input label="Confirmation" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />
+          </div>
+        )}
+        <div className="mt-3">
+          <Button size="sm" disabled={busy !== null || !stage || !when} onClick={() => void create()}>
+            <CalendarClock className="h-4 w-4" aria-hidden="true" />
+            {busy === 'create' ? 'Scheduling…' : 'Schedule this order'}
+          </Button>
+        </div>
+      </div>
+    </SettingsSection>
   );
 }
 

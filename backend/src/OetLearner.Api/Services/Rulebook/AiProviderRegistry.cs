@@ -82,10 +82,15 @@ public sealed class AiProviderRegistry(
         if (p is null) return null;
         if (string.IsNullOrEmpty(p.EncryptedApiKey))
         {
-            // The Speaking audio judge runs on the OpenAI account that already funds live voice, so the
-            // key is not pasted twice; a key pasted on the row (above) still wins.
-            if (!string.Equals(p.Code, SpeakingAudioProviderCode, StringComparison.OrdinalIgnoreCase)) return null;
-            var shared = liveVoice?.Value.OpenAiApiKey?.Trim();
+            // Two rows run on an account that already funds live voice, so the key is not pasted twice; a key
+            // pasted on the row (below) still wins: the Speaking audio judge (OpenAI) and the Gemini text
+            // grading fallback (Gemini, owner directive 2026-10-11).
+            string? shared = null;
+            if (string.Equals(p.Code, SpeakingAudioProviderCode, StringComparison.OrdinalIgnoreCase))
+                shared = liveVoice?.Value.OpenAiApiKey;
+            else if (string.Equals(p.Code, OetLearner.Api.Services.AiPipeline.AiPipelineDefaults.GeminiProvider, StringComparison.OrdinalIgnoreCase))
+                shared = liveVoice?.Value.GeminiApiKey;
+            shared = shared?.Trim();
             return string.IsNullOrEmpty(shared) ? null : shared;
         }
         // Keyless subscription sidecar rows store a literal marker, not ciphertext; the sidecar

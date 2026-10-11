@@ -1954,6 +1954,8 @@ builder.Services.Configure<OetLearner.Api.Services.AiPipeline.AiPipelineCreditGu
 builder.Services.AddScoped<OetLearner.Api.Services.AiPipeline.IAiCreditGuard,
     OetLearner.Api.Services.AiPipeline.AiCreditGuard>();
 builder.Services.AddHostedService<OetLearner.Api.Services.AiPipeline.LiveVoiceRoutingRefresher>();
+// Owner-authored scheduled order changes (e.g. "Claude Max first from 25 Oct 2026"): applied automatically when due.
+builder.Services.AddHostedService<OetLearner.Api.Services.AiPipeline.AiPipelineScheduleWorker>();
 // Route-approval benchmark: executes the learner-route corpus through the real registry-backed
 // dispatch path and records the run (DECISION_LOG D-004/D-005).
 builder.Services.AddScoped<OetLearner.Api.Services.Ai.IAiRouteBenchmarkRunner,

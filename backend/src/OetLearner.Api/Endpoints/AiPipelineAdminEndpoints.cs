@@ -24,18 +24,29 @@ public static class AiPipelineAdminEndpoints
             .RequireAuthorization("AdminAiConfig")
             .RequireRateLimiting("PerUser");
 
-        group.MapGet("", async (IAiPipelineStore store, LearnerDbContext db, IAiCreditGuard creditGuard, CancellationToken ct) =>
+        group.MapGet("", async (IAiPipelineStore store, LearnerDbContext db, IAiCreditGuard creditGuard, IAiProviderRegistry registry, CancellationToken ct) =>
         {
             await store.EnsureSeededAsync(null, ct);
+            // Opening the page applies any scheduled change that has fallen due, so the screen is never a tick behind.
+            await store.ApplyDueSchedulesAsync(null, ct);
             var providerRows = await db.AiProviders.AsNoTracking()
                 .Where(p => p.Category == AiProviderCategory.TextChat)
                 .OrderBy(p => p.Name)
                 .Select(p => new { p.Code, p.Name, p.Dialect, p.DefaultModel, p.IsActive, p.EncryptedApiKey, p.LastTestStatus, p.LastTestedAt })
                 .ToListAsync(ct);
-            var providers = providerRows.Select(p => new ProviderOption(
-                p.Code, p.Name, p.Dialect.ToString(), p.DefaultModel, p.IsActive,
-                !string.IsNullOrEmpty(p.EncryptedApiKey), p.LastTestStatus, p.LastTestedAt,
-                p.EncryptedApiKey == OetLearner.Api.Services.Seeding.WritingSubscriptionProviderDefaults.MarkerKey)).ToList();
+            var providers = new List<ProviderOption>();
+            foreach (var p in providerRows)
+            {
+                // A row that runs on a key shared with live voice (Gemini text grading, the OpenAI audio judge)
+                // has no key of its own, so the registry decides whether a usable key exists.
+                var hasKey = !string.IsNullOrEmpty(p.EncryptedApiKey);
+                if (!hasKey && p.IsActive) hasKey = await registry.GetPlatformKeyAsync(p.Code, ct) is not null;
+                providers.Add(new ProviderOption(
+                    p.Code, p.Name, p.Dialect.ToString(), p.DefaultModel, p.IsActive,
+                    hasKey, p.LastTestStatus, p.LastTestedAt,
+                    p.EncryptedApiKey == OetLearner.Api.Services.Seeding.WritingSubscriptionProviderDefaults.MarkerKey));
+            }
+            var schedules = await store.ListSchedulesAsync(ct);
 
             var stages = new List<object>();
             foreach (var key in AiPipelineStageKeys.All)
@@ -117,8 +128,55 @@ public static class AiPipelineAdminEndpoints
             }
 
             var guardSnapshot = await creditGuardState(creditGuard, ct);
-            return Results.Ok(new { stages, providers, disableMaxConfirmation = AiPipelineStore.DisableMaxConfirmation, creditGuard = guardSnapshot });
+            return Results.Ok(new
+            {
+                stages,
+                providers,
+                disableMaxConfirmation = AiPipelineStore.DisableMaxConfirmation,
+                creditGuard = guardSnapshot,
+                schedules,
+                serverNow = DateTimeOffset.UtcNow,
+            });
         });
+
+        // Owner-authored scheduled order changes (owner directive 2026-10-11). Creating one runs the same checks as a
+        // manual save; applying it is done by AiPipelineStore when it falls due, as a normal new saved version.
+        group.MapPost("/schedules", async (
+            CreateScheduleDto dto,
+            IAiPipelineStore store,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            try
+            {
+                var created = await store.CreateScheduleAsync(
+                    new AiPipelineScheduleRequest(
+                        dto.StageKey, dto.EffectiveAt, dto.StageEnabled, dto.Hops, dto.Title, dto.Reason, dto.Confirmation),
+                    Actor(http), ct);
+                return Results.Ok(created);
+            }
+            catch (AiPipelineException ex)
+            {
+                return new ApiErrorResult(ex.Status, ex.Code, ex.Message);
+            }
+        }).RequireRateLimiting("PerUserWrite");
+
+        group.MapDelete("/schedules/{id}", async (
+            string id,
+            IAiPipelineStore store,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            try
+            {
+                await store.CancelScheduleAsync(id, Actor(http), ct);
+                return Results.NoContent();
+            }
+            catch (AiPipelineException ex)
+            {
+                return new ApiErrorResult(ex.Status, ex.Code, ex.Message);
+            }
+        }).RequireRateLimiting("PerUserWrite");
 
         group.MapPut("/{stageKey}", async (
             string stageKey,
@@ -193,6 +251,8 @@ public static class AiPipelineAdminEndpoints
             CancellationToken ct) =>
         {
             var guardState = await creditGuard.GetStateAsync(ct);
+            await store.ApplyDueSchedulesAsync(null, ct);
+            var allSchedules = await store.ListSchedulesAsync(ct);
             var results = new List<object>();
             foreach (var key in AiPipelineStageKeys.All)
             {
@@ -274,7 +334,8 @@ public static class AiPipelineAdminEndpoints
                 if (AiPipelineStageKeys.IsGrading(key))
                 {
                     var guardHits = guardState.Active &&
-                        config.Hops.Any(h => string.Equals(h.Provider, guardState.ProviderCode, StringComparison.Ordinal) && h.Enabled);
+                        config.Hops.Any(h => string.Equals(h.Provider, guardState.ProviderCode, StringComparison.Ordinal) && h.Enabled) &&
+                        !AiCreditGuard.MaxPrecedesApi(plan, guardState.ProviderCode);
                     checks.Add(new
                     {
                         name = "credit_guard",
@@ -287,6 +348,21 @@ public static class AiPipelineAdminEndpoints
                         floorUsd = guardState.FloorUsd,
                     });
                 }
+
+                // 6. Scheduled order changes: what is queued for this stage and whether any failed to apply.
+                var stageSchedules = allSchedules.Where(s => s.StageKey == key).ToList();
+                var nextChange = stageSchedules
+                    .Where(s => s.Status == AiPipelineScheduleStatus.Pending)
+                    .OrderBy(s => s.EffectiveAt)
+                    .FirstOrDefault();
+                checks.Add(new
+                {
+                    name = "scheduled_changes",
+                    ok = stageSchedules.All(s => s.Status != AiPipelineScheduleStatus.Failed),
+                    detail = nextChange is null
+                        ? "no pending scheduled change"
+                        : $"next: {nextChange.Title ?? nextChange.Id} at {nextChange.EffectiveAt:u}",
+                });
 
                 results.Add(new { stageKey = key, label = AiPipelineStageKeys.Label(key), version = config.Version, checks });
             }
@@ -663,6 +739,15 @@ public static class AiPipelineAdminEndpoints
         bool StageEnabled,
         IReadOnlyList<AiPipelineHopInput> Hops,
         int ExpectedVersion,
+        string? Reason,
+        string? Confirmation);
+
+    public sealed record CreateScheduleDto(
+        string StageKey,
+        DateTimeOffset EffectiveAt,
+        bool StageEnabled,
+        IReadOnlyList<AiPipelineHopInput> Hops,
+        string? Title,
         string? Reason,
         string? Confirmation);
 

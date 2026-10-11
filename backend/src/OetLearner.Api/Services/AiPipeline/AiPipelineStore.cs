@@ -64,7 +64,50 @@ public interface IAiPipelineStore
     /// <summary>Owner action "Restore built-in order" (for example Max first). Saved as a new version; the previous order stays in history.</summary>
     Task<AiPipelineStageConfig> RestoreDefaultAsync(string stageKey, int expectedVersion, string? reason, AiPipelineActor actor, CancellationToken ct);
     Task<IReadOnlyList<AiPipelineRevisionInfo>> HistoryAsync(string stageKey, int take, CancellationToken ct);
+
+    /// <summary>
+    /// Applies every pending scheduled change that has fallen due (one stage, or every stage when null) as an ordinary new
+    /// saved version. Idempotent and safe to call from several processes at once: each change is claimed atomically.
+    /// Never throws for a scheduling problem (a failed change is recorded on the change itself).
+    /// </summary>
+    Task ApplyDueSchedulesAsync(string? stageKey, CancellationToken ct);
+    Task<IReadOnlyList<AiPipelineScheduleInfo>> ListSchedulesAsync(CancellationToken ct);
+    Task<AiPipelineScheduleInfo> CreateScheduleAsync(AiPipelineScheduleRequest request, AiPipelineActor actor, CancellationToken ct);
+    Task CancelScheduleAsync(string id, AiPipelineActor actor, CancellationToken ct);
 }
+
+public static class AiPipelineScheduleStatus
+{
+    public const string Pending = "pending";
+    public const string Applying = "applying";
+    public const string Applied = "applied";
+    public const string Cancelled = "cancelled";
+    public const string Failed = "failed";
+}
+
+public sealed record AiPipelineScheduleRequest(
+    string StageKey,
+    DateTimeOffset EffectiveAt,
+    bool StageEnabled,
+    IReadOnlyList<AiPipelineHopInput> Hops,
+    string? Title,
+    string? Reason,
+    string? Confirmation);
+
+public sealed record AiPipelineScheduleInfo(
+    string Id,
+    string StageKey,
+    DateTimeOffset EffectiveAt,
+    string Status,
+    string? Title,
+    string? Reason,
+    string? Outcome,
+    int? AppliedVersion,
+    DateTimeOffset? AppliedAt,
+    string? CreatedBy,
+    DateTimeOffset CreatedAt,
+    bool StageEnabled,
+    IReadOnlyList<AiPipelineHop> Hops);
 
 public sealed class AiPipelineStore(
     LearnerDbContext db,
@@ -79,6 +122,7 @@ public sealed class AiPipelineStore(
 
     public async Task EnsureSeededAsync(IReadOnlyList<string>? liveVoiceOrder, CancellationToken ct)
     {
+        await SeedOwnerSchedulesAsync(ct);
         var existing = await db.AiPipelineStages.AsNoTracking().Select(s => s.StageKey).ToListAsync(ct);
         var now = DateTimeOffset.UtcNow;
         var added = false;
@@ -266,6 +310,261 @@ public sealed class AiPipelineStore(
             r.Version, r.Kind, r.StageEnabled, AiPipelineJson.Parse(r.ChainJson), r.Reason, r.ChangedByName, r.CreatedAt)).ToList();
     }
 
+    private static readonly AiPipelineActor ScheduleActor = new("system", "Scheduled change");
+
+    // A change that cannot be applied yet (for example its provider row is not seeded for a few seconds after a deploy)
+    // is retried for this long before it is recorded as failed.
+    private static readonly TimeSpan ScheduleRetryWindow = TimeSpan.FromMinutes(15);
+
+    private async Task SeedOwnerSchedulesAsync(CancellationToken ct)
+    {
+        try
+        {
+            var wanted = AiPipelineOwnerSchedules.All;
+            var ids = wanted.Select(w => w.Id).ToList();
+            var have = await db.AiPipelineScheduledChanges.AsNoTracking()
+                .Where(c => ids.Contains(c.Id))
+                .Select(c => c.Id)
+                .ToListAsync(ct);
+            var now = DateTimeOffset.UtcNow;
+            var added = false;
+            foreach (var seed in wanted.Where(w => !have.Contains(w.Id)))
+            {
+                db.AiPipelineScheduledChanges.Add(new AiPipelineScheduledChange
+                {
+                    Id = seed.Id,
+                    StageKey = seed.StageKey,
+                    EffectiveAt = seed.EffectiveAt,
+                    ChainJson = AiPipelineJson.Serialize(seed.Hops),
+                    StageEnabled = true,
+                    Status = AiPipelineScheduleStatus.Pending,
+                    Title = seed.Title,
+                    Reason = seed.Reason,
+                    CreatedByAdminId = "system",
+                    CreatedByName = "Owner order 2026-10-11",
+                    CreatedAt = now,
+                });
+                added = true;
+            }
+
+            if (added) await db.SaveChangesAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Another process seeded first (fixed id), or the table is not migrated yet: never block stage seeding.
+            logger.LogInformation("AI pipeline scheduled-change seeding skipped ({Type}).", ex.GetType().Name);
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    public async Task ApplyDueSchedulesAsync(string? stageKey, CancellationToken ct)
+    {
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var due = await db.AiPipelineScheduledChanges.AsNoTracking()
+                .Where(c => c.Status == AiPipelineScheduleStatus.Pending
+                            && c.EffectiveAt <= now
+                            && (stageKey == null || c.StageKey == stageKey))
+                .OrderBy(c => c.EffectiveAt)
+                .ThenBy(c => c.CreatedAt)
+                .ToListAsync(ct);
+
+            foreach (var change in due)
+            {
+                // One process wins the claim; every other process (and every later tick) skips this change.
+                var claimed = await db.AiPipelineScheduledChanges
+                    .Where(c => c.Id == change.Id && c.Status == AiPipelineScheduleStatus.Pending)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, AiPipelineScheduleStatus.Applying), ct);
+                if (claimed == 0) continue;
+                await ApplyOneScheduleAsync(change, ct);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Scheduling must never take a grade or an admin page down; the next tick tries again.
+            logger.LogWarning("AI pipeline scheduled changes could not be applied ({Type}).", ex.GetType().Name);
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    private async Task ApplyOneScheduleAsync(AiPipelineScheduledChange change, CancellationToken ct)
+    {
+        try
+        {
+            var row = await db.AiPipelineStages.FirstOrDefaultAsync(s => s.StageKey == change.StageKey, ct)
+                      ?? throw new AiPipelineException(409, "ai_pipeline_not_initialised", "The stage has not been set up yet.");
+            var current = AiPipelineJson.Parse(row.ChainJson);
+            // The schedule decides ORDER and ON/OFF. A provider that is already in the stage keeps its saved model,
+            // attempts and time limit, so tuning done since the schedule was made is never silently reverted.
+            var target = AiPipelineJson.Parse(change.ChainJson)
+                .Select(t => current.FirstOrDefault(x => string.Equals(x.Provider, t.Provider, StringComparison.OrdinalIgnoreCase)) is { } existing
+                    ? existing with { Enabled = t.Enabled }
+                    : t)
+                .ToList();
+            await ValidateAsync(change.StageKey, change.StageEnabled, target, ct);
+            var saved = await WriteAsync(
+                row, target, change.StageEnabled, "scheduled",
+                $"Scheduled change: {change.Title ?? change.Id}", ScheduleActor, ct);
+            await FinishScheduleAsync(
+                change.Id, AiPipelineScheduleStatus.Applied, $"Applied as version {saved.Version}.", saved.Version, ct);
+            logger.LogInformation(
+                "AI pipeline scheduled change {ChangeId} applied to {Stage} as version {Version}.",
+                change.Id, change.StageKey, saved.Version);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            db.ChangeTracker.Clear();
+            var message = ex is AiPipelineException ? ex.Message : $"Could not be applied ({ex.GetType().Name}).";
+            var reference = change.EffectiveAt > change.CreatedAt ? change.EffectiveAt : change.CreatedAt;
+            if (DateTimeOffset.UtcNow - reference < ScheduleRetryWindow)
+            {
+                await FinishScheduleAsync(change.Id, AiPipelineScheduleStatus.Pending, $"Will retry: {message}", null, ct);
+            }
+            else
+            {
+                await FinishScheduleAsync(change.Id, AiPipelineScheduleStatus.Failed, message, null, ct);
+                logger.LogWarning(
+                    "AI pipeline scheduled change {ChangeId} for {Stage} failed: {Message}",
+                    change.Id, change.StageKey, message);
+            }
+        }
+    }
+
+    private Task<int> FinishScheduleAsync(string id, string status, string outcome, int? version, CancellationToken ct)
+    {
+        var text = outcome.Length > 512 ? outcome[..512] : outcome;
+        var appliedAt = status == AiPipelineScheduleStatus.Applied ? DateTimeOffset.UtcNow : (DateTimeOffset?)null;
+        return db.AiPipelineScheduledChanges
+            .Where(c => c.Id == id)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(c => c.Status, status)
+                .SetProperty(c => c.Outcome, text)
+                .SetProperty(c => c.AppliedVersion, version)
+                .SetProperty(c => c.AppliedAt, appliedAt),
+                ct);
+    }
+
+    public async Task<IReadOnlyList<AiPipelineScheduleInfo>> ListSchedulesAsync(CancellationToken ct)
+    {
+        var rows = await db.AiPipelineScheduledChanges.AsNoTracking()
+            .OrderByDescending(c => c.EffectiveAt)
+            .Take(100)
+            .ToListAsync(ct);
+        return rows.Select(ToScheduleInfo).ToList();
+    }
+
+    public async Task<AiPipelineScheduleInfo> CreateScheduleAsync(
+        AiPipelineScheduleRequest request, AiPipelineActor actor, CancellationToken ct)
+    {
+        var key = request.StageKey;
+        if (!AiPipelineStageKeys.IsKnown(key))
+            throw new AiPipelineException(404, "ai_pipeline_stage_unknown", "Unknown pipeline stage.");
+
+        var now = DateTimeOffset.UtcNow;
+        if (request.EffectiveAt <= now.AddMinutes(1))
+            throw new AiPipelineException(400, "ai_pipeline_schedule_past", "Choose a time in the future. To change the order now, use Save order.");
+        if (request.EffectiveAt > now.AddYears(1))
+            throw new AiPipelineException(400, "ai_pipeline_schedule_far", "A scheduled change can be at most one year ahead.");
+
+        var row = await db.AiPipelineStages.AsNoTracking().FirstOrDefaultAsync(s => s.StageKey == key, ct)
+                  ?? throw new AiPipelineException(409, "ai_pipeline_not_initialised", "The stage has not been set up yet. Reload and try again.");
+        var pending = await db.AiPipelineScheduledChanges
+            .CountAsync(c => c.StageKey == key && c.Status == AiPipelineScheduleStatus.Pending, ct);
+        if (pending >= 10)
+            throw new AiPipelineException(400, "ai_pipeline_schedule_limit", "A stage can have at most 10 pending scheduled changes. Cancel one first.");
+
+        // The same rules as a manual save: structure, Max confirmation and the benchmark gate for a model that leaves Claude.
+        var before = AiPipelineJson.Parse(row.ChainJson);
+        var after = Normalise(request.Hops);
+        await ValidateAsync(key, request.StageEnabled, after, ct);
+        EnforceMaxConfirmation(key, before, row.StageEnabled, after, request.StageEnabled, request.Confirmation);
+        await EnforceBenchmarkGateAsync(
+            key, before, row.StageEnabled,
+            new AiPipelineSaveRequest(key, request.StageEnabled, request.Hops, row.Version, request.Reason, request.Confirmation),
+            after, ct);
+
+        var title = string.IsNullOrWhiteSpace(request.Title) ? null : request.Title.Trim();
+        var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
+        var entity = new AiPipelineScheduledChange
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            StageKey = key,
+            EffectiveAt = request.EffectiveAt.ToUniversalTime(),
+            ChainJson = AiPipelineJson.Serialize(after),
+            StageEnabled = request.StageEnabled,
+            Status = AiPipelineScheduleStatus.Pending,
+            Title = title is { Length: > 256 } ? title[..256] : title,
+            Reason = reason is { Length: > 512 } ? reason[..512] : reason,
+            CreatedByAdminId = actor.Id,
+            CreatedByName = actor.Name.Length > 128 ? actor.Name[..128] : actor.Name,
+            CreatedAt = now,
+        };
+        db.AiPipelineScheduledChanges.Add(entity);
+        db.AuditEvents.Add(ScheduleAudit("AiPipelineScheduleCreated", entity, actor, now));
+        await db.SaveChangesAsync(ct);
+        return ToScheduleInfo(entity);
+    }
+
+    public async Task CancelScheduleAsync(string id, AiPipelineActor actor, CancellationToken ct)
+    {
+        var entity = await db.AiPipelineScheduledChanges.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct)
+                     ?? throw new AiPipelineException(404, "ai_pipeline_schedule_unknown", "That scheduled change does not exist.");
+        if (entity.Status != AiPipelineScheduleStatus.Pending)
+            throw new AiPipelineException(409, "ai_pipeline_schedule_not_pending", "Only a pending scheduled change can be cancelled.");
+
+        // Atomic against a concurrent apply: whoever flips Pending first wins.
+        var outcome = "Cancelled by " + (actor.Name.Length > 64 ? actor.Name[..64] : actor.Name) + ".";
+        var cancelled = await db.AiPipelineScheduledChanges
+            .Where(c => c.Id == id && c.Status == AiPipelineScheduleStatus.Pending)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(c => c.Status, AiPipelineScheduleStatus.Cancelled)
+                .SetProperty(c => c.Outcome, outcome),
+                ct);
+        if (cancelled == 0)
+            throw new AiPipelineException(409, "ai_pipeline_schedule_not_pending", "That change has just been applied or cancelled.");
+
+        db.AuditEvents.Add(ScheduleAudit("AiPipelineScheduleCancelled", entity, actor, DateTimeOffset.UtcNow));
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static AuditEvent ScheduleAudit(string action, AiPipelineScheduledChange c, AiPipelineActor actor, DateTimeOffset at)
+        => new()
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            OccurredAt = at,
+            ActorId = actor.Id,
+            ActorName = actor.Name,
+            Action = action,
+            ResourceType = "AiConfig",
+            ResourceId = c.StageKey,
+            Details = JsonSerializer.Serialize(new
+            {
+                scheduleId = c.Id,
+                stage = c.StageKey,
+                effectiveAt = c.EffectiveAt,
+                title = c.Title,
+                reason = c.Reason,
+                order = AiPipelineJson.Parse(c.ChainJson).Select(h => new { h.Provider, h.Model, h.Enabled }),
+            }, AiPipelineJson.Options),
+        };
+
+    private static AiPipelineScheduleInfo ToScheduleInfo(AiPipelineScheduledChange c) => new(
+        c.Id, c.StageKey, c.EffectiveAt, c.Status, c.Title, c.Reason, c.Outcome, c.AppliedVersion, c.AppliedAt,
+        c.CreatedByName, c.CreatedAt, c.StageEnabled, AiPipelineJson.Parse(c.ChainJson));
+
     private static IReadOnlyList<AiPipelineHop> Normalise(IReadOnlyList<AiPipelineHopInput> input)
         => input.Select(h => new AiPipelineHop(
             (h.Provider ?? string.Empty).Trim().ToLowerInvariant(),
@@ -393,7 +692,12 @@ public sealed class AiPipelineStore(
             OccurredAt = now,
             ActorId = actor.Id,
             ActorName = actor.Name,
-            Action = kind == "rollback" ? "AiPipelineStageRolledBack" : "AiPipelineStageUpdated",
+            Action = kind switch
+            {
+                "rollback" => "AiPipelineStageRolledBack",
+                "scheduled" => "AiPipelineStageScheduledChangeApplied",
+                _ => "AiPipelineStageUpdated",
+            },
             ResourceType = "AiConfig",
             ResourceId = row.StageKey,
             Details = JsonSerializer.Serialize(new

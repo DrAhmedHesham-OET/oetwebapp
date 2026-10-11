@@ -199,6 +199,19 @@ public sealed class AiCreditGuard(
             .AnyAsync(a => a.Scope == AlertScope && a.PeriodKey == grantId && a.ThresholdPct == thresholdPct, ct);
     }
 
+    /// <summary>True when a Claude Max subscription hop is placed before the guarded API hop in the plan.</summary>
+    internal static bool MaxPrecedesApi(AiPipelinePlan plan, string apiProviderCode)
+    {
+        var seenMax = false;
+        foreach (var hop in plan.Hops)
+        {
+            if (string.Equals(hop.Provider, apiProviderCode, StringComparison.OrdinalIgnoreCase)) return seenMax;
+            if (SubscriptionAccountGroups.GroupOf(hop.Provider) == SubscriptionAccountGroups.ClaudeMax) seenMax = true;
+        }
+
+        return false;
+    }
+
     public async Task<AiPipelinePlan> ApplyAsync(AiPipelinePlan plan, ILogger runLogger, CancellationToken ct)
     {
         if (!AiPipelineStageKeys.IsGrading(plan.StageKey)) return plan;
@@ -206,6 +219,12 @@ public sealed class AiCreditGuard(
         if (state.Mode == AiCreditGuardMode.None) return plan;
 
         var o = options.Value;
+        // The guard exists to protect the order "promotional credit first". Once a Claude Max hop already stands ahead of
+        // the API hop (the permanent order, owner directive 2026-10-11: Max pool, then API, then Gemini) the API is an
+        // ordinary paid fallback and is never dropped by a spent grant, or the permanent order would silently lose its
+        // second step.
+        if (MaxPrecedesApi(plan, o.ProviderCode)) return plan;
+
         if (state.Mode == AiCreditGuardMode.Skipped)
         {
             var kept = plan.Hops.Where(h => !string.Equals(h.Provider, o.ProviderCode, StringComparison.OrdinalIgnoreCase)).ToList();

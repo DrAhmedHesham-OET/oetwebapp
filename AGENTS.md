@@ -403,6 +403,8 @@ voice) on the admin Pipeline page (`/v1/admin/ai/pipelines`). Rules:
   default at `/admin/ai-assistant/config`, then `AssistantModelCatalog.LearnerDefaultModel`. The learner's model
   list stays the narrow curated catalog (`IsLearnerSelectable`) — unpinning is about who serves the turn, not
   access. Spend is alert-only, never blocking. See `docs/ops/ZAI-PROVIDER.md`.
+  **Superseded for the two grading stages on 2026-10-11:** Z.AI is switched off (still listed) in `WritingGrade` and
+  `SpeakingGrade` so Gemini is the final fallback; reviewers are unchanged.
 
 **Still forbidden (one owner-approved exception, next paragraph):** any automatic, computed or code-written state that skips or
 reorders a provider — markers (`WritingAiClaudeQuotaExceededUntil` is retired, never assign it), utilisation, weekly-estimate,
@@ -418,7 +420,20 @@ burn before Claude Max. At or below the reserve ($20) it demotes the API hop beh
 saved order is untouched), the dashboard surfaces the runtime demotion (`creditGuard` on `GET /v1/admin/ai/pipelines`, Pipeline
 self-check `credit_guard` check), alerts reuse the 50/75/90/100% ladder with the `ai_credit_grant` scope, and an actually-exhausted
 account still fails over through the normal typed-error path, so a ledger miss can never block a candidate or cause a charge. Any
-OTHER credit-balance threshold, auto-revert or reorder mechanism remains forbidden.
+OTHER credit-balance threshold, auto-revert or reorder mechanism remains forbidden. The guard acts only while the API stands
+AHEAD of a Claude Max hop; once Max precedes the API (the permanent order below) it is idle and never drops the API hop.
+
+**Gemini final grading fallback and owner-authored scheduled order changes (owner directive 2026-10-11 — do not remove).**
+(1) Grading (`WritingGrade`, `SpeakingGrade`) is Claude Max pool → Anthropic API → **Google Gemini API** (`gemini-text`,
+`gemini-3.5-flash`, OpenAI-compatible endpoint, key shared with live voice unless one is pasted on the row), Gemini final;
+Codex and Z.AI are switched off there (still listed). Reviewers and live voice are untouched. The Gemini hop was added by the
+owner's direct order WITHOUT a benchmark run (decision D2 waived for this one hop); record one from the page when wanted.
+(2) The owner may schedule a future order change from `/admin/ai-pipelines` (`AiPipelineScheduledChanges`). A schedule is only a
+request: when due, `AiPipelineStore` — still the single writer — saves it as an ordinary new version (kind `scheduled`, audited,
+revertible), applied by `AiPipelineScheduleWorker` in every process and when the admin page opens. It changes order and on/off
+only, creation runs the same Max-confirmation and benchmark checks as a manual save, and nothing a run observes can create,
+move or apply one. Seeded for this directive: API first now → **Max pool first from 2026-10-25 00:00 UTC** (automatic). Guide:
+`docs/ops/AI-PIPELINE-ADMIN-GUIDE.md`.
 
 - Enforced by the static source scans in `pipeline:check` (`maxRouteFailures` in `scripts/deploy/verify-pipeline-contract.mjs`): the
   retired marker is never written, the Writing selector never routes on utilisation, the Speaking default pin stays on Max, the saved

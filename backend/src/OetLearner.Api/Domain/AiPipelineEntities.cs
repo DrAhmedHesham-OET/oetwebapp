@@ -72,3 +72,56 @@ public class AiPipelineStageRevision
 
     public DateTimeOffset CreatedAt { get; set; }
 }
+
+/// <summary>
+/// An owner-authored FUTURE change of one stage's provider order and on/off switches (owner directive 2026-10-11:
+/// "use the promo credit first until 24 Oct, then Claude Max first from 25 Oct, automatically").
+///
+/// The row is only a request. When it falls due, <c>AiPipelineStore</c> — still the single writer of
+/// <see cref="AiPipelineStage"/> — applies it as an ordinary new saved version (kind <c>scheduled</c>, with its own
+/// revision and audit event), so the saved order, its history and rollback behave exactly as for a manual save.
+/// Nothing a run observes can create, move or apply one.
+/// </summary>
+public class AiPipelineScheduledChange
+{
+    [Key]
+    [MaxLength(64)]
+    public string Id { get; set; } = default!;
+
+    [MaxLength(64)]
+    public string StageKey { get; set; } = default!;
+
+    /// <summary>The instant the change becomes the saved order (UTC).</summary>
+    public DateTimeOffset EffectiveAt { get; set; }
+
+    /// <summary>JSON array of hops (the target order and on/off flags; see AiPipelineHop).</summary>
+    public string ChainJson { get; set; } = "[]";
+
+    public bool StageEnabled { get; set; } = true;
+
+    /// <summary>pending | applying | applied | cancelled | failed.</summary>
+    [MaxLength(16)]
+    public string Status { get; set; } = "pending";
+
+    [MaxLength(256)]
+    public string? Title { get; set; }
+
+    [MaxLength(512)]
+    public string? Reason { get; set; }
+
+    /// <summary>What happened when it fell due (the applied version, or why it could not be applied).</summary>
+    [MaxLength(512)]
+    public string? Outcome { get; set; }
+
+    public int? AppliedVersion { get; set; }
+
+    public DateTimeOffset? AppliedAt { get; set; }
+
+    [MaxLength(64)]
+    public string? CreatedByAdminId { get; set; }
+
+    [MaxLength(128)]
+    public string? CreatedByName { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+}

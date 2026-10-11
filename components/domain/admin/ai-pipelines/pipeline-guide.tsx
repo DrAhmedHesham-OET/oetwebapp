@@ -16,7 +16,9 @@ import type { PipelineStage } from '@/lib/api/ai-pipelines';
 const FRIENDLY_NAMES: Record<string, string> = {
   'writing-claude-sub': 'Claude Max subscription',
   anthropic: 'Claude API (Anthropic, paid)',
+  'writing-claude-sub-2': 'Claude Max subscription (account 2)',
   'writing-codex-sub': 'ChatGPT / Codex subscription',
+  'gemini-text': 'Google Gemini API',
   'z-ai': 'Z.AI GLM',
   openai: 'OpenAI GPT Live',
   gemini: 'Gemini Live',
@@ -168,7 +170,7 @@ function ScreenTour() {
         <div className="mt-3 space-y-1.5">
           <MockRow n={1} name="Claude API (Anthropic)" status="Ready · claude-opus-5-5 · 1 attempt · 900 s" hot />
           <MockRow n={2} name="Claude Max subscription" status="Ready · Subscription" />
-          <MockRow n={3} name="Z.AI GLM" status="Ready" />
+          <MockRow n={3} name="Google Gemini API" status="Ready · final fallback" />
         </div>
         <p className="mt-2 flex items-center gap-2 text-2xs text-admin-fg-muted">
           Each row: grip / arrows to reorder, on/off switch, model, attempts, seconds <Mark n={6} />
@@ -359,12 +361,12 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
             <div className="space-y-6">
               <div className="space-y-2">
                 <p className="font-semibold text-admin-fg-strong">Pipeline 1 — Writing grading</p>
-                <p className="text-sm text-admin-fg-default">Grades every submitted letter. It cannot be switched off as a whole. The approved model is Claude Opus 5.5 at HIGH effort on every Claude route (subscription and paid API).</p>
+                <p className="text-sm text-admin-fg-default">Grades every submitted letter. It cannot be switched off as a whole. The approved model is Claude Opus 5.5 at HIGH effort on every Claude route (subscription and paid API). The Google Gemini API is the final fallback; it answers only when every step before it has failed.</p>
                 <Flow
                   label="Writing grading flow"
                   nodes={stageFlow(
                     stage('writing.grade'),
-                    [{ provider: 'writing-claude-sub' }, { provider: 'anthropic' }, { provider: 'writing-codex-sub' }, { provider: 'z-ai' }],
+                    [{ provider: 'writing-claude-sub' }, { provider: 'writing-claude-sub-2' }, { provider: 'anthropic' }, { provider: 'gemini-text' }],
                     { title: 'Letter submitted', tone: 'start' },
                     { title: 'Grade saved and shown', tone: 'result' },
                     { title: 'Letter stays saved and can be retried', detail: 'The candidate is not charged twice.', tone: 'warn' },
@@ -399,7 +401,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
                   label="Speaking grading flow"
                   nodes={stageFlow(
                     stage('speaking.grade'),
-                    [{ provider: 'writing-claude-sub' }, { provider: 'anthropic' }, { provider: 'z-ai' }],
+                    [{ provider: 'writing-claude-sub' }, { provider: 'writing-claude-sub-2' }, { provider: 'anthropic' }, { provider: 'gemini-text' }],
                     { title: 'Transcript saved', tone: 'start' },
                     { title: 'Provisional band shown', detail: 'Labelled "Provisional — calibration in progress".', tone: 'result' },
                     { title: 'Retryable; nothing is lost', tone: 'warn' },
@@ -488,14 +490,14 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
                 <div className="space-y-1.5">
                   <MockRow n={1} name="Claude Max subscription" status="Ready" />
                   <MockRow n={2} name="Claude API (Anthropic)" status="Ready" />
-                  <MockRow n={3} name="Z.AI GLM" status="Ready" />
+                  <MockRow n={3} name="Google Gemini API" status="Ready" />
                 </div>
               </Mock>
               <Mock caption="After: Claude API first, Max second, third unchanged.">
                 <div className="space-y-1.5">
                   <MockRow n={1} name="Claude API (Anthropic)" status="Ready" hot />
                   <MockRow n={2} name="Claude Max subscription" status="Ready" hot />
-                  <MockRow n={3} name="Z.AI GLM" status="Ready" />
+                  <MockRow n={3} name="Google Gemini API" status="Ready" />
                 </div>
               </Mock>
             </div>
@@ -578,7 +580,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
                     ['Claude subscription usage', 'Calls answered by your Claude Max account. Shown as a quota gauge and request counts.', 'No. Label: Subscription — $0 incremental API cost.'],
                     ['Claude API usage', 'Calls answered by the paid Anthropic API, billed per token.', 'Yes, unless covered by promotional credit.'],
                     ['Codex / ChatGPT subscription usage', 'Calls answered by your ChatGPT Business / Codex accounts (the reviewers).', 'No. Same $0 incremental label.'],
-                    ['Paid API usage', 'Any pay-per-token call: Claude API, GLM, OpenAI/Gemini live voice.', 'Yes.'],
+                    ['Paid API usage', 'Any pay-per-token call: Claude API, Google Gemini API (text grading fallback), GLM, OpenAI/Gemini live voice.', 'Yes.'],
                     ['Promotional API credits', 'A prepaid grant (for example $200 Anthropic). API usage on that provider draws it down first.', 'Not until the grant is used up.'],
                     ['Internally estimated cost', 'Provider-reported tokens × list price, or live-voice minutes × your rate. Estimates, not invoices.', 'It estimates what would be billed.'],
                     ['Actual paid expense', 'Gross API usage minus promotional credits consumed — still an estimate until you check the provider invoice.', 'This is the real out-of-pocket figure.'],
@@ -606,8 +608,56 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
             </Callout>
           </Section>
 
+          {/* Scheduled changes */}
+          <Section id="schedules" title="8. Scheduled changes and the grading fallback sequence">
+            <p className="text-sm text-admin-fg-default">
+              A grade is always attempted in the order below. Each step is tried only after the one before it has
+              actually failed (an error, a quota or credit answer, or its time limit), and only inside the same
+              submission; the next submission starts at the top again.
+            </p>
+            <Flow
+              label="Grading fallback sequence until 24 October 2026"
+              nodes={[
+                { title: 'Submission arrives', detail: 'Saved first, so nothing is lost.', tone: 'start' },
+                { title: '1. Claude API (promotional credit)', detail: 'Burns the Anthropic promo credit first.', tone: 'step', arrow: 'starts here' },
+                { title: '2. Claude Max pool', detail: 'Your Max subscription accounts; the one with the most quota left goes first.', tone: 'backup', arrow: 'API failed' },
+                { title: '3. Google Gemini API', detail: 'Final fallback. Codex and Z.AI are switched off in grading.', tone: 'backup', arrow: 'Max failed' },
+                { title: 'Grade saved', tone: 'result', arrow: 'a step succeeds' },
+                { title: 'Retryable; nothing is lost', tone: 'warn', arrow: 'every step fails' },
+              ]}
+            />
+            <Flow
+              label="Grading fallback sequence from 25 October 2026"
+              nodes={[
+                { title: 'Submission arrives', tone: 'start' },
+                { title: '1. Claude Max pool', detail: 'Your Max subscription accounts.', tone: 'step', arrow: 'starts here' },
+                { title: '2. Claude API', detail: 'Paid per token.', tone: 'backup', arrow: 'Max failed' },
+                { title: '3. Google Gemini API', detail: 'Final fallback.', tone: 'backup', arrow: 'API failed' },
+                { title: 'Grade saved', tone: 'result', arrow: 'a step succeeds' },
+                { title: 'Retryable; nothing is lost', tone: 'warn', arrow: 'every step fails' },
+              ]}
+            />
+            <Callout title="How the switch on 25 October happens" tone="ok">
+              <p>It is a <strong>scheduled change</strong> (the Scheduled changes panel at the top of this page). At the chosen time the server saves the new order as a normal new version for Writing grading and for Speaking grading. You do nothing, and nothing needs a deploy.</p>
+              <p>The new version appears in <strong>History</strong> as kind &ldquo;scheduled&rdquo;, so <strong>Restore this</strong> brings back any earlier order at any time.</p>
+            </Callout>
+            <Steps
+              items={[
+                <>Arrange the order and switches you want in a pipeline card, but <strong>do not press Save order</strong>.</>,
+                <>In <strong>Scheduled changes</strong> choose that pipeline and the date and time, add a title and reason, press <strong>Schedule this order</strong>.</>,
+                <>The row appears with status <em>Scheduled</em>. <strong>Cancel</strong> removes it before its time. After its time the status is <em>Applied</em> with the version it created.</>,
+                <>The same safeguards as Save order apply: switching Claude Max off asks you to type DISABLE CLAUDE MAX, and a model that leaves Claude needs a passing benchmark run id.</>,
+              ]}
+            />
+            <Callout title="What a schedule does not do" tone="warn">
+              <p>It changes only the <strong>order and on/off switches</strong>. Model, attempts and time limit stay as saved for steps that already exist. It never touches the reviewers or live voice unless you schedule those pipelines yourself.</p>
+              <p>The promotional-credit guard still protects the last of the credit: near the reserve the API step is moved behind Claude Max for new runs, and near the floor it is left out. That is shown under Credits &amp; grants.</p>
+              <p>A manual change made before a schedule falls due does not cancel it; the schedule still applies at its time. Cancel it here if you no longer want it.</p>
+            </Callout>
+          </Section>
+
           {/* Safety */}
-          <Section id="safety" title="8. What is protected, and what to do if something looks wrong">
+          <Section id="safety" title="9. What is protected, and what to do if something looks wrong">
             <ul className="list-disc space-y-1 pl-5 text-sm text-admin-fg-default">
               <li>A grading stage always keeps at least one working step; you cannot save an order that would leave it empty.</li>
               <li>Every save is versioned and audited; History shows who changed what and why. Nothing is ever deleted by Restore.</li>

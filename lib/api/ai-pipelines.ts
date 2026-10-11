@@ -67,10 +67,48 @@ export interface PipelineProvider {
   isSubscriptionBridge: boolean;
 }
 
+/** pending | applying | applied | cancelled | failed (owner directive 2026-10-11). */
+export type PipelineScheduleStatus = 'pending' | 'applying' | 'applied' | 'cancelled' | 'failed';
+
+/**
+ * An owner-authored future change of one stage's order and on/off switches. The server applies it as a normal new
+ * saved version the moment it falls due; until then it changes nothing.
+ */
+export interface PipelineSchedule {
+  id: string;
+  stageKey: PipelineStageKey;
+  effectiveAt: string;
+  status: PipelineScheduleStatus;
+  title: string | null;
+  reason: string | null;
+  /** What happened when it fell due (applied version, or why it could not be applied). */
+  outcome: string | null;
+  appliedVersion: number | null;
+  appliedAt: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  stageEnabled: boolean;
+  hops: PipelineHop[];
+}
+
+export interface CreatePipelineScheduleInput {
+  stageKey: string;
+  /** ISO instant (UTC). Must be in the future. */
+  effectiveAt: string;
+  stageEnabled: boolean;
+  hops: PipelineHopInput[];
+  title?: string;
+  reason?: string;
+  confirmation?: string;
+}
+
 export interface PipelinesResponse {
   stages: PipelineStage[];
   providers: PipelineProvider[];
   disableMaxConfirmation: string;
+  /** Scheduled order changes, newest effective time first. */
+  schedules?: PipelineSchedule[];
+  serverNow?: string;
 }
 
 export interface PipelineHopInput extends PipelineHop {
@@ -140,6 +178,16 @@ export function restorePipelineDefault(
   reason?: string,
 ): Promise<{ stageKey: string; version: number }> {
   return apiClient.post(`${base}/${encodeURIComponent(stageKey)}/restore-default`, { expectedVersion, reason });
+}
+
+/** Schedules a future order change for one stage. Same checks as Save order; applied automatically when due. */
+export function createPipelineSchedule(input: CreatePipelineScheduleInput): Promise<PipelineSchedule> {
+  return apiClient.post<PipelineSchedule>(`${base}/schedules`, input);
+}
+
+/** Cancels a pending scheduled change (audited). */
+export function cancelPipelineSchedule(id: string): Promise<void> {
+  return apiClient.delete<void>(`${base}/schedules/${encodeURIComponent(id)}`);
 }
 
 export function runPipelineSelfCheck(live: boolean): Promise<SelfCheckResponse> {

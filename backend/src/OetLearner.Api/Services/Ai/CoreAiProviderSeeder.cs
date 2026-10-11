@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.AiPipeline;
 using OetLearner.Api.Services.Rulebook;
 using OetLearner.Api.Services.Seeding;
 
@@ -92,7 +93,7 @@ public sealed class CoreAiProviderSeeder(
                     BaseUrl = s.BaseUrl,
                     DefaultModel = s.DefaultModel,
                     EncryptedApiKey = string.Empty,   // admin pastes the key in the UI
-                    ApiKeyHint = string.Empty,
+                    ApiKeyHint = s.ApiKeyHint,
                     AllowedModelsCsv = s.AllowedModelsCsv,
                     ReasoningEffort = s.ReasoningEffort,
                     PricePer1kPromptTokens = s.PricePer1kPromptTokens,
@@ -239,6 +240,25 @@ public sealed class CoreAiProviderSeeder(
             IsActive: false,
             AllowedModelsCsv: ZaiProviderDefaults.AllowedModelsCsv,
             ReasoningEffort: ZaiProviderDefaults.DefaultReasoningEffort),
+
+        // Google Gemini API as a TEXT grading route (owner directive 2026-10-11): the final grading fallback of Writing
+        // and Speaking grading, after the Claude Max pool and the paid Anthropic API. The Gemini API's OpenAI-compatible
+        // endpoint is served by the registry-backed provider, so no new adapter exists. The row is keyless on purpose:
+        // AiProviderRegistry.GetPlatformKeyAsync falls back to the Gemini key that already funds live voice (the key is
+        // not pasted twice); a key pasted on this row wins. Active, but never auto-selected: it answers only where a
+        // pipeline names it. Prices are the published Gemini 3.5 Flash list rates per 1K tokens (editable on the row).
+        new CoreProviderSeed(
+            Code: AiPipelineDefaults.GeminiProvider,
+            Name: "Google Gemini API (text grading fallback)",
+            Category: AiProviderCategory.TextChat,
+            Dialect: AiProviderDialect.OpenAiCompatible,
+            BaseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+            DefaultModel: AiPipelineDefaults.GeminiModel,
+            PricePer1kPromptTokens: 0.0015m,
+            PricePer1kCompletionTokens: 0.009m,
+            FailoverPriority: 110,
+            IsActive: true,
+            ApiKeyHint: "live-voice key"),
     };
 }
 
@@ -255,4 +275,5 @@ public sealed record CoreProviderSeed(
     int FailoverPriority,
     bool IsActive = true,
     string AllowedModelsCsv = "",
-    string? ReasoningEffort = null);
+    string? ReasoningEffort = null,
+    string ApiKeyHint = "");
