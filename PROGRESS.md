@@ -191,3 +191,9 @@ Older still: `git log -- PROGRESS.md`.
 - Separate effort control uses atomic existingthreadModelOverride (`native|effort=level`); nativeID and validatedeffort become request.Model and ThinkingEffort at the gateway. Uses adaptive thinking and existing bounded tokenlimit; selected Claude cannot silently failover. Model default effortHigh(Sonnet/Fable) orMedium(Haiku/Opus) isexplicit.
 - NativeAnthropic /models discovery previously sentBearer instead of x-api-key+anthropic-version; repair auth andnormalize/v1 path with URLguard. Configured credential remains encrypted, unchanged. Production model discovery and canaries pending rollout.
 - Preserve signed native responseblocks in protected conversation-bound providerstate for toolcontinuations; metadata never enters public chat text. UI keepscurrentdesign andlearnerbranch unchanged. TargetedESLint,label-helpertsc,diffcheck passed; API compile runs inCI. No unrelateddirty state included.
+
+### 2026-10-11 — Claude catalog release and provider editor correction
+
+- Claude model/effort release `c82389b31a6ac9391ff7b0024599fc9e78376c4b` deployed through `pnpm run ship`; build 38151285692 and deployment 38151579269 succeeded. Public web and API readiness/liveness returned 200 with that exact SHA, green slot, and verified pinned image digests.
+- Initial CI run caught a missing namespace import; corrected before production rollout. Actual chatbot canaries remain in progress.
+- Live provider editor displayed stored numeric Anthropic dialect 1 as the first OpenAI option, and numeric categories excluded chat providers from capability selection. Normalize registry response enums at the client boundary for fetch/create/update; reject unknown values instead of guessing. Touched-file ESLint passed. No credential or provider configuration was changed.

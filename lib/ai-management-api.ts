@@ -452,11 +452,32 @@ export const toggleAiKillSwitch = (enabled: boolean, scope: AiKillSwitchScope, r
 // Admin — provider registry
 // ═════════════════════════════════════════════════════════════════════════
 
-export const fetchAiProviders = () => aiApi<AiProviderRow[]>('/v1/admin/ai/providers');
+// Minimal API responses can serialize enums as numbers. Normalize at the boundary
+// so editing a native provider cannot silently select the first (OpenAI) option.
+type AiProviderWireRow = Omit<AiProviderRow, 'dialect' | 'category'> & {
+  dialect: AiProviderDialect | number;
+  category: AiProviderCategory | number;
+};
+const providerDialects: Record<number, AiProviderDialect> = {
+  0: 'OpenAiCompatible', 1: 'Anthropic', 2: 'Cloudflare', 3: 'Copilot', 4: 'GeminiNative',
+  10: 'AzureTts', 11: 'ElevenLabsTts', 12: 'AzureAsr', 13: 'WhisperAsr',
+  14: 'AzurePhoneme', 15: 'ElevenLabsStt', 16: 'TypeSafeJev', 99: 'Mock',
+};
+const providerCategories: Record<number, AiProviderCategory> = {
+  0: 'TextChat', 1: 'Tts', 2: 'Asr', 3: 'Phoneme', 4: 'Ocr', 5: 'PdfExtraction', 6: 'Judgment',
+};
+function normalizeProvider(row: AiProviderWireRow): AiProviderRow {
+  const dialect = typeof row.dialect === 'number' ? providerDialects[row.dialect] : row.dialect;
+  const category = typeof row.category === 'number' ? providerCategories[row.category] : row.category;
+  if (!dialect || !category) throw new Error('Unsupported AI provider dialect or category.');
+  return { ...row, dialect, category };
+}
+export const fetchAiProviders = async () =>
+  (await aiApi<AiProviderWireRow[]>('/v1/admin/ai/providers')).map(normalizeProvider);
 export const createAiProvider = (body: Record<string, unknown>) =>
-  aiApi<AiProviderRow>('/v1/admin/ai/providers', { method: 'POST', body: JSON.stringify(body) });
+  aiApi<AiProviderWireRow>('/v1/admin/ai/providers', { method: 'POST', body: JSON.stringify(body) }).then(normalizeProvider);
 export const updateAiProvider = (id: string, body: Record<string, unknown>) =>
-  aiApi<AiProviderRow>(`/v1/admin/ai/providers/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+  aiApi<AiProviderWireRow>(`/v1/admin/ai/providers/${id}`, { method: 'PUT', body: JSON.stringify(body) }).then(normalizeProvider);
 export const deactivateAiProvider = (id: string) =>
   aiApi<void>(`/v1/admin/ai/providers/${id}`, { method: 'DELETE' });
 
