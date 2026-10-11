@@ -1,4 +1,5 @@
 using OetLearner.Api.Services.Seeding;
+using OetLearner.Api.Services.Ai;
 
 namespace OetLearner.Api.Services.AiAssistant;
 
