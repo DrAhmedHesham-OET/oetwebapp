@@ -74,7 +74,6 @@ const UBAG_PROVIDER_CODE = 'ubag';
 // narrow this list, but cannot reintroduce settings, mocks or retired providers.
 const UBAG_MODEL_FALLBACK = [
   'chatgpt_web|GPT-6',
-  'duckai_web|GPT-6 Luna',
   'deepseek_web',
 ];
 const modelLabel = (m: string) => m;

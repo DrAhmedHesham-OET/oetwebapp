@@ -52,6 +52,9 @@ public sealed class QueryDatabaseTool : IAiToolExecutor
     public async Task<AiToolExecutionResult> ExecuteAsync(JsonElement args, AiToolContext ctx, CancellationToken ct)
     {
         var sql = args.GetProperty("sql").GetString()!.Trim();
+        // A trailing terminator belongs to one statement. Remove exactly one
+        // before wrapping the SELECT as a subquery; chained statements still fail.
+        if (sql.EndsWith(';')) sql = sql[..^1].TrimEnd();
 
         // Validate: must start with SELECT (case-insensitive)
         if (!sql.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))

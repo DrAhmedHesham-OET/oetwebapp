@@ -42,7 +42,7 @@ public static class UbagProviderRouteDefaults
     public const string ProviderCode = "ubag";
     public const string ProviderName = "UBAG (browser AI providers)";
     public const string FacadeBaseUrl = "http://ubag-vps-gateway-1:8080/v1/openai";
-    public const string DefaultModel = "duckai_web|GPT-6 Luna";
+    public const string DefaultModel = "chatgpt_web|GPT-6";
 
     /// <summary>
     /// Reachable only when AiProviderConnectionTester.GetUnsafeBaseUrlReason
@@ -53,7 +53,7 @@ public static class UbagProviderRouteDefaults
 
     // Production-canary-verified chat choices; settings and mocks are not models.
     public const string AllowedModelsCsv =
-        "chatgpt_web|GPT-6,duckai_web|GPT-6 Luna,deepseek_web";
+        "chatgpt_web|GPT-6,deepseek_web";
 }
 
 /// <summary>Idempotent startup seeder for the UBAG provider row.</summary>
@@ -115,7 +115,7 @@ public static class UbagProviderSeeder
                 provider.DefaultModel = "chatgpt_web|GPT-6";
                 inserted++;
             }
-            if (provider.DefaultModel == "mock")
+            if (provider.DefaultModel == "mock" || provider.DefaultModel.StartsWith("duckai_web", StringComparison.Ordinal))
             {
                 provider.DefaultModel = UbagProviderRouteDefaults.DefaultModel;
                 inserted++;
