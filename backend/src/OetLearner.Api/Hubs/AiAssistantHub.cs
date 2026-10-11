@@ -29,6 +29,7 @@ namespace OetLearner.Api.Hubs;
 [Authorize]
 public class AiAssistantHub(
     IAiAssistantOrchestrator orchestrator,
+    IAssistantTurnHost turnHost,
     ICompanionVoiceService voice,
     ILogger<AiAssistantHub> logger) : Hub
 {
@@ -94,13 +95,50 @@ public class AiAssistantHub(
     /// platform's existing ASR pipeline and folded into the message as the
     /// learner's own words; the transcript is echoed back so they can see what
     /// was heard.</param>
-    public async Task StartTurn(
+    /// <param name="clientMessageId">The id the browser minted for this message. It
+    /// becomes the stored message's id, so re-sending the same message after a
+    /// reconnect is recognised and never creates a second copy or a second answer.</param>
+    /// <remarks>
+    /// This method only validates and hands the turn to <see cref="IAssistantTurnHost"/>;
+    /// it returns as soon as the turn is accepted. The turn itself runs on the server and
+    /// streams to the user's group, so it neither depends on this connection staying open
+    /// nor occupies this connection's invocation slot (which is what let CancelTurn queue
+    /// behind it before).
+    /// </remarks>
+    public Task StartTurn(
         string threadId,
         string userMessage,
         CompanionContextEnvelope? context = null,
         IReadOnlyList<string>? imageAttachments = null,
         string? documentAttachment = null,
         string? audioAttachment = null)
+        // Tabs opened before the idempotent-send release still call this 6-argument shape, and
+        // SignalR rejects an invocation whose argument count differs from the target's. It keeps
+        // working (without the retry-safety id) until those tabs reload.
+        => StartTurnCoreAsync(threadId, userMessage, context, imageAttachments, documentAttachment, audioAttachment, null);
+
+    /// <summary>
+    /// Current client entry point: identical to <see cref="StartTurn"/> plus the browser-minted
+    /// message id that makes a re-send idempotent.
+    /// </summary>
+    public Task StartTurnWithId(
+        string threadId,
+        string userMessage,
+        CompanionContextEnvelope? context,
+        IReadOnlyList<string>? imageAttachments,
+        string? documentAttachment,
+        string? audioAttachment,
+        string? clientMessageId)
+        => StartTurnCoreAsync(threadId, userMessage, context, imageAttachments, documentAttachment, audioAttachment, clientMessageId);
+
+    private async Task StartTurnCoreAsync(
+        string threadId,
+        string userMessage,
+        CompanionContextEnvelope? context,
+        IReadOnlyList<string>? imageAttachments,
+        string? documentAttachment,
+        string? audioAttachment,
+        string? clientMessageId)
     {
         var userId = GetUserId(Context);
         if (string.IsNullOrWhiteSpace(userId)) return;
@@ -169,61 +207,27 @@ public class AiAssistantHub(
         }
 
 
-        try
+        // Fail fast on a send that would give the assistant nothing at all to answer (no
+        // text, no image, no document); an image-only send is still a real question.
+        if (string.IsNullOrWhiteSpace(userMessage) && images is null && document is null)
         {
-            await foreach (var evt in orchestrator.RunTurnAsync(
-                threadId, userId, role, userMessage, context, Context.ConnectionAborted,
-                images, document))
-            {
-                switch (evt)
-                {
-                    case AssistantTextDelta delta:
-                        await Clients.Caller.SendAsync("MessageDelta", threadId, delta.Chunk,
-                            cancellationToken: Context.ConnectionAborted);
-                        break;
-
-                    case AssistantToolCallStart toolStart:
-                        await Clients.Caller.SendAsync("ToolCallStart", threadId,
-                            toolStart.ToolCallId, toolStart.ToolName, toolStart.ArgsJson,
-                            cancellationToken: Context.ConnectionAborted);
-                        break;
-
-                    case AssistantToolCallResult toolResult:
-                        await Clients.Caller.SendAsync("ToolCallResult", threadId,
-                            toolResult.ToolCallId, toolResult.ResultJson, toolResult.IsError,
-                            cancellationToken: Context.ConnectionAborted);
-                        break;
-
-                    case AssistantCitationsResolved citations:
-                        await Clients.Caller.SendAsync("Citations", threadId,
-                            citations.Citations,
-                            cancellationToken: Context.ConnectionAborted);
-                        break;
-
-                    case AssistantTurnComplete complete:
-                        await Clients.Caller.SendAsync("MessageComplete", threadId,
-                            complete.MessageId, complete.FullContent,
-                            cancellationToken: Context.ConnectionAborted);
-                        break;
-
-                    case AssistantTurnError error:
-                        await Clients.Caller.SendAsync("TurnError", threadId,
-                            error.ErrorCode, error.ErrorMessage,
-                            cancellationToken: Context.ConnectionAborted);
-                        break;
-                }
-            }
+            await Clients.Caller.SendAsync("TurnError", threadId, "EMPTY_MESSAGE",
+                "Write a message or attach something before sending.",
+                cancellationToken: Context.ConnectionAborted);
+            return;
         }
-        catch (OperationCanceledException)
+
+        var started = turnHost.Start(new AssistantTurnRequest(
+            threadId, userId, role, userMessage, context, images, document, clientMessageId));
+
+        if (started == AssistantTurnStart.AlreadyRunningOtherMessage)
         {
-            // Client disconnected or cancelled — normal flow
+            await Clients.Caller.SendAsync("TurnError", threadId, "TURN_ALREADY_RUNNING",
+                "A task is already running in this conversation. Wait for it or cancel it before starting another.",
+                cancellationToken: Context.ConnectionAborted);
         }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "AI Assistant turn failed for user {UserId} thread {ThreadId}", userId, threadId);
-            await Clients.Caller.SendAsync("TurnError", threadId, "INTERNAL_ERROR",
-                "An unexpected error occurred. Please try again.");
-        }
+        // AlreadyRunningSameMessage: a re-delivery of the send that is already being
+        // answered. The live events (or the stored answer) reach the client either way.
     }
 
     /// <summary>
@@ -237,7 +241,8 @@ public class AiAssistantHub(
         var cancelled = await orchestrator.CancelTurnAsync(threadId, userId, Context.ConnectionAborted);
         if (cancelled)
         {
-            await Clients.Caller.SendAsync("TurnCancelled", threadId);
+            // The learner's other open tabs/devices are showing this turn too; tell all of them.
+            await Clients.Group($"user:{userId}").SendAsync("TurnCancelled", threadId);
         }
     }
 }

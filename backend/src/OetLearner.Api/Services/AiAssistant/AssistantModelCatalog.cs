@@ -18,7 +18,7 @@ namespace OetLearner.Api.Services.AiAssistant;
 public static class AssistantModelCatalog
 {
     public const string AnthropicProviderCode = "anthropic";
-    public const string LearnerAssistantLabel = "OET Personal Ai Assistant";
+    public const string LearnerAssistantLabel = "Sami";
 
     /// <summary>
     /// The learner's model when no admin default is saved.

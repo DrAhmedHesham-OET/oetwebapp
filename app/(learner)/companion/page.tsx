@@ -87,6 +87,11 @@ export default function CompanionPage() {
     createNewThread,
     hasAccess,
     activate,
+    documents,
+    uploadDocument,
+    removeDocument,
+    retryable,
+    retryLastMessage,
   } = useAiAssistantContext();
 
   // The assistant hub connects lazily: only once this page can actually chat.
@@ -94,6 +99,10 @@ export default function CompanionPage() {
   useEffect(() => {
     if (companionEnabled && hasAccess) activate();
   }, [activate, companionEnabled, hasAccess]);
+
+  // A conversation that holds nothing but Sami's opening line (and any attached files) is
+  // still a fresh one: keep the starter questions under the greeting.
+  const onlyGreeting = messages.every((m) => m.role === 'greeting' || m.role === 'document');
 
   const statusLabel = isConnected
     ? t('companion.status.connected')
@@ -180,6 +189,26 @@ export default function CompanionPage() {
               </div>
             )}
 
+            {retryable && !isStreaming && (
+              <div
+                role="status"
+                data-testid="companion-unanswered"
+                className="flex items-center justify-between gap-2 border-b border-border bg-background-light px-4 py-2 text-xs text-navy"
+              >
+                <span>Sami didn’t finish replying to your last message.</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => void retryLastMessage(COMPANION_SURFACE)}
+                  disabled={!isConnected}
+                  className="underline"
+                >
+                  Retry
+                </Button>
+              </div>
+            )}
+
             <div className="flex-1 overflow-y-auto p-4">
               {messages.length === 0 && !isStreaming ? (
                 <div className="mx-auto max-w-md py-8 text-center">
@@ -201,11 +230,31 @@ export default function CompanionPage() {
                   </ul>
                 </div>
               ) : (
-                <AiAssistantMessages
-                  messages={messages}
-                  streamingContent={isStreaming ? streamingContent : undefined}
-                  streamingCitations={isStreaming ? citations : undefined}
-                />
+                <>
+                  <AiAssistantMessages
+                    messages={messages}
+                    streamingContent={isStreaming ? streamingContent : undefined}
+                    streamingCitations={isStreaming ? citations : undefined}
+                    onRetryMessage={() => void retryLastMessage(COMPANION_SURFACE)}
+                    hideToolActivity
+                  />
+                  {onlyGreeting && !isStreaming && (
+                    <ul className="mx-auto mt-4 max-w-md space-y-2 text-start">
+                      {SUGGESTION_KEYS.map((key) => (
+                        <li key={key}>
+                          <button
+                            type="button"
+                            onClick={() => void sendMessage(t(key), COMPANION_SURFACE)}
+                            disabled={!isConnected}
+                            className="hover-primary min-h-11 w-full rounded-control border border-border px-3 py-2 text-sm text-navy transition-colors disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            {t(key)}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
               )}
             </div>
 
@@ -220,6 +269,9 @@ export default function CompanionPage() {
               onCancel={() => void cancelTurn()}
               isStreaming={isStreaming}
               disabled={!isConnected}
+              documents={documents}
+              onUploadDocument={uploadDocument}
+              onRemoveDocument={(id) => void removeDocument(id)}
             />
           </Card>
         ) : (

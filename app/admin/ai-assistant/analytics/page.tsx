@@ -1,16 +1,24 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { BarChart3, Clock, AlertTriangle, DollarSign, Users, Wrench, ShieldCheck } from 'lucide-react';
+import { BarChart3, Clock, AlertTriangle, DollarSign, Gauge, Users, Wrench, ShieldCheck } from 'lucide-react';
 import { AdminOperationsLayout, KpiStrip, BentoGrid, BentoCell } from '@/components/admin/layout/admin-operations-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { DataTable, type ColumnDef } from '@/components/admin/ui/data-table';
 import { EmptyState } from '@/components/admin/ui/empty-state';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
+import { TableSkeleton } from '@/components/admin/ui/skeleton';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import { apiClient } from '@/lib/api';
+import {
+  fetchAssistantProviderTelemetry,
+  type AssistantProviderTelemetry,
+  type AssistantProviderTelemetryRow,
+  type AssistantRecentCall,
+} from '@/lib/ai-assistant/telemetry-api';
 
 interface DailyMessageCount {
   date: string;
@@ -63,10 +71,324 @@ function BarChart({ data, maxValue }: { data: DailyMessageCount[]; maxValue: num
   );
 }
 
+// ── Provider and model comparison ───────────────────────────────────────────
+// Every figure comes from recorded AiUsageRecord rows. A dash means "nothing
+// was recorded", never a measured zero.
+
+const TELEMETRY_WINDOW_DAYS = 30;
+const DASH = '-';
+
+function formatMs(value: number | null): string {
+  return value == null || value <= 0 ? DASH : `${Math.round(value).toLocaleString()} ms`;
+}
+
+function formatCount(value: number): string {
+  return value > 0 ? value.toLocaleString() : DASH;
+}
+
+function formatUsd(value: number): string {
+  return value > 0 ? `$${value.toFixed(4)}` : DASH;
+}
+
+function formatRate(value: number | null): string {
+  return value == null ? DASH : `${(value * 100).toFixed(1)}%`;
+}
+
+const numericCell = 'tabular-nums text-admin-fg-default';
+
+/** The policy decision that routed a call, plus the failover trail when it retried. */
+function routeTrace(call: AssistantRecentCall): string {
+  return [call.policyTrace, call.failoverTrace ? `failover: ${call.failoverTrace}` : null]
+    .filter(Boolean)
+    .join(' | ');
+}
+
+const providerColumns: ColumnDef<AssistantProviderTelemetryRow, unknown>[] = [
+  {
+    id: 'provider',
+    header: 'Provider',
+    cell: ({ row }) => (
+      <span className="font-medium text-admin-fg-strong">
+        {row.original.providerId ?? 'Refused before provider'}
+      </span>
+    ),
+  },
+  {
+    id: 'model',
+    header: 'Model',
+    cell: ({ row }) => <span className="font-mono text-xs">{row.original.model ?? DASH}</span>,
+  },
+  {
+    id: 'calls',
+    header: 'Calls',
+    cell: ({ row }) => <span className={numericCell}>{row.original.calls.toLocaleString()}</span>,
+  },
+  {
+    id: 'successFailed',
+    header: 'Success / failed',
+    cell: ({ row }) => (
+      <span className={numericCell}>
+        {row.original.successes.toLocaleString()} / {row.original.failures.toLocaleString()}
+      </span>
+    ),
+  },
+  {
+    id: 'successRate',
+    header: 'Success rate',
+    cell: ({ row }) => <span className={numericCell}>{formatRate(row.original.successRate)}</span>,
+  },
+  {
+    id: 'avgLatency',
+    header: 'Avg latency',
+    cell: ({ row }) => <span className={numericCell}>{formatMs(row.original.avgLatencyMs)}</span>,
+  },
+  {
+    id: 'p50Latency',
+    header: 'p50 latency',
+    cell: ({ row }) => <span className={numericCell}>{formatMs(row.original.p50LatencyMs)}</span>,
+  },
+  {
+    id: 'p95Latency',
+    header: 'p95 latency',
+    cell: ({ row }) => (
+      <span
+        className={numericCell}
+        title={`Computed from ${row.original.latencySamples.toLocaleString()} successful call(s)`}
+      >
+        {formatMs(row.original.p95LatencyMs)}
+      </span>
+    ),
+  },
+  {
+    id: 'inputTokens',
+    header: 'Input tokens',
+    cell: ({ row }) => <span className={numericCell}>{formatCount(row.original.inputTokens)}</span>,
+  },
+  {
+    id: 'outputTokens',
+    header: 'Output tokens',
+    cell: ({ row }) => <span className={numericCell}>{formatCount(row.original.outputTokens)}</span>,
+  },
+  {
+    id: 'costUsd',
+    header: 'Cost (USD)',
+    cell: ({ row }) => <span className={numericCell}>{formatUsd(row.original.costUsd)}</span>,
+  },
+  {
+    id: 'topErrors',
+    header: 'Top error codes',
+    cell: ({ row }) =>
+      row.original.topErrors.length === 0 ? (
+        <span className="text-admin-fg-muted">{DASH}</span>
+      ) : (
+        <div className="flex flex-wrap gap-1">
+          {row.original.topErrors.map((e) => (
+            <Badge key={`${e.errorCode ?? ''}:${e.outcome}`} variant="danger" intensity="tinted" size="sm">
+              {e.errorCode ?? e.outcome} ({e.count.toLocaleString()})
+            </Badge>
+          ))}
+        </div>
+      ),
+  },
+];
+
+const recentColumns: ColumnDef<AssistantRecentCall, unknown>[] = [
+  {
+    accessorKey: 'createdAt',
+    header: 'Time',
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap tabular-nums text-admin-fg-muted">
+        {new Date(row.original.createdAt).toLocaleString()}
+      </span>
+    ),
+  },
+  // Nullable text columns use accessorFn so the table's search can index them:
+  // TanStack decides a column is searchable from the first row's value, and a
+  // null there would silently drop the whole column from the search.
+  {
+    id: 'providerId',
+    accessorFn: (call) => call.providerId ?? '',
+    header: 'Provider',
+    cell: ({ row }) => (
+      <span className="font-medium text-admin-fg-strong">{row.original.providerId ?? DASH}</span>
+    ),
+  },
+  {
+    id: 'model',
+    accessorFn: (call) => call.model ?? '',
+    header: 'Model',
+    cell: ({ row }) => <span className="font-mono text-xs">{row.original.model ?? DASH}</span>,
+  },
+  {
+    accessorKey: 'featureCode',
+    header: 'Feature',
+    cell: ({ row }) => <span className="font-mono text-xs">{row.original.featureCode}</span>,
+  },
+  {
+    accessorKey: 'latencyMs',
+    header: 'Latency',
+    cell: ({ row }) => <span className={numericCell}>{formatMs(row.original.latencyMs)}</span>,
+  },
+  {
+    accessorKey: 'inputTokens',
+    header: 'Tokens in',
+    cell: ({ row }) => <span className={numericCell}>{formatCount(row.original.inputTokens)}</span>,
+  },
+  {
+    accessorKey: 'outputTokens',
+    header: 'Tokens out',
+    cell: ({ row }) => <span className={numericCell}>{formatCount(row.original.outputTokens)}</span>,
+  },
+  {
+    accessorKey: 'costUsd',
+    header: 'Cost (USD)',
+    cell: ({ row }) => <span className={numericCell}>{formatUsd(row.original.costUsd)}</span>,
+  },
+  {
+    accessorKey: 'outcome',
+    header: 'Outcome',
+    cell: ({ row }) => (
+      <Badge variant={row.original.success ? 'success' : 'danger'} intensity="tinted" size="sm">
+        {row.original.outcome}
+      </Badge>
+    ),
+  },
+  {
+    id: 'errorCode',
+    accessorFn: (call) => call.errorCode ?? '',
+    header: 'Error code',
+    cell: ({ row }) => (
+      <span className="font-mono text-xs">{row.original.errorCode ?? DASH}</span>
+    ),
+  },
+  {
+    id: 'routeTrace',
+    accessorFn: (call) => routeTrace(call),
+    header: 'Route trace',
+    cell: ({ row }) => {
+      const full = routeTrace(row.original);
+      if (!full) return <span className="text-admin-fg-muted">{DASH}</span>;
+      return (
+        <span className="block max-w-[320px] truncate text-xs text-admin-fg-muted" title={full}>
+          {full}
+        </span>
+      );
+    },
+  },
+];
+
+const RECENT_SEARCH_COLUMNS = ['providerId', 'model', 'featureCode', 'outcome', 'errorCode', 'routeTrace'];
+
+function ProviderModelComparison({
+  status,
+  data,
+  onRetry,
+}: {
+  status: PageStatus;
+  data: AssistantProviderTelemetry | null;
+  onRetry: () => void;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Gauge className="h-4 w-4 text-admin-fg-muted" />
+          Provider and model comparison
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div aria-live="polite" aria-busy={status === 'loading'}>
+          {status === 'loading' && <TableSkeleton rows={4} columns={8} showHeader />}
+
+          {status === 'error' && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-admin border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-3 py-2 text-sm text-[var(--admin-danger)]"
+            >
+              <span>Provider and model telemetry could not be loaded. No figures are shown.</span>
+              <Button variant="secondary" size="sm" onClick={onRetry}>
+                Retry
+              </Button>
+            </div>
+          )}
+
+          {status === 'success' && data && data.providers.length === 0 && (
+            <EmptyState
+              size="sm"
+              title="No assistant AI calls recorded"
+              description={`No usage records exist for the assistant in the last ${data.windowDays} days, so there is nothing to compare yet.`}
+            />
+          )}
+
+          {status === 'success' && data && data.providers.length > 0 && (
+            <div className="space-y-6">
+              <p className="text-xs text-admin-fg-muted">
+                Last {data.windowDays} days of recorded calls under {data.featureCodes.join(', ')}.
+                Latency uses successful calls only. A dash means nothing was recorded, not a measured zero.
+              </p>
+
+              {data.sampleCapped && (
+                <div className="rounded-admin border border-[var(--admin-warning-tint-strong)] bg-[var(--admin-warning-tint)] px-3 py-2 text-sm text-[var(--admin-warning)]">
+                  Sample capped: only the newest {data.sampleLimit.toLocaleString()} calls are counted, from{' '}
+                  {new Date(data.coveredFrom).toLocaleString()}. Older calls in the window are excluded from every figure below.
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <h3 className="text-sm font-semibold text-admin-fg-strong">By provider and model</h3>
+                <DataTable
+                  columns={providerColumns}
+                  data={data.providers}
+                  enableSorting={false}
+                  enableFiltering={false}
+                  enablePagination={false}
+                  enableColumnVisibility={false}
+                  toolbarActions={
+                    <span className="text-xs tabular-nums text-admin-fg-muted">
+                      {data.providers.length.toLocaleString()} route(s),{' '}
+                      {data.providers.reduce((sum, p) => sum + p.calls, 0).toLocaleString()} call(s) counted
+                    </span>
+                  }
+                  emptyMessage="No provider or model rows."
+                />
+              </div>
+
+              <div className="space-y-2">
+                <h3 className="text-sm font-semibold text-admin-fg-strong">
+                  Recent calls{' '}
+                  <span className="font-normal text-admin-fg-muted">
+                    (latest {data.recent.length.toLocaleString()}, newest first)
+                  </span>
+                </h3>
+                <DataTable
+                  columns={recentColumns}
+                  data={data.recent}
+                  enableSorting={false}
+                  searchPlaceholder="Filter recent calls"
+                  searchableColumns={RECENT_SEARCH_COLUMNS}
+                  initialPageSize={20}
+                  emptyMessage="No recent calls."
+                />
+              </div>
+
+              <p className="text-xs text-admin-fg-muted">
+                Cost is the recorded calculated cost when present, otherwise the estimate stored at call time.
+                A dash means no cost was recorded, which is not proof that a call was free.
+              </p>
+            </div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function AiAssistantAnalyticsPage() {
   const { isAuthenticated, role } = useAdminAuth();
   const [status, setStatus] = useState<PageStatus>('loading');
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [telemetryStatus, setTelemetryStatus] = useState<PageStatus>('loading');
+  const [telemetry, setTelemetry] = useState<AssistantProviderTelemetry | null>(null);
 
   const loadAnalytics = useCallback(async () => {
     try {
@@ -79,12 +401,26 @@ export default function AiAssistantAnalyticsPage() {
     }
   }, []);
 
+  // Loaded independently so a telemetry failure never blanks the page above it.
+  const loadTelemetry = useCallback(async () => {
+    try {
+      setTelemetryStatus('loading');
+      const data = await fetchAssistantProviderTelemetry({ days: TELEMETRY_WINDOW_DAYS });
+      setTelemetry(data);
+      setTelemetryStatus('success');
+    } catch {
+      setTelemetryStatus('error');
+    }
+  }, []);
+
   useEffect(() => {
     if (isAuthenticated && role === 'admin') {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       loadAnalytics();
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      loadTelemetry();
     }
-  }, [isAuthenticated, role, loadAnalytics]);
+  }, [isAuthenticated, role, loadAnalytics, loadTelemetry]);
 
   const breadcrumbs = [
     { label: 'Admin', href: '/admin' },
@@ -116,7 +452,14 @@ export default function AiAssistantAnalyticsPage() {
       eyebrow="AI Assistant"
       breadcrumbs={breadcrumbs}
       actions={
-        <Button variant="secondary" size="sm" onClick={loadAnalytics}>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            void loadAnalytics();
+            void loadTelemetry();
+          }}
+        >
           Refresh
         </Button>
       }
@@ -229,6 +572,9 @@ export default function AiAssistantAnalyticsPage() {
             </div>
           )}
         </AsyncStateWrapper>
+      }
+      secondaryGrid={
+        <ProviderModelComparison status={telemetryStatus} data={telemetry} onRetry={loadTelemetry} />
       }
     />
   );

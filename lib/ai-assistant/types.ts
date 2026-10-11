@@ -10,7 +10,32 @@ export type AssistantRole = 'admin' | 'expert' | 'learner';
 
 // ─── Message Types ──────────────────────────────────────────────────────────
 
-export type MessageRole = 'user' | 'assistant' | 'system' | 'tool';
+/**
+ * `greeting` is Sami's one scripted opening line of a brand-new conversation;
+ * `document` is an uploaded file attached to the conversation (its descriptor
+ * rides in `toolCallsJson`, never its text). Both are written by the server.
+ */
+export type MessageRole = 'user' | 'assistant' | 'system' | 'tool' | 'greeting' | 'document';
+
+/** What the learner sees about a document attached to the conversation. */
+export interface AssistantDocument {
+  id: string;
+  fileName: string;
+  pageCount: number;
+  charCount: number;
+  truncated: boolean;
+  ocr: boolean;
+}
+
+/** Server-side recovery state for one conversation (survives a dropped socket). */
+export interface AssistantThreadState {
+  /** A turn is still running on the server for this conversation. */
+  turnRunning: boolean;
+  /** The learner's last message has no answer yet. */
+  awaitingReply: boolean;
+  lastUserMessageId: string | null;
+  documentCount: number;
+}
 
 export interface AiAssistantMessage {
   id: string;
@@ -18,6 +43,14 @@ export interface AiAssistantMessage {
   role: MessageRole;
   content: string;
   createdAt: string;
+  /**
+   * Client-only delivery state of the learner's own optimistic message. Absent once the
+   * server has stored it. `failed` keeps the text on screen with a Retry instead of
+   * letting it silently disappear.
+   */
+  delivery?: 'sending' | 'failed';
+  /** Raw descriptor/tool-call JSON as stored; a `document` row's descriptor lives here. */
+  toolCallsJson?: string | null;
   toolCalls?: ToolCallInfo[];
   /**
    * AI Learning Companion: the approved sources this answer was grounded in.

@@ -1,6 +1,8 @@
 'use client';
 
+import { FileText } from 'lucide-react';
 import { MarkdownContent } from '@/components/ui/markdown-content';
+import { documentFromRow } from '@/lib/ai-assistant/documents';
 import type { AiMessage, MessageCitation, StreamingStatus, ToolCallInfo } from '@/lib/ai-assistant/types';
 
 export interface AiAssistantMessagesProps {
@@ -18,6 +20,15 @@ export interface AiAssistantMessagesProps {
   streamingStatus?: StreamingStatus;
   /** Tool calls for the turn currently streaming, most recent last. */
   activeToolCalls?: ToolCallInfo[];
+  /** Re-send a learner message that did not reach Sami (same id, so it is never duplicated). */
+  onRetryMessage?: () => void;
+  /** Shown when the conversation has nothing in it yet. */
+  emptyLabel?: string;
+  /**
+   * Hide stored tool results and tool-call-only assistant rows. A learner reads a conversation,
+   * not the assistant's internal lookups; staff consoles leave this off to inspect them.
+   */
+  hideToolActivity?: boolean;
 }
 
 /**
@@ -41,21 +52,27 @@ export function AiAssistantMessages({
   streamingCitations,
   streamingStatus,
   activeToolCalls,
+  onRetryMessage,
+  emptyLabel = 'Start a conversation with Sami',
+  hideToolActivity = false,
 }: AiAssistantMessagesProps) {
   const isStreaming = streamingContent !== undefined;
+  const visibleMessages = hideToolActivity
+    ? messages.filter((m) => m.role !== 'tool' && !(m.role === 'assistant' && !(m.content ?? '').trim()))
+    : messages;
 
-  if (messages.length === 0 && !isStreaming) {
+  if (visibleMessages.length === 0 && !isStreaming) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-muted">
-        Start a conversation with the AI assistant
+        {emptyLabel}
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      {messages.map((msg) => (
-        <MessageBubble key={msg.id} message={msg} />
+      {visibleMessages.map((msg) => (
+        <MessageBubble key={msg.id} message={msg} onRetry={onRetryMessage} />
       ))}
       {isStreaming && activeToolCalls && activeToolCalls.length > 0 && (
         <div className="space-y-2" data-testid="active-tool-calls">
@@ -121,9 +138,28 @@ function ThinkingDots() {
   );
 }
 
-function MessageBubble({ message }: { message: AiMessage }) {
+function MessageBubble({ message, onRetry }: { message: AiMessage; onRetry?: () => void }) {
   const isUser = message.role === 'user';
   const isTool = message.role === 'tool';
+
+  // A file attached to the conversation. Only its name and size are ever sent to the
+  // browser; the text stays on the server for the model.
+  if (message.role === 'document') {
+    const doc = documentFromRow(message);
+    if (!doc) return null;
+    return (
+      <div
+        className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs"
+        data-testid="document-message"
+      >
+        <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate font-medium">{doc.fileName}</span>
+        <span className="shrink-0 text-muted">
+          {doc.ocr ? 'scanned' : `${doc.pageCount} ${doc.pageCount === 1 ? 'page' : 'pages'}`}
+        </span>
+      </div>
+    );
+  }
 
   if (isTool) {
     // A tool-role message carries its name on the wire DTO's scalar `toolName`
@@ -159,6 +195,16 @@ function MessageBubble({ message }: { message: AiMessage }) {
         <MarkdownContent markdown={message.content} className="prose prose-sm max-w-none" />
       )}
       {!isUser && <CitationList citations={message.citations} />}
+      {isUser && message.delivery === 'failed' && (
+        <div className="mt-2 flex items-center justify-between gap-2 text-xs text-danger-strong" data-testid="message-not-sent">
+          <span>Not sent.</span>
+          {onRetry && (
+            <button type="button" onClick={onRetry} className="rounded px-1.5 py-0.5 font-medium underline">
+              Retry
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

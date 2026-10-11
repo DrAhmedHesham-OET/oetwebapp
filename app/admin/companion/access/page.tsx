@@ -16,7 +16,7 @@ interface PlanAccessRow {
   planCode: string;
   planName: string;
   effective: boolean;
-  source: 'manifest' | 'override' | 'none';
+  source: 'manifest' | 'full_course' | 'override' | 'none';
   inManifest: boolean;
   overrideEnabled: boolean | null;
   updatedByAdminId: string | null;
@@ -70,6 +70,7 @@ const REASON_LABELS: Record<string, string> = {
 function sourceBadge(source: PlanAccessRow['source']): 'success' | 'warning' | 'default' {
   switch (source) {
     case 'manifest': return 'success';
+    case 'full_course': return 'success';
     case 'override': return 'warning';
     default: return 'default';
   }
@@ -77,6 +78,8 @@ function sourceBadge(source: PlanAccessRow['source']): 'success' | 'warning' | '
 
 function sourceLabel(row: PlanAccessRow): string {
   if (row.source === 'manifest') return 'Catalog';
+  // Included because the package IS a Full Course, even with no module entry on the plan.
+  if (row.source === 'full_course') return 'Full Course';
   if (row.source === 'override') return row.overrideEnabled ? 'Granted here' : 'Revoked here';
   return 'Off';
 }

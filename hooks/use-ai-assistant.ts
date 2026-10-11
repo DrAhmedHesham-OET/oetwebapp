@@ -3,14 +3,23 @@
 /**
  * Main React hook for the AI Assistant.
  * Manages SignalR connection lifecycle, streaming state, message history, and thread management.
+ *
+ * Persistence model (owner directive, Sami candidate retest): the SERVER owns the conversation.
+ * A learner's message is stored the moment it is accepted and the turn runs on the server
+ * whether or not this socket survives, so nothing here may treat a dropped connection as a
+ * lost message. After any gap — a backgrounded tab, a refresh, a network blip, another device —
+ * this hook re-reads the stored thread and asks the server whether a turn is still running,
+ * instead of guessing from local state.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { HubConnection } from '@microsoft/signalr';
 import type {
   AiAssistantMessage,
   AiAssistantThread,
+  AssistantDocument,
   AssistantRole,
+  AssistantThreadState,
   StreamingStatus,
   ToolCallInfo,
 } from '@/lib/ai-assistant/types';
@@ -30,12 +39,17 @@ import {
   createThread as apiCreateThread,
   listThreads as apiListThreads,
   getMessages as apiGetMessages,
+  getThreadState as apiGetThreadState,
+  uploadThreadDocument as apiUploadThreadDocument,
+  removeThreadDocument as apiRemoveThreadDocument,
   archiveThread as apiArchiveThread,
   renameThread as apiRenameThread,
   setThreadModel as apiSetThreadModel,
   listAssistantModels as apiListAssistantModels,
 } from '@/lib/ai-assistant/api';
 import { getAssistantRole } from '@/lib/ai-assistant/permissions';
+import { documentFromRow } from '@/lib/ai-assistant/documents';
+import { isApiError } from '@/lib/api';
 import type { UserRole } from '@/lib/types/auth';
 
 // ─── Legacy exports for backward compatibility ──────────────────────────────
@@ -54,6 +68,11 @@ export interface AssistantAttachmentInput {
    */
   audio?: { bytes: Uint8Array | ArrayBuffer; mimeType: string };
 }
+
+/** Outcome of attaching a PDF. `message` is always safe to show the learner. */
+export type AssistantDocumentUploadResult =
+  | { ok: true; document: AssistantDocument }
+  | { ok: false; code: string; message: string };
 
 export interface UseAiAssistantReturn {
   // Connection
@@ -77,6 +96,16 @@ export interface UseAiAssistantReturn {
   activeThread: AiAssistantThread | null;
   /** @deprecated Use activeThread */
   thread: AiAssistantThread | null;
+  /** Documents attached to the active conversation (PDFs read on the server). */
+  documents: AssistantDocument[];
+  /**
+   * The last learner message has no answer and nothing is running for it (a reply that
+   * never arrived). `retryLastMessage` re-sends it under the same id, so it is never
+   * duplicated.
+   */
+  retryable: { messageId: string; content: string } | null;
+  /** True while the stored conversation is being re-read after a gap. */
+  isRecovering: boolean;
 
   // Actions
   /**
@@ -87,6 +116,11 @@ export interface UseAiAssistantReturn {
    * document text; both are turn-scoped, never persisted.
    */
   sendMessage: (content: string, context?: CompanionSurfaceContext, attachments?: AssistantAttachmentInput) => Promise<void>;
+  /** Re-sends a message that has no answer (same id, so the server cannot double it). */
+  retryLastMessage: (context?: CompanionSurfaceContext) => Promise<void>;
+  /** Attaches a PDF to the conversation. Resolves with a typed outcome; never throws. */
+  uploadDocument: (file: File) => Promise<AssistantDocumentUploadResult>;
+  removeDocument: (documentId: string) => Promise<void>;
   cancelTurn: () => Promise<void>;
   /** @deprecated Use cancelTurn */
   cancelStream: () => void;
@@ -112,6 +146,11 @@ export interface UseAiAssistantReturn {
   clearError: () => void;
 }
 
+/** How long a recovering client keeps asking whether the server-side turn has finished. */
+const MAX_RECOVERY_WAIT_MS = 15 * 60 * 1000;
+const RECOVERY_POLL_MS = 2500;
+const RECONNECT_DELAYS_MS = [1000, 3000, 6000, 15000, 30000];
+
 export function useAiAssistant(
   tokenOrOptions?: string | null | { token: string | null; autoConnect?: boolean; connectionKey?: string | null },
   userRole?: UserRole | null,
@@ -126,6 +165,8 @@ export function useAiAssistant(
   const connectionKey = token ? options?.connectionKey ?? token : null;
   const tokenRef = useRef(token);
   tokenRef.current = token;
+  const autoConnectRef = useRef(autoConnect);
+  autoConnectRef.current = autoConnect;
   const turnRunningRef = useRef(false);
   const resolvedRole = userRole ?? 'learner';
 
@@ -140,6 +181,8 @@ export function useAiAssistant(
   const [threads, setThreads] = useState<AiAssistantThread[]>([]);
   const [activeThread, setActiveThread] = useState<AiAssistantThread | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [retryable, setRetryable] = useState<{ messageId: string; content: string } | null>(null);
+  const [isRecovering, setIsRecovering] = useState(false);
   // Per-conversation UBAG model override, mirrored from the active thread's
   // server row (thread.ModelOverride). Null = feature-route default.
   const [threadModel, setThreadModelState] = useState<string | null>(null);
@@ -156,17 +199,182 @@ export function useAiAssistant(
   const threadModelRef = useRef<string | null>(null);
   const pendingVoiceTranscriptRef = useRef<string | null>(null);
   const pendingUserMessageIdRef = useRef<string | null>(null);
-  // D-SAMI-001: `connect` is declared before the recovery callback, so its
-  // socket lifecycle handlers reach it through a ref rather than a closure.
-  const abandonInFlightTurnRef = useRef<(message: string) => void>(() => {});
+  const messagesRef = useRef<AiAssistantMessage[]>([]);
+  // The one conversation this client has already auto-opened (or created) for the signed-in
+  // learner. Stops the "open the latest conversation" step from running twice, and from
+  // fighting a learner who deliberately started a new one.
+  const bootstrappedRef = useRef(false);
+  const recoveringThreadRef = useRef<string | null>(null);
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconnectAttemptsRef = useRef(0);
+  const connectRef = useRef<() => Promise<void>>(async () => {});
+  const recoverThreadRef = useRef<(threadId: string) => Promise<void>>(async () => {});
+  // One polling chain at a time; a generation number lets stopPolling() retire an in-flight tick.
+  const pollGenRef = useRef(0);
+  const pollActiveRef = useRef(false);
+  // Resolves when the "open the learner's conversation" step has finished, so a first send made
+  // while it runs waits for it instead of creating a second, orphan conversation.
+  const bootstrapPromiseRef = useRef<Promise<void> | null>(null);
 
   // Keep refs in sync
   useEffect(() => { activeThreadRef.current = activeThread; }, [activeThread]);
   useEffect(() => { activeToolCallsRef.current = activeToolCalls; }, [activeToolCalls]);
   useEffect(() => { citationsRef.current = citations; }, [citations]);
   useEffect(() => { threadModelRef.current = threadModel; }, [threadModel]);
+  useEffect(() => { messagesRef.current = messages; }, [messages]);
 
   const assistantRole: AssistantRole = getAssistantRole(resolvedRole);
+
+  // ─── Streaming-state helpers ────────────────────────────────────────────
+
+  const resetStreaming = useCallback(() => {
+    setStreamingStatus('idle');
+    setStreamingText('');
+    setActiveToolCalls([]);
+    activeToolCallsRef.current = [];
+    setCitations([]);
+    citationsRef.current = [];
+  }, []);
+
+  const stopPolling = useCallback(() => {
+    pollGenRef.current += 1;
+    pollActiveRef.current = false;
+    if (pollTimerRef.current) {
+      clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
+
+  const clearReconnectTimer = useCallback(() => {
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+  }, []);
+
+  /** Apply the server's verdict on whether the last learner message is unanswered. */
+  const applyAwaitingReply = useCallback((state: AssistantThreadState | null, history: AiAssistantMessage[]) => {
+    if (!state || state.turnRunning || !state.awaitingReply || !state.lastUserMessageId) {
+      setRetryable(null);
+      return;
+    }
+    const row = history.find((m) => m.id === state.lastUserMessageId);
+    setRetryable(row && row.content.trim()
+      ? { messageId: row.id, content: row.content }
+      : null);
+  }, []);
+
+  /**
+   * The server is still answering. Ask it every couple of seconds until it is done, then read
+   * the stored answer. This is what makes "left Chrome, came back" work: the live stream may
+   * have been missed entirely, but the answer is stored the moment it exists.
+   */
+  const pollUntilTurnFinishes = useCallback((threadId: string) => {
+    if (pollActiveRef.current) return;
+    pollActiveRef.current = true;
+    const generation = pollGenRef.current + 1;
+    pollGenRef.current = generation;
+    const startedAt = Date.now();
+
+    // This chain is still the live one for this conversation.
+    const alive = () => pollGenRef.current === generation && activeThreadRef.current?.id === threadId;
+    const finish = () => {
+      if (pollGenRef.current === generation) pollActiveRef.current = false;
+    };
+
+    const tick = async () => {
+      pollTimerRef.current = null;
+      if (!alive()) { finish(); return; }
+
+      try {
+        const state = await apiGetThreadState(threadId);
+        if (!alive()) { finish(); return; }
+
+        if (!state.turnRunning) {
+          const history = await apiGetMessages(threadId);
+          if (!alive()) { finish(); return; }
+          turnRunningRef.current = false;
+          pendingUserMessageIdRef.current = null;
+          setMessages(history);
+          resetStreaming();
+          applyAwaitingReply(state, history);
+          finish();
+          return;
+        }
+      } catch {
+        // Offline or a transient failure: keep waiting; the turn is not lost.
+      }
+
+      if (!alive()) { finish(); return; }
+      if (Date.now() - startedAt > MAX_RECOVERY_WAIT_MS) {
+        turnRunningRef.current = false;
+        resetStreaming();
+        setError('Sami is taking longer than usual. Your message is saved — reopen the conversation in a moment to see the reply.');
+        finish();
+        return;
+      }
+      pollTimerRef.current = setTimeout(() => void tick(), RECOVERY_POLL_MS);
+    };
+
+    pollTimerRef.current = setTimeout(() => void tick(), RECOVERY_POLL_MS);
+  }, [applyAwaitingReply, resetStreaming]);
+
+  /**
+   * Re-read the stored conversation and the server's turn state. Safe to call at any time and
+   * from any trigger (connect, reconnect, tab becoming visible, regained network): the stored
+   * thread is authoritative, and a message that is only local (still being delivered, or
+   * failed) is kept rather than dropped.
+   */
+  const recoverThread = useCallback(async (threadId: string) => {
+    if (recoveringThreadRef.current === threadId) return;
+    recoveringThreadRef.current = threadId;
+    setIsRecovering(true);
+    try {
+      const [history, state] = await Promise.all([
+        apiGetMessages(threadId),
+        apiGetThreadState(threadId).catch(() => null),
+      ]);
+      if (activeThreadRef.current?.id !== threadId) return;
+
+      const storedIds = new Set(history.map((m) => m.id));
+      const localOnly = messagesRef.current.filter(
+        (m) => m.delivery !== undefined && !storedIds.has(m.id),
+      );
+      setMessages(localOnly.length > 0 ? [...history, ...localOnly] : history);
+
+      if (state?.turnRunning) {
+        turnRunningRef.current = true;
+        setRetryable(null);
+        setStreamingStatus((current) => (current === 'idle' ? 'thinking' : current));
+        pollUntilTurnFinishes(threadId);
+        return;
+      }
+
+      // The server could not be asked: change nothing rather than guess.
+      if (state === null) return;
+
+      // A message this client is still handing to the hub is not stored yet, so "nothing is
+      // running" is not news about it.
+      const handingOver = pendingUserMessageIdRef.current;
+      if (handingOver !== null && !storedIds.has(handingOver)) return;
+
+      // Nothing is running on the server. Whatever this client was showing as in flight (its own
+      // turn that ended while it was away, or one it watched start on another device and never
+      // saw finish or get cancelled) is over, and its answer — if any — is in `history`.
+      turnRunningRef.current = false;
+      pendingUserMessageIdRef.current = null;
+      resetStreaming();
+      applyAwaitingReply(state, history);
+    } catch (err) {
+      console.error('[AI Assistant] Failed to recover conversation:', err);
+    } finally {
+      if (recoveringThreadRef.current === threadId) recoveringThreadRef.current = null;
+      setIsRecovering(false);
+    }
+  }, [applyAwaitingReply, pollUntilTurnFinishes, resetStreaming]);
+
+  recoverThreadRef.current = recoverThread;
 
   // ─── Connect ────────────────────────────────────────────────────────────
 
@@ -176,6 +384,7 @@ export function useAiAssistant(
       return;
     }
 
+    clearReconnectTimer();
     const attempt = connectionAttemptRef.current + 1;
     connectionAttemptRef.current = attempt;
 
@@ -192,29 +401,32 @@ export function useAiAssistant(
     let connection: HubConnection;
     try {
       connection = await createAssistantConnection(() => tokenRef.current, {
+        // A dropped socket is NOT a lost turn: the message is already stored and the turn keeps
+        // running on the server. Show the connection state, keep the "thinking" indicator, and
+        // let the recovery step (below, on `connected`) pick the conversation back up.
         onReconnecting: () => {
           if (connectionAttemptRef.current !== attempt) return;
           setConnectionState('reconnecting');
-          abandonInFlightTurnRef.current(
-            'The assistant connection dropped while your answer was still being written. Reconnecting now.',
-          );
         },
         onReconnected: () => {
-          if (connectionAttemptRef.current === attempt) setConnectionState('connected');
+          if (connectionAttemptRef.current !== attempt) return;
+          reconnectAttemptsRef.current = 0;
+          setConnectionState('connected');
         },
         onClose: () => {
           if (connectionAttemptRef.current !== attempt) return;
           setConnectionState('disconnected');
-          abandonInFlightTurnRef.current(
-            'The assistant connection closed before your answer arrived. Please sign in again and resend.',
-          );
+          // The library gave up (or the token was refused). Come back on our own: the server
+          // is still holding the conversation, and an idle "offline" panel helps nobody.
+          scheduleReconnect();
         },
       });
     } catch (err) {
       if (connectionAttemptRef.current !== attempt) return;
       console.error('[AI Assistant] Connection failed:', err);
       setConnectionState('disconnected');
-      setError('Failed to connect to AI assistant');
+      setError('Failed to connect to Sami. Retrying…');
+      scheduleReconnect();
       return;
     }
 
@@ -271,19 +483,34 @@ export function useAiAssistant(
         });
       },
       onTurnComplete: (messageId: string, fullText: string) => {
+        const wasMine = turnRunningRef.current;
+        stopPolling();
         turnRunningRef.current = false;
         pendingVoiceTranscriptRef.current = null;
         pendingUserMessageIdRef.current = null;
+        setRetryable(null);
+
+        // The turn was started somewhere else (another device or tab on this account): this
+        // client never saw the learner's question, so re-read the stored conversation rather
+        // than appending an answer with nothing above it.
+        if (!wasMine) {
+          resetStreaming();
+          const threadId = activeThreadRef.current?.id;
+          if (threadId) {
+            void apiGetMessages(threadId).then((history) => {
+              if (activeThreadRef.current?.id === threadId) setMessages(history);
+            }).catch(() => {});
+          }
+          return;
+        }
+
         // D-SAMI-001: a completion carrying no text would render as a blank
         // bubble that looks like Sami ignored the message. The server treats an
         // empty completion as a provider failure; if one still arrives, surface
         // it as a retryable error rather than an empty turn.
         if (!fullText.trim()) {
           setError('[PROVIDER_EMPTY_COMPLETION] Sami returned an empty response for that turn. Please try again in a moment.');
-          setStreamingStatus('idle');
-          setStreamingText('');
-          setActiveToolCalls([]);
-          setCitations([]);
+          resetStreaming();
           return;
         }
         const assistantMsg: AiAssistantMessage = {
@@ -299,21 +526,38 @@ export function useAiAssistant(
             ? [...citationsRef.current]
             : undefined,
         };
-        setMessages((prev) => [...prev, assistantMsg]);
-        setStreamingStatus('idle');
-        setStreamingText('');
-        setActiveToolCalls([]);
-        setCitations([]);
+        // Idempotent on id: a recovery read and the live completion can both deliver the
+        // same answer, and it must appear once.
+        setMessages((prev) => {
+          const sent = prev.map((m) => (m.delivery === 'sending' ? { ...m, delivery: undefined } : m));
+          return sent.some((m) => m.id === messageId) ? sent : [...sent, assistantMsg];
+        });
+        resetStreaming();
       },
-      onTurnError: (code: string, message: string) => {
+      onTurnCancelled: () => {
+        // Cancelled here or from another device on this account: the turn is over either way.
+        stopPolling();
         turnRunningRef.current = false;
         pendingVoiceTranscriptRef.current = null;
         pendingUserMessageIdRef.current = null;
+        resetStreaming();
+      },
+      onTurnError: (code: string, message: string) => {
+        stopPolling();
+        turnRunningRef.current = false;
+        pendingVoiceTranscriptRef.current = null;
+        const failedId = pendingUserMessageIdRef.current;
+        pendingUserMessageIdRef.current = null;
+        // A refusal that happened before the message was stored (attachment rejected, access
+        // denied) must not make the bubble look as if Sami ignored it: mark it so it can be
+        // retried, and keep the learner's text.
+        if (failedId) {
+          setMessages((prev) => prev.map((m) => (
+            m.id === failedId && m.delivery === 'sending' ? { ...m, delivery: 'failed' } : m
+          )));
+        }
         setError(`[${code}] ${message}`);
-        setStreamingStatus('idle');
-        setStreamingText('');
-        setActiveToolCalls([]);
-        setCitations([]);
+        resetStreaming();
       },
     }, () => activeThreadRef.current?.id);
 
@@ -326,6 +570,7 @@ export function useAiAssistant(
         await connection.stop().catch(() => {});
         return;
       }
+      reconnectAttemptsRef.current = 0;
       setConnectionState('connected');
       setError(null);
     } catch (err) {
@@ -339,47 +584,29 @@ export function useAiAssistant(
       }
       console.error('[AI Assistant] Connection failed:', err);
       setConnectionState('disconnected');
-      setError('Failed to connect to AI assistant');
+      setError('Failed to connect to Sami. Retrying…');
+      scheduleReconnect();
     }
-  }, [token]);
 
-  // `connect` is defined ahead of the recovery callback, so the socket
-  // lifecycle handlers reach it through `abandonInFlightTurnRef`.
+    function scheduleReconnect() {
+      if (!autoConnectRef.current || !tokenRef.current) return;
+      const delay = RECONNECT_DELAYS_MS[Math.min(reconnectAttemptsRef.current, RECONNECT_DELAYS_MS.length - 1)];
+      reconnectAttemptsRef.current += 1;
+      clearReconnectTimer();
+      reconnectTimerRef.current = setTimeout(() => {
+        reconnectTimerRef.current = null;
+        void connectRef.current();
+      }, delay);
+    }
+  }, [token, clearReconnectTimer, stopPolling, resetStreaming]);
 
-  /**
-   * D-SAMI-001 recovery. A turn still running when the socket drops cannot be
-   * resumed: SignalR does not replay hub messages, and the server will not
-   * re-send MessageComplete for it. Without this the panel stays on "thinking"
-   * and the learner's message disappears with no explanation.
-   *
-   * The turn itself is asynchronous, so the server usually finishes and
-   * persists the answer anyway — re-reading the thread picks it up rather than
-   * throwing that work away.
-   */
-  const abandonInFlightTurn = useCallback((message: string) => {
-    const wasRunning = turnRunningRef.current;
-    turnRunningRef.current = false;
-    pendingVoiceTranscriptRef.current = null;
-    pendingUserMessageIdRef.current = null;
-    setStreamingStatus('idle');
-    setStreamingText('');
-    setActiveToolCalls([]);
-    setCitations([]);
-    if (!wasRunning) return;
-
-    setError(message);
-    const threadId = activeThreadRef.current?.id;
-    if (!threadId) return;
-    void apiGetMessages(threadId).then((history) => {
-      if (activeThreadRef.current?.id === threadId) setMessages(history);
-    }).catch(() => {});
-  }, []);
-
-  abandonInFlightTurnRef.current = abandonInFlightTurn;
+  connectRef.current = connect;
 
   const disconnect = useCallback(() => {
     turnRunningRef.current = false;
     connectionAttemptRef.current += 1;
+    clearReconnectTimer();
+    stopPolling();
     if (unsubRef.current) {
       unsubRef.current();
       unsubRef.current = null;
@@ -389,12 +616,13 @@ export function useAiAssistant(
     }
     connectionRef.current = null;
     setConnectionState('disconnected');
-  }, []);
+  }, [clearReconnectTimer, stopPolling]);
 
   // ─── Auto-connect on token change ──────────────────────────────────────
 
   useEffect(() => {
     if (token && autoConnect) {
+      reconnectAttemptsRef.current = 0;
       void connect();
     } else {
       disconnect();
@@ -405,18 +633,107 @@ export function useAiAssistant(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connectionKey, autoConnect]);
 
-  // ─── Load threads on connect ────────────────────────────────────────────
+  // A new account on the same tab never inherits the previous account's conversation.
+  useEffect(() => {
+    bootstrappedRef.current = false;
+    bootstrapPromiseRef.current = null;
+    setThreads([]);
+    setActiveThread(null);
+    activeThreadRef.current = null;
+    setMessages([]);
+    setRetryable(null);
+    resetStreaming();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectionKey]);
+
+  // ─── Wake-up: tab becomes visible again / network returns ─────────────
 
   useEffect(() => {
-    if (connectionState === 'connected') {
-      void refreshThreads();
-      const threadId = activeThreadRef.current?.id;
-      if (threadId && !turnRunningRef.current) {
-        void apiGetMessages(threadId).then((history) => {
-          if (!turnRunningRef.current && activeThreadRef.current?.id === threadId) setMessages(history);
-        }).catch(() => {});
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+
+    let hiddenAt: number | null = null;
+
+    const wake = () => {
+      if (document.visibilityState === 'hidden') {
+        if (hiddenAt === null) hiddenAt = Date.now();
+        return;
       }
-    }
+      const awayMs = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+      hiddenAt = null;
+      if (!tokenRef.current || !autoConnectRef.current) return;
+
+      const connection = connectionRef.current;
+      const state = connection ? mapHubState(connection.state) : 'disconnected';
+      if (state === 'disconnected' || (state === 'connected' && awayMs > 15_000)) {
+        // The socket died while the tab was away (a background tab is throttled or frozen), or
+        // it has been away long enough that it cannot be trusted: a long-poll can take minutes
+        // to notice it is dead. Open a fresh one; the stored conversation is re-read on connect.
+        reconnectAttemptsRef.current = 0;
+        void connectRef.current();
+        return;
+      }
+      if (state === 'connected') {
+        const threadId = activeThreadRef.current?.id;
+        if (threadId) void recoverThreadRef.current(threadId);
+      }
+    };
+
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
+    window.addEventListener('pageshow', wake);
+    return () => {
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('online', wake);
+      window.removeEventListener('pageshow', wake);
+    };
+  }, []);
+
+  // ─── Open the learner's conversation on connect ────────────────────────
+  //
+  // Returning to Sami reopens the conversation that already exists; it never starts blank.
+  // The server is the authority on which that is: the learner's most recently updated
+  // conversation, which is also what another device sees. Only a learner with no
+  // conversation at all gets a new one (which the server opens with Sami's greeting).
+
+  useEffect(() => {
+    if (connectionState !== 'connected') return;
+
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const bootstrap = async (attempt: number): Promise<void> => {
+      const rows = await loadThreads();
+      if (cancelled) return;
+
+      const current = activeThreadRef.current;
+      if (current) {
+        // Reconnected: pick the conversation back up from the stored thread.
+        await recoverThreadRef.current(current.id);
+        return;
+      }
+      if (bootstrappedRef.current) return;
+
+      if (rows === null) {
+        // The list could not be read. Try again shortly rather than opening a blank chat.
+        if (attempt < 4) {
+          retryTimer = setTimeout(() => void bootstrap(attempt + 1), 2000 * (attempt + 1));
+        }
+        return;
+      }
+
+      bootstrappedRef.current = true;
+      if (rows.length > 0) {
+        await openThread(rows[0].id, rows);
+      } else {
+        await createNewThreadInternal();
+      }
+    };
+    bootstrapPromiseRef.current = bootstrap(0);
+
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connectionState]);
 
@@ -452,7 +769,12 @@ export function useAiAssistant(
 
   // ─── Actions ────────────────────────────────────────────────────────────
 
-  const refreshThreads = useCallback(async () => {
+  /**
+   * Reads the thread list and returns it (also stores it). Returns `null` when the list could
+   * not be read — which must never be mistaken for "this learner has no conversations", or a
+   * transient failure would open a blank new chat on top of a real history.
+   */
+  const loadThreads = useCallback(async (): Promise<AiAssistantThread[] | null> => {
     try {
       const rows = await apiListThreads();
       if (rows.length > 0) {
@@ -477,23 +799,24 @@ export function useAiAssistant(
         if (merged.modelOverride !== undefined) setThreadModelState(merged.modelOverride ?? null);
         return merged;
       });
+      return rows;
     } catch (err) {
       console.error('[AI Assistant] Failed to load threads:', err);
+      return null;
     }
   }, []);
 
-  const selectThread = useCallback(async (threadId: string) => {
-    if (turnRunningRef.current) {
-      setError('Finish or cancel the running task before switching conversations.');
-      return;
-    }
+  const refreshThreads = useCallback(async () => {
+    await loadThreads();
+  }, [loadThreads]);
+
+  /** Make a stored conversation the active one: its row, its transcript, its turn state. */
+  const openThread = useCallback(async (threadId: string, knownRows?: AiAssistantThread[]) => {
     try {
-      // Re-selected conversations re-read the authoritative row (rename
-      // titles, model picks) alongside the transcript, so stale list copies
-      // can never stick on the UI.
-      const [rows, history] = await Promise.all([
-        apiListThreads(),
+      const [rows, history, state] = await Promise.all([
+        knownRows ? Promise.resolve(knownRows) : apiListThreads(),
         apiGetMessages(threadId),
+        apiGetThreadState(threadId).catch(() => null),
       ]);
       setThreads((prev) => {
         if (rows.length === 0) return prev;
@@ -507,42 +830,77 @@ export function useAiAssistant(
       // re-selected thread restores its model instead of keeping the
       // previous thread's.
       if (fresh) setThreadModelState(fresh.modelOverride ?? null);
-      setActiveThread((prev) => fresh ?? prev);
-      setStreamingText('');
-      setStreamingStatus('idle');
-      setActiveToolCalls([]);
-      activeToolCallsRef.current = [];
+      if (fresh) {
+        activeThreadRef.current = fresh;
+        setActiveThread(fresh);
+      }
+      stopPolling();
+      resetStreaming();
       setError(null);
+
+      if (state?.turnRunning) {
+        turnRunningRef.current = true;
+        setRetryable(null);
+        setStreamingStatus('thinking');
+        pollUntilTurnFinishes(threadId);
+      } else {
+        turnRunningRef.current = false;
+        applyAwaitingReply(state, history);
+      }
     } catch (err) {
       console.error('[AI Assistant] Failed to load messages:', err);
       setError('Failed to load messages');
     }
-  }, []);
+  }, [applyAwaitingReply, pollUntilTurnFinishes, resetStreaming, stopPolling]);
 
-  const createNewThread = useCallback(async (title?: string): Promise<AiAssistantThread | undefined> => {
+  const selectThread = useCallback(async (threadId: string) => {
     if (turnRunningRef.current) {
-      setError('Finish or cancel the running task before creating a conversation.');
+      setError('Finish or cancel the running task before switching conversations.');
       return;
     }
+    // Re-selected conversations re-read the authoritative row (rename
+    // titles, model picks) alongside the transcript, so stale list copies
+    // can never stick on the UI.
+    await openThread(threadId);
+  }, [openThread]);
+
+  const createNewThreadInternal = useCallback(async (title?: string): Promise<AiAssistantThread | undefined> => {
     try {
       const thread = await apiCreateThread(assistantRole, title);
       setThreads((prev) => [thread, ...prev]);
+      activeThreadRef.current = thread;
       setActiveThread(thread);
       // A fresh conversation starts on the feature-route default; the
       // previous thread's pick must not leak onto it.
       setThreadModelState(thread.modelOverride ?? null);
-      setMessages([]);
-      setStreamingText('');
-      setStreamingStatus('idle');
-      setActiveToolCalls([]);
+      stopPolling();
+      turnRunningRef.current = false;
+      pendingUserMessageIdRef.current = null;
+      resetStreaming();
+      setRetryable(null);
       setError(null);
+      // The server writes Sami's greeting with the thread, so read it back rather than
+      // showing an empty conversation (and never fabricate the greeting locally).
+      try {
+        setMessages(await apiGetMessages(thread.id));
+      } catch {
+        setMessages([]);
+      }
       return thread;
     } catch (err) {
       console.error('[AI Assistant] Failed to create thread:', err);
       setError('Failed to create thread');
       return undefined;
     }
-  }, [assistantRole]);
+  }, [assistantRole, resetStreaming, stopPolling]);
+
+  const createNewThread = useCallback(async (title?: string): Promise<AiAssistantThread | undefined> => {
+    if (turnRunningRef.current) {
+      setError('Finish or cancel the running task before creating a conversation.');
+      return;
+    }
+    return createNewThreadInternal(title);
+  }, [createNewThreadInternal]);
 
   const renameThreadAction = useCallback(async (threadId: string, title: string) => {
     const trimmed = title.trim();
@@ -583,11 +941,91 @@ export function useAiAssistant(
     }
   }, []);
 
+  /** The active conversation's id, creating the conversation first when there is none. */
+  const ensureThread = useCallback(async (): Promise<string | undefined> => {
+    const existing = activeThreadRef.current?.id;
+    if (existing) return existing;
+
+    // The learner's existing conversation may still be opening. Sending now would start a second
+    // one and then lose it when the first finishes opening, so wait for that step.
+    if (bootstrapPromiseRef.current) {
+      try {
+        await bootstrapPromiseRef.current;
+      } catch {
+        // Fall through: if it could not open one, a new conversation is the right outcome.
+      }
+      const opened = activeThreadRef.current?.id;
+      if (opened) return opened;
+    }
+
+    const thread = await apiCreateThread(assistantRole);
+    setThreads((prev) => [thread, ...prev]);
+    setActiveThread(thread);
+    activeThreadRef.current = thread;
+    bootstrappedRef.current = true;
+    const pendingModel = threadModelRef.current;
+    if (pendingModel) {
+      try {
+        await apiSetThreadModel(thread.id, pendingModel);
+        setThreads((prev) => prev.map((t) => (t.id === thread.id ? { ...t, modelOverride: pendingModel } : t)));
+        setActiveThread((prev) => (prev?.id === thread.id ? { ...prev, modelOverride: pendingModel } : prev));
+      } catch {
+        // Model pick is best-effort; the turn still sends on default.
+      }
+    }
+    return thread.id;
+  }, [assistantRole]);
+
+  /**
+   * Hand one message to the hub under a stable id. Used for a first send and for a retry, so
+   * "send again" can never create a second copy: the server stores the message under this id
+   * and recognises it the second time.
+   */
+  const dispatchTurn = useCallback(async (
+    threadId: string,
+    messageId: string,
+    content: string,
+    context: CompanionSurfaceContext | undefined,
+    wire: AssistantTurnAttachments | undefined,
+  ) => {
+    const connection = connectionRef.current;
+    if (!connection || mapHubState(connection.state) !== 'connected') {
+      turnRunningRef.current = false;
+      pendingUserMessageIdRef.current = null;
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, delivery: 'failed' } : m)));
+      resetStreaming();
+      setError('Not connected to Sami yet. Your message is kept — tap Retry once the connection returns.');
+      return;
+    }
+
+    turnRunningRef.current = true;
+    pendingUserMessageIdRef.current = messageId;
+    setStreamingStatus('thinking');
+    setStreamingText('');
+    setActiveToolCalls([]);
+    setError(null);
+
+    try {
+      await invokeStartTurn(connection, threadId, content, context, wire, messageId);
+    } catch (err) {
+      console.error('[AI Assistant] Failed to start turn:', err);
+      // The hub never accepted it. Keep the learner's words on screen, flagged, with a way to
+      // send them again — silently dropping them is the failure this hook exists to prevent.
+      if (turnRunningRef.current) {
+        turnRunningRef.current = false;
+        pendingUserMessageIdRef.current = null;
+        setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, delivery: 'failed' } : m)));
+        resetStreaming();
+        setError('That message did not send. Your text is kept — tap Retry to send it again.');
+      }
+    }
+  }, [resetStreaming]);
+
   const sendMessage = useCallback(
     async (content: string, context?: CompanionSurfaceContext, attachments?: AssistantAttachmentInput) => {
       const connection = connectionRef.current;
       if (!connection || mapHubState(connection.state) !== 'connected') {
-        setError('Not connected to assistant');
+        setError('Not connected to Sami yet. Please wait a moment and try again.');
         return;
       }
       if (turnRunningRef.current) {
@@ -595,33 +1033,22 @@ export function useAiAssistant(
         return;
       }
       turnRunningRef.current = true;
+      setRetryable(null);
 
       // Ensure we have an active thread (a pending model pick created before
       // the first thread is applied to it right away).
-      let threadId = activeThreadRef.current?.id;
+      let threadId: string | undefined;
+      try {
+        threadId = await ensureThread();
+      } catch (err) {
+        console.error('[AI Assistant] Failed to create thread:', err);
+        setError('Failed to create thread');
+        turnRunningRef.current = false;
+        return;
+      }
       if (!threadId) {
-        try {
-          const thread = await apiCreateThread(assistantRole);
-          setThreads((prev) => [thread, ...prev]);
-          setActiveThread(thread);
-          activeThreadRef.current = thread;
-          threadId = thread.id;
-          const pendingModel = threadModelRef.current;
-          if (pendingModel) {
-            try {
-              await apiSetThreadModel(thread.id, pendingModel);
-              setThreads((prev) => prev.map((t) => (t.id === thread.id ? { ...t, modelOverride: pendingModel } : t)));
-              setActiveThread((prev) => (prev?.id === thread.id ? { ...prev, modelOverride: pendingModel } : prev));
-            } catch {
-              // Model pick is best-effort; the turn still sends on default.
-            }
-          }
-        } catch (err) {
-          console.error('[AI Assistant] Failed to create thread:', err);
-          setError('Failed to create thread');
-          turnRunningRef.current = false;
-          return;
-        }
+        turnRunningRef.current = false;
+        return;
       }
 
       // Encode attachments for the hub wire format (server re-validates).
@@ -634,10 +1061,15 @@ export function useAiAssistant(
         return;
       }
 
+      // The message id is minted here and is the id the server stores it under, so the
+      // bubble the learner sees IS the stored row (no temp-id swap) and a re-send is
+      // recognised instead of duplicated.
+      const messageId = newMessageId();
+      const hadAttachments = wire !== undefined;
+      const threadForMessage = threadId;
+
       // Add user message to local state. A voice-only send has empty `content`
       // until VoiceTranscript arrives; if it already did, fold it in here.
-      const userMsgId = `temp-${Date.now()}`;
-      pendingUserMessageIdRef.current = userMsgId;
       setMessages((prev) => {
         const heard = pendingVoiceTranscriptRef.current;
         if (heard) pendingVoiceTranscriptRef.current = null;
@@ -645,31 +1077,93 @@ export function useAiAssistant(
           ? (heard && !content.includes(heard) ? `${content}\n${heard}` : content)
           : (heard ?? '');
         return [...prev, {
-          id: userMsgId,
-          threadId,
+          id: messageId,
+          threadId: threadForMessage,
           role: 'user',
           content: userContent,
           createdAt: new Date().toISOString(),
+          delivery: 'sending',
+          // A retry can only replay text; an attachment-bearing send is re-attached by the learner.
+          ...(hadAttachments ? { metadata: { hadAttachments: true } } : {}),
         }];
       });
-      setStreamingStatus('thinking');
-      setStreamingText('');
-      setActiveToolCalls([]);
-      setError(null);
 
-      try {
-        await invokeStartTurn(connection, threadId, content, context, wire);
-      } catch (err) {
-        console.error('[AI Assistant] Failed to start turn:', err);
-        if (turnRunningRef.current) {
-          turnRunningRef.current = false;
-          setError('The connection interrupted this task. Reopen the conversation to inspect saved messages and tool results before continuing. The task was not automatically resent.');
-          setStreamingStatus('idle');
-        }
-      }
+      await dispatchTurn(threadForMessage, messageId, content, context, wire);
     },
-    [assistantRole],
+    [ensureThread, dispatchTurn],
   );
+
+  const retryLastMessage = useCallback(async (context?: CompanionSurfaceContext) => {
+    if (turnRunningRef.current) return;
+
+    // Prefer a message that is only local (failed to send), else the server's unanswered one.
+    const failed = [...messagesRef.current].reverse().find(
+      (m) => m.role === 'user' && m.delivery === 'failed' && m.content.trim().length > 0,
+    );
+    if (failed?.metadata && (failed.metadata as { hadAttachments?: boolean }).hadAttachments) {
+      // A retry replays words only. Sending this one without its image/voice note would
+      // make Sami answer a different question than the one asked.
+      setError('That message had an attachment. Please attach it again and send it as a new message.');
+      return;
+    }
+    const target = failed
+      ? { messageId: failed.id, content: failed.content }
+      : retryable;
+    const threadId = activeThreadRef.current?.id;
+    if (!target || !threadId) return;
+
+    turnRunningRef.current = true;
+    setRetryable(null);
+    setMessages((prev) => {
+      if (prev.some((m) => m.id === target.messageId)) {
+        return prev.map((m) => (m.id === target.messageId ? { ...m, delivery: 'sending' } : m));
+      }
+      return prev;
+    });
+    await dispatchTurn(threadId, target.messageId, target.content, context, undefined);
+  }, [dispatchTurn, retryable]);
+
+  const uploadDocument = useCallback(async (file: File): Promise<AssistantDocumentUploadResult> => {
+    let threadId: string | undefined;
+    try {
+      threadId = await ensureThread();
+    } catch {
+      return { ok: false, code: 'thread_unavailable', message: 'Could not open a conversation to attach this file to. Please try again.' };
+    }
+    if (!threadId) {
+      return { ok: false, code: 'thread_unavailable', message: 'Could not open a conversation to attach this file to. Please try again.' };
+    }
+
+    try {
+      const document = await apiUploadThreadDocument(threadId, file);
+      // Re-read so the stored document row appears exactly as it will after a reload.
+      void apiGetMessages(threadId).then((history) => {
+        if (activeThreadRef.current?.id === threadId) {
+          const storedIds = new Set(history.map((m) => m.id));
+          const localOnly = messagesRef.current.filter((m) => m.delivery !== undefined && !storedIds.has(m.id));
+          setMessages(localOnly.length > 0 ? [...history, ...localOnly] : history);
+        }
+      }).catch(() => {});
+      return { ok: true, document };
+    } catch (err) {
+      if (isApiError(err)) {
+        return { ok: false, code: err.code || 'upload_failed', message: err.userMessage || err.message };
+      }
+      return { ok: false, code: 'upload_failed', message: 'The file could not be uploaded. Check your connection and try again.' };
+    }
+  }, [ensureThread]);
+
+  const removeDocument = useCallback(async (documentId: string) => {
+    const threadId = activeThreadRef.current?.id;
+    if (!threadId) return;
+    try {
+      await apiRemoveThreadDocument(threadId, documentId);
+      setMessages((prev) => prev.filter((m) => m.id !== documentId));
+    } catch (err) {
+      console.error('[AI Assistant] Failed to remove document:', err);
+      setError('Could not remove that document. Please try again.');
+    }
+  }, []);
 
   const cancelTurn = useCallback(async () => {
     const connection = connectionRef.current;
@@ -683,11 +1177,11 @@ export function useAiAssistant(
       setError('Could not confirm cancellation. Reconnect and inspect the conversation before continuing.');
       return;
     }
+    stopPolling();
     turnRunningRef.current = false;
-    setStreamingStatus('idle');
-    setStreamingText('');
-    setActiveToolCalls([]);
-  }, []);
+    pendingUserMessageIdRef.current = null;
+    resetStreaming();
+  }, [resetStreaming, stopPolling]);
 
   const archiveThreadAction = useCallback(
     async (threadId: string) => {
@@ -695,20 +1189,39 @@ export function useAiAssistant(
         await apiArchiveThread(threadId);
         setThreads((prev) => prev.filter((t) => t.id !== threadId));
         if (activeThreadRef.current?.id === threadId) {
+          stopPolling();
+          turnRunningRef.current = false;
+          pendingUserMessageIdRef.current = null;
+          activeThreadRef.current = null;
           setActiveThread(null);
           setMessages([]);
+          setRetryable(null);
+          // Deleting the open conversation drops the learner into their next most recent
+          // one (or a fresh one) rather than a blank panel that is not a conversation.
+          const rows = await loadThreads();
+          bootstrappedRef.current = true;
+          if (rows && rows.length > 0) await openThread(rows[0].id, rows);
+          else await createNewThreadInternal();
         }
       } catch (err) {
         console.error('[AI Assistant] Failed to archive thread:', err);
         setError('Failed to archive thread');
       }
     },
-    [],
+    [createNewThreadInternal, loadThreads, openThread, stopPolling],
   );
 
   const clearError = useCallback(() => setError(null), []);
 
   const isStreaming = streamingStatus === 'streaming' || streamingStatus === 'thinking' || streamingStatus === 'tool-calling';
+
+  const documents = useMemo(
+    () => messages
+      .filter((m) => m.role === 'document')
+      .map(documentFromRow)
+      .filter((d): d is AssistantDocument => d !== null),
+    [messages],
+  );
 
   return {
     connectionState,
@@ -723,7 +1236,13 @@ export function useAiAssistant(
     threads,
     activeThread,
     thread: activeThread,
+    documents,
+    retryable,
+    isRecovering,
     sendMessage,
+    retryLastMessage,
+    uploadDocument,
+    removeDocument,
     cancelTurn,
     cancelStream: () => void cancelTurn(),
     selectThread,
@@ -741,6 +1260,19 @@ export function useAiAssistant(
     error,
     clearError,
   };
+}
+
+/** A 32-hex id: the one shape the server accepts as a message id. */
+function newMessageId(): string {
+  const c = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID().replace(/-/g, '');
+  const bytes = new Uint8Array(16);
+  if (c && typeof c.getRandomValues === 'function') {
+    c.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /** Base64 without the data-URL prefix (btoa-safe chunked encode). */

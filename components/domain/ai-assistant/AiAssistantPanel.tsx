@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { X, List, AlertCircle, Plus, Pencil, Trash2, Check } from 'lucide-react';
 import { AiAssistantMessages } from './AiAssistantMessages';
 import { AiAssistantInput } from './AiAssistantInput';
+import { SamiAvatar } from './SamiAvatar';
 import { useAiAssistantContext } from '@/contexts/ai-assistant-context';
 import { buildSurfaceContext } from '@/lib/ai-assistant/surface-context';
 import { useAuth } from '@/contexts/auth-context';
@@ -30,7 +31,8 @@ export interface AiAssistantPanelProps {
 export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
   const { role } = useAuth();
   const isLearner = getAssistantRole(role) === 'learner';
-  const assistantLabel = isLearner ? 'OET Personal Ai Assistant' : 'AI Assistant';
+  // Learners talk to Sami; the generic staff assistants keep their neutral name.
+  const assistantLabel = isLearner ? 'Sami' : 'AI Assistant';
   const {
     messages,
     threads,
@@ -56,6 +58,12 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
     modelsLoading,
     setThreadModel,
     activate,
+    documents,
+    uploadDocument,
+    removeDocument,
+    retryable,
+    retryLastMessage,
+    isRecovering,
   } = useAiAssistantContext();
 
   const [showThreadList, setShowThreadList] = useState(false);
@@ -83,6 +91,14 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
     void sendMessage(content, buildSurfaceContext(pathname), attachments);
   };
 
+  const handleRetry = () => {
+    void retryLastMessage(buildSurfaceContext(pathname));
+  };
+
+  const reconnecting = connectionState === 'reconnecting'
+    || connectionState === 'connecting'
+    || connectionState === 'disconnected';
+
   const handleCancel = () => {
     void cancelTurn();
   };
@@ -102,13 +118,14 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
 
   return (
     <div
-      className="fixed bottom-24 right-6 z-50 flex h-[600px] max-h-[calc(100dvh-8rem)] w-[400px] max-w-[calc(100vw-3rem)] flex-col rounded-2xl border border-border bg-surface shadow-xl md:w-[450px]"
+      className="fixed bottom-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+4.25rem)] right-3 z-50 flex h-[600px] max-h-[calc(100dvh-9rem)] w-[400px] max-w-[calc(100vw-1.5rem)] flex-col rounded-2xl border border-border bg-surface shadow-xl md:w-[450px] lg:bottom-24 lg:right-6 lg:max-h-[calc(100dvh-8rem)]"
       role="dialog"
       aria-label={assistantLabel}
     >
       {/* Header */}
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div className="flex items-center gap-2">
+          {isLearner && <SamiAvatar size={28} title={null} />}
           <h2 className="text-sm font-semibold">{assistantLabel}</h2>
           <span
             data-testid="connection-state"
@@ -289,6 +306,41 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
         </select>
       </div>}
 
+      {/* The conversation lives on the server, so a dropped connection is a status, not a loss. */}
+      {reconnecting && messages.length > 0 && (
+        <div
+          role="status"
+          data-testid="assistant-reconnecting"
+          className="border-b border-border bg-background-light px-4 py-1.5 text-xs text-muted"
+        >
+          Reconnecting… your conversation is saved.
+        </div>
+      )}
+      {!reconnecting && isRecovering && (
+        <div role="status" className="border-b border-border bg-background-light px-4 py-1.5 text-xs text-muted">
+          Catching up on your conversation…
+        </div>
+      )}
+
+      {/* A reply that never arrived: the message is saved; resending it cannot duplicate it. */}
+      {retryable && !isStreaming && (
+        <div
+          role="status"
+          data-testid="assistant-unanswered"
+          className="flex items-center justify-between gap-2 border-b border-border bg-background-light px-4 py-2 text-xs"
+        >
+          <span>{assistantLabel} didn’t finish replying to your last message.</span>
+          <button
+            type="button"
+            onClick={handleRetry}
+            disabled={!isConnected}
+            className="shrink-0 rounded px-1.5 py-0.5 font-medium underline disabled:opacity-50"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Error */}
       {error && (
         <div
@@ -312,6 +364,9 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
           streamingCitations={isStreaming ? citations : undefined}
           streamingStatus={isStreaming ? streamingStatus : undefined}
           activeToolCalls={isStreaming ? activeToolCalls : undefined}
+          onRetryMessage={handleRetry}
+          emptyLabel={isLearner ? 'Say hello to Sami' : undefined}
+          hideToolActivity={isLearner}
         />
       </div>
 
@@ -321,6 +376,10 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
         onCancel={handleCancel}
         isStreaming={isStreaming}
         disabled={!isConnected}
+        documents={documents}
+        onUploadDocument={uploadDocument}
+        onRemoveDocument={(id) => void removeDocument(id)}
+        placeholder={isLearner ? 'Message Sami…' : 'Type a message…'}
       />
     </div>
   );

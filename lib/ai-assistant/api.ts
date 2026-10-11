@@ -4,7 +4,14 @@
  */
 
 import { apiClient } from '@/lib/api';
-import type { AiAssistantMessage, AiAssistantThread, AssistantRole, MessageCitation } from './types';
+import type {
+  AiAssistantMessage,
+  AiAssistantThread,
+  AssistantDocument,
+  AssistantRole,
+  AssistantThreadState,
+  MessageCitation,
+} from './types';
 
 // Re-export legacy aliases for backward compat
 export type { AiAssistantMessage as AiMessage, AiAssistantThread as AiThread } from './types';
@@ -77,10 +84,15 @@ interface ApiMessage extends Omit<AiAssistantMessage, 'threadId' | 'citations'> 
   citationsJson?: string | null;
 }
 
+/**
+ * The conversation's NEWEST `take` rows, oldest first. The server pages back from the newest
+ * row, so `skip` is "how many of the newest to leave out" — the default call is always the
+ * tail of the conversation, which is what a reload or reconnect must show.
+ */
 export async function getMessages(
   threadId: string,
   skip = 0,
-  take = 50,
+  take = 200,
 ): Promise<AiAssistantMessage[]> {
   const rows = await apiClient.get<ApiMessage[]>(
     `/v1/ai-assistant/threads/${threadId}/messages?skip=${skip}&take=${take}`,
@@ -107,6 +119,37 @@ function parseCitations(raw?: string | null): MessageCitation[] | undefined {
   } catch {
     return undefined;
   }
+}
+
+// ─── Recovery state + documents ─────────────────────────────────────────────
+
+/** Is a turn still running on the server, and is the last message unanswered? */
+export async function getThreadState(threadId: string): Promise<AssistantThreadState> {
+  return apiClient.get<AssistantThreadState>(
+    `/v1/ai-assistant/threads/${encodeURIComponent(threadId)}/state`,
+  );
+}
+
+/**
+ * Attach a PDF to the conversation. The server reads it and answers with a typed error
+ * (`pdf_encrypted`, `pdf_corrupt`, `pdf_no_text`, `pdf_too_large`, ...) that carries a
+ * message safe to show the learner. Never retried automatically: replaying re-uploads the file.
+ */
+export async function uploadThreadDocument(threadId: string, file: File): Promise<AssistantDocument> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  return apiClient.postForm<AssistantDocument>(
+    `/v1/ai-assistant/threads/${encodeURIComponent(threadId)}/documents`,
+    form,
+    undefined,
+    { maxRetries: 0, timeoutMs: 120_000 },
+  );
+}
+
+export async function removeThreadDocument(threadId: string, documentId: string): Promise<void> {
+  await apiClient.delete(
+    `/v1/ai-assistant/threads/${encodeURIComponent(threadId)}/documents/${encodeURIComponent(documentId)}`,
+  );
 }
 
 // There is no POST /threads/{id}/messages route: a learner message is sent over

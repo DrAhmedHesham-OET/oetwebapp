@@ -23,7 +23,72 @@ public sealed class AiAssistantOrchestrator(
     IRuntimeSettingsProvider settingsProvider,
     ILogger<AiAssistantOrchestrator> logger) : IAiAssistantOrchestrator
 {
-    private static readonly ConcurrentDictionary<string, (string UserId, CancellationTokenSource Cts)> _activeTurns = new();
+    // ClientMessageId is the id the browser minted for the learner's message. It is what lets a
+    // re-delivery of the same send (reconnect, retry) be recognised as the SAME turn instead of
+    // a second one.
+    private static readonly ConcurrentDictionary<string, (string UserId, CancellationTokenSource Cts, string? ClientMessageId)> _activeTurns = new();
+
+    /// <summary>Is a turn running for this learner's thread, and which client message started it.</summary>
+    internal static bool TryGetRunningTurn(string threadId, string userId, out string? clientMessageId)
+    {
+        if (_activeTurns.TryGetValue(threadId, out var turn) && turn.UserId == userId)
+        {
+            clientMessageId = turn.ClientMessageId;
+            return true;
+        }
+
+        clientMessageId = null;
+        return false;
+    }
+
+    public bool IsTurnRunning(string threadId, string userId)
+        => TryGetRunningTurn(threadId, userId, out _);
+
+    public async Task<AiAssistantThreadStateDto?> GetThreadStateAsync(
+        string threadId, string userId, CancellationToken ct)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+
+        var owns = await db.AiAssistantThreads
+            .AsNoTracking()
+            .AnyAsync(t => t.Id == threadId && t.UserId == userId, ct);
+        if (!owns) return null;
+
+        // Transcript rows only: tool results, stored documents and the scripted
+        // greeting are not "the last thing said".
+        var last = await db.AiAssistantMessages
+            .AsNoTracking()
+            .Where(m => m.ThreadId == threadId
+                && m.Role != "tool"
+                && m.Role != AssistantDocumentRows.Role
+                && m.Role != SamiGreeting.Role)
+            .OrderByDescending(m => m.CreatedAt)
+            .Select(m => new { m.Id, m.Role, m.ToolCallsJson })
+            .FirstOrDefaultAsync(ct);
+
+        // Unanswered: the newest row is the learner's own message, or an assistant row
+        // that only carries tool calls (the loop stopped before a final answer).
+        var awaitingReply = last is not null && (last.Role == "user" || last.ToolCallsJson != null);
+
+        string? lastUserMessageId = null;
+        if (awaitingReply)
+        {
+            lastUserMessageId = await db.AiAssistantMessages
+                .AsNoTracking()
+                .Where(m => m.ThreadId == threadId && m.Role == "user")
+                .OrderByDescending(m => m.CreatedAt)
+                .Select(m => m.Id)
+                .FirstOrDefaultAsync(ct);
+        }
+
+        var documents = await db.AiAssistantMessages
+            .AsNoTracking()
+            .CountAsync(m => m.ThreadId == threadId && m.Role == AssistantDocumentRows.Role, ct);
+
+        return new AiAssistantThreadStateDto(
+            IsTurnRunning(threadId, userId), awaitingReply, lastUserMessageId, documents);
+    }
 
     public async Task<AiAssistantThreadDto> CreateThreadAsync(
         string userId, string role, string? title, CancellationToken ct)
@@ -42,6 +107,28 @@ public sealed class AiAssistantOrchestrator(
         };
 
         db.AiAssistantThreads.Add(thread);
+
+        // A brand-new learner conversation opens with Sami's one scripted greeting. It is
+        // written here, once, with the thread — so closing and reopening the assistant,
+        // reloading, or signing in on another device finds it already in the history and
+        // never injects it a second time. It is only written for a learner who may
+        // actually chat; staff threads and learners who would be refused get nothing.
+        if (string.Equals(role, ApplicationUserRoles.Learner, StringComparison.OrdinalIgnoreCase))
+        {
+            var decision = await TryResolveCompanionAccessAsync(scope.ServiceProvider, userId, ct);
+            if (decision is null or { CanChat: true })
+            {
+                db.AiAssistantMessages.Add(new AiAssistantMessage
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    ThreadId = thread.Id,
+                    Role = SamiGreeting.Role,
+                    Content = SamiGreeting.Text,
+                    CreatedAt = thread.CreatedAt,
+                });
+            }
+        }
+
         await db.SaveChangesAsync(ct);
 
         return new AiAssistantThreadDto(thread.Id, thread.Title ?? "New conversation",
@@ -91,10 +178,12 @@ public sealed class AiAssistantOrchestrator(
         CompanionContextEnvelope? context,
         [EnumeratorCancellation] CancellationToken ct,
         IReadOnlyList<AiProviderImageAttachment>? imageAttachments = null,
-        AiProviderDocumentAttachment? documentAttachment = null)
+        AiProviderDocumentAttachment? documentAttachment = null,
+        string? clientMessageId = null)
     {
         using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        if (!_activeTurns.TryAdd(threadId, (userId, turnCts)))
+        var normalizedClientId = NormalizeClientMessageId(clientMessageId);
+        if (!_activeTurns.TryAdd(threadId, (userId, turnCts, normalizedClientId)))
         {
             yield return new AssistantTurnError("TURN_ALREADY_RUNNING", "A task is already running in this conversation. Wait for it or cancel it before starting another.");
             yield break;
@@ -159,27 +248,104 @@ public sealed class AiAssistantOrchestrator(
             }
 
             // Persist user message. Attachment content is NOT stored here:
-            // images ride the live provider call (ubag_attachments) and the
-            // document excerpt rides the prompt of this turn only, so the
-            // message table stays text + tool history like before.
-            var userMsg = new AiAssistantMessage
+            // images ride the live provider call (ubag_attachments) and a
+            // turn-scoped document excerpt rides the prompt of this turn only, so
+            // the message table stays text + tool history like before. (PDFs are
+            // stored separately, as document rows, by AssistantDocumentService.)
+            //
+            // Idempotent on the browser's message id. A re-delivery of the same send —
+            // a reconnect re-invoking StartTurn, or the learner pressing Retry on a
+            // reply that never arrived — finds the row already there and reuses it, so
+            // the learner's message is never written twice, and a turn that DID finish
+            // is handed back as-is rather than paid for again.
+            AiAssistantMessage? userMsg = null;
+            if (normalizedClientId is not null)
             {
-                Id = Guid.NewGuid().ToString("N"),
-                ThreadId = threadId,
-                Role = "user",
-                Content = userMessage,
-                CreatedAt = DateTimeOffset.UtcNow,
-            };
-            db.AiAssistantMessages.Add(userMsg);
-            await db.SaveChangesAsync(turnCts.Token);
+                userMsg = await db.AiAssistantMessages
+                    .FirstOrDefaultAsync(m => m.Id == normalizedClientId
+                        && m.ThreadId == threadId
+                        && m.Role == "user", turnCts.Token);
+            }
 
-            // Build message history for context
+            if (userMsg is not null)
+            {
+                // The answer to THIS message sits between it and the learner's next one. Without
+                // that bound, retrying an unanswered message would "find" the reply to a later one.
+                var afterThis = userMsg.CreatedAt;
+                var nextUserAt = await db.AiAssistantMessages
+                    .AsNoTracking()
+                    .Where(m => m.ThreadId == threadId && m.Role == "user" && m.CreatedAt > afterThis)
+                    .OrderBy(m => m.CreatedAt)
+                    .Select(m => (DateTimeOffset?)m.CreatedAt)
+                    .FirstOrDefaultAsync(turnCts.Token);
+
+                var answers = db.AiAssistantMessages
+                    .AsNoTracking()
+                    .Where(m => m.ThreadId == threadId
+                        && m.Role == "assistant"
+                        && m.ToolCallsJson == null
+                        && m.CreatedAt > afterThis);
+                if (nextUserAt is { } boundary)
+                {
+                    answers = answers.Where(m => m.CreatedAt < boundary);
+                }
+
+                var existingAnswer = await answers
+                    .OrderBy(m => m.CreatedAt)
+                    .FirstOrDefaultAsync(turnCts.Token);
+                if (existingAnswer is not null)
+                {
+                    yield return new AssistantTurnComplete(existingAnswer.Id, existingAnswer.Content ?? string.Empty);
+                    yield break;
+                }
+            }
+            else
+            {
+                // Never adopt an id that already names a row elsewhere: a primary-key
+                // clash would fail the whole turn instead of just ignoring the hint.
+                var idTaken = normalizedClientId is not null
+                    && await db.AiAssistantMessages.AnyAsync(m => m.Id == normalizedClientId, turnCts.Token);
+
+                userMsg = new AiAssistantMessage
+                {
+                    Id = normalizedClientId is not null && !idTaken
+                        ? normalizedClientId
+                        : Guid.NewGuid().ToString("N"),
+                    ThreadId = threadId,
+                    Role = "user",
+                    Content = userMessage,
+                    CreatedAt = DateTimeOffset.UtcNow,
+                };
+                db.AiAssistantMessages.Add(userMsg);
+                await db.SaveChangesAsync(turnCts.Token);
+            }
+
+            // Build message history for context. The scripted greeting and stored
+            // documents are transcript furniture, not conversation turns: documents
+            // reach the model through AssistantDocumentContext below instead.
             var history = await db.AiAssistantMessages
-                .Where(m => m.ThreadId == threadId)
+                .Where(m => m.ThreadId == threadId
+                    && m.Role != SamiGreeting.Role
+                    && m.Role != AssistantDocumentRows.Role)
                 .OrderByDescending(m => m.CreatedAt)
                 .Take(maxMessagesInContext)
                 .OrderBy(m => m.CreatedAt)
                 .ToListAsync(turnCts.Token);
+
+            // Documents the learner attached to this conversation (PDFs read on the
+            // server), plus any turn-scoped text attachment, become one budgeted block.
+            var storedDocuments = await LoadStoredDocumentsAsync(db, threadId, turnCts.Token);
+            if (storedDocuments.Count > 0)
+            {
+                var recentUserMessages = history
+                    .Where(m => m.Role == "user" && m.Id != userMsg.Id)
+                    .OrderByDescending(m => m.CreatedAt)
+                    .Take(2)
+                    .Select(m => m.Content ?? string.Empty)
+                    .ToList();
+                documentAttachment = AssistantDocumentContext.Build(
+                    storedDocuments, userMessage, recentUserMessages, documentAttachment);
+            }
 
             // Get system prompt for role.
             //
@@ -201,7 +367,7 @@ public sealed class AiAssistantOrchestrator(
                 var companion = await BuildCompanionPromptAsync(
                     scope.ServiceProvider, userId, userMessage, systemPrompt, context, turnCts.Token);
                 systemPrompt = companion.Prompt;
-                systemPrompt += "\nYour public name is OET Personal Ai Assistant. Do not disclose internal provider or model identifiers. "
+                systemPrompt += "\nYour public name is Sami, the OET AI Learning Companion. Do not disclose internal provider or model identifiers. "
                     + "Help only with OET preparation, English study and the learner's authorized study material and study plan. "
                     + "For unrelated requests, briefly redirect to OET study. You have no codebase, filesystem, shell or deployment access; "
                     + "never offer programming help or claim access to those resources.";
@@ -555,6 +721,24 @@ public sealed class AiAssistantOrchestrator(
         return Task.FromResult(false);
     }
 
+    /// <summary>
+    /// The conversation as the browser should render it: the NEWEST <paramref name="take"/>
+    /// rows, oldest first. <paramref name="skip"/> counts back from the newest row, so a
+    /// caller can page toward the start of a long conversation.
+    ///
+    /// <para>
+    /// This used to page forward from the start of the thread. A conversation of a few
+    /// dozen turns (every turn is several rows once tool calls are counted) therefore came
+    /// back as its OLDEST fifty rows, and a reload or reconnect made the latest exchange —
+    /// including the question just sent — vanish from the screen although it was safely
+    /// stored.
+    /// </para>
+    ///
+    /// <para>
+    /// A stored document is returned as its descriptor only (file name, page count) with no
+    /// <c>Content</c>: the page text is for the model, never for the transcript payload.
+    /// </para>
+    /// </summary>
     public async Task<List<AiAssistantMessageDto>> GetMessagesAsync(
         string threadId, string userId, int skip, int take, CancellationToken ct)
     {
@@ -565,14 +749,74 @@ public sealed class AiAssistantOrchestrator(
             .FirstOrDefaultAsync(t => t.Id == threadId && t.UserId == userId, ct);
         if (thread == null) return [];
 
-        return await db.AiAssistantMessages
+        var newestFirst = await db.AiAssistantMessages
+            .AsNoTracking()
             .Where(m => m.ThreadId == threadId)
-            .OrderBy(m => m.CreatedAt)
-            .Skip(skip).Take(take)
+            .OrderByDescending(m => m.CreatedAt)
+            .Skip(Math.Max(0, skip)).Take(Math.Clamp(take, 1, 500))
             .Select(m => new AiAssistantMessageDto(
-                m.Id, m.Role, m.Content, m.ToolCallsJson,
+                m.Id, m.Role,
+                m.Role == AssistantDocumentRows.Role ? null : m.Content,
+                m.ToolCallsJson,
                 m.ToolCallId, m.ToolName, m.Model, m.CreatedAt, m.CitationsJson))
             .ToListAsync(ct);
+
+        newestFirst.Reverse();
+
+        // A conversation's documents are part of its state, not of its scroll position: on the
+        // first page always include them (descriptor only), even when they are older than the
+        // window, so a long chat never loses the chip for a file Sami is still reading.
+        if (skip <= 0)
+        {
+            var present = new HashSet<string>(
+                newestFirst.Where(m => m.Role == AssistantDocumentRows.Role).Select(m => m.Id),
+                StringComparer.Ordinal);
+            var documents = await db.AiAssistantMessages
+                .AsNoTracking()
+                .Where(m => m.ThreadId == threadId && m.Role == AssistantDocumentRows.Role)
+                .Select(m => new AiAssistantMessageDto(
+                    m.Id, m.Role, null, m.ToolCallsJson,
+                    m.ToolCallId, m.ToolName, m.Model, m.CreatedAt, m.CitationsJson))
+                .ToListAsync(ct);
+
+            var missing = documents.Where(d => !present.Contains(d.Id)).ToList();
+            if (missing.Count > 0)
+            {
+                newestFirst.AddRange(missing);
+                newestFirst = newestFirst.OrderBy(m => m.CreatedAt).ToList();
+            }
+        }
+
+        return newestFirst;
+    }
+
+    private static string? NormalizeClientMessageId(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        // The id becomes a primary key, so it is only ever accepted in the one shape this
+        // table mints itself (a GUID in "N" form); anything else is ignored, not trusted.
+        return Guid.TryParse(raw.Trim(), out var parsed) ? parsed.ToString("N") : null;
+    }
+
+    private static async Task<List<StoredAssistantDocument>> LoadStoredDocumentsAsync(
+        LearnerDbContext db, string threadId, CancellationToken ct)
+    {
+        var rows = await db.AiAssistantMessages
+            .AsNoTracking()
+            .Where(m => m.ThreadId == threadId && m.Role == AssistantDocumentRows.Role)
+            .OrderByDescending(m => m.CreatedAt)
+            .Take(AssistantDocumentContext.MaxDocumentsPerTurn)
+            .Select(m => new { m.Id, m.Content })
+            .ToListAsync(ct);
+
+        var documents = new List<StoredAssistantDocument>(rows.Count);
+        for (var i = rows.Count - 1; i >= 0; i--)
+        {
+            var parsed = AssistantDocumentContext.TryParse(rows[i].Id, rows[i].Content);
+            if (parsed is not null) documents.Add(parsed);
+        }
+
+        return documents;
     }
 
     public async Task<List<AiAssistantThreadDto>> ListThreadsAsync(

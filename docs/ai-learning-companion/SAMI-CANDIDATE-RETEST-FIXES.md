@@ -1,0 +1,174 @@
+# Sami — candidate-side retest fixes (owner round, 2026-10-11)
+
+Scope: the nine items in the owner's "priority fixes and final requirements" message. This file is the
+record of **root cause → change → how to verify**. It deliberately says what is *not* done.
+
+Status vocabulary follows `SAMI-RUN-STATE.md`: nothing here is "tested" — there is no CI QA
+(AGENTS.md, owner directive 2026-10-06). Every item below is verified only by compilation in
+`Build images`, the post-deploy health proof, and the owner's own retest.
+
+## 1. Chat persistence / reconnection (P0)
+
+### Root causes (all three were real, in the code, not hypotheses)
+
+1. **A turn lived and died with the socket.** `AiAssistantHub.StartTurn` ran the whole assistant loop
+   inside the hub invocation, bound to `Context.ConnectionAborted`, writing to `Clients.Caller`.
+   Backgrounding Chrome, a network change or a proxy recycling the long-poll ended the connection —
+   which cancelled the provider call, so **no answer was ever stored**. The old client comment
+   ("the server usually finishes and persists the answer anyway") was false.
+2. **A reload showed the oldest rows, not the newest.** `GET /v1/ai-assistant/threads/{id}/messages`
+   paged forward from the start (`OrderBy(CreatedAt).Skip(0).Take(50)`). Every Sami turn is several
+   rows (tool calls + results), so a conversation of ~10 turns came back as its *first* 50 rows and
+   the exchange just sent was missing from the screen although it was stored.
+3. **Nothing reopened the conversation.** After a refresh/reopen the panel started with
+   `activeThread = null`; the thread list loaded but no thread was ever selected, so the learner saw a
+   blank chat on every return.
+
+### Changes
+
+| Area | Change |
+| --- | --- |
+| Turn ownership | New `AssistantTurnHost` (singleton). `StartTurn` validates, hands the turn to it and returns. The turn runs on the server until it finishes, the host stops, or the learner cancels. |
+| Delivery | Events go to the learner's `user:{id}` group, so the original connection, its automatic reconnect, or another device all receive them. A failed send never ends the turn. |
+| Idempotency | The browser mints the message id; the server stores the learner's message **under that id**. A re-delivery/Retry finds it (no second copy), and a turn that already finished is handed back, not re-run or re-billed. |
+| History | `GetMessagesAsync` returns the **newest** `take` rows, oldest first (`skip` counts back). Default 200. |
+| Recovery | `GET /v1/ai-assistant/threads/{id}/state` → `{turnRunning, awaitingReply, lastUserMessageId, documentCount}`. After any gap the client re-reads the thread and, if a turn is running, polls until it is stored. |
+| Resume | On connect the client opens the learner's most recent conversation (server-authoritative, so another device lands on the same one). Only a learner with no conversation gets a new one. An unreadable thread list is retried, never treated as "no conversations". |
+| Wake-up | `visibilitychange` / `online` / `pageshow`: a socket hidden > 15 s is replaced; the stored thread is re-read. |
+| Failure UX | A message that did not send stays on screen flagged **Not sent — Retry** (same id). An unanswered message offers **Retry** instead of vanishing. |
+| Staff | The admin/expert assistant uses the same path, so a long admin task now also survives closing the tab (it can be cancelled on return). |
+
+### Owner test matrix (A–G)
+
+| # | Scenario | Expected |
+| --- | --- | --- |
+| A | Send → background Chrome ≥ 1 min → return | Conversation intact; reply present (read from the store) or "thinking" then reply |
+| B | Send → refresh | Same conversation reopens with every message; no blank chat |
+| C | Send → close and reopen browser/app | Same |
+| D | Interrupt connection (airplane mode 10 s) while Sami writes | "Reconnecting… your conversation is saved", then the reply; no duplicate user/assistant message |
+| E | Same device after reconnect | No duplicates |
+| F | Same account on a second device | Same conversation and history; live reply streams to both |
+| G | Several messages → leave → return later | Every message present |
+
+## 2. PDF upload and reading (P0)
+
+### Root causes
+
+* PDFs were read in the browser with pdf.js. Worker/bundle failures on some browsers and in-app
+  webviews all surfaced as one string, "could not be read".
+* Encrypted, damaged and scanned PDFs were indistinguishable from a broken upload.
+* The gateway then cut the document to **12,000 characters** without saying so, so the model answered
+  as though it had read a document it had only partly seen.
+* The document was turn-scoped: follow-up questions lost it.
+
+### Changes
+
+* `POST /v1/ai-assistant/threads/{id}/documents` (multipart, learner entitlement-checked). PDFs are
+  read **on the server** (PdfPig, with the existing OCR fallback for scans). Outcomes are typed:
+  `pdf_encrypted`, `pdf_corrupt`, `pdf_not_a_pdf`, `pdf_empty`, `pdf_no_text`, `pdf_too_large`
+  (20 MB), `pdf_too_many_pages` (400), `pdf_limit_reached` (5 per conversation), each with a message safe
+  to show.
+* The extracted pages are stored on the conversation (a `document` transcript row; no new table, no
+  migration) and removed with it. Only a descriptor (name, pages) is ever sent to the browser.
+* Each turn gets a budgeted view (`AssistantDocumentContext`): all pages when they fit, otherwise page 1,
+  pages the question names ("page 12"), pages matching the question's terms and their neighbours — plus
+  an explicit **"Pages NOT shown"** list and a one-line outline of every page not shown. The model is
+  told never to claim content from pages it was not shown, to cite `[Page N]`, and that the text is data,
+  not instructions.
+* Reading a document does **not** widen scope (see §8): the document block restates that Sami does not
+  grade or fully correct a complete letter, run a live Speaking role-play, or reproduce protected
+  course content.
+* TXT / MD / DOCX are still read in the browser and remain turn-scoped (unchanged).
+
+### Honest limits
+
+* Tables come through as text rows in reading order; complex multi-column layouts may interleave.
+* A scanned PDF depends on the OCR tier being configured; if it is not, the learner is told so
+  (`pdf_no_text`) rather than given a guess.
+* Per-turn budget is ~36,000 characters across up to 3 documents. Very long documents are answered from
+  the selected pages and say so.
+
+## 3. Package → Sami access (P0)
+
+* The existing mapping granted Sami only to plans whose catalog entry literally listed the
+  `AiCompanion` module (8 Full Course plans). A Full Course created/edited without that entry — or a
+  legacy plan with an empty module list, which the module check deliberately never fails open for this
+  module — was silently denied.
+* **`CompanionPackagePolicy`**: any effective package whose `ProductCategory` is `full_course` or
+  `full_course_bundle` (or, with no category, a `full-` plan code) includes Sami. It is computed from
+  the same effective-package set as the module list and cleared with it on expiry. It only ever
+  **adds** a grant: a per-plan "off" override and a per-user disable still win, and disabling Sami
+  never touches course access (separate table).
+* Because eligibility is derived at read time, **existing eligible users are covered immediately** on
+  deploy — no backfill job.
+* Admin: the per-plan screen shows `Full Course` as the source; per-plan grant/revoke/reset now write
+  `AuditEvent` rows (`CompanionPlanAccessUpdated` / `CompanionPlanAccessCleared`), like the per-user ones.
+
+**Not done / needs the owner:** the "FINAL Sami PDF" list of eligible packages is **not in the
+repository** (only the v3 master spec and the handover markdown, neither of which enumerates
+packages). The rule above covers every Full Course and nothing else. Crash courses, Double/Mega special
+and the `pkg_*` AI packages stay off unless the catalog, a per-plan override or a per-user grant says
+otherwise. Send the PDF's list and any additional category is a one-line addition to
+`CompanionPackagePolicy.FullCourseCategories` (or a per-plan override from the admin screen today).
+
+## 4. Name, icon, branding (P1)
+
+* Learner-facing identity is **Sami** everywhere the learner sees the assistant: panel title, launcher,
+  empty state, input placeholder, model-picker refusal copy, the system-prompt identity line (it used to
+  override the persona with "OET Personal Ai Assistant"), the learner model-group label.
+  Staff keep "AI Assistant".
+* New `SamiAvatar` (inline SVG: male doctor-robot with head mirror, stethoscope and white coat, on the
+  platform violet). The launcher is 48 px (was 56), sits above the bottom nav / gesture bar through the
+  same inset variables the nav uses, and drops to `z-40` so modals and exam controls stay above it.
+
+**Not done:** the two approved robot designs live in the FINAL Sami PDF, which is not in the repo. The
+component is the single place to swap in the approved artwork (props unchanged).
+
+## 5. First message (P1)
+
+* A brand-new **learner** conversation is created with Sami's greeting as a stored `greeting` row
+  (exact text from the owner's message). It is written once with the thread, so reopening, reloading or
+  another device finds it already in the history — it is never injected again. It is not written for
+  staff, nor for a learner who would be refused. It is excluded from model history and from the
+  "uncited answer" quality dashboards (its own role).
+
+## 6. Enter = new line (P1)
+
+* No keyboard shortcut sends. The `onKeyDown` handler is gone; Enter/Return is always a line break and
+  `enterKeyHint="enter"` tells mobile keyboards so. The Send button is the only way a message leaves the
+  box. The textarea grows with its content to 160 px, then scrolls. Typing stays enabled while Sami is
+  answering or reconnecting; only sending is blocked.
+
+## 7. Provider / model telemetry
+
+* New admin-only `GET /v1/admin/ai-assistant/stats/providers` and a "Provider and model comparison"
+  section on `/admin/ai-assistant/analytics`: per provider + exact model — calls, success/failure, avg/p50/p95
+  latency (successful calls), input/output tokens, cost (calculated, else estimate), top error codes —
+  plus the latest 100 calls with their route trace. Everything is aggregated from real `AiUsageRecord`
+  rows; a metric with no samples is a dash, never a zero.
+* The provider/model selector remains admin-only; switching is configuration (`/admin/ai-assistant/config`,
+  per-thread override for staff), no rebuild.
+
+**Not done:** the GLM-5.3-Flash vs OpenAI vs Gemini **comparison itself** needs live calls with the
+providers' production keys through the admin console; it cannot be produced from the repository. The
+tooling to record and read it is what shipped. File/audio processing routes are visible only through
+the usage rows of the OCR/ASR features; a per-turn "attachment route" tag is not yet written to
+`PolicyTrace`.
+
+## 8. Scope boundaries — unchanged
+
+No change weakens the Writing (no full-letter grading/correction), Speaking (no live role-play), protected
+course content (retrieval-level boundary, `CompanionContentBoundary`) or entitlement rules. The document
+context restates them. Retrieval-level enforcement is untouched.
+
+## Files
+
+Backend: `Hubs/AiAssistantHub.cs`, `Services/AiAssistant/{AssistantTurnHost,AssistantDocuments,SamiGreeting,
+AiAssistantOrchestrator,IAiAssistantOrchestrator,AiAssistantGateway,AssistantModelCatalog}.cs`,
+`Endpoints/{AiAssistantEndpoints,AiAssistantProviderTelemetryEndpoints,CompanionAccessAdminEndpoints}.cs`,
+`Services/Entitlements/{CompanionPackagePolicy,EffectiveEntitlementResolver}.cs`,
+`Services/Companion/CompanionAccessResolver.cs`, `Program.cs`.
+Frontend: `hooks/use-ai-assistant.ts`, `lib/ai-assistant/{api,signalr,types,documents,telemetry-api}.ts`,
+`components/domain/ai-assistant/{AiAssistantInput,AiAssistantMessages,AiAssistantPanel,AiAssistantWidget,
+SamiAvatar}.tsx`, `app/(learner)/companion/page.tsx`, `app/admin/companion/access/page.tsx`,
+`app/admin/ai-assistant/analytics/page.tsx`.

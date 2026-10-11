@@ -77,6 +77,15 @@ public sealed record EffectiveEntitlementSnapshot(
 {
     // ── OET 2026 catalog extensions ─────────────────────────────────────────
     public IReadOnlyList<string> EnabledModules { get; init; } = Array.Empty<string>();
+
+    /// <summary>
+    /// True when at least one EFFECTIVE package is a Full Course (see
+    /// <see cref="CompanionPackagePolicy"/>), whatever its module list says. It is how the
+    /// AI Learning Companion is included "by being a Full Course": it is computed from the
+    /// same effective set as <see cref="EnabledModules"/> and cleared with it when the
+    /// course expires, so it can never outlive the package that granted it.
+    /// </summary>
+    public bool HasCompanionEligiblePackage { get; init; }
     public bool WritingAddonsEnabled { get; init; }
     public bool SpeakingAddonsEnabled { get; init; }
 
@@ -490,6 +499,7 @@ public sealed class EffectiveEntitlementResolver : IEffectiveEntitlementResolver
                 IncludedSubtests = includedSubtests,
                 ContentOverrides = MergeContentOverrides(new[] { plan }),
                 EnabledModules = parsedModules,
+                HasCompanionEligiblePackage = CompanionPackagePolicy.IsEligible(plan.ProductCategory, plan.Code),
                 HasNoExplicitModuleConfig = parsedModules.Count == 0,
                 WritingAddonsEnabled = plan.WritingAddonsEnabled,
                 SpeakingAddonsEnabled = plan.SpeakingAddonsEnabled,
@@ -528,6 +538,7 @@ public sealed class EffectiveEntitlementResolver : IEffectiveEntitlementResolver
             {
                 HasEligibleSubscription = false,
                 EnabledModules = Array.Empty<string>(),
+                HasCompanionEligiblePackage = false,
                 PlanId = subscription.PlanId,
                 PlanCode = displayPlan is null
                     ? subscription.PlanId
@@ -664,6 +675,8 @@ public sealed class EffectiveEntitlementResolver : IEffectiveEntitlementResolver
                     .OrderBy(code => code, StringComparer.OrdinalIgnoreCase)
                     .ToList(),
                 EnabledModules = aggregatedEnabledModules,
+                HasCompanionEligiblePackage = snapshot.HasCompanionEligiblePackage
+                    || effectivePackages.Any(p => CompanionPackagePolicy.IsEligible(p.Plan.ProductCategory, p.Plan.Code)),
                 HasNoExplicitModuleConfig = aggregatedEnabledModules.Length == 0,
                 WritingAddonsEnabled = effectivePackages.Any(p => p.Plan.WritingAddonsEnabled),
                 SpeakingAddonsEnabled = effectivePackages.Any(p => p.Plan.SpeakingAddonsEnabled),
@@ -732,7 +745,7 @@ public sealed class EffectiveEntitlementResolver : IEffectiveEntitlementResolver
         // permanent Tutor Book overlay is intentionally the sole exception.
         if (!snapshot.HasEligibleSubscription && !permanentTutorBook)
         {
-            snapshot = snapshot with { EnabledModules = Array.Empty<string>() };
+            snapshot = snapshot with { EnabledModules = Array.Empty<string>(), HasCompanionEligiblePackage = false };
         }
 
         return snapshot;

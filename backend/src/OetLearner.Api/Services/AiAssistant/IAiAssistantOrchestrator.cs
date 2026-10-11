@@ -48,12 +48,25 @@ public interface IAiAssistantOrchestrator
     /// Forwarded to the provider as native parts / ubag_attachments.</param>
     /// <param name="documentAttachment">Extracted document text for this turn,
     /// folded into the prompt so text-only providers can answer about it.</param>
+    /// <param name="clientMessageId">The id the browser minted for the learner's message.
+    /// Makes the send idempotent: a re-delivery finds the stored message instead of
+    /// writing a second copy, and a turn that already finished is returned, not re-run.</param>
     IAsyncEnumerable<AssistantStreamEvent> RunTurnAsync(
         string threadId, string userId, string role, string userMessage,
         CompanionContextEnvelope? context,
         CancellationToken ct,
         IReadOnlyList<AiProviderImageAttachment>? imageAttachments = null,
-        AiProviderDocumentAttachment? documentAttachment = null);
+        AiProviderDocumentAttachment? documentAttachment = null,
+        string? clientMessageId = null);
+
+    /// <summary>Is a turn currently running for this learner's thread? (server-owned, so it
+    /// is true across a dropped socket).</summary>
+    bool IsTurnRunning(string threadId, string userId);
+
+    /// <summary>What a reconnecting client needs to recover a conversation: whether a turn is
+    /// still running, whether the last learner message is unanswered, and how many documents
+    /// are attached. Null when the thread is not this user's.</summary>
+    Task<AiAssistantThreadStateDto?> GetThreadStateAsync(string threadId, string userId, CancellationToken ct);
 
     /// <summary>Cancels a running turn for the given thread. Returns false
     /// when there was no active turn for that thread, or it belongs to
@@ -71,6 +84,13 @@ public interface IAiAssistantOrchestrator
     /// <summary>Deletes (archives) a thread.</summary>
     Task<bool> ArchiveThreadAsync(string threadId, string userId, CancellationToken ct);
 }
+
+/// <summary>Recovery state for one conversation. See <see cref="IAiAssistantOrchestrator.GetThreadStateAsync"/>.</summary>
+public sealed record AiAssistantThreadStateDto(
+    bool TurnRunning,
+    bool AwaitingReply,
+    string? LastUserMessageId,
+    int DocumentCount);
 
 public sealed record AiAssistantMessageDto(
     string Id,

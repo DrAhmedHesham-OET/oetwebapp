@@ -18,7 +18,7 @@ const GUIDANCE: Record<
 > = {
   class: {
     title: 'AI study assistant',
-    intro: 'Ask the AI assistant to make sense of any class, right from the recording.',
+    intro: 'Ask Sami to make sense of any class, right from the recording.',
     points: [
       'Summarise a live or past class into clear revision notes.',
       'Explain a tricky section or concept in plain language.',

@@ -8,6 +8,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiAssistant;
 using OetLearner.Api.Services.AiAssistant.Safety;
 using OetLearner.Api.Services.AiAssistant.SystemPrompts;
+using OetLearner.Api.Services.Companion;
 using OetLearner.Api.Services.Rulebook;
 using OetLearner.Api.Services.Seeding;
 using OetLearner.Api.Services.Settings;
@@ -102,7 +103,7 @@ public static class AiAssistantEndpoints
             // future widening of the staff picker from quietly widening the learner's entitlement.
             if (GetUserRole(ctx.User) == ApplicationUserRoles.Learner && model is not null
                 && !AssistantModelCatalog.IsLearnerSelectable(model))
-                return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "Only the OET Personal Ai Assistant is available to learners.");
+                return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "Only Sami is available to learners.");
             if (model is not null && !AssistantModelCatalog.IsThreadSelectable(model))
                 return new ApiErrorResult(400, "ai_assistant_model_unknown", "Unknown assistant model.");
             if (AssistantModelCatalog.IsUbagModel(model))
@@ -238,15 +239,89 @@ public static class AiAssistantEndpoints
             [FromServices] IAiAssistantOrchestrator orchestrator,
             HttpContext ctx,
             [FromQuery] int skip = 0,
-            [FromQuery] int take = 50,
+            [FromQuery] int take = 200,
             CancellationToken ct = default) =>
         {
             var userId = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
 
+            // Newest `take` rows, oldest first; `skip` counts back from the newest.
             var messages = await orchestrator.GetMessagesAsync(threadId, userId, skip, take, ct);
             return Results.Ok(messages);
         }).RequireRateLimiting("PerUser");
+
+        // Recovery state for a reconnecting client: is a turn still running on the server, is the
+        // learner's last message unanswered, how many documents are attached. A turn runs on the
+        // server independently of the socket, so "running" is true across a dropped connection.
+        group.MapGet("/threads/{threadId}/state", async (
+            string threadId,
+            [FromServices] IAiAssistantOrchestrator orchestrator,
+            HttpContext ctx,
+            CancellationToken ct = default) =>
+        {
+            var userId = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+            var state = await orchestrator.GetThreadStateAsync(threadId, userId, ct);
+            return state is null ? Results.NotFound() : Results.Ok(state);
+        }).RequireRateLimiting("PerUser");
+
+        // Attach a PDF to the conversation. Read on the server so the outcome is typed
+        // (encrypted / corrupt / scanned / too large) instead of a browser-side "could not
+        // be read", and so the text survives for the follow-up questions.
+        group.MapPost("/threads/{threadId}/documents", async (
+            string threadId,
+            IFormFile file,
+            [FromServices] IAssistantDocumentService documents,
+            [FromServices] ICompanionAccessResolver access,
+            HttpContext ctx,
+            CancellationToken ct = default) =>
+        {
+            var userId = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+            if (file is null || file.Length == 0)
+                return new ApiErrorResult(400, "pdf_empty", "That file is empty. Please choose a PDF that has content.");
+            if (file.Length > AssistantDocumentService.MaxPdfBytes)
+                return new ApiErrorResult(413, "pdf_too_large", "That PDF is larger than 20 MB. Please upload a smaller file or split it into parts.");
+
+            // Same entitlement decision as the chat turn: a learner who may not chat to Sami may
+            // not park documents on a conversation either. An unreadable gate does not block (the
+            // turn gate applies the same fail-open rule), staff are exempt.
+            if (string.Equals(GetUserRole(ctx.User), ApplicationUserRoles.Learner, StringComparison.OrdinalIgnoreCase))
+            {
+                CompanionAccessDecision? decision = null;
+                try { decision = await access.ResolveAsync(userId, ct); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { decision = null; }
+
+                if (decision is { CanChat: false })
+                    return new ApiErrorResult(403, "COMPANION_ACCESS_DENIED", "Sami is not available on your account right now.");
+            }
+
+            await using var buffer = new MemoryStream((int)file.Length);
+            await file.CopyToAsync(buffer, ct);
+
+            var result = await documents.AddPdfAsync(threadId, userId, file.FileName, buffer.ToArray(), ct);
+            if (!result.Ok)
+                return new ApiErrorResult(result.StatusCode, result.ErrorCode ?? "pdf_error", result.ErrorMessage ?? "That PDF could not be read.");
+
+            return Results.Created(
+                $"/v1/ai-assistant/threads/{threadId}/documents/{result.Document!.Id}", result.Document);
+        }).RequireRateLimiting("PerUserWrite").DisableAntiforgery();
+
+        group.MapDelete("/threads/{threadId}/documents/{documentId}", async (
+            string threadId,
+            string documentId,
+            [FromServices] IAssistantDocumentService documents,
+            HttpContext ctx,
+            CancellationToken ct = default) =>
+        {
+            var userId = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+            var removed = await documents.RemoveAsync(threadId, userId, documentId, ct);
+            return removed ? Results.NoContent() : Results.NotFound();
+        }).RequireRateLimiting("PerUserWrite");
 
         group.MapDelete("/threads/{threadId}", async (
             string threadId,
@@ -368,11 +443,23 @@ public static class AiAssistantEndpoints
             [FromQuery] int take = 100,
             CancellationToken ct = default) =>
         {
+            // A stored document row carries a whole PDF's page text; the console shows a one-line
+            // marker instead, and its descriptor is not a tool-call list.
             var messages = await db.AiAssistantMessages
                 .AsNoTracking()
                 .Where(m => m.ThreadId == threadId)
                 .OrderBy(m => m.CreatedAt)
                 .Skip(skip).Take(take)
+                .Select(m => new
+                {
+                    m.Id,
+                    m.Role,
+                    Content = m.Role == AssistantDocumentRows.Role
+                        ? "[Uploaded document: " + m.ToolName + "]"
+                        : m.Content,
+                    ToolCallsJson = m.Role == AssistantDocumentRows.Role ? null : m.ToolCallsJson,
+                    m.CreatedAt,
+                })
                 .ToListAsync(ct);
 
             // The console reads `{ items: [...] }`; a bare array rendered nothing.

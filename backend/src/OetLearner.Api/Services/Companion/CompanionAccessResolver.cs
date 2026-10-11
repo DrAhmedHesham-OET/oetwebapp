@@ -86,8 +86,15 @@ public sealed class CompanionAccessResolver(
         // wipe UI-made grants.
         var snapshot = await entitlements.ResolveAsync(userId, ct);
         var planOverride = await ResolveCompanionPlanOverrideAsync(db, snapshot.PlanCode, ct);
+        // A Full Course includes Sami by what it is (CompanionPackagePolicy), in addition to
+        // the catalog module list. The one thing that beats that is an operator's per-user
+        // module deny, exactly as it beats the module list below.
+        var userModuleDenied = snapshot.DisabledModules.Any(m =>
+            string.Equals(m, ModuleKeys.AiCompanion, StringComparison.OrdinalIgnoreCase));
         var packageGrants = planOverride is not false
-            && (planOverride is true || snapshot.IsModuleEnabled(ModuleKeys.AiCompanion));
+            && (planOverride is true
+                || snapshot.IsModuleEnabled(ModuleKeys.AiCompanion)
+                || (snapshot.HasCompanionEligiblePackage && !userModuleDenied));
 
         // ── Per-user layer (SAMI §9) ─────────────────────────────────────────
         var userOverride = await TryReadUserOverrideAsync(userId, ct);

@@ -1,14 +1,24 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
-import { Send, Square, Paperclip, X, FileText, Image as ImageIcon, Mic } from 'lucide-react';
-import type { AssistantAttachmentInput } from '@/hooks/use-ai-assistant';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { Send, Square, Paperclip, X, FileText, Image as ImageIcon, Mic, Loader2 } from 'lucide-react';
+import type { AssistantAttachmentInput, AssistantDocumentUploadResult } from '@/hooks/use-ai-assistant';
+import type { AssistantDocument } from '@/lib/ai-assistant/types';
 
 export interface AiAssistantInputProps {
   onSend: (content: string, attachments?: AssistantAttachmentInput) => void;
   onCancel: () => void;
   isStreaming: boolean;
   disabled?: boolean;
+  /**
+   * Attaches a PDF to the conversation. The file is read on the server so the learner gets a
+   * specific reason when it cannot be (password-protected, damaged, scanned, too large).
+   */
+  onUploadDocument?: (file: File) => Promise<AssistantDocumentUploadResult>;
+  /** Documents already attached to the conversation. */
+  documents?: AssistantDocument[];
+  onRemoveDocument?: (documentId: string) => void;
+  placeholder?: string;
 }
 
 interface PendingImage {
@@ -27,20 +37,33 @@ interface PendingDocument {
 /** Images the provider can see natively (vision / ubag_attachments). */
 const IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp']);
-/** Documents are text-extracted client-side and folded into the prompt. */
-const DOCUMENT_EXTENSIONS = new Set(['pdf', 'txt', 'md', 'docx']);
+/** Plain text and Word files are read in the browser and folded into the message. */
+const TEXT_DOCUMENT_EXTENSIONS = new Set(['txt', 'md', 'docx']);
 const MAX_IMAGES = 3;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_DOCUMENT_CHARS = 60000;
+const MAX_PDF_BYTES = 20 * 1024 * 1024;
 /** Speech is bulky; twenty megabytes is roughly twenty minutes compressed. */
 const MAX_AUDIO_BYTES = 20 * 1024 * 1024;
+/** The message box grows with what is typed, up to this height, then scrolls. */
+const MAX_TEXTAREA_HEIGHT_PX = 160;
 
-export function AiAssistantInput({ onSend, onCancel, isStreaming, disabled = false }: AiAssistantInputProps) {
+export function AiAssistantInput({
+  onSend,
+  onCancel,
+  isStreaming,
+  disabled = false,
+  onUploadDocument,
+  documents = [],
+  onRemoveDocument,
+  placeholder = 'Message Sami…',
+}: AiAssistantInputProps) {
   const [value, setValue] = useState('');
   const [images, setImages] = useState<PendingImage[]>([]);
   const [document, setDocument] = useState<PendingDocument | null>(null);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [extracting, setExtracting] = useState(false);
+  const [uploadingName, setUploadingName] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
   const [voiceNote, setVoiceNote] = useState<{ bytes: Uint8Array; mimeType: string } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -59,7 +82,20 @@ export function AiAssistantInput({ onSend, onCancel, isStreaming, disabled = fal
     for (const img of imagesRef.current) URL.revokeObjectURL(img.previewUrl);
   }, []);
 
-  const busy = disabled || isStreaming || extracting || recording;
+  // Grow with the text instead of scrolling a one-line box: a multi-line message (several
+  // Enter presses) stays fully visible, up to a cap so it can never push the controls off a
+  // phone screen.
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT_PX)}px`;
+  }, [value]);
+
+  const uploading = uploadingName !== null;
+  // Sending is blocked while Sami is answering, the socket is down, or a file is being read.
+  // Typing is not: a learner can keep composing through a reconnect.
+  const busy = disabled || isStreaming || extracting || uploading || recording;
   const canSend =
     (value.trim().length > 0 || images.length > 0 || document !== null || voiceNote !== null) && !busy;
 
@@ -79,12 +115,9 @@ export function AiAssistantInput({ onSend, onCancel, isStreaming, disabled = fal
     setAttachError(null);
   };
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
-  };
+  // No keyboard shortcut sends. Enter (or Return on a phone keyboard) is a line break, always,
+  // on every platform; the Send button is the only way a message leaves the box. There is
+  // deliberately no onKeyDown handler here.
 
   const handleFiles = async (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -115,7 +148,28 @@ export function AiAssistantInput({ onSend, onCancel, isStreaming, disabled = fal
             ? prev
             : [...prev, { fileName: file.name, mimeType: resolvedMime, bytes: buffer, previewUrl: URL.createObjectURL(file) }],
         );
-      } else if (DOCUMENT_EXTENSIONS.has(ext)) {
+      } else if (ext === 'pdf' || mime === 'application/pdf') {
+        if (!onUploadDocument) {
+          setAttachError(`${file.name}: PDF upload is not available here.`);
+          continue;
+        }
+        if (file.size > MAX_PDF_BYTES) {
+          setAttachError(`${file.name}: PDFs must be 20 MB or smaller. Split it and upload the part you need.`);
+          continue;
+        }
+        setUploadingName(file.name);
+        try {
+          const result = await onUploadDocument(file);
+          if (!result.ok) {
+            // The server's reason, verbatim: encrypted, damaged, scanned, too large...
+            setAttachError(`${file.name}: ${result.message}`);
+          } else if (result.document.truncated) {
+            setAttachError(`${file.name}: this PDF is very long, so some pages were cut. Ask about a specific page if something is missing.`);
+          }
+        } finally {
+          setUploadingName(null);
+        }
+      } else if (TEXT_DOCUMENT_EXTENSIONS.has(ext)) {
         setExtracting(true);
         try {
           const text = await extractDocumentText(file, ext);
@@ -125,7 +179,7 @@ export function AiAssistantInput({ onSend, onCancel, isStreaming, disabled = fal
           } else {
             setDocument({
               fileName: file.name,
-              mimeType: file.type || (ext === 'pdf' ? 'application/pdf' : 'text/plain'),
+              mimeType: file.type || 'text/plain',
               text: trimmed.slice(0, MAX_DOCUMENT_CHARS),
             });
             if (trimmed.length > MAX_DOCUMENT_CHARS) setAttachError('Document truncated to ~60 KB of text.');
@@ -223,10 +277,44 @@ export function AiAssistantInput({ onSend, onCancel, isStreaming, disabled = fal
     });
   };
 
+  const hasChips = images.length > 0 || document || voiceNote || documents.length > 0 || uploading;
+
   return (
     <div className="border-t border-border p-3">
-      {(images.length > 0 || document || voiceNote) && (
+      {hasChips && (
         <div className="mb-2 flex flex-wrap gap-2" data-testid="assistant-attachments">
+          {documents.map((doc) => (
+            <span
+              key={doc.id}
+              data-testid="assistant-document-chip"
+              className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1 text-xs"
+            >
+              <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{doc.fileName}</span>
+              <span className="shrink-0 text-muted">
+                {doc.ocr ? 'scanned' : `${doc.pageCount} ${doc.pageCount === 1 ? 'page' : 'pages'}`}
+              </span>
+              {onRemoveDocument && (
+                <button
+                  type="button"
+                  onClick={() => onRemoveDocument(doc.id)}
+                  aria-label={`Remove ${doc.fileName}`}
+                  className="rounded p-0.5 hover:bg-background-light"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </span>
+          ))}
+          {uploading && (
+            <span
+              data-testid="assistant-document-uploading"
+              className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1 text-xs"
+            >
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+              <span className="truncate">Reading {uploadingName}…</span>
+            </span>
+          )}
           {images.map((img, i) => (
             <span key={`${img.fileName}-${i}`} className="relative inline-block">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -274,7 +362,7 @@ export function AiAssistantInput({ onSend, onCancel, isStreaming, disabled = fal
           ref={fileRef}
           type="file"
           multiple
-          accept="image/jpeg,image/png,image/gif,image/webp,.pdf,.txt,.md,.docx"
+          accept="image/jpeg,image/png,image/gif,image/webp,.pdf,application/pdf,.txt,.md,.docx"
           onChange={(e) => void handleFiles(e)}
           className="hidden"
           aria-label="Attach file or image"
@@ -291,7 +379,7 @@ export function AiAssistantInput({ onSend, onCancel, isStreaming, disabled = fal
         </button>
         <button
           onClick={recording ? stopRecording : () => void startRecording()}
-          disabled={disabled || isStreaming || extracting}
+          disabled={disabled || isStreaming || extracting || uploading}
           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border disabled:opacity-50 ${
             recording ? 'bg-danger text-white' : 'hover:bg-background-light'
           }`}
@@ -306,11 +394,12 @@ export function AiAssistantInput({ onSend, onCancel, isStreaming, disabled = fal
           ref={textareaRef}
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Type a message..."
-          disabled={busy}
+          placeholder={placeholder}
+          disabled={recording}
           rows={1}
-          className="flex-1 resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
+          // Enter inserts a line break; the keyboard's Return key must say so too.
+          enterKeyHint="enter"
+          className="max-h-40 min-h-9 flex-1 resize-none overflow-y-auto rounded-lg border border-border bg-background px-3 py-2 text-sm leading-5 focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
           aria-label="Message input"
         />
         {isStreaming ? (
@@ -328,7 +417,7 @@ export function AiAssistantInput({ onSend, onCancel, isStreaming, disabled = fal
             className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-white hover:bg-primary-dark active:scale-[0.98] motion-reduce:active:scale-100 dark:bg-violet-700 dark:hover:bg-violet-600 disabled:opacity-50"
             aria-label="Send message"
           >
-            {extracting ? <ImageIcon className="h-4 w-4 animate-pulse" /> : <Send className="h-4 w-4" />}
+            {extracting || uploading ? <ImageIcon className="h-4 w-4 animate-pulse" /> : <Send className="h-4 w-4" />}
           </button>
         )}
       </div>
@@ -338,8 +427,7 @@ export function AiAssistantInput({ onSend, onCancel, isStreaming, disabled = fal
 
 async function extractDocumentText(file: File, ext: string): Promise<string> {
   if (ext === 'txt' || ext === 'md') return file.text();
-  if (ext === 'docx') return extractDocxText(file);
-  return extractPdfText(file);
+  return extractDocxText(file);
 }
 
 async function extractDocxText(file: File): Promise<string> {
@@ -349,29 +437,6 @@ async function extractDocxText(file: File): Promise<string> {
   if (!xml) return '';
   const texts = Array.from(xml.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)).map((m) => m[1]);
   return texts.join(' ').replace(/\s+/g, ' ').trim();
-}
-
-async function extractPdfText(file: File): Promise<string> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  // Same worker path every other viewer in this repo uses (mirrors
-  // writing stimulus + listening overlay imports: a URL resolved from
-  // import.meta.url — never a CDN, never unset). Without it pdf.js throws
-  // "No GlobalWorkerOptions.workerSrc" and every PDF upload fails.
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-    'pdfjs-dist/legacy/build/pdf.worker.mjs',
-    import.meta.url,
-  ).toString();
-  const data = new Uint8Array(await file.arrayBuffer());
-  const pdf = await pdfjs.getDocument({ data, useSystemFonts: true }).promise;
-  const pages: string[] = [];
-  const count = Math.min(pdf.numPages, 30);
-  for (let i = 1; i <= count; i += 1) {
-    const page = await pdf.getPage(i);
-    const content = await page.getTextContent();
-    pages.push(content.items.map((item: unknown) => (typeof item === 'object' && item !== null && 'str' in item ? String((item as { str: unknown }).str) : '')).join(' '));
-  }
-  await pdf.destroy();
-  return pages.join('\n\n');
 }
 
 /** Release the microphone. A stopped recorder does not free the device on its own. */

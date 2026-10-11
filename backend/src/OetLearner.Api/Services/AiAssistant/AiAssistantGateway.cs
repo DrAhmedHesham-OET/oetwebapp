@@ -293,8 +293,13 @@ public sealed class AiAssistantGateway(
         var userPrompt = lastUser?.Content ?? "";
         if (documentAttachment is not null && !string.IsNullOrWhiteSpace(documentAttachment.Text))
         {
-            var excerpt = documentAttachment.Text.Length > 12000
-                ? documentAttachment.Text[..12000] + "\n…[truncated]"
+            // The orchestrator already budgets what it hands over (page selection with an explicit
+            // "pages not shown" list), so this is only a ceiling. It was 12,000 characters, which cut
+            // a PDF to its first few pages without telling the model, who then answered as though it
+            // had read the lot.
+            const int MaxFoldedDocumentChars = 64_000;
+            var excerpt = documentAttachment.Text.Length > MaxFoldedDocumentChars
+                ? documentAttachment.Text[..MaxFoldedDocumentChars] + "\n…[truncated]"
                 : documentAttachment.Text;
             userPrompt = string.IsNullOrWhiteSpace(userPrompt)
                 ? $"Attached document \"{documentAttachment.FileName}\" ({documentAttachment.MimeType}):\n\n{excerpt}"

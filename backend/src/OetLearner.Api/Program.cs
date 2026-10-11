@@ -2377,6 +2377,14 @@ builder.Services.AddScoped<OetLearner.Api.Services.AiAssistant.IAiAssistantOrche
     OetLearner.Api.Services.AiAssistant.AiAssistantOrchestrator>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiAssistant.IAiAssistantGateway,
     OetLearner.Api.Services.AiAssistant.AiAssistantGateway>();
+// Server-owned assistant turns: a turn survives the socket that started it (owner directive,
+// Sami candidate retest — chat persistence/reconnection). Singleton because it only holds
+// the hub context and scope factory; every turn resolves its own scope.
+builder.Services.AddSingleton<OetLearner.Api.Services.AiAssistant.IAssistantTurnHost,
+    OetLearner.Api.Services.AiAssistant.AssistantTurnHost>();
+// PDFs read on the server with typed outcomes (encrypted / corrupt / scanned / too large).
+builder.Services.AddScoped<OetLearner.Api.Services.AiAssistant.IAssistantDocumentService,
+    OetLearner.Api.Services.AiAssistant.AssistantDocumentService>();
 
 // Phase 6b — backfill voice provider rows (TTS/ASR/Phoneme) into the
 // AiProviders registry so admins see them in /admin/ai-providers.
@@ -3267,6 +3275,7 @@ app.MapCompanionAdminDashboardEndpoints();
 app.MapCompanionLearnerEndpoints();
 app.MapAiMeEndpoints();
 OetLearner.Api.Endpoints.AiAssistantEndpoints.MapAiAssistantEndpoints(app);
+app.MapAiAssistantProviderTelemetryEndpoints();
 // Owner Agent Console relay (/v1/owner-agent/*) — owner-only, unlock-gated, kill-switched.
 app.MapOwnerAgentEndpoints();
 app.MapOwnerOpenCodeGatewayEndpoints();

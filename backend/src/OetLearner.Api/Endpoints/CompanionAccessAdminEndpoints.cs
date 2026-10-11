@@ -45,7 +45,7 @@ public static class CompanionAccessAdminEndpoints
                 .Where(p => p.Status == BillingPlanStatus.Active)
                 .OrderBy(p => p.DisplayOrder)
                 .ThenBy(p => p.Code)
-                .Select(p => new { p.Code, p.Name, p.DashboardModulesJson })
+                .Select(p => new { p.Code, p.Name, p.DashboardModulesJson, p.ProductCategory })
                 .ToListAsync(ct);
 
             var overrides = await db.PlanModuleOverrides
@@ -60,8 +60,10 @@ public static class CompanionAccessAdminEndpoints
                     .Any(m => string.Equals(m, ModuleKeys.AiCompanion, StringComparison.OrdinalIgnoreCase));
                 var row = overrides.FirstOrDefault(o =>
                     string.Equals(o.PlanCode, plan.Code, StringComparison.OrdinalIgnoreCase));
-                var effective = row?.Enabled ?? inManifest;
-                var source = row is not null ? "override" : inManifest ? "manifest" : "none";
+                // A Full Course includes Sami by what it is, even with no module entry.
+                var fullCourse = CompanionPackagePolicy.IsEligible(plan.ProductCategory, plan.Code);
+                var effective = row?.Enabled ?? (inManifest || fullCourse);
+                var source = row is not null ? "override" : inManifest ? "manifest" : fullCourse ? "full_course" : "none";
                 return new CompanionPlanAccessItem(
                     plan.Code,
                     plan.Name,
@@ -120,6 +122,20 @@ public static class CompanionAccessAdminEndpoints
                 existing.UpdatedByAdminId = adminId;
                 existing.UpdatedAt = now;
             }
+
+            // Package-level access is auditable from the admin side, like the per-user rows.
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = $"AUD-{Guid.NewGuid():N}",
+                OccurredAt = now,
+                ActorId = adminId,
+                ActorAuthAccountId = adminId,
+                ActorName = http.User.Identity?.Name ?? adminId,
+                Action = "CompanionPlanAccessUpdated",
+                ResourceType = "PlanModuleOverride",
+                ResourceId = planCode,
+                Details = JsonSerializer.Serialize(new { planCode, enabled = request.Enabled }),
+            });
 
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { planCode, enabled = request.Enabled, updatedByAdminId = adminId });
@@ -306,6 +322,7 @@ public static class CompanionAccessAdminEndpoints
         // ── Reset to manifest truth (delete override) ─────────────────────
         group.MapDelete("/{planCode}", async (
             string planCode,
+            HttpContext http,
             LearnerDbContext db,
             CancellationToken ct) =>
         {
@@ -317,7 +334,23 @@ public static class CompanionAccessAdminEndpoints
                 return Results.NotFound(new { code = "no_override", message = $"No AI Companion override exists for plan {planCode}.", planCode });
             }
 
+            var removedEnabled = existing.Enabled;
             db.PlanModuleOverrides.Remove(existing);
+
+            var resetAdminId = AdminId(http);
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = $"AUD-{Guid.NewGuid():N}",
+                OccurredAt = DateTimeOffset.UtcNow,
+                ActorId = resetAdminId,
+                ActorAuthAccountId = resetAdminId,
+                ActorName = http.User.Identity?.Name ?? resetAdminId,
+                Action = "CompanionPlanAccessCleared",
+                ResourceType = "PlanModuleOverride",
+                ResourceId = planCode,
+                Details = JsonSerializer.Serialize(new { planCode, previousEnabled = removedEnabled }),
+            });
+
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { planCode, reset = true });
         });

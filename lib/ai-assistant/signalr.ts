@@ -144,17 +144,23 @@ export async function invokeStartTurn(
   message: string,
   context?: CompanionSurfaceContext,
   attachments?: AssistantTurnAttachments,
+  clientMessageId?: string,
 ): Promise<void> {
-  // The third argument is optional on the hub, so older clients keep working.
-  // Attachment args are appended positionally after it; nulls keep the shape.
+  // SignalR binds arguments by position and rejects a different argument count, so the
+  // id-carrying shape is its own hub method (`StartTurnWithId`); the 6-argument `StartTurn`
+  // stays on the hub only for tabs that were open before this release.
+  // `clientMessageId` is the id this message is stored under: re-sending the same
+  // message (a retry, a re-delivery after a reconnect) is recognised by the server
+  // and never produces a second copy or a second answer.
   return connection.invoke(
-    'StartTurn',
+    'StartTurnWithId',
     threadId,
     message,
     context ?? null,
     attachments?.imageDataUrls ?? null,
     attachments?.document ?? null,
     attachments?.audioDataUrl ?? null,
+    clientMessageId ?? null,
   );
 }
 
@@ -193,6 +199,8 @@ export interface AssistantHubCallbacks {
   onCitations?: (citations: AssistantCitation[]) => void;
   /** ASR result for this turn's voice note. Hub sends it before the answer. */
   onVoiceTranscript?: (text: string) => void;
+  /** The turn was cancelled (from this device or another one on the account). */
+  onTurnCancelled?: () => void;
 }
 
 /**
@@ -276,6 +284,11 @@ export function registerHubCallbacks(
     on('VoiceTranscript', (_threadId: unknown, text: unknown) =>
       cb(typeof text === 'string' ? text : ''),
     );
+  }
+
+  if (callbacks.onTurnCancelled) {
+    const cb = callbacks.onTurnCancelled;
+    on('TurnCancelled', () => cb());
   }
 
   // Return unsubscribe function
