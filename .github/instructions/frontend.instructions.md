@@ -6,6 +6,8 @@ applyTo: "app/**/*.ts,app/**/*.tsx,components/**/*.ts,components/**/*.tsx,contex
 
 # Frontend Rules
 
+> ⛔ **FROZEN (owner directive 2026-10-11, CRITICAL):** do not implement any part of the learner/auth UI/UX redesign ("New Frontend Designing V2": new tokens/motion system, 5-tab bottom bar, More sheet, new shell, Aurora sign-in, new sheet/gesture primitives, prototype screens). Keep using the current design (`DESIGN.md` + existing components) until the owner personally lifts the freeze in chat. See the FROZEN section at the top of `AGENTS.md`.
+
 Stack: Next.js 16 (App Router), React 19, TypeScript (strict), Tailwind CSS v4, motion v12.
 
 ## Structure & types
