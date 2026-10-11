@@ -139,7 +139,7 @@ export function ProviderComparisonPanel() {
           Sends one fixed pack — English, Arabic, mixed Arabic-English, document extraction without invention, and
           the two scope boundaries — to each chosen route and shows the answers side by side with exact provider,
           model, latency, tokens and cost. It makes real provider calls only when you press Run. A route that
-          silently fell back to another provider is reported as "failed_over", not as a pass.
+          silently fell back to another provider is reported as failed_over, not as a pass.
         </CardDescription>
       </CardHeader>
       <CardContent>
