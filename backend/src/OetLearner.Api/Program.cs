@@ -2385,6 +2385,9 @@ builder.Services.AddSingleton<OetLearner.Api.Services.AiAssistant.IAssistantTurn
 // PDFs read on the server with typed outcomes (encrypted / corrupt / scanned / too large).
 builder.Services.AddScoped<OetLearner.Api.Services.AiAssistant.IAssistantDocumentService,
     OetLearner.Api.Services.AiAssistant.AssistantDocumentService>();
+// Admin-only, on-demand provider/model comparison for Sami (runs only when an admin starts it).
+builder.Services.AddSingleton<OetLearner.Api.Services.AiAssistant.IAssistantComparisonRunner,
+    OetLearner.Api.Services.AiAssistant.AssistantComparisonRunner>();
 
 // Phase 6b — backfill voice provider rows (TTS/ASR/Phoneme) into the
 // AiProviders registry so admins see them in /admin/ai-providers.
@@ -3276,6 +3279,7 @@ app.MapCompanionLearnerEndpoints();
 app.MapAiMeEndpoints();
 OetLearner.Api.Endpoints.AiAssistantEndpoints.MapAiAssistantEndpoints(app);
 app.MapAiAssistantProviderTelemetryEndpoints();
+app.MapAiAssistantProviderComparisonEndpoints();
 // Owner Agent Console relay (/v1/owner-agent/*) — owner-only, unlock-gated, kill-switched.
 app.MapOwnerAgentEndpoints();
 app.MapOwnerOpenCodeGatewayEndpoints();

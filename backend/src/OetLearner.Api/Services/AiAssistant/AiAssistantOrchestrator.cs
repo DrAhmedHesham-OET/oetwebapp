@@ -179,7 +179,8 @@ public sealed class AiAssistantOrchestrator(
         [EnumeratorCancellation] CancellationToken ct,
         IReadOnlyList<AiProviderImageAttachment>? imageAttachments = null,
         AiProviderDocumentAttachment? documentAttachment = null,
-        string? clientMessageId = null)
+        string? clientMessageId = null,
+        string? inputTags = null)
     {
         using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var normalizedClientId = NormalizeClientMessageId(clientMessageId);
@@ -335,6 +336,12 @@ public sealed class AiAssistantOrchestrator(
             // Documents the learner attached to this conversation (PDFs read on the
             // server), plus any turn-scoped text attachment, become one budgeted block.
             var storedDocuments = await LoadStoredDocumentsAsync(db, threadId, turnCts.Token);
+
+            // What this turn carried, recorded on every usage row it produces so provider/model
+            // telemetry can separate a text turn from a voice, image or document one.
+            var inputRoute = BuildInputRoute(
+                inputTags, imageAttachments?.Count ?? 0, documentAttachment is not null, storedDocuments.Count);
+
             if (storedDocuments.Count > 0)
             {
                 var recentUserMessages = history
@@ -435,7 +442,7 @@ public sealed class AiAssistantOrchestrator(
                 await foreach (var chunk in gateway.StreamCompleteWithToolsAsync(
                     featureCode, userId, messages, resultsOnly ? Array.Empty<AiToolDefinition>() : tools, thread.ModelOverride, turnCts.Token,
                     imageAttachments, documentAttachment,
-                    conversationKey: threadId, isContinuation: iteration > 0))
+                    conversationKey: threadId, isContinuation: iteration > 0, inputRoute: inputRoute))
                 {
                     switch (chunk)
                     {
@@ -788,6 +795,21 @@ public sealed class AiAssistantOrchestrator(
         }
 
         return newestFirst;
+    }
+
+    /// <summary>
+    /// Compact description of the turn's inputs for the usage trace, e.g. <c>in=voice+img2+pdf1</c>;
+    /// null for a plain text turn. Counts only: no file names, no content.
+    /// </summary>
+    private static string? BuildInputRoute(string? inputTags, int images, bool turnScopedDocument, int storedDocuments)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(inputTags) && inputTags.Contains("voice", StringComparison.OrdinalIgnoreCase))
+            parts.Add("voice");
+        if (images > 0) parts.Add($"img{images}");
+        if (storedDocuments > 0) parts.Add($"pdf{storedDocuments}");
+        if (turnScopedDocument) parts.Add("doc");
+        return parts.Count == 0 ? null : "in=" + string.Join('+', parts);
     }
 
     private static string? NormalizeClientMessageId(string? raw)

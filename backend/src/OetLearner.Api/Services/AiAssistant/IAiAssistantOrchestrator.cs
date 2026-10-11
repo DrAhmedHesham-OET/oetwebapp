@@ -57,7 +57,8 @@ public interface IAiAssistantOrchestrator
         CancellationToken ct,
         IReadOnlyList<AiProviderImageAttachment>? imageAttachments = null,
         AiProviderDocumentAttachment? documentAttachment = null,
-        string? clientMessageId = null);
+        string? clientMessageId = null,
+        string? inputTags = null);
 
     /// <summary>Is a turn currently running for this learner's thread? (server-owned, so it
     /// is true across a dropped socket).</summary>

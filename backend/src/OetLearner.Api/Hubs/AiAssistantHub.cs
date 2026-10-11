@@ -218,7 +218,8 @@ public class AiAssistantHub(
         }
 
         var started = turnHost.Start(new AssistantTurnRequest(
-            threadId, userId, role, userMessage, context, images, document, clientMessageId));
+            threadId, userId, role, userMessage, context, images, document, clientMessageId,
+            audio is not null ? "voice" : null));
 
         if (started == AssistantTurnStart.AlreadyRunningOtherMessage)
         {

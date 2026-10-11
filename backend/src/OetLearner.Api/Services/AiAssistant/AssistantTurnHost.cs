@@ -14,7 +14,9 @@ public sealed record AssistantTurnRequest(
     CompanionContextEnvelope? Context,
     IReadOnlyList<AiProviderImageAttachment>? Images,
     AiProviderDocumentAttachment? Document,
-    string? ClientMessageId);
+    string? ClientMessageId,
+    // Free-form route hints from the hub (currently "voice"); used only for usage telemetry.
+    string? InputTags = null);
 
 public enum AssistantTurnStart
 {
@@ -87,7 +89,7 @@ public sealed class AssistantTurnHost(
 
             await foreach (var evt in orchestrator.RunTurnAsync(
                 request.ThreadId, request.UserId, request.Role, request.UserMessage, request.Context,
-                stopping, request.Images, request.Document, request.ClientMessageId))
+                stopping, request.Images, request.Document, request.ClientMessageId, request.InputTags))
             {
                 await DispatchAsync(clients, request.ThreadId, evt);
             }

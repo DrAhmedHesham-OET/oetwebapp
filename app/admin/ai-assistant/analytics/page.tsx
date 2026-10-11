@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/admin/ui/empty-state';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { TableSkeleton } from '@/components/admin/ui/skeleton';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
+import { ProviderComparisonPanel } from '@/components/domain/admin/ai-assistant/provider-comparison-panel';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import { apiClient } from '@/lib/api';
 import {
@@ -574,7 +575,10 @@ export default function AiAssistantAnalyticsPage() {
         </AsyncStateWrapper>
       }
       secondaryGrid={
-        <ProviderModelComparison status={telemetryStatus} data={telemetry} onRetry={loadTelemetry} />
+        <div className="space-y-6">
+          <ProviderModelComparison status={telemetryStatus} data={telemetry} onRetry={loadTelemetry} />
+          <ProviderComparisonPanel />
+        </div>
       }
     />
   );

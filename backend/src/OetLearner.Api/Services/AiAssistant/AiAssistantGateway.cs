@@ -31,7 +31,8 @@ public interface IAiAssistantGateway
         IReadOnlyList<AiProviderImageAttachment>? imageAttachments = null,
         AiProviderDocumentAttachment? documentAttachment = null,
         string? conversationKey = null,
-        bool isContinuation = false);
+        bool isContinuation = false,
+        string? inputRoute = null);
 }
 
 public sealed class AiAssistantGateway(
@@ -72,7 +73,8 @@ public sealed class AiAssistantGateway(
         IReadOnlyList<AiProviderImageAttachment>? imageAttachments = null,
         AiProviderDocumentAttachment? documentAttachment = null,
         string? conversationKey = null,
-        bool isContinuation = false)
+        bool isContinuation = false,
+        string? inputRoute = null)
     {
         var startedAt = DateTimeOffset.UtcNow;
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
@@ -170,7 +172,7 @@ public sealed class AiAssistantGateway(
                     startedAt,
                     stopwatch,
                     CancellationToken.None,
-                    policyTrace: quotaDecision.PolicyTrace);
+                    policyTrace: ComposeTrace(quotaDecision.PolicyTrace, inputRoute));
 
                 yield return new LlmTextChunk(quotaDecision.ErrorMessage ?? "This AI assistant request is temporarily unavailable.");
                 yield break;
@@ -199,7 +201,7 @@ public sealed class AiAssistantGateway(
                         startedAt,
                         stopwatch,
                         CancellationToken.None,
-                        policyTrace: quotaDecision?.PolicyTrace);
+                        policyTrace: ComposeTrace(quotaDecision?.PolicyTrace, inputRoute));
                 }
                 yield return new LlmTextChunk("AI credit accounting is not configured for this paid assistant feature. Please contact an administrator.");
                 yield break;
@@ -221,7 +223,7 @@ public sealed class AiAssistantGateway(
                     startedAt,
                     stopwatch,
                     CancellationToken.None,
-                    policyTrace: quotaDecision?.PolicyTrace);
+                    policyTrace: ComposeTrace(quotaDecision?.PolicyTrace, inputRoute));
                 yield return new LlmTextChunk("AI grading credits are exhausted. Purchase an AI package or upgrade your plan to continue.");
                 yield break;
             }
@@ -278,7 +280,7 @@ public sealed class AiAssistantGateway(
                 startedAt,
                 stopwatch,
                 CancellationToken.None,
-                policyTrace: quotaDecision?.PolicyTrace);
+                policyTrace: ComposeTrace(quotaDecision?.PolicyTrace, inputRoute));
             yield return new LlmTextChunk("This assistant conversation state could not be resumed. Please start a new assistant turn.");
             yield break;
         }
@@ -326,7 +328,7 @@ public sealed class AiAssistantGateway(
                 featureCode, userId, requestedProviderCode, requestedModel,
                 AiCallOutcome.GatewayRefused, "no_provider", "No AI provider is configured.",
                 requestSystemPrompt: null, requestUserPrompt: messages.LastOrDefault(m => m.Role == "user")?.Content,
-                startedAt, stopwatch, CancellationToken.None, policyTrace: quotaDecision?.PolicyTrace);
+                startedAt, stopwatch, CancellationToken.None, policyTrace: ComposeTrace(quotaDecision?.PolicyTrace, inputRoute));
             yield return new LlmTextChunk(isLearner
                 ? OpenCodeProviderDefaults.LearnerBusyMessage
                 : "No AI provider is configured. Please contact an administrator.");
@@ -376,7 +378,7 @@ public sealed class AiAssistantGateway(
                     startedAt,
                     stopwatch,
                     CancellationToken.None,
-                    policyTrace: quotaDecision?.PolicyTrace);
+                    policyTrace: ComposeTrace(quotaDecision?.PolicyTrace, inputRoute));
                 yield return new LlmTextChunk("The AI assistant is temporarily unavailable. Please try again shortly.");
                 yield break;
             }
@@ -439,7 +441,7 @@ public sealed class AiAssistantGateway(
                     featureCode, userId, candidate.ProviderCode, candidate.Model,
                     AiCallOutcome.Cancelled, "cancelled", "Assistant request was cancelled.",
                     systemMsg?.Content ?? "", userPrompt, startedAt, stopwatch, CancellationToken.None,
-                    policyTrace: quotaDecision?.PolicyTrace);
+                    policyTrace: ComposeTrace(quotaDecision?.PolicyTrace, inputRoute));
                 throw;
             }
             catch (Exception ex)
@@ -460,7 +462,7 @@ public sealed class AiAssistantGateway(
                         ? "Provider returned an empty completion."
                         : AiGatewayService.SanitiseProviderErrorMessage(ex, errorCode),
                     systemMsg?.Content ?? "", userPrompt, startedAt, stopwatch, CancellationToken.None,
-                    policyTrace: quotaDecision?.PolicyTrace);
+                    policyTrace: ComposeTrace(quotaDecision?.PolicyTrace, inputRoute));
 
                 if (isLastCandidate)
                 {
@@ -516,7 +518,7 @@ public sealed class AiAssistantGateway(
                     completion!.Usage,
                     latencyMs: (int)stopwatch.ElapsedMilliseconds,
                     retryCount: 0,
-                    policyTrace: quotaDecision?.PolicyTrace,
+                    policyTrace: ComposeTrace(quotaDecision?.PolicyTrace, inputRoute),
                     ct: CancellationToken.None,
                     costEstimateUsd: costEstimate,
                     usageRecordId: usageRecordId);
@@ -622,6 +624,23 @@ public sealed class AiAssistantGateway(
                 yield return new LlmTextChunk(chunk);
             }
         }
+    }
+
+    /// <summary>
+    /// The usage row's <c>PolicyTrace</c> (a 256-character column) with the turn's input route
+    /// appended — e.g. <c>...;in=voice+img1+pdf2</c> — so a comparison report can tell a plain
+    /// text turn from one that carried a voice note, images or documents. The route is kept in
+    /// full and the quota trace is what gives way when the two do not fit.
+    /// </summary>
+    internal static string? ComposeTrace(string? quotaTrace, string? inputRoute)
+    {
+        if (string.IsNullOrWhiteSpace(inputRoute)) return quotaTrace;
+        var route = inputRoute.Length <= 120 ? inputRoute : inputRoute[..120];
+        if (string.IsNullOrWhiteSpace(quotaTrace)) return route;
+
+        var room = 255 - route.Length - 1;
+        var quota = quotaTrace.Length <= room ? quotaTrace : quotaTrace[..Math.Max(0, room)];
+        return quota.Length == 0 ? route : $"{quota};{route}";
     }
 
     private async Task RecordFailureAsync(

@@ -88,41 +88,51 @@ Status vocabulary follows `SAMI-RUN-STATE.md`: nothing here is "tested" — ther
 * Per-turn budget is ~36,000 characters across up to 3 documents. Very long documents are answered from
   the selected pages and say so.
 
-## 3. Package → Sami access (P0)
+## 3. Package → Sami access (P0, completed against the FINAL PDF)
 
-* The existing mapping granted Sami only to plans whose catalog entry literally listed the
-  `AiCompanion` module (8 Full Course plans). A Full Course created/edited without that entry — or a
-  legacy plan with an empty module list, which the module check deliberately never fails open for this
-  module — was silently denied.
-* **`CompanionPackagePolicy`**: any effective package whose `ProductCategory` is `full_course` or
-  `full_course_bundle` (or, with no category, a `full-` plan code) includes Sami. It is computed from
-  the same effective-package set as the module list and cleared with it on expiry. It only ever
-  **adds** a grant: a per-plan "off" override and a per-user disable still win, and disabling Sami
-  never touches course access (separate table).
-* Because eligibility is derived at read time, **existing eligible users are covered immediately** on
-  deploy — no backfill job.
-* Admin: the per-plan screen shows `Full Course` as the source; per-plan grant/revoke/reset now write
-  `AuditEvent` rows (`CompanionPlanAccessUpdated` / `CompanionPlanAccessCleared`), like the per-user ones.
+* Source of truth: **SAMI Final Production Handover & Acceptance Specification v1.1 FINAL, §10.1**
+  ("Final pricing decision"). `CompanionPackagePolicy` now implements that table exactly, from the
+  catalog `ProductCategory` (or, with no category, the plan-code prefix):
 
-**Not done / needs the owner:** the "FINAL Sami PDF" list of eligible packages is **not in the
-repository** (only the v3 master spec and the handover markdown, neither of which enumerates
-packages). The rule above covers every Full Course and nothing else. Crash courses, Double/Mega special
-and the `pkg_*` AI packages stay off unless the catalog, a per-plan override or a per-user grant says
-otherwise. Send the PDF's list and any additional category is a one-line addition to
-`CompanionPackagePolicy.FullCourseCategories` (or a per-plan override from the admin screen today).
+  | Spec group | Spec examples | Catalog categories | Plans (current catalog) |
+  | --- | --- | --- | --- |
+  | Full / core courses | Full Medicine, Pharmacy, Physiotherapy, Allied Health, Nursing; Nursing Premium Bundle; Full Nursing + Assessment; Full Crash Course variants | `full_course`, `full_course_bundle`, `crash_course`, `crash_course_bundle` | the 8 `full-*` plans, `crash-course`, `crash-3letters`, `crash-5letters` |
+  | Specialised / lighter | Writing Crash Course variants (3/5/7/10 letters); any Speaking Course; Mega Special Packages | `writing_crash`, `writing_crash_bundle`, `speaking_crash`, `combo_mega` | `writing-crash`, `writing-crash-2/3/5/7/10`, `speaking-crash`, `mega-special` |
+  | Excluded unless separately approved | Recalls-only and other non-mentioned mini products | everything else | `basic-english`, `tutor-book`, `listening-recalls`, `speaking-1session`, `speaking-2sessions`, `double-special`, add-ons, `pkg_*` |
 
-## 4. Name, icon, branding (P1)
+* It only ever **adds** a grant: a per-plan "off" override and a per-user disable still win, and
+  disabling Sami never touches course access (separate table). Eligibility is derived at read time, so
+  **existing eligible users are covered immediately** on deploy — no backfill. It clears on course expiry.
+* Admin: the per-plan screen shows `Full Course` as the source for category-eligible plans; per-plan
+  grant/revoke/reset write `AuditEvent` rows; per-user enable/disable were already audited.
+
+Interpretation calls to confirm (each is one click in `/admin/companion/access` to change):
+
+* `writing-crash` (no letters) and `writing-crash-2` are **included** — the spec says "Writing Crash Course
+  variants" and lists 3/5/7/10 as examples.
+* `double-special` (Writing + Speaking) is **excluded** — not named in §10.1 (only "Mega Special Packages").
+* `speaking-1session` / `speaking-2sessions` (private assessment sessions) are **excluded** — the spec says
+  "any Speaking *Course*", and these are session products.
+
+Not applied (needs your decision, not a code change): §10.1's **+£5 / +£3 price uplift** and §10.2's mandatory
+"Full access to Sami AI Chatbot" bullet in package descriptions and the learner dashboard. Prices and public
+package copy are commercial content owned by the admin overlay (`docs/BILLING.md` §11); they were not
+changed here.
+
+## 4. Name, icon, branding (P1, completed against the FINAL PDF)
 
 * Learner-facing identity is **Sami** everywhere the learner sees the assistant: panel title, launcher,
   empty state, input placeholder, model-picker refusal copy, the system-prompt identity line (it used to
   override the persona with "OET Personal Ai Assistant"), the learner model-group label.
   Staff keep "AI Assistant".
-* New `SamiAvatar` (inline SVG: male doctor-robot with head mirror, stethoscope and white coat, on the
-  platform violet). The launcher is 48 px (was 56), sits above the bottom nav / gesture bar through the
-  same inset variables the nav uses, and drops to `z-40` so modals and exam controls stay above it.
-
-**Not done:** the two approved robot designs live in the FINAL Sami PDF, which is not in the repo. The
-component is the single place to swap in the approved artwork (props unchanged).
+* **Mascot: Option A — Friendly Robot Doctor** (§25). It is the spec's recommended and default choice and
+  the owner's stated preference; the deciding reason is the spec's own — it stays legible at 48 px, where
+  Option B's tablet and richer shading turn to noise. The artwork was extracted from the PDF
+  (colour layer + soft mask) into transparent PNGs: `public/sami/sami-avatar.png` (256, 2x),
+  `sami-avatar-96.png` (1x) and the full figure `sami-mascot.png`. Option B is not shipped.
+* Launcher: a 48 px circle bottom-right, above the bottom navigation and the Android gesture bar through
+  the same inset variables the nav uses, `z-40` so modals and exam controls stay above it. One component
+  (`SamiAvatar`) serves the launcher and the panel header, so web and the native shells show the same mascot.
 
 ## 5. First message (P1)
 
@@ -139,21 +149,36 @@ component is the single place to swap in the approved artwork (props unchanged).
   box. The textarea grows with its content to 160 px, then scrolls. Typing stays enabled while Sami is
   answering or reconnecting; only sending is blocked.
 
-## 7. Provider / model telemetry
+## 7. Provider / model telemetry and the comparison (completed as tooling; the run is yours)
 
-* New admin-only `GET /v1/admin/ai-assistant/stats/providers` and a "Provider and model comparison"
-  section on `/admin/ai-assistant/analytics`: per provider + exact model — calls, success/failure, avg/p50/p95
-  latency (successful calls), input/output tokens, cost (calculated, else estimate), top error codes —
-  plus the latest 100 calls with their route trace. Everything is aggregated from real `AiUsageRecord`
-  rows; a metric with no samples is a dash, never a zero.
-* The provider/model selector remains admin-only; switching is configuration (`/admin/ai-assistant/config`,
-  per-thread override for staff), no rebuild.
+* **Telemetry**: admin-only `GET /v1/admin/ai-assistant/stats/providers` and the "Provider and model
+  comparison" section on `/admin/ai-assistant/analytics`: per provider + exact model — calls,
+  success/failure, avg/p50/p95 latency (successful calls), input/output tokens, cost (calculated, else
+  estimate), top error codes — plus the latest 100 calls. Aggregated from real `AiUsageRecord` rows; a
+  metric with no samples is a dash, never a zero.
+* **Attachment route per call (new)**: every usage row of an assistant turn now carries the turn's inputs
+  in its `PolicyTrace`, e.g. `...;in=voice+img2+pdf1` (counts only — no names, no content). The
+  recent-calls table shows it, so a voice, image or PDF turn is separable from a text turn per
+  provider/model.
+* **Comparison runner (new)**: "Run a provider comparison" on the same page. It sends one fixed pack —
+  English planning, Arabic explanation, mixed Arabic-English, document extraction without invention, and the
+  two scope boundaries (no full-letter grading, no live role-play) — with one identical system prompt to the
+  routes you tick (pre-selected: **GLM-5.3-Flash** on Z.AI, **ChatGPT GPT-6** and **Gemini 3.8 Flash High** via
+  UBAG), through the real gateway, and shows the answers side by side with provider, served model,
+  latency, tokens in/out, cost and success/failure. It runs only when an admin presses Run, never on a
+  schedule or in CI; each call is also a normal usage row.
+* **Failover is never counted as a pass**: if a chosen route quietly falls back to another provider (the
+  assistant gateway's staff chain does this), that call is reported as `failed_over` with the provider that
+  actually answered. The fallback call is still a real, billed call.
+* **What it cannot prove from text**: image, PDF-file and voice-note *quality*. Those are read from each
+  route's probed capabilities (AI providers screen) and from real traffic's route tags.
+* The provider/model selector remains admin-only; switching is configuration
+  (`/admin/ai-assistant/config`, per-thread override for staff), no rebuild.
 
-**Not done:** the GLM-5.3-Flash vs OpenAI vs Gemini **comparison itself** needs live calls with the
-providers' production keys through the admin console; it cannot be produced from the repository. The
-tooling to record and read it is what shipped. File/audio processing routes are visible only through
-the usage rows of the OCR/ASR features; a per-turn "attachment route" tag is not yet written to
-`PolicyTrace`.
+**Still needed from you**: press **Run comparison** once signed in as admin (the repository has no
+production credentials). Spec note: §11 of the FINAL PDF names *OpenCode AI* as the primary orchestration
+layer with a configurable fallback; the OpenCode gateway is already in the route list and is selectable in
+the same panel.
 
 ## 8. Scope boundaries — unchanged
 
