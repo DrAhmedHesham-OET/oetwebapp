@@ -163,3 +163,6 @@ Older still: `git log -- PROGRESS.md`.
 - QueryDatabaseTool now accepts exactly one trailing semicolon before existing multiple-statement/forbidden-keyword/read-only transaction guards. The earlier valid SELECT marker was incorrectly denied; chained statements remain rejected. Actual GPT-6 and DeepSeek tool-loop acceptance is in progress.
 
 - Release observer repair: the local PowerShell RTK profile wrapper injected warnings into machine-readable GitHub JSON, preventing ship-watch from observing valid build progress. Launch the watcher with -NoProfile; the release/visibility/serving-image gates remain intact. No deployment lock is force-released.
+
+### 2026-10-11 — Honest admin source retrieval
+- Production logs confirm no semantic embedding credential is configured. Codebase retrieval previously ranked deterministic hash vectors as semantic similarity. Add a dedicated semantic-query path that returns unavailable for missing credentials and UBAG hash embeddings; actual embedding API failures fall back to keyword search. Physical AI-call accounting is preserved. Existing index/storage APIs and unrelated companion consumers are unchanged. Semantic provider configuration and reindexing remain a separate operational gate; keyword/source tools are the supported current path.

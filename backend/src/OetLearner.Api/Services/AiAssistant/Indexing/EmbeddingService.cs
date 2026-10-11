@@ -56,6 +56,23 @@ public sealed class EmbeddingService : IEmbeddingService
         return results[0];
     }
 
+    public async Task<float[]?> TryEmbedSemanticAsync(string text, CancellationToken ct)
+    {
+        var effective = await _settingsProvider.GetAsync(ct);
+        var baseUrl = effective.AiGateway.BaseUrl;
+        var apiKey = _options.Value.ApiKey;
+        if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(baseUrl)
+            || string.IsNullOrWhiteSpace(apiKey) || IsUbagEmbeddingsBaseUrl(baseUrl))
+            return null;
+
+        // Retrieval must never compare a random hash query vector as semantic
+        // evidence. API failures propagate to the retriever's keyword fallback;
+        // the existing physical-call recorder still accounts for the request.
+        var vectors = await CallEmbeddingApiAsync(new List<string> { text }, baseUrl,
+            apiKey, effective.AiAssistant.EmbeddingModel, ct);
+        return vectors.Count == 1 ? vectors[0] : null;
+    }
+
     public async Task<List<float[]>> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct)
     {
         if (texts == null || texts.Count == 0)

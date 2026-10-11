@@ -86,7 +86,8 @@ public sealed class CodebaseRetriever : ICodebaseRetriever
     private async Task<List<RetrievalResult>> VectorSearchAsync(
         LearnerDbContext db, string query, int maxResults, CancellationToken ct)
     {
-        var queryEmbedding = await _embeddingService.EmbedAsync(query, ct);
+        var queryEmbedding = await _embeddingService.TryEmbedSemanticAsync(query, ct);
+        if (queryEmbedding is null) return new List<RetrievalResult>();
         var embeddingStr = "[" + string.Join(",", queryEmbedding) + "]";
 
         // Use raw SQL with pgvector's cosine distance operator
