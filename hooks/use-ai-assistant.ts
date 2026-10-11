@@ -199,6 +199,14 @@ export function useAiAssistant(
   const threadModelRef = useRef<string | null>(null);
   const pendingVoiceTranscriptRef = useRef<string | null>(null);
   const pendingUserMessageIdRef = useRef<string | null>(null);
+  // Keep only the latest send's attachments, in memory. A transport failure
+  // must not turn Retry into a text-only question or require another upload.
+  const pendingAttachmentsRef = useRef<{
+    threadId: string;
+    messageId: string;
+    wire: AssistantTurnAttachments;
+    context?: CompanionSurfaceContext;
+  } | null>(null);
   const messagesRef = useRef<AiAssistantMessage[]>([]);
   // The one conversation this client has already auto-opened (or created) for the signed-in
   // learner. Stops the "open the latest conversation" step from running twice, and from
@@ -255,6 +263,10 @@ export function useAiAssistant(
 
   /** Apply the server's verdict on whether the last learner message is unanswered. */
   const applyAwaitingReply = useCallback((state: AssistantThreadState | null, history: AiAssistantMessage[]) => {
+    if (state && !state.turnRunning && !state.awaitingReply
+      && pendingAttachmentsRef.current?.messageId === state.lastUserMessageId) {
+      pendingAttachmentsRef.current = null;
+    }
     if (!state || state.turnRunning || !state.awaitingReply || !state.lastUserMessageId) {
       setRetryable(null);
       return;
@@ -484,6 +496,7 @@ export function useAiAssistant(
       },
       onTurnComplete: (messageId: string, fullText: string) => {
         const wasMine = turnRunningRef.current;
+        const completedUserId = pendingUserMessageIdRef.current;
         stopPolling();
         turnRunningRef.current = false;
         pendingVoiceTranscriptRef.current = null;
@@ -512,6 +525,9 @@ export function useAiAssistant(
           setError('[PROVIDER_EMPTY_COMPLETION] Sami returned an empty response for that turn. Please try again in a moment.');
           resetStreaming();
           return;
+        }
+        if (pendingAttachmentsRef.current?.messageId === completedUserId) {
+          pendingAttachmentsRef.current = null;
         }
         const assistantMsg: AiAssistantMessage = {
           id: messageId,
@@ -636,6 +652,7 @@ export function useAiAssistant(
   // A new account on the same tab never inherits the previous account's conversation.
   useEffect(() => {
     bootstrappedRef.current = false;
+    pendingAttachmentsRef.current = null;
     bootstrapPromiseRef.current = null;
     setThreads([]);
     setActiveThread(null);
@@ -643,6 +660,7 @@ export function useAiAssistant(
     setMessages([]);
     setRetryable(null);
     resetStreaming();
+    return () => { pendingAttachmentsRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connectionKey]);
 
@@ -1067,6 +1085,9 @@ export function useAiAssistant(
       const messageId = newMessageId();
       const hadAttachments = wire !== undefined;
       const threadForMessage = threadId;
+      pendingAttachmentsRef.current = wire
+        ? { threadId: threadForMessage, messageId, wire, context }
+        : null;
 
       // Add user message to local state. A voice-only send has empty `content`
       // until VoiceTranscript arrives; if it already did, fold it in here.
@@ -1083,7 +1104,7 @@ export function useAiAssistant(
           content: userContent,
           createdAt: new Date().toISOString(),
           delivery: 'sending',
-          // A retry can only replay text; an attachment-bearing send is re-attached by the learner.
+          // The matching attachment payload stays in memory for an explicit retry.
           ...(hadAttachments ? { metadata: { hadAttachments: true } } : {}),
         }];
       });
@@ -1098,19 +1119,22 @@ export function useAiAssistant(
 
     // Prefer a message that is only local (failed to send), else the server's unanswered one.
     const failed = [...messagesRef.current].reverse().find(
-      (m) => m.role === 'user' && m.delivery === 'failed' && m.content.trim().length > 0,
+      (m) => m.role === 'user' && m.delivery === 'failed'
+        && (m.content.trim().length > 0 || pendingAttachmentsRef.current?.messageId === m.id),
     );
-    if (failed?.metadata && (failed.metadata as { hadAttachments?: boolean }).hadAttachments) {
-      // A retry replays words only. Sending this one without its image/voice note would
-      // make Sami answer a different question than the one asked.
-      setError('That message had an attachment. Please attach it again and send it as a new message.');
-      return;
-    }
     const target = failed
       ? { messageId: failed.id, content: failed.content }
       : retryable;
     const threadId = activeThreadRef.current?.id;
     if (!target || !threadId) return;
+    const retained = pendingAttachmentsRef.current;
+    const attachmentSend = retained?.threadId === threadId && retained.messageId === target.messageId
+      ? retained : null;
+    if (failed?.metadata?.hadAttachments && !attachmentSend) {
+      // After a reload the image is no longer in memory. Never silently omit it.
+      setError('This attachment is no longer available in this tab. Please attach it again before sending.');
+      return;
+    }
 
     turnRunningRef.current = true;
     setRetryable(null);
@@ -1120,7 +1144,8 @@ export function useAiAssistant(
       }
       return prev;
     });
-    await dispatchTurn(threadId, target.messageId, target.content, context, undefined);
+    await dispatchTurn(threadId, target.messageId, target.content,
+      attachmentSend?.context ?? context, attachmentSend?.wire);
   }, [dispatchTurn, retryable]);
 
   const uploadDocument = useCallback(async (file: File): Promise<AssistantDocumentUploadResult> => {
@@ -1187,6 +1212,7 @@ export function useAiAssistant(
     async (threadId: string) => {
       try {
         await apiArchiveThread(threadId);
+        if (pendingAttachmentsRef.current?.threadId === threadId) pendingAttachmentsRef.current = null;
         setThreads((prev) => prev.filter((t) => t.id !== threadId));
         if (activeThreadRef.current?.id === threadId) {
           stopPolling();
