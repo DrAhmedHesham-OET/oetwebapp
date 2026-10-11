@@ -161,3 +161,5 @@ Older still: `git log -- PROGRESS.md`.
 ### 2026-10-11 — Admin acceptance follow-up
 - GPT-6 correction0f6cab15 is serving green; Build38137571149 and Deploy38137914045 passed with exact serving-image/health proof. DuckAI full loop failed extraction1075 and fresh model configuration1076; remove it from selectable catalogs and upgrade its provider default to GPT-6. Historical conversations remain intact; a removed saved override requires choosing a current model.
 - QueryDatabaseTool now accepts exactly one trailing semicolon before existing multiple-statement/forbidden-keyword/read-only transaction guards. The earlier valid SELECT marker was incorrectly denied; chained statements remain rejected. Actual GPT-6 and DeepSeek tool-loop acceptance is in progress.
+
+- Release observer repair: the local PowerShell RTK profile wrapper injected warnings into machine-readable GitHub JSON, preventing ship-watch from observing valid build progress. Launch the watcher with -NoProfile; the release/visibility/serving-image gates remain intact. No deployment lock is force-released.

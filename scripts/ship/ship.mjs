@@ -441,7 +441,8 @@ function startHeartbeat(paths) {
 function runWatcher(sha, { workflow, pushStartedAt, pushBaseSha } = {}) {
   const script = join(root, 'scripts', 'ship', 'watch-deploy.ps1');
   const candidates = process.platform === 'win32' ? ['powershell'] : ['pwsh', 'powershell'];
-  const args = ['-ExecutionPolicy', 'Bypass', '-File', script, '-Sha', sha, '-SkipPublic', '-SkipPrivateFlip'];
+  // Keep user profile command wrappers out of machine-readable git/gh proof.
+  const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Sha', sha, '-SkipPublic', '-SkipPrivateFlip'];
   if (workflow) args.push('-Workflow', workflow);
   if (pushStartedAt) args.push('-PushStartedAt', pushStartedAt);
   if (pushBaseSha) args.push('-PushBaseSha', pushBaseSha);
