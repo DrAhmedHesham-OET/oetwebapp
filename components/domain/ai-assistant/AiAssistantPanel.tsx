@@ -8,6 +8,7 @@ import { AiAssistantInput } from './AiAssistantInput';
 import { useAiAssistantContext } from '@/contexts/ai-assistant-context';
 import { buildSurfaceContext } from '@/lib/ai-assistant/surface-context';
 import { useAuth } from '@/contexts/auth-context';
+import { assistantModelLabel } from '@/lib/ai-assistant/model-label';
 import { getAssistantRole } from '@/lib/ai-assistant/permissions';
 
 export interface AiAssistantPanelProps {
@@ -270,19 +271,19 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
                     <optgroup key={group.provider || group.label} label={group.label}>
                       {group.models.map((model) => (
                         <option key={`${group.provider}:${model}`} value={model}>
-                          {model}
+                          {assistantModelLabel(model)}
                         </option>
                       ))}
                     </optgroup>
                   ))}
                   {threadModel && !modelGroups.some((group) => group.models.includes(threadModel)) && (
-                    <option value={threadModel}>{threadModel} (unavailable)</option>
+                    <option value={threadModel}>{assistantModelLabel(threadModel)} (unavailable)</option>
                   )}
                 </>
               )
             : (availableModels.length > 0 ? availableModels : threadModel ? [threadModel] : []).map((model) => (
                 <option key={model} value={model}>
-                  {model}
+                  {assistantModelLabel(model)}
                 </option>
               ))}
         </select>

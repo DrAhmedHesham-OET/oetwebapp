@@ -40,7 +40,7 @@ namespace OetLearner.Api.Services.Seeding;
 public static class UbagProviderRouteDefaults
 {
     public const string ProviderCode = "ubag";
-    public const string ProviderName = "UBAG (browser AI providers)";
+    public const string ProviderName = "UBAG";
     public const string FacadeBaseUrl = "http://ubag-vps-gateway-1:8080/v1/openai";
     public const string DefaultModel = "chatgpt_web|GPT-6";
 
@@ -53,7 +53,7 @@ public static class UbagProviderRouteDefaults
 
     // Production-canary-verified chat choices; settings and mocks are not models.
     public const string AllowedModelsCsv =
-        "chatgpt_web|GPT-6,deepseek_web";
+        "chatgpt_web|GPT-6,deepseek_web,gemini_web|3.8 Flash High";
 }
 
 /// <summary>Idempotent startup seeder for the UBAG provider row.</summary>
@@ -110,6 +110,11 @@ public static class UbagProviderSeeder
 
         if (provider is not null)
         {
+            if (provider.Name == "UBAG (browser AI providers)")
+            {
+                provider.Name = UbagProviderRouteDefaults.ProviderName;
+                inserted++;
+            }
             if (provider.DefaultModel.StartsWith("chatgpt_web", StringComparison.Ordinal) && provider.DefaultModel != "chatgpt_web|GPT-6")
             {
                 provider.DefaultModel = "chatgpt_web|GPT-6";

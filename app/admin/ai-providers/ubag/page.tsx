@@ -19,6 +19,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { assistantModelLabel } from '@/lib/ai-assistant/model-label';
 import { PlugZap } from 'lucide-react';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
@@ -75,8 +76,9 @@ const UBAG_PROVIDER_CODE = 'ubag';
 const UBAG_MODEL_FALLBACK = [
   'chatgpt_web|GPT-6',
   'deepseek_web',
+  'gemini_web|3.8 Flash High',
 ];
-const modelLabel = (m: string) => m;
+const modelLabel = assistantModelLabel;
 const CHATGPT = 'chatgpt_web|GPT-6';
 const DEEPSEEK = 'deepseek_web';
 
@@ -368,7 +370,7 @@ export default function UbagBoardPage() {
             isActive: true,
           });
         }
-        setToast({ variant: 'success', message: `${group.title}: model → ${model} on ${routed.length} routed features.` });
+        setToast({ variant: 'success', message: `${group.title}: model → ${modelLabel(model)} on ${routed.length} routed features.` });
         await load();
       } catch (e) {
         fail(`Set ${group.title} model`, e);
@@ -405,7 +407,7 @@ export default function UbagBoardPage() {
             }
             return next;
           });
-          setToast({ variant: 'success', message: `${group.title}: UBAG ON — ${group.features.length} features → ${model}.` });
+          setToast({ variant: 'success', message: `${group.title}: UBAG ON — ${group.features.length} features → ${modelLabel(model)}.` });
         } else {
           // OFF mirrors the per-row OFF exactly: only routed features are
           // un-routed, one delete per routed feature under this heading.
@@ -443,7 +445,7 @@ export default function UbagBoardPage() {
         isActive: true,
       });
       setModelDrafts((d) => ({ ...d, [feature.code]: chosen }));
-      setToast({ variant: 'success', message: `${feature.code} → UBAG (${chosen}).` });
+      setToast({ variant: 'success', message: `${feature.code} → UBAG (${modelLabel(chosen)}).` });
       await load();
     } catch (e) {
       fail(`Enable ${feature.code}`, e);
@@ -579,11 +581,11 @@ export default function UbagBoardPage() {
       setModelTestResult(result);
       setToast({
         variant: result.status === 'ok' ? 'success' : result.status === 'rate_limited' ? 'error' : 'error',
-        message: `Model ${result.model}: ${result.status}${result.errorMessage ? ', ' + result.errorMessage : ''} (${result.latencyMs} ms)`,
+        message: `Model ${modelLabel(result.model)}: ${result.status}${result.errorMessage ? ', ' + result.errorMessage : ''} (${result.latencyMs} ms)`,
       });
       await load();
     } catch (e) {
-      fail(`Test model ${model}`, e);
+      fail(`Test model ${modelLabel(model)}`, e);
     } finally {
       setTestingModel(false);
     }
@@ -624,7 +626,7 @@ export default function UbagBoardPage() {
   const renderFeatureRow = (feature: BoardFeature, group: BoardGroup) => {
     const route = routesByCode.get(feature.code);
     const onUbag = !!route && route.providerCode === UBAG_PROVIDER_CODE;
-    const effective = route ? `${route.providerCode}${route.model ? ` · ${route.model}` : ''}` : 'default';
+    const effective = route ? `${route.providerCode}${route.model ? ` · ${modelLabel(route.model)}` : ''}` : 'default';
     const draft = modelDrafts[feature.code] ?? route?.model ?? groupModels[group.id] ?? group.defaultModel ?? feature.model;
     const isBusy = busy === feature.code;
     return (
@@ -757,7 +759,7 @@ export default function UbagBoardPage() {
                       variant="primary"
                       size="sm"
                       disabled={testingModel || !ubagReady}
-                      title={!ubagReady ? 'Activate the UBAG provider and set its PAT first' : `Test the full pipeline for ${testModel || ubag?.defaultModel || 'mock'}`}
+                      title={!ubagReady ? 'Activate the UBAG provider and set its PAT first' : `Test the full pipeline for ${modelLabel(testModel || ubag?.defaultModel || 'mock')}`}
                       onClick={() => void runModelTest()}
                     >
                       {testingModel ? 'Testing…' : 'Test'}

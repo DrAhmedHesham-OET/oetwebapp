@@ -192,7 +192,7 @@ public static class AiAssistantEndpoints
                 new { provider = AssistantModelCatalog.AnthropicProviderCode, label = "Claude (API)", models = AssistantModelCatalog.ClaudeApiModels },
             };
             if (ubagModels.Length > 0)
-                groups.Add(new { provider = UbagProviderRouteDefaults.ProviderCode, label = "UBAG (browser)", models = ubagModels });
+                groups.Add(new { provider = UbagProviderRouteDefaults.ProviderCode, label = "UBAG", models = ubagModels });
             var models = AssistantModelCatalog.ClaudeApiModels.Concat(ubagModels);
 
             // Z.AI group for staff. Offered only while that row is active and credentialed, so the
