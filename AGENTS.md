@@ -48,6 +48,25 @@ Parallel agents/workflows once left 45 worktrees and ~285 branches behind. Never
 - **Mechanically enforced:** `pnpm run ship:gate` (so every `pnpm run ship`) runs `scripts/ship/branch-hygiene.mjs`, which auto-removes provably safe leftovers (clean worktree / branch already in `origin/main` or on a remote) and **fails the push** if the caps are still exceeded. Unmerged + unpushed work is never auto-deleted: push it or discard it on purpose. `pnpm run branches:clean` also prunes remote branches merged into `main` with no open PR.
 - GitHub is set to delete a PR's head branch on merge; do not turn that off. Never delete the hygiene check to get a push through.
 
+## ⛔ NO AI TOKEN QUOTAS — COMPULSORY (owner directive 2026-10-12; PERMANENT)
+
+The platform has **no monthly, weekly or daily AI token quotas of any kind.** The owner deleted them after
+eligible learners were refused Sami (`[COMPANION_ACCESS_DENIED] Your current plan does not include the AI
+Learning Companion`) by a quota plan they never knew they had.
+
+- **Never add or restore:** token caps on quota plans (`MonthlyTokenCap` / `DailyTokenCap`), per-user cap
+  overrides, any "tokens used this period" refusal (`quota_exhausted`, "Daily AI credits exhausted"),
+  rollover / overage / auto-upgrade logic that blocks or degrades a call, or a learner-facing "AI allowance"
+  meter. Usage is still **counted** (`AiQuotaCounters`, `AiUsageRecord`) for reporting; counting never blocks.
+- **Entitlement is the package, never a quota plan.** Sami access = eligible package (`CompanionPackagePolicy`)
+  + per-plan override + per-user override. The AI quota plan's feature allow-list must never be consulted for
+  Sami. A learner with an eligible package never resolves to the free tier's allow-list.
+- **Not quotas, still allowed:** the global kill switch, the per-feature kill list, the per-user AI disable,
+  learner credits / attempts (commercial entitlements), request rate limits, the admin-owned dollar-spend
+  switch (`EnforceSpendCaps`, default off), and provider-subscription windows used only for routing (Claude
+  Max, Codex).
+- If a change seems to need a cap, **ask the owner first.**
+
 ## Stack
 
 - Frontend: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, motion v12.

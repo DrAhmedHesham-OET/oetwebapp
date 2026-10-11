@@ -108,6 +108,7 @@ public sealed class AiQuotaService(
     : IAiQuotaService
 {
     private const string DefaultPlanCode = "free";
+    private const string PaidFallbackPlanCode = "starter";
     private static readonly TimeSpan GlobalPolicyCacheTtl = TimeSpan.FromSeconds(15);
 
     /// <summary>
@@ -562,6 +563,18 @@ public sealed class AiQuotaService(
             var mappedMatch = await db.AiQuotaPlans.AsNoTracking()
                 .FirstOrDefaultAsync(p => p.Code.ToLower() == mappedPlanCode && p.IsActive, ct);
             if (mappedMatch is not null) return mappedMatch;
+        }
+
+        // A learner who holds an eligible package but whose billing plan has no quota-plan mapping
+        // (the billing diagnostics listed all 25 paid catalog plans as unmapped) used to fall through
+        // to the restrictive free tier and its short feature allow-list, so a paying learner was
+        // refused AI features their package includes. Such a learner now resolves to the unrestricted
+        // paid tier; only a learner with no eligible package keeps the free tier.
+        if (entitlement.HasEligibleSubscription)
+        {
+            var paid = await db.AiQuotaPlans.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Code == PaidFallbackPlanCode && p.IsActive, ct);
+            if (paid is not null) return paid;
         }
 
         return await ResolveDefaultPlanAsync(ct);
