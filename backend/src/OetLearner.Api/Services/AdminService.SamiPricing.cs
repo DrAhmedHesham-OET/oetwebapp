@@ -32,6 +32,17 @@ public partial class AdminService
             ["mega-special"] = 80m,
         };
 
+    /// <summary>
+    /// Final prices the owner confirmed (12 Oct 2026) as ALREADY including the Sami increase. They are
+    /// reported, never increased again, whatever the list price says.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, decimal> SamiOwnerFinalPrices =
+        new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["full-nursing-assessment"] = 75m,
+            ["full-nursing-premium"] = 100m,
+        };
+
     public async Task<AdminSamiPricingResponse> GetSamiPricingAsync(CancellationToken ct)
         => await BuildSamiPricingAsync(ct);
 
@@ -148,6 +159,11 @@ public partial class AdminService
             else if (!string.Equals(plan.Currency, "GBP", StringComparison.OrdinalIgnoreCase))
             {
                 state = "not_gbp";
+            }
+            else if (SamiOwnerFinalPrices.TryGetValue(plan.Code, out var ownerFinal))
+            {
+                // The owner fixed this price; the increase is already inside it.
+                state = plan.Price == ownerFinal ? "owner_final" : "differs_from_final";
             }
             else if (!SamiListPrices.TryGetValue(plan.Code, out var list))
             {

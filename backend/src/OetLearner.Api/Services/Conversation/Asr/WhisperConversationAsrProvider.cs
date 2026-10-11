@@ -80,8 +80,12 @@ public sealed class WhisperConversationAsrProvider(
         form.Add(audioContent, "file", GuessFileName(request.AudioMimeType));
         form.Add(new StringContent(resolvedModel), "model");
         var locale = request.Locale ?? "en-GB";
-        var lang = locale.Length >= 2 ? locale.Substring(0, 2) : "en";
-        form.Add(new StringContent(lang), "language");
+        // "auto" (Sami voice notes: English, Arabic, Egyptian Arabic and Arabic-English code-switching)
+        // sends NO language hint, so Whisper detects the spoken language itself. Forcing "en" on
+        // Arabic speech is what produced unusable transcripts.
+        var autoLanguage = string.Equals(locale.Trim(), "auto", StringComparison.OrdinalIgnoreCase);
+        var lang = autoLanguage ? "auto" : (locale.Length >= 2 ? locale.Substring(0, 2) : "en");
+        if (!autoLanguage) form.Add(new StringContent(lang), "language");
         form.Add(new StringContent("verbose_json"), "response_format");
 
         var sttLease = await usageRecorder.BeginOperationAsync(new DirectAiOperationRequest
@@ -190,9 +194,14 @@ public sealed class WhisperConversationAsrProvider(
                 sttLease.BudgetReservation);
         }
 
+        // With auto-detect the provider's own answer ("arabic", "english", ...) is the language.
+        var detectedLanguage = autoLanguage && root.TryGetProperty("language", out var detected)
+            && detected.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(detected.GetString())
+            ? detected.GetString()!
+            : lang;
         return new ConversationAsrResult(
             text, confidence, duration.HasValue ? (int)(duration.Value * 1000) : 0,
-            lang, Name, $"whisper {text.Length} chars",
+            detectedLanguage, Name, $"whisper {text.Length} chars",
             request.EnableDiarization ? speakerSegments : null,
             wordConfidences.Count > 0 ? wordConfidences : null);
     }

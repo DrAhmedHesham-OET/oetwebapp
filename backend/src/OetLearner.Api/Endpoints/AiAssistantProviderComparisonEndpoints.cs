@@ -100,29 +100,85 @@ public static class AiAssistantProviderComparisonEndpoints
         // every model receives the identical text. The response names the STT provider and duration,
         // which is the "which speech-to-text path was used" record.
         group.MapPost("/transcribe", async (
-            IFormFile audio,
+            IFormFile? audio,
+            [FromForm] string? script,
+            [FromForm] string? ttsLocale,
+            [FromForm] string? reference,
             [FromServices] ICompanionVoiceService voice,
             CancellationToken ct) =>
         {
-            if (audio is null || audio.Length == 0)
-                return new ApiErrorResult(400, "audio_empty", "Choose an audio file.");
-            if (audio.Length > MaxAudioBytes)
-                return new ApiErrorResult(413, "audio_too_large", "That recording is larger than 15 MB.");
+            byte[] bytes;
+            string mime;
+            var synthetic = false;
 
-            await using var buffer = new MemoryStream((int)audio.Length);
-            await audio.CopyToAsync(buffer, ct);
+            if (audio is { Length: > 0 })
+            {
+                if (audio.Length > MaxAudioBytes)
+                    return new ApiErrorResult(413, "audio_too_large", "That recording is larger than 15 MB.");
 
-            var mime = string.IsNullOrWhiteSpace(audio.ContentType) ? "audio/webm" : audio.ContentType;
-            // Same locale argument the production voice-note path passes, so this measures production.
-            var transcript = await voice.TranscribeAsync(buffer.ToArray(), mime, locale: "en", ct);
+                await using var buffer = new MemoryStream((int)audio.Length);
+                await audio.CopyToAsync(buffer, ct);
+                bytes = buffer.ToArray();
+                mime = string.IsNullOrWhiteSpace(audio.ContentType) ? "audio/webm" : audio.ContentType;
+            }
+            else if (!string.IsNullOrWhiteSpace(script))
+            {
+                // A known script spoken by the platform's own text-to-speech: a repeatable voice note
+                // whose true text is known, so the transcript can be scored. Synthetic speech is cleaner
+                // than a real recording; the response says so.
+                var spoken = await voice.SpeakAsync(
+                    script.Trim(),
+                    string.IsNullOrWhiteSpace(ttsLocale) ? "en-GB" : ttsLocale.Trim(),
+                    ct);
+                if (!spoken.Ok)
+                {
+                    return Results.Ok(new
+                    {
+                        ok = false,
+                        text = string.Empty,
+                        provider = (string?)null,
+                        language = (string?)null,
+                        durationMs = 0,
+                        locale = CompanionVoiceService.AutoLanguage,
+                        synthetic = true,
+                        wer = (double?)null,
+                        referenceWords = (int?)null,
+                        error = "tts_" + (spoken.Error ?? "failed"),
+                    });
+                }
+
+                bytes = spoken.Audio;
+                mime = string.IsNullOrWhiteSpace(spoken.MimeType) ? "audio/mpeg" : spoken.MimeType;
+                synthetic = true;
+            }
+            else
+            {
+                return new ApiErrorResult(400, "audio_empty", "Choose an audio file or give a script to speak.");
+            }
+
+            // The same automatic-language request the production voice-note path now sends.
+            var transcript = await voice.TranscribeAsync(bytes, mime, CompanionVoiceService.AutoLanguage, ct);
+
+            double? wer = null;
+            int? referenceWords = null;
+            if (transcript.Ok && !string.IsNullOrWhiteSpace(reference))
+            {
+                var scored = ComparisonTextMetrics.WordErrorRate(reference, transcript.Text);
+                wer = scored.Rate;
+                referenceWords = scored.ReferenceWords;
+            }
 
             return Results.Ok(new
             {
                 ok = transcript.Ok,
                 text = transcript.Text,
                 provider = transcript.Provider,
+                language = transcript.Language,
                 durationMs = transcript.DurationMs,
-                locale = "en",
+                locale = CompanionVoiceService.AutoLanguage,
+                synthetic,
+                wer,
+                referenceWords,
                 error = transcript.Error,
             });
         }).RequireRateLimiting("PerUserWrite").DisableAntiforgery();

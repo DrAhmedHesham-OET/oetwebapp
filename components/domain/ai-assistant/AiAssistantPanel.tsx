@@ -271,7 +271,9 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
         </div>
       )}
 
-      {/* Both roles use the server-filtered model catalog and persisted conversation preference. */}
+      {/* Owner decision (12 Oct 2026): candidates never see or choose the model; the provider is a
+          global admin setting. Staff keep the server-filtered picker. */}
+      {!isLearner && (
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
         <label htmlFor="assistant-model" className="shrink-0 text-xs font-medium text-muted">
           Model
@@ -331,6 +333,7 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
           </select>
         </div>}
       </div>
+      )}
 
       {/* The conversation lives on the server, so a dropped connection is a status, not a loss. */}
       {reconnecting && messages.length > 0 && (

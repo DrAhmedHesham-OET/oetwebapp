@@ -53,6 +53,16 @@ public static class AssistantModelCatalog
 
     public static readonly string[] ClaudeEfforts = ["low", "medium", "high", "xhigh", "max"];
 
+    /// <summary>
+    /// Owner decision (12 Oct 2026): Sami must NEVER reach Claude through the paid Anthropic API.
+    /// Claude for Admin Sami is to come from the owner's own subscription, which the assistant
+    /// pipeline cannot use today (the subscription bridge serves Writing/Speaking grading only, and
+    /// assistant default selection deliberately skips it). Until that route is approved, every
+    /// Anthropic-API path for the assistants is closed: not offered in any selector, not accepted as a
+    /// default or a pin, not a failover hop, and refused by the gateway if a stale route still names it.
+    /// </summary>
+    public static bool ClaudeApiEnabledForAssistants => false;
+
     // Persist the atomic model/effort preference in the existing thread override.
     // Only the native model ID is ever sent to Anthropic.
     public static string NativeClaudeModel(string model) => model.Split("|effort=", 2, StringSplitOptions.None)[0];
@@ -105,7 +115,7 @@ public static class AssistantModelCatalog
     /// <summary>True when a model belongs to one of the four families the staff selector offers.</summary>
     public static bool IsStaffSamiModel(string? model) =>
         !string.IsNullOrWhiteSpace(model)
-        && (IsClaudeApiModel(model)
+        && ((ClaudeApiEnabledForAssistants && IsClaudeApiModel(model))
             || StaffSamiNonClaudeModels.Contains(model.Trim(), StringComparer.Ordinal));
 
     /// <summary>Plain-language label for the config selector; unknown ids show as themselves.</summary>
@@ -134,7 +144,7 @@ public static class AssistantModelCatalog
 
     /// <summary>Claude + UBAG + Z.AI. Used by the admin default-model save.</summary>
     public static bool IsSelectable(string? model) =>
-        IsClaudeApiModel(model) || IsUbagModel(model) || IsZaiModel(model);
+        (ClaudeApiEnabledForAssistants && IsClaudeApiModel(model)) || IsUbagModel(model) || IsZaiModel(model);
 
 /// <summary>
     /// Models any staff or learner conversation may be pinned to: everything the picker offers

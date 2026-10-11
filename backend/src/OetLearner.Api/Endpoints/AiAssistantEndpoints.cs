@@ -96,10 +96,12 @@ public static class AiAssistantEndpoints
             if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
 
             var model = string.IsNullOrWhiteSpace(req?.Model) ? null : req.Model.Trim();
-            // Learner choices are independently curated, including Haiku's validated effort suffix.
-            if (GetUserRole(ctx.User) == ApplicationUserRoles.Learner && model is not null
-                && !AssistantModelCatalog.IsLearnerSelectable(model))
-                return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "Choose a model available in the student chatbot.");
+            // Owner decision (12 Oct 2026): candidates never see or choose the model; the provider is a
+            // global admin setting. A clear (null) is refused too, so no per-thread state is written.
+            if (GetUserRole(ctx.User) == ApplicationUserRoles.Learner)
+                return new ApiErrorResult(403, "ai_assistant_model_role_not_allowed", "The model is set by the platform and cannot be changed.");
+            if (!AssistantModelCatalog.ClaudeApiEnabledForAssistants && AssistantModelCatalog.IsClaudeApiModel(model))
+                return new ApiErrorResult(400, "ai_assistant_model_disabled", "Claude is switched off for Sami until a subscription route is approved.");
             if (model is not null && !AssistantModelCatalog.IsThreadSelectable(model))
                 return new ApiErrorResult(400, "ai_assistant_model_unknown", "Unknown assistant model.");
             if (AssistantModelCatalog.IsClaudeApiModel(model))
@@ -150,8 +152,11 @@ public static class AiAssistantEndpoints
             HttpContext ctx,
             CancellationToken ct = default) =>
         {
-            var probeMap = await LoadProbeMapAsync(db, ZaiProviderDefaults.ProviderCode, ct);
             var isLearner = GetUserRole(ctx.User) == ApplicationUserRoles.Learner;
+            // Candidates are never shown the underlying provider or model.
+            if (isLearner) return Results.Ok(new { groups = Array.Empty<object>(), models = Array.Empty<string>() });
+
+            var probeMap = await LoadProbeMapAsync(db, ZaiProviderDefaults.ProviderCode, ct);
             var ubagRow = await providerRegistry.FindByCodeAsync(UbagProviderRouteDefaults.ProviderCode, ct);
             var ubagAllowed = new HashSet<string>(
                 (ubagRow?.AllowedModelsCsv ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
@@ -166,7 +171,8 @@ public static class AiAssistantEndpoints
                     .ToArray();
             var claudeRow = await providerRegistry.FindByCodeAsync(AssistantModelCatalog.AnthropicProviderCode, ct);
             var claudeAllowed = (claudeRow?.AllowedModelsCsv ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            var claudeModels = claudeRow?.IsActive == true && !string.IsNullOrWhiteSpace(claudeRow.ApiKeyHint)
+            var claudeModels = AssistantModelCatalog.ClaudeApiEnabledForAssistants
+                && claudeRow?.IsActive == true && !string.IsNullOrWhiteSpace(claudeRow.ApiKeyHint)
                 ? AssistantModelCatalog.ClaudeApiModels
                     .Where(m => !isLearner || AssistantModelCatalog.IsLearnerSelectable(m))
                     .Where(m => claudeAllowed.Length == 0 || claudeAllowed.Contains(m, StringComparer.OrdinalIgnoreCase)).ToArray()
@@ -688,7 +694,9 @@ public static class AiAssistantEndpoints
                 .Concat(AiAssistantConfiguration.RoleDefaults.Values.Select(d => d.DefaultModel))
                 .Where(m => !string.IsNullOrWhiteSpace(m));
             var curated = AssistantModelCatalog.StaffSamiNonClaudeModels
-                .Concat(AssistantModelCatalog.ClaudeApiModels)
+                .Concat(AssistantModelCatalog.ClaudeApiEnabledForAssistants
+                    ? AssistantModelCatalog.ClaudeApiModels
+                    : Array.Empty<string>())
                 .Concat(routedModels)
                 .Where(m => !string.IsNullOrWhiteSpace(m))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -780,6 +788,12 @@ public static class AiAssistantEndpoints
                     if (AssistantModelCatalog.IsOpenCodeModel(roleConfig.Model.Trim()))
                     {
                         return new ApiErrorResult(400, "ai_assistant_model_not_defaultable", $"OpenCode model '{roleConfig.Model.Trim()}' can only be chosen per conversation by a learner; it cannot be the default for role '{role}'.");
+                    }
+
+                    if (!AssistantModelCatalog.ClaudeApiEnabledForAssistants
+                        && AssistantModelCatalog.IsClaudeApiModel(roleConfig.Model.Trim()))
+                    {
+                        return new ApiErrorResult(400, "ai_assistant_model_disabled", "Claude is switched off for Sami until a subscription route is approved.");
                     }
 
                     if (!AssistantModelCatalog.IsSelectable(roleConfig.Model.Trim()))

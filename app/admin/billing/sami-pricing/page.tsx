@@ -37,6 +37,8 @@ const STATE_LABELS: Record<string, { label: string; variant: 'success' | 'warnin
   pending: { label: 'Ready to apply', variant: 'info' },
   applied: { label: 'Applied', variant: 'success' },
   already_at_new_price: { label: 'Already at the new price', variant: 'success' },
+  owner_final: { label: 'Final price confirmed - already includes Sami', variant: 'success' },
+  differs_from_final: { label: 'Differs from the confirmed final price - not changed', variant: 'warning' },
   differs_from_list: { label: 'Price differs from list — not changed', variant: 'warning' },
   no_list_price: { label: 'No list price on record — not changed', variant: 'warning' },
   not_gbp: { label: 'Not GBP — not changed', variant: 'warning' },

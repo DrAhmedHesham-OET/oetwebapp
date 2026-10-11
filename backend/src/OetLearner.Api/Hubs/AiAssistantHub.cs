@@ -179,7 +179,7 @@ public class AiAssistantHub(
         if (audio is not null)
         {
             var transcript = await voice.TranscribeAsync(
-                audio.Data, audio.MimeType, locale: "en", Context.ConnectionAborted);
+                audio.Data, audio.MimeType, locale: CompanionVoiceService.AutoLanguage, Context.ConnectionAborted);
 
             if (!transcript.Ok)
             {

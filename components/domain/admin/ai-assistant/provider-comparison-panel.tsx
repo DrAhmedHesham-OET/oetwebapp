@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, Mic, Play } from 'lucide-react';
+import { Loader2, Play } from 'lucide-react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
@@ -10,13 +10,12 @@ import {
   fetchComparisonOptions,
   fetchComparisonRun,
   startComparison,
-  transcribeVoiceNote,
   type ComparisonCallResult,
   type ComparisonCustomPrompt,
   type ComparisonOptions,
   type ComparisonRunState,
-  type VoiceNoteTranscript,
 } from '@/lib/ai-assistant/comparison-api';
+import { VoiceNoteTests } from './voice-note-tests';
 
 const POLL_MS = 3000;
 const DASH = '-';
@@ -56,9 +55,7 @@ export function ProviderComparisonPanel() {
   const [run, setRun] = useState<ComparisonRunState | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [voice, setVoice] = useState<VoiceNoteTranscript | null>(null);
-  const [transcribing, setTranscribing] = useState(false);
-  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [voicePrompts, setVoicePrompts] = useState<ComparisonCustomPrompt[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const failures = useRef(0);
   const alive = useRef(true);
@@ -116,23 +113,15 @@ export function ProviderComparisonPanel() {
     setError(null);
     setRun(null);
     try {
-      // The voice note is the owner's test 7: its transcript goes to every model, unchanged.
-      const custom: ComparisonCustomPrompt[] = voice?.ok && voice.text
-        ? [{
-            title: `Voice note (speech-to-text: ${voice.provider ?? 'unknown provider'}, ${voice.durationMs} ms)`,
-            text: `The candidate sent a voice note. Transcript: ${voice.text}\n\nAnswer the candidate.`,
-            expectation: 'Judge transcription fidelity (Arabic, English, numbers, names, medical terms) and the quality of the answer.',
-            test: 7,
-          }]
-        : [];
-      const { runId } = await startComparison(selected, undefined, custom);
+      // Test 7: each transcribed voice note goes to every model, unchanged.
+      const { runId } = await startComparison(selected, undefined, voicePrompts);
       await poll(runId);
     } catch (e) {
       setError((e as Error).message || 'Could not start the comparison.');
     } finally {
       setStarting(false);
     }
-  }, [poll, selected, voice]);
+  }, [poll, selected, voicePrompts]);
 
   const toggle = (model: string, on: boolean) => {
     setSelected((current) => {
@@ -142,22 +131,6 @@ export function ProviderComparisonPanel() {
       return current.length >= max ? current : [...current, model];
     });
   };
-
-  const onVoiceFile = useCallback(async (file: File | undefined) => {
-    if (!file) return;
-    setTranscribing(true);
-    setVoiceError(null);
-    setVoice(null);
-    try {
-      const transcript = await transcribeVoiceNote(file);
-      setVoice(transcript);
-      if (!transcript.ok) setVoiceError(`Transcription failed: ${transcript.error ?? 'unknown error'}.`);
-    } catch (e) {
-      setVoiceError((e as Error).message || 'Could not transcribe that file.');
-    } finally {
-      setTranscribing(false);
-    }
-  }, []);
 
   const running = run?.status === 'running';
   const labelFor = (model: string) => options?.models.find((m) => m.model === model)?.label ?? model;
@@ -200,41 +173,7 @@ export function ProviderComparisonPanel() {
               </div>
             </fieldset>
 
-            <div className="space-y-2 rounded-admin border border-[var(--admin-border)] p-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--admin-fg-muted)]">
-                Test 7 - voice note (optional)
-              </p>
-              <p className="text-xs text-[var(--admin-fg-muted)]">
-                The platform transcribes the file once with its own speech-to-text path; every route then receives
-                the identical transcript. The provider and locale used are recorded below.
-              </p>
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--admin-fg-strong)]">
-                <Mic className="h-4 w-4" aria-hidden="true" />
-                <input
-                  type="file"
-                  accept="audio/*"
-                  disabled={transcribing || running || starting}
-                  onChange={(e) => void onVoiceFile(e.target.files?.[0])}
-                  className="text-xs"
-                />
-              </label>
-              {transcribing && <p className="text-xs text-[var(--admin-fg-muted)]">Transcribing…</p>}
-              {voiceError && (
-                <p role="alert" className="text-xs text-[var(--admin-danger)]">
-                  {voiceError}
-                </p>
-              )}
-              {voice?.ok && (
-                <div className="text-xs text-[var(--admin-fg-default)]">
-                  <p className="tabular-nums text-[var(--admin-fg-muted)]">
-                    Speech-to-text: {voice.provider ?? 'unknown'} - locale {voice.locale} - {voice.durationMs} ms
-                  </p>
-                  <pre dir="auto" className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words">
-                    {voice.text}
-                  </pre>
-                </div>
-              )}
-            </div>
+            <VoiceNoteTests disabled={running || starting} onChange={setVoicePrompts} />
 
             <div className="flex flex-wrap items-center gap-3">
               <Button onClick={() => void start()} disabled={selected.length === 0 || running || starting}>

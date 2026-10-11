@@ -9,7 +9,8 @@ public sealed record CompanionVoiceTranscript(
     string Text,
     int DurationMs,
     string? Provider,
-    string? Error);
+    string? Error,
+    string? Language = null);
 
 /// <summary>Synthesised speech for one companion reply.</summary>
 public sealed record CompanionVoiceReply(
@@ -52,9 +53,35 @@ public interface ICompanionVoiceService
 /// </summary>
 public sealed class CompanionVoiceService(
     IConversationAsrProviderSelector asr,
+    IEnumerable<IConversationAsrProvider> asrProviders,
     IConversationTtsProviderSelector tts,
     ILogger<CompanionVoiceService> logger) : ICompanionVoiceService
 {
+    /// <summary>
+    /// Locale value meaning "detect the spoken language" (English, Arabic, Egyptian Arabic and
+    /// Arabic-English code-switching). Sami's voice notes use it; it is never a fixed language.
+    /// </summary>
+    public const string AutoLanguage = "auto";
+
+    /// <summary>
+    /// Providers that can detect the language themselves are preferred for auto-language voice
+    /// notes (Whisper, then Deepgram). Azure's short-audio endpoint needs one fixed locale, so it is
+    /// only the last resort. The platform's configured provider is used when neither is available.
+    /// </summary>
+    private async Task<IConversationAsrProvider> SelectAsync(string locale, CancellationToken ct)
+    {
+        if (string.Equals(locale, AutoLanguage, StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var name in new[] { "whisper", "deepgram" })
+            {
+                var candidate = asrProviders.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (candidate is not null && await candidate.IsConfiguredAsync(ct)) return candidate;
+            }
+        }
+
+        return await asr.SelectAsync(ct);
+    }
+
     /// <summary>
     /// Longest reply worth speaking. Past this the learner is better served
     /// reading it, and a two-minute synthesis is a slow, expensive way to
@@ -75,7 +102,7 @@ public sealed class CompanionVoiceService(
 
         try
         {
-            var provider = await asr.SelectAsync(ct);
+            var provider = await SelectAsync(locale, ct);
             using var stream = new MemoryStream(audio, writable: false);
 
             var result = await provider.TranscribeAsync(
@@ -90,7 +117,7 @@ public sealed class CompanionVoiceService(
                 return new CompanionVoiceTranscript(false, string.Empty, result.DurationMs, result.ProviderName, "no_speech_detected");
             }
 
-            return new CompanionVoiceTranscript(true, result.Text.Trim(), result.DurationMs, result.ProviderName, null);
+            return new CompanionVoiceTranscript(true, result.Text.Trim(), result.DurationMs, result.ProviderName, null, result.Language);
         }
         catch (ConversationAsrException ex)
         {

@@ -555,7 +555,11 @@ public sealed class AssistantComparisonRunner(
 
         foreach (var model in AssistantModelCatalog.ZaiModels) Add(model, model, false);
         foreach (var model in AssistantModelCatalog.UbagModels) Add(model, model, false);
-        foreach (var model in AssistantModelCatalog.ClaudeApiModels) Add(model, model, false);
+        if (AssistantModelCatalog.ClaudeApiEnabledForAssistants)
+        {
+            foreach (var model in AssistantModelCatalog.ClaudeApiModels) Add(model, model, false);
+        }
+
         foreach (var model in AssistantModelCatalog.OpenCodeModels) Add(model, model, false);
 
         return list;

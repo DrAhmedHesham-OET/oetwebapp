@@ -28,7 +28,12 @@ public sealed class DeepgramConversationAsrProvider(
         var lang = string.IsNullOrWhiteSpace(options.DeepgramLanguage) ? request.Locale : options.DeepgramLanguage;
         var model = string.IsNullOrWhiteSpace(options.DeepgramModel) ? "nova-2" : options.DeepgramModel;
         var diarization = request.EnableDiarization ? "&diarize=true&utterances=true" : "";
-        var url = $"https://api.deepgram.com/v1/listen?model={Uri.EscapeDataString(model)}&language={Uri.EscapeDataString(lang)}&smart_format=true&punctuate=true&words=true{diarization}";
+        // "auto" (Sami voice notes) lets Deepgram detect the spoken language instead of forcing one.
+        var languageParam = string.IsNullOrWhiteSpace(options.DeepgramLanguage)
+            && string.Equals(request.Locale?.Trim(), "auto", StringComparison.OrdinalIgnoreCase)
+            ? "detect_language=true"
+            : $"language={Uri.EscapeDataString(lang)}";
+        var url = $"https://api.deepgram.com/v1/listen?model={Uri.EscapeDataString(model)}&{languageParam}&smart_format=true&punctuate=true&words=true{diarization}";
 
         var content = new StreamContent(request.Audio);
         content.Headers.ContentType = MediaTypeHeaderValue.Parse(request.AudioMimeType);

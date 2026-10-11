@@ -85,6 +85,9 @@ public sealed class AiAssistantGateway(
         // Z.AI ids stay on z-ai, OpenCode ids stay on opencode.
         var route = await routeResolver.ResolveAsync(featureCode, ct);
         var isLearner = featureCode == AiFeatureCodes.AiAssistantLearner;
+        // Owner decision (12 Oct 2026): a candidate never chooses, or is served by, a per-conversation
+        // model. Whatever an older thread still carries is ignored and the global admin default applies.
+        if (isLearner) modelOverride = null;
         if (modelOverride is not null && (!AssistantModelCatalog.IsThreadSelectable(modelOverride)
             || isLearner && !AssistantModelCatalog.IsLearnerSelectable(modelOverride)))
         {
@@ -103,6 +106,32 @@ public sealed class AiAssistantGateway(
         var requestedProviderCode = AssistantModelCatalog.ProviderCodeForModel(requestedModel)
             ?? route?.ProviderCode
             ?? (isLearner ? AssistantModelCatalog.LearnerDefaultProviderCode : null);
+
+        // The paid Anthropic API is closed for the assistants (see AssistantModelCatalog
+        // .ClaudeApiEnabledForAssistants). A stale route that still names it is refused plainly rather
+        // than silently billed or silently re-routed.
+        if (!AssistantModelCatalog.ClaudeApiEnabledForAssistants
+            && (string.Equals(requestedProviderCode, AssistantModelCatalog.AnthropicProviderCode, StringComparison.OrdinalIgnoreCase)
+                || AssistantModelCatalog.IsClaudeApiModel(requestedModel)))
+        {
+            await RecordFailureAsync(
+                featureCode,
+                userId,
+                requestedProviderCode,
+                requestedModel,
+                AiCallOutcome.GatewayRefused,
+                "claude_api_disabled",
+                "Claude through the Anthropic API is switched off for Sami.",
+                requestSystemPrompt: null,
+                requestUserPrompt: messages.LastOrDefault(m => m.Role == "user")?.Content,
+                startedAt,
+                stopwatch,
+                CancellationToken.None);
+            yield return new LlmTextChunk(
+                "Claude is switched off for Sami until a subscription route is approved. An admin can choose OpenAI, "
+                + "Gemini or GLM-5.3-Flash on the Sami Model & Provider page.");
+            yield break;
+        }
 
         // OpenCode models are only offered on the learner and staff assistants.
         var primaryIsOpenCode = IsOpenCodeCode(requestedProviderCode);
@@ -778,25 +807,15 @@ public sealed class AiAssistantGateway(
 
         Add(primaryProviderCode, primaryModel);
 
-        // Learner: Z.AI -> the OpenCode gateway (the model the learner chatbot used before this
-        // change, and a proven-working fallback) -> Anthropic.
-        // Staff: Z.AI/route -> Anthropic -> OpenCode.
-        //
-        // The order differs because the entitlement differs: a learner must never be silently moved
-        // onto a staff-grade provider, whereas a failed staff request can afford the longer walk.
+        // Z.AI/route -> the OpenCode gateway (a proven-working fallback). The Anthropic API is NOT a
+        // hop any more (owner decision 12 Oct 2026: paid Claude is never used for Sami without asking).
         if (string.Equals(primaryProviderCode, "ubag", StringComparison.OrdinalIgnoreCase)
             || AssistantModelCatalog.IsClaudeApiModel(primaryModel))
         {
             // Explicit browser/Claude selections must not silently become another provider.
         }
-        else if (isLearner)
-        {
-            Add(OpenCodeProviderDefaults.ProviderCode, OpenCodeProviderDefaults.DefaultModel);
-            Add(AssistantModelCatalog.AnthropicProviderCode, CoreAiProviderSeeder.AnthropicDefaultModel);
-        }
         else
         {
-            Add(AssistantModelCatalog.AnthropicProviderCode, CoreAiProviderSeeder.AnthropicDefaultModel);
             Add(OpenCodeProviderDefaults.ProviderCode, OpenCodeProviderDefaults.DefaultModel);
         }
 
@@ -823,6 +842,12 @@ public sealed class AiAssistantGateway(
 
     private async Task<ResolvedAssistantProvider?> ResolveProviderAsync(string? providerCode, string? requestedModel, CancellationToken ct)
     {
+        if (!AssistantModelCatalog.ClaudeApiEnabledForAssistants
+            && string.Equals(providerCode?.Trim(), AssistantModelCatalog.AnthropicProviderCode, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
         if (string.IsNullOrWhiteSpace(providerCode))
         {
             var defaultRow = await FirstCredentialedTextChatRowAsync(ct);
@@ -849,6 +874,11 @@ public sealed class AiAssistantGateway(
         }
 
         var routeRow = await providerRegistry.FindByCodeAsync(providerCode, ct);
+
+        // Any row on the Anthropic dialect (the API row, or a subscription marker row selected by
+        // code) would run on the Anthropic adapter; none of them may serve the assistants.
+        if (!AssistantModelCatalog.ClaudeApiEnabledForAssistants && routeRow?.Dialect == AiProviderDialect.Anthropic)
+            return null;
 
         // A provider that does not participate in automatic selection is reached only through its own
         // active row. If the row is missing or inactive (a thread can stay pinned after an admin
@@ -952,6 +982,8 @@ public sealed class AiAssistantGateway(
         var rows = await providerRegistry.ListByCategoryAsync(AiProviderCategory.TextChat, ct);
         return rows.FirstOrDefault(row => row.IsActive
                                           && !string.IsNullOrWhiteSpace(row.EncryptedApiKey)
+                                          && (AssistantModelCatalog.ClaudeApiEnabledForAssistants
+                                              || row.Dialect != AiProviderDialect.Anthropic)
                                           && AiProviderDefaultEligibility.IsDefaultEligible(row));
     }
 

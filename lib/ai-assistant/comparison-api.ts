@@ -42,8 +42,15 @@ export interface VoiceNoteTranscript {
   text: string;
   /** The speech-to-text provider the platform used (the "STT path" record). */
   provider: string | null;
+  /** Language the provider detected (the request itself carries no fixed language). */
+  language?: string | null;
   durationMs: number;
   locale: string;
+  /** True when the platform text-to-speech produced the recording from a script. */
+  synthetic?: boolean;
+  /** Word error rate against the reference transcript (0 = perfect); null when no reference. */
+  wer?: number | null;
+  referenceWords?: number | null;
   error: string | null;
 }
 
@@ -119,13 +126,24 @@ export async function startComparison(
   });
 }
 
-/** Transcribes one voice note through the platform's own STT path, once, for all models. */
-export async function transcribeVoiceNote(file: File): Promise<VoiceNoteTranscript> {
+/**
+ * Transcribes one voice note through the platform's own STT path (automatic language detection),
+ * once, for all models. Give a recording, or a script for the platform text-to-speech to speak.
+ */
+export async function transcribeVoiceNote(input: {
+  file?: File;
+  script?: string;
+  ttsLocale?: string;
+  reference?: string;
+}): Promise<VoiceNoteTranscript> {
   const form = new FormData();
-  form.append('audio', file);
+  if (input.file) form.append('audio', input.file);
+  if (input.script) form.append('script', input.script);
+  if (input.ttsLocale) form.append('ttsLocale', input.ttsLocale);
+  if (input.reference) form.append('reference', input.reference);
   return apiClient.postForm<VoiceNoteTranscript>(`${BASE}/transcribe`, form, undefined, {
     maxRetries: 0,
-    timeoutMs: 120_000,
+    timeoutMs: 180_000,
   });
 }
 

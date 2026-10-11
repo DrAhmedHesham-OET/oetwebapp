@@ -127,6 +127,32 @@ Status vocabulary follows `SAMI-RUN-STATE.md`: nothing here is "tested" — ther
 | Sami on/off for one candidate | `Admin > Users > (candidate) > Sami AI Companion` card: ON/OFF badge, source ("included through package" / "switched on or off by an admin"), package name, "Package includes Sami", Turn Sami ON / OFF / Use package default. Same data as `/admin/companion/access`. Never touches course access. |
 | Which packages include Sami | `Admin > Learning Companion` (`/admin/companion/access`), per-plan table. |
 
+## 3b. Owner round 3 (12 Oct 2026): pricing finals, model control, Claude, voice
+
+* **Pricing finals.** Nursing Course + Assessment stays GBP 75 and Nursing Premium Bundle stays GBP 100:
+  both are owner-confirmed final prices that already include the Sami increase and are never increased
+  again (`SamiOwnerFinalPrices` in `AdminService.SamiPricing.cs`; state `owner_final`). Every other
+  eligible package is raised by the +5 / +3 rule only while it still equals its website list price.
+* **Candidates never choose or see a model.** `GET /v1/ai-assistant/models` returns nothing for a learner,
+  `PATCH /threads/{id}/model` is refused for a learner (403), the picker is not rendered for candidates, and
+  the gateway ignores any model a legacy thread still carries. The provider is the global default on
+  `Admin > Sami Model & Provider`.
+* **Claude is switched off for Sami.** The assistant pipeline cannot use the owner's subscription (the
+  subscription bridge serves Writing/Speaking grading only, its code describes it as the "Claude 5x" allowance,
+  and assistant default selection deliberately skips it), and the paid Anthropic API is not to be used without
+  asking. `AssistantModelCatalog.ClaudeApiEnabledForAssistants` is `false`: Claude is not offered in any
+  selector, cannot be saved as a default or a pin, is no longer a failover hop (it used to be the learner's
+  last fallback and the staff's second), and a stale route that still names it is refused with a plain message.
+  Re-enabling needs the owner's decision on the subscription account.
+* **Speech-to-text language.** Sami voice notes request `auto`: no fixed language is sent. Whisper (preferred
+  for this path, then Deepgram) detects English, Arabic, Egyptian Arabic and Arabic-English code-switching
+  itself; the detected language is returned. Azure's short-audio endpoint needs one locale and is only the last
+  resort. Previously the hub forced `en`.
+* **Comparison, voice notes.** Three slots (English, Egyptian Arabic, mixed): upload a recording, or leave the
+  file empty and the platform text-to-speech speaks a known script. Each is transcribed once; the response
+  reports provider, detected language, duration and word error rate against the reference text; every model
+  then receives the identical transcript. Synthetic speech is cleaner than a real voice note.
+
 ## 4. Name, icon, branding (P1, completed against the FINAL PDF)
 
 * Learner-facing identity is **Sami** everywhere the learner sees the assistant: panel title, launcher,
