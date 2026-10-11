@@ -39,6 +39,16 @@ public interface ICompanionAccessResolver
 /// block such as a kill switch. It is null only when the caller never evaluated the
 /// gate (the master flag is off).
 /// </para>
+///
+/// <para>
+/// <see cref="PlanCode"/> and <see cref="PlanName"/> are the learner's BILLING
+/// package (catalog code and display name) — the "actual package name" the owner's
+/// Sami card and paywall show. The AI-quota tier the account sits on ("Free tier",
+/// "Companion Plus", …) is an internal gate detail (its account-disable and
+/// kill-switch stops below still apply) and is deliberately never surfaced to a
+/// Sami surface: owner directive 12 Oct 2026 — Sami no longer speaks in
+/// Free/Plus/Pro/Ultimate tiers. Both are null when the learner has no package.
+/// </para>
 /// </summary>
 public sealed record CompanionAccessDecision(
     bool CanChat,
@@ -96,6 +106,13 @@ public sealed class CompanionAccessResolver(
                 || snapshot.IsModuleEnabled(ModuleKeys.AiCompanion)
                 || (snapshot.HasCompanionEligiblePackage && !userModuleDenied));
 
+        // The BILLING package this learner holds (catalog code + display name) — what the
+        // owner's Sami card and paywall show as "Package". The AI-quota tier checked later
+        // in this method stays an internal gate detail and is never surfaced (owner
+        // directive 12 Oct 2026: no Free/Plus/Pro/Ultimate tier wording on Sami).
+        var packageCode = snapshot.PlanCode;
+        var packageName = await ResolveBillingPackageNameAsync(db, packageCode, ct);
+
         // ── Per-user layer (SAMI §9) ─────────────────────────────────────────
         var userOverride = await TryReadUserOverrideAsync(userId, ct);
 
@@ -110,8 +127,8 @@ public sealed class CompanionAccessResolver(
                 false,
                 CompanionAccessReasons.ManuallyDisabled,
                 CompanionAccessSources.ManuallyDisabled,
-                snapshot.PlanCode,
-                null);
+                packageCode,
+                packageName);
         }
 
         // A grant kind is decided by the row, never by the caller: an expired
@@ -151,7 +168,7 @@ public sealed class CompanionAccessResolver(
             var reason = overrideLapsed
                 ? CompanionAccessReasons.Expired
                 : CompanionAccessReasons.PackageRequired;
-            return new CompanionAccessDecision(false, reason, source, snapshot.PlanCode, null);
+            return new CompanionAccessDecision(false, reason, source, packageCode, packageName);
         }
 
         // ── Policy layer (unchanged, and never bypassed by an admin grant) ────
@@ -167,12 +184,12 @@ public sealed class CompanionAccessResolver(
         {
             // Fail closed on an unreadable policy: better a paywall the learner
             // can question than a chat box that errors on every message.
-            return new CompanionAccessDecision(false, CompanionAccessReasons.PolicyUnavailable, source, null, null);
+            return new CompanionAccessDecision(false, CompanionAccessReasons.PolicyUnavailable, source, packageCode, packageName);
         }
 
         if (policy.AiDisabled)
         {
-            return new CompanionAccessDecision(false, CompanionAccessReasons.AiDisabled, source, policy.PlanCode, policy.PlanName);
+            return new CompanionAccessDecision(false, CompanionAccessReasons.AiDisabled, source, packageCode, packageName);
         }
 
         // Either scope blocks the companion: its feature codes are in
@@ -180,7 +197,7 @@ public sealed class CompanionAccessResolver(
         // and PlatformKeysOnly stops it just as surely as AllCalls.
         if (policy.KillSwitchActive)
         {
-            return new CompanionAccessDecision(false, CompanionAccessReasons.KillSwitch, source, policy.PlanCode, policy.PlanName);
+            return new CompanionAccessDecision(false, CompanionAccessReasons.KillSwitch, source, packageCode, packageName);
         }
 
         // The AI quota plan's feature allow-list is deliberately NOT consulted here (12 Oct 2026).
@@ -216,7 +233,26 @@ public sealed class CompanionAccessResolver(
         // DailyCapReached stay defined (other callers and the client union reference
         // them) but are deliberately not produced on this path.
 
-        return new CompanionAccessDecision(true, CompanionAccessReasons.Ok, source, policy.PlanCode, policy.PlanName);
+        return new CompanionAccessDecision(true, CompanionAccessReasons.Ok, source, packageCode, packageName);
+    }
+
+    /// <summary>
+    /// Display name of the learner's BILLING package, by the snapshot's (normalized) plan
+    /// code — the "actual package name" the owner's Sami card and paywall show. Null when
+    /// the learner holds no package. Matched case-insensitively like every other
+    /// plan-code lookup; the catalog is small so the simple read translates everywhere.
+    /// The AI-quota tier name is never consulted: it is internal gate detail (owner
+    /// directive 12 Oct 2026).
+    /// </summary>
+    private static async Task<string?> ResolveBillingPackageNameAsync(LearnerDbContext db, string? planCode, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(planCode)) return null;
+        var name = await db.BillingPlans
+            .AsNoTracking()
+            .Where(p => p.Code.ToLower() == planCode.ToLower())
+            .Select(p => p.Name)
+            .FirstOrDefaultAsync(ct);
+        return string.IsNullOrWhiteSpace(name) ? null : name;
     }
 
     /// <summary>

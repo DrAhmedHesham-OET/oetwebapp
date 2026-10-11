@@ -807,17 +807,14 @@ public sealed class AiAssistantGateway(
 
         Add(primaryProviderCode, primaryModel);
 
-        // Z.AI/route -> the OpenCode gateway (a proven-working fallback). The Anthropic API is NOT a
-        // hop any more (owner decision 12 Oct 2026: paid Claude is never used for Sami without asking).
-        if (string.Equals(primaryProviderCode, "ubag", StringComparison.OrdinalIgnoreCase)
-            || AssistantModelCatalog.IsClaudeApiModel(primaryModel))
-        {
-            // Explicit browser/Claude selections must not silently become another provider.
-        }
-        else
-        {
-            Add(OpenCodeProviderDefaults.ProviderCode, OpenCodeProviderDefaults.DefaultModel);
-        }
+        // Owner directive (12 Oct 2026): NO silent fallback. The OpenCode gateway (DeepSeek) used to
+        // be appended here as an automatic second hop for every non-browser primary — a provider the
+        // owner never approved was answering Sami whenever the selected one failed. Until the owner
+        // picks the production fallback from the approved candidates (OpenAI, Gemini, GLM-5.3-Flash)
+        // after the provider comparison, the chain is the primary only: an unapproved provider must
+        // never silently take over, and the Anthropic API is not a hop either (paid Claude is never
+        // used for Sami without asking). An explicit per-thread pin stays exactly that — an admin
+        // act, not an automatic takeover.
 
         var chain = new List<ResolvedAssistantProvider>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
