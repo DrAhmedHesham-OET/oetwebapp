@@ -459,11 +459,25 @@ public sealed class AiPipelineStore(
 
     public async Task<IReadOnlyList<AiPipelineScheduleInfo>> ListSchedulesAsync(CancellationToken ct)
     {
-        var rows = await db.AiPipelineScheduledChanges.AsNoTracking()
-            .OrderByDescending(c => c.EffectiveAt)
-            .Take(100)
-            .ToListAsync(ct);
-        return rows.Select(ToScheduleInfo).ToList();
+        try
+        {
+            var rows = await db.AiPipelineScheduledChanges.AsNoTracking()
+                .OrderByDescending(c => c.EffectiveAt)
+                .Take(100)
+                .ToListAsync(ct);
+            return rows.Select(ToScheduleInfo).ToList();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // The pipelines page must still open if the table is unreachable (for example before its migration ran).
+            logger.LogWarning("AI pipeline scheduled changes could not be listed ({Type}).", ex.GetType().Name);
+            db.ChangeTracker.Clear();
+            return [];
+        }
     }
 
     public async Task<AiPipelineScheduleInfo> CreateScheduleAsync(
