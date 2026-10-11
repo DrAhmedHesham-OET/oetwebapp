@@ -88,36 +88,39 @@ Status vocabulary follows `SAMI-RUN-STATE.md`: nothing here is "tested" — ther
 * Per-turn budget is ~36,000 characters across up to 3 documents. Very long documents are answered from
   the selected pages and say so.
 
-## 3. Package → Sami access (P0, completed against the FINAL PDF)
+## 3. Package → Sami access (P0 — owner's FINAL SAMI CHATBOT ACCESS RULE, 11 Oct 2026)
 
-* Source of truth: **SAMI Final Production Handover & Acceptance Specification v1.1 FINAL, §10.1**
-  ("Final pricing decision"). `CompanionPackagePolicy` now implements that table exactly, from the
-  catalog `ProductCategory` (or, with no category, the plan-code prefix):
+* Source of truth: the owner's **FINAL SAMI CHATBOT ACCESS RULE**, which supersedes the §10.1 table of the
+  v1.1 handover PDF wherever they differ (the PDF listed Writing/Speaking crash variants and Mega Special; the
+  owner's rule excludes them). `CompanionPackagePolicy` implements it from the catalog `ProductCategory` (or,
+  with no category, the plan-code prefix). The frontend mirror is `lib/companion-package-policy.ts`.
 
-  | Spec group | Spec examples | Catalog categories | Plans (current catalog) |
+  | Rule group | Catalog categories | Plans (current catalog) | Sami |
   | --- | --- | --- | --- |
-  | Full / core courses | Full Medicine, Pharmacy, Physiotherapy, Allied Health, Nursing; Nursing Premium Bundle; Full Nursing + Assessment; Full Crash Course variants | `full_course`, `full_course_bundle`, `crash_course`, `crash_course_bundle` | the 8 `full-*` plans, `crash-course`, `crash-3letters`, `crash-5letters` |
-  | Specialised / lighter | Writing Crash Course variants (3/5/7/10 letters); any Speaking Course; Mega Special Packages | `writing_crash`, `writing_crash_bundle`, `speaking_crash`, `combo_mega` | `writing-crash`, `writing-crash-2/3/5/7/10`, `speaking-crash`, `mega-special` |
-  | Excluded unless separately approved | Recalls-only and other non-mentioned mini products | everything else | `basic-english`, `tutor-book`, `listening-recalls`, `speaking-1session`, `speaking-2sessions`, `double-special`, add-ons, `pkg_*` |
+  | Full Courses and every bundle containing one (Full + Tutor Book, Nursing + Assessment, Nursing Premium) | `full_course`, `full_course_bundle` | `full-condensed-medicine`, `full-condensed-medicine-tbook`, `full-nursing`, `full-nursing-assessment`, `full-nursing-premium`, `full-pharmacy`, `full-physiotherapy`, `full-allied-health` | **Automatic** |
+  | Full Crash Course and its "+ N letters" variants (and any equivalent variant configured later) | `crash_course`, `crash_course_bundle` | `crash-course`, `crash-3letters`, `crash-5letters` | **Automatic** |
+  | Writing Crash Course (+ 2/3/5/7/10 letters) | `writing_crash`, `writing_crash_bundle` | `writing-crash`, `writing-crash-2/3/5/7/10` | Not automatic |
+  | Speaking-only courses and private Speaking sessions | `speaking_crash`, `speaking_session` | `speaking-crash`, `speaking-1session`, `speaking-2sessions` | Not automatic |
+  | Combo packs with no Full Course in them (unclear, so held for approval — rule 6) | `combo_double`, `combo_mega` | `double-special`, `mega-special` | Not automatic |
+  | Tutor Book, Listening Recalls, Basic English, add-ons, `pkg_*` AI/mock packages | everything else | `tutor-book`, `listening-recalls`, `basic-english`, `addon-*`, `pkg_*` | Not automatic |
 
-* It only ever **adds** a grant: a per-plan "off" override and a per-user disable still win, and
-  disabling Sami never touches course access (separate table). Eligibility is derived at read time, so
-  **existing eligible users are covered immediately** on deploy — no backfill. It clears on course expiry.
-* Admin: the per-plan screen shows `Full Course` as the source for category-eligible plans; per-plan
-  grant/revoke/reset write `AuditEvent` rows; per-user enable/disable were already audited.
+* It only ever **adds** a grant: a per-plan "off" override and a per-user disable still win, and disabling
+  Sami never touches course access (separate table). Eligibility is derived at read time from the live
+  entitlement, so **existing eligible users are covered on deploy with no backfill job** — and a learner whose
+  only package is now excluded (for example Writing Crash) stops receiving Sami automatically; an admin can
+  still enable Sami for that individual. It clears on course expiry. A learner holding a Full Course plus any
+  other product is eligible through the Full Course.
+* Admin: `/admin/companion/access` lists every active plan with its effective state and source
+  (`Full Course` for category-eligible plans, `override`, `manifest`, `none`) — that screen is the audit view
+  of this mapping. Per-plan grant/revoke/reset write `AuditEvent` rows; per-user enable/disable were already audited.
+* **Package copy (rule 5).** The bullet **"Full access to Sami AI Chatbot"** is appended to the feature list of
+  every eligible package at render time (`applyWebsitePackageOverlay`, so an admin overlay that replaces or
+  empties the list cannot drop it) and to the static factory default; it is not added to any other package.
+  The learner dashboard subscription strip shows a **Sami AI Chatbot** chip when the learner's package includes
+  Sami (`includesCompanion` on `GET /v1/me/entitlement-snapshot`).
 
-Interpretation calls to confirm (each is one click in `/admin/companion/access` to change):
-
-* `writing-crash` (no letters) and `writing-crash-2` are **included** — the spec says "Writing Crash Course
-  variants" and lists 3/5/7/10 as examples.
-* `double-special` (Writing + Speaking) is **excluded** — not named in §10.1 (only "Mega Special Packages").
-* `speaking-1session` / `speaking-2sessions` (private assessment sessions) are **excluded** — the spec says
-  "any Speaking *Course*", and these are session products.
-
-Not applied (needs your decision, not a code change): §10.1's **+£5 / +£3 price uplift** and §10.2's mandatory
-"Full access to Sami AI Chatbot" bullet in package descriptions and the learner dashboard. Prices and public
-package copy are commercial content owned by the admin overlay (`docs/BILLING.md` §11); they were not
-changed here.
+Not applied (commercial decision, not code): the **+£5 price uplift** on the eligible packages. Prices are
+`BillingPlan` rows edited in Admin > Billing; they were not changed here.
 
 ## 4. Name, icon, branding (P1, completed against the FINAL PDF)
 

@@ -141,6 +141,8 @@ function DashboardSubscriptionStrip({
     // No legacy "AI credits" chip: entitlement.aiCreditsRemaining is never decremented on
     // spend, so it overstates the balance. The ledger-backed card below is authoritative.
     entitlement?.tutorBookUnlocked ? { icon: BookOpen, label: 'Tutor Book' } : null,
+    // Owner rule 5: a Full Course / Full Crash Course package states that it includes Sami.
+    entitlement?.includesCompanion ? { icon: Sparkles, label: 'Sami AI Chatbot' } : null,
   ].filter(Boolean) as { icon: typeof Timer; label: string }[];
 
   return (

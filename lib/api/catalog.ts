@@ -126,6 +126,8 @@ export interface MyEntitlementSnapshot {
   basicEnglishUnlocked: boolean;
   expiresAt?: string | null;
   isFrozen: boolean;
+  /** True when a package the learner holds includes Sami (Full Course / Full Crash Course family). */
+  includesCompanion?: boolean;
 }
 
 export async function fetchMyEntitlementSnapshot(): Promise<MyEntitlementSnapshot> {

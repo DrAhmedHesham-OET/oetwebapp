@@ -5,57 +5,53 @@ namespace OetLearner.Api.Services.Entitlements;
 /// somebody remembered to list a module on them.
 ///
 /// <para>
-/// Source: <c>SAMI Final Production Handover &amp; Acceptance Specification v1.1 FINAL</c>,
-/// §10.1 "Final pricing decision". The chatbot is included with:
+/// Source: the owner's <b>FINAL SAMI CHATBOT ACCESS RULE</b> (11 Oct 2026), which supersedes the
+/// §10.1 table of the v1.1 handover specification wherever the two differ. Sami is a benefit of
+/// the <b>Full Course / Full OET Crash Course ecosystem</b> and of every bundle that contains one:
 /// </para>
 /// <list type="bullet">
-///   <item><b>Full / core courses</b> — Full Medicine, Pharmacy, Physiotherapy, Allied Health,
-///   Nursing; Nursing Premium Bundle; Full Nursing + Assessment; <b>Full Crash Course variants</b>.
-///   Categories <c>full_course</c>, <c>full_course_bundle</c>, <c>crash_course</c>,
-///   <c>crash_course_bundle</c>.</item>
-///   <item><b>Specialised / lighter packages</b> — Writing Crash Course variants (3/5/7/10 letters),
-///   <b>any Speaking Course</b>, <b>Mega Special Packages</b>. Categories <c>writing_crash</c>,
-///   <c>writing_crash_bundle</c>, <c>speaking_crash</c>, <c>combo_mega</c>.</item>
+///   <item><b>Full Courses</b> — Medicine, Pharmacy, Physiotherapy, Allied Health, Nursing — and every
+///   bundle that contains one (Full Course + TutorBook, Nursing + Assessment, Nursing Premium
+///   Bundle). Categories <c>full_course</c>, <c>full_course_bundle</c>.</item>
+///   <item><b>Full Crash Courses</b> — the Full Crash Course and its "+ N Writing Assessments"
+///   variants, including any equivalent variant configured later. Categories
+///   <c>crash_course</c>, <c>crash_course_bundle</c>.</item>
 /// </list>
 ///
 /// <para>
-/// Everything else is <b>excluded by default</b> ("Recalls-only or other non-mentioned mini
-/// products ... no automatic inclusion unless separately approved"): Recalls, TutorBook, Basic
-/// English, the standalone private Speaking sessions, the Double Special bundle, the <c>pkg_*</c>
-/// AI packages, mock packs and add-ons. An operator can still grant any plan from the admin screen
-/// (per-plan override) or any learner (per-user enable).
+/// Everything else is <b>excluded by default</b>, named by the owner: the Writing Crash Course and
+/// its letter bundles, Speaking-only courses and private Speaking sessions, Writing / assessment
+/// packages, Tutor Book standalone, Listening Recalls, Reading-only and Listening-only packages,
+/// Basic English standalone, Recalls-only products, mini packages and any other specialised or
+/// single-subtest product. The Double Special and Mega Special combos contain no Full Course, so
+/// they are excluded too until the owner approves them. Rule 6 of the same message: a package
+/// that is unclear gets no automatic Sami. An operator can still grant any plan from the admin
+/// screen (per-plan override) or any learner (per-user enable).
 /// </para>
 ///
 /// <para>
 /// It only ever ADDS a grant. A per-plan "off" override and a per-user disable still win in
 /// <see cref="Companion.CompanionAccessResolver"/>, and disabling Sami never touches course access.
+/// The frontend mirrors this table in <c>lib/companion-package-policy.ts</c>; change both together.
 /// </para>
 /// </summary>
 public static class CompanionPackagePolicy
 {
-    // Catalog ProductCategory values (Data/Seeds/oet-2026-catalog.json) the specification includes.
+    // Catalog ProductCategory values (Data/Seeds/oet-2026-catalog.json) that carry Sami.
     private static readonly HashSet<string> EligibleCategories = new(StringComparer.OrdinalIgnoreCase)
     {
-        // Full / core courses
         "full_course",
         "full_course_bundle",
         "crash_course",
         "crash_course_bundle",
-        // Specialised / lighter packages
-        "writing_crash",
-        "writing_crash_bundle",
-        "speaking_crash",
-        "combo_mega",
     };
 
     // Same fallback CourseFamilyPolicy uses when a plan has no category: plan codes, never names.
+    // "writing-crash" / "speaking-crash" deliberately do not start with either prefix.
     private static readonly string[] EligibleCodePrefixes =
     [
         "full-",
         "crash-",
-        "writing-crash",
-        "speaking-crash",
-        "mega-special",
     ];
 
     /// <summary>

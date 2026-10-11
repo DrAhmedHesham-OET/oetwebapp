@@ -76,7 +76,8 @@ public static class Oet2026CatalogEndpoints
         bool TutorBookUnlocked,
         bool BasicEnglishUnlocked,
         DateTimeOffset? ExpiresAt,
-        bool IsFrozen);
+        bool IsFrozen,
+        bool IncludesCompanion);
 
     private static async Task<Ok<EntitlementSnapshotResponse>> MyEntitlementSnapshot(
         HttpContext http,
@@ -113,7 +114,8 @@ public static class Oet2026CatalogEndpoints
             snapshot.TutorBookUnlocked,
             snapshot.BasicEnglishUnlocked,
             snapshot.ExpiresAt,
-            snapshot.IsFrozen));
+            snapshot.IsFrozen,
+            snapshot.HasCompanionEligiblePackage));
     }
 
     private sealed record ReseedResponse(int PlansCreated, int PlansUpdated, int AddOnsCreated, int AddOnsUpdated, int PackagesCreated, int PackagesUpdated);
