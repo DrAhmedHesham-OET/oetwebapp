@@ -667,6 +667,33 @@ public sealed record WritingCoachHintResponse(
 
 public sealed record WritingCoachHintsResponse(IReadOnlyList<WritingCoachHintResponse> Hints);
 
+public sealed record WritingCoachGuidedRequest(
+    [property: Required] string SessionId,
+    [property: Required] Guid ScenarioId,
+    [property: Required] string LetterContent,
+    [property: Range(0, 5000)] int WordCount,
+    [property: Required, StringLength(8)] string LetterType,
+    [property: Required, StringLength(32)] string Profession);
+
+public sealed record WritingCoachGuidedStep(int Order, string Instruction);
+
+public sealed record WritingCoachGuidedResponse(
+    bool Available,
+    IReadOnlyList<WritingCoachGuidedStep> Steps);
+
+public sealed record WritingCoachCompareRequest(
+    [property: Required] string SessionId,
+    [property: Required] Guid ScenarioId,
+    [property: Required] string VersionA,
+    [property: Required] string VersionB,
+    [property: Required, StringLength(8)] string LetterType,
+    [property: Required, StringLength(32)] string Profession);
+
+public sealed record WritingCoachCompareResponse(
+    bool Available,
+    string StrongerVersion,
+    IReadOnlyList<string> Reasons);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Stats & readiness
 // ─────────────────────────────────────────────────────────────────────────────

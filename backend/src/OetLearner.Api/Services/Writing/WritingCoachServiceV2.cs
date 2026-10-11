@@ -35,6 +35,8 @@ public interface IWritingCoachServiceV2
 {
     Task<WritingCoachResponse> RequestHintAsync(WritingCoachRequest request, CancellationToken ct);
     Task<IReadOnlyList<WritingCoachHintResponse>> RequestHintsAsync(string userId, WritingCoachHintRequest request, CancellationToken ct);
+    Task<WritingCoachGuidedResponse> RequestGuidedAsync(string userId, WritingCoachGuidedRequest request, CancellationToken ct);
+    Task<WritingCoachCompareResponse> RequestCompareAsync(string userId, WritingCoachCompareRequest request, CancellationToken ct);
 }
 
 /// <summary>
@@ -320,5 +322,215 @@ public sealed class WritingCoachServiceV2(
             CharEnd: h.CharEnd,
             CreatedAt: now,
             Dismissed: false)).ToList();
+    }
+
+    public async Task<WritingCoachGuidedResponse> RequestGuidedAsync(string userId, WritingCoachGuidedRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (await CoachBlockedForAsync(userId, ct))
+            return new WritingCoachGuidedResponse(false, Array.Empty<WritingCoachGuidedStep>());
+        var opts = (await settingsProvider.GetAsync(ct)).Writing;
+        if (!opts.CoachEnabled)
+            return new WritingCoachGuidedResponse(false, Array.Empty<WritingCoachGuidedStep>());
+
+        var now = clock.GetUtcNow();
+        var rateKey = $"writing:coach:rate:guided:{userId}:{request.SessionId}";
+        var dailyCostKey = $"writing:coach:cost:{userId}:{now.UtcDateTime:yyyy-MM-dd}";
+        if (opts.CoachMinSecondsBetweenHints - CacheElapsedSeconds(rateKey, now) > 0)
+            return new WritingCoachGuidedResponse(false, Array.Empty<WritingCoachGuidedStep>());
+        var dailyCost = cache.Get<decimal?>(dailyCostKey).GetValueOrDefault();
+        if (dailyCost >= opts.CoachDailyCostCapPerLearnerUsd)
+            return new WritingCoachGuidedResponse(false, Array.Empty<WritingCoachGuidedStep>());
+
+        AiGatewayResult result;
+        try
+        {
+            var prompt = aiGateway.BuildGroundedPrompt(new AiGroundingContext
+            {
+                Kind = RuleKind.Writing,
+                LetterType = request.LetterType,
+                Task = AiTaskMode.Coach,
+            });
+            result = await aiGateway.CompleteAsync(new AiGatewayRequest
+            {
+                Prompt = prompt,
+                UserInput = BuildGuidedInput(request),
+                Temperature = 0.2,
+                FeatureCode = AiFeatureCodes.WritingCoachV1,
+                PromptTemplateId = "writing.coach.v1",
+                UserId = userId,
+            }, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Writing coach (guided) AI call failed for user {UserId}", userId);
+            return new WritingCoachGuidedResponse(false, Array.Empty<WritingCoachGuidedStep>());
+        }
+
+        cache.Set(rateKey, now, TimeSpan.FromMinutes(5));
+        cache.Set(dailyCostKey, dailyCost + EstimateCallCost(result.Usage), EndOfDay(now));
+        return new WritingCoachGuidedResponse(true, ParseGuidedSteps(result.Completion));
+    }
+
+    public async Task<WritingCoachCompareResponse> RequestCompareAsync(string userId, WritingCoachCompareRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (await CoachBlockedForAsync(userId, ct))
+            return new WritingCoachCompareResponse(false, "both", Array.Empty<string>());
+        var opts = (await settingsProvider.GetAsync(ct)).Writing;
+        if (!opts.CoachEnabled)
+            return new WritingCoachCompareResponse(false, "both", Array.Empty<string>());
+
+        var now = clock.GetUtcNow();
+        var rateKey = $"writing:coach:rate:compare:{userId}:{request.SessionId}";
+        var dailyCostKey = $"writing:coach:cost:{userId}:{now.UtcDateTime:yyyy-MM-dd}";
+        if (opts.CoachMinSecondsBetweenHints - CacheElapsedSeconds(rateKey, now) > 0)
+            return new WritingCoachCompareResponse(false, "both", Array.Empty<string>());
+        var dailyCost = cache.Get<decimal?>(dailyCostKey).GetValueOrDefault();
+        if (dailyCost >= opts.CoachDailyCostCapPerLearnerUsd)
+            return new WritingCoachCompareResponse(false, "both", Array.Empty<string>());
+
+        AiGatewayResult result;
+        try
+        {
+            var prompt = aiGateway.BuildGroundedPrompt(new AiGroundingContext
+            {
+                Kind = RuleKind.Writing,
+                LetterType = request.LetterType,
+                Task = AiTaskMode.Coach,
+            });
+            result = await aiGateway.CompleteAsync(new AiGatewayRequest
+            {
+                Prompt = prompt,
+                UserInput = BuildCompareInput(request),
+                Temperature = 0.2,
+                FeatureCode = AiFeatureCodes.WritingCoachV1,
+                PromptTemplateId = "writing.coach.v1",
+                UserId = userId,
+            }, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Writing coach (compare) AI call failed for user {UserId}", userId);
+            return new WritingCoachCompareResponse(false, "both", Array.Empty<string>());
+        }
+
+        cache.Set(rateKey, now, TimeSpan.FromMinutes(5));
+        cache.Set(dailyCostKey, dailyCost + EstimateCallCost(result.Usage), EndOfDay(now));
+        return ParseCompare(result.Completion);
+    }
+
+    private async Task<bool> CoachBlockedForAsync(string userId, CancellationToken ct) =>
+        await db.Attempts.AsNoTracking().AnyAsync(
+            a => a.UserId == userId
+                && a.SubtestCode == "writing"
+                && (a.Context == "mock" || a.Context == "mock_set")
+                && a.SubmittedAt == null, ct);
+
+    private int CacheElapsedSeconds(string rateKey, DateTimeOffset now)
+    {
+        var last = cache.Get<DateTimeOffset?>(rateKey);
+        return last is null ? int.MaxValue : (int)Math.Max(0, (now - last.Value).TotalSeconds);
+    }
+
+    private static string BuildGuidedInput(WritingCoachGuidedRequest request) =>
+        string.Join('\n', new[]
+        {
+            $"Profession: {request.Profession}",
+            $"Letter type: {request.LetterType}",
+            $"Word count: {request.WordCount}",
+            "Letter so far:",
+            "---",
+            request.LetterContent ?? string.Empty,
+            "---",
+            "Give up to 6 short scaffolding steps that lead the learner to improve this letter themselves, ordered from first to last. Do not rewrite any sentence for them, do not fill anything in, and do not assign a grade or band.",
+            "Return JSON { \"steps\": [ {\"instruction\":\"<= 20 words\"} ] }.",
+        });
+
+    private static string BuildCompareInput(WritingCoachCompareRequest request) =>
+        string.Join('\n', new[]
+        {
+            $"Profession: {request.Profession}",
+            $"Letter type: {request.LetterType}",
+            "Version A:",
+            "---",
+            request.VersionA ?? string.Empty,
+            "---",
+            "Version B:",
+            "---",
+            request.VersionB ?? string.Empty,
+            "---",
+            "Compare the two versions as an OET opening. State which is stronger, then give up to 4 short reasons covering purpose clarity, register, recipient orientation and concision. Do not judge on grammar alone, do not assign a grade or band, and do not rewrite either version.",
+            "Return JSON { \"stronger\":\"A|B|both\", \"reasons\":[\"<= 20 words\"] }.",
+        });
+
+    private static IReadOnlyList<WritingCoachGuidedStep> ParseGuidedSteps(string completion)
+    {
+        var slice = ExtractJsonObject(completion);
+        if (slice is null) return Array.Empty<WritingCoachGuidedStep>();
+        try
+        {
+            using var doc = JsonDocument.Parse(slice);
+            if (!doc.RootElement.TryGetProperty("steps", out var arr) || arr.ValueKind != JsonValueKind.Array)
+                return Array.Empty<WritingCoachGuidedStep>();
+            var steps = new List<WritingCoachGuidedStep>();
+            foreach (var s in arr.EnumerateArray())
+            {
+                var text = s.TryGetProperty("instruction", out var tEl) && tEl.ValueKind == JsonValueKind.String
+                    ? NormalizeCoachText(tEl.GetString())
+                    : string.Empty;
+                if (string.IsNullOrWhiteSpace(text)) continue;
+                steps.Add(new WritingCoachGuidedStep(steps.Count + 1, text));
+            }
+            return steps.Take(6).ToList();
+        }
+        catch (JsonException)
+        {
+            return Array.Empty<WritingCoachGuidedStep>();
+        }
+    }
+
+    private static WritingCoachCompareResponse ParseCompare(string completion)
+    {
+        var slice = ExtractJsonObject(completion);
+        if (slice is null) return new WritingCoachCompareResponse(false, "both", Array.Empty<string>());
+        try
+        {
+            using var doc = JsonDocument.Parse(slice);
+            var stronger = doc.RootElement.TryGetProperty("stronger", out var sEl) && sEl.ValueKind == JsonValueKind.String
+                ? (sEl.GetString() ?? string.Empty).Trim().ToUpperInvariant()
+                : string.Empty;
+            var strongerVersion = stronger is "A" or "B" ? stronger : "both";
+            var reasons = new List<string>();
+            if (doc.RootElement.TryGetProperty("reasons", out var arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var r in arr.EnumerateArray())
+                {
+                    if (r.ValueKind != JsonValueKind.String) continue;
+                    var text = NormalizeCoachText(r.GetString());
+                    if (!string.IsNullOrWhiteSpace(text)) reasons.Add(text);
+                }
+            }
+            return new WritingCoachCompareResponse(true, strongerVersion, reasons.Take(4).ToList());
+        }
+        catch (JsonException)
+        {
+            return new WritingCoachCompareResponse(false, "both", Array.Empty<string>());
+        }
+    }
+
+    private static string? ExtractJsonObject(string completion)
+    {
+        if (string.IsNullOrWhiteSpace(completion)) return null;
+        var start = completion.IndexOf('{');
+        var end = completion.LastIndexOf('}');
+        if (start < 0 || end <= start) return null;
+        return completion[start..(end + 1)];
+    }
+
+    private static string NormalizeCoachText(string? value)
+    {
+        var text = WritingCandidateText.Clean(value);
+        return text.Length <= 200 ? text : text[..200];
     }
 }

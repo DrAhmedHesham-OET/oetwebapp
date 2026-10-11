@@ -22,6 +22,28 @@ public static class WritingCoachV2Endpoints
         })
         .WithName("RequestWritingCoachHints");
 
+        group.MapPost("/guided", async (
+            WritingCoachGuidedRequest request,
+            HttpContext http,
+            IWritingCoachServiceV2 service,
+            CancellationToken ct) =>
+        {
+            var guided = await service.RequestGuidedAsync(http.WritingV2UserId(), request, ct);
+            return Results.Ok(guided);
+        })
+        .WithName("RequestWritingCoachGuided");
+
+        group.MapPost("/compare", async (
+            WritingCoachCompareRequest request,
+            HttpContext http,
+            IWritingCoachServiceV2 service,
+            CancellationToken ct) =>
+        {
+            var comparison = await service.RequestCompareAsync(http.WritingV2UserId(), request, ct);
+            return Results.Ok(comparison);
+        })
+        .WithName("CompareWritingCoach");
+
         return app;
     }
 }
