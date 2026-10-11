@@ -455,6 +455,16 @@ public sealed class RegistryBackedProvider(
                         throw new AiProviderHttpException("OpenCode", status, response.ReasonPhrase, providerError.RetryAfter, providerError);
                     }
 
+                    if (ubagFacade)
+                    {
+                        // Preserve safe error codes such as wait_timeout; a submitted browser
+                        // job may still be running and must never be automatically resubmitted.
+                        var providerError = AiProviderErrorParser.Parse(
+                            AiProviderErrorDialect.OpenAi, status, body, response.Headers, apiKey,
+                            retainProviderText: false);
+                        throw new AiProviderHttpException("UBAG", status, response.ReasonPhrase, providerError.RetryAfter, providerError);
+                    }
+
                     throw new InvalidOperationException(AiProviderErrorMessages.HttpFailure(
                         ubagFacade ? "UBAG provider" : "AI provider",
                         status,

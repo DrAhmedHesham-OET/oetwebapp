@@ -1,6 +1,7 @@
 'use client';
 
 import { FileText } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { MarkdownContent } from '@/components/ui/markdown-content';
 import { documentFromRow } from '@/lib/ai-assistant/documents';
 import type { AiMessage, MessageCitation, StreamingStatus, ToolCallInfo } from '@/lib/ai-assistant/types';
@@ -84,9 +85,7 @@ export function AiAssistantMessages({
       {streamingContent !== undefined && (
         <div className="rounded-lg bg-background-light p-3" data-testid="streaming-message">
           {streamingContent === '' && streamingStatus !== 'tool-calling' ? (
-            <span className="flex items-center gap-2 text-sm text-muted" data-testid="thinking-indicator">
-              <ThinkingDots /> Thinking…
-            </span>
+            <WaitingForAnswer />
           ) : (
             <>
               <MarkdownContent markdown={streamingContent} className="prose prose-sm max-w-none" />
@@ -97,6 +96,27 @@ export function AiAssistantMessages({
         </div>
       )}
     </div>
+  );
+}
+
+function WaitingForAnswer() {
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  useEffect(() => {
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const elapsed = elapsedSeconds < 60
+    ? `${elapsedSeconds}s`
+    : `${Math.floor(elapsedSeconds / 60)}m ${elapsedSeconds % 60}s`;
+  return (
+    <span className="flex items-center gap-2 text-sm text-muted" data-testid="thinking-indicator">
+      <ThinkingDots />
+      <span>{elapsedSeconds < 30 ? 'Thinking…' : 'Waiting for the selected model…'} {elapsed}</span>
+    </span>
   );
 }
 

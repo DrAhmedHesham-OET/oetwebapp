@@ -1396,6 +1396,8 @@ public sealed class AiGatewayService(
         // Typed provider failures carry a parsed class: use it instead of guessing from message text.
         if (AiProviderErrorParser.FindHttpException(ex) is { } typed)
         {
+            if (typed.ProviderError?.Code is "wait_timeout" or "provider_timeout")
+                return "provider_timeout";
             return typed.ErrorClass switch
             {
                 AiProviderErrorClass.QuotaExhausted => "provider_quota_exhausted",

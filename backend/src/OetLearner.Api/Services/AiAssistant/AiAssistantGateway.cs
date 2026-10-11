@@ -467,7 +467,9 @@ public sealed class AiAssistantGateway(
 
                 if (isLastCandidate)
                 {
-                    errorMessage = isLearner
+                    errorMessage = string.Equals(candidate.ProviderCode, "ubag", StringComparison.OrdinalIgnoreCase)
+                        ? UbagFailureMessage(ex)
+                        : isLearner
                         ? OpenCodeProviderDefaults.LearnerBusyMessage
                         : $"The AI service is unavailable ({errorCode}). Check provider readiness in /admin/ai-providers.";
                 }
@@ -626,6 +628,14 @@ public sealed class AiAssistantGateway(
             }
         }
     }
+
+    private static string UbagFailureMessage(Exception exception)
+        => AiProviderErrorParser.FindHttpException(exception)?.ProviderError?.Code switch
+        {
+            "wait_timeout" => "The selected model has not returned an answer within the allowed wait. Your request may still be processing, so it has not been sent again automatically. You can choose another model for your next message.",
+            "provider_login_required" => "The selected model needs its provider session restored by an administrator. Please choose another model for now.",
+            _ => "The selected model could not return an answer. Your message has not been sent again automatically. Please choose another model for your next message.",
+        };
 
     /// <summary>
     /// The usage row's <c>PolicyTrace</c> (a 256-character column) with the turn's input route
