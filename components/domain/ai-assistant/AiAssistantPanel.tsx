@@ -271,8 +271,8 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
         </div>
       )}
 
-      {/* Learners have one server-enforced assistant; provider identifiers stay out of the UI. */}
-      {!isLearner && <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
+      {/* Both roles use the server-filtered model catalog and persisted conversation preference. */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
         <label htmlFor="assistant-model" className="shrink-0 text-xs font-medium text-muted">
           Model
         </label>
@@ -330,7 +330,7 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
             <option value="max">Max</option>
           </select>
         </div>}
-      </div>}
+      </div>
 
       {/* The conversation lives on the server, so a dropped connection is a status, not a loss. */}
       {reconnecting && messages.length > 0 && (

@@ -85,9 +85,10 @@ public static class AssistantModelCatalog
 
     private static readonly HashSet<string> ZaiModelSet = new(ZaiProviderDefaults.CuratedChatModels, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Models the LEARNER surface may be offered. Narrower than the staff list on purpose:
-    /// the learner entitlement is one curated personal assistant, not the whole catalogue.</summary>
-    public static IReadOnlyList<string> LearnerModels { get; } = ZaiProviderDefaults.CuratedChatModels;
+    public const string LearnerClaudeModel = "claude-haiku-5-5";
+    /// <summary>Owner-approved learner choices; staff catalog additions do not widen this list.</summary>
+    public static IReadOnlyList<string> LearnerModels { get; } =
+        new[] { LearnerDefaultModel, LearnerClaudeModel }.Concat(UbagModels).ToArray();
 
     public static bool IsClaudeApiModel(string? model) =>
         !string.IsNullOrWhiteSpace(model)
@@ -127,7 +128,10 @@ public static class AssistantModelCatalog
     /// <summary>What a LEARNER may be offered. Kept separate from <see cref="IsThreadSelectable"/>
     /// so widening the staff picker can never quietly widen the learner's entitlement.</summary>
     public static bool IsLearnerSelectable(string? model)
-        => !string.IsNullOrWhiteSpace(model) && LearnerModels.Contains(model.Trim(), StringComparer.OrdinalIgnoreCase);
+        => !string.IsNullOrWhiteSpace(model)
+            && (IsClaudeApiModel(model)
+                ? string.Equals(NativeClaudeModel(model.Trim()), LearnerClaudeModel, StringComparison.OrdinalIgnoreCase)
+                : LearnerModels.Contains(model.Trim(), StringComparer.OrdinalIgnoreCase));
 
     public static string? ProviderCodeForModel(string? model)
     {

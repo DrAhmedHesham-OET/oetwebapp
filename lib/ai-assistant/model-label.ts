@@ -8,6 +8,7 @@ export function assistantModelLabel(model: string): string {
     'claude-haiku-5-5': 'Claude Haiku 5.5',
     'claude-opus-5-5': 'Claude Opus 5.5',
     'claude-fable-5-1': 'Claude Fable 5.1',
+    'glm-5.3-flash': 'GLM 5.3 Flash',
   };
   const [native, effort] = model.split('|effort=');
   return labels[native] ? `${labels[native]}${effort ? ` · ${effort}` : ''}` : model;

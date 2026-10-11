@@ -85,7 +85,8 @@ public sealed class AiAssistantGateway(
         // Z.AI ids stay on z-ai, OpenCode ids stay on opencode.
         var route = await routeResolver.ResolveAsync(featureCode, ct);
         var isLearner = featureCode == AiFeatureCodes.AiAssistantLearner;
-        if (modelOverride is not null && !AssistantModelCatalog.IsThreadSelectable(modelOverride))
+        if (modelOverride is not null && (!AssistantModelCatalog.IsThreadSelectable(modelOverride)
+            || isLearner && !AssistantModelCatalog.IsLearnerSelectable(modelOverride)))
         {
             yield return new LlmTextChunk("This conversation's selected model is no longer available. Choose a current model before sending another message.");
             yield break;
@@ -797,8 +798,9 @@ public sealed class AiAssistantGateway(
             ct.ThrowIfCancellationRequested();
             if (!seen.Add(code)) continue;
 
-            // Browser providers remain a staff-only surface; learner entitlements are unchanged.
-            if (isLearner && string.Equals(code, "ubag", StringComparison.OrdinalIgnoreCase)) continue;
+            // Learner browser execution is limited to the owner's curated choices.
+            if (isLearner && string.Equals(code, "ubag", StringComparison.OrdinalIgnoreCase)
+                && !AssistantModelCatalog.IsLearnerSelectable(model)) continue;
 
             var resolved = await ResolveProviderAsync(code, model, ct);
             if (resolved is null) continue;

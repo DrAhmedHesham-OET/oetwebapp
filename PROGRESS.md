@@ -197,3 +197,10 @@ Older still: `git log -- PROGRESS.md`.
 - Claude model/effort release `c82389b31a6ac9391ff7b0024599fc9e78376c4b` deployed through `pnpm run ship`; build 38151285692 and deployment 38151579269 succeeded. Public web and API readiness/liveness returned 200 with that exact SHA, green slot, and verified pinned image digests.
 - Initial CI run caught a missing namespace import; corrected before production rollout. Actual chatbot canaries remain in progress.
 - Live provider editor displayed stored numeric Anthropic dialect 1 as the first OpenAI option, and numeric categories excluded chat providers from capability selection. Normalize registry response enums at the client boundary for fetch/create/update; reject unknown values instead of guessing. Touched-file ESLint passed. No credential or provider configuration was changed.
+
+### 2026-10-11 — Owner expands student chatbot models
+
+- Explicit owner request enables the three curated UBAG models (ChatGPT 6 Sol, Gemini 3.8 Flash High, Deepseek) and Claude Haiku 5.5 with reasoning effort alongside GLM 5.3 Flash. GLM remains the learner default and current learner styling/Sami identity are retained; no paused redesign work.
+- Reuse the shared credential/active/allowlist-gated catalog, filtering learner Claude to Haiku and learner Z.AI to Flash. Student thread PATCH and execution validate the learner allowlist, including validated Haiku effort suffixes. Remove the learner UBAG execution exclusion only for approved model IDs. Existing thread ownership, entitlement, tool grants and provider-specific handling remain intact.
+- Expose existing model/effort controls in the learner panel; friendly GLM name added. Haiku effort choices are Default (Medium), Low, Medium, High, Extra High, Max and persist through the existing conversation preference. No schema migration or public endpoint added.
+- Owner chose "Deploy now; I’ll verify the student chatbot myself." No automated student-chat QA or new test suites. Standard ship compilation, health and physical serving-image checks pending. Unrelated state files are excluded from the commit.

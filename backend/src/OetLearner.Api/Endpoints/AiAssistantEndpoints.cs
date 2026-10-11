@@ -96,14 +96,10 @@ public static class AiAssistantEndpoints
             if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
 
             var model = string.IsNullOrWhiteSpace(req?.Model) ? null : req.Model.Trim();
-            // The learner's MODEL catalog is narrow on purpose — one curated personal assistant, not
-            // the staff list — but it is no longer a single hardcoded value. Unpinning the learner
-            // (owner directive 2026-10-09) is about WHO serves the turn, not about widening what a
-            // learner may choose; keeping this check separate from IsThreadSelectable is what stops a
-            // future widening of the staff picker from quietly widening the learner's entitlement.
+            // Learner choices are independently curated, including Haiku's validated effort suffix.
             if (GetUserRole(ctx.User) == ApplicationUserRoles.Learner && model is not null
                 && !AssistantModelCatalog.IsLearnerSelectable(model))
-                return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "Only Sami is available to learners.");
+                return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "Choose a model available in the student chatbot.");
             if (model is not null && !AssistantModelCatalog.IsThreadSelectable(model))
                 return new ApiErrorResult(400, "ai_assistant_model_unknown", "Unknown assistant model.");
             if (AssistantModelCatalog.IsClaudeApiModel(model))
@@ -117,7 +113,7 @@ public static class AiAssistantEndpoints
             if (AssistantModelCatalog.IsUbagModel(model))
             {
                 var row = await providerRegistry.FindByCodeAsync(UbagProviderRouteDefaults.ProviderCode, ct);
-                if (row is null || string.IsNullOrWhiteSpace(row.ApiKeyHint)
+                if (row?.IsActive != true || string.IsNullOrWhiteSpace(row.ApiKeyHint)
                     || !row.AllowedModelsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                         .Contains(model, StringComparer.OrdinalIgnoreCase))
                     return new ApiErrorResult(400, "ai_assistant_model_unavailable", "This UBAG model is not available right now.");
@@ -146,8 +142,7 @@ public static class AiAssistantEndpoints
             return saved ? Results.NoContent() : Results.NotFound();
         }).RequireRateLimiting("PerUserWrite");
 
-    // Catalogs, never mixed: Claude (Anthropic API), UBAG (browser), Z.AI (GLM) and, for
-        // learners only and only while its provider row is active, OpenCode.
+        // Provider groups share credential/activation checks, with a separate learner allowlist.
         // `claude_web` is a UBAG browser target, not an Anthropic model.
         group.MapGet("/models", async (
             [FromServices] IAiProviderRegistry providerRegistry,
@@ -156,50 +151,20 @@ public static class AiAssistantEndpoints
             CancellationToken ct = default) =>
         {
             var probeMap = await LoadProbeMapAsync(db, ZaiProviderDefaults.ProviderCode, ct);
-            if (GetUserRole(ctx.User) == ApplicationUserRoles.Learner)
-            {
-                // The learner's list is the curated Z.AI catalog, offered only while that row is
-                // active and credentialed. Free-to-call ids are included — they are genuinely free,
-                // and the picker label says so — but none is ever made the default.
-                var learnerZaiRow = await providerRegistry.FindByCodeAsync(ZaiProviderDefaults.ProviderCode, ct);
-                var learnerZaiAllowed = new HashSet<string>(
-                    (learnerZaiRow?.AllowedModelsCsv ?? string.Empty)
-                        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-                    StringComparer.OrdinalIgnoreCase);
-                var learnerModels = learnerZaiRow is null || string.IsNullOrWhiteSpace(learnerZaiRow.ApiKeyHint)
-                    ? Array.Empty<string>()
-                    : AssistantModelCatalog.LearnerModels
-                        // Empty allow-list means "no restriction" (the documented meaning of the
-                        // column), so it must NOT be read as "nothing is allowed".
-                        .Where(m => learnerZaiAllowed.Count == 0 || learnerZaiAllowed.Contains(m))
-                        .Where(m => IsOfferableAssistantModel(
-                            probeMap.TryGetValue(m, out var learnerCap) ? learnerCap : null))
-                        .ToArray();
-                return Results.Ok(new
-                {
-                    groups = learnerModels.Length == 0 ? Array.Empty<object>() : new object[]
-                    {
-                        new
-                        {
-                            provider = AssistantModelCatalog.LearnerDefaultProviderCode,
-                            label = AssistantModelCatalog.LearnerAssistantLabel,
-                            models = learnerModels
-                        }
-                    },
-                    models = learnerModels
-                });
-            }
+            var isLearner = GetUserRole(ctx.User) == ApplicationUserRoles.Learner;
             var ubagRow = await providerRegistry.FindByCodeAsync(UbagProviderRouteDefaults.ProviderCode, ct);
             var ubagAllowed = new HashSet<string>(
                 (ubagRow?.AllowedModelsCsv ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
                 StringComparer.OrdinalIgnoreCase);
-            var ubagModels = ubagRow is null || string.IsNullOrWhiteSpace(ubagRow.ApiKeyHint)
+            var ubagModels = ubagRow?.IsActive != true || string.IsNullOrWhiteSpace(ubagRow.ApiKeyHint)
                 ? Array.Empty<string>()
                 : AssistantModelCatalog.UbagModels.Where(m => ubagAllowed.Contains(m)).ToArray();
             var claudeRow = await providerRegistry.FindByCodeAsync(AssistantModelCatalog.AnthropicProviderCode, ct);
             var claudeAllowed = (claudeRow?.AllowedModelsCsv ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             var claudeModels = claudeRow?.IsActive == true && !string.IsNullOrWhiteSpace(claudeRow.ApiKeyHint)
-                ? AssistantModelCatalog.ClaudeApiModels.Where(m => claudeAllowed.Length == 0 || claudeAllowed.Contains(m, StringComparer.OrdinalIgnoreCase)).ToArray()
+                ? AssistantModelCatalog.ClaudeApiModels
+                    .Where(m => !isLearner || AssistantModelCatalog.IsLearnerSelectable(m))
+                    .Where(m => claudeAllowed.Length == 0 || claudeAllowed.Contains(m, StringComparer.OrdinalIgnoreCase)).ToArray()
                 : Array.Empty<string>();
             var groups = new List<object>();
             if (claudeModels.Length > 0)
@@ -208,17 +173,18 @@ public static class AiAssistantEndpoints
                 groups.Add(new { provider = UbagProviderRouteDefaults.ProviderCode, label = "UBAG", models = ubagModels });
             var models = claudeModels.Concat(ubagModels);
 
-            // Z.AI group for staff. Offered only while that row is active and credentialed, so the
+            // Z.AI group for both roles. Offered only while that row is active and credentialed, so the
             // picker never advertises a model the admin has not actually set up. Free-to-call ids are
             // included; the label in the picker says which they are.
             var zaiRow = await providerRegistry.FindByCodeAsync(ZaiProviderDefaults.ProviderCode, ct);
-            if (zaiRow is not null && !string.IsNullOrWhiteSpace(zaiRow.ApiKeyHint))
+            if (zaiRow?.IsActive == true && !string.IsNullOrWhiteSpace(zaiRow.ApiKeyHint))
             {
                 var zaiAllowed = new HashSet<string>(
                     (zaiRow.AllowedModelsCsv ?? string.Empty)
                         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
                     StringComparer.OrdinalIgnoreCase);
                 var zaiModels = AssistantModelCatalog.ZaiModels
+                    .Where(m => !isLearner || AssistantModelCatalog.IsLearnerSelectable(m))
                     .Where(m => zaiAllowed.Count == 0 || zaiAllowed.Contains(m))
                     .Where(m => IsOfferableAssistantModel(
                         probeMap.TryGetValue(m, out var staffCap) ? staffCap : null))
@@ -236,7 +202,7 @@ public static class AiAssistantEndpoints
             }
 
             var openCodeModels = await GetOpenCodeModelsAsync(providerRegistry, ct);
-            if ((GetUserRole(ctx.User) is ApplicationUserRoles.Learner or ApplicationUserRoles.Admin or ApplicationUserRoles.Expert)
+            if (!isLearner && (GetUserRole(ctx.User) is ApplicationUserRoles.Admin or ApplicationUserRoles.Expert)
                 && openCodeModels.Length > 0)
             {
                 groups.Add(new { provider = OpenCodeProviderDefaults.ProviderCode, label = "Direct OpenCode gateway", models = openCodeModels });
