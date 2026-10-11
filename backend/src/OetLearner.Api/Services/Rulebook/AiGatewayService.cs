@@ -2692,6 +2692,14 @@ public sealed class AiProviderRequest
     /// <summary>See <see cref="AiGatewayRequest.ThinkingEffort"/>.</summary>
     public string? ThinkingEffort { get; init; }
 
+    /// <summary>
+    /// True for an interactive assistant conversation sent to a Claude subscription sidecar. The
+    /// adapter marks the request (<c>metadata.user_id</c>) so the sidecar builds a role-labelled
+    /// transcript and honours the per-request reasoning effort; Writing/Speaking grading never sets
+    /// it, so grading keeps the effort the sidecar is pinned to.
+    /// </summary>
+    public bool ChatSession { get; init; }
+
     /// <summary>Raw conversation/thread id for providers that want a stable per-conversation
     /// session header (the OpenCode gateway adapter). The adapter pseudonymises it before it
     /// leaves the process, so callers pass the raw id and never hash it themselves. Null for

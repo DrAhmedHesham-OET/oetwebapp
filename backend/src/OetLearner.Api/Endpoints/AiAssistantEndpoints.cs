@@ -100,17 +100,14 @@ public static class AiAssistantEndpoints
             // global admin setting. A clear (null) is refused too, so no per-thread state is written.
             if (GetUserRole(ctx.User) == ApplicationUserRoles.Learner)
                 return new ApiErrorResult(403, "ai_assistant_model_role_not_allowed", "The model is set by the platform and cannot be changed.");
-            if (!AssistantModelCatalog.ClaudeApiEnabledForAssistants && AssistantModelCatalog.IsClaudeApiModel(model))
-                return new ApiErrorResult(400, "ai_assistant_model_disabled", "Claude is switched off for Sami until a subscription route is approved.");
             if (model is not null && !AssistantModelCatalog.IsThreadSelectable(model))
                 return new ApiErrorResult(400, "ai_assistant_model_unknown", "Unknown assistant model.");
             if (AssistantModelCatalog.IsClaudeApiModel(model))
             {
-                var row = await providerRegistry.FindByCodeAsync(AssistantModelCatalog.AnthropicProviderCode, ct);
-                var native = AssistantModelCatalog.NativeClaudeModel(model!);
-                if (row?.IsActive != true || string.IsNullOrWhiteSpace(row.ApiKeyHint)
-                    || (!string.IsNullOrWhiteSpace(row.AllowedModelsCsv) && !row.AllowedModelsCsv.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Contains(native, StringComparer.OrdinalIgnoreCase)))
-                    return new ApiErrorResult(400, "ai_assistant_model_unavailable", "This Claude model is not available right now.");
+                // Claude is the owner's Max subscription (never the paid API); the row must be on.
+                var row = await providerRegistry.FindByCodeAsync(AssistantModelCatalog.ClaudeSubscriptionProviderCode, ct);
+                if (row?.IsActive != true || string.IsNullOrWhiteSpace(row.ApiKeyHint))
+                    return new ApiErrorResult(400, "ai_assistant_model_unavailable", "The Claude subscription is not available right now.");
             }
             if (AssistantModelCatalog.IsUbagModel(model))
             {
@@ -169,17 +166,15 @@ public static class AiAssistantEndpoints
                     .Where(m => ubagAllowed.Contains(m))
                     .Where(m => isLearner || AssistantModelCatalog.IsStaffSamiModel(m))
                     .ToArray();
-            var claudeRow = await providerRegistry.FindByCodeAsync(AssistantModelCatalog.AnthropicProviderCode, ct);
-            var claudeAllowed = (claudeRow?.AllowedModelsCsv ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            var claudeModels = AssistantModelCatalog.ClaudeApiEnabledForAssistants
+            // Claude = the owner's Max subscription (staff only; the learner branch returned above).
+            var claudeRow = await providerRegistry.FindByCodeAsync(AssistantModelCatalog.ClaudeSubscriptionProviderCode, ct);
+            var claudeModels = AssistantModelCatalog.ClaudeSubscriptionEnabledForStaff
                 && claudeRow?.IsActive == true && !string.IsNullOrWhiteSpace(claudeRow.ApiKeyHint)
-                ? AssistantModelCatalog.ClaudeApiModels
-                    .Where(m => !isLearner || AssistantModelCatalog.IsLearnerSelectable(m))
-                    .Where(m => claudeAllowed.Length == 0 || claudeAllowed.Contains(m, StringComparer.OrdinalIgnoreCase)).ToArray()
+                ? AssistantModelCatalog.ClaudeApiModels.ToArray()
                 : Array.Empty<string>();
             var groups = new List<object>();
             if (claudeModels.Length > 0)
-                groups.Add(new { provider = AssistantModelCatalog.AnthropicProviderCode, label = "Claude (API)", models = claudeModels });
+                groups.Add(new { provider = AssistantModelCatalog.ClaudeSubscriptionProviderCode, label = "Claude (Max subscription)", models = claudeModels });
             if (ubagModels.Length > 0)
                 groups.Add(new { provider = UbagProviderRouteDefaults.ProviderCode, label = "UBAG", models = ubagModels });
             var models = claudeModels.Concat(ubagModels);
@@ -661,6 +656,14 @@ public static class AiAssistantEndpoints
                 .Select(t => t.Code)
                 .ToListAsync(ct);
 
+            // The fallback model per audience (feature flag `sami_fallback:<role>`: enabled = on,
+            // description = model id). Empty string = no fallback.
+            var fallbackFlags = await db.FeatureFlags
+                .AsNoTracking()
+                .Where(f => f.Key.StartsWith("sami_fallback:"))
+                .Select(f => new { f.Key, f.Enabled, f.Description })
+                .ToListAsync(ct);
+
             var roles = AssistantRoles.Select(role =>
             {
                 var featureCode = AssistantFeatureCodeForRole(role);
@@ -672,6 +675,8 @@ public static class AiAssistantEndpoints
                 {
                     role,
                     model = string.IsNullOrWhiteSpace(routedModel) ? defaults.DefaultModel : routedModel,
+                    fallbackModel = fallbackFlags
+                        .FirstOrDefault(f => f.Key == $"sami_fallback:{role}" && f.Enabled)?.Description ?? string.Empty,
                     maxTokensPerRequest = defaults.MaxTokens,
                     maxTokensPerDay = 0,
                     systemPrompt = systemPrompts.GetSystemPrompt(role, "{userId}"),
@@ -691,12 +696,19 @@ public static class AiAssistantEndpoints
             // Claude (admin / tutor roles). Whatever a role is routed to today is still included so the
             // <select> always contains the value it is asked to display. Claude is staff-only, so the
             // candidate (learner) role gets the same list without it.
-            var routedModels = routes
-                .Select(r => r.Model ?? string.Empty)
-                .Concat(AiAssistantConfiguration.RoleDefaults.Values.Select(d => d.DefaultModel))
+            // Each role contributes only the model it is actually on (its route, else its built-in
+            // default) - not every role's default, which used to leak a stray "glm-5" entry.
+            var effectiveModels = AssistantRoles.Select(role =>
+            {
+                var code = AssistantFeatureCodeForRole(role);
+                var routed = routes.FirstOrDefault(r => r.FeatureCode == code && r.IsActive)?.Model;
+                return string.IsNullOrWhiteSpace(routed) ? AiAssistantConfiguration.RoleDefaults[role].DefaultModel : routed;
+            });
+            var routedModels = effectiveModels
+                .Concat(fallbackFlags.Where(f => f.Enabled).Select(f => f.Description ?? string.Empty))
                 .Where(m => !string.IsNullOrWhiteSpace(m));
             var curated = AssistantModelCatalog.StaffSamiNonClaudeModels
-                .Concat(AssistantModelCatalog.ClaudeApiEnabledForAssistants
+                .Concat(AssistantModelCatalog.ClaudeSubscriptionEnabledForStaff
                     ? AssistantModelCatalog.ClaudeApiModels
                     : Array.Empty<string>())
                 .Concat(routedModels)
@@ -792,10 +804,10 @@ public static class AiAssistantEndpoints
                         return new ApiErrorResult(400, "ai_assistant_model_not_defaultable", $"OpenCode model '{roleConfig.Model.Trim()}' can only be chosen per conversation by a learner; it cannot be the default for role '{role}'.");
                     }
 
-                    if (!AssistantModelCatalog.ClaudeApiEnabledForAssistants
+                    if (string.Equals(role, ApplicationUserRoles.Learner, StringComparison.OrdinalIgnoreCase)
                         && AssistantModelCatalog.IsClaudeApiModel(roleConfig.Model.Trim()))
                     {
-                        return new ApiErrorResult(400, "ai_assistant_model_disabled", "Claude is switched off for Sami until a subscription route is approved.");
+                        return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "Claude is available to admins and tutors only, never to candidates.");
                     }
 
                     if (!AssistantModelCatalog.IsSelectable(roleConfig.Model.Trim()))
@@ -811,6 +823,52 @@ public static class AiAssistantEndpoints
                         route.UpdatedAt = now;
                         route.UpdatedByAdminId = adminId;
                         applied.Add($"{role}.model");
+                    }
+                }
+
+                if (roleConfig.FallbackModel is not null)
+                {
+                    // "" clears the fallback; anything else must be a model the staff selector offers.
+                    var fallback = roleConfig.FallbackModel.Trim();
+                    if (fallback.Length > 0)
+                    {
+                        if (!AssistantModelCatalog.IsStaffSamiModel(fallback))
+                        {
+                            return new ApiErrorResult(400, "ai_assistant_model_unknown", $"Unknown fallback model '{roleConfig.FallbackModel}' for role '{role}'.");
+                        }
+
+                        if (string.Equals(role, ApplicationUserRoles.Learner, StringComparison.OrdinalIgnoreCase)
+                            && AssistantModelCatalog.IsClaudeApiModel(fallback))
+                        {
+                            return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "Claude is available to admins and tutors only, never to candidates.");
+                        }
+                    }
+
+                    var flagKey = $"sami_fallback:{role}";
+                    var flag = await db.FeatureFlags.FirstOrDefaultAsync(f => f.Key == flagKey, ct);
+                    var wasOn = flag is { Enabled: true } && !string.IsNullOrWhiteSpace(flag.Description);
+                    var currentModel = wasOn ? flag!.Description!.Trim() : string.Empty;
+                    if (!string.Equals(currentModel, fallback, StringComparison.Ordinal))
+                    {
+                        if (flag is null)
+                        {
+                            flag = new FeatureFlag
+                            {
+                                Id = $"ff-{Guid.NewGuid():N}",
+                                Key = flagKey,
+                                Name = $"Sami fallback model ({role})",
+                                FlagType = FeatureFlagType.Operational,
+                                RolloutPercentage = 100,
+                                Owner = adminId,
+                                CreatedAt = now,
+                            };
+                            db.FeatureFlags.Add(flag);
+                        }
+
+                        flag.Enabled = fallback.Length > 0;
+                        flag.Description = fallback.Length > 0 ? fallback : null;
+                        flag.UpdatedAt = now;
+                        applied.Add($"{role}.fallbackModel");
                     }
                 }
 
@@ -1101,7 +1159,8 @@ public sealed record SetAiThreadModelRequest(string? Model);
 public sealed record AssistantRoleConfigSave(
     string? Role,
     string? Model,
-    List<string>? EnabledTools);
+    List<string>? EnabledTools,
+    string? FallbackModel = null);
 
 /// <summary>Body of <c>POST /v1/admin/ai-assistant/config</c>.</summary>
 public sealed record AssistantConfigSaveRequest(List<AssistantRoleConfigSave>? Roles);

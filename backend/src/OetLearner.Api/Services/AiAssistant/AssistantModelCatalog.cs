@@ -54,14 +54,28 @@ public static class AssistantModelCatalog
     public static readonly string[] ClaudeEfforts = ["low", "medium", "high", "xhigh", "max"];
 
     /// <summary>
-    /// Owner decision (12 Oct 2026): Sami must NEVER reach Claude through the paid Anthropic API.
-    /// Claude for Admin Sami is to come from the owner's own subscription, which the assistant
-    /// pipeline cannot use today (the subscription bridge serves Writing/Speaking grading only, and
-    /// assistant default selection deliberately skips it). Until that route is approved, every
-    /// Anthropic-API path for the assistants is closed: not offered in any selector, not accepted as a
-    /// default or a pin, not a failover hop, and refused by the gateway if a stale route still names it.
+    /// Owner decision (12 Oct 2026): Sami must NEVER reach Claude through the paid Anthropic API. This
+    /// closes the API row (<see cref="AnthropicProviderCode"/>) for the assistants: not offered, not
+    /// accepted as a default or a pin, not a failover hop, and refused by the gateway if a stale route
+    /// still names it. Claude for STAFF Sami comes from the owner's Claude Max subscription instead
+    /// (<see cref="ClaudeSubscriptionProviderCode"/>).
     /// </summary>
     public static bool ClaudeApiEnabledForAssistants => false;
+
+    /// <summary>
+    /// The owner's Claude Max subscription accounts, reached through the existing subscription
+    /// sidecars (owner decision 12 Oct 2026: "use that same account"; no new sidecar). Staff Sami
+    /// (admin and tutor) only; a candidate is never served by Claude. Primary account first, the second
+    /// account is the in-class failover.
+    /// </summary>
+    public const string ClaudeSubscriptionProviderCode = "writing-claude-sub";
+    public const string ClaudeSubscriptionProviderCode2 = "writing-claude-sub-2";
+    public static bool ClaudeSubscriptionEnabledForStaff => true;
+
+    public static bool IsClaudeSubscriptionCode(string? providerCode)
+        => !string.IsNullOrWhiteSpace(providerCode)
+           && (string.Equals(providerCode.Trim(), ClaudeSubscriptionProviderCode, StringComparison.OrdinalIgnoreCase)
+               || string.Equals(providerCode.Trim(), ClaudeSubscriptionProviderCode2, StringComparison.OrdinalIgnoreCase));
 
     // Persist the atomic model/effort preference in the existing thread override.
     // Only the native model ID is ever sent to Anthropic.
@@ -115,7 +129,7 @@ public static class AssistantModelCatalog
     /// <summary>True when a model belongs to one of the four families the staff selector offers.</summary>
     public static bool IsStaffSamiModel(string? model) =>
         !string.IsNullOrWhiteSpace(model)
-        && ((ClaudeApiEnabledForAssistants && IsClaudeApiModel(model))
+        && ((ClaudeSubscriptionEnabledForStaff && IsClaudeApiModel(model))
             || StaffSamiNonClaudeModels.Contains(model.Trim(), StringComparer.Ordinal));
 
     /// <summary>Plain-language label for the config selector; unknown ids show as themselves.</summary>
@@ -144,7 +158,7 @@ public static class AssistantModelCatalog
 
     /// <summary>Claude + UBAG + Z.AI. Used by the admin default-model save.</summary>
     public static bool IsSelectable(string? model) =>
-        (ClaudeApiEnabledForAssistants && IsClaudeApiModel(model)) || IsUbagModel(model) || IsZaiModel(model);
+        (ClaudeSubscriptionEnabledForStaff && IsClaudeApiModel(model)) || IsUbagModel(model) || IsZaiModel(model);
 
 /// <summary>
     /// Models any staff or learner conversation may be pinned to: everything the picker offers
@@ -166,14 +180,15 @@ public static class AssistantModelCatalog
     /// <summary>What a LEARNER may be offered. Kept separate from <see cref="IsThreadSelectable"/>
     /// so widening the staff picker can never quietly widen the learner's entitlement.</summary>
     public static bool IsLearnerSelectable(string? model)
+        // Owner decision (12 Oct 2026): Claude is staff-only, never a candidate model.
         => !string.IsNullOrWhiteSpace(model)
-            && (IsClaudeApiModel(model)
-                ? string.Equals(NativeClaudeModel(model.Trim()), LearnerClaudeModel, StringComparison.OrdinalIgnoreCase)
-                : LearnerModels.Contains(model.Trim(), StringComparer.OrdinalIgnoreCase));
+            && !IsClaudeApiModel(model)
+            && LearnerModels.Contains(model.Trim(), StringComparer.OrdinalIgnoreCase);
 
     public static string? ProviderCodeForModel(string? model)
     {
-        if (IsClaudeApiModel(model)) return AnthropicProviderCode;
+        // A Claude model id is served by the Claude Max subscription route, never the paid API row.
+        if (IsClaudeApiModel(model)) return ClaudeSubscriptionProviderCode;
         if (IsUbagModel(model)) return UbagProviderRouteDefaults.ProviderCode;
         // Z.AI before OpenCode: several GLM ids are offered by BOTH vendors, and Z.AI is the owner's
         // directed provider, so it wins the mapping and the OpenCode gateway keeps only its
@@ -187,6 +202,7 @@ public static class AssistantModelCatalog
     public static string ProviderLabelFor(string? providerCode) => providerCode switch
     {
         AnthropicProviderCode => "Claude (API)",
+        ClaudeSubscriptionProviderCode => "Claude (Max subscription)",
         ZaiProviderDefaults.ProviderCode => "Z.AI (GLM)",
         OpenCodeProviderDefaults.ProviderCode => "Direct OpenCode gateway",
         _ when string.Equals(providerCode, UbagProviderRouteDefaults.ProviderCode, StringComparison.OrdinalIgnoreCase) => "UBAG (browser)",

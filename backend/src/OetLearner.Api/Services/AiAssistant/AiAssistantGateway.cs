@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.AiManagement;
@@ -44,7 +46,8 @@ public sealed class AiAssistantGateway(
     IAiQuotaService? quotaService = null,
     IAiCreditService? creditService = null,
     IHostEnvironment? hostEnvironment = null,
-    IDirectAiCallRecorder? directRecorder = null) : IAiAssistantGateway
+    IDirectAiCallRecorder? directRecorder = null,
+    LearnerDbContext? db = null) : IAiAssistantGateway
 {
     /// <summary>
     /// Provider codes whose ABSENCE must refuse a pinned thread rather than fall through to the
@@ -109,10 +112,11 @@ public sealed class AiAssistantGateway(
 
         // The paid Anthropic API is closed for the assistants (see AssistantModelCatalog
         // .ClaudeApiEnabledForAssistants). A stale route that still names it is refused plainly rather
-        // than silently billed or silently re-routed.
-        if (!AssistantModelCatalog.ClaudeApiEnabledForAssistants
-            && (string.Equals(requestedProviderCode, AssistantModelCatalog.AnthropicProviderCode, StringComparison.OrdinalIgnoreCase)
-                || AssistantModelCatalog.IsClaudeApiModel(requestedModel)))
+        // than silently billed or silently re-routed. Claude through the Max subscription is a
+        // different provider code and is staff-only: a candidate is never served by Claude.
+        if ((!AssistantModelCatalog.ClaudeApiEnabledForAssistants
+                && string.Equals(requestedProviderCode, AssistantModelCatalog.AnthropicProviderCode, StringComparison.OrdinalIgnoreCase))
+            || (isLearner && AssistantModelCatalog.IsClaudeSubscriptionCode(requestedProviderCode)))
         {
             await RecordFailureAsync(
                 featureCode,
@@ -120,16 +124,16 @@ public sealed class AiAssistantGateway(
                 requestedProviderCode,
                 requestedModel,
                 AiCallOutcome.GatewayRefused,
-                "claude_api_disabled",
-                "Claude through the Anthropic API is switched off for Sami.",
+                "claude_route_refused",
+                "Claude is not available on this assistant route.",
                 requestSystemPrompt: null,
                 requestUserPrompt: messages.LastOrDefault(m => m.Role == "user")?.Content,
                 startedAt,
                 stopwatch,
                 CancellationToken.None);
             yield return new LlmTextChunk(
-                "Claude is switched off for Sami until a subscription route is approved. An admin can choose OpenAI, "
-                + "Gemini or GLM-5.3-Flash on the Sami Model & Provider page.");
+                "Claude is not available for this assistant. An admin can choose OpenAI, Gemini or "
+                + "GLM-5.3-Flash on the Sami Model & Provider page.");
             yield break;
         }
 
@@ -423,21 +427,36 @@ public sealed class AiAssistantGateway(
             // Rebuilt per candidate rather than mutated: ProviderCode and Model are init-only, and
             // silently sending the primary's model id to a different vendor is exactly the class of
             // bug the closed model catalog exists to prevent.
+            // Claude Max subscription (staff Sami). The CLI bridge reads the model and the reasoning
+            // effort per request and answers in text only: it has no tool-calling, so no tools are
+            // sent and the model is told, so it never pretends to have looked something up.
+            var isClaudeSub = AssistantModelCatalog.IsClaudeSubscriptionCode(candidate.ProviderCode);
+            var isAnthropic = isClaudeSub
+                || string.Equals(candidate.ProviderCode, AssistantModelCatalog.AnthropicProviderCode, StringComparison.OrdinalIgnoreCase);
+            var candidateTools = isClaudeSub ? Array.Empty<AiToolDefinition>() : tools;
+            var candidateSystem = systemMsg?.Content ?? "";
+            if (isClaudeSub)
+            {
+                candidateSystem += "\n\nNote: in this mode you have no platform tools and cannot look anything up. "
+                    + "Answer from the conversation and your general knowledge, and say plainly when you cannot verify something.";
+            }
+
             var candidateRequest = new AiProviderRequest
             {
                 ProviderCode = candidate.ProviderCode,
-                Model = candidate.ProviderCode == AssistantModelCatalog.AnthropicProviderCode
+                Model = isAnthropic
                     ? AssistantModelCatalog.NativeClaudeModel(candidate.Model) : candidate.Model,
-                EnableExtendedThinking = candidate.ProviderCode == AssistantModelCatalog.AnthropicProviderCode,
-                ThinkingEffort = candidate.ProviderCode == AssistantModelCatalog.AnthropicProviderCode
+                EnableExtendedThinking = isAnthropic,
+                ThinkingEffort = isAnthropic
                     ? AssistantModelCatalog.ClaudeEffort(candidate.Model) ?? (candidate.Model.Contains("haiku") || candidate.Model.Contains("opus") ? "medium" : "high") : null,
-                SystemPrompt = systemMsg?.Content ?? "",
+                ChatSession = isClaudeSub,
+                SystemPrompt = candidateSystem,
                 UserPrompt = userPrompt,
                 Temperature = 0.7,
                 MaxTokens = 4096,
                 Messages = chatMessages,
-                Tools = tools,
-                ToolChoice = tools.Count > 0 ? "auto" : null,
+                Tools = candidateTools,
+                ToolChoice = candidateTools.Count > 0 ? "auto" : null,
                 ImageAttachments = effectiveImages,
                 DocumentAttachment = documentAttachment,
                 SessionKey = conversationKey,
@@ -815,6 +834,24 @@ public sealed class AiAssistantGateway(
         // never silently take over, and the Anthropic API is not a hop either (paid Claude is never
         // used for Sami without asking). An explicit per-thread pin stays exactly that — an admin
         // act, not an automatic takeover.
+        //
+        // Two hops are added, both owner-controlled:
+        //  * a primary on the Claude Max subscription may fail over to the SECOND Max account (same
+        //    subscription class, same model, no new vendor);
+        //  * the FALLBACK model an admin chose on /admin/ai-assistant/config for this audience, if any.
+        // With neither set the chain is the primary only.
+        if (AssistantModelCatalog.IsClaudeSubscriptionCode(primaryProviderCode))
+        {
+            Add(AssistantModelCatalog.ClaudeSubscriptionProviderCode2, primaryModel);
+        }
+
+        var fallbackModel = await ReadConfiguredFallbackModelAsync(featureCode, ct);
+        if (fallbackModel is not null
+            && AssistantModelCatalog.IsSelectable(fallbackModel)
+            && !(isLearner && AssistantModelCatalog.IsClaudeApiModel(fallbackModel)))
+        {
+            Add(AssistantModelCatalog.ProviderCodeForModel(fallbackModel), fallbackModel);
+        }
 
         var chain = new List<ResolvedAssistantProvider>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -822,7 +859,10 @@ public sealed class AiAssistantGateway(
         foreach (var (code, model) in candidates)
         {
             ct.ThrowIfCancellationRequested();
-            if (!seen.Add(code)) continue;
+            // One entry per provider, except browser targets: two models on the UBAG row (ChatGPT and
+            // Gemini) are different services, so a ChatGPT primary may fall back to Gemini.
+            var dedupeKey = string.Equals(code, "ubag", StringComparison.OrdinalIgnoreCase) ? $"{code}|{model}" : code;
+            if (!seen.Add(dedupeKey)) continue;
 
             // Learner browser execution is limited to the owner's curated choices.
             if (isLearner && string.Equals(code, "ubag", StringComparison.OrdinalIgnoreCase)
@@ -835,6 +875,38 @@ public sealed class AiAssistantGateway(
         }
 
         return chain;
+    }
+
+    /// <summary>
+    /// The fallback model an admin saved for this audience on /admin/ai-assistant/config (stored as
+    /// the feature flag <c>sami_fallback:&lt;audience&gt;</c>: enabled = on, description = model id),
+    /// or null when none is set. Read per turn so a change applies to the next message.
+    /// </summary>
+    private async Task<string?> ReadConfiguredFallbackModelAsync(string featureCode, CancellationToken ct)
+    {
+        if (db is null) return null;
+
+        string? audience = null;
+        if (string.Equals(featureCode, AiFeatureCodes.AiAssistantLearner, StringComparison.OrdinalIgnoreCase)) audience = "learner";
+        else if (string.Equals(featureCode, AiFeatureCodes.AiAssistantAdmin, StringComparison.OrdinalIgnoreCase)) audience = "admin";
+        else if (string.Equals(featureCode, AiFeatureCodes.AiAssistantExpert, StringComparison.OrdinalIgnoreCase)) audience = "expert";
+        if (audience is null) return null;
+
+        try
+        {
+            var key = $"sami_fallback:{audience}";
+            var model = await db.FeatureFlags.AsNoTracking()
+                .Where(f => f.Key == key && f.Enabled)
+                .Select(f => f.Description)
+                .FirstOrDefaultAsync(ct);
+            return string.IsNullOrWhiteSpace(model) ? null : model.Trim();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // An unreadable setting must never take chat down: no fallback is the safe reading.
+            logger.LogWarning(ex, "Could not read the Sami fallback model for {FeatureCode}.", featureCode);
+            return null;
+        }
     }
 
     private async Task<ResolvedAssistantProvider?> ResolveProviderAsync(string? providerCode, string? requestedModel, CancellationToken ct)
@@ -872,9 +944,12 @@ public sealed class AiAssistantGateway(
 
         var routeRow = await providerRegistry.FindByCodeAsync(providerCode, ct);
 
-        // Any row on the Anthropic dialect (the API row, or a subscription marker row selected by
-        // code) would run on the Anthropic adapter; none of them may serve the assistants.
-        if (!AssistantModelCatalog.ClaudeApiEnabledForAssistants && routeRow?.Dialect == AiProviderDialect.Anthropic)
+        // Any row on the Anthropic dialect would run on the Anthropic adapter. The paid API row may
+        // not serve the assistants; the owner's two Claude Max subscription rows may (staff only,
+        // enforced by the learner guard in the caller).
+        if (!AssistantModelCatalog.ClaudeApiEnabledForAssistants
+            && routeRow?.Dialect == AiProviderDialect.Anthropic
+            && !AssistantModelCatalog.IsClaudeSubscriptionCode(routeRow.Code))
             return null;
 
         // A provider that does not participate in automatic selection is reached only through its own

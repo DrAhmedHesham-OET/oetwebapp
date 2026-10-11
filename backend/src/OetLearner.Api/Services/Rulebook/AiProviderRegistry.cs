@@ -853,6 +853,11 @@ public sealed class AnthropicProvider(
                 },
             };
         }
+        if (request.ChatSession)
+        {
+            // Read only by the Claude subscription sidecar (see writing-ai-sidecars/claude/server.mjs).
+            payload["metadata"] = new Dictionary<string, object?> { ["user_id"] = "oet-assistant-chat" };
+        }
         var anthropicTools = AiProviderPayloadBuilder.BuildAnthropicTools(request.Tools);
         if (anthropicTools.Count > 0)
         {

@@ -17,6 +17,8 @@ import { apiClient } from '@/lib/api';
 interface RoleConfig {
   role: string;
   model: string;
+  /** The model used when the primary fails; empty = none (the user sees an error). */
+  fallbackModel?: string;
   maxTokensPerRequest: number;
   maxTokensPerDay: number;
   systemPrompt: string;
@@ -34,6 +36,23 @@ interface AssistantConfig {
   modelLabels?: Record<string, string>;
   availableTools: string[];
 }
+
+/** A Claude model id may carry its reasoning effort as `model|effort=<level>`. */
+function splitClaude(value: string): { base: string; effort: string } {
+  const [base, effort = ''] = value.split('|effort=');
+  return { base, effort };
+}
+
+const isClaudeModel = (value: string) => value.startsWith('claude-');
+
+const CLAUDE_EFFORTS: { value: string; label: string }[] = [
+  { value: '', label: 'Default' },
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+  { value: 'xhigh', label: 'Extra high' },
+  { value: 'max', label: 'Max' },
+];
 
 /** Who each configured role is, in the owner's words. */
 const ROLE_LABELS: Record<string, string> = {
@@ -186,14 +205,52 @@ export default function AiAssistantConfigPage() {
                         <div>
                           <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Model</label>
                           <Select
-                            value={rc.model}
-                            onChange={(e) => updateRoleConfig(rc.role, { model: e.target.value })}
+                            value={splitClaude(rc.model).base}
+                            onChange={(e) => {
+                              const next = e.target.value;
+                              const keep = isClaudeModel(next) ? splitClaude(rc.model).effort : '';
+                              updateRoleConfig(rc.role, { model: keep ? `${next}|effort=${keep}` : next });
+                            }}
                             className="h-8 text-xs"
                             options={(rc.role === 'learner' && config.learnerAvailableModels
                               ? config.learnerAvailableModels
                               : config.availableModels
                             ).map((m) => ({ value: m, label: config.modelLabels?.[m] ?? m }))}
                           />
+                          {isClaudeModel(splitClaude(rc.model).base) && (
+                            <div className="mt-2">
+                              <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Reasoning effort</label>
+                              <Select
+                                value={splitClaude(rc.model).effort}
+                                onChange={(e) => {
+                                  const { base } = splitClaude(rc.model);
+                                  updateRoleConfig(rc.role, { model: e.target.value ? `${base}|effort=${e.target.value}` : base });
+                                }}
+                                className="h-8 text-xs"
+                                options={CLAUDE_EFFORTS}
+                              />
+                            </div>
+                          )}
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Fallback model</label>
+                          <Select
+                            value={splitClaude(rc.fallbackModel ?? '').base}
+                            onChange={(e) => {
+                              const next = e.target.value;
+                              const keep = isClaudeModel(next) ? splitClaude(rc.fallbackModel ?? '').effort : '';
+                              updateRoleConfig(rc.role, { fallbackModel: keep ? `${next}|effort=${keep}` : next });
+                            }}
+                            className="h-8 text-xs"
+                            options={[
+                              { value: '', label: 'None (show an error)' },
+                              ...(rc.role === 'learner' && config.learnerAvailableModels
+                                ? config.learnerAvailableModels
+                                : config.availableModels
+                              ).map((m) => ({ value: m, label: config.modelLabels?.[m] ?? m })),
+                            ]}
+                          />
+                          <p className="mt-1 text-3xs text-admin-fg-muted">Used only when the main model fails.</p>
                         </div>
                         <div>
                           <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Max Tokens/Request</label>

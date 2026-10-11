@@ -86,6 +86,17 @@ public sealed class WhisperConversationAsrProvider(
         var autoLanguage = string.Equals(locale.Trim(), "auto", StringComparison.OrdinalIgnoreCase);
         var lang = autoLanguage ? "auto" : (locale.Length >= 2 ? locale.Substring(0, 2) : "en");
         if (!autoLanguage) form.Add(new StringContent(lang), "language");
+        // Owner decision (12 Oct 2026): keep OET terms in Latin letters inside Arabic speech. Without a
+        // hint, "Writing" came back as "ريتينج" and a model read it as "Reading". The hint is
+        // bilingual on purpose (an English-only hint can pull Arabic speech toward English) and is sent
+        // only for auto-language voice notes, never for the Speaking module's fixed-language calls.
+        if (autoLanguage)
+        {
+            form.Add(new StringContent(
+                "OET, Occupational English Test, Sami, Writing, Reading, Listening, Speaking, referral letter, "
+                + "discharge letter, case notes, sub-test. "
+                + "الـ Writing والـ Reading والـ Listening والـ Speaking، الـ referral letter والـ case notes."), "prompt");
+        }
         form.Add(new StringContent("verbose_json"), "response_format");
 
         var sttLease = await usageRecorder.BeginOperationAsync(new DirectAiOperationRequest

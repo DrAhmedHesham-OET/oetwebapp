@@ -10,7 +10,9 @@
 // The CLI runs with every built-in tool removed (--tools ""), session persistence off
 // (--no-session-persistence) and auto-memory off (CLAUDE_CODE_DISABLE_AUTO_MEMORY=1), so a graded
 // prompt and reply are not written to $CLAUDE_CONFIG_DIR/projects/-tmp on the volume shared with
-// the owner console. Effort is pinned by env (WRITING_CLAUDE_EFFORT). The prompt travels on stdin,
+// the owner console. Effort is pinned by env (WRITING_CLAUDE_EFFORT) for grading; an interactive
+// assistant conversation (marked by the backend with metadata.user_id) may choose its own effort and
+// is sent as a role-labelled transcript. The prompt travels on stdin,
 // never on argv. Any other bookkeeping the CLI keeps under CLAUDE_CONFIG_DIR (credential refresh,
 // caches) is outside those switches. The Codex sidecar is different: see codex/server.mjs.
 
@@ -62,6 +64,50 @@ const login = loginProbe('claude', ['auth', 'status'], parseClaudeAuthStatus);
 //     modelUsage:{ <model>:{ costUSD, contextWindow, ... } } }
 // The facade reads `result` for text and sums modelUsage for tokens/cost.
 
+// Interactive Sami conversation (staff assistants). The .NET adapter sets metadata.user_id to this
+// value only for a chat session; Writing/Speaking grading never does, so grading is untouched.
+const CHAT_USER_ID = 'oet-assistant-chat';
+const CHAT_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
+
+function isChat(body) {
+  return Boolean(body && body.metadata && body.metadata.user_id === CHAT_USER_ID);
+}
+
+function chatEffort(body) {
+  const effort = String((body && body.output_config && body.output_config.effort) || '').toLowerCase();
+  return CHAT_EFFORTS.has(effort) ? effort : null;
+}
+
+function blockText(content) {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .filter((c) => c && typeof c.text === 'string')
+    .map((c) => c.text)
+    .join('\n');
+}
+
+// A conversation needs who said what: grading concatenates, chat labels each turn.
+function buildChatPrompt(body) {
+  const system = body.system;
+  const systemText = Array.isArray(system)
+    ? system.filter((b) => b && typeof b.text === 'string').map((b) => b.text).join('\n\n')
+    : (typeof system === 'string' ? system : '');
+  const turns = [];
+  for (const msg of body.messages || []) {
+    if (!msg) continue;
+    const text = blockText(msg.content).trim();
+    if (!text) continue;
+    turns.push(`${msg.role === 'assistant' ? 'Assistant' : 'User'}: ${text}`);
+  }
+  return [
+    systemText,
+    'Conversation so far (reply only as the Assistant, to the last User message):',
+    turns.join('\n\n'),
+    'Assistant:',
+  ].filter(Boolean).join('\n\n');
+}
+
 function buildPrompt(body) {
   const parts = [];
   const system = body.system;
@@ -85,7 +131,10 @@ function buildPrompt(body) {
 async function complete(body, { signal } = {}) {
   return mutex.run(async () => {
     const model = typeof body.model === 'string' && body.model ? body.model : MODEL;
-    const prompt = buildPrompt(body);
+    const chat = isChat(body);
+    const prompt = chat ? buildChatPrompt(body) : buildPrompt(body);
+    // Grading always runs at the pinned effort. A chat session may ask for its own.
+    const effortToUse = chat ? (chatEffort(body) || EFFORT) : EFFORT;
 
     // Auto-guard (owner directive 2026-09-29): run at the configured effort
     // ("max"). Max thinking can consume the whole completion budget and emit an
@@ -148,7 +197,10 @@ async function complete(body, { signal } = {}) {
 
     // Single attempt at the configured effort. No max→high fallback — the owner
     // pinned effort=high everywhere, which is the proven-working setting.
-    const out = await attempt(EFFORT);
+    let out = await attempt(effortToUse);
+    // Max reasoning can spend the whole budget and answer nothing; for a chat only, retry once at
+    // the pinned effort rather than show the administrator an empty reply.
+    if (!out.text.trim() && chat && effortToUse !== EFFORT) out = await attempt(EFFORT);
     if (!out.text.trim()) throw new Error('claude returned empty completion');
 
     accountUsage.record(out.inputTokens, out.outputTokens);
@@ -162,8 +214,8 @@ async function complete(body, { signal } = {}) {
       content: [{ type: 'text', text: out.text }],
       stop_reason: 'end_turn',
       usage: { input_tokens: out.inputTokens, output_tokens: out.outputTokens },
-      // The effort the grade actually ran at (always the configured value now).
-      effort: EFFORT,
+      // The effort the call actually ran at (the pinned value for grading).
+      effort: effortToUse,
     };
   }, { signal });
 }

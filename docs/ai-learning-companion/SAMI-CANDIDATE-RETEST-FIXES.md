@@ -173,6 +173,22 @@ Status vocabulary follows `SAMI-RUN-STATE.md`: nothing here is "tested" — ther
   quotas, and untouched: the per-feature kill list, the global kill switch, per-user AI disable, the plan feature
   allow-list for non-Sami features, learner credits/attempts, rate limits and the admin dollar-spend switch.
 
+## 3d. Round 4 (12 Oct 2026): fallback setting, Claude on the Max subscription, speech hint
+
+* **Model + fallback, one screen.** `Admin > Sami Model & Provider` (`/admin/ai-assistant/config`): per audience
+  (candidates, admins, tutors) a **Model** and a **Fallback model** dropdown. The fallback is stored as the
+  feature flag `sami_fallback:<audience>` (enabled = on, description = model id) and is read per turn by the
+  assistant gateway; "None" means a failure shows an error. Applies to everyone on that audience at once.
+* **Claude for staff Sami = the existing Claude Max subscription accounts** (`writing-claude-sub`, then
+  `writing-claude-sub-2` as in-class failover). No new sidecar, no paid API. Never offered to candidates (the
+  gateway, the config save and the pickers all refuse it). Model dropdown + reasoning-effort dropdown
+  (low / medium / high / extra high / max) on the Sami panel and on the config screen. The CLI bridge is
+  text-only: no platform tools in this mode (the model is told so).
+* **Shared lane.** Each sidecar runs one request at a time, so an admin turn can queue briefly behind a Writing
+  grade on the same account.
+* **Speech-to-text hint.** Auto-language voice notes now carry a bilingual OET vocabulary prompt so "Writing /
+  Reading / referral letter / case notes" stay in Latin letters.
+
 ## 4. Name, icon, branding (P1, completed against the FINAL PDF)
 
 * Learner-facing identity is **Sami** everywhere the learner sees the assistant: panel title, launcher,

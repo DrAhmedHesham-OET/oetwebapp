@@ -117,7 +117,10 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
   };
 
   const [selectedModel, selectedEffort = ''] = (threadModel ?? '').split('|effort=');
-  const claudeSelected = modelGroups.some((g) => g.provider === 'anthropic' && g.models.includes(selectedModel));
+  // Claude is served by the owner's Max subscription (provider `writing-claude-sub`); `anthropic` is the
+  // retired paid-API group. Either way the model + reasoning-effort controls apply.
+  const isClaudeGroup = (provider: string) => provider === 'anthropic' || provider === 'writing-claude-sub';
+  const claudeSelected = modelGroups.some((g) => isClaudeGroup(g.provider) && g.models.includes(selectedModel));
   const effortLabel = selectedModel.includes('haiku') || selectedModel.includes('opus') ? 'Default (Medium)' : 'Default (High)';
 
   return (
@@ -285,7 +288,7 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
           disabled={modelsLoading || isStreaming}
           onChange={(e) => {
             const model = e.target.value;
-            const isClaude = modelGroups.some((g) => g.provider === 'anthropic' && g.models.includes(model));
+            const isClaude = modelGroups.some((g) => isClaudeGroup(g.provider) && g.models.includes(model));
             void setThreadModel(model === '' ? null : isClaude && selectedEffort ? `${model}|effort=${selectedEffort}` : model);
           }}
           className="min-w-0 flex-1 truncate rounded-lg border border-border bg-background px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
