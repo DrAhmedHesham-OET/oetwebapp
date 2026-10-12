@@ -458,8 +458,17 @@ public sealed class AiAssistantGateway(
             var isClaudeSub = AssistantModelCatalog.IsClaudeSubscriptionCode(candidate.ProviderCode);
             var isAnthropic = isClaudeSub
                 || string.Equals(candidate.ProviderCode, AssistantModelCatalog.AnthropicProviderCode, StringComparison.OrdinalIgnoreCase);
-            var candidateTools = isClaudeSub ? Array.Empty<AiToolDefinition>() : tools;
+            // OpenCode Go: the live check records per model whether the gateway accepts a tools array. A
+            // model that does not is still usable for chat, so it is sent none (and told) rather than
+            // failing every turn or being left out of the list.
+            var openCodeNoTools = candidateIsOpenCodeGo && await OpenCodeGoRejectsToolsAsync(candidate.Model, ct);
+            var candidateTools = isClaudeSub || openCodeNoTools ? Array.Empty<AiToolDefinition>() : tools;
             var candidateSystem = systemMsg?.Content ?? "";
+            if (openCodeNoTools)
+            {
+                candidateSystem += "\n\nNote: in this mode you have no platform tools and cannot look anything up. "
+                    + "Answer from the conversation and your general knowledge, and say plainly when you cannot verify something.";
+            }
             if (isClaudeSub)
             {
                 candidateSystem += "\n\nNote: in this mode you have no platform tools and cannot look anything up. "
@@ -937,6 +946,25 @@ public sealed class AiAssistantGateway(
             // An unreadable setting must never take chat down: no fallback is the safe reading.
             logger.LogWarning(ex, "Could not read the Sami fallback model for {FeatureCode}.", featureCode);
             return null;
+        }
+    }
+
+    /// <summary>True when the live check recorded that this OpenCode Go model rejects a tools array.</summary>
+    private async Task<bool> OpenCodeGoRejectsToolsAsync(string model, CancellationToken ct)
+    {
+        if (db is null) return false;
+        try
+        {
+            var native = AssistantModelCatalog.NativeOpenCodeModel(model);
+            return await db.AiProviderModelCapabilities.AsNoTracking().AnyAsync(c =>
+                c.ProviderCode == OpenCodeProviderDefaults.ProviderCode && c.Model == native
+                && !c.SupportsTools && c.ProbeDetail != null && c.ProbeDetail.StartsWith(OpenCodeGoCatalog.LiveCheckMarker), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // An unreadable capability row must never take chat down: assume tools work.
+            logger.LogWarning(ex, "Could not read the OpenCode Go capability row for {Model}.", model);
+            return false;
         }
     }
 

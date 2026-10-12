@@ -87,6 +87,7 @@ public static class AiAssistantEndpoints
             string threadId,
             [FromServices] IAiAssistantOrchestrator orchestrator,
             [FromServices] IAiProviderRegistry providerRegistry,
+            [FromServices] LearnerDbContext db,
             HttpContext ctx,
             ILoggerFactory loggerFactory,
             [FromBody] SetAiThreadModelRequest? req,
@@ -125,7 +126,7 @@ public static class AiAssistantEndpoints
                 // Role first, so a non-learner learns nothing about whether the provider is switched on.
                 if (GetUserRole(ctx.User) is not (ApplicationUserRoles.Learner or ApplicationUserRoles.Admin or ApplicationUserRoles.Expert))
                     return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "This model is only available to learners and staff.");
-                if (!(await GetOpenCodeModelsAsync(providerRegistry, ct)).Contains(AssistantModelCatalog.NativeOpenCodeModel(model!)))
+                if (!(await GetOpenCodeModelsAsync(providerRegistry, db, ct)).Contains(AssistantModelCatalog.NativeOpenCodeModel(model!)))
                     return new ApiErrorResult(400, "ai_assistant_model_unavailable", "This model is not available right now.");
             }
 
@@ -177,13 +178,14 @@ public static class AiAssistantEndpoints
             var groups = new List<object>();
             // A group also carries each model's reasoning efforts (and, for OpenCode Go, its display
             // name), so the picker shows a per-model effort dropdown without hardcoding vendor facts.
-            object GroupOf(string provider, string label, string[] ids) => new
+            object GroupOf(string provider, string label, string[] ids, IReadOnlyList<OpenCodeGoModel>? live = null) => new
             {
                 provider,
                 label,
                 models = ids,
-                efforts = ids.Where(id => AssistantModelCatalog.EffortsFor(id).Length > 0)
-                    .ToDictionary(id => id, id => AssistantModelCatalog.EffortsFor(id), StringComparer.Ordinal),
+                efforts = ids.Select(id => (Id: id, Efforts: EffortsOf(id, live)))
+                    .Where(x => x.Efforts.Length > 0)
+                    .ToDictionary(x => x.Id, x => x.Efforts, StringComparer.Ordinal),
                 labels = ids.Where(AssistantModelCatalog.IsOpenCodeGoModel)
                     .ToDictionary(id => id, AssistantModelCatalog.SamiModelLabel, StringComparer.Ordinal),
             };
@@ -227,11 +229,11 @@ public static class AiAssistantEndpoints
             // (`opencode|<model>`) because several GLM ids also exist on Z.AI, which serves the bare id.
             if (GetUserRole(ctx.User) == ApplicationUserRoles.Admin)
             {
-                var openCode = await GetOpenCodeReadinessAsync(providerRegistry, ct);
+                var openCode = await GetOpenCodeReadinessAsync(providerRegistry, db, ct);
                 if (openCode.Ready)
                 {
                     var openCodeIds = openCode.Models.Select(m => AssistantModelCatalog.OpenCodeModelPrefix + m).ToArray();
-                    groups.Add(GroupOf(OpenCodeProviderDefaults.ProviderCode, "OpenCode Go (subscription)", openCodeIds));
+                    groups.Add(GroupOf(OpenCodeProviderDefaults.ProviderCode, "OpenCode Go (subscription)", openCodeIds, openCode.Catalog));
                     models = models.Concat(openCodeIds);
                 }
             }
@@ -741,7 +743,7 @@ public static class AiAssistantEndpoints
             // OpenCode Go ids are admin-only: the admin list gets them while the row is ready; the tutor
             // and candidate lists never do. A route already saved on one is still listed (through
             // routedModels) so the dropdown can show it, and the admin list is the only one that keeps it.
-            var openCodeStatus = await GetOpenCodeReadinessAsync(providerRegistry, ct);
+            var openCodeStatus = await GetOpenCodeReadinessAsync(providerRegistry, db, ct);
             var openCodeIds = openCodeStatus.Ready
                 ? openCodeStatus.Models.Select(m => AssistantModelCatalog.OpenCodeModelPrefix + m).ToArray()
                 : Array.Empty<string>();
@@ -762,9 +764,12 @@ public static class AiAssistantEndpoints
                 .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             var modelLabels = availableModels.ToDictionary(m => m, AssistantModelCatalog.SamiModelLabel, StringComparer.Ordinal);
+            // Per model: what the live check observed the gateway ACCEPT (OpenCode Go), else what the
+            // model family documents (Claude).
             var modelEfforts = availableModels
-                .Where(m => AssistantModelCatalog.EffortsFor(m).Length > 0)
-                .ToDictionary(m => m, m => AssistantModelCatalog.EffortsFor(m), StringComparer.Ordinal);
+                .Select(m => (Id: m, Efforts: EffortsOf(m, openCodeStatus.Catalog)))
+                .Where(x => x.Efforts.Length > 0)
+                .ToDictionary(x => x.Id, x => x.Efforts, StringComparer.Ordinal);
 
             var availableTools = catalogTools
                 .Concat(grants.Select(g => g.ToolCode))
@@ -787,6 +792,7 @@ public static class AiAssistantEndpoints
                     endpoint = openCodeStatus.Endpoint,
                     message = openCodeStatus.Message,
                     modelCount = openCodeStatus.Models.Length,
+                    verified = openCodeStatus.Verified,
                 },
             });
         });
@@ -1007,6 +1013,40 @@ public static class AiAssistantEndpoints
             });
         });
 
+        // OpenCode Go live check (owner directive 12 Oct 2026, "test everything end to end"): on demand,
+        // admin only, never CI and never a schedule (the same owner-confirmed in-app self-check pattern as
+        // the Pipeline self-check and the provider capability probe). Start returns immediately; the
+        // screen polls the GET for progress.
+        adminGroup.MapPost("/opencode/live-check", async (
+            [FromServices] IOpenCodeGoLiveCheck liveCheck,
+            [FromServices] LearnerDbContext db,
+            HttpContext http,
+            CancellationToken ct = default) =>
+        {
+            var adminId = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "system";
+            var run = liveCheck.Start(adminId);
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                OccurredAt = DateTimeOffset.UtcNow,
+                ActorId = adminId,
+                ActorName = http.User.FindFirstValue(ClaimTypes.Name) ?? adminId,
+                Action = "OpenCodeGoLiveCheckStarted",
+                ResourceType = "AiConfig",
+                ResourceId = OpenCodeProviderDefaults.ProviderCode,
+                Details = $"run={run.Id}",
+            });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { run = ToLiveCheckDto(run) });
+        }).RequireRateLimiting("PerUserWrite");
+
+        adminGroup.MapGet("/opencode/live-check", (
+            [FromServices] IOpenCodeGoLiveCheck liveCheck) =>
+        {
+            var run = liveCheck.Latest();
+            return Results.Ok(new { run = run is null ? null : ToLiveCheckDto(run) });
+        });
+
         // Safety controls
         adminGroup.MapGet("/safety", async (
             [FromServices] LearnerDbContext db,
@@ -1149,8 +1189,8 @@ public static class AiAssistantEndpoints
            || (capability.SupportsTools && capability.SupportsStreaming && capability.SupportsVision);
 
     /// <summary>The OpenCode models usable right now: the row exists, is active, keyed and on a direct gateway URL.</summary>
-    private static async Task<string[]> GetOpenCodeModelsAsync(IAiProviderRegistry providerRegistry, CancellationToken ct)
-        => (await GetOpenCodeReadinessAsync(providerRegistry, ct)).Models;
+    private static async Task<string[]> GetOpenCodeModelsAsync(IAiProviderRegistry providerRegistry, LearnerDbContext db, CancellationToken ct)
+        => (await GetOpenCodeReadinessAsync(providerRegistry, db, ct)).Models;
 
     /// <summary>
     /// Whether OpenCode Go can serve the admin assistant, and if not, why in words an admin can act on.
@@ -1158,30 +1198,97 @@ public static class AiAssistantEndpoints
     /// token and is not the subscription the owner asked for. An empty allow-list on the row means "no
     /// restriction", exactly as the registry enforces it.
     /// </summary>
-    private sealed record OpenCodeReadiness(bool Ready, string[] Models, string? Endpoint, string? Message);
+    private sealed record OpenCodeReadiness(
+        bool Ready, string[] Models, string? Endpoint, string? Message, IReadOnlyList<OpenCodeGoModel> Catalog, bool Verified);
 
-    private static async Task<OpenCodeReadiness> GetOpenCodeReadinessAsync(IAiProviderRegistry providerRegistry, CancellationToken ct)
+    /// <summary>Efforts for a model id: observed by the live check for OpenCode Go, else the family's.</summary>
+    private static string[] EffortsOf(string id, IReadOnlyList<OpenCodeGoModel>? live)
+    {
+        if (live is not null && AssistantModelCatalog.IsOpenCodeGoModel(id))
+        {
+            var native = AssistantModelCatalog.NativeOpenCodeModel(id);
+            var hit = live.FirstOrDefault(m => string.Equals(m.Id, native, StringComparison.Ordinal));
+            if (hit is not null) return hit.Efforts;
+        }
+
+        return AssistantModelCatalog.EffortsFor(id);
+    }
+
+    private static object ToLiveCheckDto(OpenCodeGoCheckRun run)
+    {
+        var results = run.Snapshot();
+        return new
+        {
+            id = run.Id,
+            status = run.Status,
+            error = run.Error,
+            startedAt = run.StartedAt,
+            completedAt = run.CompletedAt,
+            total = run.Total,
+            done = results.Count,
+            source = run.DiscoverySource,
+            results = results.Select(r => new
+            {
+                model = r.Model,
+                label = r.Label,
+                free = r.Free,
+                protocol = r.Protocol,
+                status = r.Status,
+                chatOk = r.ChatOk,
+                chatLatencyMs = r.ChatLatencyMs,
+                returnedReasoning = r.ReturnedReasoning,
+                streamingOk = r.StreamingOk,
+                toolsAccepted = r.ToolsAccepted,
+                toolCalled = r.ToolCalled,
+                visionOk = r.VisionOk,
+                efforts = r.Efforts.Select(e => new
+                {
+                    effort = e.Effort,
+                    accepted = e.Accepted,
+                    completionTokens = e.CompletionTokens,
+                    reasoningTokens = e.ReasoningTokens,
+                    latencyMs = e.LatencyMs,
+                    error = e.Error,
+                }),
+                endToEndOk = r.EndToEndOk,
+                endToEndLatencyMs = r.EndToEndLatencyMs,
+                endToEndError = r.EndToEndError,
+                note = r.Note,
+            }),
+        };
+    }
+
+    private static async Task<OpenCodeReadiness> GetOpenCodeReadinessAsync(
+        IAiProviderRegistry providerRegistry, LearnerDbContext db, CancellationToken ct)
     {
         var row = await providerRegistry.FindByCodeAsync(OpenCodeProviderDefaults.ProviderCode, ct);
         if (row is null)
-            return new(false, [], null, "The OpenCode provider row does not exist yet. Open Admin > AI Providers and add OpenCode.");
+            return new(false, [], null, "The OpenCode provider row does not exist yet. Open Admin > AI Providers and add OpenCode.", [], false);
         if (!row.IsActive)
-            return new(false, [], null, "OpenCode is switched off. Open Admin > AI Providers > OpenCode and turn Active on.");
+            return new(false, [], null, "OpenCode is switched off. Open Admin > AI Providers > OpenCode and turn Active on.", [], false);
         if (row.Dialect != AiProviderDialect.OpenAiCompatible || !OpenCodeProviderDefaults.IsDirectGatewayBaseUrl(row.BaseUrl))
-            return new(false, [], null, "OpenCode's Base URL must be https://opencode.ai/zen/go/v1 (the OpenCode Go endpoint). Fix it in Admin > AI Providers > OpenCode.");
+            return new(false, [], null, "OpenCode's Base URL must be https://opencode.ai/zen/go/v1 (the OpenCode Go endpoint). Fix it in Admin > AI Providers > OpenCode.", [], false);
         if (string.IsNullOrWhiteSpace(await providerRegistry.GetPlatformKeyAsync(row.Code, ct)))
-            return new(false, [], null, "No API key is saved for OpenCode. Open Admin > AI Providers > OpenCode and paste your OpenCode Go API key (an API key, not OAuth).");
+            return new(false, [], null, "No API key is saved for OpenCode. Open Admin > AI Providers > OpenCode and paste your OpenCode Go API key (an API key, not OAuth).", [], false);
 
         var endpoint = Uri.TryCreate(row.BaseUrl, UriKind.Absolute, out var uri) && uri.AbsolutePath.TrimEnd('/') == "/zen/go/v1" ? "go" : "zen";
         var allowed = row.AllowedModelsCsv.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        var models = AssistantModelCatalog.OpenCodeModels
-            .Where(m => allowed.Length == 0 || allowed.Contains(m, StringComparer.Ordinal))
+        // The offered list: what the live check verified on this key (or, before it has run, the
+        // built-in chat-completions list), narrowed by the row's allow-list when it has one.
+        var (catalog, verified) = await OpenCodeGoCatalog.LoadAsync(db, ct);
+        var offered = catalog
+            .Where(m => allowed.Length == 0 || allowed.Contains(m.Id, StringComparer.Ordinal))
             .ToArray();
+        var models = offered.Select(m => m.Id).ToArray();
         if (models.Length == 0)
-            return new(false, [], endpoint, "OpenCode's allowed-model list contains none of the Go models. Clear that list (empty means all) in Admin > AI Providers > OpenCode.");
+            return new(false, [], endpoint,
+                verified
+                    ? "The live check found no OpenCode Go model that works through Sami. See its results below, fix the cause and run it again."
+                    : "OpenCode's allowed-model list contains none of the Go models. Clear that list (empty means all) in Admin > AI Providers > OpenCode.",
+                [], verified);
         if (endpoint != "go")
-            return new(false, models, endpoint, "OpenCode is pointed at the pay-per-token Zen endpoint, not your Go subscription. Set its Base URL to https://opencode.ai/zen/go/v1.");
-        return new(true, models, endpoint, null);
+            return new(false, models, endpoint, "OpenCode is pointed at the pay-per-token Zen endpoint, not your Go subscription. Set its Base URL to https://opencode.ai/zen/go/v1.", offered, verified);
+        return new(true, models, endpoint, null, offered, verified);
     }
 
     /// <summary>

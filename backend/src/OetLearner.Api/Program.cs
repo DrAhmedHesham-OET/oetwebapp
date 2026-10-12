@@ -2388,6 +2388,10 @@ builder.Services.AddScoped<OetLearner.Api.Services.AiAssistant.IAssistantDocumen
 // Admin-only, on-demand provider/model comparison for Sami (runs only when an admin starts it).
 builder.Services.AddSingleton<OetLearner.Api.Services.AiAssistant.IAssistantComparisonRunner,
     OetLearner.Api.Services.AiAssistant.AssistantComparisonRunner>();
+// Admin-only, on-demand OpenCode Go live check (discovers the key's models, measures protocol, reasoning
+// efforts, streaming, tools and one real Sami turn per model; runs only when an admin starts it).
+builder.Services.AddSingleton<OetLearner.Api.Services.AiAssistant.IOpenCodeGoLiveCheck,
+    OetLearner.Api.Services.AiAssistant.OpenCodeGoLiveCheck>();
 
 // Phase 6b — backfill voice provider rows (TTS/ASR/Phoneme) into the
 // AiProviders registry so admins see them in /admin/ai-providers.

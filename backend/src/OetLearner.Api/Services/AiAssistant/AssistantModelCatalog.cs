@@ -140,7 +140,7 @@ public static class AssistantModelCatalog
         if (string.Equals(model, "gemini_web|3.8 Flash High", StringComparison.Ordinal)) return "Google Gemini — 3.8 Flash High";
         if (string.Equals(model, ZaiProviderDefaults.DefaultModel, StringComparison.OrdinalIgnoreCase)) return "GLM-5.3-Flash (Z.AI)";
         if (IsClaudeApiModel(model)) return $"Claude — {NativeClaudeModel(model)}";
-        if (IsOpenCodeGoModel(model)) return $"{OpenCodeProviderDefaults.LabelFor(NativeOpenCodeModel(model))} · OpenCode Go";
+        if (IsOpenCodeGoModel(model)) return $"{OpenCodeGoCatalog.LabelFor(NativeOpenCodeModel(model))} · OpenCode Go";
         return model;
     }
 
@@ -187,10 +187,13 @@ public static class AssistantModelCatalog
         if (string.IsNullOrWhiteSpace(model)) return false;
         var trimmed = model.Trim();
         if (!trimmed.StartsWith(OpenCodeModelPrefix, StringComparison.Ordinal)) return false;
+        // What is OFFERED is whatever the live check verified on the owner's key, so the id is only
+        // shape-checked here; an id the gateway does not serve is refused by the row's allow-list and by
+        // the provider itself. The effort must be one of the values the check tries.
         var native = NativeOpenCodeModel(trimmed);
-        if (!OpenCodeModelSet.Contains(native)) return false;
+        if (!OpenCodeGoCatalog.IsPlausibleModelId(native)) return false;
         var effort = ModelEffort(trimmed);
-        return effort is null || OpenCodeProviderDefaults.ReasoningEfforts(native).Contains(effort, StringComparer.Ordinal);
+        return effort is null || OpenCodeGoCatalog.EffortLadder.Contains(effort, StringComparer.Ordinal);
     }
 
     /// <summary>The reasoning efforts an admin may choose for this model; empty = no effort control.</summary>

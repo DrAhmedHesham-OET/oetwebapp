@@ -13,6 +13,7 @@ import { Toast } from '@/components/ui/alert';
 import { Tabs } from '@/components/ui/tabs';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import { apiClient, isApiError } from '@/lib/api';
+import { OpenCodeLiveCheck } from '@/components/domain/admin/ai-assistant/opencode-live-check';
 
 interface RoleConfig {
   role: string;
@@ -37,7 +38,7 @@ interface AssistantConfig {
   modelEfforts?: Record<string, string[]>;
   availableTools: string[];
   /** Whether OpenCode Go can serve the admin assistant, and if not, why. */
-  openCode?: { ready: boolean; endpoint?: string | null; message?: string | null; modelCount: number };
+  openCode?: { ready: boolean; endpoint?: string | null; message?: string | null; modelCount: number; verified?: boolean };
 }
 
 /** A model id may carry its reasoning effort as `model|effort=<level>`. */
@@ -110,6 +111,26 @@ export default function AiAssistantConfigPage() {
       loadConfig();
     }
   }, [isAuthenticated, role, loadConfig]);
+
+  /** After a live check: take the new model lists and efforts but keep any unsaved edits to the roles. */
+  const refreshModelCatalog = useCallback(async () => {
+    try {
+      const fresh = await apiClient.get<AssistantConfig>('/v1/admin/ai-assistant/config');
+      setConfig((prev) => (prev
+        ? {
+            ...prev,
+            availableModels: fresh.availableModels,
+            expertAvailableModels: fresh.expertAvailableModels,
+            learnerAvailableModels: fresh.learnerAvailableModels,
+            modelLabels: fresh.modelLabels,
+            modelEfforts: fresh.modelEfforts,
+            openCode: fresh.openCode,
+          }
+        : fresh));
+    } catch {
+      // The page keeps what it already has.
+    }
+  }, []);
 
   const handleSave = useCallback(async () => {
     if (!config || status === 'error') return;
@@ -217,10 +238,11 @@ export default function AiAssistantConfigPage() {
                 {config.openCode && (
                   <p className="rounded-admin border border-admin-border bg-admin-bg-subtle px-3 py-2 text-xs text-admin-fg-muted">
                     {config.openCode.ready
-                      ? `OpenCode Go is connected (${config.openCode.modelCount} models, admins only). Pick one under "Sami for admins".`
+                      ? `OpenCode Go is connected (${config.openCode.modelCount} models, ${config.openCode.verified ? 'verified by the live check' : 'not live-checked yet'}, admins only). Pick one under "Sami for admins".`
                       : `OpenCode Go is not available yet: ${config.openCode.message ?? 'not configured'}`}
                   </p>
                 )}
+                <OpenCodeLiveCheck onFinished={refreshModelCatalog} />
                 {config.roles.map((rc) => (
                   <Card key={rc.role}>
                     <CardContent className="p-4">
