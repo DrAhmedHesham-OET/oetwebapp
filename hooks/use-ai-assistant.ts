@@ -155,6 +155,16 @@ const RECONNECT_DELAYS_MS = [1000, 3000, 6000, 15000, 30000];
 /** SignalR errors that mean the socket died before the hub saw the turn (safe to send again once). */
 const CONNECTION_LOST = /No Connection with that ID|Connection disconnected|connection was stopped|not in the 'Connected' State|Invocation canceled/i;
 
+/** What actually went wrong when a send failed, in words, so a screenshot of the banner is diagnosable. */
+function describeSendFailure(err: unknown): string {
+  const raw = String((err as { message?: unknown } | null)?.message ?? err ?? '').replace(/^Error:\s*/i, '').trim();
+  if (/unauthori[sz]ed|\b40[13]\b/i.test(raw)) return 'your sign-in has expired - reload the page';
+  if (/\b429\b|too many requests/i.test(raw)) return 'too many requests for a moment';
+  if (CONNECTION_LOST.test(raw)) return 'the connection to Sami dropped';
+  if (/time(d)? ?out/i.test(raw)) return 'the server took too long to answer';
+  return raw ? raw.slice(0, 120) : 'unknown error';
+}
+
 export function useAiAssistant(
   tokenOrOptions?: string | null | { token: string | null; autoConnect?: boolean; connectionKey?: string | null },
   userRole?: UserRole | null,
@@ -1051,6 +1061,27 @@ export function useAiAssistant(
           }
         }
       }
+      // Last resort, for ANY failure that left the turn unaccepted: the connection object may be a
+      // zombie (a long-poll whose server-side state is gone after a deploy swap, an expired token),
+      // and the browser cannot tell which. Open a brand-new connection (fresh negotiate, fresh token)
+      // and send once more under the same message id, which the server de-duplicates.
+      if (turnRunningRef.current) {
+        try {
+          await connectRef.current();
+          for (let i = 0; i < 16; i += 1) {
+            const fresh = connectionRef.current;
+            if (fresh && mapHubState(fresh.state) === 'connected') break;
+            await new Promise((resolve) => setTimeout(resolve, 500));
+          }
+          const fresh = connectionRef.current;
+          if (turnRunningRef.current && fresh && mapHubState(fresh.state) === 'connected') {
+            await invokeStartTurn(fresh, threadId, content, context, wire, messageId);
+            return;
+          }
+        } catch (finalError) {
+          err = finalError;
+        }
+      }
       console.error('[AI Assistant] Failed to start turn:', err);
       // The hub never accepted it. Keep the learner's words on screen, flagged, with a way to
       // send them again — silently dropping them is the failure this hook exists to prevent.
@@ -1059,7 +1090,7 @@ export function useAiAssistant(
         pendingUserMessageIdRef.current = null;
         setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, delivery: 'failed' } : m)));
         resetStreaming();
-        setError('That message did not send. Your text is kept — tap Retry to send it again.');
+        setError(`That message did not send (${describeSendFailure(err)}). Your text is kept — tap Retry to send it again.`);
       }
     }
   }, [resetStreaming]);
