@@ -11,14 +11,12 @@ Last updated: 2026-10-12
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
 
-## Active checkpoint - SAMI completion plan P01-P03 + P04 COMPLETE (2026-10-12)
+## Active checkpoint - SAMI completion plan P01-P04 COMPLETE (2026-10-12)
 
 - Plan of record: `docs/ai-learning-companion/REMAINING-WORK-AUDIT-AND-COMPLETION-PLAN-2026-10-12.md` (P01-P13). Executing in plan order.
-- P01 docs `15b91d145`: DECISION_LOG D-008..D-013 canonicalised; PROGRAM-STATUS superseded scope; handoff bannered. Nothing-to-deploy (docs-only) — correct.
-- P02 COMPLETE (a `ce276dc0b`/38250553050, b `10618ed1d`/38251777257 + migration 20270123090000, c `52cbccf11`/38258852407, d `5a3b68555`/38260685496 + migration 20270123110000): badge qualification, immutable release membership/rollback/retrieval pinning, all 10 badge criteria + 7 wiring points, per-source reasons + evaluationRef binding.
-- P03 COMPLETE `c759a7351` live (Deploy production 38271555208, migration 20270124090000): pending proposals (scores + study plans) durable in CompanionPendingProposals; EN/AR/mixed preference + per-thread override (PUT /threads/{id}/language); memory confidence/support/corrections derived in GET /memory; reset scope=learned|all + retained-inventory response + DELETE /preferences; export = full inventory. EF drift lesson: CLR initializer ≠ EF default — never hand-add HasDefaultValue to a snapshot.
-- P04 COMPLETE (a `9c294f13b`/38274178597 + migration 20270124100000, b `fface74fb`/38277487659 + migration 20270124110000): ErrorDnaOccurrences = occurrence-level provenance, replays never double-count; feeders cover writing, objective, official Reading papers, official Listening relational, and Speaking criteria (evidence gates only); ExamVersions = approved-only effective-dated resolver (source+verifier required, never guesses, seeded empty), audited admin CRUD, companion session resolves exam date → version.
-- Register after P04: 104 EXISTS / 47 PARTIAL / 22 MISSING / 11 DEFERRED = 184 (F-004 → EXISTS; F-044 stays PARTIAL on impact evidence). Next: P04 remainder (diagnostic intake F-030, mastery states F-080, timings F-082, checklist F-075), then P05+. All behavioural changes not tested — owner QA.
+- P01 docs `15b91d145`; P02 COMPLETE (a-d, migrations 20270123090000/20270123110000); P03 COMPLETE `c759a7351` (migration 20270124090000); P04 COMPLETE: a `9c294f13b` (20270124100000), b `fface74fb` (20270124110000), remainder `4747d4ace` (Deploy production 38280604146).
+- P04 remainder shipped: F-030 `companion_diagnostic_status` tool (recorded evidence only, approved destination links, refuses invented assessment); F-080 named mastery states + read-time overdue decay on memory/errors + train-mistakes; F-082 GET /v1/companion/analytics/timing (per-question basis only for fixed-42 formats, missing data explicit); F-075 GET/PUT /v1/companion/test-day-checklist persisted as confirmed companion memory (generic prompts, no invented official rules).
+- Register after P04: 108 EXISTS / 43 PARTIAL / 22 MISSING / 11 DEFERRED = 184 (F-004/F-030/F-075/F-080/F-082 → EXISTS). NEXT: P05 (approved corpus coverage: document indexer → eligible ContentPaper/MediaAsset material; extraction proposals unified with drafts/approval; G02 owner-gated). All behavioural changes not tested — owner QA.
 
 ## Active checkpoint - Direct OpenCode gateway (2026-10-08)
 

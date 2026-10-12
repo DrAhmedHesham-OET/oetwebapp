@@ -21,6 +21,17 @@ through `pnpm run ship` with their own release ancestry; nothing else in the pla
 | P03 durable proposals + language modes + memory confidence + reset/export (F-008/F-010/F-042/F-090/F-158) | `c759a7351` (commits `7f63e8cd3` + drift fix `5fb750b61`) | Build images 38271065116 + Deploy production 38271555208, live health 200, green slot, migration `20270124090000` applied; Speaking Module CI 38271065296 green after the drift fix |
 | P04a Error-DNA feeders + occurrence idempotency (F-044) | `9c294f13b` | Build images 38273598530 + Deploy production 38274178597, live health 200, green slot, migration `20270124100000` applied; Speaking Module CI 38273598351 green first-try |
 | P04b official paper feeders + exam-version resolver (F-044/F-004) | `fface74fb` (commits `06a8f504f` + build fix) | Build images 38276882819 + Deploy production 38277487659, live health 200, blue slot, migration `20270124110000` applied. First push `06a8f504f` failed compile (nested listening record field is `Type` not `QuestionType`; ApiException namespace), fixed in `fface74fb` — the standard bounded fix-loop |
+| P04 remainder diagnostic intake + mastery states + timings + checklist (F-030/F-080/F-082/F-075) | `4747d4ace` (commit `0d2c61009` + build fix) | Build images 38280007058 + Deploy production 38280604146, live health 200, green slot. Fix: `(now - due)` is a TimeSpan, no `.Value` |
+
+**P04 is COMPLETE in full** (a: occurrence idempotency + objective/speaking feeders; b: official
+paper feeders + F-004 exam-version resolver; remainder: F-030 diagnostic intake tool,
+F-080 named mastery states with read-time decay, F-082 timing analytics with explicit
+comparability, F-075 persistent test-day checklist — all evidence-gated, none invented).
+Register after P04: 108 EXISTS / 43 PARTIAL / 22 MISSING / 11 DEFERRED = 184 (F-004, F-030,
+F-075, F-080, F-082 → EXISTS this round). **Next package: P05** (approved corpus coverage +
+extraction proposals — extend the document indexer to eligible ContentPaper → MediaAsset
+material, unify extraction proposals with the drafts/approval pipeline; G02 scope stays
+owner-gated).
 
 **P04b is live.** Every released assessment surface now feeds Error DNA: writing grades,
 objective wrong answers, official Reading papers, official Listening (relational), and Speaking
