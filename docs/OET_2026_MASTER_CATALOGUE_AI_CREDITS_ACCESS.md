@@ -743,7 +743,7 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 - Recent recall updates plus older recalls from 2023 onwards
 - 5 Writing letter assessments with personalised correction
 - 1 private Speaking session
-- 5 AI practice credits
+- 5 practice credits
 - Continuous Q&A support during the access period
 
 **Best for:** Medicine candidates who want one comprehensive recorded course covering the full exam.
@@ -767,7 +767,7 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 - Recent recall updates plus older recalls from 2023 onwards
 - 5 Writing letter assessments with personalised correction
 - 1 private Speaking session
-- 5 AI practice credits
+- 5 practice credits
 - Continuous Q&A support during the access period
 
 **Best for:** Physiotherapy candidates who want one comprehensive recorded course covering the full exam.
@@ -791,7 +791,7 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 - Recent recall updates plus older recalls from 2023 onwards
 - 5 Writing letter assessments with personalised correction
 - 1 private Speaking session
-- 5 AI practice credits
+- 5 practice credits
 - Continuous Q&A support during the access period
 
 **Best for:** Allied Health Profession candidates who want one comprehensive recorded course covering the full exam.
@@ -846,7 +846,7 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 
 **Profession:** Nursing | Duration: 30+ hours | Category: Course and assessment bundle
 
-**Website description:** The full Nursing OET course bundled with personalised Writing assessment support and AI practice credits. This option is designed for nurses who want structured learning plus direct feedback on their letters.
+**Website description:** The full Nursing OET course bundled with personalised Writing assessment support and practice credits. This option is designed for nurses who want structured learning plus direct feedback on their letters.
 
 **Access:** 6 months from purchase | Format: Recorded videos, nursing materials and Writing assessments
 
@@ -857,7 +857,7 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 - Everything included in the Full Nursing OET Course
 - 5 Writing letter assessments
 - Detailed correction and voice-note feedback via WhatsApp
-- 5 AI credits for instant practice feedback
+- 5 practice credits for instant feedback
 
 **Best for:** Nurses who want the full recorded course with personalised Writing feedback.
 
@@ -865,7 +865,7 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 
 **Profession:** Nursing | Duration: 30+ hours plus 11+ hours foundation | Category: Premium bundle
 
-**Website description:** The most complete Nursing package, combining the full Nursing OET course, Writing assessment support, AI practice credits and the Basic English foundation course for candidates who want to strengthen their English before or alongside OET preparation.
+**Website description:** The most complete Nursing package, combining the full Nursing OET course, Writing assessment support, practice credits and the Basic English foundation course for candidates who want to strengthen their English before or alongside OET preparation.
 
 **Access:** 6 months from purchase | Format: Recorded videos, nursing materials, assessments and foundation English course
 
@@ -1347,7 +1347,7 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 
 **Profession:** All disciplines | Category: Full mock exam package
 
-**Website description:** One complete OET mock exam covering all four sub-tests. Writing and Speaking are AI-graded, while Listening and Reading are auto-marked using answer-key marking. Mock exam allowances are separate from AI grading credits.
+**Website description:** One complete OET mock exam covering all four sub-tests. Writing and Speaking are assessed with detailed feedback, while Listening and Reading are auto-marked using answer-key marking. Mock exam allowances are separate from assessment credits.
 
 **Access:** 6 months from purchase | Format: One full mock exam across all four sub-tests
 
@@ -1356,9 +1356,9 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 #### Included components
 
 - 1 full mock exam covering Listening, Reading, Writing and Speaking
-- Writing and Speaking AI-graded
+- Writing and Speaking assessed with detailed feedback
 - Listening and Reading auto-marked
-- Mock allowance separate from AI credits
+- Mock allowance separate from assessment credits
 - 6-month validity
 
 **Best for:** Candidates who want one complete exam-style practice run.
@@ -1367,7 +1367,7 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 
 **Profession:** All disciplines | Category: Full mock exam package
 
-**Website description:** Three complete OET mock exams covering all four sub-tests. Writing and Speaking are AI-graded, while Listening and Reading are auto-marked using answer-key marking. Mock exam allowances are separate from AI grading credits.
+**Website description:** Three complete OET mock exams covering all four sub-tests. Writing and Speaking are assessed with detailed feedback, while Listening and Reading are auto-marked using answer-key marking. Mock exam allowances are separate from assessment credits.
 
 **Access:** 6 months from purchase | Format: Three full mock exams across all four sub-tests
 
@@ -1376,9 +1376,9 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 #### Included components
 
 - 3 full mock exams covering Listening, Reading, Writing and Speaking
-- Writing and Speaking AI-graded
+- Writing and Speaking assessed with detailed feedback
 - Listening and Reading auto-marked
-- Mock allowance separate from AI credits
+- Mock allowance separate from assessment credits
 - 6-month validity
 
 **Best for:** Candidates who want several complete practice attempts before the real exam.
@@ -1387,7 +1387,7 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 
 **Profession:** All disciplines | Category: Full mock exam package
 
-**Website description:** Five complete OET mock exams covering all four sub-tests. Writing and Speaking are AI-graded, while Listening and Reading are auto-marked using answer-key marking. Mock exam allowances are separate from AI grading credits.
+**Website description:** Five complete OET mock exams covering all four sub-tests. Writing and Speaking are assessed with detailed feedback, while Listening and Reading are auto-marked using answer-key marking. Mock exam allowances are separate from assessment credits.
 
 **Access:** 6 months from purchase | Format: Five full mock exams across all four sub-tests
 
@@ -1396,9 +1396,9 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 #### Included components
 
 - 5 full mock exams covering Listening, Reading, Writing and Speaking
-- Writing and Speaking AI-graded
+- Writing and Speaking assessed with detailed feedback
 - Listening and Reading auto-marked
-- Mock allowance separate from AI credits
+- Mock allowance separate from assessment credits
 - 6-month validity
 
 **Best for:** Candidates who want repeated full exam simulation and progress tracking.

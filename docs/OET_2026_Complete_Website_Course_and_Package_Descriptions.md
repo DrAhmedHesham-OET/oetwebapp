@@ -120,7 +120,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - Recent recall updates plus older recalls from 2023 onwards
 - 5 Writing letter assessments with personalised correction
 - 1 private Speaking session
-- 5 AI practice credits
+- 5 practice credits
 - Continuous Q&A support during the access period
 
 **Best for:** Medicine candidates who want one comprehensive recorded course covering the full exam.
@@ -144,7 +144,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - Recent recall updates plus older recalls from 2023 onwards
 - 5 Writing letter assessments with personalised correction
 - 1 private Speaking session
-- 5 AI practice credits
+- 5 practice credits
 - Continuous Q&A support during the access period
 
 **Best for:** Physiotherapy candidates who want one comprehensive recorded course covering the full exam.
@@ -168,7 +168,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - Recent recall updates plus older recalls from 2023 onwards
 - 5 Writing letter assessments with personalised correction
 - 1 private Speaking session
-- 5 AI practice credits
+- 5 practice credits
 - Continuous Q&A support during the access period
 
 **Best for:** Allied Health Profession candidates who want one comprehensive recorded course covering the full exam.
@@ -186,7 +186,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 #### Included components
 
 - Everything included in the Full Condensed Recorded Medicine Course
-- 5 AI practice credits
+- 5 practice credits
 - TutorBook as a personalised watermarked PDF
 - 8 full 2026 recall-based OET exams covering Listening, Reading, Writing and Speaking
 - The main exam ideas and recall themes from 2026 across all four sub-tests
@@ -216,7 +216,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - Recall-based Nursing Writing letters and model answers
 - Recall-based Nursing Speaking cards with expected ideas
 - Listening and Reading practice library
-- 5 AI practice credits
+- 5 practice credits
 - Continuous Q&A support during the access period
 
 **Best for:** Nurses who need a complete recorded course without bundled assessments.
@@ -227,7 +227,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 
 **Profession:** Nursing | **Duration:** 30+ hours | **Category:** Course and assessment bundle
 
-**Website description:** The full Nursing OET course bundled with personalised Writing assessment support and AI practice credits. This option is designed for nurses who want structured learning plus direct feedback on their letters.
+**Website description:** The full Nursing OET course bundled with personalised Writing assessment support and practice credits. This option is designed for nurses who want structured learning plus direct feedback on their letters.
 
 **Access:** 6 months from purchase | **Format:** Recorded videos, nursing materials and Writing assessments
 
@@ -236,7 +236,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - Everything included in the Full Nursing OET Course
 - 5 Writing letter assessments
 - Detailed correction and voice-note feedback via WhatsApp
-- 5 AI credits for instant practice feedback
+- 5 practice credits for instant feedback
 
 **Best for:** Nurses who want the full recorded course with personalised Writing feedback.
 
@@ -246,14 +246,14 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 
 **Profession:** Nursing | **Duration:** 30+ hours plus 11+ hours foundation | **Category:** Premium bundle
 
-**Website description:** The most complete Nursing package, combining the full Nursing OET course, Writing assessment support, AI practice credits and the Basic English foundation course for candidates who want to strengthen their English before or alongside OET preparation.
+**Website description:** The most complete Nursing package, combining the full Nursing OET course, Writing assessment support, practice credits and the Basic English foundation course for candidates who want to strengthen their English before or alongside OET preparation.
 
 **Access:** 6 months from purchase | **Format:** Recorded videos, nursing materials, assessments and foundation English course
 
 #### Included components
 
 - Everything included in the Nursing Course + Assessment Package
-- 5 AI practice credits
+- 5 practice credits
 - Basic English Course - Preparation for OET
 - 11+ hours of foundation English training
 - Grammar, vocabulary and sentence-formation support
@@ -277,7 +277,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - Pharmacy-specific Writing examples and model answers
 - Pharmacy Speaking cards with expected ideas and useful language
 - Recall-based practice resources
-- 5 AI practice credits
+- 5 practice credits
 - Continuous Q&A support during the access period
 
 **Best for:** Pharmacists who want profession-specific OET preparation rather than a general course.
@@ -320,7 +320,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - High-yield exam strategies and practical techniques
 - Recall-based guidance for recent exam trends
 - Selected study materials and Listening recalls
-- 5 AI practice credits
+- 5 practice credits
 
 **Best for:** Candidates who need fast, focused preparation across all four sub-tests.
 
@@ -340,7 +340,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - Assessment of 3 Writing letters
 - Estimated score, detailed correction and voice-note feedback
 - Letters may be candidate-chosen or recall-recommended
-- 5 AI practice credits
+- 5 practice credits
 
 **Best for:** Crash-course candidates who want limited but focused Writing feedback.
 
@@ -360,7 +360,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - Assessment of 5 Writing letters
 - Estimated score, detailed correction and voice-note feedback
 - Letters may be candidate-chosen or recall-recommended
-- 5 AI practice credits
+- 5 practice credits
 
 **Best for:** Crash-course candidates who want more extensive Writing assessment support.
 
@@ -1088,16 +1088,16 @@ Leave one-way drills behind. Speak live with a responsive virtual patient in nat
 
 **Profession:** All disciplines | **Category:** Full mock exam package
 
-**Website description:** One complete OET mock exam covering all four sub-tests. Writing and Speaking are AI-graded, while Listening and Reading are auto-marked using answer-key marking. Mock exam allowances are separate from AI grading credits.
+**Website description:** One complete OET mock exam covering all four sub-tests. Writing and Speaking are assessed with detailed feedback, while Listening and Reading are auto-marked using answer-key marking. Mock exam allowances are separate from assessment credits.
 
 **Access:** 6 months from purchase | **Format:** One full mock exam across all four sub-tests
 
 #### Included components
 
 - 1 full mock exam covering Listening, Reading, Writing and Speaking
-- Writing and Speaking AI-graded
+- Writing and Speaking assessed with detailed feedback
 - Listening and Reading auto-marked
-- Mock allowance separate from AI credits
+- Mock allowance separate from assessment credits
 - 6-month validity
 
 **Best for:** Candidates who want one complete exam-style practice run.
@@ -1108,16 +1108,16 @@ Leave one-way drills behind. Speak live with a responsive virtual patient in nat
 
 **Profession:** All disciplines | **Category:** Full mock exam package
 
-**Website description:** Three complete OET mock exams covering all four sub-tests. Writing and Speaking are AI-graded, while Listening and Reading are auto-marked using answer-key marking. Mock exam allowances are separate from AI grading credits.
+**Website description:** Three complete OET mock exams covering all four sub-tests. Writing and Speaking are assessed with detailed feedback, while Listening and Reading are auto-marked using answer-key marking. Mock exam allowances are separate from assessment credits.
 
 **Access:** 6 months from purchase | **Format:** Three full mock exams across all four sub-tests
 
 #### Included components
 
 - 3 full mock exams covering Listening, Reading, Writing and Speaking
-- Writing and Speaking AI-graded
+- Writing and Speaking assessed with detailed feedback
 - Listening and Reading auto-marked
-- Mock allowance separate from AI credits
+- Mock allowance separate from assessment credits
 - 6-month validity
 
 **Best for:** Candidates who want several complete practice attempts before the real exam.
@@ -1128,16 +1128,16 @@ Leave one-way drills behind. Speak live with a responsive virtual patient in nat
 
 **Profession:** All disciplines | **Category:** Full mock exam package
 
-**Website description:** Five complete OET mock exams covering all four sub-tests. Writing and Speaking are AI-graded, while Listening and Reading are auto-marked using answer-key marking. Mock exam allowances are separate from AI grading credits.
+**Website description:** Five complete OET mock exams covering all four sub-tests. Writing and Speaking are assessed with detailed feedback, while Listening and Reading are auto-marked using answer-key marking. Mock exam allowances are separate from assessment credits.
 
 **Access:** 6 months from purchase | **Format:** Five full mock exams across all four sub-tests
 
 #### Included components
 
 - 5 full mock exams covering Listening, Reading, Writing and Speaking
-- Writing and Speaking AI-graded
+- Writing and Speaking assessed with detailed feedback
 - Listening and Reading auto-marked
-- Mock allowance separate from AI credits
+- Mock allowance separate from assessment credits
 - 6-month validity
 
 **Best for:** Candidates who want repeated full exam simulation and progress tracking.

@@ -441,9 +441,9 @@ public partial class LearnerService
                 break;
             case "mock":
                 features.Add($"{mocks} full mock exam{(mocks == 1 ? string.Empty : "s")} — all 4 subtests");
-                features.Add("Writing + Speaking AI-graded");
+                features.Add("Writing + Speaking assessed with detailed feedback");
                 features.Add("Listening + Reading auto-marked");
-                features.Add("Separate from AI credits");
+                features.Add("Separate from assessment credits");
                 features.Add(validity);
                 break;
         }
