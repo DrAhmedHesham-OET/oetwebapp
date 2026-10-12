@@ -19,8 +19,7 @@ public static class CompanionTutorBriefEndpoints
             HttpContext http,
             string sessionId,
             LearnerDbContext db,
-            ICompanionMemoryService memory,
-            IErrorDnaService errorDna,
+            ICompanionEvidenceProjection evidence,
             TimeProvider clock,
             CancellationToken ct) =>
         {
@@ -28,6 +27,10 @@ public static class CompanionTutorBriefEndpoints
                 .FirstOrDefaultAsync(s => s.Id == sessionId, ct);
             if (session is null)
                 return new ApiErrorResult(404, "session_not_found", "Tutoring session not found.");
+
+            // F-108 — the shared evidence projection: the brief and the handoff
+            // summary read the SAME scores/weaknesses/focus source.
+            var projection = await evidence.BuildAsync(session.LearnerUserId, ct);
 
             var viewerId = http.UserId();
             if (!http.User.IsInRole("admin") && viewerId != session.ExpertUserId)
@@ -56,14 +59,8 @@ public static class CompanionTutorBriefEndpoints
                 }
             }
 
-            var weaknesses = await errorDna.TopWeaknessesAsync(session.LearnerUserId, 5, ct);
-
-            var memoryEntries = await memory.GetCurrentAsync(session.LearnerUserId, CompanionMemoryLayers.Learning, ct);
-            var recentScores = memoryEntries
-                .Where(m => m.ConfirmedAt != null)
-                .OrderByDescending(m => m.RecordedAt)
-                .Take(6)
-                .Select(m => new { subtest = m.Subtest, kind = m.Kind, content = m.Content, recordedAt = m.RecordedAt })
+            var recentScores = projection.Scores
+                .Select(s => new { subtest = s.Subtest, kind = s.Kind, content = s.Content, recordedAt = s.RecordedAt })
                 .ToList();
 
             var plan = await db.StudyPlans.AsNoTracking()
@@ -84,9 +81,10 @@ public static class CompanionTutorBriefEndpoints
                 learnerNotes = session.LearnerNotes,
                 learner = new { userId = session.LearnerUserId, professionId, examDate },
                 weakSubtests,
-                topWeaknesses = weaknesses
+                topWeaknesses = projection.Weaknesses
                     .Select(w => new { w.Category, w.Subtest, w.Pattern, w.EvidenceCount, w.MasteryScore })
                     .ToList(),
+                recommendedFocus = projection.RecommendedFocus,
                 recentScores,
                 activePlan = plan is null ? null : new { plan.Version, plan.WeakSkillFocus, plan.TotalWeeks },
                 openHandoffs,

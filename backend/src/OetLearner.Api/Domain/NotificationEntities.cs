@@ -13,6 +13,7 @@ public enum NotificationEventKey
     LearnerReviewReworkRequested,
     LearnerStudyPlanRegenerated,
     LearnerStudyPlanDueReminder,
+    LearnerCompanionReminder,
     LearnerReadinessUpdated,
     LearnerInvoiceFailed,
     LearnerSubscriptionChanged,

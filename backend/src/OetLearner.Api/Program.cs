@@ -2335,6 +2335,12 @@ builder.Services.AddScoped<OetLearner.Api.Services.AiTools.Tools.CompanionScoreP
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionDiagnosticStatusTool>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
+    OetLearner.Api.Services.AiTools.Tools.CompanionSetReminderTool>();
+builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
+    OetLearner.Api.Services.AiTools.Tools.CompanionReportAnswerTool>();
+builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionEvidenceProjection,
+    OetLearner.Api.Services.Companion.CompanionEvidenceProjection>();
+builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionRecordScoresTool>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionConfirmScoresTool>();

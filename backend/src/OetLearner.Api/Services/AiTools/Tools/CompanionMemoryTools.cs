@@ -860,6 +860,176 @@ public sealed class CompanionDiagnosticStatusTool(
 }
 
 /// <summary>
+/// F-105 — set a reminder at the learner's request. Creates a REAL durable
+/// in-app notification through the platform's own NotificationService (the
+/// LearnerCompanionReminder event), so it lands in the learner's notifications
+/// with the tracking surface every notification has.
+///
+/// <para>
+/// Idempotency is the platform's own dedup: the action reference is
+/// thread:turn, so a retried tool call inside the same turn resolves to the
+/// SAME DedupeKey and returns the existing notification instead of creating a
+/// second one — a different turn is a new reminder.
+/// </para>
+///
+/// <para>
+/// Delivery is immediate with the due moment in the copy; future-scheduled
+/// firing is not built and the tool says so rather than promising a later push.
+/// </para>
+/// </summary>
+public sealed class CompanionSetReminderTool(
+    ICompanionContextResolver contexts,
+    NotificationService notifications) : IAiToolExecutor
+{
+    public string Code => "companion_set_reminder";
+    public string Description => "Set a reminder for the learner in their notifications. Creates a real notification with the reminder text and when it is for; duplicates within the same conversation turn are deduplicated by the platform.";
+    public AiToolCategory Category => AiToolCategory.Write;
+    public string JsonSchemaArgs => """
+    {
+      "type":"object",
+      "properties":{
+        "text":{"type":"string","minLength":3,"maxLength":200},
+        "when":{"type":"string","maxLength":40,"description":"When the reminder is for, in the learner's words — e.g. 'tomorrow 9am', 'Friday', 'the night before my exam'."}
+      },
+      "required":["text"],
+      "additionalProperties":false
+    }
+    """;
+
+    public async Task<AiToolExecutionResult> ExecuteAsync(JsonElement args, AiToolContext ctx, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(ctx.UserId)) return CompanionToolGuards.NoUser();
+        if (string.IsNullOrEmpty(ctx.ThreadId) || string.IsNullOrEmpty(ctx.TurnId))
+            return new AiToolExecutionResult(AiToolOutcome.RbacDenied, null, "no_thread", "thread and turn ids required");
+        var context = await contexts.ResolveAsync(ctx.UserId!, new CompanionContextEnvelope(), ct);
+        if (!context.ActionsEnabled) return CompanionToolGuards.ActionsOff();
+
+        var text = args.TryGetProperty("text", out var textEl) && textEl.ValueKind == JsonValueKind.String
+            ? textEl.GetString()!.Trim()
+            : string.Empty;
+        if (text.Length < 3)
+            return new AiToolExecutionResult(AiToolOutcome.ArgsInvalid, null, "text_required", "state what the reminder is for");
+        var when = args.TryGetProperty("when", out var whenEl) && whenEl.ValueKind == JsonValueKind.String
+            ? whenEl.GetString()!.Trim()
+            : string.Empty;
+
+        var notificationId = await notifications.CreateForLearnerAsync(
+            NotificationEventKey.LearnerCompanionReminder,
+            ctx.UserId!,
+            entityType: "companion_reminder",
+            // The action reference: thread+turn makes a same-turn retry dedupe to
+            // the existing notification (the service returns the existing id).
+            entityId: $"{ctx.ThreadId}:{ctx.TurnId}",
+            versionOrDateBucket: DateTimeOffset.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            payload: new Dictionary<string, object?>
+            {
+                ["itemTitle"] = text,
+                ["dueLabel"] = string.IsNullOrWhiteSpace(when) ? "as you asked" : when,
+            },
+            ct);
+
+        if (string.IsNullOrWhiteSpace(notificationId))
+        {
+            return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
+            {
+                status = "failed",
+                instruction = "The reminder could not be created for this account. Say so plainly; do not claim it was set.",
+            }));
+        }
+
+        return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
+        {
+            status = "set",
+            notification_id = notificationId,
+            reminder = new { text, when = string.IsNullOrWhiteSpace(when) ? "as asked" : when },
+            instruction = "Confirm the reminder is in their notifications, and repeat exactly what it says and when it is for. Delivery is immediate — do not promise a push or an email at the reminder moment.",
+        }));
+    }
+}
+
+/// <summary>
+/// F-109 — report a wrong answer, from the question the learner is looking at.
+/// Creates a durable SUPPORT handoff (the existing workflow, with its queue,
+/// claim and resolution lifecycle) and returns its tracking link. Idempotent
+/// per (learner, question, concern): an open report with the same reference is
+/// returned instead of duplicated.
+/// </summary>
+public sealed class CompanionReportAnswerTool(
+    ICompanionContextResolver contexts,
+    LearnerDbContext db,
+    ICompanionHandoffService handoffs,
+    TimeProvider clock) : IAiToolExecutor
+{
+    public string Code => "companion_report_answer";
+    public string Description => "Report a possibly wrong question/answer to the platform team. Creates a support record with the question reference and returns the learner's tracking link. Reporting the same question twice returns the existing report.";
+    public AiToolCategory Category => AiToolCategory.Write;
+    public string JsonSchemaArgs => """
+    {
+      "type":"object",
+      "properties":{
+        "question_reference":{"type":"string","minLength":1,"maxLength":120,"description":"The question id or the exact reference the learner can see on their screen."},
+        "concern":{"type":"string","minLength":3,"maxLength":500,"description":"What the learner believes is wrong, in their words."}
+      },
+      "required":["question_reference","concern"],
+      "additionalProperties":false
+    }
+    """;
+
+    public async Task<AiToolExecutionResult> ExecuteAsync(JsonElement args, AiToolContext ctx, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(ctx.UserId)) return CompanionToolGuards.NoUser();
+        var context = await contexts.ResolveAsync(ctx.UserId!, new CompanionContextEnvelope(), ct);
+        if (!context.ActionsEnabled) return CompanionToolGuards.ActionsOff();
+
+        var reference = args.TryGetProperty("question_reference", out var refEl) && refEl.ValueKind == JsonValueKind.String
+            ? refEl.GetString()!.Trim()
+            : string.Empty;
+        var concern = args.TryGetProperty("concern", out var concernEl) && concernEl.ValueKind == JsonValueKind.String
+            ? concernEl.GetString()!.Trim()
+            : string.Empty;
+        if (reference.Length == 0)
+            return new AiToolExecutionResult(AiToolOutcome.ArgsInvalid, null, "reference_required", "name the question the learner is reporting");
+        if (concern.Length < 3)
+            return new AiToolExecutionResult(AiToolOutcome.ArgsInvalid, null, "concern_required", "state what the learner believes is wrong");
+
+        // Idempotency: an OPEN report by this learner naming the same question
+        // reference is returned, not duplicated. Resolved reports stay resolved —
+        // a fresh report after a fix is legitimate.
+        var anchor = $"[question:{reference}]";
+        var existing = await db.CompanionHandoffs.AsNoTracking()
+            .FirstOrDefaultAsync(h => h.UserId == ctx.UserId
+                                      && h.Route == "support"
+                                      && h.Status != "resolved"
+                                      && h.Issue.Contains(anchor), ct);
+        if (existing is not null)
+        {
+            return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
+            {
+                status = "already_reported",
+                report_id = existing.Id,
+                existing_status = existing.Status,
+                instruction = "This question is already reported and open — tell the learner, give the status, and do not create another report.",
+            }));
+        }
+
+        var handoff = await handoffs.CreateAsync(
+            ctx.UserId!,
+            string.IsNullOrEmpty(ctx.ThreadId) ? "no-thread" : ctx.ThreadId!,
+            "support",
+            $"{anchor} {concern}",
+            ct);
+
+        return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
+        {
+            status = "reported",
+            report_id = handoff.Id,
+            track_url = "/handoffs",
+            instruction = "Confirm the report with its reference, say the platform team will review it, and point the learner to their handoffs page to track it. Do not promise a fix or a timeline.",
+        }));
+    }
+}
+
+/// <summary>
 /// F-085 — the weekly progress report.
 ///
 /// <para>

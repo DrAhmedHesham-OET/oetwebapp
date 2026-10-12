@@ -82,6 +82,8 @@ public sealed class AiToolCatalogSeederHostedService(
         "companion_weekly_report",
         "companion_learning_fingerprint",
         "companion_diagnostic_status",
+        "companion_set_reminder",
+        "companion_report_answer",
         // `search_recall_set` was defined, DI-registered and allowlisted, but absent from this
         // grant list, so `AiFeatureToolGrant` never reached it and the learner turn could never
         // resolve it. It is a read-only search of the learner's OWN recall set

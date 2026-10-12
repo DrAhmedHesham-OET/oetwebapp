@@ -24,8 +24,7 @@ public interface ICompanionHandoffService
 
 public sealed class CompanionHandoffService(
     LearnerDbContext db,
-    ICompanionMemoryService memory,
-    IErrorDnaService errorDna,
+    ICompanionEvidenceProjection evidence,
     TimeProvider clock) : ICompanionHandoffService
 {
     public async Task<CompanionHandoff> CreateAsync(string userId, string threadId, string route, string issue, CancellationToken ct)
@@ -33,15 +32,14 @@ public sealed class CompanionHandoffService(
         var now = clock.GetUtcNow();
         route = route.Trim().ToLowerInvariant() is "support" ? "support" : "tutor";
 
-        var scoreEntries = await memory.GetCurrentAsync(userId, CompanionMemoryLayers.Learning, ct);
-        var scores = scoreEntries
-            .Where(m => m.Kind is "score" or "test_date" || m.Subtest != "general")
-            .Where(m => m.ConfirmedAt != null)
-            .OrderByDescending(m => m.RecordedAt)
-            .Take(8)
-            .Select(m => new { kind = m.Kind, subtest = m.Subtest, content = m.Content, recordedAt = m.RecordedAt })
+        // F-108 — the shared evidence projection: the handoff summary and the
+        // tutor pre-session brief read the SAME source, so they can never
+        // disagree about what the learner's record says.
+        var projection = await evidence.BuildAsync(userId, ct);
+        var scores = projection.Scores
+            .Select(s => new { kind = s.Kind, subtest = s.Subtest, content = s.Content, recordedAt = s.RecordedAt })
             .ToList();
-        var weaknesses = await errorDna.TopWeaknessesAsync(userId, 5, ct);
+        var weaknesses = projection.Weaknesses;
 
         var summary = new System.Text.StringBuilder();
         summary.AppendLine(route == "support"

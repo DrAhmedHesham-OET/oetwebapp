@@ -122,6 +122,8 @@ public sealed class AiToolRegistry : IAiToolRegistry
         // F-030 companion-led diagnostic intake: read-only over the learner's OWN
         // recorded diagnostic sessions; resolves links through the destination registry.
         "companion_diagnostic_status",
+        "companion_set_reminder",
+        "companion_report_answer",
     };
 
     /// <summary>
