@@ -136,6 +136,14 @@ public sealed record CompanionTurnContext
     /// <summary>F-095 — surface-specific anchor for the selection.</summary>
     public string? SelectionAnchor { get; init; }
 
+    /// <summary>
+    /// F-096 — the learner's Speaking session context, resolved and OWNERSHIP-CHECKED
+    /// server-side when the turn's surface is a Speaking session the learner owns.
+    /// Only teaching-safe fields survive (task type, profession, state) — never the
+    /// transcript, never recorded answers.
+    /// </summary>
+    public SpeakingSessionContext? SpeakingContext { get; init; }
+
     /// <summary>Bounded surface context. Never expands entitlement.</summary>
     public CompanionContextEnvelope Envelope { get; init; } = new();
 
@@ -156,3 +164,14 @@ public sealed record CompanionTurnContext
     /// </summary>
     public bool ScoreDisplayEnabled { get; init; }
 }
+
+
+/// <summary>F-096 — the permitted projection of an owned Speaking session. The
+/// resolver fills it only when the session row belongs to the caller; the
+/// transcript, recorded answers and audio never travel through it.</summary>
+public sealed record SpeakingSessionContext(
+    string SessionId,
+    string TaskTypeCode,
+    string Profession,
+    string SubtestCode,
+    string State);

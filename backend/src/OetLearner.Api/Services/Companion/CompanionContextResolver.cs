@@ -100,6 +100,12 @@ public sealed class CompanionContextResolver(
         var selectionText = ClampSelection(safeEnvelope.SelectionText, MaxSelectionChars);
         var selectionAnchor = ClampSelection(safeEnvelope.SelectionAnchor, MaxSelectionAnchorChars);
 
+        // F-096 — an authoritative Speaking context, resolved server-side: the row
+        // must exist AND belong to the caller, so a client-supplied foreign session
+        // id reads as no context rather than someone else's session. The permitted
+        // projection is teaching-safe only (task type, profession, state).
+        var speakingContext = await ResolveSpeakingContextAsync(userId, safeEnvelope, ct);
+
         // F-010 — the thread's temporary language override, when this turn belongs
         // to a conversation. Ownership is part of the filter: a foreign thread id
         // reads as no override, never as someone else's setting.
@@ -135,6 +141,7 @@ public sealed class CompanionContextResolver(
             LanguageOverride = NormaliseLanguageOverride(languageOverride),
             SelectionText = selectionText,
             SelectionAnchor = selectionAnchor,
+            SpeakingContext = speakingContext,
             // The client-sent ExamMode is discarded; only the server value survives.
             Envelope = safeEnvelope with { ExamMode = examMode },
             ExamMode = examMode,
@@ -304,5 +311,29 @@ public sealed class CompanionContextResolver(
         if (string.IsNullOrWhiteSpace(value)) return null;
         var trimmed = value.Trim();
         return trimmed.Length == 0 ? null : trimmed.Length <= max ? trimmed : trimmed[..max];
+    }
+
+    /// <summary>
+    /// F-096 — the authoritative Speaking context for this turn. The envelope names
+    /// the surface and resource; this method decides what that means: only a
+    /// SpeakingSession the caller OWNS produces a context, and only the permitted
+    /// teaching-safe fields are read. Nothing about the transcript, recorded
+    /// answers or audio ever leaves the row.
+    /// </summary>
+    private async Task<SpeakingSessionContext?> ResolveSpeakingContextAsync(
+        string userId, CompanionContextEnvelope envelope, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(envelope.ResourceId)) return null;
+        if (!string.Equals(envelope.Surface, "speaking", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(envelope.Surface, "speaking_session", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return await db.SpeakingSessions.AsNoTracking()
+            .Where(s => s.Id == envelope.ResourceId && s.UserId == userId)
+            .Select(s => new SpeakingSessionContext(
+                s.Id, s.TaskTypeCode, s.Profession, s.SubtestCode, s.State))
+            .FirstOrDefaultAsync(ct);
     }
 }

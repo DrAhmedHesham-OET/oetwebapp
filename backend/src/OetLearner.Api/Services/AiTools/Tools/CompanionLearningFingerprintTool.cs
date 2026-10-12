@@ -59,6 +59,9 @@ public sealed class CompanionLearningFingerprintTool(
     // not the learner's lifetime.
     private const int MaxAttemptsConsidered = 25;
 
+    /// <summary>F-069 — bound on graded Listening answers considered per call.</summary>
+    private const int MaxListeningAnswers = 600;
+
     // Minimum answer counts before a STATEMENT is made. These are reporting
     // floors, not benchmarks: they exist so a "pattern" is never asserted from a
     // handful of answers, and they are echoed in the payload so the model can
@@ -125,11 +128,39 @@ public sealed class CompanionLearningFingerprintTool(
         if (string.IsNullOrEmpty(ctx.UserId)) return CompanionToolGuards.NoUser();
         var context = await contexts.ResolveAsync(ctx.UserId!, new CompanionContextEnvelope(), ct);
         if (!context.ActionsEnabled) return CompanionToolGuards.ActionsOff();
+
+        // F-068/F-069 — server exam-mode refusal: coaching on submitted evidence is
+        // legitimate between attempts, never during one. The exam mode is resolved
+        // server-side from live attempts, not taken from the client.
+        if (context.ExamMode)
+        {
+            return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
+            {
+                can_report = false,
+                reason = "exam_in_progress",
+                instruction = "The learner is inside a protected attempt right now. Refuse coaching plainly, wish them well, and offer to go through their evidence afterwards.",
+            }));
+        }
+
         return await BuildAsync(ctx.UserId!, ct);
     }
 
     private async Task<AiToolExecutionResult> BuildAsync(string userId, CancellationToken ct)
     {
+        // F-069 — listening per-part evidence, queried unconditionally so a learner
+        // with graded Listening but no Reading still gets coaching on what exists.
+        var listeningRaw = await (
+            from answer in db.ListeningAnswers.AsNoTracking()
+            join attempt in db.ListeningAttempts.AsNoTracking() on answer.ListeningAttemptId equals attempt.Id
+            where attempt.UserId == userId && answer.IsCorrect != null
+            orderby attempt.StartedAt descending
+            select new { answer.IsCorrect, answer.SelectedDistractorCategory, PartCode = (ListeningPartCode?)answer.Question!.Part!.PartCode })
+            .Take(MaxListeningAnswers)
+            .ToListAsync(ct);
+        var listeningRows = listeningRaw
+            .Select(x => (IsCorrect: x.IsCorrect ?? false, Distractor: x.SelectedDistractorCategory, PartCode: x.PartCode))
+            .ToList();
+
         // Bounded window: the learner's most recent graded Reading attempts.
         var window = await db.ReadingAttempts.AsNoTracking()
             .Where(a => a.UserId == userId && a.Answers.Any(x => x.IsCorrect != null))
@@ -153,6 +184,7 @@ public sealed class CompanionLearningFingerprintTool(
                     "The learner has no graded Reading answers yet, so there is no fingerprint to describe. Say that " +
                     "plainly and offer a short Reading practice set or a diagnostic instead — never describe study " +
                     "behaviour that was never recorded.",
+                listening = ListeningBlock(listeningRows),
             }));
         }
 
@@ -463,6 +495,86 @@ public sealed class CompanionLearningFingerprintTool(
             basis = "Answers the learner themselves marked to revisit on review (ReadingAnswer.FlaggedForReview).",
         };
 
+        // F-068 — per-part coaching: accuracy and evidenced distractor
+        // susceptibility per Reading part, computed only from graded answers (all
+        // post-submission evidence by construction).
+        object PerPartBlock() => new
+        {
+            can_report = rows.Count > 0,
+            parts = parts.Select(p =>
+            {
+                var partRows = rows.Where(r => r.Part == p).ToList();
+                var partIncorrect = partRows.Where(r => !r.IsCorrect).ToList();
+                var partTagged = partIncorrect.Where(r => r.Distractor is not null).ToList();
+                var partAccuracy = Accuracy(partRows);
+                return new
+                {
+                    part = p.ToString(),
+                    answers = partAccuracy.Answers,
+                    correct = partAccuracy.Correct,
+                    accuracy_percent = partAccuracy.AccuracyPercent,
+                    top_distractors = DistractorLabels
+                        .Select(l => new { category = l.Label, misses = partTagged.Count(r => r.Distractor == l.Category) })
+                        .Where(x => x.misses > 0)
+                        .OrderByDescending(x => x.misses)
+                        .Take(3),
+                    tagged_misses = partTagged.Count,
+                };
+            }).ToList(),
+            basis =
+                "Per-part accuracy over the graded answers in scope; distractor susceptibility only where the wrong " +
+                "option carried authoring metadata. All of it is post-submission evidence.",
+            instruction =
+                "Coach the weakest part FIRST with its own numbers, and name a distractor type only where its misses " +
+                "are tagged. Parts with few answers in scope are thin evidence — say so rather than ranking on two rows.",
+        };
+
+        // F-069 — listening per-part coaching. Accuracy and tagged distractor
+        // categories per Listening part, from graded relational answers only.
+        // Accent difficulty is deliberately NOT computed: attributing a miss to an
+        // accent needs the acoustic evidence, which this data does not carry.
+        object ListeningBlock(
+            IReadOnlyList<(bool IsCorrect, ListeningDistractorCategory? Distractor, ListeningPartCode? PartCode)> listeningRows) => new
+        {
+            can_report = listeningRows.Count > 0,
+            reason = listeningRows.Count > 0 ? null : "no_graded_listening_answers",
+            graded_answers = listeningRows.Count,
+            parts = listeningRows
+                .Where(r => r.PartCode is not null)
+                .GroupBy(r => r.PartCode!.Value)
+                .Select(g =>
+                {
+                    var gRows = g.ToList();
+                    var correct = gRows.Count(r => r.IsCorrect);
+                    var tagged = gRows.Count(r => r.Distractor is not null);
+                    return new
+                    {
+                        part = g.Key.ToString(),
+                        answers = gRows.Count,
+                        correct,
+                        accuracy_percent = gRows.Count == 0 ? 0 : Math.Round(100.0 * correct / gRows.Count, 1),
+                        top_distractors = gRows
+                            .Where(r => r.Distractor is not null)
+                            .GroupBy(r => r.Distractor!.Value)
+                            .Select(dg => new { category = dg.Key.ToString().ToLowerInvariant(), misses = dg.Count() })
+                            .OrderByDescending(x => x.misses)
+                            .Take(3),
+                        tagged_misses = tagged,
+                    };
+                })
+                .OrderBy(p => p.part)
+                .ToList(),
+            not_measured = new
+            {
+                signal = "accent difficulty",
+                reason = "Attributing a miss to an accent requires the acoustic signal. These are graded answer rows only, so no accent claim is made here.",
+            },
+            basis = "Graded Listening answers (IsCorrect set by the deterministic grader) from the learner's own relational attempts, newest first, bounded.",
+            instruction = listeningRows.Count == 0
+                ? "No graded Listening answers yet — say so and offer a short Listening set rather than describing behaviour that was never recorded."
+                : "Coach the weakest Listening part with its own numbers; name distractor types only where tagged, and never attribute a miss to accent difficulty.",
+        };
+
         return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
         {
             can_report = true,
@@ -481,6 +593,8 @@ public sealed class CompanionLearningFingerprintTool(
             },
             confidence_vs_accuracy = ConfidenceBlock(),
             answer_changing = AnswerChangeBlock(),
+            per_part = PerPartBlock(),
+            listening = ListeningBlock(listeningRows),
             pace = PaceBlock(),
             distractor_pattern = DistractorBlock(),
             review_flags = ReviewFlagBlock(),

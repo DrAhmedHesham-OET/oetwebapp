@@ -123,6 +123,17 @@ public sealed class CompanionPromptComposer(
             sb.AppendLine("> " + context.SelectionText.ReplaceLineEndings("\n> "));
         }
 
+        // F-096 — the learner's own Speaking practice session, resolved and
+        // ownership-checked server-side. Teach around it; never role-play the
+        // patient here (that is the dedicated Speaking service's job).
+        if (context.SpeakingContext is { } speaking)
+        {
+            sb.AppendLine();
+            sb.AppendLine("## Speaking practice in progress");
+            sb.AppendLine($"- The learner has a Speaking practice session open: task type {speaking.TaskTypeCode} ({speaking.SubtestCode}, profession {speaking.Profession}), currently {speaking.State}.");
+            sb.AppendLine("- Coach around this session — structure, criteria, phrases to use. Do NOT role-play the patient or run a live examination in this chat; the Speaking practice room is where the role-play happens.");
+        }
+
         if (context.ExamDate is not null)
         {
             sb.Append($"- Exam date: {context.ExamDate:yyyy-MM-dd}");
