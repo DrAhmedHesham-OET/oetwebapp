@@ -65,6 +65,10 @@ Learning Companion`) by a quota plan they never knew they had.
   learner credits / attempts (commercial entitlements), request rate limits, the admin-owned dollar-spend
   switch (`EnforceSpendCaps`, default off), and provider-subscription windows used only for routing (Claude
   Max, Codex).
+- **No limit fields either (owner directive 2026-10-12):** the admin UI has no "Max Tokens/Request",
+  "Max Tokens/Day", "Max Iterations", monthly/daily token-cap, "Max ReAct Iterations" or "Default Max Tokens"
+  field, and none may be added back "for later". (The assistant's internal loop-safety bound and the
+  provider's required `max_tokens` request parameter are code, not admin limits, and stay.)
 - If a change seems to need a cap, **ask the owner first.**
 
 ## Stack

@@ -637,8 +637,6 @@ public static class AiAssistantEndpoints
             [FromServices] IRuntimeSettingsProvider settingsProvider,
             CancellationToken ct = default) =>
         {
-            var effectiveMaxIterations = (await settingsProvider.GetAsync(ct)).AiAssistant.MaxIterations;
-
             var routes = await db.AiFeatureRoutes
                 .AsNoTracking()
                 .Where(r => AssistantFeatureCodes.Contains(r.FeatureCode))
@@ -677,10 +675,7 @@ public static class AiAssistantEndpoints
                     model = string.IsNullOrWhiteSpace(routedModel) ? defaults.DefaultModel : routedModel,
                     fallbackModel = fallbackFlags
                         .FirstOrDefault(f => f.Key == $"sami_fallback:{role}" && f.Enabled)?.Description ?? string.Empty,
-                    maxTokensPerRequest = defaults.MaxTokens,
-                    maxTokensPerDay = 0,
                     systemPrompt = systemPrompts.GetSystemPrompt(role, "{userId}"),
-                    maxIterations = effectiveMaxIterations,
                     enabledTools = grants
                         .Where(g => g.FeatureCode == featureCode)
                         .Select(g => g.ToolCode)
@@ -928,7 +923,7 @@ public static class AiAssistantEndpoints
                 ignoredFields = UnstorableAssistantConfigFields,
                 message = applied.Count == 0
                     ? "No changes to apply."
-                    : $"Saved {applied.Count} change(s). Token limits, system prompt, per-role iterations and rate limits are not stored in this schema and were not applied.",
+                    : $"Saved {applied.Count} change(s). System prompt and rate limits are not stored in this schema and were not applied.",
             });
         });
 
@@ -956,7 +951,7 @@ public static class AiAssistantEndpoints
     /// persisted instead of implying a successful write.
     /// </summary>
     private static readonly string[] UnstorableAssistantConfigFields =
-        ["maxTokensPerRequest", "maxTokensPerDay", "systemPrompt", "maxIterations", "rateLimitPerMinute", "rateLimitPerHour"];
+        ["systemPrompt", "rateLimitPerMinute", "rateLimitPerHour"];
 
     /// <summary>
     /// The three gateway feature codes that belong to the AI Assistant. Used to

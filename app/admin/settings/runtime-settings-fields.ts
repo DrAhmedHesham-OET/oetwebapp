@@ -339,7 +339,6 @@ export const PASSWORD_POLICY_FIELDS: FieldDef<PasswordPolicySettings>[] = [
 export const AI_ASSISTANT_FIELDS: FieldDef<AiAssistantSettings>[] = [
   { key: 'globalEnabled', label: 'Enable AI Assistant', type: 'checkbox', hint: 'Master kill switch. When false, all AI assistant features are disabled.' },
   { key: 'requireApprovalAlways', label: 'Require approval for all writes', type: 'checkbox', hint: 'When enabled, every write operation requires explicit user approval before being applied. Default is true for safety.' },
-  { key: 'maxIterations', label: 'Max ReAct Iterations', type: 'number', hint: 'Maximum number of ReAct loop iterations before forcing a response. Default: 10.' },
   { key: 'maxContextMessages', label: 'Max Context Messages', type: 'number', hint: 'Maximum number of messages to include in the context window. Default: 50.' },
   { key: 'backupRetentionDays', label: 'Backup Retention (days)', type: 'number', hint: 'Days to retain file backups before cleanup. Default: 30.' },
   { key: 'maxWriteFileSizeBytes', label: 'Max Write File Size (bytes)', type: 'number', hint: 'Maximum file size (bytes) that can be written in a single operation. Default: 1048576 (1 MB).' },
@@ -357,7 +356,6 @@ export const AI_GATEWAY_FIELDS: FieldDef<AiGatewaySettings>[] = [
   { key: 'aiProviderBaseUrl', label: 'AI Provider Base URL', type: 'url', hint: 'OpenAI-compatible endpoint (e.g. https://inference.do-ai.run/v1). Validated for safety. Fallback: env AI:BaseUrl.' },
   { key: 'aiProviderDefaultModel', label: 'Default Model', type: 'text', hint: 'Model ID when none specified (e.g. glm-5). Fallback: env AI:DefaultModel.' },
   { key: 'aiProviderReasoningEffort', label: 'Reasoning Effort (for o-series models)', type: 'text', hint: 'low, medium, or high. Leave blank for non-reasoning models (glm-5). Fallback: env AI:ReasoningEffort.' },
-  { key: 'aiProviderDefaultMaxTokens', label: 'Default Max Tokens', type: 'number', hint: 'Completion token limit (e.g. 4096). Fallback: env AI:DefaultMaxTokens.' },
   { key: 'aiProviderDefaultTemperature', label: 'Default Temperature', type: 'number', hint: 'Sampler temperature 0.0–1.0 (e.g. 0.2). Fallback: env AI:DefaultTemperature.' },
   { key: 'aiToolMaxToolCallsPerCompletion', label: 'Max Tool Calls per Completion', type: 'number', hint: 'Agentic loop breaker. When reached, gateway returns without trying more tool calls. Fallback: env AiTool:MaxToolCallsPerCompletion (default 4).' },
   { key: 'aiToolFeatureGrantCacheSeconds', label: 'Feature Grant Cache TTL (seconds)', type: 'number', hint: 'In-memory cache lifetime for per-feature tool grants. Fallback: env AiTool:FeatureGrantCacheSeconds (default 30).' },

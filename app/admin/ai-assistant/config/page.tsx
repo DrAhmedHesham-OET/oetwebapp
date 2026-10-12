@@ -19,10 +19,7 @@ interface RoleConfig {
   model: string;
   /** The model used when the primary fails; empty = none (the user sees an error). */
   fallbackModel?: string;
-  maxTokensPerRequest: number;
-  maxTokensPerDay: number;
   systemPrompt: string;
-  maxIterations: number;
   enabledTools: string[];
   rateLimitPerMinute: number;
   rateLimitPerHour: number;
@@ -251,39 +248,6 @@ export default function AiAssistantConfigPage() {
                             ]}
                           />
                           <p className="mt-1 text-3xs text-admin-fg-muted">Used only when the main model fails.</p>
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Max Tokens/Request</label>
-                          <Input
-                            type="number"
-                            value={rc.maxTokensPerRequest}
-                            onChange={(e) => updateRoleConfig(rc.role, { maxTokensPerRequest: Number(e.target.value) })}
-                            className="h-8 text-xs"
-                            disabled
-                          />
-                          <p className="mt-1 text-3xs text-admin-fg-muted">Not yet implemented — not saved.</p>
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Max Tokens/Day</label>
-                          <Input
-                            type="number"
-                            value={rc.maxTokensPerDay}
-                            onChange={(e) => updateRoleConfig(rc.role, { maxTokensPerDay: Number(e.target.value) })}
-                            className="h-8 text-xs"
-                            disabled
-                          />
-                          <p className="mt-1 text-3xs text-admin-fg-muted">Not yet implemented — not saved.</p>
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Max Iterations</label>
-                          <Input
-                            type="number"
-                            value={rc.maxIterations}
-                            onChange={(e) => updateRoleConfig(rc.role, { maxIterations: Number(e.target.value) })}
-                            className="h-8 text-xs"
-                            disabled
-                          />
-                          <p className="mt-1 text-3xs text-admin-fg-muted">Not yet implemented — not saved.</p>
                         </div>
                       </div>
                     </CardContent>

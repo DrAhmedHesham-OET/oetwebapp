@@ -461,8 +461,6 @@ function PlansPanel({ onToast }: { onToast: (t: ToastState) => void }) {
   const columns: Column<AiQuotaPlan>[] = [
     { key: 'code', header: 'Code', render: (p) => <span className="font-mono">{p.code}</span> },
     { key: 'name', header: 'Name', render: (p) => p.name },
-    { key: 'm', header: 'Monthly cap', render: (p) => fmt(p.monthlyTokenCap) },
-    { key: 'd', header: 'Daily cap', render: (p) => fmt(p.dailyTokenCap) },
     { key: 'ro', header: 'Rollover', render: (p) => p.rolloverPolicy },
     { key: 'ov', header: 'Overage', render: (p) => p.overagePolicy },
     { key: 'a', header: 'Active', render: (p) => <Badge variant={p.isActive ? 'success' : 'muted'}>{p.isActive ? 'Yes' : 'No'}</Badge> },
@@ -483,7 +481,7 @@ function PlansPanel({ onToast }: { onToast: (t: ToastState) => void }) {
           setCreating(true);
           setEditing({
             id: '', code: '', name: '', description: '',
-            period: 'Monthly', monthlyTokenCap: 100_000, dailyTokenCap: 25_000, maxConcurrentRequests: 0,
+            period: 'Monthly', monthlyTokenCap: 0, dailyTokenCap: 0, maxConcurrentRequests: 0,
             rolloverPolicy: 'Expire', rolloverCapPct: 20,
             overagePolicy: 'Deny', overageRatePer1kTokens: null,
             autoUpgradeTargetPlanCode: null, degradeModel: null,
@@ -514,8 +512,6 @@ function PlanEditor({ value, onChange }: { value: AiQuotaPlan; onChange: (p: AiQ
     <div className="grid grid-cols-2 gap-4">
       <Input label="Code" value={value.code} onChange={(e) => onChange({ ...value, code: e.target.value })} />
       <Input label="Name" value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value })} />
-      <Input type="number" label="Monthly token cap" value={value.monthlyTokenCap} onChange={(e) => onChange({ ...value, monthlyTokenCap: Number(e.target.value) })} />
-      <Input type="number" label="Daily token cap" value={value.dailyTokenCap} onChange={(e) => onChange({ ...value, dailyTokenCap: Number(e.target.value) })} />
       <Select label="Period" value={value.period}
         onChange={(e) => onChange({ ...value, period: e.target.value as AiQuotaPlan['period'] })}
         options={[
