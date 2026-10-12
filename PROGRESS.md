@@ -11,12 +11,12 @@ Last updated: 2026-10-12
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
 
-## Active checkpoint - SAMI completion plan P01-P04 COMPLETE (2026-10-12)
+## Active checkpoint - SAMI completion plan P01-P04 + P05 first slice COMPLETE (2026-10-12)
 
 - Plan of record: `docs/ai-learning-companion/REMAINING-WORK-AUDIT-AND-COMPLETION-PLAN-2026-10-12.md` (P01-P13). Executing in plan order.
-- P01 docs `15b91d145`; P02 COMPLETE (a-d, migrations 20270123090000/20270123110000); P03 COMPLETE `c759a7351` (migration 20270124090000); P04 COMPLETE: a `9c294f13b` (20270124100000), b `fface74fb` (20270124110000), remainder `4747d4ace` (Deploy production 38280604146).
-- P04 remainder shipped: F-030 `companion_diagnostic_status` tool (recorded evidence only, approved destination links, refuses invented assessment); F-080 named mastery states + read-time overdue decay on memory/errors + train-mistakes; F-082 GET /v1/companion/analytics/timing (per-question basis only for fixed-42 formats, missing data explicit); F-075 GET/PUT /v1/companion/test-day-checklist persisted as confirmed companion memory (generic prompts, no invented official rules).
-- Register after P04: 108 EXISTS / 43 PARTIAL / 22 MISSING / 11 DEFERRED = 184 (F-004/F-030/F-075/F-080/F-082 → EXISTS). NEXT: P05 (approved corpus coverage: document indexer → eligible ContentPaper/MediaAsset material; extraction proposals unified with drafts/approval; G02 owner-gated). All behavioural changes not tested — owner QA.
+- P01-P04 COMPLETE (see SAMI-RUN-STATE.md slice table for all run ids and migrations 20270123090000..20270124110000).
+- P05 first slice `57c197a91` live (Deploy production 38283910366): CompanionPaperIndexer ingests eligible Published+CandidateVisible paper assets from the extraction cache (candidate-facing roles only; answer keys never indexed; audio/scripts NOT-INGESTED) and lands them as PendingApproval — the proposals pipeline IS the governance pipeline (pending queue GET /v1/admin/companion/knowledge/sources/pending + /sources/{key}/approve with recorded reason). Entitlement not invented: shared scope + profession scoping; starting papers stays with credits.
+- Register after this slice: 110 EXISTS / 41 PARTIAL / 22 MISSING / 11 DEFERRED = 184 (F-018/F-131 → EXISTS). Next: P05 remainder (reconciled indexed/failed/excluded counts on ops coverage; proposal-inventory reconciliation), then P06 bounded tutoring modes. All behavioural changes not tested — owner QA.
 
 ## Active checkpoint - Direct OpenCode gateway (2026-10-08)
 

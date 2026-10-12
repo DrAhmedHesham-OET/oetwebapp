@@ -22,6 +22,19 @@ through `pnpm run ship` with their own release ancestry; nothing else in the pla
 | P04a Error-DNA feeders + occurrence idempotency (F-044) | `9c294f13b` | Build images 38273598530 + Deploy production 38274178597, live health 200, green slot, migration `20270124100000` applied; Speaking Module CI 38273598351 green first-try |
 | P04b official paper feeders + exam-version resolver (F-044/F-004) | `fface74fb` (commits `06a8f504f` + build fix) | Build images 38276882819 + Deploy production 38277487659, live health 200, blue slot, migration `20270124110000` applied. First push `06a8f504f` failed compile (nested listening record field is `Type` not `QuestionType`; ApiException namespace), fixed in `fface74fb` — the standard bounded fix-loop |
 | P04 remainder diagnostic intake + mastery states + timings + checklist (F-030/F-080/F-082/F-075) | `4747d4ace` (commit `0d2c61009` + build fix) | Build images 38280007058 + Deploy production 38280604146, live health 200, green slot. Fix: `(now - due)` is a TimeSpan, no `.Value` |
+| P05 paper indexer + proposals queue (F-018/F-131) | `57c197a91` (commit `afe7d4c72` + 2 build fixes) | Build images 38283216774 + Deploy production 38283910366, live health 200, blue slot. Two fix-loops: a DI registration inserted mid-statement (Python anchor hit the interface line), and the removed using carried `IEmbeddingService` |
+
+**P05 first slice is live.** CompanionPaperIndexer ingests eligible Published + CandidateVisible +
+published-revision paper assets from the extraction cache — candidate-facing roles only, answer
+keys NEVER indexed, audio/scripts on the NOT INGESTED list — and lands every source as
+**PendingApproval**, so the proposals pipeline and knowledge governance are one pipeline:
+GET /v1/admin/companion/knowledge/sources/pending is the review queue and the existing
+/sources/{key}/approve flow (recorded reason) is the only route to Approved. Entitlement is not
+invented: papers carry no plan-audience rows, corpus scope stays shared + profession-scoped,
+and starting a paper remains the credits system's job. Register after this slice: 110 EXISTS /
+41 PARTIAL / 22 MISSING / 11 DEFERRED = 184 (F-018, F-131 → EXISTS). Remaining P05/P06+:
+reconciled indexed/failed/excluded counts on the ops coverage report (plan P05 exit),
+extraction-proposal inventory reconciliation, then P06 bounded tutoring modes.
 
 **P04 is COMPLETE in full** (a: occurrence idempotency + objective/speaking feeders; b: official
 paper feeders + F-004 exam-version resolver; remainder: F-030 diagnostic intake tool,
