@@ -11,13 +11,15 @@ Last updated: 2026-10-12
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
 
-## Active checkpoint - SAMI completion plan P01 + P02 correctness repairs (2026-10-12)
+## Active checkpoint - SAMI completion plan P01 + P02 COMPLETE (2026-10-12)
 
 - Plan of record: `docs/ai-learning-companion/REMAINING-WORK-AUDIT-AND-COMPLETION-PLAN-2026-10-12.md` (P01-P13). Executing in plan order.
 - P01 docs `15b91d145`: DECISION_LOG D-008..D-013 canonicalised; PROGRAM-STATUS superseded scope; handoff bannered. Nothing-to-deploy (docs-only) — correct.
 - P02a gamification `ce276dc0b` live (Deploy production 38250553050): attempt/completion and referral/conversion badges require completed + converted evidence.
-- P02b knowledge releases `10618ed1d` live (Deploy production 38251777257, migration 20270123090000 applied): immutable `MemberSourceIdsJson` membership, publish refuses non-draft 409, rollback demotes only provably-new sources, retrieval pins to active published membership with safe fallback.
-- Register F-027/F-120/F-130 notes updated in json+csv+matrix (cross-checked identical; statuses stay PARTIAL). Next slice: P02c evaluator expansion — design + located evidence sources in `SAMI-RUN-STATE.md`. All behavioural changes not tested — owner QA.
+- P02b knowledge releases `10618ed1d` live (Deploy production 38251777257, migration 20270123090000 applied): immutable `MemberSourceIdsJson` membership, publish-refuse non-draft 409, rollback demotes only provably-new sources, retrieval pins to active published membership with safe fallback.
+- P02c evaluator expansion `52cbccf11` live (Deploy production 38258852407): all ten remaining badge criteria evaluate from authoritative evidence (grades via OetScoring letters / Writing BandLabel, sessions, mocks, opted-in leaderboard rank); wired post-save at seven transition points incl. a job-processor hook for speaking/conversation/mock jobs. First push failed compile (CS1503), fixed in-loop.
+- P02d reasons + evaluation binding `5a3b68555` live (Deploy production 38260685496, migration 20270123110000 applied): per-source approve/retire reasons in register+audit; publish binds `evaluationReportRef` atomically.
+- Register after P02: F-120/F-027/F-130 → EXISTS; F-028 PARTIAL (override audit view open). Counts: 100 EXISTS / 51 PARTIAL / 22 MISSING / 11 DEFERRED = 184. Next: P03 (learner profile, score import, memory controls). All behavioural changes not tested — owner QA.
 
 ## Active checkpoint - Direct OpenCode gateway (2026-10-08)
 

@@ -16,6 +16,12 @@ through `pnpm run ship` with their own release ancestry; nothing else in the pla
 | P01 decisions/status reconciliation | `15b91d145` | docs-only push (`SHIP-WATCH_NOTHING_TO_DEPLOY`, correct — no deploy needed) |
 | P02a achievement qualification (F-120) | `ce276dc0b` | Build images 38250125945 + Deploy production 38250553050, live health 200, blue slot, serving image proof |
 | P02b immutable release membership + safe rollback + retrieval pinning (F-027/F-130) | `10618ed1d` | Build images 38251210675 + Deploy production 38251777257, live health 200, blue slot, migration `20270123090000` applied (health `migrations: ok`) |
+| P02c evaluator expansion + event wiring (F-120) | `52cbccf11` | Build images 38258228606 + Deploy production 38258852407, live health 200, blue slot. First push `3687b7261` failed compile (CS1503 nullable OccurredAt), fixed in `52cbccf11` — the standard bounded fix-loop |
+| P02d per-source reasons + evaluation-reference binding (F-027/F-028/F-130) | `5a3b68555` (commit `91bf70db6` rebased) | Build images 38260000469 + Deploy production 38260685496, live health 200, green slot, migration `20270123110000` applied |
+
+**P02 is complete at implementation level.** All four parts live. Register: F-120, F-027,
+F-130 → EXISTS; F-028 stays PARTIAL (effective-dated override audit view not built). Everything
+ behavioural is not tested — owner QA.
 
 - **P01:** D-008 moved from this file into `DECISION_LOG.md`; D-009..D-013 recorded (content
   boundary, package-entitlement commercials, round-3 finals, permanent no-quota directive, round-4
@@ -34,36 +40,20 @@ through `pnpm run ship` with their own release ancestry; nothing else in the pla
   PARTIAL; cross-checked field-identical across all three files). Validator deliberately not run
   locally (plan rule: authorised Actions context only).
 
-### P02c next slice — design notes (verified against source, not yet implemented)
+### P02c/P02d evidence sources — verified before wiring, implemented 2026-10-12
 
-Extend `GamificationService` for the eight remaining criteria. Evidence sources located:
-
-- `first_grade`/`all_subtests_grade`: canonical grade letters = `Evaluation.ScoreConversionGrade`
-  (Reading/Listening, only when an approved conversion table existed) and `WritingGrade.EstimatedBand`/
-  `BandLabel` (submission Status `graded`). Speaking letter-grade storage still to be verified
-  (`SpeakingEvaluationPipeline` writes an estimated scaled score; check the Speaking grade entity).
-  Join through `Attempt.State == Completed` only.
-- `consecutive_improvement`: same-subtest completed results ordered by `CompletedAt`, strictly
-  increasing comparable score (`ScaledScore`/`EstimatedBand`), across `count` consecutive results.
-- `conversation_sessions`: `ConversationSession` rows in terminal completed state (verify the exact
-  `State` string in `ConversationService` before wiring).
-- `grammar_lessons_completed`: completion recorder not yet located — find where learner grammar
-  lesson completion is persisted before wiring (GrammarEndpoints only list topics/lessons).
-- `review_sessions`: spaced-repetition completion evidence not yet located (ErrorDnaEntries carry
-  scheduling, not session completions) — may belong with the P04 Error-DNA feeders.
-- `leaderboard_rank`: reuse `BuildRankedLeaderboardAsync(null, criteria.period)`; award only when
-  the learner is opted-in and rank ≤ threshold.
-- `mock_exams`: "full mock exam" representation not yet verified (no `Mode == "mock"` writer
-  found; `IsMockEligible` is content-level). Verify against the Speaking full-exam / mock flow.
-- Atomicity/duplicates: award+XP already save in one `SaveChanges`; add the missing unique index
-  on `LearnerAchievements (UserId, AchievementId)` in the same slice (migration), and wire
-  `TryAwardSafeAsync` after each authoritative transition (attempt completion, grade release,
-  conversation completion, grammar completion, leaderboard opt-in).
-
-Also pending in P02 (from the plan): per-source approval/retirement/override reasons (F-028) and
-binding `EvaluationReportRef` at publish. Ops-dashboard "retrievable" count
-(`CompanionAdminDashboardEndpoints`) still describes approved+effective sources and does not yet
-reflect release membership — align when P05 touches coverage reporting.
+**Implemented 2026-10-12 (see the slice table above); the design notes below are
+kept as the record of what was verified before wiring.** Evidence as shipped:
+`Evaluation.ScoreRange`/`ScaledScore` on completed speaking/listening attempts,
+`ReadingAttempts` (Submitted + scaled + not on admin review hold), `WritingGrades.BandLabel`
+on graded submissions, `ConversationSession` completed/evaluated states,
+`LearnerGrammarProgress` completed rows, `ReviewItems.ReviewCount` sum,
+`MockAttempts` (full + Completed, completed inside the MockReportGeneration job),
+leaderboard rank from `BuildRankedLeaderboardAsync` (opt-in only). Remaining
+known follow-up: the ops-dashboard "retrievable" count
+(`CompanionAdminDashboardEndpoints`) still describes approved+effective sources
+and does not reflect release membership — align when P05 touches coverage
+reporting.
 
 ## Objective
 
