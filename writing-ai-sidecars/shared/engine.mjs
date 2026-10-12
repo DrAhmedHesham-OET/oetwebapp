@@ -227,6 +227,76 @@ export function runCli(cmd, args, { timeoutMs = 240000, env = {}, cwd = '/tmp', 
   });
 }
 
+/** Like runCli, but hands every COMPLETE stdout line to `onLine` as it arrives (the CLI's
+ * stream-json events), for the interactive-chat streaming route only. Same spawn options, timeout,
+ * abort-kills-the-child behaviour and typed failures as runCli, which grading keeps using unchanged.
+ * Resolves { code, stdout (the last ~4 KB, for error text only), stderr }. A fault inside `onLine`
+ * never kills the run. */
+export function runCliStream(cmd, args, { timeoutMs = 240000, env = {}, cwd = '/tmp', input, signal, onLine } = {}) {
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = spawn(cmd, args, {
+        env: { ...process.env, ...env },
+        cwd,
+        stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+        signal,
+        killSignal: 'SIGKILL',
+      });
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    let stderr = '';
+    let tail = '';
+    let buffer = '';
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { child.kill('SIGKILL'); } catch { /* ignore */ }
+      reject(new Error(`${cmd} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+    const flush = (line) => {
+      if (!line.trim()) return;
+      try { onLine?.(line); } catch { /* a consumer fault must not kill the run */ }
+    };
+
+    child.stdout.on('data', (d) => {
+      buffer += d.toString();
+      let at;
+      while ((at = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, at);
+        buffer = buffer.slice(at + 1);
+        tail = (tail + line + '\n').slice(-4000);
+        flush(line);
+      }
+    });
+    child.stderr.on('data', (d) => { stderr += d.toString(); });
+    child.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(err);
+    });
+    child.on('close', (code) => {
+      if (buffer.length > 0) {
+        tail = (tail + buffer).slice(-4000);
+        flush(buffer);
+        buffer = '';
+      }
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ code, stdout: tail, stderr });
+    });
+    if (input != null) {
+      child.stdin.on('error', () => { /* EPIPE if the child exits early - close handles it */ });
+      child.stdin.write(input, () => child.stdin.end());
+    }
+  });
+}
+
 const PROBE_TIMEOUT_MS = 5000;
 const PROBE_TTL_MS = 60000;
 

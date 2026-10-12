@@ -126,6 +126,8 @@ internal static class AnthropicStreamAssembler
                         {
                             var o = Int(mu, "output_tokens");
                             if (o > 0) outputTokens = o;
+                            var inT = Int(mu, "input_tokens");
+                            if (inT > 0) inputTokens = inT;
                         }
                         break;
 

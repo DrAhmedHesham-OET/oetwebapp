@@ -518,20 +518,18 @@ public sealed class AiAssistantGateway(
                     + "Answer from the conversation and your general knowledge, and say plainly when you cannot verify something.";
             }
 
-            // Live streaming (owner directive 12 Oct 2026): for the ADMIN assistant a provider that
-            // can stream hands each text delta over as it arrives (OpenCode chat-completions, the
-            // responses adapter, the messages adapter). The gateway used to wait for the whole answer
-            // and then slice it into 80-character bursts, so nothing was ever real time. A provider
-            // that cannot stream never calls the callback and keeps the buffered behaviour.
-            var deltaChannel = featureCode == AiFeatureCodes.AiAssistantAdmin
-                ? Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true })
-                : null;
+            // Live streaming (owner directive 12 Oct 2026: every model, every provider, every
+            // audience): a provider that can stream hands each text delta over as it arrives
+            // (OpenCode chat-completions, responses and messages, Z.AI, any probed-streaming
+            // OpenAI-compatible row). The gateway used to wait for the whole answer and then slice it
+            // into 80-character bursts, so nothing was ever real time. A provider that cannot stream
+            // (the browser-automation UBAG models, the Claude CLI sidecar) never calls the callback and
+            // keeps the buffered behaviour.
+            var deltaChannel = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
 
             var candidateRequest = new AiProviderRequest
             {
-                OnTextDelta = deltaChannel is null
-                    ? null
-                    : (text, token) => deltaChannel.Writer.WriteAsync(text, token).AsTask(),
+                OnTextDelta = (text, token) => deltaChannel.Writer.WriteAsync(text, token).AsTask(),
                 ProviderCode = candidate.ProviderCode,
                 Model = isAnthropic
                     ? AssistantModelCatalog.NativeClaudeModel(candidate.Model)
@@ -568,32 +566,28 @@ public sealed class AiAssistantGateway(
             // The provider call runs on its own task and writes deltas into the channel; this iterator
             // forwards them as they arrive (no `yield` may sit inside a try that has a catch, so the
             // forwarding loop is outside it and the call's outcome is awaited inside it below).
-            Task<AiProviderCompletion>? liveCall = null;
-            if (deltaChannel is not null)
+            var liveCall = Task.Run(async () =>
             {
-                liveCall = Task.Run(async () =>
-                {
-                    try { return await InvokeProviderAsync(); }
-                    finally { deltaChannel.Writer.TryComplete(); }
-                }, CancellationToken.None);
+                try { return await InvokeProviderAsync(); }
+                finally { deltaChannel.Writer.TryComplete(); }
+            }, CancellationToken.None);
 
-                while (true)
+            while (true)
+            {
+                bool more;
+                try { more = await deltaChannel.Reader.WaitToReadAsync(ct); }
+                catch (OperationCanceledException) { more = false; }
+                if (!more) break;
+                while (deltaChannel.Reader.TryRead(out var delta))
                 {
-                    bool more;
-                    try { more = await deltaChannel.Reader.WaitToReadAsync(ct); }
-                    catch (OperationCanceledException) { more = false; }
-                    if (!more) break;
-                    while (deltaChannel.Reader.TryRead(out var delta))
-                    {
-                        streamedAny = true;
-                        yield return new LlmTextChunk(delta);
-                    }
+                    streamedAny = true;
+                    yield return new LlmTextChunk(delta);
                 }
             }
 
             try
             {
-                completion = liveCall is not null ? await liveCall : await InvokeProviderAsync();
+                completion = await liveCall;
 
                 providerCode = candidate.ProviderCode;
                 model = candidate.Model;

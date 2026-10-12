@@ -61,9 +61,14 @@ function logFailure(engineName, req, url, status, code, startedAt) {
  * @param {{full:boolean, queueDepth:number}} [opts.lane]     the engine lane, for /readyz
  * @param {{status:() => Promise<{authOk:boolean|null, plan:string|null}>}} [opts.login]  login probe, for /readyz
  * @param {string} [opts.completionPath]      e.g. "/v1/messages" or "/v1/chat/completions"
+ * @param {(req:object, ctx:{signal:AbortSignal, emit:(event:string, data:object) => void}) => Promise<boolean>} [opts.onStream]
+ *   OPTIONAL. Called only for a request that sets `stream: true`. It writes server-sent events through
+ *   `emit` and resolves true when it handled the request, or resolves false (before emitting anything)
+ *   to decline, in which case the request is served by `onCompletion` exactly as before. An engine that
+ *   passes no `onStream` (Codex) is unaffected, and so is every request without `stream: true`.
  * @param {number} [opts.port]
  */
-export function createSidecarServer({ engineName, onCompletion, onUsage, lane, login, completionPath, port = 8080 }) {
+export function createSidecarServer({ engineName, onCompletion, onStream, onUsage, lane, login, completionPath, port = 8080 }) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const startedAt = Date.now();
@@ -97,6 +102,38 @@ export function createSidecarServer({ engineName, onCompletion, onUsage, lane, l
         } catch (err) {
           sendJson(res, err.message === 'payload_too_large' ? 413 : 400, { error: { code: 'bad_request', message: 'Invalid JSON body' } });
           return;
+        }
+        if (parsed && parsed.stream === true && typeof onStream === 'function') {
+          let started = false;
+          const emit = (event, data) => {
+            if (res.writableEnded || res.destroyed) return;
+            if (!started) {
+              started = true;
+              res.writeHead(200, {
+                'content-type': 'text/event-stream',
+                'cache-control': 'no-cache',
+                'x-accel-buffering': 'no',
+              });
+            }
+            res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+          };
+          let handled;
+          try {
+            handled = await onStream(parsed, { signal: abort.signal, emit });
+          } catch (err) {
+            // Nothing sent yet: the normal JSON error below. Part of an answer already sent: the
+            // stream ends with an error event (a status line cannot be changed any more).
+            if (!started) throw err;
+            logFailure(engineName, req, url, 200, 'stream_failed', startedAt);
+            emit('error', { type: 'error', error: { type: 'api_error', message: 'The stream failed.' } });
+            res.end();
+            return;
+          }
+          if (handled !== false) {
+            if (started) res.end();
+            else sendJson(res, 502, { error: { code: 'engine_error', message: 'The stream produced no events.' } });
+            return;
+          }
         }
         const body = await onCompletion(parsed, { signal: abort.signal });
         sendJson(res, 200, body);

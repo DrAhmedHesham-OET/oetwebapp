@@ -28,6 +28,7 @@ import {
   parseJsonLines,
   parseQuotaResetHint,
   runCli,
+  runCliStream,
 } from '../shared/engine.mjs';
 
 const MODEL = process.env.WRITING_CLAUDE_MODEL || 'claude-opus-5-5';
@@ -220,6 +221,116 @@ async function complete(body, { signal } = {}) {
   }, { signal });
 }
 
+// Live streaming of an INTERACTIVE assistant turn (owner directive 12 Oct 2026). Taken only when the
+// request sets stream:true AND is marked as a chat (metadata.user_id) - grading never does either, so
+// it keeps the buffered route above untouched. The CLI is run with stream-json + partial messages and
+// every text delta is forwarded as an Anthropic messages server-sent event. It uses the same lane,
+// the same CLI switches (no tools, no persistence, no auto-memory), the same typed failures and the
+// same quota accounting. Returns false to decline (a non-chat request is served buffered).
+async function stream(body, { signal, emit }) {
+  if (!isChat(body)) return false;
+
+  await mutex.run(async () => {
+    const model = typeof body.model === 'string' && body.model ? body.model : MODEL;
+    const prompt = buildChatPrompt(body);
+    const effortToUse = chatEffort(body) || EFFORT;
+    const id = `msg_sidecar_${Date.now().toString(36)}`;
+    let started = false;
+
+    const begin = () => {
+      if (started) return;
+      started = true;
+      emit('message_start', {
+        type: 'message_start',
+        message: { id, type: 'message', role: 'assistant', model, content: [], stop_reason: null, usage: { input_tokens: 0, output_tokens: 0 } },
+      });
+      emit('content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+    };
+
+    const attempt = async (effort) => {
+      let text = '';
+      let final = null;
+      const push = (piece) => {
+        begin();
+        text += piece;
+        emit('content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: piece } });
+      };
+
+      const args = [
+        '-p',
+        '--output-format', 'stream-json',
+        '--verbose',
+        '--include-partial-messages',
+        '--model', model,
+        '--effort', effort,
+        '--no-session-persistence',
+        '--tools', '',
+        '--allowedTools', '',
+      ];
+
+      const result = await runCliStream('claude', args, {
+        timeoutMs: TIMEOUT_MS,
+        input: prompt,
+        signal,
+        env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+        onLine: (line) => {
+          let event;
+          try { event = JSON.parse(line); } catch { return; }
+          if (event && event.type === 'stream_event') {
+            const inner = event.event;
+            if (inner && inner.type === 'content_block_delta' && inner.delta && inner.delta.type === 'text_delta'
+                && typeof inner.delta.text === 'string' && inner.delta.text) {
+              push(inner.delta.text);
+            }
+          } else if (event && (event.type === 'result' || event.result)) {
+            final = event;
+          }
+        },
+      });
+
+      const failed = final && (final.is_error === true || final.subtype === 'error') ? final : null;
+      if (result.code !== 0 || failed) {
+        const err = cliError(
+          'Claude',
+          result.code !== 0 ? `claude exited ${result.code}` : 'claude error',
+          errorText(result.stderr, failed?.result, failed?.error, final ? null : result.stdout),
+        );
+        const failure = isAccountFailure(err);
+        if (failure !== null) accountUsage.noteFailure(failure, parseQuotaResetHint(err.message));
+        if (err instanceof AuthExpiredError) login.failed();
+        throw err;
+      }
+      login.succeeded();
+
+      // A CLI without partial messages still ends with the full result: send it as one delta.
+      if (!text.trim() && final && typeof final.result === 'string' && final.result.trim()) push(final.result);
+
+      const usage = (final && (final.usage || final.modelUsage)) || {};
+      return {
+        text,
+        inputTokens: Number(usage.input_tokens ?? usage.inputTokens ?? 0) || 0,
+        outputTokens: Number(usage.output_tokens ?? usage.outputTokens ?? 0) || 0,
+      };
+    };
+
+    let out = await attempt(effortToUse);
+    // As on the buffered route: max reasoning can spend the whole budget and say nothing; retry once at
+    // the pinned effort. Nothing has been sent to the client in that case, so it is safe.
+    if (!out.text.trim() && effortToUse !== EFFORT) out = await attempt(EFFORT);
+    if (!out.text.trim()) throw new Error('claude returned empty completion');
+
+    accountUsage.record(out.inputTokens, out.outputTokens);
+    emit('content_block_stop', { type: 'content_block_stop', index: 0 });
+    emit('message_delta', {
+      type: 'message_delta',
+      delta: { stop_reason: 'end_turn', stop_sequence: null },
+      usage: { input_tokens: out.inputTokens, output_tokens: out.outputTokens },
+    });
+    emit('message_stop', { type: 'message_stop' });
+  }, { signal });
+  return true;
+}
+
 async function usageSnapshot() {
   const snapshot = accountUsage.snapshot();
   const weekly = snapshot.windows.find((w) => w.label === 'weekly');
@@ -248,6 +359,7 @@ createSidecarServer({
   engineName: 'claude',
   completionPath: '/v1/messages',
   onCompletion: complete,
+  onStream: stream,
   onUsage: usageSnapshot,
   lane: mutex,
   login,

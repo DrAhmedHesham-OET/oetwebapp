@@ -217,7 +217,10 @@ public sealed class RegistryBackedProvider(
         // decisions depend on it (streaming, response_format, max_tokens) and the previous arrangement
         // could not make the streaming decision at all — it needed the answer before it was fetched.
         var capability = await registry.FindCapabilityAsync(request.ProviderCode, request.Model, ct);
-        var supportsStreaming = openCode || capability?.SupportsStreaming == true;
+        // Z.AI streams (measured: ZaiProviderDefaults), so a caller that wants live deltas gets them
+        // from it without waiting for a capability probe row to exist.
+        var supportsStreaming = openCode || capability?.SupportsStreaming == true
+            || (request.OnTextDelta is not null && ZaiProviderDefaults.IsZaiBaseUrl(baseUrl));
 
         Task<AiProviderCompletion> Invoke() => CallOpenAiCompatibleAsync(baseUrl, apiKey, reasoningEffort, capability, supportsStreaming, request, ct);
         if (openCode)
@@ -890,9 +893,11 @@ public sealed class AnthropicProvider(
             payload["tool_choice"] = ResolveAnthropicToolChoice(request.ToolChoice);
         }
 
-        // Live deltas only for the OpenCode gateway's re-hosted models (MinimalProviderOptions) when
-        // the caller wired a delta callback; every other Anthropic caller keeps the buffered call.
-        var streamLive = request.OnTextDelta is not null && request.MinimalProviderOptions;
+        // Live deltas only for the OpenCode gateway's re-hosted models (MinimalProviderOptions) and for
+        // an interactive assistant chat on the Claude subscription sidecar (ChatSession), when the
+        // caller wired a delta callback. Writing/Speaking grading sets neither, so it keeps the
+        // buffered call. A sidecar that does not stream answers JSON, which is read as before.
+        var streamLive = request.OnTextDelta is not null && (request.MinimalProviderOptions || request.ChatSession);
         if (streamLive) payload["stream"] = true;
 
         async Task<(HttpResponseMessage Response, string Body)> SendAsync()
