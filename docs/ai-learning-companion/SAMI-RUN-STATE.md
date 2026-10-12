@@ -23,6 +23,18 @@ through `pnpm run ship` with their own release ancestry; nothing else in the pla
 | P04b official paper feeders + exam-version resolver (F-044/F-004) | `fface74fb` (commits `06a8f504f` + build fix) | Build images 38276882819 + Deploy production 38277487659, live health 200, blue slot, migration `20270124110000` applied. First push `06a8f504f` failed compile (nested listening record field is `Type` not `QuestionType`; ApiException namespace), fixed in `fface74fb` — the standard bounded fix-loop |
 | P04 remainder diagnostic intake + mastery states + timings + checklist (F-030/F-080/F-082/F-075) | `4747d4ace` (commit `0d2c61009` + build fix) | Build images 38280007058 + Deploy production 38280604146, live health 200, green slot. Fix: `(now - due)` is a TimeSpan, no `.Value` |
 | P05 paper indexer + proposals queue (F-018/F-131) | `57c197a91` (commit `afe7d4c72` + 2 build fixes) | Build images 38283216774 + Deploy production 38283910366, live health 200, blue slot. Two fix-loops: a DI registration inserted mid-statement (Python anchor hit the interface line), and the removed using carried `IEmbeddingService` |
+| P05 reconciled paper-inventory report (F-018 exit) | `dc90c6674` | Build images 38299417640 + Deploy production 38299977516, live health 200. Green first-try |
+
+**P05 is COMPLETE at implementation level.** Three slices live: the paper indexer (eligible
+Published + CandidateVisible assets from the extraction cache, candidate-facing roles only,
+answer keys never indexed), the proposals unification (PendingApproval + the governance approve
+flow IS the pipeline, pending queue endpoint), and the reconciled inventory
+(GET /v1/admin/companion/knowledge/ops/paper-inventory: eligible / by-role ingestable /
+extraction-cached / indexed-by-state / awaiting-next-run, all derived from the ONE shared
+`IngestableRoleSet`). G02 (Speaking/acoustic) stays owner-gated. Register: 110 EXISTS /
+41 PARTIAL / 22 MISSING / 11 DEFERRED = 184. **Next: P06** (bounded tutoring modes: examiner
+teaching emphasis, Dr Hesham methodology emphasis, guided/hints/compare client wiring,
+selection context envelope, per-part coaching — reuse the existing v9 Writing coach APIs).
 
 **P05 first slice is live.** CompanionPaperIndexer ingests eligible Published + CandidateVisible +
 published-revision paper assets from the extraction cache — candidate-facing roles only, answer
