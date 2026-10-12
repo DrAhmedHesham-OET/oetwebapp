@@ -68,7 +68,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 
 ## AI Credits, Practice & Mock Exam Packages
 
-### AI Grading Packages
+### Assessment & Exam Prep Packages
 
 - [Quick Check](#30-quick-check)
 - [Exam Prep Pro](#31-exam-prep-pro)
@@ -78,22 +78,22 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - [1 Full Mock](#33-1-full-mock)
 - [3 Full Mocks](#34-3-full-mocks)
 - [5 Full Mocks](#35-5-full-mocks)
-### Separate Listening Packages
+### Listening Practice Packages
 
 - [Listening Starter](#36-listening-starter)
 - [Listening Standard](#37-listening-standard)
 - [Listening Pro](#38-listening-pro)
-### Separate Reading Packages
+### Reading Practice Packages
 
 - [Reading Starter](#39-reading-starter)
 - [Reading Standard](#40-reading-standard)
 - [Reading Pro](#41-reading-pro)
-### Separate Writing Packages
+### Writing Assessment Packages
 
 - [Writing Starter](#42-writing-starter)
 - [Writing Standard](#43-writing-standard)
 - [Writing Pro](#44-writing-pro)
-### Separate Speaking Packages
+### Speaking Assessment Packages
 
 - [Speaking Starter](#45-speaking-starter)
 - [Speaking Standard](#46-speaking-standard)
@@ -665,311 +665,345 @@ This addendum contains the website descriptions for the AI grading packages, ful
 
 ## Key package logic used in this update
 
-- Quick Check includes 5 flexible AI grading credits for Writing or Speaking plus 3 Listening exams and 3 Reading exams.
-- Exam Prep Pro includes 15 flexible AI grading credits for Writing or Speaking plus 6 Listening exams and 6 Reading exams.
-- OET Mastery is positioned as the unlimited AI assessment package, with unlimited Listening and Reading practice.
+Public naming (Package Copy Overhaul, 12 Oct 2026): the parent sections are **Assessment & Exam Prep Packages** (Packages 30-32) and **Individual Skill Packages** (Packages 33-44: Listening Practice, Reading Practice, Writing Assessment and Speaking Assessment). Package IDs, prices, counts and validity windows are unchanged.
+
+- Quick Check includes 5 flexible Writing or Speaking assessment attempts plus 3 Listening exams and 3 Reading exams.
+- Exam Prep Pro includes 15 flexible Writing or Speaking assessment attempts plus 6 Listening exams and 6 Reading exams.
+- OET Mastery is positioned as the unlimited assessment package (mentor-reviewed Writing, live virtual-patient Speaking), with unlimited Listening and Reading practice.
 - Listening Starter and Reading Starter include 3 exams each.
 - Listening Standard and Reading Standard include 6 exams each.
 - Listening Pro and Reading Pro are the unlimited packages for their respective sub-tests.
 
 <!-- Original source: second PDF, page 13 -->
 
-# AI Grading Packages
+# Assessment & Exam Prep Packages
+
+Prepare across all four OET skills with mentor-reviewed Writing assessments, immersive live virtual-patient Speaking role-plays, and Listening and Reading practice exams.
 
 ### 30. Quick Check
 
-**Profession:** All disciplines | **Category:** AI grading and practice starter package
+**Profession:** All disciplines | **Category:** Assessment & Exam Preparation Package | **Purple tags:** Multi-Skill Practice
 
-**Website description:** A targeted readiness package with 5 flexible AI practice attempts that can be used for Writing letters, Speaking cards, or any mix of both, plus 3 Listening and 3 Reading practice exams.
+**Website description:** Get a focused picture of your OET preparation with 5 flexible assessment attempts for Writing letters, Speaking cards or any combination of both, plus 3 Listening and 3 Reading practice exams. Every submitted Writing letter is reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and Rulebook, with detailed Writing assessment delivered within 15 minutes of submission. Practise Speaking through live, two-way role-plays with a virtual patient speaking natural, native-like English and receive detailed feedback.
 
-**Access:** 30 days from purchase | **Format:** AI feedback reports plus Listening and Reading practice exams
+**Access:** 30 days from purchase | **Format:** Flexible mentor-reviewed Writing assessments or immersive live virtual-patient Speaking role-plays, plus Listening and Reading practice exams
 
 #### Included components
 
-- 5 flexible AI practice attempts for Writing or Speaking
-- 3 Listening practice exams
-- 3 Reading practice exams
-- AI feedback reports for graded Writing or Speaking submissions
-- 30-day validity
+- 5 flexible Writing or Speaking assessment attempts
+- Writing letters reviewed and assessed by our mentors
+- Live virtual-patient Speaking role-plays with native-like English
+- 3 OET Listening practice exams
+- 3 OET Reading practice exams
+- 30-day access
 
-**Best for:** Candidates who want a quick readiness check before deciding whether they need a larger package.
+**Best for:** Candidates who want a quick, balanced readiness check before moving to a larger package.
 
 <!-- Original source page(s): 14 -->
 
 ### 31. Exam Prep Pro
 
-**Profession:** All disciplines | **Category:** AI grading and exam preparation package
+**Profession:** All disciplines | **Category:** Assessment & Exam Preparation Package | **Purple tags:** Multi-Skill Practice
 
-**Website description:** A larger exam-preparation package with 15 flexible AI practice attempts that can be used for Writing letters, Speaking cards, or any mix of both, plus 6 Listening and 6 Reading practice exams.
+**Website description:** Build a complete OET practice routine with 15 flexible Writing or Speaking assessment attempts, usable across letters and immersive live virtual-patient role-play cards with natural, native-like dialogue. Every Writing letter is reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and exclusive Rulebook, with detailed feedback aligned with the latest published OET Writing criteria. Receive your detailed Writing assessment within 15 minutes of submission. Includes 6 Listening and 6 Reading practice exams.
 
-**Access:** 90 days from purchase | **Format:** AI feedback reports plus Listening and Reading practice exams
+**Access:** 90 days from purchase | **Format:** Flexible mentor-reviewed Writing assessments or immersive live virtual-patient Speaking role-plays, plus Listening and Reading practice exams
 
 #### Included components
 
-- 15 flexible AI practice attempts for Writing or Speaking
-- 6 Listening practice exams
-- 6 Reading practice exams
-- AI feedback reports for graded Writing or Speaking submissions
-- 90-day validity
+- 15 flexible Writing or Speaking assessment attempts
+- Writing letters reviewed and assessed by our mentors
+- Immersive, live virtual-patient Speaking role-plays
+- 6 OET Listening practice exams
+- 6 OET Reading practice exams
+- 90-day access
 
-**Best for:** Candidates who want a balanced AI practice package covering Writing, Speaking, Listening and Reading.
+**Best for:** Candidates seeking a balanced preparation package across Writing, Speaking, Listening and Reading.
 
 <!-- Original source page(s): 14 -->
 
 ### 32. OET Mastery
 
-**Profession:** All disciplines | **Category:** Unlimited AI assessment and practice package
+**Profession:** All disciplines | **Category:** Assessment & Exam Preparation Package | **Purple tags:** Recommended, Complete OET Preparation
 
-**Website description:** The highest AI practice package for candidates who want unlimited assessment during the access period. It includes unlimited AI assessment for Writing and Speaking, unlimited Listening and Reading practice, detailed AI feedback reports and priority queue access.
+**Website description:** Access comprehensive OET preparation throughout your 6-month membership: unlimited Writing letters reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and exclusive Rulebook, unlimited immersive Speaking role-plays with a responsive live virtual patient speaking natural, native-like English, and unlimited Listening and Reading practice. Writing assessments are returned within 15 minutes of submission. Receive detailed, criteria-aligned feedback with priority assessment access.
 
-**Access:** 6 months from purchase | **Format:** Unlimited AI assessment, Listening and Reading practice, and priority access
+**Access:** 6 months from purchase | **Format:** Unlimited mentor-reviewed Writing assessments, immersive live virtual-patient Speaking role-plays, unlimited Listening and Reading practice, and priority access
 
 #### Included components
 
-- Unlimited AI assessment for Writing letters and Speaking cards during the access period
+- Unlimited Writing letter assessments reviewed by our mentors
+- Unlimited live virtual-patient Speaking role-plays
 - Unlimited Listening practice
 - Unlimited Reading practice
-- Detailed AI feedback reports
-- Priority grading queue
-- 6-month validity
+- Detailed criteria-aligned performance reports
+- Priority assessment queue
+- 6-month access
 
-**Best for:** Candidates who want the most complete AI-supported practice option with no fixed assessment limit during the access period.
+**Best for:** Candidates who want comprehensive, ongoing practice and assessment across all four OET skills.
 
 <!-- Original source page(s): 14 -->
 
-# Separate Listening Packages
+# Individual Skill Packages
+
+Choose the OET skill you want to improve with focused practice and assessment packages.
+
+# Listening Practice Packages
+
+Strengthen your OET Listening skills with focused practice exams, automatic answer-key checking and flexible access options.
 
 ### 33. Listening Starter
 
-**Profession:** All disciplines | **Category:** Separate Listening practice package
+**Profession:** All disciplines | **Category:** Listening Practice Package | **Purple tags:** Listening, Practice Exams
 
-**Website description:** A focused starter package for candidates who want a small set of Listening practice exams. It includes 3 Listening exams with deterministic answer-key marking.
+**Website description:** A short, focused introduction to OET Listening practice. Complete 3 practice exams and check your answers automatically against the answer key. Review your results without using assessment credits.
 
-**Access:** 30 days from purchase | **Format:** Listening practice exams with answer-key marking
+**Access:** 30 days from purchase | **Format:** OET Listening practice exams with automatic answer-key marking
 
 #### Included components
 
-- 3 Listening practice exams
-- Deterministic answer-key marking
-- Always free to grade - no AI credits used
-- 30-day validity
+- 3 OET Listening practice exams
+- Automatic answer-key marking
+- Marking included - no assessment credits required
+- 30-day access
 
-**Best for:** Candidates who want a short Listening practice set before moving to a larger package.
+**Best for:** Candidates who want a short Listening practice set before choosing a larger package.
 
 <!-- Original source page(s): 16 -->
 
 ### 34. Listening Standard
 
-**Profession:** All disciplines | **Category:** Separate Listening practice package
+**Profession:** All disciplines | **Category:** Listening Practice Package | **Purple tags:** Listening, Practice Exams
 
-**Website description:** A standard Listening practice package for candidates who want more focused Listening practice. It includes 6 Listening exams with deterministic answer-key marking.
+**Website description:** Build consistency with 6 OET Listening practice exams. Each exam is checked automatically against the answer key, giving you a straightforward way to practise and review performance across a longer access period.
 
-**Access:** 90 days from purchase | **Format:** Listening practice exams with answer-key marking
+**Access:** 90 days from purchase | **Format:** OET Listening practice exams with automatic answer-key marking
 
 #### Included components
 
-- 6 Listening practice exams
-- Deterministic answer-key marking
-- Always free to grade - no AI credits used
-- 90-day validity
+- 6 OET Listening practice exams
+- Automatic answer-key marking
+- Marking included - no assessment credits required
+- 90-day access
 
-**Best for:** Candidates who want a medium Listening practice set with a longer access window.
+**Best for:** Candidates who want more focused Listening practice with a longer access window.
 
 <!-- Original source page(s): 16 -->
 
 ### 35. Listening Pro
 
-**Profession:** All disciplines | **Category:** Unlimited Listening practice package
+**Profession:** All disciplines | **Category:** Listening Practice Package | **Purple tags:** Listening, Practice Exams
 
-**Website description:** An unlimited Listening practice package for candidates who want open Listening practice throughout the access period. Listening is auto-marked with deterministic answer-key marking and does not use AI credits.
+**Website description:** Keep practising OET Listening throughout your 6-month access period without a fixed exam limit. Answer checking is included automatically, so you can work through more practice and review your performance at your own pace.
 
-**Access:** 6 months from purchase | **Format:** Unlimited Listening practice with answer-key marking
+**Access:** 6 months from purchase | **Format:** Unlimited OET Listening practice with automatic answer-key marking
 
 #### Included components
 
-- Unlimited Listening practice
-- Deterministic answer-key marking
-- Always free to grade - no AI credits used
-- 6-month validity
+- Unlimited OET Listening practice during the access period
+- Automatic answer-key marking
+- Marking included - no assessment credits required
+- 6-month access
 
-**Best for:** Candidates who want unlimited Listening practice during their preparation period.
+**Best for:** Candidates who want ongoing Listening practice throughout their preparation period.
 
 <!-- Original source page(s): 16 -->
 
-# Separate Reading Packages
+# Reading Practice Packages
+
+Develop accuracy and confidence with OET Reading practice exams, automatic answer-key checking and flexible access options.
 
 ### 36. Reading Starter
 
-**Profession:** All disciplines | **Category:** Separate Reading practice package
+**Profession:** All disciplines | **Category:** Reading Practice Package | **Purple tags:** Reading, Practice Exams
 
-**Website description:** A focused starter package for candidates who want a small set of Reading practice exams. It includes 3 Reading exams with deterministic answer-key marking.
+**Website description:** A short, focused introduction to OET Reading practice. Complete 3 practice exams and check your answers automatically against the answer key. Review your results without using assessment credits.
 
-**Access:** 30 days from purchase | **Format:** Reading practice exams with answer-key marking
+**Access:** 30 days from purchase | **Format:** OET Reading practice exams with automatic answer-key marking
 
 #### Included components
 
-- 3 Reading practice exams
-- Deterministic answer-key marking
-- Always free to grade - no AI credits used
-- 30-day validity
+- 3 OET Reading practice exams
+- Automatic answer-key marking
+- Marking included - no assessment credits required
+- 30-day access
 
-**Best for:** Candidates who want a short Reading practice set before moving to a larger package.
+**Best for:** Candidates who want a short Reading practice set before choosing a larger package.
 
 <!-- Original source page(s): 17 -->
 
 ### 37. Reading Standard
 
-**Profession:** All disciplines | **Category:** Separate Reading practice package
+**Profession:** All disciplines | **Category:** Reading Practice Package | **Purple tags:** Reading, Practice Exams
 
-**Website description:** A standard Reading practice package for candidates who want more focused Reading practice. It includes 6 Reading exams with deterministic answer-key marking.
+**Website description:** Build consistency with 6 OET Reading practice exams. Each exam is checked automatically against the answer key, giving you a straightforward way to practise and review performance across a longer access period.
 
-**Access:** 90 days from purchase | **Format:** Reading practice exams with answer-key marking
+**Access:** 90 days from purchase | **Format:** OET Reading practice exams with automatic answer-key marking
 
 #### Included components
 
-- 6 Reading practice exams
-- Deterministic answer-key marking
-- Always free to grade - no AI credits used
-- 90-day validity
+- 6 OET Reading practice exams
+- Automatic answer-key marking
+- Marking included - no assessment credits required
+- 90-day access
 
-**Best for:** Candidates who want a medium Reading practice set with a longer access window.
+**Best for:** Candidates who want more focused Reading practice with a longer access window.
 
 <!-- Original source page(s): 17 -->
 
 ### 38. Reading Pro
 
-**Profession:** All disciplines | **Category:** Unlimited Reading practice package
+**Profession:** All disciplines | **Category:** Reading Practice Package | **Purple tags:** Reading, Practice Exams
 
-**Website description:** An unlimited Reading practice package for candidates who want open Reading practice throughout the access period. Reading is auto-marked with deterministic answer-key marking and does not use AI credits.
+**Website description:** Keep practising OET Reading throughout your 6-month access period without a fixed exam limit. Answer checking is included automatically, so you can work through more practice and review your performance at your own pace.
 
-**Access:** 6 months from purchase | **Format:** Unlimited Reading practice with answer-key marking
+**Access:** 6 months from purchase | **Format:** Unlimited OET Reading practice with automatic answer-key marking
 
 #### Included components
 
-- Unlimited Reading practice
-- Deterministic answer-key marking
-- Always free to grade - no AI credits used
-- 6-month validity
+- Unlimited OET Reading practice during the access period
+- Automatic answer-key marking
+- Marking included - no assessment credits required
+- 6-month access
 
-**Best for:** Candidates who want unlimited Reading practice during their preparation period.
+**Best for:** Candidates who want ongoing Reading practice throughout their preparation period.
 
 <!-- Original source page(s): 17 -->
 
-# Separate Writing Packages
+# Writing Assessment Packages
+
+More than a score: every letter is reviewed and assessed by our mentors, guided by Dr Ahmed Hesham's lectures and exclusive Rulebook. Detailed feedback within 15 minutes.
 
 ### 39. Writing Starter
 
-**Profession:** All disciplines | **Category:** Separate Writing AI grading package
+**Profession:** All disciplines | **Category:** Writing Assessment Package | **Purple tags:** Writing, Detailed Feedback
 
-**Website description:** A focused Writing practice package with 3 complete AI-graded OET Writing letters, each with instant, highly specialised feedback and detailed criterion-based comments.
+**Website description:** Get started with focused practice through 3 complete OET Writing letter assessments. Every letter is reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria. Receive your detailed, criterion-by-criterion assessment within 15 minutes of submission, with clear explanations of your mistakes and practical steps to improve your next letter.
 
-**Access:** 30 days from purchase | **Format:** AI-graded Writing letters
+**Access:** 30 days from purchase | **Format:** Mentor-reviewed OET Writing letters with detailed, criterion-based assessment
 
 #### Included components
 
-- 3 AI-graded Writing letters
-- Instant specialised feedback on every letter
-- Detailed per-criterion feedback
-- 30-day validity
+- 3 OET Writing letter assessments
+- Every letter reviewed and assessed by our mentors
+- Detailed assessment within 15 minutes of submission
+- Based on Dr Hesham's lectures and exclusive Rulebook
+- Criterion-by-criterion feedback aligned with OET Writing criteria
+- 30-day access
 
-**Best for:** Candidates who want a small number of instant Writing assessments.
+**Best for:** Candidates seeking a small, focused set of Writing assessments with practical feedback.
 
 <!-- Original source page(s): 18 -->
 
 ### 40. Writing Standard
 
-**Profession:** All disciplines | **Category:** Separate Writing AI grading package
+**Profession:** All disciplines | **Category:** Writing Assessment Package | **Purple tags:** Writing, Detailed Feedback
 
-**Website description:** A Writing practice package for candidates who want more repetition, with 8 complete AI-graded OET Writing letters, each with instant, highly specialised feedback and detailed criterion-based comments.
+**Website description:** Build stronger Writing consistency through 8 complete OET Writing letter assessments. Every letter is reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria. Receive your detailed, criterion-by-criterion assessment within 15 minutes of submission, with clear explanations of your mistakes and practical steps to improve your next letter.
 
-**Access:** 90 days from purchase | **Format:** AI-graded Writing letters
+**Access:** 90 days from purchase | **Format:** Mentor-reviewed OET Writing letters with detailed, criterion-based assessment
 
 #### Included components
 
-- 8 AI-graded Writing letters
-- Instant specialised feedback on every letter
-- Detailed per-criterion feedback
-- 90-day validity
+- 8 OET Writing letter assessments
+- Every letter reviewed and assessed by our mentors
+- Detailed assessment within 15 minutes of submission
+- Based on Dr Hesham's lectures and exclusive Rulebook
+- Criterion-by-criterion feedback aligned with OET Writing criteria
+- 90-day access
 
-**Best for:** Candidates who want repeated Writing practice with instant feedback.
+**Best for:** Candidates who want repeated Writing practice and detailed feedback across multiple letters.
 
 <!-- Original source page(s): 18 -->
 
 ### 41. Writing Pro
 
-**Profession:** All disciplines | **Category:** Separate Writing AI grading package
+**Profession:** All disciplines | **Category:** Writing Assessment Package | **Purple tags:** Writing, Detailed Feedback
 
-**Website description:** An intensive Writing practice package with 15 complete AI-graded OET Writing letters, each with instant, highly specialised feedback and detailed criterion-based comments.
+**Website description:** Take your Writing preparation further through 15 complete OET Writing letter assessments. Every letter is reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria. Receive your detailed, criterion-by-criterion assessment within 15 minutes of submission, with clear explanations of your mistakes and practical steps to improve your next letter.
 
-**Access:** 6 months from purchase | **Format:** AI-graded Writing letters
+**Access:** 6 months from purchase | **Format:** Mentor-reviewed OET Writing letters with detailed, criterion-based assessment
 
 #### Included components
 
-- 15 AI-graded Writing letters
-- Instant specialised feedback on every letter
-- Detailed per-criterion feedback
-- 6-month validity
+- 15 OET Writing letter assessments
+- Every letter reviewed and assessed by our mentors
+- Detailed assessment within 15 minutes of submission
+- Based on Dr Hesham's lectures and exclusive Rulebook
+- Criterion-by-criterion feedback aligned with OET Writing criteria
+- 6-month access
 
-**Best for:** Candidates who want an intensive Writing-only AI grading option.
+**Best for:** Candidates who want intensive Writing assessment and structured guidance over six months.
 
 <!-- Original source page(s): 18 -->
 
-# Separate Speaking Packages
+# Speaking Assessment Packages
+
+Leave one-way drills behind. Speak live with a responsive virtual patient in natural, native-like English, and build exam-day confidence through realistic clinical conversations and detailed feedback.
 
 ### 42. Speaking Starter
 
-**Profession:** All disciplines | **Category:** Separate Speaking AI grading package
+**Profession:** All disciplines | **Category:** Speaking Assessment Package | **Purple tags:** Speaking, Live Virtual Patient
 
-**Website description:** A focused Speaking practice package with 3 complete AI-graded OET Speaking cards, each with instant, highly specialised feedback and detailed transcript-based comments aligned with OET Speaking criteria.
+**Website description:** Step into the OET Speaking room before exam day with 3 live, interactive role-play cards. Speak with a responsive virtual patient in natural, native-like English. Ask questions, build rapport, explore patient concerns and guide the consultation while the patient responds in real time - not through a one-way recording. After every role-play, review your transcript and detailed assessment aligned with published OET Speaking criteria, so you know exactly what to practise next.
 
-**Access:** 30 days from purchase | **Format:** AI-graded Speaking cards with transcription
+**Access:** 30 days from purchase | **Format:** Live virtual-patient role-plays with natural, native-like English, transcripts and detailed OET-aligned assessment
 
 #### Included components
 
-- 3 AI-graded Speaking cards
-- Instant specialised feedback on every card
-- Detailed transcript-based feedback aligned with OET Speaking criteria
-- 30-day validity
+- 3 live, interactive OET Speaking role-play cards
+- Talk with a live virtual patient in natural, native-like English
+- Two-way dialogue that responds to your questions in real time
+- Immersive clinical scenarios designed to recreate OET-style role-plays
+- Practise empathy, signposting, reassurance and clear explanations
+- Detailed transcript and feedback based on OET Speaking criteria
+- 30-day access
 
-**Best for:** Candidates who want a small number of instant Speaking assessments.
+**Best for:** Candidates ready to move beyond one-way drills and experience their first live, exam-style virtual-patient conversations.
 
 <!-- Original source page(s): 19 -->
 
 ### 43. Speaking Standard
 
-**Profession:** All disciplines | **Category:** Separate Speaking AI grading package
+**Profession:** All disciplines | **Category:** Speaking Assessment Package | **Purple tags:** Speaking, Live Virtual Patient
 
-**Website description:** A Speaking practice package for candidates who want more role-play repetition, with 8 complete AI-graded OET Speaking cards, each with instant, highly specialised feedback and detailed transcript-based comments aligned with OET Speaking criteria.
+**Website description:** Bring the OET Speaking room into your preparation with 8 live, interactive role-play cards. Hold dynamic, two-way conversations with a lifelike virtual patient speaking natural, native-like English. Practise taking the lead, demonstrating empathy, signposting, explaining clinical plans and responding confidently when a patient asks something unexpected. Each session ends with a detailed transcript and criterion-based assessment to help you strengthen your next conversation.
 
-**Access:** 90 days from purchase | **Format:** AI-graded Speaking cards with transcription
+**Access:** 90 days from purchase | **Format:** Live virtual-patient role-plays with natural, native-like English, transcripts and detailed OET-aligned assessment
 
 #### Included components
 
-- 8 AI-graded Speaking cards
-- Instant specialised feedback on every card
-- Detailed transcript-based feedback aligned with OET Speaking criteria
-- 90-day validity
+- 8 live, interactive OET Speaking role-play cards
+- Talk with a live virtual patient in natural, native-like English
+- Two-way dialogue that responds to your questions in real time
+- Immersive clinical scenarios designed to recreate OET-style role-plays
+- Practise empathy, signposting, reassurance and clear explanations
+- Detailed transcript and feedback based on OET Speaking criteria
+- 90-day access
 
-**Best for:** Candidates who want repeated Speaking practice with instant transcript-based feedback.
+**Best for:** Candidates who want repeated, immersive role-plays and focused feedback to improve fluency, confidence and clinical communication.
 
 <!-- Original source page(s): 19 -->
 
 ### 44. Speaking Pro
 
-**Profession:** All disciplines | **Category:** Separate Speaking AI grading package
+**Profession:** All disciplines | **Category:** Speaking Assessment Package | **Purple tags:** Speaking, Live Virtual Patient
 
-**Website description:** An intensive Speaking practice package with 15 complete AI-graded OET Speaking cards, each with instant, highly specialised feedback and detailed transcript-based comments aligned with OET Speaking criteria.
+**Website description:** Immerse yourself in high-intensity OET Speaking preparation with 15 live, interactive role-plays. Step into realistic clinical scenarios with a responsive virtual patient who listens, reacts and speaks natural, native-like English. Practise thinking on your feet, building patient trust and steering the consultation in an exam-style setting. After each card, study your full transcript and detailed OET-criteria assessment to identify strengths, close performance gaps and focus your next practice session.
 
-**Access:** 6 months from purchase | **Format:** AI-graded Speaking cards with transcription
+**Access:** 6 months from purchase | **Format:** Live virtual-patient role-plays with natural, native-like English, transcripts and detailed OET-aligned assessment
 
 #### Included components
 
-- 15 AI-graded Speaking cards
-- Instant specialised feedback on every card
-- Detailed transcript-based feedback aligned with OET Speaking criteria
-- 6-month validity
+- 15 live, interactive OET Speaking role-play cards
+- Talk with a live virtual patient in natural, native-like English
+- Two-way dialogue that responds to your questions in real time
+- Immersive clinical scenarios designed to recreate OET-style role-plays
+- Practise empathy, signposting, reassurance and clear explanations
+- Detailed transcript and feedback based on OET Speaking criteria
+- 6-month access
 
-**Best for:** Candidates who want an intensive Speaking-only AI grading option.
+**Best for:** Candidates seeking intensive, exam-style Speaking immersion with 15 live virtual-patient role-plays and detailed feedback.
 
 <!-- Original source page(s): 19 -->
 

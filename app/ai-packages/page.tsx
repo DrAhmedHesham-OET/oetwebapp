@@ -38,10 +38,10 @@ const SEPARATE_SECTIONS: Array<{
   label: string;
   icon: React.ReactNode;
 }> = [
-  { key: 'listening', sectionKey: 'listening', label: 'Separate Listening Packages', icon: <Headphones className="h-4 w-4" /> },
-  { key: 'reading', sectionKey: 'reading', label: 'Separate Reading Packages', icon: <FileText className="h-4 w-4" /> },
-  { key: 'writing', sectionKey: 'writing-ai', label: 'Separate Writing Packages', icon: <ClipboardCheck className="h-4 w-4" /> },
-  { key: 'speaking', sectionKey: 'speaking-ai', label: 'Separate Speaking Packages', icon: <Mic2 className="h-4 w-4" /> },
+  { key: 'listening', sectionKey: 'listening', label: 'Listening Practice Packages', icon: <Headphones className="h-4 w-4" /> },
+  { key: 'reading', sectionKey: 'reading', label: 'Reading Practice Packages', icon: <FileText className="h-4 w-4" /> },
+  { key: 'writing', sectionKey: 'writing-ai', label: 'Writing Assessment Packages', icon: <ClipboardCheck className="h-4 w-4" /> },
+  { key: 'speaking', sectionKey: 'speaking-ai', label: 'Speaking Assessment Packages', icon: <Mic2 className="h-4 w-4" /> },
 ];
 
 // Static package: decides which rows belong on this page and in what order.
@@ -123,7 +123,7 @@ export default function AiPackagesPage() {
     } catch (error) {
       if (requestId !== packagesRequestRef.current) return;
       if (!hasPackagesRef.current) {
-        setMessage({ variant: 'error', text: error instanceof Error ? error.message : 'Could not load AI packages.' });
+        setMessage({ variant: 'error', text: error instanceof Error ? error.message : 'Could not load packages.' });
       }
     } finally {
       if (requestId === packagesRequestRef.current) setLoading(false);
@@ -191,6 +191,8 @@ export default function AiPackagesPage() {
   const sections = useMemo(() => resolveWebsiteSections(presentation?.websitePackages?.sections), [presentation]);
   const sectionTitle = (key: WebsiteSectionKey, fallback: string) =>
     sections.find((section) => section.key === key)?.title ?? fallback;
+  const sectionDescription = (key: WebsiteSectionKey) =>
+    sections.find((section) => section.key === key)?.description ?? '';
 
   const startCheckout = useCallback(async (pkg: AiPackage) => {
     if (authLoading) return;
@@ -300,11 +302,11 @@ export default function AiPackagesPage() {
             <div>
               <p className="flex items-center gap-2 text-sm font-semibold uppercase text-primary">
                 <Bot className="h-4 w-4" />
-                AI Packages
+                OET Packages
               </p>
-              <h1 className="mt-2 text-3xl font-semibold tracking-tight text-navy sm:text-4xl">Choose your OET AI package</h1>
+              <h1 className="mt-2 text-3xl font-semibold tracking-tight text-navy sm:text-4xl">Choose your OET package</h1>
               <p className="mt-3 max-w-3xl text-sm leading-6 text-muted">
-                Full packages, separate subtest packages, and mock packages are sold as one-time GBP purchases.
+                Assessment and exam prep packages, individual skill packages, and full mock exam packages are sold as one-time GBP purchases.
               </p>
             </div>
             <div className="flex items-center gap-3">
@@ -325,8 +327,8 @@ export default function AiPackagesPage() {
       <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <Tabs
           tabs={[
-            { id: 'full', label: sectionTitle('ai', 'AI Grading Packages'), icon: <PackageCheck className="h-4 w-4" /> },
-            { id: 'separate', label: 'Separate Packages', icon: <ClipboardCheck className="h-4 w-4" /> },
+            { id: 'full', label: sectionTitle('ai', 'Assessment & Exam Prep Packages'), icon: <PackageCheck className="h-4 w-4" /> },
+            { id: 'separate', label: SEPARATE_AI_PACKAGES_GROUP.title, icon: <ClipboardCheck className="h-4 w-4" /> },
             { id: 'mock', label: sectionTitle('mock', 'Full Mock Exam Packages'), icon: <Bot className="h-4 w-4" /> },
           ]}
           activeTab={activeTab}
@@ -338,11 +340,14 @@ export default function AiPackagesPage() {
             {Array.from({ length: 6 }).map((_, index) => <Skeleton key={index} className="h-80 rounded-lg" />)}
           </div>
         ) : visibleCount === 0 ? (
-          <InlineAlert className="mt-6" variant="info">No AI package catalogue rows are active yet.</InlineAlert>
+          <InlineAlert className="mt-6" variant="info">No packages are available yet.</InlineAlert>
         ) : (
           <>
             <TabPanel id="full" activeTab={activeTab}>
-              <div className="mt-6 grid gap-4 lg:grid-cols-3">{visiblePackages?.full.map(renderCard)}</div>
+              {sectionDescription('ai') ? (
+                <p className="mt-6 max-w-3xl text-sm text-muted">{sectionDescription('ai')}</p>
+              ) : null}
+              <div className="mt-4 grid gap-4 lg:grid-cols-3">{visiblePackages?.full.map(renderCard)}</div>
             </TabPanel>
             <TabPanel id="separate" activeTab={activeTab}>
               <div className="mt-6 space-y-5 sm:space-y-8">
@@ -355,6 +360,9 @@ export default function AiPackagesPage() {
                 {SEPARATE_SECTIONS.map((section) => (
                   <section key={section.key}>
                     <h2 className="flex items-center gap-2 text-xl font-semibold text-navy">{section.icon}{sectionTitle(section.sectionKey, section.label)}</h2>
+                    {sectionDescription(section.sectionKey) ? (
+                      <p className="mt-1 max-w-3xl text-sm text-muted">{sectionDescription(section.sectionKey)}</p>
+                    ) : null}
                     <div className="mt-3 grid gap-4 lg:grid-cols-3">{visiblePackages?.separate[section.key].map(renderCard)}</div>
                   </section>
                 ))}

@@ -370,6 +370,8 @@ public partial class LearnerService
     {
         var features = new List<string>();
         var validity = validityDays >= 180 ? "6-month validity" : $"{validityDays}-day validity";
+        // Package Copy Overhaul (12 Oct 2026): the assessment and skill groups say "access", not "validity".
+        var access = validityDays >= 180 ? "6-month access" : $"{validityDays}-day access";
         switch (group)
         {
             case "full":
@@ -382,54 +384,60 @@ public partial class LearnerService
                 // unlimited.
                 if (unlimitedGrading)
                 {
-                    features.Add("Unlimited AI assessment for Writing and Speaking");
+                    features.Add("Unlimited Writing letter assessments and live virtual-patient Speaking role-plays");
                 }
                 else
                 {
                     if (attempts > 0)
-                        features.Add($"{attempts} flexible AI practice attempt{(attempts == 1 ? string.Empty : "s")} for Writing or Speaking"
+                        features.Add($"{attempts} flexible Writing or Speaking assessment attempt{(attempts == 1 ? string.Empty : "s")}"
                             // A leftover credit is not a whole attempt but is still granted: state the credit total.
                             + (flexibleCredits % perAttempt == 0 ? string.Empty : $" ({flexibleCredits} Flexible credits, {perAttempt} per attempt)"));
                     else if (flexibleCredits > 0)
-                        features.Add($"{flexibleCredits} Flexible AI credit{(flexibleCredits == 1 ? string.Empty : "s")} for Writing or Speaking ({perAttempt} credits fund one attempt)");
+                        features.Add($"{flexibleCredits} Flexible credit{(flexibleCredits == 1 ? string.Empty : "s")} for Writing or Speaking assessments ({perAttempt} credits fund one attempt)");
                     if (sharedCredits > 0)
-                        features.Add($"{sharedCredits} Shared AI credit{(sharedCredits == 1 ? string.Empty : "s")} (Writing, Speaking, Listening or Reading)");
+                        features.Add($"{sharedCredits} Shared credit{(sharedCredits == 1 ? string.Empty : "s")} (Writing, Speaking, Listening or Reading)");
                 }
                 if (mocks > 0) features.Add($"{mocks} full mock exam{(mocks == 1 ? string.Empty : "s")} included");
                 // Only advertise unlimited L&R when the package actually grants it (both allowances null = unlimited).
                 if (listeningTests is null && readingTests is null)
                     features.Add("Unlimited Listening & Reading practice");
                 if (listeningTests is not null)
-                    features.Add($"{listeningTests} Listening practice exam{(listeningTests == 1 ? string.Empty : "s")}");
+                    features.Add($"{listeningTests} OET Listening practice exam{(listeningTests == 1 ? string.Empty : "s")}");
                 if (readingTests is not null)
-                    features.Add($"{readingTests} Reading practice exam{(readingTests == 1 ? string.Empty : "s")}");
-                features.Add("AI feedback reports");
-                if (priorityQueue) features.Add("Priority grading queue");
-                features.Add(validity);
+                    features.Add($"{readingTests} OET Reading practice exam{(readingTests == 1 ? string.Empty : "s")}");
+                if (unlimitedGrading || flexibleCredits > 0)
+                    features.Add("Writing letters reviewed and assessed by our mentors");
+                if (priorityQueue) features.Add("Priority assessment queue");
+                features.Add(access);
                 break;
             case "writing":
-                features.Add($"{writingCredits} AI-graded Writing letter{(writingCredits == 1 ? string.Empty : "s")}");
-                features.Add("Instant specialised feedback on every letter");
-                features.Add("Detailed per-criterion feedback");
-                features.Add(validity);
+                features.Add($"{writingCredits} OET Writing letter assessment{(writingCredits == 1 ? string.Empty : "s")}");
+                features.Add("Every letter reviewed and assessed by our mentors");
+                features.Add("Detailed assessment within 15 minutes of submission");
+                features.Add("Based on Dr Hesham's lectures and exclusive Rulebook");
+                features.Add("Criterion-by-criterion feedback aligned with OET Writing criteria");
+                features.Add(access);
                 break;
             case "speaking":
-                features.Add($"{speakingCredits} AI-graded Speaking card{(speakingCredits == 1 ? string.Empty : "s")}");
-                features.Add("Instant specialised feedback on every card");
-                features.Add("Detailed transcript-based feedback aligned with OET Speaking criteria");
-                features.Add(validity);
+                features.Add($"{speakingCredits} live, interactive OET Speaking role-play card{(speakingCredits == 1 ? string.Empty : "s")}");
+                features.Add("Talk with a live virtual patient in natural, native-like English");
+                features.Add("Two-way dialogue that responds to your questions in real time");
+                features.Add("Immersive clinical scenarios designed to recreate OET-style role-plays");
+                features.Add("Practise empathy, signposting, reassurance and clear explanations");
+                features.Add("Detailed transcript and feedback based on OET Speaking criteria");
+                features.Add(access);
                 break;
             case "listening":
-                features.Add(listeningTests is null ? "Unlimited Listening practice tests" : $"{listeningTests} Listening practice tests");
-                features.Add("Deterministic answer-key marking");
-                features.Add("Always free to grade - no AI credits used");
-                features.Add(validity);
+                features.Add(listeningTests is null ? "Unlimited OET Listening practice during the access period" : $"{listeningTests} OET Listening practice exam{(listeningTests == 1 ? string.Empty : "s")}");
+                features.Add("Automatic answer-key marking");
+                features.Add("Marking included - no assessment credits required");
+                features.Add(access);
                 break;
             case "reading":
-                features.Add(readingTests is null ? "Unlimited Reading practice tests" : $"{readingTests} Reading practice tests");
-                features.Add("Deterministic answer-key marking");
-                features.Add("Always free to grade — no credits used");
-                features.Add(validity);
+                features.Add(readingTests is null ? "Unlimited OET Reading practice during the access period" : $"{readingTests} OET Reading practice exam{(readingTests == 1 ? string.Empty : "s")}");
+                features.Add("Automatic answer-key marking");
+                features.Add("Marking included - no assessment credits required");
+                features.Add(access);
                 break;
             case "mock":
                 features.Add($"{mocks} full mock exam{(mocks == 1 ? string.Empty : "s")} — all 4 subtests");

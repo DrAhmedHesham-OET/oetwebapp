@@ -364,7 +364,7 @@ export function SubscriptionsCatalog() {
     return grouped;
   }, [activeProfession, customPackages, ownedPlan, priceMap, websitePackages]);
 
-  // First visible section of the "Separate AI Packages" group — the parent
+  // First visible section of the "Individual Skill Packages" group — the parent
   // group heading renders immediately before it.
   const firstSeparateAiSectionKey = useMemo(
     () =>
@@ -415,7 +415,7 @@ export function SubscriptionsCatalog() {
       <LearnerPageHero
         eyebrow="OET with Dr Ahmed Hesham · 2026 portfolio"
         title="Subscriptions & Packages"
-        description="Every 2026 package from the website pricing page — full recorded courses, focused Writing & Speaking bundles, AI practice, mock exams and TutorBook — with current pricing."
+        description="Every 2026 package from the website pricing page — full recorded courses, focused Writing & Speaking bundles, assessment and exam prep packages, individual skill packages, mock exams and TutorBook — with current pricing."
         icon={Sparkles}
         accent="primary"
       />

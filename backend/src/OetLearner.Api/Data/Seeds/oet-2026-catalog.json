@@ -1215,7 +1215,7 @@
     {
         "code":  "pkg_quick_check",
         "name":  "Quick Check",
-        "description":  "A targeted readiness package with 5 flexible AI practice attempts that can be used for Writing letters, Speaking cards, or any mix of both, plus 3 Listening and 3 Reading practice exams.",
+        "description":  "Get a focused picture of your OET preparation with 5 flexible assessment attempts for Writing letters, Speaking cards or any combination of both, plus 3 Listening and 3 Reading practice exams. Every submitted Writing letter is reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and Rulebook, with detailed Writing assessment delivered within 15 minutes of submission. Practise Speaking through live, two-way role-plays with a virtual patient speaking natural, native-like English and receive detailed feedback.",
         "price":  15,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1233,18 +1233,19 @@
         "displayOrder":  80,
         "aiPackageGroup":  "full",
         "aiFeatures":  [
-                           "5 flexible AI practice attempts for Writing or Speaking",
-                           "3 Listening practice exams",
-                           "3 Reading practice exams",
-                           "AI feedback reports for graded Writing or Speaking submissions",
-                           "30-day validity"
+                           "5 flexible Writing or Speaking assessment attempts",
+                           "Writing letters reviewed and assessed by our mentors",
+                           "Live virtual-patient Speaking role-plays with native-like English",
+                           "3 OET Listening practice exams",
+                           "3 OET Reading practice exams",
+                           "30-day access"
                        ],
         "flexibleCredits":  10
     },
     {
         "code":  "pkg_exam_prep_pro",
         "name":  "Exam Prep Pro",
-        "description":  "A larger exam-preparation package with 15 flexible AI practice attempts that can be used for Writing letters, Speaking cards, or any mix of both, plus 6 Listening and 6 Reading practice exams.",
+        "description":  "Build a complete OET practice routine with 15 flexible Writing or Speaking assessment attempts, usable across letters and immersive live virtual-patient role-play cards with natural, native-like dialogue. Every Writing letter is reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and exclusive Rulebook, with detailed feedback aligned with the latest published OET Writing criteria. Receive your detailed Writing assessment within 15 minutes of submission. Includes 6 Listening and 6 Reading practice exams.",
         "price":  32,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1262,18 +1263,19 @@
         "displayOrder":  90,
         "aiPackageGroup":  "full",
         "aiFeatures":  [
-                           "15 flexible AI practice attempts for Writing or Speaking",
-                           "6 Listening practice exams",
-                           "6 Reading practice exams",
-                           "AI feedback reports for graded Writing or Speaking submissions",
-                           "90-day validity"
+                           "15 flexible Writing or Speaking assessment attempts",
+                           "Writing letters reviewed and assessed by our mentors",
+                           "Immersive, live virtual-patient Speaking role-plays",
+                           "6 OET Listening practice exams",
+                           "6 OET Reading practice exams",
+                           "90-day access"
                        ],
         "flexibleCredits":  30
     },
     {
         "code":  "pkg_oet_mastery",
         "name":  "OET Mastery",
-        "description":  "The highest AI practice package for candidates who want unlimited assessment during the access period. It includes unlimited AI assessment for Writing and Speaking, unlimited Listening and Reading practice, detailed AI feedback reports and priority queue access.",
+        "description":  "Access comprehensive OET preparation throughout your 6-month membership: unlimited Writing letters reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and exclusive Rulebook, unlimited immersive Speaking role-plays with a responsive live virtual patient speaking natural, native-like English, and unlimited Listening and Reading practice. Writing assessments are returned within 15 minutes of submission. Receive detailed, criteria-aligned feedback with priority assessment access.",
         "price":  75,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1291,12 +1293,13 @@
         "readingTests":  null,
         "aiPackageGroup":  "full",
         "aiFeatures":  [
-                           "Unlimited AI assessment for Writing letters and Speaking cards during the access period",
+                           "Unlimited Writing letter assessments reviewed by our mentors",
+                           "Unlimited live virtual-patient Speaking role-plays",
                            "Unlimited Listening practice",
                            "Unlimited Reading practice",
-                           "Detailed AI feedback reports",
-                           "Priority grading queue",
-                           "6-month validity"
+                           "Detailed criteria-aligned performance reports",
+                           "Priority assessment queue",
+                           "6-month access"
                        ],
         "unlimitedListening":  true,
         "unlimitedReading":  true,
@@ -1305,7 +1308,7 @@
     {
         "code":  "pkg_listening_starter",
         "name":  "Listening Starter",
-        "description":  "A focused starter package for candidates who want a small set of Listening practice exams. It includes 3 Listening exams with deterministic answer-key marking.",
+        "description":  "A short, focused introduction to OET Listening practice. Complete 3 practice exams and check your answers automatically against the answer key. Review your results without using assessment credits.",
         "price":  4,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1323,16 +1326,16 @@
         "readingTests":  0,
         "aiPackageGroup":  "listening",
         "aiFeatures":  [
-                           "3 Listening practice exams",
-                           "Deterministic answer-key marking",
-                           "Always free to grade - no AI credits used",
-                           "30-day validity"
+                           "3 OET Listening practice exams",
+                           "Automatic answer-key marking",
+                           "Marking included - no assessment credits required",
+                           "30-day access"
                        ]
     },
     {
         "code":  "pkg_listening_standard",
         "name":  "Listening Standard",
-        "description":  "A standard Listening practice package for candidates who want more focused Listening practice. It includes 6 Listening exams with deterministic answer-key marking.",
+        "description":  "Build consistency with 6 OET Listening practice exams. Each exam is checked automatically against the answer key, giving you a straightforward way to practise and review performance across a longer access period.",
         "price":  9,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1350,16 +1353,16 @@
         "readingTests":  0,
         "aiPackageGroup":  "listening",
         "aiFeatures":  [
-                           "6 Listening practice exams",
-                           "Deterministic answer-key marking",
-                           "Always free to grade - no AI credits used",
-                           "90-day validity"
+                           "6 OET Listening practice exams",
+                           "Automatic answer-key marking",
+                           "Marking included - no assessment credits required",
+                           "90-day access"
                        ]
     },
     {
         "code":  "pkg_listening_pro",
         "name":  "Listening Pro",
-        "description":  "An unlimited Listening practice package for candidates who want open Listening practice throughout the access period. Listening is auto-marked with deterministic answer-key marking and does not use AI credits.",
+        "description":  "Keep practising OET Listening throughout your 6-month access period without a fixed exam limit. Answer checking is included automatically, so you can work through more practice and review your performance at your own pace.",
         "price":  15,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1377,17 +1380,17 @@
         "readingTests":  0,
         "aiPackageGroup":  "listening",
         "aiFeatures":  [
-                           "Unlimited Listening practice",
-                           "Deterministic answer-key marking",
-                           "Always free to grade - no AI credits used",
-                           "6-month validity"
+                           "Unlimited OET Listening practice during the access period",
+                           "Automatic answer-key marking",
+                           "Marking included - no assessment credits required",
+                           "6-month access"
                        ],
         "unlimitedListening":  true
     },
     {
         "code":  "pkg_reading_starter",
         "name":  "Reading Starter",
-        "description":  "A focused starter package for candidates who want a small set of Reading practice exams. It includes 3 Reading exams with deterministic answer-key marking.",
+        "description":  "A short, focused introduction to OET Reading practice. Complete 3 practice exams and check your answers automatically against the answer key. Review your results without using assessment credits.",
         "price":  4,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1405,16 +1408,16 @@
         "listeningTests":  0,
         "aiPackageGroup":  "reading",
         "aiFeatures":  [
-                           "3 Reading practice exams",
-                           "Deterministic answer-key marking",
-                           "Always free to grade - no AI credits used",
-                           "30-day validity"
+                           "3 OET Reading practice exams",
+                           "Automatic answer-key marking",
+                           "Marking included - no assessment credits required",
+                           "30-day access"
                        ]
     },
     {
         "code":  "pkg_reading_standard",
         "name":  "Reading Standard",
-        "description":  "A standard Reading practice package for candidates who want more focused Reading practice. It includes 6 Reading exams with deterministic answer-key marking.",
+        "description":  "Build consistency with 6 OET Reading practice exams. Each exam is checked automatically against the answer key, giving you a straightforward way to practise and review performance across a longer access period.",
         "price":  9,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1432,16 +1435,16 @@
         "listeningTests":  0,
         "aiPackageGroup":  "reading",
         "aiFeatures":  [
-                           "6 Reading practice exams",
-                           "Deterministic answer-key marking",
-                           "Always free to grade - no AI credits used",
-                           "90-day validity"
+                           "6 OET Reading practice exams",
+                           "Automatic answer-key marking",
+                           "Marking included - no assessment credits required",
+                           "90-day access"
                        ]
     },
     {
         "code":  "pkg_reading_pro",
         "name":  "Reading Pro",
-        "description":  "An unlimited Reading practice package for candidates who want open Reading practice throughout the access period. Reading is auto-marked with deterministic answer-key marking and does not use AI credits.",
+        "description":  "Keep practising OET Reading throughout your 6-month access period without a fixed exam limit. Answer checking is included automatically, so you can work through more practice and review your performance at your own pace.",
         "price":  15,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1459,17 +1462,17 @@
         "readingTests":  null,
         "aiPackageGroup":  "reading",
         "aiFeatures":  [
-                           "Unlimited Reading practice",
-                           "Deterministic answer-key marking",
-                           "Always free to grade - no AI credits used",
-                           "6-month validity"
+                           "Unlimited OET Reading practice during the access period",
+                           "Automatic answer-key marking",
+                           "Marking included - no assessment credits required",
+                           "6-month access"
                        ],
         "unlimitedReading":  true
     },
     {
         "code":  "pkg_writing_starter",
         "name":  "Writing Starter",
-        "description":  "A focused Writing practice package with 3 complete AI-graded OET Writing letters, each with instant, highly specialised feedback and detailed criterion-based comments.",
+        "description":  "Get started with focused practice through 3 complete OET Writing letter assessments. Every letter is reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria. Receive your detailed, criterion-by-criterion assessment within 15 minutes of submission, with clear explanations of your mistakes and practical steps to improve your next letter.",
         "price":  9,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1487,10 +1490,12 @@
         "readingTests":  0,
         "aiPackageGroup":  "writing",
         "aiFeatures":  [
-                           "3 AI-graded Writing letters",
-                           "Instant specialised feedback on every letter",
-                           "Detailed per-criterion feedback",
-                           "30-day validity"
+                           "3 OET Writing letter assessments",
+                           "Every letter reviewed and assessed by our mentors",
+                           "Detailed assessment within 15 minutes of submission",
+                           "Based on Dr Hesham's lectures and exclusive Rulebook",
+                           "Criterion-by-criterion feedback aligned with OET Writing criteria",
+                           "30-day access"
                        ],
         "writingOnlyCredits":  6,
         "writingItems":  3
@@ -1498,7 +1503,7 @@
     {
         "code":  "pkg_writing_standard",
         "name":  "Writing Standard",
-        "description":  "A Writing practice package for candidates who want more repetition, with 8 complete AI-graded OET Writing letters, each with instant, highly specialised feedback and detailed criterion-based comments.",
+        "description":  "Build stronger Writing consistency through 8 complete OET Writing letter assessments. Every letter is reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria. Receive your detailed, criterion-by-criterion assessment within 15 minutes of submission, with clear explanations of your mistakes and practical steps to improve your next letter.",
         "price":  19,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1516,10 +1521,12 @@
         "readingTests":  0,
         "aiPackageGroup":  "writing",
         "aiFeatures":  [
-                           "8 AI-graded Writing letters",
-                           "Instant specialised feedback on every letter",
-                           "Detailed per-criterion feedback",
-                           "90-day validity"
+                           "8 OET Writing letter assessments",
+                           "Every letter reviewed and assessed by our mentors",
+                           "Detailed assessment within 15 minutes of submission",
+                           "Based on Dr Hesham's lectures and exclusive Rulebook",
+                           "Criterion-by-criterion feedback aligned with OET Writing criteria",
+                           "90-day access"
                        ],
         "writingOnlyCredits":  16,
         "writingItems":  8
@@ -1527,7 +1534,7 @@
     {
         "code":  "pkg_writing_pro",
         "name":  "Writing Pro",
-        "description":  "An intensive Writing practice package with 15 complete AI-graded OET Writing letters, each with instant, highly specialised feedback and detailed criterion-based comments.",
+        "description":  "Take your Writing preparation further through 15 complete OET Writing letter assessments. Every letter is reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria. Receive your detailed, criterion-by-criterion assessment within 15 minutes of submission, with clear explanations of your mistakes and practical steps to improve your next letter.",
         "price":  32,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1545,10 +1552,12 @@
         "readingTests":  0,
         "aiPackageGroup":  "writing",
         "aiFeatures":  [
-                           "15 AI-graded Writing letters",
-                           "Instant specialised feedback on every letter",
-                           "Detailed per-criterion feedback",
-                           "6-month validity"
+                           "15 OET Writing letter assessments",
+                           "Every letter reviewed and assessed by our mentors",
+                           "Detailed assessment within 15 minutes of submission",
+                           "Based on Dr Hesham's lectures and exclusive Rulebook",
+                           "Criterion-by-criterion feedback aligned with OET Writing criteria",
+                           "6-month access"
                        ],
         "writingOnlyCredits":  30,
         "writingItems":  15
@@ -1556,7 +1565,7 @@
     {
         "code":  "pkg_speaking_starter",
         "name":  "Speaking Starter",
-        "description":  "A focused Speaking practice package with 3 complete AI-graded OET Speaking cards, each with instant, highly specialised feedback and detailed transcript-based comments aligned with OET Speaking criteria.",
+        "description":  "Step into the OET Speaking room before exam day with 3 live, interactive role-play cards. Speak with a responsive virtual patient in natural, native-like English. Ask questions, build rapport, explore patient concerns and guide the consultation while the patient responds in real time - not through a one-way recording. After every role-play, review your transcript and detailed assessment aligned with published OET Speaking criteria, so you know exactly what to practise next.",
         "price":  12,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1574,10 +1583,13 @@
         "readingTests":  0,
         "aiPackageGroup":  "speaking",
         "aiFeatures":  [
-                           "3 AI-graded Speaking cards",
-                           "Instant specialised feedback on every card",
-                           "Detailed transcript-based feedback aligned with OET Speaking criteria",
-                           "30-day validity"
+                           "3 live, interactive OET Speaking role-play cards",
+                           "Talk with a live virtual patient in natural, native-like English",
+                           "Two-way dialogue that responds to your questions in real time",
+                           "Immersive clinical scenarios designed to recreate OET-style role-plays",
+                           "Practise empathy, signposting, reassurance and clear explanations",
+                           "Detailed transcript and feedback based on OET Speaking criteria",
+                           "30-day access"
                        ],
         "speakingOnlyCredits":  6,
         "speakingItems":  3
@@ -1585,7 +1597,7 @@
     {
         "code":  "pkg_speaking_standard",
         "name":  "Speaking Standard",
-        "description":  "A Speaking practice package for candidates who want more role-play repetition, with 8 complete AI-graded OET Speaking cards, each with instant, highly specialised feedback and detailed transcript-based comments aligned with OET Speaking criteria.",
+        "description":  "Bring the OET Speaking room into your preparation with 8 live, interactive role-play cards. Hold dynamic, two-way conversations with a lifelike virtual patient speaking natural, native-like English. Practise taking the lead, demonstrating empathy, signposting, explaining clinical plans and responding confidently when a patient asks something unexpected. Each session ends with a detailed transcript and criterion-based assessment to help you strengthen your next conversation.",
         "price":  24,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1603,10 +1615,13 @@
         "readingTests":  0,
         "aiPackageGroup":  "speaking",
         "aiFeatures":  [
-                           "8 AI-graded Speaking cards",
-                           "Instant specialised feedback on every card",
-                           "Detailed transcript-based feedback aligned with OET Speaking criteria",
-                           "90-day validity"
+                           "8 live, interactive OET Speaking role-play cards",
+                           "Talk with a live virtual patient in natural, native-like English",
+                           "Two-way dialogue that responds to your questions in real time",
+                           "Immersive clinical scenarios designed to recreate OET-style role-plays",
+                           "Practise empathy, signposting, reassurance and clear explanations",
+                           "Detailed transcript and feedback based on OET Speaking criteria",
+                           "90-day access"
                        ],
         "speakingOnlyCredits":  16,
         "speakingItems":  8
@@ -1614,7 +1629,7 @@
     {
         "code":  "pkg_speaking_pro",
         "name":  "Speaking Pro",
-        "description":  "An intensive Speaking practice package with 15 complete AI-graded OET Speaking cards, each with instant, highly specialised feedback and detailed transcript-based comments aligned with OET Speaking criteria.",
+        "description":  "Immerse yourself in high-intensity OET Speaking preparation with 15 live, interactive role-plays. Step into realistic clinical scenarios with a responsive virtual patient who listens, reacts and speaks natural, native-like English. Practise thinking on your feet, building patient trust and steering the consultation in an exam-style setting. After each card, study your full transcript and detailed OET-criteria assessment to identify strengths, close performance gaps and focus your next practice session.",
         "price":  42,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1632,10 +1647,13 @@
         "readingTests":  0,
         "aiPackageGroup":  "speaking",
         "aiFeatures":  [
-                           "15 AI-graded Speaking cards",
-                           "Instant specialised feedback on every card",
-                           "Detailed transcript-based feedback aligned with OET Speaking criteria",
-                           "6-month validity"
+                           "15 live, interactive OET Speaking role-play cards",
+                           "Talk with a live virtual patient in natural, native-like English",
+                           "Two-way dialogue that responds to your questions in real time",
+                           "Immersive clinical scenarios designed to recreate OET-style role-plays",
+                           "Practise empathy, signposting, reassurance and clear explanations",
+                           "Detailed transcript and feedback based on OET Speaking criteria",
+                           "6-month access"
                        ],
         "speakingOnlyCredits":  30,
         "speakingItems":  15
