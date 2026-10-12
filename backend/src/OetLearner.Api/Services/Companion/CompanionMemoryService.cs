@@ -373,7 +373,7 @@ public static class ErrorDnaMasteryStates
         // scale). A mastered pattern holds its state until a review or new evidence
         // says otherwise.
         var bands = masteryScore < 100 && nextReviewAt is { } due && now > due
-            ? Math.Min((int)((now - due).Value.TotalDays / DecayBandFloorDays), 4)
+            ? Math.Min((int)((now - due).TotalDays / DecayBandFloorDays), 4)
             : 0;
         var effective = Math.Max(0, masteryScore - bands * 25);
         if (masteryScore >= 100) { effective = 100; bands = 0; }
