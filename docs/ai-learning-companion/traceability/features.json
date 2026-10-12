@@ -789,8 +789,8 @@
    "dependencies": "Learner profile + event/memory store",
    "implementation_status": "PARTIAL",
    "notes": "SAMI Wave 1 2026-10-07: ErrorDnaService (upsert-by-pattern, mastery, review ladder) + train_mistakes tool live; automated evidence feeders from graded attempts land with the tutoring waves.",
-   "repo_evidence": "Substrate exists: `ReviewItem`, `SpacedRepetitionEntities`, escalations, rule ids on rulebook findings.",
-   "repo_gap": "No error taxonomy, occurrence/trend counts, mark-impact evidence or remediation state.",
+   "repo_evidence": "Substrate exists: `ReviewItem`, `SpacedRepetitionEntities`, escalations, rule ids on rulebook findings. | 2026-10-12 (P04a, live 9c294f13b, Deploy production 38274178597, migration 20270124100000): ErrorDnaOccurrences give occurrence-level provenance with unique (user, pattern, source) so replays never double-count; feeders now cover objective wrong answers (Reading/Listening, stable error-type patterns) and Speaking criteria at <= half their own MaxScore from non-low-confidence assessments, alongside the existing writing-grade feeder; reset clears occurrences with the entries.",
+   "repo_gap": "Official Reading-paper (ReadingAttemptService) and official Listening (ListeningLearnerService) feeders are not yet wired (the generic objective path is); mark-impact evidence beyond mastery/review state remains open; owner manual QA pending.",
    "repo_stage": "Stage 2",
    "risk": "High"
   },

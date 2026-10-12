@@ -19,6 +19,19 @@ through `pnpm run ship` with their own release ancestry; nothing else in the pla
 | P02c evaluator expansion + event wiring (F-120) | `52cbccf11` | Build images 38258228606 + Deploy production 38258852407, live health 200, blue slot. First push `3687b7261` failed compile (CS1503 nullable OccurredAt), fixed in `52cbccf11` — the standard bounded fix-loop |
 | P02d per-source reasons + evaluation-reference binding (F-027/F-028/F-130) | `5a3b68555` (commit `91bf70db6` rebased) | Build images 38260000469 + Deploy production 38260685496, live health 200, green slot, migration `20270123110000` applied |
 | P03 durable proposals + language modes + memory confidence + reset/export (F-008/F-010/F-042/F-090/F-158) | `c759a7351` (commits `7f63e8cd3` + drift fix `5fb750b61`) | Build images 38271065116 + Deploy production 38271555208, live health 200, green slot, migration `20270124090000` applied; Speaking Module CI 38271065296 green after the drift fix |
+| P04a Error-DNA feeders + occurrence idempotency (F-044) | `9c294f13b` | Build images 38273598530 + Deploy production 38274178597, live health 200, green slot, migration `20270124100000` applied; Speaking Module CI 38273598351 green first-try |
+
+**P04a (F-044 feeders) is live.** `ErrorDnaOccurrences` (migration `20270124100000`) gives
+occurrence-level provenance with unique (user, pattern, source) — replays never double-count;
+`RecordEvidenceAsync` is occurrence-aware (a stale occurrence over a deleted entry is dropped).
+New feeders: objective wrong answers (Reading/Listening, pattern = the stable error type) at the
+shared objective-submit point, and Speaking criteria at ≤ half their own MaxScore from a
+non-low-confidence canonical assessment (both call sites). Reset clears occurrences with the
+entries. Still open in P04/F-044: official Reading-paper (ReadingAttemptService) and official
+Listening (ListeningLearnerService) feeders — the generic objective path is wired, those two
+paper stores are not yet. Next P04 items: exam-version resolver (F-004), companion-led
+diagnostic intake (F-030), named mastery states (F-080), cross-subtest timings (F-082),
+test-day checklist persistence (F-075); G03/G04 stay owner-gated.
 
 **P02 and P03 are complete at implementation level.** P02: all four parts live; F-120, F-027,
 F-130 → EXISTS; F-028 stays PARTIAL (effective-dated override audit view not built). P03:
