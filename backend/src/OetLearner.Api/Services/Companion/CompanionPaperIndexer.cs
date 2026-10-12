@@ -64,8 +64,10 @@ public sealed class CompanionPaperIndexer(
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> RecentFailures =
         new(StringComparer.Ordinal);
 
-    /// <summary>Roles that may enter the corpus. Everything else is skipped by design.</summary>
-    private static readonly IReadOnlySet<PaperAssetRole> IngestableRoles = new HashSet<PaperAssetRole>
+    /// <summary>Roles that may enter the corpus. Everything else is skipped by design.
+    /// Public so the ops inventory endpoint reconciles against the SAME set the
+    /// indexer applies — two copies of this rule would silently disagree.</summary>
+    public static readonly IReadOnlySet<PaperAssetRole> IngestableRoleSet = new HashSet<PaperAssetRole>
     {
         PaperAssetRole.QuestionPaper,
         PaperAssetRole.CaseNotes,
@@ -75,6 +77,8 @@ public sealed class CompanionPaperIndexer(
         PaperAssetRole.Supplementary,
         PaperAssetRole.ModelAnswer,
     };
+
+    private static IReadOnlySet<PaperAssetRole> IngestableRoles => IngestableRoleSet;
 
     public async Task<CompanionIndexResult> IndexAsync(bool embed, CancellationToken ct)
     {

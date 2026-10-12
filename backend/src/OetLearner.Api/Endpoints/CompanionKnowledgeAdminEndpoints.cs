@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
@@ -206,6 +207,101 @@ public static class CompanionKnowledgeAdminEndpoints
             {
                 rows = pending,
                 instruction = "Approve with POST /sources/{sourceKey}/approve (a reason is recorded on the source); retire with /sources/{sourceKey}/retire. Nothing pending is learner-retrievable.",
+            });
+        });
+
+        // ── Paper-inventory reconciliation (F-018, plan P05 exit) ────────────
+        // The honest count triangle for the practice-paper corpus: what is
+        // ELIGIBLE, what is EXCLUDED and why (by role), what FAILED to have text
+        // (extraction cache empty), and what is actually INDEXED by state. An
+        // inventory that reported only the indexed leg would make silence look
+        // like coverage.
+        group.MapGet("/ops/paper-inventory", async (
+            LearnerDbContext db,
+            CancellationToken ct) =>
+        {
+            var papers = await db.ContentPapers.AsNoTracking()
+                .Where(p => p.Status == ContentStatus.Published
+                            && p.CandidateVisible
+                            && p.PublishedRevisionId != null)
+                .Select(p => new { p.Id, p.ExtractedTextJson })
+                .ToListAsync(ct);
+            var paperIds = papers.Select(p => p.Id).ToList();
+
+            var assets = await db.ContentPaperAssets.AsNoTracking()
+                .Where(a => paperIds.Contains(a.PaperId))
+                .Select(a => new { a.Id, a.PaperId, a.Role })
+                .ToListAsync(ct);
+
+            // Which eligible assets have cached text? The same parse rule the
+            // indexer uses: string entries keyed by asset id.
+            var textCachedPaperIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var paper in papers)
+            {
+                if (string.IsNullOrWhiteSpace(paper.ExtractedTextJson)) continue;
+                try
+                {
+                    using var doc = JsonDocument.Parse(paper.ExtractedTextJson);
+                    foreach (var property in doc.RootElement.EnumerateObject())
+                    {
+                        if (property.Value.ValueKind == JsonValueKind.String
+                            && !string.IsNullOrWhiteSpace(property.Value.GetString()))
+                        {
+                            textCachedPaperIds.Add(property.Name);
+                        }
+                    }
+                }
+                catch (JsonException)
+                {
+                    // Counted as no-cache below; the indexer warns on the same condition.
+                }
+            }
+
+            var byRole = assets
+                .GroupBy(a => a.Role)
+                .Select(g => new
+                {
+                    role = g.Key.ToString(),
+                    total = g.Count(),
+                    ingestable = g.Count(a => CompanionPaperIndexer.IngestableRoleSet.Contains(g.Key)),
+                    textCached = g.Count(a => textCachedPaperIds.Contains(a.Id)),
+                })
+                .OrderBy(r => r.role)
+                .ToList();
+
+            var ingestableIds = assets
+                .Where(a => CompanionPaperIndexer.IngestableRoleSet.Contains(a.Role))
+                .Select(a => a.Id)
+                .ToHashSet(StringComparer.Ordinal);
+
+            var indexed = await db.CompanionSources.AsNoTracking()
+                .Where(s => s.SourceKey.StartsWith("paper:"))
+                .GroupBy(s => s.State)
+                .Select(g => new { state = g.Key.ToString(), count = g.Count() })
+                .ToListAsync(ct);
+
+            var ingestableWithText = assets.Count(a =>
+                CompanionPaperIndexer.IngestableRoleSet.Contains(a.Role) && textCachedPaperIds.Contains(a.Id));
+
+            return Results.Ok(new
+            {
+                eligiblePapers = paperIds.Count,
+                assets = new
+                {
+                    total = assets.Count,
+                    ingestable = assets.Count(a => CompanionPaperIndexer.IngestableRoleSet.Contains(a.Role)),
+                    withCachedText = ingestableWithText,
+                    noCachedText = assets.Count(a => CompanionPaperIndexer.IngestableRoleSet.Contains(a.Role)) - ingestableWithText,
+                },
+                byRole,
+                indexedByState = indexed,
+                reconciliation = new
+                {
+                    indexed = indexed.Sum(x => x.count),
+                    pendingApproval = indexed.FirstOrDefault(x => x.state == nameof(CompanionSourceState.PendingApproval))?.count ?? 0,
+                    awaitingNextRun = Math.Max(0, ingestableWithText - indexed.Sum(x => x.count)),
+                    excludedNeverEligible = assets.Count - assets.Count(a => CompanionPaperIndexer.IngestableRoleSet.Contains(a.Role)),
+                },
             });
         });
 
