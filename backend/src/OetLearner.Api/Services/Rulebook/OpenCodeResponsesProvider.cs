@@ -40,33 +40,124 @@ public sealed class OpenCodeResponsesProvider(IHttpClientFactory httpClientFacto
 
         if (request.OnBeforeInference is { } authorize) await authorize(ct);
 
-        var payload = BuildPayload(request);
         using var client = httpClientFactory.CreateClient("AiRegistryClient");
         client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
         client.Timeout = Timeout;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
         OpenCodeGatewayHeaders.Apply(client.DefaultRequestHeaders, request.SessionKey);
 
-        using var message = new HttpRequestMessage(HttpMethod.Post, "responses")
+        // Live streaming when the caller wants deltas; a 400/422 to the streaming request (a model or
+        // gateway that does not stream) is retried ONCE buffered, which is safe because nothing was
+        // produced. Anything else surfaces exactly as before.
+        var wantStream = request.OnTextDelta is not null;
+        for (var streaming = wantStream; ; streaming = false)
         {
-            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
-        };
-        using var response = await client.SendAsync(message, ct);
-        var body = await response.Content.ReadAsStringAsync(ct);
-        if (!response.IsSuccessStatusCode)
+            var payload = BuildPayload(request);
+            if (streaming) payload["stream"] = true;
+            using var message = new HttpRequestMessage(HttpMethod.Post, "responses")
+            {
+                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
+            };
+            using var response = await client.SendAsync(
+                message, streaming ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead, ct);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var status = (int)response.StatusCode;
+                var errorBody = await response.Content.ReadAsStringAsync(ct);
+                if (streaming && status is 400 or 422) continue;
+                // Parsed into allow-listed tokens plus a redacted, capped text; the body never enters
+                // the exception message.
+                throw new AiProviderHttpException(
+                    "OpenCode",
+                    status,
+                    response.ReasonPhrase,
+                    null,
+                    AiProviderErrorParser.Parse(AiProviderErrorDialect.OpenAi, status, errorBody, response.Headers, apiKey, retainProviderText: true));
+            }
+
+            var isEventStream = string.Equals(response.Content.Headers.ContentType?.MediaType, "text/event-stream", StringComparison.OrdinalIgnoreCase);
+            if (streaming && isEventStream)
+                return await ReadStreamAsync(response, request, ct);
+
+            return Parse(await response.Content.ReadAsStringAsync(ct), request.Model);
+        }
+    }
+
+    /// <summary>
+    /// Reads an OpenAI responses event stream: each <c>response.output_text.delta</c> goes to the
+    /// caller's callback immediately, and the terminal <c>response.completed</c> event carries the
+    /// full response (output items, usage) that is parsed exactly like a buffered answer. If the stream
+    /// ends without a terminal event it is rebuilt from the text deltas and finished function calls.
+    /// </summary>
+    private static async Task<AiProviderCompletion> ReadStreamAsync(
+        HttpResponseMessage response, AiProviderRequest request, CancellationToken ct)
+    {
+        using var stream = await response.Content.ReadAsStreamAsync(ct);
+        using var reader = new StreamReader(stream);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromMinutes(10));
+
+        string? finalResponse = null;
+        var text = new StringBuilder();
+        var calls = new List<AiToolCall>();
+
+        while (await reader.ReadLineAsync(deadline.Token) is { } line)
         {
-            var status = (int)response.StatusCode;
-            // Parsed into allow-listed tokens plus a redacted, capped text; the body never enters the
-            // exception message.
-            throw new AiProviderHttpException(
-                "OpenCode",
-                status,
-                response.ReasonPhrase,
-                null,
-                AiProviderErrorParser.Parse(AiProviderErrorDialect.OpenAi, status, body, response.Headers, apiKey, retainProviderText: true));
+            if (line.Length > 1_048_576) throw new InvalidOperationException("OpenCode responses stream event exceeded its limit.");
+            if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+            var data = line["data:".Length..].Trim();
+            if (data.Length == 0 || data == "[DONE]") continue;
+
+            JsonDocument doc;
+            try { doc = JsonDocument.Parse(data); }
+            catch (JsonException) { throw new InvalidOperationException("OpenCode returned a malformed responses stream."); }
+
+            using (doc)
+            {
+                var root = doc.RootElement;
+                var type = root.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+                switch (type)
+                {
+                    case "response.output_text.delta":
+                        if (root.TryGetProperty("delta", out var d) && d.ValueKind == JsonValueKind.String && d.GetString() is { Length: > 0 } piece)
+                        {
+                            text.Append(piece);
+                            if (request.OnTextDelta is { } onText) await onText(piece, ct);
+                        }
+                        break;
+                    case "response.output_item.done":
+                        if (root.TryGetProperty("item", out var item)
+                            && item.TryGetProperty("type", out var itemType) && itemType.GetString() == "function_call"
+                            && item.TryGetProperty("name", out var name) && name.GetString() is { Length: > 0 } toolName)
+                        {
+                            var id = (item.TryGetProperty("call_id", out var c) ? c.GetString() : null) ?? Guid.NewGuid().ToString("N");
+                            var args = item.TryGetProperty("arguments", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() : null;
+                            calls.Add(new AiToolCall { Id = id, ToolCode = toolName, ArgsJson = string.IsNullOrWhiteSpace(args) ? "{}" : args! });
+                        }
+                        break;
+                    case "response.completed":
+                    case "response.incomplete":
+                        if (root.TryGetProperty("response", out var r)) finalResponse = r.GetRawText();
+                        break;
+                    case "response.failed":
+                    case "error":
+                        // Provider text never enters the exception message.
+                        throw new InvalidOperationException("OpenCode responses stream reported a failure.");
+                }
+            }
         }
 
-        return Parse(body, request.Model);
+        if (finalResponse is not null) return Parse(finalResponse, request.Model);
+        if (text.Length == 0 && calls.Count == 0)
+            throw new InvalidOperationException("OpenCode responses stream ended before completion.");
+        return new AiProviderCompletion
+        {
+            Text = text.ToString(),
+            ToolCalls = calls.Count > 0 ? calls : null,
+            FinishReason = calls.Count > 0 ? "tool_calls" : "stop",
+            ServedModel = request.Model,
+        };
     }
 
     internal static Dictionary<string, object?> BuildPayload(AiProviderRequest request)

@@ -152,6 +152,9 @@ const MAX_RECOVERY_WAIT_MS = 15 * 60 * 1000;
 const RECOVERY_POLL_MS = 2500;
 const RECONNECT_DELAYS_MS = [1000, 3000, 6000, 15000, 30000];
 
+/** SignalR errors that mean the socket died before the hub saw the turn (safe to send again once). */
+const CONNECTION_LOST = /No Connection with that ID|Connection disconnected|connection was stopped|not in the 'Connected' State|Invocation canceled/i;
+
 export function useAiAssistant(
   tokenOrOptions?: string | null | { token: string | null; autoConnect?: boolean; connectionKey?: string | null },
   userRole?: UserRole | null,
@@ -1028,7 +1031,26 @@ export function useAiAssistant(
 
     try {
       await invokeStartTurn(connection, threadId, content, context, wire, messageId);
-    } catch (err) {
+    } catch (firstError) {
+      let err: unknown = firstError;
+      // The connection can be reset between two sends (a deploy, a proxy dropping an idle socket:
+      // "No Connection with that ID"). The hub never saw the turn and the server recognises the stable
+      // message id, so waiting for the reconnect and sending ONCE more cannot duplicate the message.
+      if (CONNECTION_LOST.test(String((err as { message?: unknown } | null)?.message ?? err))) {
+        for (const waitMs of [600, 1800, 3500]) {
+          await new Promise((resolve) => setTimeout(resolve, waitMs));
+          if (!turnRunningRef.current) return;
+          const fresh = connectionRef.current;
+          if (!fresh || mapHubState(fresh.state) !== 'connected') continue;
+          try {
+            await invokeStartTurn(fresh, threadId, content, context, wire, messageId);
+            return;
+          } catch (retryError) {
+            err = retryError;
+            if (!CONNECTION_LOST.test(String((retryError as { message?: unknown } | null)?.message ?? retryError))) break;
+          }
+        }
+      }
       console.error('[AI Assistant] Failed to start turn:', err);
       // The hub never accepted it. Keep the learner's words on screen, flagged, with a way to
       // send them again — silently dropping them is the failure this hook exists to prevent.

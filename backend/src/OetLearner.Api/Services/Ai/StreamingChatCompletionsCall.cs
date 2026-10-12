@@ -189,7 +189,14 @@ public static class StreamingChatCompletionsCall
         ct.ThrowIfCancellationRequested();
         if (finishElement is null) throw new InvalidOperationException($"{providerLabel} stream ended before completion.");
         if (finishElement.Value.GetProperty("finish_reason").GetString() == "length")
-            throw new InvalidOperationException($"{providerLabel} reached its output limit. The incomplete response was not replayed.");
+        {
+            // When text already went to the client live, raising the budget and retrying would repeat
+            // it, so this message deliberately does not match the registry's length-retry check.
+            var delivered = contentBuffer.Length > 0 && request.OnTextDelta is not null;
+            throw new InvalidOperationException(delivered
+                ? $"{providerLabel} stopped mid-answer at its length cap; the partial answer was already delivered."
+                : $"{providerLabel} reached its output limit. The incomplete response was not replayed.");
+        }
         if (toolCalls is { Count: 0 }) toolCalls = null;
         if (toolCalls is not null && toolCalls.Select(c => c.Id).Distinct().Count() != toolCalls.Count)
             throw new InvalidOperationException($"{providerLabel} returned duplicate tool-call identifiers.");

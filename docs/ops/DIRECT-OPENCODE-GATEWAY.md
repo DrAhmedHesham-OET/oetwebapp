@@ -143,6 +143,11 @@ acceptance: **not tested - owner QA**.
 - **Reasoning effort:** per request, from the model id suffix. The picker shows, per model, exactly the
   values the live check saw the gateway ACCEPT (low, medium, high, xhigh, max are tried on every model);
   "Default" uses the row's own setting. The check also prints the reasoning tokens each value produced.
+- **Live streaming (admin Sami):** text reaches the screen as the model produces it, for all three
+  protocols (chat-completions SSE, responses SSE, Anthropic messages SSE). The gateway forwards each
+  provider delta through a channel; once any text has been delivered a failure ends the turn rather than
+  failing over (no second answer after a half answer). A responses-protocol streaming request refused
+  with 400/422 is retried once buffered. Candidate and tutor Sami still use the buffered path.
 - **Fallback:** the per-audience fallback model may also be an OpenCode Go model; a failing OpenCode
   model fails over to a different model on the same row.
 - **Allow-list:** migration `20270122100000_WidenOpenCodeAllowedModels` widens an untouched default

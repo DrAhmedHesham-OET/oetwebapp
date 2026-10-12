@@ -890,6 +890,11 @@ public sealed class AnthropicProvider(
             payload["tool_choice"] = ResolveAnthropicToolChoice(request.ToolChoice);
         }
 
+        // Live deltas only for the OpenCode gateway's re-hosted models (MinimalProviderOptions) when
+        // the caller wired a delta callback; every other Anthropic caller keeps the buffered call.
+        var streamLive = request.OnTextDelta is not null && request.MinimalProviderOptions;
+        if (streamLive) payload["stream"] = true;
+
         async Task<(HttpResponseMessage Response, string Body)> SendAsync()
         {
             using var req = new HttpRequestMessage(HttpMethod.Post, "v1/messages")
@@ -902,7 +907,10 @@ public sealed class AnthropicProvider(
             string resBody;
             try
             {
-                resBody = await res.Content.ReadAsStringAsync(ct);
+                resBody = streamLive && res.IsSuccessStatusCode
+                          && string.Equals(res.Content.Headers.ContentType?.MediaType, "text/event-stream", StringComparison.OrdinalIgnoreCase)
+                    ? await AnthropicStreamAssembler.AssembleAsync(res, request.OnTextDelta!, ct)
+                    : await res.Content.ReadAsStringAsync(ct);
             }
             catch (Exception ex)
             {

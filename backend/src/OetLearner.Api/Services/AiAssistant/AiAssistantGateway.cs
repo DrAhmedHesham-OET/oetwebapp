@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Threading.Channels;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
@@ -445,6 +446,10 @@ public sealed class AiAssistantGateway(
             }
         }
 
+        // True once any text has gone to the client live. From then on a failure is final for this
+        // turn: failing over would answer the same question again after a half-delivered answer.
+        var streamedAny = false;
+
         for (var attempt = 0; attempt < chain.Count; attempt++)
         {
             var candidate = chain[attempt];
@@ -513,8 +518,20 @@ public sealed class AiAssistantGateway(
                     + "Answer from the conversation and your general knowledge, and say plainly when you cannot verify something.";
             }
 
+            // Live streaming (owner directive 12 Oct 2026): for the ADMIN assistant a provider that
+            // can stream hands each text delta over as it arrives (OpenCode chat-completions, the
+            // responses adapter, the messages adapter). The gateway used to wait for the whole answer
+            // and then slice it into 80-character bursts, so nothing was ever real time. A provider
+            // that cannot stream never calls the callback and keeps the buffered behaviour.
+            var deltaChannel = featureCode == AiFeatureCodes.AiAssistantAdmin
+                ? Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true })
+                : null;
+
             var candidateRequest = new AiProviderRequest
             {
+                OnTextDelta = deltaChannel is null
+                    ? null
+                    : (text, token) => deltaChannel.Writer.WriteAsync(text, token).AsTask(),
                 ProviderCode = candidate.ProviderCode,
                 Model = isAnthropic
                     ? AssistantModelCatalog.NativeClaudeModel(candidate.Model)
@@ -539,21 +556,44 @@ public sealed class AiAssistantGateway(
                 SessionKey = conversationKey,
             };
 
+            Task<AiProviderCompletion> InvokeProviderAsync() => directRecorder is not null && lease is not null
+                ? DirectAiOperationReconciler.RunAsync(
+                    directRecorder,
+                    lease,
+                    candidate.ProviderCode,
+                    async () => await CompleteWithTransientRetryAsync(callProvider, candidateRequest, candidateIsOpenCode, retryTransient, ct),
+                    ct)
+                : CompleteWithTransientRetryAsync(callProvider, candidateRequest, candidateIsOpenCode, retryTransient, ct);
+
+            // The provider call runs on its own task and writes deltas into the channel; this iterator
+            // forwards them as they arrive (no `yield` may sit inside a try that has a catch, so the
+            // forwarding loop is outside it and the call's outcome is awaited inside it below).
+            Task<AiProviderCompletion>? liveCall = null;
+            if (deltaChannel is not null)
+            {
+                liveCall = Task.Run(async () =>
+                {
+                    try { return await InvokeProviderAsync(); }
+                    finally { deltaChannel.Writer.TryComplete(); }
+                }, CancellationToken.None);
+
+                while (true)
+                {
+                    bool more;
+                    try { more = await deltaChannel.Reader.WaitToReadAsync(ct); }
+                    catch (OperationCanceledException) { more = false; }
+                    if (!more) break;
+                    while (deltaChannel.Reader.TryRead(out var delta))
+                    {
+                        streamedAny = true;
+                        yield return new LlmTextChunk(delta);
+                    }
+                }
+            }
+
             try
             {
-                if (directRecorder is not null && lease is not null)
-                {
-                    completion = await DirectAiOperationReconciler.RunAsync(
-                        directRecorder,
-                        lease,
-                        candidate.ProviderCode,
-                        async () => await CompleteWithTransientRetryAsync(callProvider, candidateRequest, candidateIsOpenCode, retryTransient, ct),
-                        ct);
-                }
-                else
-                {
-                    completion = await CompleteWithTransientRetryAsync(callProvider, candidateRequest, candidateIsOpenCode, retryTransient, ct);
-                }
+                completion = liveCall is not null ? await liveCall : await InvokeProviderAsync();
 
                 providerCode = candidate.ProviderCode;
                 model = candidate.Model;
@@ -590,7 +630,7 @@ public sealed class AiAssistantGateway(
                     systemMsg?.Content ?? "", userPrompt, startedAt, stopwatch, CancellationToken.None,
                     policyTrace: ComposeTrace(quotaDecision?.PolicyTrace, inputRoute));
 
-                if (isLastCandidate)
+                if (isLastCandidate || streamedAny)
                 {
                     errorMessage = string.Equals(candidate.ProviderCode, "ubag", StringComparison.OrdinalIgnoreCase)
                         ? UbagFailureMessage(ex)
@@ -598,6 +638,9 @@ public sealed class AiAssistantGateway(
                         ? OpenCodeProviderDefaults.LearnerBusyMessage
                         : $"The AI service is unavailable ({errorCode}). Check provider readiness in /admin/ai-providers.";
                 }
+
+                // Text already reached the client: never answer the same turn a second time.
+                if (streamedAny) break;
             }
         }
 
@@ -743,7 +786,7 @@ public sealed class AiAssistantGateway(
 
         // Yield text response in chunks for streaming feel
         var content = completion!.Text ?? "";
-        if (content.Length > 0)
+        if (!streamedAny && content.Length > 0)
         {
             const int chunkSize = 80;
             for (int i = 0; i < content.Length; i += chunkSize)
