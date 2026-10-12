@@ -2287,7 +2287,7 @@ public sealed class ListeningLearnerService(
         {
             var questionTypeById = source.Questions
                 .GroupBy(q => q.Id, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => g.First().QuestionType.ToString().ToLowerInvariant(), StringComparer.Ordinal);
+                .ToDictionary(g => g.Key, g => g.First().Type.ToLowerInvariant(), StringComparer.Ordinal);
             foreach (var answer in answerRows)
             {
                 if (answer.IsCorrect != false) continue;

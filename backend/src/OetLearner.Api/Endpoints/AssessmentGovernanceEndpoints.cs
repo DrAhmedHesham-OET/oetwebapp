@@ -867,7 +867,7 @@ public static class AssessmentGovernanceEndpoints
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(saved);
             }
-            catch (OetLearner.Api.ApiException ex)
+            catch (OetLearner.Api.Services.ApiException ex)
             {
                 return new ApiErrorResult(ex.StatusCode, ex.ErrorCode, ex.Message);
             }
