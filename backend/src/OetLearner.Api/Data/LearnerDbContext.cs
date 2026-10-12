@@ -90,6 +90,7 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
 
     // Multi-exam reference entities
     public DbSet<ExamType> ExamTypes => Set<ExamType>();
+    public DbSet<ExamVersion> ExamVersions => Set<ExamVersion>();
     public DbSet<TaskType> TaskTypes => Set<TaskType>();
     public DbSet<ExamFamily> ExamFamilies => Set<ExamFamily>();
     public DbSet<WalletTransaction> WalletTransactions => Set<WalletTransaction>();
@@ -1008,6 +1009,15 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
         // Multi-exam indexes
         modelBuilder.Entity<ExamFamily>().HasIndex(x => new { x.IsActive, x.SortOrder });
         modelBuilder.Entity<ExamType>().HasIndex(x => new { x.Status, x.SortOrder });
+
+        // Exam versions (P04/F-004): the resolver scans by (exam, effective window);
+        // the unique key namespaces version codes per exam type.
+        modelBuilder.Entity<ExamVersion>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ExamTypeCode, x.VersionCode }).IsUnique();
+            e.HasIndex(x => new { x.ExamTypeCode, x.EffectiveFrom });
+        });
         modelBuilder.Entity<TaskType>().HasIndex(x => new { x.ExamTypeCode, x.SubtestCode, x.Status });
         // NOTE: dropped single-column indexes on ContentItem.ExamFamilyCode,
         // ContentItem.ExamTypeCode, Attempt.ExamFamilyCode, Attempt.ExamTypeCode.

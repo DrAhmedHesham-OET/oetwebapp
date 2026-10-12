@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services;
 using OetLearner.Api.Services.Assessment;
 using OetLearner.Api.Services.Listening;
 using OetLearner.Api.Services.Reading;
@@ -821,6 +822,70 @@ public static class AssessmentGovernanceEndpoints
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { job.Id, status = job.Status.ToString(), affectedAttemptIds = job.AffectedAttemptIdsJson, result });
         }).WithAdminWrite("AdminAssessmentGovernanceExecute");
+
+        // ── Exam versions (F-004, effective-dated) ───────────────────────────
+        // Rows are entered only from approved evidence: the write path requires a
+        // source URL and a verifier, and the resolver never guesses a date the
+        // rows do not state.
+        admin.MapGet("/exam-versions", async (
+            string? examTypeCode,
+            OetLearner.Api.Services.IExamVersionResolver resolver,
+            CancellationToken ct)
+            => Results.Ok(new { rows = await resolver.ListAsync(examTypeCode, ct) }));
+
+        admin.MapPut("/exam-versions", async (
+            ExamVersionRequest request,
+            OetLearner.Api.Services.IExamVersionResolver resolver,
+            LearnerDbContext db,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.SourceUrl))
+                return new ApiErrorResult(400, "exam_version_source_required",
+                    "A source URL is required — an effective date nobody can check is a guessed official fact.");
+            if (string.IsNullOrWhiteSpace(request.VerifiedByUserId))
+                return new ApiErrorResult(400, "exam_version_verifier_required",
+                    "A verifier is required — name who checked the source.");
+
+            var version = new ExamVersion
+            {
+                ExamFamilyCode = string.IsNullOrWhiteSpace(request.ExamFamilyCode) ? "oet" : request.ExamFamilyCode.Trim().ToLowerInvariant(),
+                ExamTypeCode = request.ExamTypeCode.Trim().ToLowerInvariant(),
+                VersionCode = request.VersionCode.Trim(),
+                EffectiveFrom = request.EffectiveFrom,
+                EffectiveTo = request.EffectiveTo,
+                SourceUrl = request.SourceUrl.Trim(),
+                VerifiedByUserId = request.VerifiedByUserId.Trim(),
+                VerifiedAt = request.VerifiedAt ?? DateTimeOffset.UtcNow,
+                Notes = request.Notes,
+            };
+            try
+            {
+                var saved = await resolver.UpsertAsync(version, ActorId(http), ct);
+                AddAudit(db, http, "assessment.exam_version.upserted", $"{saved.ExamTypeCode}/{saved.VersionCode}",
+                    $"effectiveFrom={saved.EffectiveFrom:yyyy-MM-dd}; effectiveTo={saved.EffectiveTo?.ToString("yyyy-MM-dd") ?? "open"}; verifier={saved.VerifiedByUserId}; source={saved.SourceUrl}");
+                await db.SaveChangesAsync(ct);
+                return Results.Ok(saved);
+            }
+            catch (OetLearner.Api.ApiException ex)
+            {
+                return new ApiErrorResult(ex.StatusCode, ex.ErrorCode, ex.Message);
+            }
+        }).WithAdminWrite("AdminAssessmentGovernanceWrite");
+
+        admin.MapDelete("/exam-versions/{id:guid}", async (
+            Guid id,
+            OetLearner.Api.Services.IExamVersionResolver resolver,
+            LearnerDbContext db,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            var deleted = await resolver.DeleteAsync(id, ct);
+            if (deleted) AddAudit(db, http, "assessment.exam_version.deleted", id.ToString(), "");
+            if (deleted) await db.SaveChangesAsync(ct);
+            return deleted ? Results.NoContent() : Results.NotFound();
+        }).WithAdminWrite("AdminAssessmentGovernanceWrite");
+
         return app;
     }
 
@@ -1101,3 +1166,16 @@ public sealed record AssessmentReMarkJobRequest(
     string Reason,
     string OriginalKeySnapshotJson,
     string NewKeySnapshotJson);
+
+/// <summary>F-004 — an approved, effective-dated exam version. The source URL and
+/// verifier are required on write: official effective dates are never guessed.</summary>
+public sealed record ExamVersionRequest(
+    string ExamTypeCode,
+    string VersionCode,
+    DateOnly EffectiveFrom,
+    DateOnly? EffectiveTo,
+    string SourceUrl,
+    string VerifiedByUserId,
+    DateTimeOffset? VerifiedAt = null,
+    string? ExamFamilyCode = null,
+    string? Notes = null);

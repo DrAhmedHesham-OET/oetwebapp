@@ -21,7 +21,8 @@ public sealed class ListeningLearnerService(
     IAssessmentScoreConversionService? scoreConversionService = null,
     IAssessmentMarkingPolicyService? markingPolicyService = null,
     IListeningPolicyService? listeningPolicyService = null,
-    IListeningBackfillService? backfillService = null)
+    IListeningBackfillService? backfillService = null,
+    OetLearner.Api.Services.Companion.IErrorDnaService? errorDna = null)
 {
     private const string Subtest = "listening";
     private const int CanonicalRawMax = OetScoring.ListeningReadingRawMax;
@@ -2276,6 +2277,37 @@ public sealed class ListeningLearnerService(
                 winningEvaluation,
                 winningAnswerByQuestionId);
             return await PersistSubmitIdempotencyAsync(idempotencyKey, winningReview, ct) ?? winningReview;
+        }
+
+        // F-044: wrong official-paper answers are evidenced weaknesses, fed only
+        // after the grading above is durably saved. Pattern is the stable question
+        // type so recurrence aggregates across papers, and the occurrence row
+        // (source = this attempt) makes a replayed submit free.
+        if (errorDna is not null)
+        {
+            var questionTypeById = source.Questions
+                .GroupBy(q => q.Id, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First().QuestionType.ToString().ToLowerInvariant(), StringComparer.Ordinal);
+            foreach (var answer in answerRows)
+            {
+                if (answer.IsCorrect != false) continue;
+                if (!questionTypeById.TryGetValue(answer.ListeningQuestionId, out var questionType)) continue;
+                try
+                {
+                    await errorDna.RecordEvidenceAsync(
+                        userId,
+                        "listening",
+                        questionType,
+                        "listening",
+                        "listening_attempt",
+                        attempt.Id,
+                        ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // Best-effort by contract: a feeder failure never fails the submit.
+                }
+            }
         }
         var completedReview = BuildReview(
             attempt,

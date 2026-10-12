@@ -2308,6 +2308,9 @@ builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionMemorySer
     OetLearner.Api.Services.Companion.CompanionMemoryService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.IErrorDnaService,
     OetLearner.Api.Services.Companion.ErrorDnaService>();
+// F-004 effective-dated exam-version resolver (approved rows only; never guesses).
+builder.Services.AddScoped<OetLearner.Api.Services.IExamVersionResolver,
+    OetLearner.Api.Services.ExamVersionResolver>();
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionJourneyService,
     OetLearner.Api.Services.Companion.CompanionJourneyService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionAvailabilityService,

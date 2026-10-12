@@ -1214,9 +1214,63 @@ public class ExamType
     public int SortOrder { get; set; }
 }
 
-public class TaskType
+/// <summary>
+/// An approved, effective-dated version of an exam's official facts (completion
+/// plan P04, F-004): the substrate the resolver reads to answer "which version
+/// of this exam is in force on this date?".
+///
+/// <para>
+/// <b>Rows are entered only from approved evidence.</b> The write path requires a
+/// source URL and a verifier, because an effective date nobody checked is a
+/// guessed official fact wearing a uniform — exactly what the plan forbids. The
+/// resolver never extrapolates: a date covered by no approved row resolves to
+/// "unknown", never to the nearest version.
+/// </para>
+/// </summary>
+public class ExamVersion
 {
     [Key]
+    public Guid Id { get; set; }
+
+    /// <summary>Owned exam, e.g. <c>oet</c>. Family kept for future packs (F-172).</summary>
+    [MaxLength(16)]
+    public string ExamFamilyCode { get; set; } = "oet";
+
+    [MaxLength(16)]
+    public string ExamTypeCode { get; set; } = default!;
+
+    /// <summary>Stable label, e.g. <c>2026-09</c> — namespaced per exam type.</summary>
+    [MaxLength(32)]
+    public string VersionCode { get; set; } = default!;
+
+    /// <summary>First date this version is in force (inclusive). Approver-entered from evidence.</summary>
+    public DateOnly EffectiveFrom { get; set; }
+
+    /// <summary>Last date in force (inclusive); null = open-ended until superseded by a later row.</summary>
+    public DateOnly? EffectiveTo { get; set; }
+
+    /// <summary>Where the effective date came from — required on write.</summary>
+    [MaxLength(1024)]
+    public string SourceUrl { get; set; } = default!;
+
+    [MaxLength(64)]
+    public string VerifiedByUserId { get; set; } = default!;
+
+    public DateTimeOffset VerifiedAt { get; set; }
+
+    [MaxLength(64)]
+    public string ApprovedByUserId { get; set; } = default!;
+
+    [MaxLength(512)]
+    public string? Notes { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public class TaskType
+{    [Key]
     [MaxLength(64)]
     public string Id { get; set; } = default!;             // "oet-writing-referral", "ielts-writing-task2"
 

@@ -92,6 +92,7 @@ public static class CompanionLearnerEndpoints
         ICompanionContextResolver contexts,
         ICompanionDestinationRegistry destinations,
         ICompanionAccessResolver access,
+        OetLearner.Api.Services.IExamVersionResolver examVersions,
         IConfiguration configuration,
         CancellationToken ct)
     {
@@ -120,6 +121,15 @@ public static class CompanionLearnerEndpoints
         var upgrade = decision.CanChat ? null : await destinations.ResolveAsync("pricing", context, ct);
         var topUp = await destinations.ResolveAsync("ai.packages", context, ct);
 
+        // F-004 — which approved exam version is in force on the learner's exam
+        // date. Null (unknown) is reported as null, never as a guessed version.
+        OetLearner.Api.Services.ResolvedExamVersion? examVersion = null;
+        if (!string.IsNullOrWhiteSpace(context.ExamTypeCode))
+        {
+            var onDate = context.ExamDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
+            examVersion = await examVersions.ResolveAsync(context.ExamTypeCode, onDate, ct);
+        }
+
         return Results.Ok(new
         {
             enabled,
@@ -136,6 +146,15 @@ public static class CompanionLearnerEndpoints
             examTypeCode = context.ExamTypeCode,
             examDate = context.ExamDate?.ToString("yyyy-MM-dd"),
             daysUntilExam = context.DaysUntilExam,
+            examVersion = examVersion is null
+                ? null
+                : new
+                {
+                    versionCode = examVersion.VersionCode,
+                    effectiveFrom = examVersion.EffectiveFrom.ToString("yyyy-MM-dd"),
+                    effectiveTo = examVersion.EffectiveTo?.ToString("yyyy-MM-dd"),
+                    sourceUrl = examVersion.SourceUrl,
+                },
             locale = context.Locale,
             aiCreditsRemaining = context.AiCreditsRemaining,
             access = new

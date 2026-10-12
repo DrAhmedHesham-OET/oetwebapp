@@ -192,7 +192,8 @@ public sealed class ReadingAttemptService(
     ILogger<ReadingAttemptService> logger,
     IAiPackageCreditService? aiPackageCreditService = null,
     IAssessmentMarkingPolicyService? markingPolicyService = null,
-    GamificationService? gamification = null) : IReadingAttemptService
+    GamificationService? gamification = null,
+    OetLearner.Api.Services.Companion.IErrorDnaService? errorDna = null) : IReadingAttemptService
 {
     public const int PartABreakMaxSeconds = 600;
     private const int MaxIdempotencyRecordKeyLength = 128;
@@ -1025,6 +1026,33 @@ public sealed class ReadingAttemptService(
         if (gamification is not null)
         {
             await gamification.TryAwardSafeAsync(userId, "reading_completed", ct);
+        }
+
+        // F-044: wrong official-paper answers are evidenced weaknesses. Pattern is
+        // the stable question type so recurrence aggregates across papers, and the
+        // occurrence row (source = this attempt) makes a replayed submit free.
+        // Invalid answers are payload problems, not weaknesses — never fed.
+        if (errorDna is not null)
+        {
+            foreach (var answer in result.Answers)
+            {
+                if (answer.IsCorrect || answer.IsInvalid) continue;
+                try
+                {
+                    await errorDna.RecordEvidenceAsync(
+                        userId,
+                        "reading",
+                        answer.QuestionType.ToLowerInvariant(),
+                        "reading",
+                        "reading_attempt",
+                        attempt.Id,
+                        ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // Best-effort by contract: a feeder failure never fails the submit.
+                }
+            }
         }
 
         return cachedAfterRace ?? result;
