@@ -96,7 +96,7 @@ public sealed class AddonGrantProcessor(
                     TokensDelta = aiCreditGrant,
                     CostDeltaUsd = 0m,
                     Source = AiCreditSource.Purchase,
-                    Description = $"{addOn.Name} AI grading credits",
+                    Description = $"{addOn.Name} assessment credits",
                     ReferenceId = creditReferenceId,
                     ExpiresAt = addOn.DurationDays > 0 ? now.AddDays(addOn.DurationDays) : null,
                     CreatedAt = now,
@@ -242,7 +242,7 @@ public sealed class AddonGrantProcessor(
                 TokensDelta = -aiCreditReversal.Credits,
                 CostDeltaUsd = 0m,
                 Source = AiCreditSource.AdminAdjustment,
-                Description = $"Refund reversal for {addOn.Name} AI grading credits",
+                Description = $"Refund reversal for {addOn.Name} assessment credits",
                 ReferenceId = aiCreditReversal.ReversalReferenceId,
                 CreatedAt = DateTimeOffset.UtcNow,
             });

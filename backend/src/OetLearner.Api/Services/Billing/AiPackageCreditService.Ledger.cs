@@ -106,7 +106,7 @@ public sealed partial class AiPackageCreditService
                 Reason = AiPackageCreditReason.Expiry,
                 ReferenceId = referenceId,
                 SourceReferenceId = lot.SourceReferenceId,
-                Description = "AI package credits expired.",
+                Description = "Package credits expired.",
                 ValidFrom = lot.ValidFrom,
                 ExpiresAt = lot.ExpiresAt,
                 CreatedAt = now

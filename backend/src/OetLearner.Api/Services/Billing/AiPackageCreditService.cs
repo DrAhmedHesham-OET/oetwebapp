@@ -172,7 +172,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
                 Reason = AiPackageCreditReason.Purchase,
                 ReferenceId = referenceId,
                 SourceReferenceId = source,
-                Description = $"{planName} gifted Shared AI practice credits",
+                Description = $"{planName} gifted Shared practice credits",
                 ValidFrom = giftValidFrom,
                 ExpiresAt = expiresAt,
                 CreatedAt = now
@@ -511,7 +511,8 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
                 Reason = AiPackageCreditReason.GradingDeduct,
                 ReferenceId = referenceId,
                 JobId = referenceId,
-                Description = $"{normalized} AI grading credits deducted ({spend.CreditsUsed})",
+                // The subtest name must stay in this text: the activity history infers the subtest from it.
+                Description = $"{normalized} assessment credits deducted ({spend.CreditsUsed})",
                 CreatedAt = DateTimeOffset.UtcNow
             });
 
@@ -673,7 +674,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
                 Reason = AiPackageCreditReason.ObjectivePracticeDeduct,
                 ReferenceId = referenceId,
                 Description = sharedDelta < 0
-                    ? $"{normalized} exam used {Math.Abs(sharedDelta)} Shared AI credit"
+                    ? $"{normalized} exam used {Math.Abs(sharedDelta)} Shared credit"
                     : $"{normalized} deterministic practice allowance used",
                 CreatedAt = DateTimeOffset.UtcNow
             });
@@ -919,7 +920,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
                 MockExamsDelta = mockDelta,
                 Reason = AiPackageCreditReason.AdminAdjustment,
                 ReferenceId = $"admin:{adminId}:{Guid.NewGuid():N}",
-                Description = string.IsNullOrWhiteSpace(request.Reason) ? "Admin AI package credit adjustment" : request.Reason,
+                Description = string.IsNullOrWhiteSpace(request.Reason) ? "Admin package credit adjustment" : request.Reason,
                 // The date the credits really lapse: the top-up lot inherits the wallet
                 // expiry when none was given, and the grant list reads this row.
                 ValidFrom = topUpLot?.CreatedAt,
@@ -978,7 +979,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
                     MockExamsDelta = mocks,
                     Reason = AiPackageCreditReason.PassExpiry,
                     ReferenceId = $"exam-pass:{request.ExamDate:yyyyMMdd}:{Guid.NewGuid():N}",
-                    Description = "AI package expired because candidate passed OET.",
+                    Description = "Package expired because candidate passed OET.",
                     CreatedAt = now,
                     CreatedByAdminId = adminId
                 });

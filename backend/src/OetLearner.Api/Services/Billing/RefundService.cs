@@ -589,7 +589,7 @@ public sealed class RefundService
                 TokensDelta = -purchase.TokensDelta,
                 CostDeltaUsd = 0m,
                 Source = AiCreditSource.AdminAdjustment,
-                Description = "Refund reversal for AI package credits",
+                Description = "Refund reversal for package credits",
                 ReferenceId = reversalReferenceId,
                 CreatedAt = DateTimeOffset.UtcNow,
             });

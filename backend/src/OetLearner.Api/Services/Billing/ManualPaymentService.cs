@@ -524,7 +524,7 @@ public sealed class ManualPaymentService : IManualPaymentService
                     TokensDelta = aiCredits,
                     CostDeltaUsd = 0m,
                     Source = AiCreditSource.Purchase,
-                    Description = $"{planVersion?.Name ?? plan?.Name ?? row.CourseName} gifted AI credits",
+                    Description = $"{planVersion?.Name ?? plan?.Name ?? row.CourseName} gifted practice credits",
                     ReferenceId = creditReferenceId,
                     ExpiresAt = giftExpiry,
                     CreatedAt = now,

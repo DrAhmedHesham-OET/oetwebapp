@@ -225,9 +225,9 @@ export function CreditBalanceCard({ snapshot }: { snapshot: AiPackageCreditSnaps
   const startableActivities = startableActivitiesLabel(snapshot);
 
   return (
-    <section aria-label="AI credits" className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+    <section aria-label="Credits" className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
       <header className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold text-navy">AI Credits</h2>
+        <h2 className="text-base font-semibold text-navy">Credits</h2>
         {expired ? (
           <span className="rounded-full bg-danger/10 px-2 py-0.5 text-xs font-medium text-danger-strong">
             Expired — passed OET
@@ -246,7 +246,7 @@ export function CreditBalanceCard({ snapshot }: { snapshot: AiPackageCreditSnaps
       ) : null}
 
       {buckets.length === 0 ? (
-        <p className="text-sm text-muted">No active AI credit balances.</p>
+        <p className="text-sm text-muted">No active credit balances.</p>
       ) : (
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {buckets.map((bucket) => {
