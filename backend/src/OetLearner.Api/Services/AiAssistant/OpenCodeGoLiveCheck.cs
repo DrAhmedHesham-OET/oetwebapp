@@ -69,6 +69,54 @@ public static class OpenCodeGoCatalog
         return value is "messages" or "responses" ? value : "chat";
     }
 
+    private static string DetailValue(string? detail, string key)
+    {
+        if (string.IsNullOrWhiteSpace(detail)) return string.Empty;
+        var token = key + "=";
+        var at = detail.IndexOf(token, StringComparison.Ordinal);
+        if (at < 0) return string.Empty;
+        var rest = detail[(at + token.Length)..];
+        var end = rest.IndexOf(';');
+        return end < 0 ? rest : rest[..end];
+    }
+
+    /// <summary>
+    /// The last saved live-check results, rebuilt from the persisted capability rows. A run lives in
+    /// the memory of one API process, and a deploy replaces that process, so this is what the screen
+    /// shows when no run is in memory. Per-effort token counts are not stored, only which efforts were
+    /// accepted.
+    /// </summary>
+    public static async Task<IReadOnlyList<OpenCodeGoModelResult>> SavedResultsAsync(LearnerDbContext db, CancellationToken ct)
+    {
+        var rows = await db.AiProviderModelCapabilities
+            .AsNoTracking()
+            .Where(c => c.ProviderCode == OpenCodeProviderDefaults.ProviderCode
+                        && c.ProbeDetail != null && c.ProbeDetail.StartsWith(LiveCheckMarker))
+            .OrderBy(c => c.Model)
+            .ToListAsync(ct);
+
+        return rows.Select(r =>
+        {
+            var protocol = DetailValue(r.ProbeDetail, "proto");
+            var e2e = DetailValue(r.ProbeDetail, "e2e") == "ok";
+            var tools = DetailValue(r.ProbeDetail, "tools");
+            var status = r.ProbeStatus switch { "ok" => "ok", "partial" => "partial", _ => "failed" };
+            var accepted = r.AllowedReasoningEffortsCsv
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(e => new OpenCodeGoEffortResult(e, true, null, null, 0, null))
+                .ToArray();
+            var note = DetailValue(r.ProbeDetail, "note");
+            return new OpenCodeGoModelResult(
+                r.Model, LabelFor(r.Model), IsFree(r.Model),
+                string.IsNullOrEmpty(protocol) ? "chat" : protocol, status,
+                ChatOk: DetailValue(r.ProbeDetail, "chat") == "ok" || status != "failed", ChatLatencyMs: 0,
+                ReturnedReasoning: r.SupportsThinking, StreamingOk: r.SupportsStreaming,
+                ToolsAccepted: r.SupportsTools, ToolCalled: tools == "called", VisionOk: r.SupportsVision,
+                Efforts: accepted, EndToEndOk: e2e, EndToEndLatencyMs: 0, EndToEndError: null,
+                Note: string.IsNullOrEmpty(note) ? null : note);
+        }).ToArray();
+    }
+
     public static IReadOnlyList<OpenCodeGoModel> BuiltIn()
         => OpenCodeProviderDefaults.GoChatModels
             .Concat(OpenCodeProviderDefaults.GoFreeModels)
@@ -311,9 +359,15 @@ public sealed class OpenCodeGoLiveCheck(
                         result = Failed(id, "none", "The check itself failed for this model.");
                     }
                     run.Add(result);
+                    // Saved as soon as it is known, so a deploy that replaces this process mid-run
+                    // keeps every model already checked and the picker is already right for them.
+                    try { await PersistAsync([result]); }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        logger.LogWarning(ex, "Could not save the live-check result for {Model}.", result.Model);
+                    }
                 });
 
-            await PersistAsync(run.Snapshot());
             run.Complete();
         }
         catch (Exception ex)

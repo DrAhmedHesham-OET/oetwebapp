@@ -1040,11 +1040,27 @@ public static class AiAssistantEndpoints
             return Results.Ok(new { run = ToLiveCheckDto(run) });
         }).RequireRateLimiting("PerUserWrite");
 
-        adminGroup.MapGet("/opencode/live-check", (
-            [FromServices] IOpenCodeGoLiveCheck liveCheck) =>
+        adminGroup.MapGet("/opencode/live-check", async (
+            [FromServices] IOpenCodeGoLiveCheck liveCheck,
+            [FromServices] LearnerDbContext db,
+            CancellationToken ct = default) =>
         {
             var run = liveCheck.Latest();
-            return Results.Ok(new { run = run is null ? null : ToLiveCheckDto(run) });
+            if (run is not null) return Results.Ok(new { run = ToLiveCheckDto(run) });
+
+            // No run in this process (a deploy replaced it): show the last SAVED results instead.
+            var saved = await OpenCodeGoCatalog.SavedResultsAsync(db, ct);
+            if (saved.Count == 0) return Results.Ok(new { run = (object?)null });
+            var restored = new OpenCodeGoCheckRun
+            {
+                Id = "saved",
+                AdminUserId = string.Empty,
+                StartedAt = DateTimeOffset.UtcNow,
+            };
+            restored.SetTargets(saved.Count, "last saved results");
+            foreach (var item in saved) restored.Add(item);
+            restored.Complete();
+            return Results.Ok(new { run = ToLiveCheckDto(restored) });
         });
 
         // Safety controls
