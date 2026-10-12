@@ -378,7 +378,11 @@ public sealed class AiAssistantGateway(
         // costs that learner nothing. Staff can afford a longer chain because a failed admin request
         // is recoverable — and because routing LEARNER traffic to a provider learners are not
         // entitled to would be wrong regardless of availability.
-        var chain = await BuildAssistantFailoverChainAsync(featureCode, isLearner, requestedProviderCode, requestedModel, ct);
+        // The OpenCode Go live check must report a failure as a failure, never have it answered (and
+        // billed) by the configured fallback vendor, so it runs without that hop.
+        var chain = await BuildAssistantFailoverChainAsync(
+            featureCode, isLearner, requestedProviderCode, requestedModel, ct,
+            skipConfiguredFallback: string.Equals(inputRoute, OpenCodeGoLiveCheck.InputRoute, StringComparison.Ordinal));
         if (chain.Count == 0)
         {
             await RecordFailureAsync(
@@ -461,7 +465,25 @@ public sealed class AiAssistantGateway(
             // OpenCode Go: the live check records per model whether the gateway accepts a tools array. A
             // model that does not is still usable for chat, so it is sent none (and told) rather than
             // failing every turn or being left out of the list.
-            var openCodeNoTools = candidateIsOpenCodeGo && await OpenCodeGoRejectsToolsAsync(candidate.Model, ct);
+            var goCapability = candidateIsOpenCodeGo ? await OpenCodeGoCapabilityAsync(candidate.Model, ct) : null;
+            var goProtocol = goCapability?.Protocol ?? "chat";
+            var goEffort = candidateIsOpenCodeGo ? AssistantModelCatalog.ModelEffort(candidate.Model) : null;
+            var openCodeNoTools = goCapability is { SupportsTools: false };
+            // A model the live check found on the messages or responses protocol is reached through that
+            // protocol's adapter with the OpenCode row's own URL and key (one row, one key).
+            string? goBaseUrl = null;
+            string? goKey = null;
+            IAiModelProvider callProvider = candidate.Provider;
+            if (goProtocol is "messages" or "responses")
+            {
+                var goRow = await providerRegistry.FindByCodeAsync(OpenCodeProviderDefaults.ProviderCode, ct);
+                goBaseUrl = goRow?.BaseUrl;
+                goKey = await providerRegistry.GetPlatformKeyAsync(OpenCodeProviderDefaults.ProviderCode, ct);
+                var adapterName = goProtocol == "messages" ? "anthropic" : "opencode-responses";
+                callProvider = providers.FirstOrDefault(p => string.Equals(p.Name, adapterName, StringComparison.OrdinalIgnoreCase))
+                               ?? candidate.Provider;
+            }
+
             var candidateTools = isClaudeSub || openCodeNoTools ? Array.Empty<AiToolDefinition>() : tools;
             var candidateSystem = systemMsg?.Content ?? "";
             if (openCodeNoTools)
@@ -481,10 +503,12 @@ public sealed class AiAssistantGateway(
                 Model = isAnthropic
                     ? AssistantModelCatalog.NativeClaudeModel(candidate.Model)
                     : candidateIsOpenCodeGo ? AssistantModelCatalog.NativeOpenCodeModel(candidate.Model) : candidate.Model,
-                EnableExtendedThinking = isAnthropic,
+                EnableExtendedThinking = isAnthropic || (goProtocol == "messages" && goEffort is not null),
                 ThinkingEffort = isAnthropic
                     ? AssistantModelCatalog.ClaudeEffort(candidate.Model) ?? (candidate.Model.Contains("haiku") || candidate.Model.Contains("opus") ? "medium" : "high")
-                    : candidateIsOpenCodeGo ? AssistantModelCatalog.ModelEffort(candidate.Model) : null,
+                    : candidateIsOpenCodeGo ? goEffort : null,
+                BaseUrlOverride = goBaseUrl,
+                ApiKeyOverride = goKey,
                 ChatSession = isClaudeSub,
                 SystemPrompt = candidateSystem,
                 UserPrompt = userPrompt,
@@ -506,12 +530,12 @@ public sealed class AiAssistantGateway(
                         directRecorder,
                         lease,
                         candidate.ProviderCode,
-                        async () => await CompleteOnceAsync(candidate.Provider, candidateRequest, rejectEmpty: candidateIsOpenCode, ct),
+                        async () => await CompleteOnceAsync(callProvider, candidateRequest, rejectEmpty: candidateIsOpenCode, ct),
                         ct);
                 }
                 else
                 {
-                    completion = await CompleteOnceAsync(candidate.Provider, candidateRequest, rejectEmpty: candidateIsOpenCode, ct);
+                    completion = await CompleteOnceAsync(callProvider, candidateRequest, rejectEmpty: candidateIsOpenCode, ct);
                 }
 
                 providerCode = candidate.ProviderCode;
@@ -849,7 +873,8 @@ public sealed class AiAssistantGateway(
     /// </para>
     /// </summary>
     private async Task<List<ResolvedAssistantProvider>> BuildAssistantFailoverChainAsync(
-        string featureCode, bool isLearner, string? primaryProviderCode, string? primaryModel, CancellationToken ct)
+        string featureCode, bool isLearner, string? primaryProviderCode, string? primaryModel, CancellationToken ct,
+        bool skipConfiguredFallback = false)
     {
         // (providerCode, model) pairs, in the order this role is entitled to try them.
         var candidates = new List<(string? Code, string? Model)>();
@@ -881,7 +906,7 @@ public sealed class AiAssistantGateway(
             Add(AssistantModelCatalog.ClaudeSubscriptionProviderCode2, primaryModel);
         }
 
-        var fallbackModel = await ReadConfiguredFallbackModelAsync(featureCode, ct);
+        var fallbackModel = skipConfiguredFallback ? null : await ReadConfiguredFallbackModelAsync(featureCode, ct);
         if (fallbackModel is not null
             && AssistantModelCatalog.IsSelectable(fallbackModel)
             && !(isLearner && AssistantModelCatalog.IsClaudeApiModel(fallbackModel))
@@ -949,22 +974,31 @@ public sealed class AiAssistantGateway(
         }
     }
 
-    /// <summary>True when the live check recorded that this OpenCode Go model rejects a tools array.</summary>
-    private async Task<bool> OpenCodeGoRejectsToolsAsync(string model, CancellationToken ct)
+    private sealed record OpenCodeGoCapability(string Protocol, bool SupportsTools);
+
+    /// <summary>
+    /// What the live check recorded for this OpenCode Go model: the protocol it is served on (chat,
+    /// messages or responses) and whether it takes a tools array. Null when the check has not seen the
+    /// model, which means chat-completions with tools, exactly as before the check existed.
+    /// </summary>
+    private async Task<OpenCodeGoCapability?> OpenCodeGoCapabilityAsync(string model, CancellationToken ct)
     {
-        if (db is null) return false;
+        if (db is null) return null;
         try
         {
             var native = AssistantModelCatalog.NativeOpenCodeModel(model);
-            return await db.AiProviderModelCapabilities.AsNoTracking().AnyAsync(c =>
-                c.ProviderCode == OpenCodeProviderDefaults.ProviderCode && c.Model == native
-                && !c.SupportsTools && c.ProbeDetail != null && c.ProbeDetail.StartsWith(OpenCodeGoCatalog.LiveCheckMarker), ct);
+            var row = await db.AiProviderModelCapabilities.AsNoTracking()
+                .Where(c => c.ProviderCode == OpenCodeProviderDefaults.ProviderCode && c.Model == native
+                            && c.ProbeDetail != null && c.ProbeDetail.StartsWith(OpenCodeGoCatalog.LiveCheckMarker))
+                .Select(c => new { c.SupportsTools, c.ProbeDetail })
+                .FirstOrDefaultAsync(ct);
+            return row is null ? null : new OpenCodeGoCapability(OpenCodeGoCatalog.ProtocolOf(row.ProbeDetail), row.SupportsTools);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // An unreadable capability row must never take chat down: assume tools work.
+            // An unreadable capability row must never take chat down: assume chat-completions with tools.
             logger.LogWarning(ex, "Could not read the OpenCode Go capability row for {Model}.", model);
-            return false;
+            return null;
         }
     }
 

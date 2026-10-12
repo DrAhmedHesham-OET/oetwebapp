@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Text;
@@ -14,13 +13,14 @@ using OetLearner.Api.Services.Seeding;
 namespace OetLearner.Api.Services.AiAssistant;
 
 /// <summary>One OpenCode Go model the admin Sami may offer, with the reasoning efforts it ACCEPTED.</summary>
-public sealed record OpenCodeGoModel(string Id, string Label, bool Free, string[] Efforts);
+/// <param name="Protocol">chat (chat-completions), messages (Anthropic) or responses (OpenAI) — measured.</param>
+public sealed record OpenCodeGoModel(string Id, string Label, bool Free, string[] Efforts, string Protocol = "chat");
 
 /// <summary>
 /// The OpenCode Go models admin Sami offers (owner directive 12 Oct 2026). Once the live check has run,
-/// the list is exactly what that check observed on the owner's own key: every model that answered, and
-/// per model only the reasoning efforts the gateway actually accepted. Before it has run, the built-in
-/// chat-completions list is shown with the efforts documented for each family.
+/// the list is exactly what that check observed on the owner's own key: every model that answered, its
+/// protocol, and per model only the reasoning efforts the gateway actually accepted. Before it has run,
+/// the built-in chat-completions list is shown with the efforts documented for each family.
 /// </summary>
 public static class OpenCodeGoCatalog
 {
@@ -56,6 +56,18 @@ public static class OpenCodeGoCatalog
         return free ? label + " (free)" : label;
     }
 
+    /// <summary>The protocol recorded in a live-check <c>ProbeDetail</c> (<c>proto=messages;</c>), default chat.</summary>
+    public static string ProtocolOf(string? probeDetail)
+    {
+        if (string.IsNullOrWhiteSpace(probeDetail)) return "chat";
+        var at = probeDetail.IndexOf("proto=", StringComparison.Ordinal);
+        if (at < 0) return "chat";
+        var rest = probeDetail[(at + "proto=".Length)..];
+        var end = rest.IndexOf(';');
+        var value = end < 0 ? rest : rest[..end];
+        return value is "messages" or "responses" ? value : "chat";
+    }
+
     public static IReadOnlyList<OpenCodeGoModel> BuiltIn()
         => OpenCodeProviderDefaults.GoChatModels
             .Select(m => new OpenCodeGoModel(m.Id, m.Label, false, OpenCodeProviderDefaults.ReasoningEfforts(m.Id)))
@@ -83,7 +95,8 @@ public static class OpenCodeGoCatalog
                 r.Model,
                 LabelFor(r.Model),
                 IsFree(r.Model),
-                r.AllowedReasoningEffortsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)))
+                r.AllowedReasoningEffortsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                ProtocolOf(r.ProbeDetail)))
             .ToArray();
         return (models, true);
     }
@@ -94,8 +107,8 @@ public sealed record OpenCodeGoEffortResult(
     string Effort, bool Accepted, int? CompletionTokens, int? ReasoningTokens, int LatencyMs, string? Error);
 
 /// <summary>Everything the live check observed about one model.</summary>
-/// <param name="Protocol">chat (usable now), messages or responses (served on another protocol), none.</param>
-/// <param name="Status">ok (offered), partial (answers but not through Sami), other_protocol, failed.</param>
+/// <param name="Protocol">chat, messages or responses (usable); none = no protocol answered.</param>
+/// <param name="Status">ok (offered), partial (answers but not through Sami), failed.</param>
 public sealed record OpenCodeGoModelResult(
     string Model,
     string Label,
@@ -169,17 +182,20 @@ public interface IOpenCodeGoLiveCheck
 /// self-check and the provider capability probe: never CI, never a schedule).
 ///
 /// <para>
-/// For every model the key can see it measures, against the live gateway with the stored key: whether
-/// chat-completions answers (and, if not, whether the model is on the messages or responses protocol);
-/// which reasoning-effort values the gateway ACCEPTS, with the reasoning tokens each produced;
-/// streaming; tool acceptance; image input; and one turn through the real Sami gateway (qualified id,
-/// native model, effort) so the wiring is exercised, not just the vendor. Results are persisted so the
-/// admin picker offers exactly what worked, with exactly the efforts that were accepted.
+/// For every model the key can see it measures, against the live gateway with the stored key: which
+/// protocol answers (chat-completions, else Anthropic messages, else OpenAI responses); which
+/// reasoning-effort values the gateway ACCEPTS, with the reasoning tokens each produced; streaming,
+/// tool acceptance and image input on chat-completions; and one turn through the real Sami gateway
+/// (qualified id, native model, protocol adapter, effort, a tool definition) so the wiring is
+/// exercised, not just the vendor. Results are persisted so the admin picker offers exactly what
+/// worked, with exactly the efforts that were accepted.
 /// </para>
 ///
 /// <para>
-/// Nothing here writes the provider key anywhere; error text goes through the provider-error parser,
-/// which redacts keys and caps length. Cost: a few hundred tiny requests on a flat subscription.
+/// The Sami turn runs with the configured fallback model switched off (the gateway recognises
+/// <see cref="InputRoute"/>), so a failure is reported as a failure and never answered by another
+/// vendor's quota. Nothing here writes the provider key anywhere; error text goes through the
+/// provider-error parser, which redacts keys and caps length.
 /// </para>
 /// </summary>
 public sealed class OpenCodeGoLiveCheck(
@@ -187,11 +203,24 @@ public sealed class OpenCodeGoLiveCheck(
     IHttpClientFactory httpClientFactory,
     ILogger<OpenCodeGoLiveCheck> logger) : IOpenCodeGoLiveCheck
 {
+    /// <summary>The usage-trace tag of a check turn; the gateway skips the configured fallback for it.</summary>
+    public const string InputRoute = "opencode-go-live-check";
+
     private const int Concurrency = 3;
-    private const int ProbeMaxTokens = 1024;
-    private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(90);
+    private const int ProbeMaxTokens = 2048;
+    private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(100);
     private const string TinyPng =
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+    // A short multi-step problem: a model that honours its effort setting visibly reasons for
+    // different lengths, which "37 times 43" never showed.
+    private const string EffortPrompt =
+        "A bakery sells muffins at 3 for 4.50 and cookies at 5 for 4.00. Maya buys 12 muffins and 15 cookies "
+        + "and pays with a 50.00 note. How much change does she get? Give only the final amount.";
+
+    private static readonly AiToolDefinition ProbeTool = new(
+        "get_weather", "get_weather", "Get the weather for a city.", AiToolCategory.Read,
+        "{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}},\"required\":[\"city\"]}");
 
     private readonly object gate = new();
     private OpenCodeGoCheckRun? latest;
@@ -242,6 +271,10 @@ public sealed class OpenCodeGoLiveCheck(
             var (ids, source) = await DiscoverAsync(baseUrl, apiKey);
             run.SetTargets(ids.Count, source);
 
+            // The registry refuses a model that is not on the row's allow-list, so every discovered
+            // model is added to it BEFORE it is tested (an empty list already means "no restriction").
+            await WidenAllowListAsync(ids);
+
             await Parallel.ForEachAsync(
                 ids,
                 new ParallelOptions { MaxDegreeOfParallelism = Concurrency },
@@ -255,7 +288,7 @@ public sealed class OpenCodeGoLiveCheck(
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         logger.LogWarning(ex, "OpenCode Go live check threw for {Model}.", id);
-                        result = Failed(id, "exception", "The check itself failed for this model.");
+                        result = Failed(id, "none", "The check itself failed for this model.");
                     }
                     run.Add(result);
                 });
@@ -315,7 +348,67 @@ public sealed class OpenCodeGoLiveCheck(
         return (ids.Distinct(StringComparer.Ordinal).OrderBy(i => i, StringComparer.Ordinal).ToList(), source);
     }
 
+    private async Task WidenAllowListAsync(IReadOnlyList<string> ids)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+        var provider = await db.AiProviders.FirstOrDefaultAsync(p => p.Code == OpenCodeProviderDefaults.ProviderCode);
+        if (provider is null || string.IsNullOrWhiteSpace(provider.AllowedModelsCsv)) return;
+
+        var current = provider.AllowedModelsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var csv = string.Join(',', current.Concat(ids).Distinct(StringComparer.Ordinal));
+        if (csv.Length > 4096 || string.Equals(csv, provider.AllowedModelsCsv, StringComparison.Ordinal)) return;
+        provider.AllowedModelsCsv = csv;
+        provider.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+    }
+
     // ── one model ─────────────────────────────────────────────────────────────────────────────
+
+    private static (string Path, Dictionary<string, object?> Payload, Action<HttpRequestHeaders>? Headers) ProbeRequest(
+        string protocol, string apiKey, string model, string prompt, string? effort)
+    {
+        switch (protocol)
+        {
+            case "messages":
+            {
+                var payload = new Dictionary<string, object?>
+                {
+                    ["model"] = model,
+                    ["max_tokens"] = ProbeMaxTokens,
+                    ["messages"] = new[] { new { role = "user", content = prompt } },
+                };
+                if (effort is not null)
+                {
+                    payload["thinking"] = new Dictionary<string, object?> { ["type"] = "adaptive" };
+                    payload["output_config"] = new Dictionary<string, object?> { ["effort"] = effort };
+                }
+
+                return ("messages", payload, h =>
+                {
+                    h.TryAddWithoutValidation("x-api-key", apiKey);
+                    h.TryAddWithoutValidation("anthropic-version", "2023-06-01");
+                });
+            }
+            case "responses":
+            {
+                var payload = new Dictionary<string, object?>
+                {
+                    ["model"] = model,
+                    ["input"] = prompt,
+                    ["max_output_tokens"] = ProbeMaxTokens,
+                };
+                if (effort is not null) payload["reasoning"] = new Dictionary<string, object?> { ["effort"] = effort };
+                return ("responses", payload, null);
+            }
+            default:
+            {
+                var payload = ChatPayload(model, prompt);
+                if (effort is not null) payload["reasoning_effort"] = effort;
+                return ("chat/completions", payload, null);
+            }
+        }
+    }
 
     private async Task<OpenCodeGoModelResult> CheckModelAsync(
         string id, string baseUrl, string apiKey, string adminUserId, CancellationToken ct)
@@ -324,112 +417,131 @@ public sealed class OpenCodeGoLiveCheck(
         var label = OpenCodeGoCatalog.LabelFor(id);
         var free = OpenCodeGoCatalog.IsFree(id);
 
-        var chat = await PostAsync(client, "chat/completions", ChatPayload(id, "Reply with the single word: ready"), apiKey, stream: false, null, ct);
-        if (!chat.Ok)
+        // Which protocol answers? chat-completions first (the platform's native path), then the two
+        // others, so an adapter is only used for a model that genuinely needs one.
+        var protocol = "chat";
+        var baseline = await Send(client, "chat", id, "Reply with the single word: ready", null, apiKey, ct);
+        string? chatError = baseline.Error;
+        if (!baseline.Ok)
         {
-            // Not answerable on chat-completions: find out which protocol it IS on, so the next
-            // adapter is built from evidence rather than from a documentation page.
-            var messages = await PostAsync(client, "messages", new Dictionary<string, object?>
+            var messages = await Send(client, "messages", id, "Reply with the single word: ready", null, apiKey, ct);
+            if (messages.Ok) { protocol = "messages"; baseline = messages; }
+            else
             {
-                ["model"] = id,
-                ["max_tokens"] = ProbeMaxTokens,
-                ["messages"] = new[] { new { role = "user", content = "Reply with the single word: ready" } },
-            }, apiKey, stream: false,
-            h => { h.TryAddWithoutValidation("x-api-key", apiKey); h.TryAddWithoutValidation("anthropic-version", "2023-06-01"); }, ct);
-            if (messages.Ok)
-                return Failed(id, "messages", chat.Error, status: "other_protocol", label: label, free: free,
-                    note: "Answers on the Anthropic messages protocol only; Sami needs an adapter for it.");
-
-            var responses = await PostAsync(client, "responses", new Dictionary<string, object?>
-            {
-                ["model"] = id,
-                ["input"] = "Reply with the single word: ready",
-                ["max_output_tokens"] = ProbeMaxTokens,
-            }, apiKey, stream: false, null, ct);
-            if (responses.Ok)
-                return Failed(id, "responses", chat.Error, status: "other_protocol", label: label, free: free,
-                    note: "Answers on the OpenAI responses protocol only; Sami needs an adapter for it.");
-
-            return Failed(id, "none", chat.Error ?? "no answer", label: label, free: free);
+                var responses = await Send(client, "responses", id, "Reply with the single word: ready", null, apiKey, ct);
+                if (responses.Ok) { protocol = "responses"; baseline = responses; }
+                else return Failed(id, "none", chatError ?? "no protocol answered", label: label, free: free);
+            }
         }
 
         // Reasoning efforts: ask for each value and record whether it was accepted and what it cost.
         var efforts = new List<OpenCodeGoEffortResult>();
         foreach (var effort in OpenCodeGoCatalog.EffortLadder)
         {
-            var payload = ChatPayload(id, "What is 37 times 43? Reply with only the number.");
-            payload["reasoning_effort"] = effort;
-            var call = await PostAsync(client, "chat/completions", payload, apiKey, stream: false, null, ct);
+            var call = await Send(client, protocol, id, EffortPrompt, effort, apiKey, ct);
             efforts.Add(new OpenCodeGoEffortResult(effort, call.Ok, call.CompletionTokens, call.ReasoningTokens, call.LatencyMs, call.Ok ? null : call.Error));
         }
 
-        var streamPayload = ChatPayload(id, "Reply with the single word: ready");
-        streamPayload["stream"] = true;
-        var stream = await PostAsync(client, "chat/completions", streamPayload, apiKey, stream: true, null, ct);
-
-        var toolPayload = ChatPayload(id, "What is the weather in Paris? Use the tool.");
-        toolPayload["tool_choice"] = "auto";
-        toolPayload["tools"] = new[]
+        // Streaming, tool acceptance and image input are measured on chat-completions, where the
+        // platform streams and attaches tools; the other protocols are buffered adapters whose tool
+        // handling is exercised by the Sami turn below.
+        var streamingOk = protocol != "chat";
+        var toolsAccepted = true;
+        var toolCalled = false;
+        var visionOk = false;
+        if (protocol == "chat")
         {
-            new
+            var streamPayload = ChatPayload(id, "Reply with the single word: ready");
+            streamPayload["stream"] = true;
+            var stream = await PostAsync(client, "chat/completions", streamPayload, apiKey, stream: true, null, ct);
+            streamingOk = stream.Ok;
+
+            var toolPayload = ChatPayload(id, "What is the weather in Paris? Use the tool.");
+            toolPayload["tool_choice"] = "auto";
+            toolPayload["tools"] = new[]
             {
-                type = "function",
-                function = new
+                new
                 {
-                    name = "get_weather",
-                    description = "Get the weather for a city.",
-                    parameters = new
+                    type = "function",
+                    function = new
                     {
-                        type = "object",
-                        properties = new { city = new { type = "string" } },
-                        required = new[] { "city" },
+                        name = "get_weather",
+                        description = "Get the weather for a city.",
+                        parameters = new
+                        {
+                            type = "object",
+                            properties = new { city = new { type = "string" } },
+                            required = new[] { "city" },
+                        },
                     },
                 },
-            },
-        };
-        var tools = await PostAsync(client, "chat/completions", toolPayload, apiKey, stream: false, null, ct);
+            };
+            var tools = await PostAsync(client, "chat/completions", toolPayload, apiKey, stream: false, null, ct);
+            toolsAccepted = tools.Ok;
+            toolCalled = tools.ToolCalled;
 
-        var visionPayload = ChatPayload(id, "Is this image blank? One word.");
-        visionPayload["messages"] = new object[]
-        {
-            new
+            var visionPayload = ChatPayload(id, "Is this image blank? One word.");
+            visionPayload["messages"] = new object[]
             {
-                role = "user",
-                content = new object[]
+                new
                 {
-                    new { type = "text", text = "Is this image blank? One word." },
-                    new { type = "image_url", image_url = new { url = "data:image/png;base64," + TinyPng } },
+                    role = "user",
+                    content = new object[]
+                    {
+                        new { type = "text", text = "Is this image blank? One word." },
+                        new { type = "image_url", image_url = new { url = "data:image/png;base64," + TinyPng } },
+                    },
                 },
-            },
-        };
-        var vision = await PostAsync(client, "chat/completions", visionPayload, apiKey, stream: false, null, ct);
+            };
+            visionOk = (await PostAsync(client, "chat/completions", visionPayload, apiKey, stream: false, null, ct)).Ok;
+        }
 
-        // One turn through the real Sami gateway: qualified id -> native model -> effort -> adapter.
+        // Record protocol and tool support first: the gateway reads them to pick the adapter.
+        await RecordCapabilityAsync(id, protocol, toolsAccepted);
+
         var accepted = efforts.Where(e => e.Accepted).Select(e => e.Effort).ToList();
         var e2e = await RunEndToEndAsync(id, effort: null, adminUserId, ct);
-        string? e2eEffort = null;
+        if (!e2e.Ok && toolsAccepted)
+        {
+            // A model that cannot take a tools array is still usable for chat: record that and retry
+            // without them (the gateway then sends none).
+            await RecordCapabilityAsync(id, protocol, supportsTools: false);
+            var retry = await RunEndToEndAsync(id, effort: null, adminUserId, ct);
+            if (retry.Ok) { toolsAccepted = false; e2e = retry; }
+            else await RecordCapabilityAsync(id, protocol, supportsTools: true);
+        }
+
         if (e2e.Ok && accepted.Count > 0)
         {
             // Prove the effort suffix reaches the gateway too, using the strongest accepted value.
-            e2eEffort = accepted[^1];
-            var withEffort = await RunEndToEndAsync(id, e2eEffort, adminUserId, ct);
-            if (!withEffort.Ok) e2e = (false, e2e.LatencyMs + withEffort.LatencyMs, $"with effort {e2eEffort}: {withEffort.Error}");
-            else e2e = (true, e2e.LatencyMs + withEffort.LatencyMs, null);
+            var strongest = accepted[^1];
+            var withEffort = await RunEndToEndAsync(id, strongest, adminUserId, ct);
+            e2e = withEffort.Ok
+                ? (true, e2e.LatencyMs + withEffort.LatencyMs, null)
+                : (false, e2e.LatencyMs + withEffort.LatencyMs, $"with effort {strongest}: {withEffort.Error}");
         }
 
-        var offered = chat.Ok && stream.Ok && e2e.Ok;
-        var status = offered ? "ok" : "partial";
+        var offered = protocol == "chat" ? streamingOk && e2e.Ok : e2e.Ok;
         string? note = null;
-        if (!stream.Ok) note = "Streaming failed: " + stream.Error;
+        if (protocol != "chat") note = $"Served on the {protocol} protocol through an adapter (buffered, not streamed).";
+        if (!streamingOk) note = "Streaming failed.";
         else if (!e2e.Ok) note = "Through Sami: " + e2e.Error;
+        else if (!toolsAccepted) note = "Rejects a tools array: chat only, no platform tools.";
         else if (accepted.Count == 0) note = "Accepts no reasoning-effort value (no dropdown is shown).";
 
         return new OpenCodeGoModelResult(
-            id, label, free, "chat", status,
-            ChatOk: true, ChatLatencyMs: chat.LatencyMs, ReturnedReasoning: chat.Reasoning is { Length: > 0 } || efforts.Any(e => e.ReasoningTokens > 0),
-            StreamingOk: stream.Ok, ToolsAccepted: tools.Ok, ToolCalled: tools.ToolCalled, VisionOk: vision.Ok,
+            id, label, free, protocol, offered ? "ok" : "partial",
+            ChatOk: true, ChatLatencyMs: baseline.LatencyMs,
+            ReturnedReasoning: baseline.Reasoning is { Length: > 0 } || efforts.Any(e => e.ReasoningTokens > 0),
+            StreamingOk: streamingOk, ToolsAccepted: toolsAccepted, ToolCalled: toolCalled, VisionOk: visionOk,
             Efforts: efforts, EndToEndOk: e2e.Ok, EndToEndLatencyMs: e2e.LatencyMs, EndToEndError: e2e.Ok ? null : e2e.Error,
             Note: note);
+    }
+
+    private Task<RawCall> Send(HttpClient client, string protocol, string model, string prompt, string? effort, string apiKey, CancellationToken ct)
+    {
+        var (path, payload, headers) = ProbeRequest(protocol, apiKey, model, prompt, effort);
+        return PostAsync(client, path, payload, apiKey, stream: false, headers, ct);
     }
 
     private static Dictionary<string, object?> ChatPayload(string model, string prompt) => new()
@@ -468,26 +580,28 @@ public sealed class OpenCodeGoLiveCheck(
 
             var text = new StringBuilder();
             string? servedProvider = null;
+            var toolRequested = false;
             await foreach (var chunk in gateway.StreamCompleteWithToolsAsync(
                 AiFeatureCodes.AiAssistantAdmin,
                 adminUserId,
                 messages,
-                Array.Empty<AiToolDefinition>(),
+                new[] { ProbeTool },
                 model,
                 timeout.Token,
-                inputRoute: "opencode-go-live-check"))
+                inputRoute: InputRoute))
             {
                 switch (chunk)
                 {
                     case LlmTextChunk t: text.Append(t.Text); break;
+                    case LlmToolCallChunk: toolRequested = true; break;
                     case LlmServedModel served: servedProvider = served.ProviderCode; break;
                 }
             }
 
             sw.Stop();
             if (!string.Equals(servedProvider, OpenCodeProviderDefaults.ProviderCode, StringComparison.OrdinalIgnoreCase))
-                return (false, (int)sw.ElapsedMilliseconds, Shorten(text.Length > 0 ? text.ToString() : "no provider answered"));
-            return text.Length == 0
+                return (false, (int)sw.ElapsedMilliseconds, "not served: " + Shorten(text.Length > 0 ? text.ToString() : "no provider answered"));
+            return text.Length == 0 && !toolRequested
                 ? (false, (int)sw.ElapsedMilliseconds, "empty answer")
                 : (true, (int)sw.ElapsedMilliseconds, null);
         }
@@ -582,12 +696,17 @@ public sealed class OpenCodeGoLiveCheck(
                 if (root.TryGetProperty("content", out var blocks) && blocks.ValueKind == JsonValueKind.Array)
                 {
                     var sb = new StringBuilder();
+                    var thinking = new StringBuilder();
                     foreach (var block in blocks.EnumerateArray())
                     {
-                        if (block.TryGetProperty("type", out var type) && type.GetString() == "text"
-                            && block.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String) sb.Append(t.GetString());
+                        var type = block.TryGetProperty("type", out var ty) ? ty.GetString() : null;
+                        if (type == "text" && block.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String) sb.Append(t.GetString());
+                        else if (type == "thinking" && block.TryGetProperty("thinking", out var th) && th.ValueKind == JsonValueKind.String) thinking.Append(th.GetString());
+                        else if (type == "tool_use") toolCalled = true;
                     }
+
                     content = sb.ToString();
+                    reasoning = thinking.ToString();
                 }
             }
             else if (path == "responses")
@@ -597,12 +716,15 @@ public sealed class OpenCodeGoLiveCheck(
                     var sb = new StringBuilder();
                     foreach (var item in output.EnumerateArray())
                     {
+                        var type = item.TryGetProperty("type", out var ty) ? ty.GetString() : null;
+                        if (type == "function_call") toolCalled = true;
                         if (!item.TryGetProperty("content", out var parts) || parts.ValueKind != JsonValueKind.Array) continue;
                         foreach (var part in parts.EnumerateArray())
                         {
                             if (part.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String) sb.Append(t.GetString());
                         }
                     }
+
                     content = sb.ToString();
                 }
             }
@@ -644,6 +766,34 @@ public sealed class OpenCodeGoLiveCheck(
     }
 
     // ── persistence ───────────────────────────────────────────────────────────────────────────
+
+    /// <summary>Upserts the minimum the gateway needs before a Sami turn: protocol and tool support.</summary>
+    private async Task RecordCapabilityAsync(string model, string protocol, bool supportsTools)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        var row = await db.AiProviderModelCapabilities
+            .FirstOrDefaultAsync(c => c.ProviderCode == OpenCodeProviderDefaults.ProviderCode && c.Model == model);
+        if (row is null)
+        {
+            row = new AiProviderModelCapability
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                ProviderCode = OpenCodeProviderDefaults.ProviderCode,
+                Model = model,
+                CreatedAt = now,
+            };
+            db.AiProviderModelCapabilities.Add(row);
+        }
+
+        row.SupportsTools = supportsTools;
+        row.ProbeStatus = "unknown";
+        row.ProbeDetail = $"{OpenCodeGoCatalog.LiveCheckMarker}proto={protocol};pending";
+        row.ProbedAtUtc = now;
+        row.UpdatedAt = now;
+        await db.SaveChangesAsync();
+    }
 
     private async Task PersistAsync(IReadOnlyList<OpenCodeGoModelResult> results)
     {
@@ -687,24 +837,6 @@ public sealed class OpenCodeGoLiveCheck(
             row.ProbeDetail = detail.Length <= 512 ? detail : detail[..512];
             row.ProbedAtUtc = now;
             row.UpdatedAt = now;
-        }
-
-        // The registry enforces the row's allow-list on every request, so a model the check verified
-        // must be on it. An EMPTY list already means "no restriction" and is left alone.
-        var provider = await db.AiProviders.FirstOrDefaultAsync(p => p.Code == OpenCodeProviderDefaults.ProviderCode);
-        if (provider is not null && !string.IsNullOrWhiteSpace(provider.AllowedModelsCsv))
-        {
-            var current = provider.AllowedModelsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var merged = current
-                .Concat(results.Where(r => r.Status == "ok").Select(r => r.Model))
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-            var csv = string.Join(',', merged);
-            if (csv.Length <= 4096 && !string.Equals(csv, provider.AllowedModelsCsv, StringComparison.Ordinal))
-            {
-                provider.AllowedModelsCsv = csv;
-                provider.UpdatedAt = now;
-            }
         }
 
         await db.SaveChangesAsync();

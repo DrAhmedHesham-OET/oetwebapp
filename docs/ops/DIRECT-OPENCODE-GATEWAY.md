@@ -139,13 +139,10 @@ acceptance: **not tested - owner QA**.
   `https://opencode.ai/zen/go/v1` (the Zen URL is pay-per-token and is reported as "not your Go
   subscription"), and its allowed-model list is empty or contains the Go models. The reason a row is not
   ready is shown on `/admin/ai-assistant/config`.
-- **Models (18):** `OpenCodeProviderDefaults.GoChatModels`. Deliberately absent: models on `/responses`
-  or `/messages` (grok-*, gpt-*-luna, muse-spark-*, claude-haiku-5-5, minimax-*, qwen3.7/3.8-*) because
-  this client does not speak those protocols, and `*-free` preview models because free gateway models
-  may train on submitted data.
-- **Reasoning effort:** per request, from the model id suffix. DeepSeek and GLM: low / high / max.
-  Other families: low / medium / high (the set the OpenCode client sends; not individually verified).
-  "Default" uses the row's own setting.
+- **Models:** every model the key can see (`GET /models`), measured by the live check (`OpenCodeGoLiveCheck`), free ones included on the owner's decision (they may train on submitted data). Protocol per model is MEASURED, not assumed: chat-completions is the native path; models that fail it are tried on the Anthropic `messages` protocol (served through `AnthropicProvider` with the OpenCode row's URL and key) and the OpenAI `responses` protocol (`OpenCodeResponsesProvider`, buffered, not streamed). The gateway reads the recorded protocol per model from `AiProviderModelCapability.ProbeDetail` (`proto=`).
+- **Reasoning effort:** per request, from the model id suffix. The picker shows, per model, exactly the
+  values the live check saw the gateway ACCEPT (low, medium, high, xhigh, max are tried on every model);
+  "Default" uses the row's own setting. The check also prints the reasoning tokens each value produced.
 - **Fallback:** the per-audience fallback model may also be an OpenCode Go model; a failing OpenCode
   model fails over to a different model on the same row.
 - **Allow-list:** migration `20270122100000_WidenOpenCodeAllowedModels` widens an untouched default
