@@ -85,6 +85,7 @@ public static class CompanionLearnerEndpoints
         group.MapGet("/analytics/timing", GetTimingAnalyticsAsync);
         group.MapGet("/test-day-checklist", GetTestDayChecklistAsync);
         group.MapPut("/test-day-checklist", SaveTestDayChecklistAsync);
+        group.MapGet("/checkout-return/{ref:guid}", GetCheckoutReturnAsync);
 
         return app;
     }
@@ -729,6 +730,81 @@ public static class CompanionLearnerEndpoints
         return string.IsNullOrWhiteSpace(configured)
             ? CompanionPromptComposer.DefaultPersona
             : configured.Trim();
+    }
+
+    /// <summary>
+    /// F-112 — checkout-return resolution. The ref is server-owned: it resolves
+    /// ONLY with the caller's user id in the filter, so a foreign, cancelled or
+    /// invented reference reads as 404 and executes nothing. The access decision
+    /// is polled from the AUTHORITATIVE resolver (never from the checkout), the
+    /// same thread id is restored for the client, and a pending manual approval
+    /// stays pending — the response reports the live decision, it never grants
+    /// one. Marking returned is idempotent: a duplicate call answers identically.
+    /// </summary>
+    private static async Task<IResult> GetCheckoutReturnAsync(
+        HttpContext http,
+        Guid @ref,
+        LearnerDbContext db,
+        ICompanionFeatureFlags flags,
+        ICompanionAccessResolver access,
+        TimeProvider clock,
+        CancellationToken ct)
+    {
+        var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+        // Ownership in the filter: another learner's continuation is
+        // indistinguishable from one that does not exist.
+        var continuation = await db.CompanionCheckoutContinuations
+            .FirstOrDefaultAsync(c => c.Id == @ref && c.UserId == userId, ct);
+        if (continuation is null)
+        {
+            return Results.NotFound(new
+            {
+                code = "continuation_not_found",
+                message = "No checkout return reference found for this account. Nothing was executed.",
+            });
+        }
+
+        // The AUTHORITATIVE decision — the same master flag and access resolver
+        // the session gate uses, reading live fulfilment; never the checkout's
+        // own word.
+        var enabled = await flags.IsEnabledAsync(ct);
+        var decision = enabled
+            ? await access.ResolveAsync(userId, ct)
+            : new CompanionAccessDecision(
+                false,
+                CompanionAccessReasons.CompanionDisabled,
+                null,
+                null,
+                null);
+
+        if (continuation.State != "returned")
+        {
+            continuation.State = "returned";
+            continuation.ReturnedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+        }
+
+        return Results.Ok(new
+        {
+            continuationRef = @ref,
+            threadId = continuation.ThreadId,
+            blockedNeed = continuation.BlockedNeed,
+            restored = decision.CanChat,
+            access = new
+            {
+                canChat = decision.CanChat,
+                reason = decision.Reason,
+                source = decision.Source,
+                planCode = decision.PlanCode,
+                planName = decision.PlanName,
+            },
+            pendingApproval = !decision.CanChat,
+            instruction = decision.CanChat
+                ? "The purchase grants access — the same conversation continues where it stopped."
+                : "Access is not granted yet (the reason field says why — e.g. a manual approval still pending). The conversation stays open, but nothing is unlocked.",
+        });
     }
 
     /// <summary>F-042 — what the provenance column means, in one word a learner can

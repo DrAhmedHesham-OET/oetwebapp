@@ -494,12 +494,31 @@ public sealed class CompanionRequestHandoffTool(
     }
 }
 
+/// <summary>
+/// F-111/F-142 (completion plan P08): the contextual upgrade, resolved from LIVE
+/// catalogue truth. The choices are the ACTIVE, VISIBLE billing plans that
+/// CompanionPackagePolicy counts as companion-eligible (Full Courses, crash
+/// bundles, Mega/Double Specials) — never a separate Sami subscription, which the
+/// owner has removed — with their live prices exactly as the catalogue stores
+/// them.
+///
+/// <para>
+/// The server also stores a checkout-return continuation (user, thread, blocked
+/// need) and hands the learner only the opaque reference: after checkout, the
+/// return endpoint resolves it with the caller's ownership, polls the
+/// AUTHORITATIVE access decision, and restores the same conversation. A pending
+/// manual approval stays pending; a cancelled, duplicate, foreign or invented
+/// reference executes nothing.
+/// </para>
+/// </summary>
 public sealed class CompanionUpgradeTool(
     ICompanionContextResolver contexts,
-    ICompanionDestinationRegistry destinations) : IAiToolExecutor
+    LearnerDbContext db,
+    ICompanionDestinationRegistry destinations,
+    TimeProvider clock) : IAiToolExecutor
 {
     public string Code => "companion_upgrade";
-    public string Description => "Open the contextual upgrade for exactly what the learner is blocked on, and confirm that the current chat resumes after purchase. Shows tier options with live prices.";
+    public string Description => "Show the packages that include what the learner is blocked on (resolved from the live catalogue), with a return reference so this same conversation continues after checkout.";
     public AiToolCategory Category => AiToolCategory.Read;
     public string JsonSchemaArgs => """
     {
@@ -516,22 +535,62 @@ public sealed class CompanionUpgradeTool(
         if (string.IsNullOrEmpty(ctx.UserId)) return CompanionToolGuards.NoUser();
         var context = await contexts.ResolveAsync(ctx.UserId!, new CompanionContextEnvelope(), ct);
         var need = args.TryGetProperty("need", out var needEl) && needEl.ValueKind == JsonValueKind.String
-            ? needEl.GetString()! : "more AI features";
+            ? needEl.GetString()!.Trim()
+            : "more practice features";
+
+        // Live catalogue truth: ACTIVE, VISIBLE plans the package policy counts as
+        // companion-eligible. Prices are the stored catalogue prices (any Sami
+        // uplift was applied to them by the admin pricing screen) — nothing is
+        // computed or guessed here.
+        var eligible = await db.BillingPlans.AsNoTracking()
+            .Where(p => p.Status == BillingPlanStatus.Active
+                        && p.IsVisible
+                        && p.ProductCategory != "")
+            .OrderBy(p => p.DisplayOrder)
+            .Select(p => new { p.Code, p.Name, p.Price, p.Currency, p.Interval, p.ProductCategory })
+            .ToListAsync(ct);
+        var choices = eligible
+            .Where(p => OetLearner.Api.Services.Entitlements.CompanionPackagePolicy.IsEligible(p.ProductCategory, p.Code))
+            .Take(5)
+            .Select(p => new
+            {
+                code = p.Code,
+                name = p.Name,
+                price = p.Price.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " " + p.Currency,
+                interval = p.Interval,
+                sami_included = true,
+            })
+            .ToList();
+
         var packages = await destinations.ResolveAsync("ai.packages", context, ct);
+
+        // Server-owned continuation: only the opaque ref leaves the server.
+        var continuationId = Guid.NewGuid();
+        db.CompanionCheckoutContinuations.Add(new CompanionCheckoutContinuation
+        {
+            Id = continuationId,
+            UserId = ctx.UserId!,
+            ThreadId = string.IsNullOrEmpty(ctx.ThreadId) ? "no-thread" : ctx.ThreadId!,
+            BlockedNeed = need.Length > 200 ? need[..200] : need,
+            State = "pending",
+            CreatedAt = clock.GetUtcNow(),
+        });
+        await db.SaveChangesAsync(ct);
 
         return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
         {
             blocked_need = need,
             current_tier = context.Tier,
-            upgrade_url = packages.Url,
+            where_to_buy = packages.Allowed ? packages.Url : null,
+            eligible_packages = choices,
+            choices_basis = "resolved live from the billing catalogue via CompanionPackagePolicy — no separate Sami subscription exists",
+            continuation_ref = continuationId,
             resume = new
             {
                 thread_id = ctx.ThreadId,
-                // Threads live server-side: after purchase the entitlement check
-                // passes and this same thread continues untouched (F-112).
-                instruction = "After the purchase completes, this exact chat continues from where it stopped — nothing needs re-explaining.",
+                instruction = "After checkout, the app resolves this reference: if the purchase grants access, this exact conversation continues where it stopped; if approval is still pending, say that plainly. Never promise the outcome before the return check.",
             },
-            instruction = "Show the upgrade that matches the blocked need (not the whole price page), say clearly that the chat continues where it left off after purchase, and never promise a feature the learner's tier would not unlock.",
+            instruction = "List ONLY the packages above (never invent or re-price one), say each includes Sami, hand over the return reference, and explain that this conversation continues after checkout if the purchase grants access.",
         }));
     }
 }

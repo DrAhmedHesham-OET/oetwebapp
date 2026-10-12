@@ -105,6 +105,41 @@ public class CompanionPendingProposal
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+/// <summary>
+/// F-112 (completion plan P08): a server-owned checkout-return continuation. The
+/// upgrade tool stores WHO (user), WHERE (thread) and WHAT (the blocked need)
+/// here and hands the learner only the opaque <see cref="Id"/> as the reference —
+/// the client carries nothing else through checkout. The return endpoint resolves
+/// the ref with the caller's ownership in the filter (a foreign or invented ref
+/// reads as 404 and executes nothing), polls the AUTHORITATIVE entitlement
+/// resolver for the restored state, and marks the row returned. A pending manual
+/// approval stays pending: the response reports the live access decision, it never
+/// grants one.
+/// </summary>
+public class CompanionCheckoutContinuation
+{
+    [Key]
+    public Guid Id { get; set; }
+
+    [MaxLength(64)]
+    public string UserId { get; set; } = default!;
+
+    [MaxLength(64)]
+    public string ThreadId { get; set; } = default!;
+
+    /// <summary>What the learner was blocked on, in the tool's words.</summary>
+    [MaxLength(200)]
+    public string BlockedNeed { get; set; } = default!;
+
+    /// <summary>pending | returned. Returned is terminal and idempotent.</summary>
+    [MaxLength(16)]
+    public string State { get; set; } = "pending";
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public DateTimeOffset? ReturnedAt { get; set; }
+}
+
 public static class CompanionMemoryLayers
 {
     public const int Conversation = 0;

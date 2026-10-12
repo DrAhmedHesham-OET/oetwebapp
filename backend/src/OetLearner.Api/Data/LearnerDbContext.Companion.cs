@@ -14,6 +14,7 @@ public partial class LearnerDbContext
     public DbSet<CompanionPreference> CompanionPreferences => Set<CompanionPreference>();
     public DbSet<CompanionMemoryEntry> CompanionMemoryEntries => Set<CompanionMemoryEntry>();
     public DbSet<CompanionPendingProposal> CompanionPendingProposals => Set<CompanionPendingProposal>();
+    public DbSet<CompanionCheckoutContinuation> CompanionCheckoutContinuations => Set<CompanionCheckoutContinuation>();
     public DbSet<ErrorDnaEntry> ErrorDnaEntries => Set<ErrorDnaEntry>();
     public DbSet<ErrorDnaOccurrence> ErrorDnaOccurrences => Set<ErrorDnaOccurrence>();
     public DbSet<CompanionJourney> CompanionJourneys => Set<CompanionJourney>();
@@ -106,6 +107,15 @@ public partial class LearnerDbContext
             e.HasKey(x => x.Id);
             e.HasIndex(x => new { x.UserId, x.ThreadId, x.Kind }).IsUnique();
             e.HasIndex(x => x.CreatedAt);
+        });
+
+        // Checkout-return continuations (P08/F-112): the ref IS the primary key,
+        // and the user index serves the ownership filter every return reads
+        // through — a foreign ref resolves as not-found and executes nothing.
+        modelBuilder.Entity<CompanionCheckoutContinuation>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.UserId, x.State });
         });
 
         // Error DNA: upsert matching is by (user, patternKey); spaced review
