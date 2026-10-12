@@ -205,7 +205,13 @@ public sealed class RegistryBackedProvider(
         // An admin's per-conversation / per-audience effort pick (Sami on OpenCode Go) wins over the row's
         // setting. Only the assistant gateway sets ThinkingEffort for this provider.
         if (openCode && !string.IsNullOrWhiteSpace(request.ThinkingEffort))
-            reasoningEffort = request.ThinkingEffort!.Trim().ToLowerInvariant();
+        {
+            // "none" means the model accepts no effort value at all, so none is sent (the row's own
+            // default would otherwise be applied and rejected).
+            reasoningEffort = string.Equals(request.ThinkingEffort.Trim(), "none", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : request.ThinkingEffort.Trim().ToLowerInvariant();
+        }
 
         // The probed capability for the model we are about to call. Resolved ONCE here because three
         // decisions depend on it (streaming, response_format, max_tokens) and the previous arrangement
@@ -375,7 +381,7 @@ public sealed class RegistryBackedProvider(
             [AiProviderPayloadBuilder.MaxTokensParameter(model)] = maxTokens,
             ["stream"] = false,
         };
-        if (!openAiReasoning)
+        if (!openAiReasoning && !request.MinimalProviderOptions)
         {
             var temperature = AiProviderPayloadBuilder.ResolveTemperature(request.Temperature, baseUrl);
             if (temperature is not null) payload["temperature"] = temperature;
@@ -810,14 +816,16 @@ public sealed class AnthropicProvider(
         client.DefaultRequestHeaders.Remove(VersionHeaderName);
         client.DefaultRequestHeaders.Add(VersionHeaderName, ApiVersion);
         client.DefaultRequestHeaders.Remove("anthropic-beta");
-        client.DefaultRequestHeaders.Add("anthropic-beta", "prompt-caching-2024-07-31");
+        if (!request.MinimalProviderOptions)
+            client.DefaultRequestHeaders.Add("anthropic-beta", "prompt-caching-2024-07-31");
 
         // Claude 5-family models reject `temperature` with an HTTP 400
         // ("`temperature` is deprecated for this model."). Omit it for them and
         // keep sending it to older models that still honour it. Extended
         // thinking additionally requires temperature to stay at the API
         // default (1) for every model, so omit it whenever thinking is on.
-        var supportsTemperature = !ModelRejectsTemperature(request.Model) && !request.EnableExtendedThinking;
+        var supportsTemperature = !ModelRejectsTemperature(request.Model) && !request.EnableExtendedThinking
+                                  && !request.MinimalProviderOptions;
         var payload = new Dictionary<string, object?>
         {
             ["model"] = request.Model,
@@ -845,7 +853,11 @@ public sealed class AnthropicProvider(
                 : request.ThinkingEffort!.Trim().ToLowerInvariant();
             payload["output_config"] = new Dictionary<string, object?> { ["effort"] = effort };
         }
-        if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
+        if (!string.IsNullOrWhiteSpace(request.SystemPrompt) && request.MinimalProviderOptions)
+        {
+            payload["system"] = request.SystemPrompt;
+        }
+        else if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
         {
             payload["system"] = new object[]
             {

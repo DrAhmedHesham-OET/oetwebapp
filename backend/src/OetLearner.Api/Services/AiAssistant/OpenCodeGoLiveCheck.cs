@@ -595,11 +595,14 @@ public sealed class OpenCodeGoLiveCheck(
                 : (false, e2e.LatencyMs + withEffort.LatencyMs, $"with effort {strongest}: {withEffort.Error}");
         }
 
+        string? diagnosis = null;
+        if (!e2e.Ok) diagnosis = await DiagnoseAsync(client, protocol, id, apiKey, ct);
+
         var offered = protocol == "chat" ? streamingOk && e2e.Ok : e2e.Ok;
         string? note = null;
         if (protocol != "chat") note = $"Served on the {protocol} protocol through an adapter (buffered, not streamed).";
         if (!streamingOk) note = "Streaming failed.";
-        else if (!e2e.Ok) note = "Through Sami: " + e2e.Error;
+        else if (!e2e.Ok) note = "Through Sami: " + e2e.Error + (diagnosis is null ? string.Empty : " | " + diagnosis);
         else if (!toolsAccepted) note = "Rejects a tools array: chat only, no platform tools.";
         else if (accepted.Count == 0) note = "Accepts no reasoning-effort value (no dropdown is shown).";
 
@@ -610,6 +613,110 @@ public sealed class OpenCodeGoLiveCheck(
             StreamingOk: streamingOk, ToolsAccepted: toolsAccepted, ToolCalled: toolCalled, VisionOk: visionOk,
             Efforts: efforts, EndToEndOk: e2e.Ok, EndToEndLatencyMs: e2e.LatencyMs, EndToEndError: e2e.Ok ? null : e2e.Error,
             Note: note);
+    }
+
+    /// <summary>
+    /// Replays the shape of a Sami turn straight at the gateway with one feature removed at a time, so a
+    /// "provider_invalid_request" that hides the vendor's text is explained by the vendor's own message
+    /// and by which single change makes it pass. Runs only for a model whose Sami turn failed.
+    /// </summary>
+    private async Task<string> DiagnoseAsync(HttpClient client, string protocol, string id, string apiKey, CancellationToken ct)
+    {
+        var parts = new List<string>();
+        async Task Try(string name, string path, Dictionary<string, object?> payload, Action<HttpRequestHeaders>? headers)
+        {
+            var call = await PostAsync(client, path, payload, apiKey, stream: false, headers, ct);
+            parts.Add($"{name}: {(call.Ok ? "ok" : Shorten(call.Error)[..Math.Min(Shorten(call.Error).Length, 110)])}");
+        }
+
+        var system = "You are a connectivity test for an OET platform. Answer in one short sentence.";
+        var user = "Name the four OET sub-tests.";
+        var chatTool = new[]
+        {
+            new
+            {
+                type = "function",
+                function = new
+                {
+                    name = "get_weather",
+                    description = "Get the weather for a city.",
+                    parameters = new { type = "object", properties = new { city = new { type = "string" } }, required = new[] { "city" } },
+                },
+            },
+        };
+
+        if (protocol == "chat")
+        {
+            Dictionary<string, object?> Chat(bool temperature, bool effort, bool tools)
+            {
+                var p = new Dictionary<string, object?>
+                {
+                    ["model"] = id,
+                    ["messages"] = new object[] { new { role = "system", content = system }, new { role = "user", content = user } },
+                    ["max_tokens"] = 16384,
+                    ["stream"] = false,
+                };
+                if (temperature) p["temperature"] = 0.7;
+                if (effort) p["reasoning_effort"] = "max";
+                if (tools) { p["tool_choice"] = "auto"; p["tools"] = chatTool; }
+                return p;
+            }
+
+            await Try("as Sami sent it", "chat/completions", Chat(true, true, true), null);
+            await Try("no temperature", "chat/completions", Chat(false, true, true), null);
+            await Try("no effort", "chat/completions", Chat(true, false, true), null);
+            await Try("no tools", "chat/completions", Chat(true, true, false), null);
+            await Try("bare", "chat/completions", Chat(false, false, false), null);
+        }
+        else if (protocol == "messages")
+        {
+            var anthropicTool = new[]
+            {
+                new
+                {
+                    name = "get_weather",
+                    description = "Get the weather for a city.",
+                    input_schema = new { type = "object", properties = new { city = new { type = "string" } }, required = new[] { "city" } },
+                },
+            };
+
+            Dictionary<string, object?> Msg(bool temperature, bool cache, bool tools)
+            {
+                var p = new Dictionary<string, object?>
+                {
+                    ["model"] = id,
+                    ["max_tokens"] = 4096,
+                    ["messages"] = new[] { new { role = "user", content = user } },
+                };
+                if (temperature) p["temperature"] = 0.7;
+                p["system"] = cache
+                    ? new object[] { new Dictionary<string, object?> { ["type"] = "text", ["text"] = system, ["cache_control"] = new Dictionary<string, object?> { ["type"] = "ephemeral" } } }
+                    : system;
+                if (tools) { p["tools"] = anthropicTool; p["tool_choice"] = new Dictionary<string, object?> { ["type"] = "auto" }; }
+                return p;
+            }
+
+            Action<HttpRequestHeaders> plain = h =>
+            {
+                h.TryAddWithoutValidation("x-api-key", apiKey);
+                h.TryAddWithoutValidation("anthropic-version", "2023-06-01");
+            };
+            Action<HttpRequestHeaders> beta = h =>
+            {
+                plain(h);
+                h.TryAddWithoutValidation("anthropic-beta", "prompt-caching-2024-07-31");
+            };
+
+            await Try("as the adapter sent it", "messages", Msg(true, true, true), beta);
+            await Try("no beta header", "messages", Msg(true, true, true), plain);
+            await Try("no cache_control", "messages", Msg(true, false, true), plain);
+            await Try("no temperature", "messages", Msg(false, true, true), plain);
+            await Try("no tools", "messages", Msg(true, true, false), plain);
+            await Try("bare", "messages", Msg(false, false, false), plain);
+        }
+
+        var text = string.Join(" | ", parts);
+        return text.Length <= 430 ? text : text[..430];
     }
 
     private Task<RawCall> Send(HttpClient client, string protocol, string model, string prompt, string? effort, string apiKey, CancellationToken ct)

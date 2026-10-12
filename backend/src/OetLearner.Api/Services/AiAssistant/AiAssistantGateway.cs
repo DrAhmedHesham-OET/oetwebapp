@@ -468,6 +468,17 @@ public sealed class AiAssistantGateway(
             var goCapability = candidateIsOpenCodeGo ? await OpenCodeGoCapabilityAsync(candidate.Model, ct) : null;
             var goProtocol = goCapability?.Protocol ?? "chat";
             var goEffort = candidateIsOpenCodeGo ? AssistantModelCatalog.ModelEffort(candidate.Model) : null;
+            // With no effort chosen the OpenCode row's own default ("max") would be sent, and models
+            // that top out lower reject it outright. Use the strongest value the live check saw this
+            // model accept, or none when it accepts no value at all.
+            var goSentEffort = goEffort;
+            if (candidateIsOpenCodeGo && goProtocol == "chat" && goEffort is null && goCapability is not null)
+            {
+                var accepted = goCapability.AcceptedEfforts;
+                if (accepted.Length == 0) goSentEffort = "none";
+                else if (!accepted.Contains("max", StringComparer.Ordinal))
+                    goSentEffort = OpenCodeGoCatalog.EffortLadder.LastOrDefault(e => accepted.Contains(e, StringComparer.Ordinal));
+            }
             var openCodeNoTools = goCapability is { SupportsTools: false };
             // A model the live check found on the messages or responses protocol is reached through that
             // protocol's adapter with the OpenCode row's own URL and key (one row, one key).
@@ -506,7 +517,8 @@ public sealed class AiAssistantGateway(
                 EnableExtendedThinking = isAnthropic || (goProtocol == "messages" && goEffort is not null),
                 ThinkingEffort = isAnthropic
                     ? AssistantModelCatalog.ClaudeEffort(candidate.Model) ?? (candidate.Model.Contains("haiku") || candidate.Model.Contains("opus") ? "medium" : "high")
-                    : candidateIsOpenCodeGo ? goEffort : null,
+                    : candidateIsOpenCodeGo ? goSentEffort : null,
+                MinimalProviderOptions = candidateIsOpenCodeGo,
                 BaseUrlOverride = goBaseUrl,
                 ApiKeyOverride = goKey,
                 ChatSession = isClaudeSub,
@@ -974,7 +986,7 @@ public sealed class AiAssistantGateway(
         }
     }
 
-    private sealed record OpenCodeGoCapability(string Protocol, bool SupportsTools);
+    private sealed record OpenCodeGoCapability(string Protocol, bool SupportsTools, string[] AcceptedEfforts);
 
     /// <summary>
     /// What the live check recorded for this OpenCode Go model: the protocol it is served on (chat,
@@ -990,9 +1002,14 @@ public sealed class AiAssistantGateway(
             var row = await db.AiProviderModelCapabilities.AsNoTracking()
                 .Where(c => c.ProviderCode == OpenCodeProviderDefaults.ProviderCode && c.Model == native
                             && c.ProbeDetail != null && c.ProbeDetail.StartsWith(OpenCodeGoCatalog.LiveCheckMarker))
-                .Select(c => new { c.SupportsTools, c.ProbeDetail })
+                .Select(c => new { c.SupportsTools, c.ProbeDetail, c.AllowedReasoningEffortsCsv })
                 .FirstOrDefaultAsync(ct);
-            return row is null ? null : new OpenCodeGoCapability(OpenCodeGoCatalog.ProtocolOf(row.ProbeDetail), row.SupportsTools);
+            return row is null
+                ? null
+                : new OpenCodeGoCapability(
+                    OpenCodeGoCatalog.ProtocolOf(row.ProbeDetail),
+                    row.SupportsTools,
+                    row.AllowedReasoningEffortsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

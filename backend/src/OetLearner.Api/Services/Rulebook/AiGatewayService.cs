@@ -2700,6 +2700,14 @@ public sealed class AiProviderRequest
     /// </summary>
     public bool ChatSession { get; init; }
 
+    /// <summary>
+    /// A third-party gateway that fronts many vendors (OpenCode Go): send only what every model there
+    /// accepts. Omits <c>temperature</c> (several reasoning models allow one fixed value only) and, for
+    /// the Anthropic dialect, the prompt-caching beta header and <c>cache_control</c> block, which are
+    /// Anthropic-API features a re-hosted model may reject as an invalid request.
+    /// </summary>
+    public bool MinimalProviderOptions { get; init; }
+
     /// <summary>Raw conversation/thread id for providers that want a stable per-conversation
     /// session header (the OpenCode gateway adapter). The adapter pseudonymises it before it
     /// leaves the process, so callers pass the raw id and never hash it themselves. Null for
