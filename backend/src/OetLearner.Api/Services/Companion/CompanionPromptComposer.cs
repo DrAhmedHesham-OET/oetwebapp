@@ -128,9 +128,12 @@ public sealed class CompanionPromptComposer(
         // patient here (that is the dedicated Speaking service's job).
         if (context.SpeakingContext is { } speaking)
         {
+            var cardLabel = string.IsNullOrWhiteSpace(speaking.RolePlayCardTitle)
+                ? string.Empty
+                : " on the role-play card \"" + speaking.RolePlayCardTitle + "\" (" + (speaking.Profession ?? "their profession") + ")";
             sb.AppendLine();
             sb.AppendLine("## Speaking practice in progress");
-            sb.AppendLine($"- The learner has a Speaking practice session open ({speaking.Mode}, currently {speaking.State})"{(string.IsNullOrWhiteSpace(speaking.RolePlayCardTitle) ? "" : $": “{speaking.RolePlayCardTitle}” on {speaking.Profession ?? "their profession"}")}.");
+            sb.AppendLine("- The learner has a Speaking practice session open (" + speaking.Mode + ", currently " + speaking.State + ")" + cardLabel + ".");
             sb.AppendLine("- Coach around this session — structure, criteria, phrases to use. Do NOT role-play the patient or run a live examination in this chat; the Speaking practice room is where the role-play happens.");
         }
 
