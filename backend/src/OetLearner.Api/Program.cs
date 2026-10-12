@@ -2331,6 +2331,8 @@ builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingErrorDnaFeede
 // cannot silently lose the confirmation task (completion plan P03).
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.Tools.CompanionScoreProposalStore>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
+    OetLearner.Api.Services.AiTools.Tools.CompanionDiagnosticStatusTool>();
+builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionRecordScoresTool>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionConfirmScoresTool>();

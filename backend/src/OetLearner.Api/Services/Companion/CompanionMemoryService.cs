@@ -334,6 +334,54 @@ public sealed class ErrorDnaService(LearnerDbContext db, TimeProvider clock) : I
 }
 
 /// <summary>
+/// F-080 — named, evidence-based mastery states over the existing Error-DNA
+/// mastery/review data. Two rules, both derived and never stored:
+///
+/// <para>
+/// <b>State</b> names the stored mastery score's band. <b>Decay</b> is applied at
+/// read time only: a pattern left unreviewed past its <c>NextReviewAt</c> loses one
+/// band per 14 overdue days (floored at <c>unfamiliar</c>), because a weakness you
+/// have not rehearsed for months is not the one your last review said it was. The
+/// stored score is never rewritten by a read — the next review or new evidence
+/// updates it through the normal paths.
+/// </para>
+/// </summary>
+public static class ErrorDnaMasteryStates
+{
+    public const string Unfamiliar = "unfamiliar";
+    public const string Emerging = "emerging";
+    public const string Developing = "developing";
+    public const string Strengthening = "strengthening";
+    public const string Mastered = "mastered";
+
+    private const int DecayBandFloorDays = 14;
+
+    public static string Name(int masteryScore) => masteryScore switch
+    {
+        >= 100 => Mastered,
+        >= 80 => Strengthening,
+        >= 50 => Developing,
+        >= 25 => Emerging,
+        _ => Unfamiliar,
+    };
+
+    /// <summary>The band the learner should be shown today, honouring overdue-review decay.</summary>
+    public static (string State, int EffectiveScore, int DecayBands) Effective(
+        int masteryScore, DateTimeOffset? nextReviewAt, DateTimeOffset now)
+    {
+        // One band (25 points) per 14 overdue days, capped at four bands (the full
+        // scale). A mastered pattern holds its state until a review or new evidence
+        // says otherwise.
+        var bands = masteryScore < 100 && nextReviewAt is { } due && now > due
+            ? Math.Min((int)((now - due).Value.TotalDays / DecayBandFloorDays), 4)
+            : 0;
+        var effective = Math.Max(0, masteryScore - bands * 25);
+        if (masteryScore >= 100) { effective = 100; bands = 0; }
+        return (Name(effective), effective, bands);
+    }
+}
+
+/// <summary>
 /// Journeys (F-012/F-043): a resit opens a new active journey and the previous ones stay
 /// readable for comparison. Starting a journey never overwrites academic history.
 /// </summary>

@@ -82,6 +82,9 @@ public static class CompanionLearnerEndpoints
         group.MapGet("/preferences", GetPreferencesAsync);
         group.MapPut("/preferences", SavePreferencesAsync);
         group.MapDelete("/preferences", ResetPreferencesAsync);
+        group.MapGet("/analytics/timing", GetTimingAnalyticsAsync);
+        group.MapGet("/test-day-checklist", GetTestDayChecklistAsync);
+        group.MapPut("/test-day-checklist", SaveTestDayChecklistAsync);
 
         return app;
     }
@@ -377,28 +380,41 @@ public static class CompanionLearnerEndpoints
     }
 
     /// <summary>The learner’s evidenced recurring errors (Error DNA), for the
-    /// transparent weakness view. Evidence counts and mastery are shown so a
-    /// learner can see WHY something is listed.</summary>
+    /// transparent weakness view. Evidence counts, mastery and the F-080 named
+    /// state are shown so a learner can see WHY something is listed and how
+    /// current it is.</summary>
     private static async Task<IResult> GetMemoryErrorsAsync(
         HttpContext http,
         OetLearner.Api.Services.Companion.IErrorDnaService errorDna,
+        TimeProvider clock,
         CancellationToken ct)
     {
         var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
         var weaknesses = await errorDna.TopWeaknessesAsync(userId, 30, ct);
+        var now = clock.GetUtcNow();
         return Results.Ok(new
         {
-            errors = weaknesses.Select(w => new
+            errors = weaknesses.Select(w =>
             {
-                id = w.Id,
-                category = w.Category,
-                subtest = w.Subtest,
-                pattern = w.Pattern,
-                evidenceCount = w.EvidenceCount,
-                mastery = w.MasteryScore,
-                lastSeenAt = w.LastSeenAt,
-                nextReviewAt = w.NextReviewAt,
+                var (state, effectiveScore, decayBands) = OetLearner.Api.Services.Companion.ErrorDnaMasteryStates
+                    .Effective(w.MasteryScore, w.NextReviewAt, now);
+                return new
+                {
+                    id = w.Id,
+                    category = w.Category,
+                    subtest = w.Subtest,
+                    pattern = w.Pattern,
+                    evidenceCount = w.EvidenceCount,
+                    mastery = w.MasteryScore,
+                    lastSeenAt = w.LastSeenAt,
+                    nextReviewAt = w.NextReviewAt,
+                    // F-080 — named state over the stored score, with read-time decay
+                    // for overdue reviews (the stored score is never rewritten here).
+                    state,
+                    effectiveMastery = effectiveScore,
+                    decayBands,
+                };
             }),
         });
     }
@@ -717,7 +733,164 @@ public static class CompanionLearnerEndpoints
         "system_event" => "from platform activity",
         _ => "recorded",
     };
+
+    /// <summary>
+    /// F-082 — consolidated cross-subtest timing from the learner's OWN completed
+    /// attempts. Raw seconds are comparable only within a subtest (papers differ in
+    /// length), so per-question figures are shown only for the fixed 42-question
+    /// Listening/Reading formats and everything else reports durations with
+    /// <c>comparable: false</c>. A sub-test with no completed attempts reports an
+    /// explicit "no data" — never a fabricated pace.
+    /// </summary>
+    private static async Task<IResult> GetTimingAnalyticsAsync(
+        HttpContext http,
+        LearnerDbContext db,
+        CancellationToken ct)
+    {
+        var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+        var since = DateTimeOffset.UtcNow.AddDays(-180);
+        var rows = await db.Attempts.AsNoTracking()
+            .Where(a => a.UserId == userId
+                        && a.State == AttemptState.Completed
+                        && a.CompletedAt != null
+                        && a.CompletedAt >= since
+                        && a.ElapsedSeconds > 0)
+            .OrderBy(a => a.CompletedAt)
+            .Select(a => new { a.SubtestCode, a.ElapsedSeconds, a.CompletedAt })
+            .ToListAsync(ct);
+
+        static int? Median(IReadOnlyList<int> values)
+        {
+            if (values.Count == 0) return null;
+            var sorted = values.OrderBy(v => v).ToList();
+            return sorted[sorted.Count / 2];
+        }
+
+        var subtests = rows
+            .GroupBy(r => r.SubtestCode.ToLowerInvariant())
+            .Select(g =>
+            {
+                var elapsed = g.Select(r => r.ElapsedSeconds).ToList();
+                var fixedFormat = g.Key is "listening" or "reading";
+                return new
+                {
+                    subtest = g.Key,
+                    attempts = g.Count(),
+                    latestElapsedSeconds = g.Last().ElapsedSeconds,
+                    medianElapsedSeconds = Median(elapsed),
+                    fastestElapsedSeconds = elapsed.Min(),
+                    slowestElapsedSeconds = elapsed.Max(),
+                    // 42 questions is the fixed official paper length, so seconds per
+                    // question is a like-for-like figure here and nowhere else.
+                    medianSecondsPerQuestion = fixedFormat ? Median(elapsed) / 42m : (decimal?)null,
+                    comparablePerQuestion = fixedFormat,
+                };
+            })
+            .OrderBy(x => x.subtest)
+            .ToList();
+
+        return Results.Ok(new
+        {
+            windowDays = 180,
+            subtests,
+            missing = new[] { "listening", "reading", "writing", "speaking" }
+                .Where(s => !subtests.Any(x => x.subtest == s))
+                .Select(s => new { subtest = s, reason = "no completed attempts with recorded timing in the window" }),
+            note = "Seconds are comparable within a subtest across attempts, not between sub-tests: papers differ in length and nature. Writing and Speaking report durations only.",
+        });
+    }
+
+    /// <summary>
+    /// F-075 — the learner's test-day checklist: the platform's canonical items plus
+    /// the learner's own done flags, persisted as companion memory so it survives
+    /// devices and follows the normal reset/export rules. The items are generic
+    /// preparation prompts (ID documents, route, timings, rest) — no official rule
+    /// is claimed that the platform cannot cite.
+    /// </summary>
+    private static readonly (string Id, string Label)[] TestDayChecklistItems =
+    [
+        ("id_documents", "ID documents and admission details ready"),
+        ("travel_route", "Travel route and journey time planned"),
+        ("test_time", "Test date, arrival time and room confirmed"),
+        ("alarms", "Alarms set for the morning"),
+        ("materials", "Allowed materials checked and packed"),
+        ("rest", "An early night the day before"),
+    ];
+
+    private static async Task<IResult> GetTestDayChecklistAsync(
+        HttpContext http,
+        OetLearner.Api.Services.Companion.ICompanionMemoryService memory,
+        CancellationToken ct)
+    {
+        var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+        var done = await LoadChecklistDoneAsync(memory, userId, ct);
+        return Results.Ok(new
+        {
+            items = TestDayChecklistItems.Select(i => new
+            {
+                id = i.Id,
+                label = i.Label,
+                done = done.TryGetValue(i.Id, out var isDone) && isDone,
+            }),
+        });
+    }
+
+    private static async Task<IResult> SaveTestDayChecklistAsync(
+        HttpContext http,
+        OetLearner.Api.Services.Companion.ICompanionMemoryService memory,
+        TestDayChecklistRequest request,
+        CancellationToken ct)
+    {
+        var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+        var known = TestDayChecklistItems.Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
+        var clean = request.Done
+            .Where(kv => known.Contains(kv.Key))
+            .ToDictionary(kv => kv.Key, kv => kv.Value);
+        var payload = System.Text.Json.JsonSerializer.Serialize(clean);
+
+        // One current entry per (layer, kind): RecordAsync supersedes the previous
+        // state, and the learner authored it, so it is confirmed on write.
+        await memory.RecordAsync(userId, OetLearner.Api.Domain.CompanionMemoryLayers.Learning,
+            "test_day_checklist", "general",
+            $"test-day checklist: {clean.Count(kv => kv.Value)} of {TestDayChecklistItems.Length} done",
+            payload, "chat", null, DateTimeOffset.UtcNow, ct);
+
+        return Results.Ok(new
+        {
+            items = TestDayChecklistItems.Select(i => new
+            {
+                id = i.Id,
+                label = i.Label,
+                done = clean.TryGetValue(i.Id, out var isDone) && isDone,
+            }),
+        });
+    }
+
+    private static async Task<Dictionary<string, bool>> LoadChecklistDoneAsync(
+        OetLearner.Api.Services.Companion.ICompanionMemoryService memory, string userId, CancellationToken ct)
+    {
+        var entries = await memory.GetCurrentAsync(userId, OetLearner.Api.Domain.CompanionMemoryLayers.Learning, ct);
+        var entry = entries.FirstOrDefault(m => m.Kind == "test_day_checklist");
+        if (string.IsNullOrWhiteSpace(entry?.DataJson)) return [];
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, bool>>(entry.DataJson) ?? [];
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
+        }
+    }
 }
+
+/// <summary>F-075 — the learner's own done flags for the canonical test-day items.</summary>
+public sealed record TestDayChecklistRequest(IReadOnlyDictionary<string, bool> Done);
 
 /// <summary>Teaching-style update. Enum names are sent as strings so the wire
 /// format survives a reordering of the enum. <paramref name="LanguageMode"/> is the

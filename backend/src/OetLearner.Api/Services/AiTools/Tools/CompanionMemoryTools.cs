@@ -581,7 +581,8 @@ public sealed class CompanionNextBestActionTool(
 
 public sealed class CompanionTrainMistakesTool(
     ICompanionContextResolver contexts,
-    IErrorDnaService errorDna) : IAiToolExecutor
+    IErrorDnaService errorDna,
+    TimeProvider clock) : IAiToolExecutor
 {
     public string Code => "companion_train_mistakes";
     public string Description => "Build a short mixed drill from the learner's OWN evidenced recurring errors (Error DNA). Never invents weaknesses; returns fewer items when evidence is thin.";
@@ -594,17 +595,25 @@ public sealed class CompanionTrainMistakesTool(
         var context = await contexts.ResolveAsync(ctx.UserId!, new CompanionContextEnvelope(), ct);
         if (!context.ActionsEnabled) return CompanionToolGuards.ActionsOff();
 
+        var now = clock.GetUtcNow();
         var weaknesses = await errorDna.TopWeaknessesAsync(ctx.UserId!, 5, ct);
         var items = weaknesses
-            .Select(w => new
+            .Select(w =>
             {
-                error_id = w.Id,
-                category = w.Category,
-                subtest = w.Subtest,
-                pattern = w.Pattern,
-                evidence_count = w.EvidenceCount,
-                mastery = w.MasteryScore,
-                drill_prompt = DrillPromptFor(w),
+                var (state, effectiveScore, decayBands) = ErrorDnaMasteryStates.Effective(w.MasteryScore, w.NextReviewAt, now);
+                return new
+                {
+                    error_id = w.Id,
+                    category = w.Category,
+                    subtest = w.Subtest,
+                    pattern = w.Pattern,
+                    evidence_count = w.EvidenceCount,
+                    mastery = w.MasteryScore,
+                    state,
+                    effective_mastery = effectiveScore,
+                    decay_bands = decayBands,
+                    drill_prompt = DrillPromptFor(w),
+                };
             })
             .ToList();
 
@@ -738,6 +747,115 @@ public sealed class CompanionWhyScoreChangeTool(
         {
             return null;
         }
+    }
+}
+
+/// <summary>
+/// F-030 — companion-led diagnostic intake. Reports the learner's RECORDED
+/// diagnostic progress (the platform's own DiagnosticSession rows) and the next
+/// diagnostic sub-test to take, with links resolved through the approved
+/// destination registry. It invents nothing: a sub-test with no recorded state is
+/// "not started", and a learner with no diagnostic session at all is told so and
+/// routed to the real practice surfaces rather than being assessed by vibes.
+/// </summary>
+public sealed class CompanionDiagnosticStatusTool(
+    ICompanionContextResolver contexts,
+    LearnerDbContext db,
+    ICompanionDestinationRegistry destinations) : IAiToolExecutor
+{
+    public string Code => "companion_diagnostic_status";
+    public string Description => "Report the learner's diagnostic progress per sub-test from the platform's own records, name the next diagnostic task to take, and link to it. Uses recorded evidence only.";
+    public AiToolCategory Category => AiToolCategory.Read;
+    public string JsonSchemaArgs => "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
+
+    private static readonly Dictionary<string, string> SubtestDestinationIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["listening"] = "listening.practice",
+        ["reading"] = "reading.practice",
+        ["writing"] = "study.plan",
+        ["speaking"] = "conversation.practice",
+    };
+
+    public async Task<AiToolExecutionResult> ExecuteAsync(JsonElement args, AiToolContext ctx, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(ctx.UserId)) return CompanionToolGuards.NoUser();
+        var context = await contexts.ResolveAsync(ctx.UserId!, new CompanionContextEnvelope(), ct);
+        if (!context.ActionsEnabled) return CompanionToolGuards.ActionsOff();
+
+        var session = await db.DiagnosticSessions.AsNoTracking()
+            .Where(s => s.UserId == ctx.UserId)
+            .OrderByDescending(s => s.StartedAt)
+            .FirstOrDefaultAsync(ct);
+
+        if (session is null)
+        {
+            var entryLinks = await ResolveLinksAsync(new[] { "reading", "listening" }, context, ct);
+            return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
+            {
+                has_diagnostic = false,
+                instruction = "The learner has no diagnostic session on record. Say plainly that you have nothing measured about them yet, point them to the practice surfaces below to get a first baseline, and do NOT guess their level or weaknesses from the conversation.",
+                entry_links = entryLinks,
+            }));
+        }
+
+        var subtests = await db.DiagnosticSubtests.AsNoTracking()
+            .Where(x => x.DiagnosticSessionId == session.Id)
+            .OrderBy(x => x.SubtestCode)
+            .ToListAsync(ct);
+
+        var rows = new List<object>();
+        string? next = null;
+        foreach (var subtest in subtests)
+        {
+            var state = subtest.State switch
+            {
+                AttemptState.Completed => "completed",
+                AttemptState.NotStarted => "not_started",
+                _ => "in_progress",
+            };
+            if (next is null && state != "completed") next = subtest.SubtestCode;
+            rows.Add(new
+            {
+                subtest = subtest.SubtestCode,
+                state,
+                completedAt = subtest.CompletedAt,
+                destination = await ResolveOneAsync(subtest.SubtestCode, context, ct),
+            });
+        }
+
+        return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
+        {
+            has_diagnostic = true,
+            session_state = session.State switch
+            {
+                AttemptState.Completed => "completed",
+                AttemptState.NotStarted => "not_started",
+                _ => "in_progress",
+            },
+            startedAt = session.StartedAt,
+            completedAt = session.CompletedAt,
+            subtests = rows,
+            next_subtest = next,
+            instruction = "Walk the learner through their diagnostic one step at a time: name what is already completed, then point ONLY at the next unfinished sub-test with its link. Use their recorded results as evidence for planning; never describe a weakness the diagnostics did not measure.",
+        }));
+    }
+
+    private async Task<object?> ResolveOneAsync(string subtest, CompanionTurnContext context, CancellationToken ct)
+    {
+        if (!SubtestDestinationIds.TryGetValue(subtest, out var id)) return null;
+        var destination = await destinations.ResolveAsync(id, context, ct);
+        return destination.Allowed ? new { id, url = destination.Url } : null;
+    }
+
+    private async Task<object> ResolveLinksAsync(IEnumerable<string> subtests, CompanionTurnContext context, CancellationToken ct)
+    {
+        var links = new List<object>();
+        foreach (var subtest in subtests)
+        {
+            var link = await ResolveOneAsync(subtest, context, ct);
+            if (link is not null) links.Add(new { subtest, destination = link });
+        }
+        return links;
     }
 }
 
