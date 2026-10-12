@@ -625,6 +625,15 @@ public partial class LearnerService
         await LearnerWorkflowCoordinator.UpdateDiagnosticProgressAsync(db, attempt, AttemptState.Completed, cancellationToken);
         await LearnerWorkflowCoordinator.QueueStudyPlanRegenerationAsync(db, attempt.UserId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+
+        // The completed attempt + evaluation above are the authoritative
+        // transition the attempt_count and grade criteria read; evaluate after
+        // they are durably saved.
+        if (gamification is not null)
+        {
+            await gamification.TryAwardSafeAsync(attempt.UserId, $"{subtest}_completed", cancellationToken);
+        }
+
         return new { attemptId = attempt.Id, evaluationId = evaluation.Id, state = "completed" };
     }
 

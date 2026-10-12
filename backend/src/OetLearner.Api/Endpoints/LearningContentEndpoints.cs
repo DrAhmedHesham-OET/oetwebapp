@@ -286,7 +286,7 @@ public static class LearningContentEndpoints
             });
         });
 
-        grammar.MapPost("/lessons/{lessonId}/complete", async (HttpContext http, string lessonId, GrammarCompletionRequest req, LearnerDbContext db, CancellationToken ct) =>
+        grammar.MapPost("/lessons/{lessonId}/complete", async (HttpContext http, string lessonId, GrammarCompletionRequest req, LearnerDbContext db, GamificationService gamification, CancellationToken ct) =>
         {
             var progress = await db.LearnerGrammarProgress.FirstOrDefaultAsync(p => p.UserId == http.UserId() && p.LessonId == lessonId, ct);
             if (progress == null) return new ApiErrorResult(404, "NOT_STARTED", "Grammar lesson has not been started.");
@@ -296,6 +296,11 @@ public static class LearningContentEndpoints
             progress.AnswersJson = req.AnswersJson;
             progress.CompletedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(ct);
+
+            // The completed-progress row above is the authoritative transition
+            // the grammar_lessons_completed criteria reads.
+            await gamification.TryAwardSafeAsync(http.UserId(), "grammar_lesson_completed", ct);
+
             return Results.Ok(new { status = "completed", score = req.Score, progress = GrammarLessonEndpointHelpers.MapGrammarProgress(progress) });
         });
 

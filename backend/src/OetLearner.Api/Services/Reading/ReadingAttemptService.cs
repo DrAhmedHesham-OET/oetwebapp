@@ -191,7 +191,8 @@ public sealed class ReadingAttemptService(
     IContentEntitlementService entitlements,
     ILogger<ReadingAttemptService> logger,
     IAiPackageCreditService? aiPackageCreditService = null,
-    IAssessmentMarkingPolicyService? markingPolicyService = null) : IReadingAttemptService
+    IAssessmentMarkingPolicyService? markingPolicyService = null,
+    GamificationService? gamification = null) : IReadingAttemptService
 {
     public const int PartABreakMaxSeconds = 600;
     private const int MaxIdempotencyRecordKeyLength = 128;
@@ -1018,6 +1019,14 @@ public sealed class ReadingAttemptService(
         // concurrent submits raced), prefer the row already written by the
         // peer and return its cached result.
         var cachedAfterRace = await TryPersistSubmitIdempotencyAsync(key, result, ct);
+
+        // A graded Reading attempt is the authoritative transition the grade
+        // criteria read; evaluate after the graded result is durably saved.
+        if (gamification is not null)
+        {
+            await gamification.TryAwardSafeAsync(userId, "reading_completed", ct);
+        }
+
         return cachedAfterRace ?? result;
     }
 

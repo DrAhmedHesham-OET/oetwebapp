@@ -369,6 +369,20 @@ public sealed class WritingSubmissionService(
             var scopedDb = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
             var outcome = await scopedPipeline.EvaluateAsync(submissionId, CancellationToken.None);
             await EnsureGradeForSubmissionAsync(scopedDb, submissionId, outcome, CancellationToken.None);
+
+            // A persisted WritingGrade on a graded submission is the
+            // authoritative transition the grade criteria read; evaluate after
+            // it is durably saved. The gamification service resolves its own
+            // scoped context, so it sees the saved rows.
+            var owner = await scopedDb.WritingSubmissions.AsNoTracking()
+                .Where(s => s.Id == submissionId)
+                .Select(s => s.UserId)
+                .FirstOrDefaultAsync(CancellationToken.None);
+            if (!string.IsNullOrEmpty(owner))
+            {
+                await scope.ServiceProvider.GetRequiredService<GamificationService>()
+                    .TryAwardSafeAsync(owner, "writing_graded", CancellationToken.None);
+            }
         }
         catch (Exception ex)
         {

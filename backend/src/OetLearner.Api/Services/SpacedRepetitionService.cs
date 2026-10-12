@@ -5,7 +5,7 @@ using OetLearner.Api.Domain;
 namespace OetLearner.Api.Services;
 
 /// <summary>SM-2 spaced repetition algorithm for review item scheduling.</summary>
-public class SpacedRepetitionService(LearnerDbContext db, ISpacedRepetitionScheduler scheduler)
+public class SpacedRepetitionService(LearnerDbContext db, ISpacedRepetitionScheduler scheduler, GamificationService gamification)
 {
     public async Task<object> GetDueItemsAsync(string userId, int limit, CancellationToken ct)
     {
@@ -87,6 +87,10 @@ public class SpacedRepetitionService(LearnerDbContext db, ISpacedRepetitionSched
         ApplySm2(item, quality);
         item.LastReviewedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
+
+        // A recorded review is the authoritative transition the
+        // review_sessions criteria reads (evidence = total recorded reviews).
+        await gamification.TryAwardSafeAsync(userId, "review_completed", ct);
 
         return new { itemId, dueDate = item.DueDate, intervalDays = item.IntervalDays, easeFactor = item.EaseFactor };
     }

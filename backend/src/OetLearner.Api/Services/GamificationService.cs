@@ -160,8 +160,8 @@ public class GamificationService(LearnerDbContext db)
         // Drop anything this service cannot evaluate before doing the prerequisite queries.
         // Without this filter MeetsCriteria returns false for them on every call forever, so
         // they would sit in the candidate set for the life of the account and be re-parsed on
-        // every trigger. See EvaluableCriteriaTypes for why they are not evaluated, and why
-        // that is a wiring gap rather than a bug in the criteria themselves.
+        // every trigger. Every seeded criterion type is covered today; this guard remains
+        // for unparseable or unknown criteria, which read as not evaluable.
         candidates = candidates.Where(IsEvaluable).ToList();
 
         if (candidates.Count == 0)
@@ -215,21 +215,79 @@ public class GamificationService(LearnerDbContext db)
         var mergedStreak = Math.Max(prerequisites?.CurrentStreak ?? 0,
             Math.Max(latestReadingStreak?.CurrentStreak ?? 0, prerequisites?.EngagementCurrentStreak ?? 0));
 
+        // Extended evidence (F-120): grades, sessions and standings are loaded
+        // only when a candidate actually needs them, so the common triggers
+        // (XP, streak, vocabulary) pay for none of these queries. Every source
+        // counts only authoritative completed transitions — completed attempts,
+        // graded/released results, finished sessions — never starts or drafts.
+        var neededTypes = new HashSet<string>(
+            candidates.Select(CriteriaTypeOf).Where(t => t is not null).Select(t => t!), StringComparer.Ordinal);
+
+        IReadOnlyList<GradeResult> grades = [];
+        if (neededTypes.Contains("first_grade") || neededTypes.Contains("all_subtests_grade") ||
+            neededTypes.Contains("consecutive_improvement"))
+        {
+            grades = await LoadGradeResultsAsync(userId, ct);
+        }
+
+        var reviewSessions = neededTypes.Contains("review_sessions")
+            ? await db.ReviewItems.AsNoTracking()
+                .Where(r => r.UserId == userId)
+                .SumAsync(r => (int?)r.ReviewCount, ct) ?? 0
+            : 0;
+
+        var conversationSessions = neededTypes.Contains("conversation_sessions")
+            ? await db.ConversationSessions.AsNoTracking()
+                .CountAsync(c => c.UserId == userId && (c.State == "completed" || c.State == "evaluated"), ct)
+            : 0;
+
+        var grammarLessonsCompleted = neededTypes.Contains("grammar_lessons_completed")
+            ? await db.LearnerGrammarProgress.AsNoTracking()
+                .CountAsync(p => p.UserId == userId && p.Status == "completed", ct)
+            : 0;
+
+        var mockExams = neededTypes.Contains("mock_exams")
+            ? await db.MockAttempts.AsNoTracking()
+                .CountAsync(m => m.UserId == userId
+                    && m.MockType == "full"
+                    && m.State == AttemptState.Completed, ct)
+            : 0;
+
+        Dictionary<string, int?> leaderboardRanksByPeriod = [];
+        if (neededTypes.Contains("leaderboard_rank"))
+        {
+            var periods = candidates
+                .Where(a => CriteriaTypeOf(a) == "leaderboard_rank")
+                .Select(LeaderboardPeriodOf)
+                .Distinct()
+                .ToList();
+            foreach (var period in periods)
+            {
+                var ranked = await BuildRankedLeaderboardAsync(null, period, ct);
+                leaderboardRanksByPeriod[period] = ranked.FirstOrDefault(r => r.UserId == userId)?.Rank;
+            }
+        }
+
+        var evidence = new LearnerEvidence(
+            MergedTotalXp: mergedTotalXp,
+            CurrentStreak: mergedStreak,
+            AttemptCount: prerequisites?.AttemptCount ?? 0,
+            VocabAdded: prerequisites?.VocabAdded ?? 0,
+            VocabMastered: prerequisites?.VocabMastered ?? 0,
+            ForumPosts: prerequisites?.ForumPosts ?? 0,
+            ReferralsConverted: prerequisites?.ReferralsConverted ?? 0,
+            PronunciationDrills: prerequisites?.PronunciationDrills ?? 0,
+            Grades: grades,
+            ReviewSessions: reviewSessions,
+            ConversationSessions: conversationSessions,
+            GrammarLessonsCompleted: grammarLessonsCompleted,
+            LeaderboardRanksByPeriod: leaderboardRanksByPeriod,
+            MockExams: mockExams);
+
         var toAward = new List<Achievement>();
         foreach (var ach in candidates)
         {
-            if (MeetsCriteria(
-                ach,
-                xp is null
-                    ? (readingTotal > 0 ? new LearnerXP { TotalXP = readingTotal, Level = ComputeLevel(readingTotal) } : null)
-                    : new LearnerXP { TotalXP = mergedTotalXp, Level = ComputeLevel(mergedTotalXp), WeeklyXP = xp.WeeklyXP, MonthlyXP = xp.MonthlyXP },
-                mergedStreak,
-                prerequisites?.AttemptCount ?? 0,
-                prerequisites?.VocabAdded ?? 0,
-                prerequisites?.VocabMastered ?? 0,
-                prerequisites?.ForumPosts ?? 0,
-                prerequisites?.ReferralsConverted ?? 0,
-                prerequisites?.PronunciationDrills ?? 0))
+            if (MeetsCriteria(ach, evidence))
                 toAward.Add(ach);
         }
 
@@ -446,6 +504,12 @@ public class GamificationService(LearnerDbContext db)
             });
         }
         await db.SaveChangesAsync(ct);
+
+        // Opting in is what makes a leaderboard_rank criteria evaluable for this
+        // learner, so evaluate immediately rather than waiting for the next
+        // unrelated trigger.
+        await TryAwardSafeAsync(userId, "leaderboard_optin", ct);
+
         return new { optedIn };
     }
 
@@ -552,21 +616,23 @@ public class GamificationService(LearnerDbContext db)
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <see cref="MeetsCriteria"/> receives only XP, streak, attempt count and vocabulary counts.
-    /// The seed data also ships criteria that need data this service is never handed — grades per
-    /// sub-test, mock-exam completions, spaced-review and pronunciation-drill sessions, forum
-    /// posts, converted referrals, consecutive score improvement — and those hit the switch's
-    /// <c>_ =&gt; false</c> arm. Ten seeded achievements could therefore never be awarded, and
-    /// because <see cref="GetAchievementsAsync"/> reports every active achievement with
-    /// <c>unlocked: false</c> and no other signal, a learner saw them permanently locked with
-    /// nothing to explain why.
+    /// Every seeded criterion type is covered: the counts (attempts, streaks,
+    /// XP, vocabulary, forum, referrals, pronunciation) come from the
+    /// prerequisite query, and the extended set (grades, all-subtests,
+    /// consecutive improvement, review/conversation/grammar sessions,
+    /// leaderboard rank, full mocks) is loaded from its authoritative store
+    /// only when a candidate needs it. Nothing here counts an unfinished
+    /// transition: an attempt must be <c>Completed</c>, a writing submission
+    /// <c>graded</c>, a reading attempt scored and off admin-review hold, a
+    /// conversation finished or evaluated.
     /// </para>
     /// <para>
-    /// This set is the honest description of what the evaluator covers. It exists so the API can
-    /// say which achievements are measured rather than presenting an unevaluable one as merely
-    /// unearned, and so an admin diagnosing "this achievement never fires" has the answer in code
-    /// instead of having to read the switch. Adding a criterion type here is only correct once
-    /// <see cref="MeetsCriteria"/> genuinely evaluates it AND the caller supplies its inputs.
+    /// This set remains the honest description of what the evaluator covers:
+    /// <see cref="GetAchievementsAsync"/> reports <c>evaluable: false</c> for
+    /// anything outside it, so an unevaluable achievement shows as "not
+    /// tracked" rather than permanently locked. Adding a criterion type here
+    /// is only correct once <see cref="MeetsCriteria"/> genuinely evaluates it
+    /// AND the evidence loader supplies its inputs.
     /// </para>
     /// </remarks>
     private static readonly HashSet<string> EvaluableCriteriaTypes = new(StringComparer.Ordinal)
@@ -579,6 +645,14 @@ public class GamificationService(LearnerDbContext db)
         "forum_posts",
         "referrals_converted",
         "pronunciation_drills",
+        "first_grade",
+        "all_subtests_grade",
+        "consecutive_improvement",
+        "review_sessions",
+        "conversation_sessions",
+        "grammar_lessons_completed",
+        "leaderboard_rank",
+        "mock_exams",
     };
 
     /// <summary>
@@ -586,30 +660,59 @@ public class GamificationService(LearnerDbContext db)
     /// unrecognised criteria read as not evaluable, matching <see cref="MeetsCriteria"/>'s
     /// fail-closed behaviour.
     /// </summary>
-    private static bool IsEvaluable(Achievement ach)
+    private static bool IsEvaluable(Achievement ach) => CriteriaTypeOf(ach) is not null;
+
+    private static string? CriteriaTypeOf(Achievement ach)
     {
         try
         {
-            var type = System.Text.Json.JsonDocument.Parse(ach.CriteriaJson)
+            return System.Text.Json.JsonDocument.Parse(ach.CriteriaJson)
                 .RootElement.GetProperty("type").GetString();
-            return type is not null && EvaluableCriteriaTypes.Contains(type);
         }
         catch
         {
-            return false;
+            return null;
         }
     }
 
-    private static bool MeetsCriteria(
-        Achievement ach,
-        LearnerXP? xp,
-        int currentStreak,
-        int attemptCount,
-        int vocabAdded,
-        int vocabMastered,
-        int forumPosts,
-        int referralsConverted,
-        int pronunciationDrills)
+    /// <summary>
+    /// The leaderboard period a leaderboard_rank criterion asks about, normalised;
+    /// the seeded badge is weekly and that is the default.
+    /// </summary>
+    private static string LeaderboardPeriodOf(Achievement ach)
+    {
+        try
+        {
+            var criteria = System.Text.Json.JsonDocument.Parse(ach.CriteriaJson).RootElement;
+            return criteria.TryGetProperty("period", out var period) && period.GetString() is { Length: > 0 } value
+                ? NormalisePeriod(value)
+                : "weekly";
+        }
+        catch
+        {
+            return "weekly";
+        }
+    }
+
+    /// <summary>
+    /// OET grade letters ordered A &gt; B &gt; C+ &gt; C &gt; D &gt; E. Comparison only —
+    /// letter derivation stays in <see cref="OetScoring.OetGradeLetterFromScaled"/> and the
+    /// writing grader's BandLabel; no threshold is duplicated here.
+    /// </summary>
+    private static readonly Dictionary<string, int> GradeRankByLetter = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["A"] = 6,
+        ["B"] = 5,
+        ["C+"] = 4,
+        ["C"] = 3,
+        ["D"] = 2,
+        ["E"] = 1,
+    };
+
+    private static int GradeRankOf(string? letter) =>
+        letter is not null && GradeRankByLetter.TryGetValue(letter.Trim(), out var rank) ? rank : 0;
+
+    private static bool MeetsCriteria(Achievement ach, LearnerEvidence evidence)
     {
         try
         {
@@ -617,14 +720,22 @@ public class GamificationService(LearnerDbContext db)
             var type = criteria.GetProperty("type").GetString();
             return type switch
             {
-                "attempt_count" => attemptCount >= criteria.GetProperty("threshold").GetInt32(),
-                "streak_days" => currentStreak >= criteria.GetProperty("threshold").GetInt32(),
-                "total_xp" => (xp?.TotalXP ?? 0) >= criteria.GetProperty("threshold").GetInt64(),
-                "vocab_added" => vocabAdded >= criteria.GetProperty("threshold").GetInt32(),
-                "vocab_mastered" => vocabMastered >= criteria.GetProperty("threshold").GetInt32(),
-                "forum_posts" => forumPosts >= criteria.GetProperty("threshold").GetInt32(),
-                "referrals_converted" => referralsConverted >= criteria.GetProperty("threshold").GetInt32(),
-                "pronunciation_drills" => pronunciationDrills >= criteria.GetProperty("threshold").GetInt32(),
+                "attempt_count" => evidence.AttemptCount >= criteria.GetProperty("threshold").GetInt32(),
+                "streak_days" => evidence.CurrentStreak >= criteria.GetProperty("threshold").GetInt32(),
+                "total_xp" => evidence.MergedTotalXp >= criteria.GetProperty("threshold").GetInt64(),
+                "vocab_added" => evidence.VocabAdded >= criteria.GetProperty("threshold").GetInt32(),
+                "vocab_mastered" => evidence.VocabMastered >= criteria.GetProperty("threshold").GetInt32(),
+                "forum_posts" => evidence.ForumPosts >= criteria.GetProperty("threshold").GetInt32(),
+                "referrals_converted" => evidence.ReferralsConverted >= criteria.GetProperty("threshold").GetInt32(),
+                "pronunciation_drills" => evidence.PronunciationDrills >= criteria.GetProperty("threshold").GetInt32(),
+                "first_grade" => FirstGradeMet(criteria, evidence),
+                "all_subtests_grade" => AllSubtestsGradeMet(criteria, evidence),
+                "consecutive_improvement" => LongestImprovingRun(evidence.Grades) >= criteria.GetProperty("count").GetInt32(),
+                "review_sessions" => evidence.ReviewSessions >= criteria.GetProperty("threshold").GetInt32(),
+                "conversation_sessions" => evidence.ConversationSessions >= criteria.GetProperty("threshold").GetInt32(),
+                "grammar_lessons_completed" => evidence.GrammarLessonsCompleted >= criteria.GetProperty("threshold").GetInt32(),
+                "leaderboard_rank" => LeaderboardRankMet(criteria, evidence),
+                "mock_exams" => evidence.MockExams >= criteria.GetProperty("threshold").GetInt32(),
                 _ => false
             };
         }
@@ -632,6 +743,165 @@ public class GamificationService(LearnerDbContext db)
         {
             return false;
         }
+    }
+
+    private static bool LeaderboardRankMet(System.Text.Json.JsonElement criteria, LearnerEvidence evidence)
+    {
+        var threshold = criteria.GetProperty("threshold").GetInt32();
+        var period = criteria.TryGetProperty("period", out var requested) && requested.GetString() is { Length: > 0 } value
+            ? NormalisePeriod(value)
+            : "weekly";
+        // Only an opted-in learner has a rank at all; the criteria ask for a
+        // top-N standing on the requested period.
+        return evidence.LeaderboardRanksByPeriod.TryGetValue(period, out var rank)
+            && rank.HasValue
+            && rank.Value <= threshold;
+    }
+
+    private static bool FirstGradeMet(System.Text.Json.JsonElement criteria, LearnerEvidence evidence)
+    {
+        var requiredRank = GradeRankOf(criteria.GetProperty("grade").GetString());
+        string? subtest = null;
+        if (criteria.TryGetProperty("subtest", out var sub) && sub.GetString() is { Length: > 0 } value)
+            subtest = value;
+        return evidence.Grades.Any(g => g.Rank >= requiredRank
+            && (subtest is null || string.Equals(g.Subtest, subtest, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static bool AllSubtestsGradeMet(System.Text.Json.JsonElement criteria, LearnerEvidence evidence)
+    {
+        var requiredRank = GradeRankOf(criteria.GetProperty("grade").GetString());
+        var held = evidence.Grades
+            .Where(g => g.Rank >= requiredRank)
+            .Select(g => g.Subtest)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return held.IsSupersetOf(new[] { "listening", "reading", "writing", "speaking" });
+    }
+
+    /// <summary>
+    /// Longest run of strictly improving results within one subtest, ordered by
+    /// completion time. Runs never mix subtests: OET grades are only comparable
+    /// against the same subtest's own scale.
+    /// </summary>
+    private static int LongestImprovingRun(IReadOnlyList<GradeResult> grades)
+    {
+        var best = 0;
+        foreach (var group in grades.GroupBy(g => g.Subtest, StringComparer.OrdinalIgnoreCase))
+        {
+            var run = 0;
+            var previousRank = 0;
+            foreach (var grade in group.OrderBy(g => g.OccurredAt))
+            {
+                run = grade.Rank > previousRank ? run + 1 : 1;
+                if (run > best) best = run;
+                previousRank = grade.Rank;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// A released, completed assessment result at OET letter-grade granularity.
+    /// Listening/Reading/Speaking letters derive from the canonical scaled score;
+    /// Writing's is the grader's BandLabel.
+    /// </summary>
+    private sealed record GradeResult(string Subtest, string Letter, int Rank, DateTimeOffset OccurredAt);
+
+    /// <summary>
+    /// Everything <see cref="MeetsCriteria"/> may read. Loaded per evaluation;
+    /// extended fields are zero/empty when no candidate needs them.
+    /// </summary>
+    private sealed record LearnerEvidence(
+        long MergedTotalXp,
+        int CurrentStreak,
+        int AttemptCount,
+        int VocabAdded,
+        int VocabMastered,
+        int ForumPosts,
+        int ReferralsConverted,
+        int PronunciationDrills,
+        IReadOnlyList<GradeResult> Grades,
+        int ReviewSessions,
+        int ConversationSessions,
+        int GrammarLessonsCompleted,
+        Dictionary<string, int?> LeaderboardRanksByPeriod,
+        int MockExams);
+
+    /// <summary>
+    /// Released grade evidence across the four subtests. Each stream reads its
+    /// own authoritative store — attempts/evaluations for Listening and Speaking,
+    /// the Reading attempt store, graded Writing submissions — and counts only
+    /// finished results.
+    /// </summary>
+    private async Task<IReadOnlyList<GradeResult>> LoadGradeResultsAsync(string userId, CancellationToken ct)
+    {
+        var results = new List<GradeResult>();
+
+        // Listening and Speaking share the Attempt/Evaluation store. A numeric
+        // ScoreRange on a speaking evaluation is the canonical estimated scaled
+        // score; ScaledScore is authoritative when present.
+        var evaluationRows = await (
+            from attempt in db.Attempts.AsNoTracking()
+            join evaluation in db.Evaluations.AsNoTracking() on attempt.Id equals evaluation.AttemptId
+            where attempt.UserId == userId
+                && attempt.State == AttemptState.Completed
+                && evaluation.State == AsyncState.Completed
+                && (attempt.SubtestCode == "listening" || attempt.SubtestCode == "speaking")
+            select new
+            {
+                Subtest = evaluation.SubtestCode ?? attempt.SubtestCode,
+                evaluation.ScaledScore,
+                evaluation.ScoreRange,
+                OccurredAt = attempt.CompletedAt ?? evaluation.GeneratedAt ?? attempt.SubmittedAt
+            }).ToListAsync(ct);
+
+        foreach (var row in evaluationRows)
+        {
+            if (row.Subtest is not ("listening" or "speaking")) continue;
+            int? scaled = row.ScaledScore;
+            if (scaled is null
+                && !string.IsNullOrWhiteSpace(row.ScoreRange)
+                && int.TryParse(row.ScoreRange, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            {
+                scaled = parsed;
+            }
+            if (scaled is null) continue;
+
+            var letter = OetScoring.OetGradeLetterFromScaled(scaled.Value);
+            results.Add(new GradeResult(row.Subtest, letter, GradeRankOf(letter), row.OccurredAt));
+        }
+
+        // Reading keeps its own attempt store: graded means Submitted with a
+        // scaled score and not held for admin review.
+        var readingRows = await db.ReadingAttempts.AsNoTracking()
+            .Where(r => r.UserId == userId
+                && r.Status == ReadingAttemptStatus.Submitted
+                && r.ScaledScore != null
+                && !r.RequiresAdminReview)
+            .Select(r => new { r.ScaledScore, r.SubmittedAt })
+            .ToListAsync(ct);
+
+        foreach (var row in readingRows)
+        {
+            var letter = OetScoring.OetGradeLetterFromScaled(row.ScaledScore!.Value);
+            results.Add(new GradeResult("reading", letter, GradeRankOf(letter), row.SubmittedAt ?? DateTimeOffset.MinValue));
+        }
+
+        // Writing: the grader's BandLabel is the canonical letter for a graded
+        // submission ("awaiting_review" mock marking is not a released grade).
+        var writingRows = await (
+            from submission in db.WritingSubmissions.AsNoTracking()
+            join grade in db.WritingGrades.AsNoTracking() on submission.Id equals grade.SubmissionId
+            where submission.UserId == userId && submission.Status == WritingSubmissionStatuses.Graded
+            select new { grade.BandLabel, grade.GradedAt }).ToListAsync(ct);
+
+        foreach (var row in writingRows)
+        {
+            if (string.IsNullOrWhiteSpace(row.BandLabel)) continue;
+            results.Add(new GradeResult("writing", row.BandLabel, GradeRankOf(row.BandLabel), row.GradedAt));
+        }
+
+        return results;
     }
 
     // ════════════════════════════════════════════

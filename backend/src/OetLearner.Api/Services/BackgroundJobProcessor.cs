@@ -313,6 +313,13 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
             }
 
             await db.SaveChangesAsync(cancellationToken);
+
+            // Achievement triggers for job types whose completion is an
+            // authoritative state transition (speaking evaluation, conversation
+            // evaluation, full-mock report). Runs after the save above so the
+            // evaluator's fresh scoped context sees the finished state, and can
+            // never affect the job itself.
+            await AwardJobTriggeredAchievementsAsync(scope.ServiceProvider, db, job, cancellationToken);
         }
 
         // Stuck-job recovery runs before the claim loop (see the top of this
@@ -658,6 +665,54 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
         _lastFreezeReconcileAt = now;
         await ReconcileFreezeLifecycleAsync(services, db, cancellationToken);
         return true;
+    }
+
+    /// <summary>
+    /// Fires the gamification evaluator after a successful job's changes are
+    /// durably saved, for the job types whose completion is an
+    /// achievement-worthy state transition: a finished speaking evaluation, an
+    /// evaluated conversation session, a generated full-mock report. The owning
+    /// learner is resolved from the job's resource because
+    /// <see cref="BackgroundJobItem"/> carries no user column. The evaluator is
+    /// resolved from the scope so it reads through its own fresh
+    /// <see cref="LearnerDbContext"/>; a failure here never affects the job.
+    /// </summary>
+    private static async Task AwardJobTriggeredAchievementsAsync(
+        IServiceProvider services, LearnerDbContext db, BackgroundJobItem job, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (job.State != AsyncState.Completed) return;
+
+            string? userId = job.Type switch
+            {
+                JobType.SpeakingEvaluation when !string.IsNullOrWhiteSpace(job.AttemptId) =>
+                    await db.Attempts.AsNoTracking()
+                        .Where(a => a.Id == job.AttemptId)
+                        .Select(a => a.UserId)
+                        .FirstOrDefaultAsync(cancellationToken),
+                JobType.ConversationEvaluation when !string.IsNullOrWhiteSpace(job.ResourceId) =>
+                    await db.ConversationSessions.AsNoTracking()
+                        .Where(s => s.Id == job.ResourceId)
+                        .Select(s => s.UserId)
+                        .FirstOrDefaultAsync(cancellationToken),
+                JobType.MockReportGeneration when !string.IsNullOrWhiteSpace(job.ResourceId) =>
+                    await db.MockAttempts.AsNoTracking()
+                        .Where(m => m.Id == job.ResourceId)
+                        .Select(m => m.UserId)
+                        .FirstOrDefaultAsync(cancellationToken),
+                _ => null,
+            };
+
+            if (string.IsNullOrEmpty(userId)) return;
+
+            await services.GetRequiredService<GamificationService>()
+                .TryAwardSafeAsync(userId, $"job_{job.Type}", cancellationToken);
+        }
+        catch
+        {
+            // Deliberately swallowed: gamification must never fail a job.
+        }
     }
 
     /// <summary>Raised for a job whose <see cref="JobType"/> has no case in
