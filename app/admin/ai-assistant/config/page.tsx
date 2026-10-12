@@ -29,7 +29,7 @@ interface RoleConfig {
 interface AssistantConfig {
   roles: RoleConfig[];
   availableModels: string[];
-  /** Tutor list: everything except the admin-only OpenCode Go models. */
+  /** Tutor list: the same models (and efforts) as the admin list. */
   expertAvailableModels?: string[];
   /** Same list without Claude: Claude is staff-only, so the candidate role never offers it. */
   learnerAvailableModels?: string[];
@@ -238,7 +238,7 @@ export default function AiAssistantConfigPage() {
                 {config.openCode && (
                   <p className="rounded-admin border border-admin-border bg-admin-bg-subtle px-3 py-2 text-xs text-admin-fg-muted">
                     {config.openCode.ready
-                      ? `OpenCode Go is connected (${config.openCode.modelCount} models, ${config.openCode.verified ? 'verified by the live check' : 'not live-checked yet'}, admins only). Pick one under "Sami for admins".`
+                      ? `OpenCode Go is connected (${config.openCode.modelCount} models, ${config.openCode.verified ? 'verified by the live check' : 'not live-checked yet'}). The same models are offered for admins, tutors and candidates; candidates never see which model answers.`
                       : `OpenCode Go is not available yet: ${config.openCode.message ?? 'not configured'}`}
                   </p>
                 )}

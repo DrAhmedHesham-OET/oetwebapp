@@ -138,29 +138,6 @@ public sealed class AiAssistantGateway(
             yield break;
         }
 
-        // OpenCode Go (owner directive 12 Oct 2026) is for the ADMIN assistant only. A qualified Go id
-        // reaching the tutor or candidate assistant (a stale route or pin) is refused, never served.
-        if (AssistantModelCatalog.IsOpenCodeGoModel(requestedModel) && featureCode != AiFeatureCodes.AiAssistantAdmin)
-        {
-            await RecordFailureAsync(
-                featureCode,
-                userId,
-                requestedProviderCode,
-                requestedModel,
-                AiCallOutcome.GatewayRefused,
-                "opencode_go_admin_only",
-                "OpenCode Go models are available to admins only.",
-                requestSystemPrompt: null,
-                requestUserPrompt: messages.LastOrDefault(m => m.Role == "user")?.Content,
-                startedAt,
-                stopwatch,
-                CancellationToken.None);
-            yield return new LlmTextChunk(
-                "This model is available to admins only. An admin can choose another model on the "
-                + "Sami Model & Provider page.");
-            yield break;
-        }
-
         // OpenCode models are only offered on the learner and staff assistants.
         var primaryIsOpenCode = IsOpenCodeCode(requestedProviderCode);
         if (primaryIsOpenCode && featureCode != AiFeatureCodes.AiAssistantLearner && featureCode != AiFeatureCodes.AiAssistantAdmin
@@ -967,8 +944,7 @@ public sealed class AiAssistantGateway(
         var fallbackModel = skipConfiguredFallback ? null : await ReadConfiguredFallbackModelAsync(featureCode, ct);
         if (fallbackModel is not null
             && AssistantModelCatalog.IsSelectable(fallbackModel)
-            && !(isLearner && AssistantModelCatalog.IsClaudeApiModel(fallbackModel))
-            && !(AssistantModelCatalog.IsOpenCodeGoModel(fallbackModel) && featureCode != AiFeatureCodes.AiAssistantAdmin))
+            && !(isLearner && AssistantModelCatalog.IsClaudeApiModel(fallbackModel)))
         {
             Add(AssistantModelCatalog.ProviderCodeForModel(fallbackModel), fallbackModel);
         }

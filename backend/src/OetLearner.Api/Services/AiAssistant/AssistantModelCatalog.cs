@@ -140,7 +140,14 @@ public static class AssistantModelCatalog
         if (string.Equals(model, "gemini_web|3.8 Flash High", StringComparison.Ordinal)) return "Google Gemini — 3.8 Flash High";
         if (string.Equals(model, ZaiProviderDefaults.DefaultModel, StringComparison.OrdinalIgnoreCase)) return "GLM-5.3-Flash (Z.AI)";
         if (IsClaudeApiModel(model)) return $"Claude — {NativeClaudeModel(model)}";
-        if (IsOpenCodeGoModel(model)) return $"{OpenCodeGoCatalog.LabelFor(NativeOpenCodeModel(model))} · OpenCode Go";
+        if (IsOpenCodeGoModel(model))
+        {
+            // Free preview and Contributor-tier models let the provider train on what is sent; say so
+            // wherever an admin picks one, since the same list now feeds tutors and candidates.
+            var native = NativeOpenCodeModel(model);
+            var trains = OpenCodeGoCatalog.IsFree(native) || OpenCodeGoCatalog.IsContributorTier(native);
+            return $"{OpenCodeGoCatalog.LabelFor(native)} · OpenCode Go{(trains ? " · may train on data" : string.Empty)}";
+        }
         return model;
     }
 

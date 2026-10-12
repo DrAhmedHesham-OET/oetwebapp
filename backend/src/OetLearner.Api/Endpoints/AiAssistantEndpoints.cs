@@ -119,8 +119,6 @@ public static class AiAssistantEndpoints
                     return new ApiErrorResult(400, "ai_assistant_model_unavailable", "This UBAG model is not available right now.");
             }
 
-            if (AssistantModelCatalog.IsOpenCodeGoModel(model) && GetUserRole(ctx.User) != ApplicationUserRoles.Admin)
-                return new ApiErrorResult(403, "ai_assistant_model_role_not_allowed", "OpenCode Go models are available to admins only.");
             if (AssistantModelCatalog.IsServedByOpenCode(model))
             {
                 // Role first, so a non-learner learns nothing about whether the provider is switched on.
@@ -251,10 +249,11 @@ public static class AiAssistantEndpoints
                 }
             }
 
-            // OpenCode Go (owner directive 12 Oct 2026): offered to ADMINS only, from the subscription
-            // row, and only while that row is active, keyed and on the Go endpoint. Ids are qualified
-            // (`opencode|<model>`) because several GLM ids also exist on Z.AI, which serves the bare id.
-            if (GetUserRole(ctx.User) == ApplicationUserRoles.Admin)
+            // OpenCode Go (owner directive 12 Oct 2026): offered to STAFF (admin and tutor; the candidate
+            // branch returned above), from the subscription row, and only while that row is active, keyed
+            // and on the Go endpoint. Ids are qualified (`opencode|<model>`) because several GLM ids also
+            // exist on Z.AI, which serves the bare id.
+            if (!isLearner)
             {
                 var openCode = await GetOpenCodeReadinessAsync(providerRegistry, db, ct);
                 if (openCode.Ready)
@@ -767,25 +766,28 @@ public static class AiAssistantEndpoints
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
-            // OpenCode Go ids are admin-only: the admin list gets them while the row is ready; the tutor
-            // and candidate lists never do. A route already saved on one is still listed (through
-            // routedModels) so the dropdown can show it, and the admin list is the only one that keeps it.
+            // ONE list for every audience (owner directive 12 Oct 2026): what an admin can pick for the
+            // admin assistant is what an admin can pick for the tutor and the candidate assistants, with
+            // the same reasoning efforts. The only exception is Claude: it is the owner's Max subscription
+            // and a candidate is never served by it. A route already saved on a model is always listed
+            // (through routedModels) so the dropdown can show it.
             var openCodeStatus = await GetOpenCodeReadinessAsync(providerRegistry, db, ct);
             var openCodeIds = openCodeStatus.Ready
                 ? openCodeStatus.Models.Select(m => AssistantModelCatalog.OpenCodeModelPrefix + m).ToArray()
                 : Array.Empty<string>();
-            var expertAvailableModels = curated.Where(m => !AssistantModelCatalog.IsOpenCodeGoModel(m)).ToArray();
             var availableModels = curated.Concat(openCodeIds)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
+            var expertAvailableModels = availableModels;
             var learnerFeatureCode = AssistantFeatureCodeForRole(ApplicationUserRoles.Learner);
             var learnerCurrent = new[]
             {
                 routes.FirstOrDefault(r => r.FeatureCode == learnerFeatureCode && r.IsActive)?.Model,
                 AiAssistantConfiguration.RoleDefaults[ApplicationUserRoles.Learner].DefaultModel,
             };
-            var learnerAvailableModels = AssistantModelCatalog.StaffSamiNonClaudeModels
+            var learnerAvailableModels = availableModels
+                .Where(m => !AssistantModelCatalog.IsClaudeApiModel(m))
                 .Concat(learnerCurrent.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m!))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
@@ -871,11 +873,14 @@ public static class AiAssistantEndpoints
 
                 var featureCode = AssistantFeatureCodeForRole(role);
 
+                // At most one row per feature code exists (unique index), active or not. GET shows only
+                // an ACTIVE route's model, so `shownModel` mirrors that.
                 var route = await db.AiFeatureRoutes
-                    .FirstOrDefaultAsync(r => r.FeatureCode == featureCode && r.IsActive, ct);
-                var shownModel = string.IsNullOrWhiteSpace(route?.Model)
+                    .FirstOrDefaultAsync(r => r.FeatureCode == featureCode, ct);
+                var activeRouteModel = route is { IsActive: true } ? route.Model : null;
+                var shownModel = string.IsNullOrWhiteSpace(activeRouteModel)
                     ? AiAssistantConfiguration.RoleDefaults[role].DefaultModel
-                    : route!.Model;
+                    : activeRouteModel;
 
                 // The screen posts back the model GET showed. That value can be one the selector no
                 // longer offers (a seeded route model, the built-in "glm-5" default, an older Claude
@@ -892,20 +897,14 @@ public static class AiAssistantEndpoints
                     // unrecognized model string could be persisted with no
                     // rejection, silently breaking the role's assistant.
                     //
-                    // OpenCode ids are per-conversation learner picks only: the
-                    // catalog's provider overrides the route's, so saving one
-                    // here would make OpenCode the feature default with no
-                    // route approval. Refused with its own code, not "unknown".
+                    // A BARE OpenCode id is a per-conversation pick only: the catalog's provider
+                    // overrides the route's, so saving one here would make OpenCode the feature
+                    // default with no route approval. The qualified OpenCode Go entry
+                    // (`opencode|<model>`) is the selectable form, for every audience.
                     if (AssistantModelCatalog.IsServedByOpenCode(roleConfig.Model.Trim())
                         && !AssistantModelCatalog.IsOpenCodeGoModel(roleConfig.Model.Trim()))
                     {
-                        return new ApiErrorResult(400, "ai_assistant_model_not_defaultable", $"OpenCode model '{roleConfig.Model.Trim()}' can only be chosen per conversation by a learner; it cannot be the default for role '{role}'. Use the OpenCode Go entry (admins only).");
-                    }
-
-                    if (AssistantModelCatalog.IsOpenCodeGoModel(roleConfig.Model.Trim())
-                        && !string.Equals(role, ApplicationUserRoles.Admin, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "OpenCode Go models are available to admins only.");
+                        return new ApiErrorResult(400, "ai_assistant_model_not_defaultable", $"OpenCode model '{roleConfig.Model.Trim()}' can only be chosen per conversation; it cannot be the default for role '{role}'. Use the OpenCode Go entry.");
                     }
 
                     if (string.Equals(role, ApplicationUserRoles.Learner, StringComparison.OrdinalIgnoreCase)
@@ -919,9 +918,30 @@ public static class AiAssistantEndpoints
                         return new ApiErrorResult(400, "ai_assistant_model_unknown", $"Unknown assistant model '{roleConfig.Model}' for role '{role}'.");
                     }
 
-                    if (route is not null && !string.Equals(route.Model, roleConfig.Model, StringComparison.Ordinal))
+                    var pickedModel = roleConfig.Model.Trim();
+                    var pickedProvider = AssistantModelCatalog.ProviderCodeForModel(pickedModel);
+                    if (route is null)
                     {
-                        route.Model = roleConfig.Model!.Trim();
+                        // No route row yet: the screen showed the built-in default, and dropping the pick
+                        // quietly made "Save" look successful while nothing changed.
+                        db.AiFeatureRoutes.Add(new AiFeatureRoute
+                        {
+                            Id = Guid.NewGuid().ToString("N"),
+                            FeatureCode = featureCode,
+                            ProviderCode = pickedProvider ?? string.Empty,
+                            Model = pickedModel,
+                            IsActive = true,
+                            CreatedAt = now,
+                            UpdatedAt = now,
+                            UpdatedByAdminId = adminId,
+                        });
+                        applied.Add($"{role}.model");
+                    }
+                    else if (!route.IsActive || !string.Equals(route.Model, pickedModel, StringComparison.Ordinal))
+                    {
+                        route.Model = pickedModel;
+                        if (pickedProvider is not null) route.ProviderCode = pickedProvider;
+                        route.IsActive = true;
                         route.UpdatedAt = now;
                         route.UpdatedByAdminId = adminId;
                         applied.Add($"{role}.model");
@@ -945,11 +965,6 @@ public static class AiAssistantEndpoints
                             return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "Claude is available to admins and tutors only, never to candidates.");
                         }
 
-                        if (AssistantModelCatalog.IsOpenCodeGoModel(fallback)
-                            && !string.Equals(role, ApplicationUserRoles.Admin, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "OpenCode Go models are available to admins only.");
-                        }
                     }
 
                     var flagKey = $"sami_fallback:{role}";

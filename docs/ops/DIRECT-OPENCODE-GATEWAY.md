@@ -130,9 +130,15 @@ Owner directive: admin Sami uses the **OpenCode Go subscription through its API 
 every Go model that speaks chat-completions, each with its own reasoning-effort dropdown. Functional
 acceptance: **not tested - owner QA**.
 
-- **Admins only.** The picker group "OpenCode Go (subscription)" is returned to the admin role only. A
-  qualified id (`opencode|<model>[|effort=<level>]`) is refused for tutors and candidates at the picker,
-  the config save, the thread pin and the gateway (`opencode_go_admin_only`).
+- **Every audience, chosen by an admin (owner directive 12 Oct 2026, later the same day).** The admin
+  config page offers the SAME model list and reasoning efforts for "Sami for admins", "Sami for tutors"
+  and "Sami for candidates"; the only exception is Claude (Max subscription), which is never offered to
+  or served to a candidate. The thread picker's "OpenCode Go (subscription)" group goes to admins and
+  tutors; a candidate never sees or picks a model (the admin default applies). A save writes the route
+  row, creating it when the audience has none yet, and the next turn reads it from the database, so a
+  change applies to the next message without a restart. Free (`-free`) and Contributor models may
+  train on submitted prompts; their labels say so, and choosing one for tutors or candidates sends
+  THEIR messages there, which is the owner's call.
 - **Qualified ids.** `glm-5.3-flash` and `glm-5.3` are also Z.AI models and Z.AI serves the bare id, so
   the OpenCode Go entry carries the `opencode|` prefix. Bare OpenCode ids keep their old meaning.
 - **Ready means:** the `opencode` row is Active, has an API key saved, its Base URL is
