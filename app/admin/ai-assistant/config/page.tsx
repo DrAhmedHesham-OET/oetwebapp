@@ -211,7 +211,7 @@ export default function AiAssistantConfigPage() {
                               const keep = isClaudeModel(next) ? splitClaude(rc.model).effort : '';
                               updateRoleConfig(rc.role, { model: keep ? `${next}|effort=${keep}` : next });
                             }}
-                            className="h-8 text-xs"
+                            className="h-10 py-0 text-sm"
                             options={(rc.role === 'learner' && config.learnerAvailableModels
                               ? config.learnerAvailableModels
                               : config.availableModels
@@ -226,7 +226,7 @@ export default function AiAssistantConfigPage() {
                                   const { base } = splitClaude(rc.model);
                                   updateRoleConfig(rc.role, { model: e.target.value ? `${base}|effort=${e.target.value}` : base });
                                 }}
-                                className="h-8 text-xs"
+                                className="h-10 py-0 text-sm"
                                 options={CLAUDE_EFFORTS}
                               />
                             </div>
@@ -241,7 +241,7 @@ export default function AiAssistantConfigPage() {
                               const keep = isClaudeModel(next) ? splitClaude(rc.fallbackModel ?? '').effort : '';
                               updateRoleConfig(rc.role, { fallbackModel: keep ? `${next}|effort=${keep}` : next });
                             }}
-                            className="h-8 text-xs"
+                            className="h-10 py-0 text-sm"
                             options={[
                               { value: '', label: 'None (show an error)' },
                               ...(rc.role === 'learner' && config.learnerAvailableModels
