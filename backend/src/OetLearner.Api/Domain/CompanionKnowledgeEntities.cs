@@ -158,6 +158,20 @@ public class CompanionSource
 
     public DateTimeOffset? ApprovedAt { get; set; }
 
+    /// <summary>
+    /// Why the current approval was made — the evidence checked and the decision
+    /// context (F-028). Each act clears the opposite reason, so a reason always
+    /// describes the state the row is in, and the full who/what/when history
+    /// stays on the admin audit events.
+    /// </summary>
+    [MaxLength(512)]
+    public string? ApprovalReason { get; set; }
+
+    /// <summary>Why the current retirement happened (F-028). Who/when live on the
+    /// audit event; the why previously existed nowhere.</summary>
+    [MaxLength(512)]
+    public string? RetirementReason { get; set; }
+
     /// <summary>Set when a newer version replaces this one. History stays auditable.</summary>
     public Guid? SupersededBySourceId { get; set; }
 

@@ -233,7 +233,7 @@ public static class CompanionKnowledgeAdminEndpoints
             ClaimsPrincipal principal,
             CancellationToken ct) =>
         {
-            var result = await governance.ApproveAsync(sourceKey, request?.Version, ActorId(principal), ct);
+            var result = await governance.ApproveAsync(sourceKey, request?.Version, ActorId(principal), request?.Reason, ct);
 
             if (!result.Ok && result.Reason == "not_found")
             {
@@ -241,7 +241,7 @@ public static class CompanionKnowledgeAdminEndpoints
             }
 
             await AuditAsync(db, principal, "CompanionKnowledgeApprove", "CompanionSource", sourceKey,
-                $"version={request?.Version ?? "all"};affected={result.SourcesAffected}", ct);
+                $"version={request?.Version ?? "all"};affected={result.SourcesAffected};reason={request?.Reason ?? "none recorded"}", ct);
 
             return Results.Ok(new
             {
@@ -259,12 +259,12 @@ public static class CompanionKnowledgeAdminEndpoints
             ClaimsPrincipal principal,
             CancellationToken ct) =>
         {
-            var result = await governance.RetireAsync(sourceKey, request?.Version, ActorId(principal), ct);
+            var result = await governance.RetireAsync(sourceKey, request?.Version, ActorId(principal), request?.Reason, ct);
 
             if (!result.Ok) return Results.NotFound(new { code = "unknown_source", message = $"Knowledge source {sourceKey} does not exist.", sourceKey });
 
             await AuditAsync(db, principal, "CompanionKnowledgeRetire", "CompanionSource", sourceKey,
-                $"version={request?.Version ?? "all"};affected={result.SourcesAffected}", ct);
+                $"version={request?.Version ?? "all"};affected={result.SourcesAffected};reason={request?.Reason ?? "none recorded"}", ct);
 
             return Results.Ok(new { retired = true, sourcesAffected = result.SourcesAffected });
         });
@@ -289,11 +289,11 @@ public static class CompanionKnowledgeAdminEndpoints
             }
 
             var release = await governance.PublishReleaseAsync(
-                request.ReleaseVersion.Trim(), ActorId(principal), request.Changelog, ct);
+                request.ReleaseVersion.Trim(), ActorId(principal), request.Changelog, request.EvaluationReportRef, ct);
 
             await AuditAsync(db, principal, "CompanionKnowledgePublish", "CompanionKnowledgeRelease",
                 release.Id.ToString(),
-                $"version={release.ReleaseVersion};sources={release.SourceCount};chunks={release.ChunkCount}", ct);
+                $"version={release.ReleaseVersion};sources={release.SourceCount};chunks={release.ChunkCount};evaluationRef={request.EvaluationReportRef ?? "none"}", ct);
 
             return Results.Ok(release);
         });
@@ -359,10 +359,17 @@ public static class CompanionKnowledgeAdminEndpoints
     }
 }
 
-/// <summary>Approve or retire one version, or every version when omitted.</summary>
-public sealed record CompanionApprovalRequest(string? Version = null);
+/// <summary>Approve or retire one version, or every version when omitted. The
+/// optional reason is recorded on the source (F-028) and in the audit event.</summary>
+public sealed record CompanionApprovalRequest(string? Version = null, string? Reason = null);
 
-public sealed record CompanionPublishReleaseRequest(string ReleaseVersion, string? Changelog = null);
+/// <summary>Publish a knowledge release. The optional evaluation reference names
+/// the evaluation run that gated the release and is bound to the release row
+/// atomically with publication (F-027).</summary>
+public sealed record CompanionPublishReleaseRequest(
+    string ReleaseVersion,
+    string? Changelog = null,
+    string? EvaluationReportRef = null);
 
 /// <summary>
 /// Reindex options. An empty <see cref="Professions"/> list means every

@@ -21,13 +21,13 @@ public sealed record CompanionReleaseSummary(
 public interface ICompanionKnowledgeGovernance
 {
     Task<CompanionApprovalResult> ApproveAsync(
-        string sourceKey, string? version, string approverUserId, CancellationToken ct);
+        string sourceKey, string? version, string approverUserId, string? reason, CancellationToken ct);
 
     Task<CompanionApprovalResult> RetireAsync(
-        string sourceKey, string? version, string actorUserId, CancellationToken ct);
+        string sourceKey, string? version, string actorUserId, string? reason, CancellationToken ct);
 
     Task<CompanionReleaseSummary> PublishReleaseAsync(
-        string releaseVersion, string approverUserId, string? changelog, CancellationToken ct);
+        string releaseVersion, string approverUserId, string? changelog, string? evaluationReportRef, CancellationToken ct);
 
     Task<CompanionReleaseSummary?> RollbackAsync(string actorUserId, CancellationToken ct);
 
@@ -65,6 +65,7 @@ public sealed class CompanionKnowledgeGovernance(
         string sourceKey,
         string? version,
         string approverUserId,
+        string? reason,
         CancellationToken ct)
     {
         var sources = await FindAsync(sourceKey, version, ct);
@@ -83,6 +84,11 @@ public sealed class CompanionKnowledgeGovernance(
             source.State = CompanionSourceState.Approved;
             source.ApprovedByUserId = approverUserId;
             source.ApprovedAt = now;
+            // F-028: the approval records its reason and clears the opposite
+            // act's, so each reason column always describes the state the row
+            // is in. The full who/what/when history stays on the audit event.
+            source.ApprovalReason = reason;
+            source.RetirementReason = null;
 
             // For an official fact, approval IS the verification act: somebody
             // has checked it against SourceUrl on this date and put their name
@@ -111,6 +117,7 @@ public sealed class CompanionKnowledgeGovernance(
         string sourceKey,
         string? version,
         string actorUserId,
+        string? reason,
         CancellationToken ct)
     {
         var sources = await FindAsync(sourceKey, version, ct);
@@ -120,6 +127,11 @@ public sealed class CompanionKnowledgeGovernance(
         foreach (var source in sources)
         {
             source.State = CompanionSourceState.Retired;
+            // F-028: a retirement without a recorded reason is unauditable —
+            // who/when live on the audit event, the why lives here. The reason
+            // mirrors the approval act's convention and clears its opposite.
+            source.RetirementReason = reason;
+            source.ApprovalReason = null;
             source.UpdatedAt = now;
         }
 
@@ -137,6 +149,7 @@ public sealed class CompanionKnowledgeGovernance(
         string releaseVersion,
         string approverUserId,
         string? changelog,
+        string? evaluationReportRef,
         CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
@@ -200,6 +213,10 @@ public sealed class CompanionKnowledgeGovernance(
         release.PublishedAt = now;
         release.RollbackTargetReleaseId = previous?.Id;
         release.Changelog = changelog;
+        // F-027: the evaluation run that gated this release is bound atomically
+        // with the rest of the publication facts, so "which evidence approved
+        // this corpus" is answerable from the release row itself.
+        release.EvaluationReportRef = evaluationReportRef;
         release.UpdatedAt = now;
 
         if (previous is not null && previous.Id != release.Id)
@@ -325,6 +342,8 @@ public sealed class CompanionKnowledgeGovernance(
                 s.IsProprietary,
                 s.ApprovedByUserId,
                 s.ApprovedAt,
+                s.ApprovalReason,
+                s.RetirementReason,
                 s.VerifiedByUserId,
                 s.VerifiedAt,
                 s.SourceUrl,
@@ -452,6 +471,8 @@ public sealed record CompanionAssetEntry(
     bool IsProprietary,
     string? ApprovedByUserId,
     DateTimeOffset? ApprovedAt,
+    string? ApprovalReason,
+    string? RetirementReason,
     string? VerifiedByUserId,
     DateTimeOffset? VerifiedAt,
     string? SourceUrl,
