@@ -18,10 +18,19 @@ through `pnpm run ship` with their own release ancestry; nothing else in the pla
 | P02b immutable release membership + safe rollback + retrieval pinning (F-027/F-130) | `10618ed1d` | Build images 38251210675 + Deploy production 38251777257, live health 200, blue slot, migration `20270123090000` applied (health `migrations: ok`) |
 | P02c evaluator expansion + event wiring (F-120) | `52cbccf11` | Build images 38258228606 + Deploy production 38258852407, live health 200, blue slot. First push `3687b7261` failed compile (CS1503 nullable OccurredAt), fixed in `52cbccf11` — the standard bounded fix-loop |
 | P02d per-source reasons + evaluation-reference binding (F-027/F-028/F-130) | `5a3b68555` (commit `91bf70db6` rebased) | Build images 38260000469 + Deploy production 38260685496, live health 200, green slot, migration `20270123110000` applied |
+| P03 durable proposals + language modes + memory confidence + reset/export (F-008/F-010/F-042/F-090/F-158) | `c759a7351` (commits `7f63e8cd3` + drift fix `5fb750b61`) | Build images 38271065116 + Deploy production 38271555208, live health 200, green slot, migration `20270124090000` applied; Speaking Module CI 38271065296 green after the drift fix |
 
-**P02 is complete at implementation level.** All four parts live. Register: F-120, F-027,
-F-130 → EXISTS; F-028 stays PARTIAL (effective-dated override audit view not built). Everything
- behavioural is not tested — owner QA.
+**P02 and P03 are complete at implementation level.** P02: all four parts live; F-120, F-027,
+F-130 → EXISTS; F-028 stays PARTIAL (effective-dated override audit view not built). P03:
+proposals (scores AND study plans) persist in `CompanionPendingProposals` so a restart/reconnect
+cannot lose a pending confirmation; explicit EN/AR/mixed preference + per-thread override live;
+memory entries expose derived confidence/support/corrections; reset carries scope=learned|all
+with a retained-inventory response; export covers the full inventory. Build lesson: a CLR
+property initializer is NOT an EF default — hand-written snapshots must not add
+HasDefaultValue for one (the migrations-check drift probe caught it; the guard works).
+Register after P03: 103 EXISTS / 48 PARTIAL / 22 MISSING / 11 DEFERRED = 184 (F-010, F-042,
+F-158 → EXISTS; F-008/F-090 stay PARTIAL on their remaining acceptance). Everything
+behavioural is not tested — owner QA. Next slice: P04.
 
 - **P01:** D-008 moved from this file into `DECISION_LOG.md`; D-009..D-013 recorded (content
   boundary, package-entitlement commercials, round-3 finals, permanent no-quota directive, round-4

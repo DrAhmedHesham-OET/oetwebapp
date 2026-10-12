@@ -6,6 +6,13 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10-12 15:42 | CI triage | CI triage | 38272195892 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | c759a7351 |
+| 2026-10-12 15:37 | CI triage | CI triage | 38271555218 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | c759a7351 |
+| 2026-10-12 15:37 | Deploy production | Deploy production | 38271555208 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | c759a7351 |
+| 2026-10-12 15:33 | Build images | Build images | 38271065116 | Syntax gate (seconds)=success Typecheck + lint=success Detect what changed=success Deployment contract guards=success build-api=success Retag unchanged db-backup=success Retag unchanged web=success Retag unchanged agent-gateway=success build-web=skipped build-agent-gateway=skipped build-backup=skipped Publish verified release provenance=success | SUCCESS | c759a7351 |
+| 2026-10-12 15:33 | Speaking Module CI | Speaking Module CI | 38271065296 | migrations-check=success secrets-scan=success | SUCCESS | c759a7351 |
+| 2026-10-12 15:14 | Speaking Module CI | Speaking Module CI | 38268758159 | migrations-check=failure secrets-scan=success | FAILURE | 7f63e8cd3 |
+| 2026-10-12 15:14 | Build images | Build images | 38268758153 | Typecheck + lint=success Detect what changed=success Deployment contract guards=success Syntax gate (seconds)=success build-api=success Retag unchanged db-backup=success Retag unchanged agent-gateway=success Retag unchanged web=success build-agent-gateway=skipped build-backup=skipped build-web=skipped Publish verified release provenance=success | SUCCESS | 7f63e8cd3 |
 | 2026-10-12 14:14 | CI triage | CI triage | 38261410418 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 5a3b68555 |
 | 2026-10-12 14:09 | CI triage | CI triage | 38260810215 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 5a3b68555 |
 | 2026-10-12 14:08 | CI triage | CI triage | 38260685392 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 5a3b68555 |
