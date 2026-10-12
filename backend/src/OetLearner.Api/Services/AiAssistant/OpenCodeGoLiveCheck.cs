@@ -226,6 +226,13 @@ public sealed class OpenCodeGoCheckRun
     public required string Id { get; init; }
     public required string AdminUserId { get; init; }
     public required DateTimeOffset StartedAt { get; init; }
+
+    /// <summary>When set, ONLY these models are checked (a one-model check): discovery is skipped and
+    /// every other saved row is left exactly as it was.</summary>
+    public IReadOnlyList<string>? OnlyModels { get; init; }
+
+    public bool Partial => OnlyModels is { Count: > 0 };
+
     public string Status { get; private set; } = "running";
     public string? Error { get; private set; }
     public DateTimeOffset? CompletedAt { get; private set; }
@@ -260,8 +267,9 @@ public sealed class OpenCodeGoCheckRun
 
 public interface IOpenCodeGoLiveCheck
 {
-    /// <summary>Starts a check in the background; returns the run already in progress if there is one.</summary>
-    OpenCodeGoCheckRun Start(string adminUserId);
+    /// <summary>Starts a check in the background; returns the run already in progress if there is one.
+    /// <paramref name="onlyModels"/> limits it to those model ids (nothing else is re-measured or touched).</summary>
+    OpenCodeGoCheckRun Start(string adminUserId, IReadOnlyList<string>? onlyModels = null);
 
     OpenCodeGoCheckRun? Latest();
 }
@@ -320,7 +328,7 @@ public sealed class OpenCodeGoLiveCheck(
         lock (gate) return latest;
     }
 
-    public OpenCodeGoCheckRun Start(string adminUserId)
+    public OpenCodeGoCheckRun Start(string adminUserId, IReadOnlyList<string>? onlyModels = null)
     {
         lock (gate)
         {
@@ -330,6 +338,7 @@ public sealed class OpenCodeGoLiveCheck(
                 Id = Guid.NewGuid().ToString("N"),
                 AdminUserId = adminUserId,
                 StartedAt = DateTimeOffset.UtcNow,
+                OnlyModels = onlyModels is { Count: > 0 } ? onlyModels : null,
             };
             latest = run;
             _ = Task.Run(() => ExecuteAsync(run));
@@ -358,7 +367,11 @@ public sealed class OpenCodeGoLiveCheck(
                 if (string.IsNullOrWhiteSpace(apiKey)) { run.Complete("No API key is saved for OpenCode."); return; }
             }
 
-            var (ids, source) = await DiscoverAsync(baseUrl, apiKey);
+            // A one-model check tests exactly the ids asked for (e.g. a model the Go listing did not
+            // show): no discovery, and no other saved row is rewritten.
+            var (ids, source) = run.OnlyModels is { Count: > 0 } only
+                ? (only.ToList(), "requested model only")
+                : await DiscoverAsync(baseUrl, apiKey);
             run.SetTargets(ids.Count, source);
 
             // The registry refuses a model that is not on the row's allow-list, so every discovered

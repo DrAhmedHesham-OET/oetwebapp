@@ -1063,10 +1063,21 @@ public static class AiAssistantEndpoints
             [FromServices] IOpenCodeGoLiveCheck liveCheck,
             [FromServices] LearnerDbContext db,
             HttpContext http,
+            [FromBody] OpenCodeLiveCheckRequest? request = null,
             CancellationToken ct = default) =>
         {
             var adminId = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "system";
-            var run = liveCheck.Start(adminId);
+            // Optional: check only these model ids (nothing else is re-measured). Ids are shape-checked;
+            // the live gateway is what says whether the key can use one.
+            var only = (request?.Models ?? [])
+                .Select(m => m?.Trim() ?? string.Empty)
+                .Where(OpenCodeGoCatalog.IsPlausibleModelId)
+                .Distinct(StringComparer.Ordinal)
+                .Take(6)
+                .ToArray();
+            if (request?.Models is { Length: > 0 } && only.Length == 0)
+                return new ApiErrorResult(400, "opencode_model_invalid", "That is not a valid OpenCode model id.");
+            var run = liveCheck.Start(adminId, only.Length > 0 ? only : null);
             db.AuditEvents.Add(new AuditEvent
             {
                 Id = Guid.NewGuid().ToString("N"),
@@ -1076,7 +1087,7 @@ public static class AiAssistantEndpoints
                 Action = "OpenCodeGoLiveCheckStarted",
                 ResourceType = "AiConfig",
                 ResourceId = OpenCodeProviderDefaults.ProviderCode,
-                Details = $"run={run.Id}",
+                Details = only.Length > 0 ? $"run={run.Id};models={string.Join(',', only)}" : $"run={run.Id}",
             });
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { run = ToLiveCheckDto(run) });
@@ -1088,14 +1099,17 @@ public static class AiAssistantEndpoints
             CancellationToken ct = default) =>
         {
             var run = liveCheck.Latest();
-            if (run is not null) return Results.Ok(new { run = ToLiveCheckDto(run) });
+            // A FINISHED one-model check shows the whole saved table (its own row is already saved in it)
+            // rather than a table of just that model.
+            if (run is not null && !(run.Partial && run.Status == "completed"))
+                return Results.Ok(new { run = ToLiveCheckDto(run) });
 
             // No run in this process (a deploy replaced it): show the last SAVED results instead.
             var saved = await OpenCodeGoCatalog.SavedResultsAsync(db, ct);
             if (saved.Count == 0) return Results.Ok(new { run = (object?)null });
             var restored = new OpenCodeGoCheckRun
             {
-                Id = "saved",
+                Id = run?.Id ?? "saved",
                 AdminUserId = string.Empty,
                 StartedAt = DateTimeOffset.UtcNow,
             };
@@ -1422,6 +1436,9 @@ public sealed record RenameAiThreadRequest(string? Title);
 /// <summary>F-010 — per-thread reply-language override: english, arabic, mixed, or empty to clear.</summary>
 public sealed record SetAiThreadLanguageRequest(string? Language);
 public sealed record SetAiThreadModelRequest(string? Model);
+
+/// <summary>Body of POST /opencode/live-check. <c>Models</c> empty or absent = the full check.</summary>
+public sealed record OpenCodeLiveCheckRequest(string[]? Models);
 
 /// <summary>Per-role slice of the admin AI Assistant config editor.</summary>
 public sealed record AssistantRoleConfigSave(

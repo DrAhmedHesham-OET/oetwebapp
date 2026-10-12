@@ -53,8 +53,12 @@ export interface OpenCodeCheckRun {
   results: OpenCodeModelResult[];
 }
 
-export async function startOpenCodeLiveCheck(): Promise<OpenCodeCheckRun | null> {
-  const body = await apiClient.post<{ run: OpenCodeCheckRun | null }>('/v1/admin/ai-assistant/opencode/live-check', {});
+/** `models` limits the check to those ids (nothing else is re-measured); omit it for the full check. */
+export async function startOpenCodeLiveCheck(models?: string[]): Promise<OpenCodeCheckRun | null> {
+  const body = await apiClient.post<{ run: OpenCodeCheckRun | null }>(
+    '/v1/admin/ai-assistant/opencode/live-check',
+    models && models.length > 0 ? { models } : {},
+  );
   return body.run ?? null;
 }
 

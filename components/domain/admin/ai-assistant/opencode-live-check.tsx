@@ -79,11 +79,11 @@ export function OpenCodeLiveCheck({ onFinished }: { onFinished?: () => void }) {
     void poll();
   }, [poll]);
 
-  const start = async () => {
+  const start = async (models?: string[]) => {
     setStarting(true);
     setError(null);
     try {
-      const started = await startOpenCodeLiveCheck();
+      const started = await startOpenCodeLiveCheck(models);
       if (!alive.current) return;
       setRun(started);
       if (timer.current) clearTimeout(timer.current);
@@ -105,7 +105,8 @@ export function OpenCodeLiveCheck({ onFinished }: { onFinished?: () => void }) {
         <CardDescription>
           Tests every model on your OpenCode Go key against the live gateway: whether it answers, which reasoning
           efforts it accepts, streaming, tools, images, and one real Sami turn. The model picker then offers exactly
-          what worked. A full run makes a few hundred tiny requests and takes several minutes.
+          what worked. A full run makes a few hundred tiny requests and takes several minutes. The one-model
+          button tests a single model on its own and leaves every other result as it is.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 p-4">
@@ -113,6 +114,14 @@ export function OpenCodeLiveCheck({ onFinished }: { onFinished?: () => void }) {
           <Button variant="primary" size="sm" onClick={() => void start()} disabled={starting || running}>
             {running || starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
             {running ? 'Running…' : 'Run live check'}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void start(['muse-spark-1.3'])}
+            disabled={starting || running}
+          >
+            Check Muse Spark 1.3 only
           </Button>
           {run && (
             <span className="text-xs text-admin-fg-muted">

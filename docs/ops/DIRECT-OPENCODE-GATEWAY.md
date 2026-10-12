@@ -154,6 +154,12 @@ acceptance: **not tested - owner QA**.
   Today that is Muse Spark's Contributor tier (`muse-spark-*-contributor*`): Meta's model page lists
   `max` for the Standard tier only, so the Contributor models offer up to Extra high and a pinned `max`
   is sent as `xhigh`. The Standard `muse-spark-1.3` is not on the Go listing for this key.
+- **One-model check.** `POST /opencode/live-check` with `{ "models": ["<id>"] }` tests only those ids
+  (no discovery; no other saved row is rewritten) and the screen then shows the whole saved table. It
+  exists for a model the Go `/models` listing did not show: OpenCode's public registry lists
+  `muse-spark-1.3` (Standard tier, `max` effort) under Zen, the pay-per-token catalogue, and only the two
+  `-contributor` variants under Go, so the check is how the owner's key answers it. A model is offered
+  only if this key passes the check on the Go endpoint; the row is never pointed at Zen to make it work.
 - **Live streaming (admin Sami):** text reaches the screen as the model produces it, for all three
   protocols (chat-completions SSE, responses SSE, Anthropic messages SSE). The gateway forwards each
   provider delta through a channel; once any text has been delivered a failure ends the turn rather than
