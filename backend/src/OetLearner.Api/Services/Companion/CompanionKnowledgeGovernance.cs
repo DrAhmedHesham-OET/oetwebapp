@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
@@ -153,6 +154,18 @@ public sealed class CompanionKnowledgeGovernance(
         var release = await db.CompanionKnowledgeReleases
             .FirstOrDefaultAsync(r => r.ReleaseVersion == releaseVersion, ct);
 
+        if (release is not null && release.Status != "draft")
+        {
+            // Membership is written once at publish and never rewritten, so a used
+            // version cannot be published again: that would have to either mutate
+            // the immutable membership record or fork a second snapshot under the
+            // same label. Publishing content that changed means publishing a new
+            // version.
+            throw ApiException.Conflict(
+                "release_version_already_published",
+                $"Release version {releaseVersion} already exists with status '{release.Status}'. Publish a new version instead.");
+        }
+
         if (release is null)
         {
             release = new CompanionKnowledgeRelease
@@ -164,18 +177,25 @@ public sealed class CompanionKnowledgeGovernance(
             db.CompanionKnowledgeReleases.Add(release);
         }
 
-        // Stamp the chunks first, then the release. If this fails halfway the
-        // release is still "draft" and nothing claims to have published.
+        // Stamp only chunks that have never been stamped. The chunk stamp records
+        // which release FIRST produced a chunk; overwriting it on republish is what
+        // destroyed the previous release's membership and made rollback treat
+        // shared sources as newly introduced. A release's membership lives in
+        // MemberSourceIdsJson, written once below.
         var stamped = await db.CompanionChunks
-            .Where(c => liveSources.Contains(c.SourceId))
+            .Where(c => liveSources.Contains(c.SourceId) && c.ReleaseId == null)
             .ExecuteUpdateAsync(set => set.SetProperty(c => c.ReleaseId, release.Id), ct);
+
+        var totalChunks = await db.CompanionChunks
+            .CountAsync(c => liveSources.Contains(c.SourceId), ct);
 
         var checksum = await BuildChecksumAsync(ct);
 
         release.Status = "published";
         release.SourceCount = liveSources.Count;
-        release.ChunkCount = stamped;
+        release.ChunkCount = totalChunks;
         release.IndexChecksum = checksum;
+        release.MemberSourceIdsJson = JsonSerializer.Serialize(liveSources.OrderBy(x => x).ToList());
         release.ApprovedByUserId = approverUserId;
         release.PublishedAt = now;
         release.RollbackTargetReleaseId = previous?.Id;
@@ -211,31 +231,43 @@ public sealed class CompanionKnowledgeGovernance(
 
         var now = DateTimeOffset.UtcNow;
 
-        // Sources introduced by the release being rolled back go back to
-        // PendingApproval rather than being deleted: whatever was wrong with
-        // them still needs looking at, and a rollback that shreds the evidence
-        // makes the incident harder to close, not easier.
-        var introduced = await db.CompanionChunks
-            .Where(c => c.ReleaseId == current.Id)
-            .Select(c => c.SourceId)
-            .Distinct()
-            .ToListAsync(ct);
-
-        var previouslyKnown = await db.CompanionChunks
-            .Where(c => c.ReleaseId == target.Id)
-            .Select(c => c.SourceId)
-            .Distinct()
-            .ToListAsync(ct);
+        // Membership comes from the immutable per-release record. For releases
+        // published before that record existed (null MemberSourceIdsJson) the
+        // chunk stamps are the only surviving evidence and are known-corruptible,
+        // so they are used best-effort under one hard rule: an empty derived
+        // membership means UNKNOWN, not "the release contained nothing" — reading
+        // it as empty is exactly the failure that demoted every shared source to
+        // PendingApproval when one release was rolled back over another that
+        // shared its sources.
+        var introduced = await ResolveMembershipAsync(current.Id, current.MemberSourceIdsJson, ct);
+        var previouslyKnown = await ResolveMembershipAsync(target.Id, target.MemberSourceIdsJson, ct);
 
         var newOnly = introduced.Except(previouslyKnown).ToList();
+        var introducedKnown = current.MemberSourceIdsJson is not null || introduced.Count > 0;
+        var targetKnown = target.MemberSourceIdsJson is not null || previouslyKnown.Count > 0;
 
-        if (newOnly.Count > 0)
+        if (newOnly.Count > 0 && introducedKnown && targetKnown)
         {
+            // Sources introduced by the release being rolled back go back to
+            // PendingApproval rather than being deleted: whatever was wrong with
+            // them still needs looking at, and a rollback that shreds the evidence
+            // makes the incident harder to close, not easier.
             await db.CompanionSources
                 .Where(s => newOnly.Contains(s.Id))
                 .ExecuteUpdateAsync(set => set
                     .SetProperty(s => s.State, CompanionSourceState.PendingApproval)
                     .SetProperty(s => s.UpdatedAt, now), ct);
+        }
+        else if (newOnly.Count > 0)
+        {
+            // Legacy releases with unrecoverable membership: keep the sources
+            // Approved rather than guessing. Restoring the previous release's
+            // selection is still safe because retrieval re-applies state,
+            // effectivity, entitlement and content-protection filters on top of
+            // whatever membership it pins to.
+            logger.LogWarning(
+                "Companion knowledge rollback {From} -> {To}: membership of at least one side predates the immutable record; {Count} candidate source(s) left Approved rather than demoted on unknown evidence.",
+                current.ReleaseVersion, target.ReleaseVersion, newOnly.Count);
         }
 
         current.Status = "rolled_back";
@@ -247,7 +279,8 @@ public sealed class CompanionKnowledgeGovernance(
 
         logger.LogWarning(
             "Companion knowledge rolled back from {From} to {To} by {Actor}; {Count} source(s) returned to PendingApproval.",
-            current.ReleaseVersion, target.ReleaseVersion, actorUserId, newOnly.Count);
+            current.ReleaseVersion, target.ReleaseVersion, actorUserId,
+            newOnly.Count > 0 && introducedKnown && targetKnown ? newOnly.Count : 0);
 
         return ToSummary(target);
     }
@@ -349,6 +382,39 @@ public sealed class CompanionKnowledgeGovernance(
         var query = db.CompanionSources.Where(s => s.SourceKey == sourceKey);
         if (!string.IsNullOrWhiteSpace(version)) query = query.Where(s => s.Version == version);
         return await query.ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// The set of source ids a release contains. The authoritative source is the
+    /// immutable <see cref="CompanionKnowledgeRelease.MemberSourceIdsJson"/>
+    /// snapshot; chunk stamps are a best-effort fallback for releases published
+    /// before that column existed (see migration 20270123090000 for why they
+    /// cannot be backfilled). An empty result from the fallback — and only from
+    /// the fallback — means UNKNOWN, which callers must treat conservatively
+    /// rather than as "the release contained nothing".
+    /// </summary>
+    private async Task<List<Guid>> ResolveMembershipAsync(
+        Guid releaseId, string? memberSourceIdsJson, CancellationToken ct)
+    {
+        if (memberSourceIdsJson is not null)
+        {
+            try
+            {
+                return JsonSerializer.Deserialize<List<Guid>>(memberSourceIdsJson) ?? [];
+            }
+            catch (JsonException)
+            {
+                // Unreachable unless the row was hand-edited outside governance;
+                // fall through to the stamp fallback rather than failing the
+                // rollback on a data-repair case.
+            }
+        }
+
+        return await db.CompanionChunks
+            .Where(c => c.ReleaseId == releaseId)
+            .Select(c => c.SourceId)
+            .Distinct()
+            .ToListAsync(ct);
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
@@ -328,6 +329,21 @@ public interface ICompanionRetriever
 
         var sources = await query.ToListAsync(ct);
 
+        // ── Published-release membership (F-130 correctness repair) ──
+        // Approval alone stops short of retrieval once the release discipline is
+        // in use: a source is live for learners only while the active published
+        // release contains it, so a post-publish approval waits for the next
+        // release and a rollback withdraws exactly the release's additions.
+        // Null membership (no published release yet, or a legacy pre-immutability
+        // row whose membership is unrecoverable) falls back to the approved-set
+        // behaviour the corpus ran on before releases existed — pinning to an
+        // unrecoverable membership would silently empty retrieval.
+        var publishedMembership = await ResolvePublishedMembershipAsync(ct);
+        if (publishedMembership is not null)
+        {
+            sources = sources.Where(s => publishedMembership.Contains(s.Id)).ToList();
+        }
+
         // ── Content-protection boundary (owner directive 2026-10-09) ──
         // Dr Ahmed Hesham's workshops, correction sessions and their recordings are never
         // knowledge sources for Sami. This is enforced here, on the candidate set every
@@ -348,6 +364,41 @@ public interface ICompanionRetriever
             .Where(s => s.RequiredEntitlementScope is null || scopes.Contains(s.RequiredEntitlementScope))
             .Where(s => IsInPackageScope(s, context))
             .ToDictionary(s => s.Id);
+    }
+
+    /// <summary>
+    /// The source ids the active published release contains, or null when there
+    /// is no published release or its membership predates the immutable record
+    /// (migration 20270123090000). Rollback re-marks the previous release as
+    /// the published one, so this single read follows whichever release is
+    /// active without extra wiring.
+    /// </summary>
+    private async Task<HashSet<Guid>?> ResolvePublishedMembershipAsync(CancellationToken ct)
+    {
+        var active = await db.CompanionKnowledgeReleases
+            .AsNoTracking()
+            .Where(r => r.Status == "published")
+            .OrderByDescending(r => r.PublishedAt)
+            .Select(r => new { r.Id, r.MemberSourceIdsJson })
+            .FirstOrDefaultAsync(ct);
+
+        if (active?.MemberSourceIdsJson is null) return null;
+
+        try
+        {
+            var ids = JsonSerializer.Deserialize<List<Guid>>(active.MemberSourceIdsJson);
+            if (ids is null) return null;
+            return [.. ids];
+        }
+        catch (JsonException)
+        {
+            // Corrupt membership must not silently empty the corpus: fail open
+            // to the pre-release behaviour and leave a pointer for ops.
+            logger.LogWarning(
+                "Companion knowledge release {ReleaseId} has unreadable MemberSourceIdsJson; retrieval is not pinned to a release.",
+                active.Id);
+            return null;
+        }
     }
 
     /// <summary>

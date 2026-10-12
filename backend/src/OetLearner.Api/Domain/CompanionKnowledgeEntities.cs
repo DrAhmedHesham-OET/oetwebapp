@@ -244,6 +244,18 @@ public class CompanionKnowledgeRelease
     public string? IndexChecksum { get; set; }
 
     /// <summary>
+    /// Immutable membership of this release: the sorted ids of every live
+    /// (approved, non-superseded) source version it was published with, as a
+    /// JSON array. Written once at publish and never rewritten — publishing
+    /// again creates a new release row, which is what lets rollback tell
+    /// "introduced by the rolled-back release" apart from "already live before
+    /// it". Null only on releases published before this column existed, whose
+    /// membership the old chunk-restamping behaviour had already destroyed; that
+    /// state means UNKNOWN, never "empty".
+    /// </summary>
+    public string? MemberSourceIdsJson { get; set; }
+
+    /// <summary>
     /// Reference to the evaluation run that gated this release. The source
     /// forbids publishing before golden/retrieval regression passes and no
     /// critical leak remains.
