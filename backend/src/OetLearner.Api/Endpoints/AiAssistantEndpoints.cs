@@ -118,7 +118,7 @@ public static class AiAssistantEndpoints
                     return new ApiErrorResult(400, "ai_assistant_model_unavailable", "This UBAG model is not available right now.");
             }
 
-            if (AssistantModelCatalog.IsOpenCodeModel(model))
+            if (AssistantModelCatalog.IsServedByOpenCode(model))
             {
                 // Role first, so a non-learner learns nothing about whether the provider is switched on.
                 if (GetUserRole(ctx.User) is not (ApplicationUserRoles.Learner or ApplicationUserRoles.Admin or ApplicationUserRoles.Expert))
@@ -806,7 +806,7 @@ public static class AiAssistantEndpoints
                     // catalog's provider overrides the route's, so saving one
                     // here would make OpenCode the feature default with no
                     // route approval. Refused with its own code, not "unknown".
-                    if (AssistantModelCatalog.IsOpenCodeModel(roleConfig.Model.Trim()))
+                    if (AssistantModelCatalog.IsServedByOpenCode(roleConfig.Model.Trim()))
                     {
                         return new ApiErrorResult(400, "ai_assistant_model_not_defaultable", $"OpenCode model '{roleConfig.Model.Trim()}' can only be chosen per conversation by a learner; it cannot be the default for role '{role}'.");
                     }

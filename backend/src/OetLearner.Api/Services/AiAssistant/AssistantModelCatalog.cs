@@ -153,6 +153,15 @@ public static class AssistantModelCatalog
     public static bool IsOpenCodeModel(string? model) =>
         !string.IsNullOrWhiteSpace(model) && OpenCodeModelSet.Contains(model.Trim());
 
+    /// <summary>
+    /// True only when the OpenCode gateway is what actually SERVES this id. <see cref="IsOpenCodeModel"/>
+    /// is list membership, and <c>glm-5.3-flash</c> / <c>glm-5.3</c> are on the OpenCode list AND the
+    /// Z.AI list; <see cref="ProviderCodeForModel"/> gives Z.AI the win. Any rule about OpenCode (who may
+    /// pick it, whether its row must be on) must use this, or it fires on the owner's Z.AI default.
+    /// </summary>
+    public static bool IsServedByOpenCode(string? model) =>
+        string.Equals(ProviderCodeForModel(model), OpenCodeProviderDefaults.ProviderCode, StringComparison.OrdinalIgnoreCase);
+
     public static bool IsZaiModel(string? model) =>
         !string.IsNullOrWhiteSpace(model) && ZaiModelSet.Contains(model.Trim());
 
