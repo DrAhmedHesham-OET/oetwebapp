@@ -467,6 +467,11 @@ public sealed class AiAssistantGateway(
             // failing every turn or being left out of the list.
             var goCapability = candidateIsOpenCodeGo ? await OpenCodeGoCapabilityAsync(candidate.Model, ct) : null;
             var goProtocol = goCapability?.Protocol ?? "chat";
+            // Free OpenCode models run on shared upstream capacity that comes and goes ("Endpoint is
+            // unavailable", HTTP 429). A short bounded retry makes them work through a blip instead of
+            // failing the turn; paid models keep the single attempt they always had.
+            var retryTransient = candidateIsOpenCodeGo
+                && OpenCodeGoCatalog.IsFree(AssistantModelCatalog.NativeOpenCodeModel(candidate.Model));
             var goEffort = candidateIsOpenCodeGo ? AssistantModelCatalog.ModelEffort(candidate.Model) : null;
             // With no effort chosen the OpenCode row's own default ("max") would be sent, and models
             // that top out lower reject it outright. Use the strongest value the live check saw this
@@ -542,12 +547,12 @@ public sealed class AiAssistantGateway(
                         directRecorder,
                         lease,
                         candidate.ProviderCode,
-                        async () => await CompleteOnceAsync(callProvider, candidateRequest, rejectEmpty: candidateIsOpenCode, ct),
+                        async () => await CompleteWithTransientRetryAsync(callProvider, candidateRequest, candidateIsOpenCode, retryTransient, ct),
                         ct);
                 }
                 else
                 {
-                    completion = await CompleteOnceAsync(callProvider, candidateRequest, rejectEmpty: candidateIsOpenCode, ct);
+                    completion = await CompleteWithTransientRetryAsync(callProvider, candidateRequest, candidateIsOpenCode, retryTransient, ct);
                 }
 
                 providerCode = candidate.ProviderCode;
@@ -1193,6 +1198,33 @@ public sealed class AiAssistantGateway(
     }
 
     private sealed class EmptyCompletionException() : InvalidOperationException("Provider returned an empty completion.");
+
+    /// <summary>
+    /// <see cref="CompleteOnceAsync"/> with up to three bounded retries (2 s, 5 s, 10 s) on a transient
+    /// provider answer: rate limited, overloaded or a server error. Only used for free OpenCode Go
+    /// models. These are HTTP-status failures that arrive before any answer is produced, so a retry
+    /// can never duplicate output; anything else (a bad request, an auth failure, an empty answer)
+    /// fails immediately exactly as before.
+    /// </summary>
+    private static async Task<AiProviderCompletion> CompleteWithTransientRetryAsync(
+        IAiModelProvider provider, AiProviderRequest request, bool rejectEmpty, bool retryTransient, CancellationToken ct)
+    {
+        int[] delaysMs = retryTransient ? [2000, 5000, 10000] : [];
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return await CompleteOnceAsync(provider, request, rejectEmpty, ct);
+            }
+            catch (AiProviderHttpException ex) when (
+                attempt < delaysMs.Length
+                && !ct.IsCancellationRequested
+                && ex.ErrorClass is AiProviderErrorClass.RateLimited or AiProviderErrorClass.Overloaded or AiProviderErrorClass.ServerError)
+            {
+                await Task.Delay(delaysMs[attempt], ct);
+            }
+        }
+    }
 
     private static string ResolveModel(string? requestedModel, string? providerDefaultModel, string providerName)
     {

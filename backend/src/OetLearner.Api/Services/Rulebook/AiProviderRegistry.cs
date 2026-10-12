@@ -818,6 +818,15 @@ public sealed class AnthropicProvider(
         client.DefaultRequestHeaders.Remove("anthropic-beta");
         if (!request.MinimalProviderOptions)
             client.DefaultRequestHeaders.Add("anthropic-beta", "prompt-caching-2024-07-31");
+        // OpenCode Go re-hosts Anthropic-protocol models behind its own gateway, which expects the same
+        // identity headers as its chat path (a User-Agent and the pseudonymised x-opencode-session) and
+        // accepts the key as a bearer token too. Without them the live check's raw calls passed while the
+        // adapter's identical body was refused as an invalid request.
+        if (OpenCodeProviderDefaults.IsOpenCodeBaseUrl(baseUrl))
+        {
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            OpenCodeGatewayHeaders.Apply(client.DefaultRequestHeaders, request.SessionKey);
+        }
 
         // Claude 5-family models reject `temperature` with an HTTP 400
         // ("`temperature` is deprecated for this model."). Omit it for them and
