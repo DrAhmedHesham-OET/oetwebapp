@@ -59,6 +59,25 @@ public sealed class CompanionHandoffService(
             summary.AppendLine("Evidenced recurring errors:");
             foreach (var w in weaknesses) summary.AppendLine($"  - [{w.Category}/{w.Subtest}] {w.Pattern} — seen {w.EvidenceCount}x, mastery {w.MasteryScore}/100");
         }
+        if (projection.RecommendedFocus.Count > 0)
+        {
+            summary.AppendLine();
+            summary.AppendLine($"Recommended focus (from the learner's own evidenced errors): {string.Join(", ", projection.RecommendedFocus)}");
+        }
+        if (projection.Adherence is { } adherence)
+        {
+            summary.AppendLine();
+            summary.AppendLine(adherence.ItemsDue == 0
+                ? "Plan adherence: no plan items were due in the last 7 days."
+                : $"Plan adherence (last 7 days): {adherence.ItemsCompleted} of {adherence.ItemsDue} due items completed.");
+        }
+        if (projection.OpenQuestions.Count > 0)
+        {
+            summary.AppendLine();
+            summary.AppendLine("Open asks already on file:");
+            foreach (var q in projection.OpenQuestions)
+                summary.AppendLine($"  - [{q.Route}/{q.Status}] {q.IssueSnippet} (opened {q.OpenedAt:yyyy-MM-dd})");
+        }
         summary.AppendLine();
         summary.AppendLine($"Chat thread for full context: {threadId}");
 

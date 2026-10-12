@@ -23,18 +23,40 @@ public sealed record CompanionEvidenceWeakness(
 /// tutor brief or handoff summary can state WITHOUT inventing anything (it is the
 /// learner's measured error record, not an assessment of their ability).
 /// </param>
+/// <param name="Adherence">
+/// F-108 — the last 7 days' plan adherence from the active plan's items. Null when
+/// the learner has no active plan: "no plan" is missing data, not a zero.
+/// </param>
+/// <param name="OpenQuestions">
+/// F-108 — the learner's unresolved asks (open or claimed handoffs), oldest
+/// issue first, so a tutor brief opens with what is already waiting.
+/// </param>
 public sealed record CompanionEvidenceSummary(
     IReadOnlyList<CompanionEvidenceScore> Scores,
     IReadOnlyList<CompanionEvidenceWeakness> Weaknesses,
-    IReadOnlyList<string> RecommendedFocus);
+    IReadOnlyList<string> RecommendedFocus,
+    CompanionAdherence? Adherence,
+    IReadOnlyList<CompanionOpenQuestion> OpenQuestions);
+
+public sealed record CompanionAdherence(
+    int WindowDays,
+    int ItemsDue,
+    int ItemsCompleted);
+
+public sealed record CompanionOpenQuestion(
+    string HandoffId,
+    string Route,
+    string Status,
+    string IssueSnippet,
+    DateTimeOffset OpenedAt);
 
 public interface ICompanionEvidenceProjection
 {
     /// <summary>
     /// F-108 (completion plan P07): the ONE evidence projection behind both the
     /// tutor handoff summary and the tutor pre-session brief — score trend,
-    /// evidenced errors and recommended focus, so the two surfaces can never
-    /// disagree about what the learner's record says.
+    /// evidenced errors, recommended focus, plan adherence and open questions —
+    /// so the two surfaces can never disagree about what the learner's record says.
     /// </summary>
     Task<CompanionEvidenceSummary> BuildAsync(string userId, CancellationToken ct);
 }
@@ -72,6 +94,45 @@ public sealed class CompanionEvidenceProjection(
             .Take(3)
             .ToList();
 
-        return new CompanionEvidenceSummary(scores, weaknessRows, focus);
+        // F-108 — adherence: the ACTIVE plan's items due in the last 7 days and how
+        // many completed. A learner with no active plan has null adherence — that
+        // is missing data to state, never a zero to read as failure.
+        var today = clock.GetUtcNow().Date;
+        var windowStart = today.AddDays(-7);
+        var activePlan = await db.StudyPlans.AsNoTracking()
+            .Where(p => p.UserId == userId && p.IsActive)
+            .OrderByDescending(p => p.GeneratedAt)
+            .Select(p => p.Id)
+            .FirstOrDefaultAsync(ct);
+        CompanionAdherence? adherence = null;
+        if (activePlan is not null)
+        {
+            var itemStates = await db.StudyPlanItems.AsNoTracking()
+                .Where(i => i.StudyPlanId == activePlan
+                            && i.DueDate >= DateOnly.FromDateTime(windowStart)
+                            && i.DueDate <= DateOnly.FromDateTime(today))
+                .Select(i => new { i.Status })
+                .ToListAsync(ct);
+            adherence = new CompanionAdherence(
+                7,
+                itemStates.Count,
+                itemStates.Count(i => i.Status == StudyPlanItemStatus.Completed));
+        }
+
+        // F-108 — open questions: the learner's own unresolved handoffs. Real asks
+        // with a reference, not a sentiment read from chat.
+        var openQuestions = await db.CompanionHandoffs.AsNoTracking()
+            .Where(h => h.UserId == userId && h.Status != "resolved")
+            .OrderBy(h => h.CreatedAt)
+            .Take(5)
+            .Select(h => new CompanionOpenQuestion(
+                h.Id,
+                h.Route,
+                h.Status,
+                h.Issue.Length > 160 ? h.Issue[..160] : h.Issue,
+                h.CreatedAt))
+            .ToListAsync(ct);
+
+        return new CompanionEvidenceSummary(scores, weaknessRows, focus, adherence, openQuestions);
     }
 }
