@@ -868,7 +868,7 @@ public class GamificationService(LearnerDbContext db)
             if (scaled is null) continue;
 
             var letter = OetScoring.OetGradeLetterFromScaled(scaled.Value);
-            results.Add(new GradeResult(row.Subtest, letter, GradeRankOf(letter), row.OccurredAt));
+            results.Add(new GradeResult(row.Subtest, letter, GradeRankOf(letter), row.OccurredAt ?? DateTimeOffset.MinValue));
         }
 
         // Reading keeps its own attempt store: graded means Submitted with a
