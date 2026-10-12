@@ -52,10 +52,11 @@ public static class OpenCodeProviderDefaults
     /// protocol per model), cross-checked against models.dev; only ids both sources agree on are here.
     ///
     /// <para>
-    /// Left out on purpose, and the reason matters: (a) models served on <c>/responses</c> (grok-*,
-    /// gpt-*-luna, muse-spark-*) or <c>/messages</c> (claude-haiku-5-5, minimax-*, qwen3.7/3.8-*) — this
-    /// client speaks chat-completions only, so offering them would offer models that fail;
-    /// (b) <c>*-free</c> preview models — free gateway models may train on submitted data.
+    /// Not in this list on purpose: models served on <c>/responses</c> or <c>/messages</c> are discovered
+    /// and tested by the admin live check and reached through their own adapters, and the no-cost
+    /// <c>*-free</c> preview models are in <see cref="GoFreeModels"/>. Free gateway models may train on
+    /// submitted data, so they are kept OUT of this list — which also feeds the owner console and the
+    /// plain-id picks — and are offered to admin Sami only, on the owner's explicit decision (12 Oct 2026).
     /// </para>
     /// </summary>
     public static readonly (string Id, string Label)[] GoChatModels =
@@ -80,11 +81,23 @@ public static class OpenCodeProviderDefaults
         ("space-bunny", "Space Bunny"),
     ];
 
+    /// <summary>
+    /// The no-cost preview models the Go listing carries (owner directive 12 Oct 2026: "don't leave any
+    /// free model behind", training on submitted data accepted). Offered in the ADMIN Sami picker only,
+    /// and always present there (see <c>OpenCodeGoCatalog.LoadAsync</c>); the live check also discovers
+    /// any other <c>*-free</c> id the listing adds.
+    /// </summary>
+    public static readonly (string Id, string Label)[] GoFreeModels =
+    [
+        ("longcat-2.5-preview-free", "LongCat 2.5 Preview"),
+        ("step-5-preview-free", "Step 5 Preview"),
+    ];
+
     public static readonly string[] CuratedChatModels = GoChatModels.Select(m => m.Id).ToArray();
 
     /// <summary>Plain-language name for a Go model id; unknown ids show as themselves.</summary>
     public static string LabelFor(string nativeModel)
-        => GoChatModels.FirstOrDefault(m => string.Equals(m.Id, nativeModel, StringComparison.Ordinal)).Label ?? nativeModel;
+        => GoChatModels.Concat(GoFreeModels).FirstOrDefault(m => string.Equals(m.Id, nativeModel, StringComparison.Ordinal)).Label ?? nativeModel;
 
     /// <summary>
     /// The <c>reasoning_effort</c> values offered for a model. DeepSeek and GLM take low / high / max

@@ -48,7 +48,8 @@ public static class OpenCodeGoCatalog
     /// <summary>Plain-language name: the curated label when there is one, otherwise the id made readable.</summary>
     public static string LabelFor(string id)
     {
-        var curated = OpenCodeProviderDefaults.GoChatModels.FirstOrDefault(m => string.Equals(m.Id, id, StringComparison.Ordinal)).Label;
+        var curated = OpenCodeProviderDefaults.GoChatModels.Concat(OpenCodeProviderDefaults.GoFreeModels)
+            .FirstOrDefault(m => string.Equals(m.Id, id, StringComparison.Ordinal)).Label;
         var free = IsFree(id);
         var core = free ? id[..^"-free".Length] : id;
         var label = curated ?? string.Join(' ', core.Split('-', StringSplitOptions.RemoveEmptyEntries)
@@ -70,7 +71,8 @@ public static class OpenCodeGoCatalog
 
     public static IReadOnlyList<OpenCodeGoModel> BuiltIn()
         => OpenCodeProviderDefaults.GoChatModels
-            .Select(m => new OpenCodeGoModel(m.Id, m.Label, false, OpenCodeProviderDefaults.ReasoningEfforts(m.Id)))
+            .Concat(OpenCodeProviderDefaults.GoFreeModels)
+            .Select(m => new OpenCodeGoModel(m.Id, LabelFor(m.Id), IsFree(m.Id), OpenCodeProviderDefaults.ReasoningEfforts(m.Id)))
             .ToArray();
 
     /// <summary>
@@ -97,8 +99,26 @@ public static class OpenCodeGoCatalog
                 IsFree(r.Model),
                 r.AllowedReasoningEffortsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
                 ProtocolOf(r.ProbeDetail)))
-            .ToArray();
-        return (models, true);
+            .ToList();
+
+        // Free models are ALWAYS in the list (owner directive 12 Oct 2026: never leave one behind), so a
+        // check that could not verify one - a rate limit, a gateway blip - must not make it vanish. It is
+        // labelled "not verified" until a check passes it, which is the honest middle: present, never
+        // claimed to work when it was not seen working.
+        var freeIds = OpenCodeProviderDefaults.GoFreeModels.Select(m => m.Id)
+            .Concat(rows.Where(r => IsFree(r.Model) && IsPlausibleModelId(r.Model)).Select(r => r.Model))
+            .Distinct(StringComparer.Ordinal);
+        foreach (var id in freeIds)
+        {
+            if (models.Any(m => string.Equals(m.Id, id, StringComparison.Ordinal))) continue;
+            var seen = rows.FirstOrDefault(r => string.Equals(r.Model, id, StringComparison.Ordinal));
+            var efforts = seen is null
+                ? OpenCodeProviderDefaults.ReasoningEfforts(id)
+                : seen.AllowedReasoningEffortsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            models.Add(new OpenCodeGoModel(id, LabelFor(id) + " · not verified", true, efforts, seen is null ? "chat" : ProtocolOf(seen.ProbeDetail)));
+        }
+
+        return (models.OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase).ToArray(), true);
     }
 }
 
