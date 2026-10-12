@@ -176,6 +176,39 @@ public static class CompanionKnowledgeAdminEndpoints
             });
         });
 
+        // ── Pending proposals (F-131) ────────────────────────────────────────
+        // The one review queue for corpus sources awaiting approval — the paper
+        // indexer writes PendingApproval and THIS list (with the existing
+        // /sources/{key}/approve flow) is the unified proposals pipeline. Only
+        // pending rows are shown; provenance travels on the row.
+        group.MapGet("/sources/pending", async (
+            LearnerDbContext db,
+            CancellationToken ct) =>
+        {
+            var pending = await db.CompanionSources.AsNoTracking()
+                .Where(s => s.State == CompanionSourceState.PendingApproval)
+                .OrderBy(s => s.UpdatedAt)
+                .Take(200)
+                .Select(s => new
+                {
+                    s.SourceKey,
+                    s.SourceType,
+                    s.Title,
+                    authority = s.AuthorityClass.ToString(),
+                    s.SubtestCode,
+                    s.ProfessionId,
+                    s.IsProprietary,
+                    contentChecksum = s.Checksum,
+                    updatedAt = s.UpdatedAt,
+                })
+                .ToListAsync(ct);
+            return Results.Ok(new
+            {
+                rows = pending,
+                instruction = "Approve with POST /sources/{sourceKey}/approve (a reason is recorded on the source); retire with /sources/{sourceKey}/retire. Nothing pending is learner-retrievable.",
+            });
+        });
+
         // ── Rebuild the corpus ──────────────────────────────────────────────
         //
         // Audited, because it writes an approved knowledge corpus and calls a

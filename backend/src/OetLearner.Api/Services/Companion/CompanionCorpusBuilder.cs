@@ -48,6 +48,7 @@ public sealed class CompanionCorpusBuilder(
     ICompanionVocabularyIndexer vocabulary,
     ICompanionOfficialFactsIndexer officialFacts,
     ICompanionDocumentIndexer documents,
+    ICompanionPaperIndexer papers,
     ILogger<CompanionCorpusBuilder> logger) : ICompanionCorpusBuilder
 {
     public async Task<CompanionIndexResult> BuildAsync(
@@ -65,6 +66,7 @@ public sealed class CompanionCorpusBuilder(
             await vocabulary.IndexAsync(embed, ct),
             await officialFacts.IndexAsync(embed, ct),
             await documents.IndexAsync(embed, ct),
+            await papers.IndexAsync(embed, ct),
         };
 
         var combined = new CompanionIndexResult(
