@@ -25,15 +25,17 @@ through `pnpm run ship` with their own release ancestry; nothing else in the pla
 | P05 paper indexer + proposals queue (F-018/F-131) | `57c197a91` (commit `afe7d4c72` + 2 build fixes) | Build images 38283216774 + Deploy production 38283910366, live health 200, blue slot. Two fix-loops: a DI registration inserted mid-statement (Python anchor hit the interface line), and the removed using carried `IEmbeddingService` |
 | P05 reconciled paper-inventory report (F-018 exit) | `dc90c6674` | Build images 38299417640 + Deploy production 38299977516, live health 200. Green first-try |
 | P06a tutoring modes + selection context (F-051/F-053/F-095) | `f5e5e309e` | Build images 38302209747 + Deploy production 38302870546, live health 200, green slot, migration `20270125090000` applied; Speaking Module CI 38302209732 green first-try |
+| P06b authoritative Speaking context + per-part coaching (F-096/F-068/F-069) | `ed160ee89` (commit `bb212ec4a` + 2 build fixes) | Build images 38307014277 + Deploy production 38307429332, live health 200, blue slot. Fixes: SpeakingSession is RolePlayCard-based (Mode/State/ScenarioTitle — NOT the ConversationSession fields), and nested interpolators are not accepted (card label precomputed) |
 
-**P06a is live.** Examiner-mode teaching (F-051) and methodology emphasis (F-053) are
-preference-backed composer modes with their boundaries written into the prompt (never award
-marks; workshops stay excluded regardless), and the envelope now carries a bounded learner
-selection (F-095) presented as data, never instructions. Register after P06a: 113 EXISTS /
-38 PARTIAL / 22 MISSING / 11 DEFERRED = 184 (F-051, F-053, F-095 → EXISTS). **P06 remainder:**
-F-096 authoritative Speaking context (server-verified ownership, permitted fields only),
-F-068/F-069 per-part Reading/Listening coaching from fingerprint/error evidence, and the
-client wiring of the coach entry; F-066 stays the Speaking redirect (G02 owner-gated).
+**P06 is COMPLETE at backend level** (P06a modes + selection; P06b authoritative Speaking
+context, per-part Reading coaching with distractor susceptibility, per-part Listening coaching
+with accent declared unmeasured, server exam-mode refusal in the fingerprint tool). Register
+after P06: 116 EXISTS / 35 PARTIAL / 22 MISSING / 11 DEFERRED = 184 (F-096, F-068, F-069 →
+EXISTS). Remaining P06 item is the coach CLIENT wiring (frontend entry/navigation onto the
+existing APIs — an ordinary feature on the current design, not the frozen redesign); F-066
+stays the Speaking redirect (G02 owner-gated). **Next: P07** (actual actions and the
+tutor/support lifecycle: shared evidence projection, staff queue, confirmed reminder and
+report-answer tools, tutor notes provenance).
 
 **P05 first slice is live.** CompanionPaperIndexer ingests eligible Published + CandidateVisible +
 published-revision paper assets from the extraction cache — candidate-facing roles only, answer
