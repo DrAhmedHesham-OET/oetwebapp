@@ -1520,9 +1520,9 @@ builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionKnowledge
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionOfficialFactsIndexer,
     OetLearner.Api.Services.Companion.CompanionOfficialFactsIndexer>();
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionDocumentIndexer,
+    OetLearner.Api.Services.Companion.CompanionDocumentIndexer>();
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionPaperIndexer,
     OetLearner.Api.Services.Companion.CompanionPaperIndexer>();
-    OetLearner.Api.Services.Companion.CompanionDocumentIndexer>();
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionCorpusBuilder,
     OetLearner.Api.Services.Companion.CompanionCorpusBuilder>();
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionPlatformMapIndexer,
