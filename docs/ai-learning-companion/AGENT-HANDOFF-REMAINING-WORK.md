@@ -1,5 +1,15 @@
 # SAMI — Agent Handoff for Remaining Work
 
+> **SUPERSEDED FOR PLANNING (2026-10-12).** The remaining-work picture of
+> record is
+> [`REMAINING-WORK-AUDIT-AND-COMPLETION-PLAN-2026-10-12.md`](REMAINING-WORK-AUDIT-AND-COMPLETION-PLAN-2026-10-12.md)
+> (work packages P01–P13, gates G01–G08, per-row dispositions for every
+> outstanding beta feature). This handoff remains valid as the 2026-10-09
+> snapshot of the register and its evidence; where it recommends work the plan
+> has since dispositioned as Policy/Superseded (retired Sami tiers, workshop
+> ingestion, Sami live role-play, quota language), the plan and
+> `DECISION_LOG.md` D-008..D-013 govern.
+
 **Written:** 2026-10-09 · **Release:** `a4929b8a4` (live, verified) · **Repo:** `jerryboganda/oetwebapp`
 
 This is the complete remaining-work handoff for the AI Learning Companion (persona **Sami**).

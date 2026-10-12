@@ -8,6 +8,150 @@ undocumented chat messages or hidden assumptions." Owner instructions received i
 
 ---
 
+## D-013 · 2026-10-12 · Round 4: per-audience fallback model, staff Claude on the Max subscription, speech hint
+
+**Decision.** Owner round 4 (12 Oct 2026; recorded in
+`SAMI-CANDIDATE-RETEST-FIXES.md` §3d), substance:
+
+- `Admin > Sami Model & Provider` offers, per audience (candidates, admins,
+  tutors), a **Model** and a **Fallback model**. The fallback is stored as the
+  feature flag `sami_fallback:<audience>` and read per turn by the assistant
+  gateway; "None" means a failure surfaces an error. Applies to everyone on that
+  audience at once.
+- **Staff Sami runs on the existing Claude Max subscription accounts**
+  (`writing-claude-sub`, then `writing-claude-sub-2` as in-class failover). No
+  new sidecar, no paid Anthropic API. Never offered to candidates. The CLI
+  bridge is text-only (no platform tools in this mode; the model is told so).
+- Auto-language voice notes carry a bilingual OET vocabulary prompt so OET terms
+  ("Writing", "referral letter", "case notes") stay in Latin letters.
+
+**Effect.** Candidates still never choose or see a model (D-011). Staff-Claude
+joins the same-subscription-class rotation rule (AGENTS.md, 2026-10-10): Max
+accounts rotate among themselves and never displace the Max-first order.
+
+## D-012 · 2026-10-12 · NO AI token quotas, permanent; quota allow-list removed from Sami entitlement
+
+**Decision.** Owner directive, 12 Oct 2026, **permanent**. The operative text
+lives in `AGENTS.md` §"NO AI TOKEN QUOTAS"; substance:
+
+- The platform has **no monthly, weekly or daily AI token quotas of any kind**.
+  Never add or restore `MonthlyTokenCap` / `DailyTokenCap`, per-user cap
+  overrides, quota-exhaustion refusals, rollover/overage/auto-upgrade logic, or
+  a learner-facing "AI allowance" meter. Usage stays **counted** for reporting;
+  counting never blocks.
+- Migration `20270122090000_RemoveAiTokenQuotaCaps` zeroes every plan cap and
+  clears every per-user cap override.
+- The Sami access resolver no longer reads the AI quota plan's feature
+  allow-list (incident fix, `SAMI-CANDIDATE-RETEST-FIXES.md` §3c: the stale
+  `free`-row allow-list refused eligible learners after the package check had
+  already passed). **Entitlement is the package, never a quota plan.**
+- Still allowed, and untouched: the global kill switch, the per-feature kill
+  list, per-user AI disable, learner credits/attempts (commercial
+  entitlements), rate limits, the admin dollar-spend switch.
+
+**Effect.** F-135 (free message cap) is permanently not applicable. If a change
+seems to need a cap, ask the owner first.
+
+## D-011 · 2026-10-12 · Round 3 finals: pricing, candidate model invisibility, Claude off for Sami, STT language
+
+**Decision.** Owner round 3 (12 Oct 2026; `SAMI-CANDIDATE-RETEST-FIXES.md`
+§3b), substance:
+
+- **Pricing finals.** Nursing Course + Assessment stays **GBP 75** and Nursing
+  Premium Bundle stays **GBP 100**: owner-confirmed final prices that already
+  include the Sami increase and are never increased again
+  (`SamiOwnerFinalPrices`, state `owner_final`). Every other eligible package
+  is raised by the +5 / +3 rule only while it still equals its website list
+  price.
+- **Candidates never choose or see a model.** `GET /v1/ai-assistant/models`
+  returns nothing for a learner, `PATCH /threads/{id}/model` is refused for a
+  learner, the picker is not rendered for candidates, and the gateway ignores
+  any model a legacy thread still carries.
+- **Claude is switched off for Sami.** `AssistantModelCatalog.
+  ClaudeApiEnabledForAssistants` is `false`: Claude is not offered in any
+  selector, cannot be saved as a default or pin, is no failover hop, and a
+  stale route naming it is refused. Re-enabling needs the owner's decision on
+  the subscription account.
+- **Speech-to-text language.** Sami voice notes request `auto`; Whisper
+  (preferred, then Deepgram) detects English / Arabic / Egyptian Arabic /
+  code-switching; Azure single-locale is last resort only.
+
+## D-010 · 2026-10-11 · FINAL Sami commercial + access decisions (package entitlement)
+
+**Decision.** Owner's final decisions message of 11 Oct 2026; supersedes the
+earlier "FINAL SAMI CHATBOT ACCESS RULE" and the v1.1 PDF table wherever they
+differ. Implemented by `CompanionPackagePolicy` (frontend mirror
+`lib/companion-package-policy.ts`). Substance:
+
+| Rule group | Sami | Price rule |
+| --- | --- | --- |
+| Full Courses and every bundle containing one | **Automatic** | +GBP 5 |
+| Full Crash Course and "+ N letters" variants | **Automatic** | +GBP 5 |
+| Mega Special, Double Special (no Full Course inside) | **Automatic** | +GBP 3 |
+| Writing Crash (all variants), Speaking crash/private sessions | Not automatic | none |
+| Tutor Book, Recalls, Basic English, add-ons, `pkg_*` | Not automatic | none |
+
+- The package rule only ever **adds** a grant: a per-plan "off" override and a
+  per-user disable still win; disabling Sami never touches course access.
+  Eligibility is derived at read time from the live entitlement — existing
+  eligible users (including Mega / Double Special owners) are covered on
+  deploy with no backfill.
+- Every eligible package carries the "Full access to Sami" copy block,
+  appended at render time so an admin overlay cannot drop it; the learner
+  dashboard shows `includesCompanion`.
+- `Admin > Billing > Sami Pricing` applies the increase in one confirmed click,
+  only to plans still at their website list price; one `SamiPriceUplift` audit
+  event per plan is the "already applied" marker.
+
+**Effect.** Supersedes D-003's Sami tier/subscription tables for Sami (they
+were never sold, so no grandfathering is owed). F-142 is replaced by the
+package-entitlement / eligible-course upgrade path.
+
+## D-009 · 2026-10-09 · Content boundary: protected teaching bodies are never Sami knowledge
+
+**Decision.** Owner directive, 2026-10-09. Dr Ahmed Hesham's workshops,
+correction sessions, video/audio teaching bodies and their transcripts are
+**never knowledge sources for Sami**, regardless of entitlement. Enforced in
+the retrieval candidate set (`CompanionContentBoundary`, applied before
+entitlement scoping) — content that never enters the candidate set cannot be
+leaked by prompt crafting. Ownership is permission to watch a resource, not
+permission to have Sami reproduce it. The Tutor Book remains an external,
+manually delivered product: navigation/access metadata only.
+
+**Effect.** The `PROGRAM-STATUS.md` Wave 4 "corpus scale-out
+(workshops/correction sessions/videos)" is **cancelled**. Register
+dispositions stand (F-014, F-015, F-016, F-017, F-022, F-099, F-106 and the
+other recorded exclusions). Remaining eligible corpus work is limited to
+approved Reading/Listening paper assets and recall sets (completion plan P05).
+
+## D-008 · 2026-10-08 · Sami access model
+
+**Decision.** Owner decision, verbatim substance first recorded in
+`SAMI-RUN-STATE.md` (2026-10-08) and canonicalised here:
+
+> Sami Chat = package entitlement + per-user admin enable/disable. No tier
+> ladder, no message cap, no visible AI Credit balance, no chatbot top-up
+> packs, no credit-based paywall, no separate Sami subscription. The separate
+> Writing / Speaking / Reading / Listening assessment credit system and its
+> billing logic stay untouched. Existing Plus/Pro/Ultimate and top-up products
+> are not deleted; they stop being offered as Sami products for new
+> candidates, and any entitlement a real customer already purchased is
+> preserved until expiry or migrated safely.
+
+**Register reconciliation (owner).** F-135 → NOT APPLICABLE. F-136/137/138 →
+SUPERSEDED / NOT APPLICABLE for Sami launch. F-139/140/141 → RETAIN only where
+the separate assessment products require them, not for Sami Chat. F-142 →
+replaced by the package-entitlement / eligible-course upgrade path. The revised
+final spec governs where it conflicts with older tier/credit text.
+
+**Effect.** Shipped live: the token-quota reserve no longer gates Sami feature
+codes; the credit chip is gone from the Sami surface; `CompanionUserAccess` +
+`CompanionAccessResolver` (migration `20270116090000`) provide per-user access
+with provenance and admin routes. Extended and made permanent by D-010, D-011
+and D-012.
+
+---
+
 ## D-007 · 2026-10-07 · Full delegated authority (owner grant)
 
 **Decision.** Owner grant, verbatim substance: *"You are granted all permission to do

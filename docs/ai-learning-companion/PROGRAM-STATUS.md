@@ -1,8 +1,27 @@
-# SAMI Program Status — running state (updated 2026-10-07)
+# SAMI Program Status — running state (updated 2026-10-12)
 
 Authoritative running state for the SAMI 100% implementation program. Baseline:
 `source/SAMI_FINAL_PRODUCTION_HANDOVER_1.0_FINAL.md`. Decisions: `DECISION_LOG.md`
-(D-001..D-007). Feature-level truth: `traceability/features.{json,csv}`.
+(D-001..D-013). Feature-level truth: `traceability/features.{json,csv}`.
+
+## Superseded scope — read before using anything below (2026-10-12)
+
+The remaining-work picture of record is now
+[`REMAINING-WORK-AUDIT-AND-COMPLETION-PLAN-2026-10-12.md`](REMAINING-WORK-AUDIT-AND-COMPLETION-PLAN-2026-10-12.md)
+(work packages P01–P13, gates G01–G08). Sections of this file that predate the
+decisions below are **historical evidence, not backlog**:
+
+- **Wave 3 "sellable catalog: 3 tiers × monthly/3-month/annual + top-ups +
+  course add-ons" is RETIRED.** No Sami subscription, tier ladder or chatbot
+  top-up may be offered (D-008, D-010, D-012). Access is the eligible package
+  (`CompanionPackagePolicy`) + per-plan/per-user overrides. The catalog rows
+  were never sold; no grandfathering is owed.
+- **Wave 4 "corpus scale-out (workshops / correction sessions / videos)" is
+  CANCELLED** by the content boundary (D-009, 2026-10-09): protected teaching
+  bodies are never Sami knowledge sources. Remaining corpus work is P05 only
+  (eligible approved paper assets + recall sets).
+- **UAT packs recorded by the harness are inputs, not acceptance.** §17.1
+  reviewer acceptance and the owner's manual QA remain open (plan P13).
 
 ## Shipped and verified live (with evidence)
 
@@ -30,15 +49,22 @@ Authoritative running state for the SAMI 100% implementation program. Baseline:
 
 ## Remaining (in order)
 
-1. **Wave 3 finish**: ship the credit-cost slice (background retry loop owns the visibility
-   lease contention); contextual upgrade + resume-chat-after-purchase (F-111/112/142); tutor
-   handoff (F-108/123).
-2. **Wave 4**: corpus scale-out (workshops/correction sessions/videos per §13.1 pipeline —
-   infrastructure exists: indexer/releases/governance); admin dashboards F-126..129/132
-   (partially exist; audit vs spec); automated Error-DNA feeders from graded attempts.
-3. **Wave 5**: execute all 80 UAT scenarios on the production build with the accounts/assets
-   above; §15 handover package; legacy-persona sweep as release gate.
-4. **Wave 6**: F-168..F-184 expansion (foundations: ExamFamilyCode/ExamTypeCode axis exists).
+Superseded by the completion plan of 2026-10-12 — execute P01–P13 there, not
+the wave list below. The wave list is kept as history:
+
+1. **P01** decision-log/status reconciliation (this update) — then repair the two
+   P02 correctness findings (achievement qualification; knowledge release
+   immutability/rollback/retrieval pinning) before expanding their dependants.
+2. **P03/P04** learner profile + score import + memory controls; evidence-driven
+   planning and analytics.
+3. **P05/P06** approved corpus coverage + extraction proposals; bounded tutoring
+   modes and page context.
+4. **P07/P08** actions and tutor/support lifecycle; eligible upgrade and
+   checkout return.
+5. **P09–P12** consented relevance/progress delivery; multimodal boundaries;
+   quality signals and claim grounding; commercial/operating handover.
+6. **P13** final acceptance on one delivered build; gates G01–G08 close in
+   parallel. Expansion (F-168–F-184) stays a separate track (D-006).
 
 ## Operational traps (read before touching)
 
