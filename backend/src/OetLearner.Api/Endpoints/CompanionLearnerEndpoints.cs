@@ -81,6 +81,7 @@ public static class CompanionLearnerEndpoints
         group.MapGet("/memory/export", ExportMemoryAsync);
         group.MapGet("/preferences", GetPreferencesAsync);
         group.MapPut("/preferences", SavePreferencesAsync);
+        group.MapDelete("/preferences", ResetPreferencesAsync);
 
         return app;
     }
@@ -205,6 +206,50 @@ public static class CompanionLearnerEndpoints
         row.Depth = depth;
         row.EnglishOnly = request.EnglishOnly;
         row.PreferWorkedExamples = request.PreferWorkedExamples;
+        // F-010 — the explicit mode wins when present; the legacy bool maps onto it
+        // otherwise. Both columns stay in sync either way, so the composer and the
+        // older wire field can never disagree.
+        if (!string.IsNullOrWhiteSpace(request.LanguageMode))
+        {
+            if (!Enum.TryParse<CompanionLanguageMode>(request.LanguageMode, ignoreCase: true, out var mode))
+            {
+                return Results.BadRequest(new { code = "unknown_language_mode", message = "Language mode is not recognised (use mixed, english or arabic).", value = request.LanguageMode });
+            }
+            row.LanguageMode = mode;
+            row.EnglishOnly = mode == CompanionLanguageMode.English;
+        }
+        else
+        {
+            row.LanguageMode = request.EnglishOnly ? CompanionLanguageMode.English : CompanionLanguageMode.Mixed;
+        }
+        row.UpdatedAt = DateTimeOffset.UtcNow;
+
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(Project(row));
+    }
+
+    /// <summary>Resets THIS learner's companion teaching preferences to the defaults.
+    /// Separate from the memory reset: preferences are choices, not learned facts.</summary>
+    private static async Task<IResult> ResetPreferencesAsync(
+        HttpContext http,
+        LearnerDbContext db,
+        CancellationToken ct)
+    {
+        var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+        var row = await db.CompanionPreferences.FirstOrDefaultAsync(p => p.UserId == userId, ct);
+        if (row is null)
+        {
+            row = new CompanionPreference { UserId = userId };
+            db.CompanionPreferences.Add(row);
+        }
+
+        row.TeachingStyle = CompanionTeachingStyle.Direct;
+        row.Depth = CompanionExplanationDepth.Standard;
+        row.EnglishOnly = false;
+        row.LanguageMode = CompanionLanguageMode.Mixed;
+        row.PreferWorkedExamples = true;
         row.UpdatedAt = DateTimeOffset.UtcNow;
 
         await db.SaveChangesAsync(ct);
@@ -216,6 +261,8 @@ public static class CompanionLearnerEndpoints
         teachingStyle = row.TeachingStyle.ToString(),
         depth = row.Depth.ToString(),
         englishOnly = row.EnglishOnly,
+        // F-010 — explicit mode alongside the legacy bool; the two always agree.
+        languageMode = row.LanguageMode.ToString().ToLowerInvariant(),
         preferWorkedExamples = row.PreferWorkedExamples,
         updatedAt = row.UpdatedAt,
     };
@@ -233,6 +280,18 @@ public static class CompanionLearnerEndpoints
         var memoryEntries = await memory.GetCurrentAsync(userId, OetLearner.Api.Domain.CompanionMemoryLayers.Learning, ct);
         var journeyEntries = await memory.GetCurrentAsync(userId, OetLearner.Api.Domain.CompanionMemoryLayers.Journey, ct);
         var currentJourney = await journeys.GetCurrentAsync(userId, ct);
+
+        // F-042 — confidence is DERIVED from stored state, never invented:
+        // confirmed vs pending from ConfirmedAt, support from provenance, and the
+        // correction count from how many superseded entries this fact has replaced.
+        var correctionCounts = await db.CompanionMemoryEntries
+            .AsNoTracking()
+            .Where(m => m.UserId == userId && m.SupersededAt != null)
+            .GroupBy(m => new { m.Layer, m.Kind, m.Subtest })
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        var correctionsByKey = correctionCounts.ToDictionary(
+            x => (x.Key.Layer, x.Key.Kind, x.Key.Subtest), x => x.Count);
 
         var notes = await db.UserNotes
             .AsNoTracking()
@@ -281,6 +340,11 @@ public static class CompanionLearnerEndpoints
                 confirmedAt = m.ConfirmedAt,
                 recordedAt = m.RecordedAt,
                 provenanceType = m.ProvenanceType,
+                // F-042 — derived transparency: whether the learner confirmed this
+                // fact, where it came from, and how many times it has been corrected.
+                state = m.ConfirmedAt != null ? "confirmed" : "pending",
+                support = SupportLabel(m.ProvenanceType),
+                corrections = correctionsByKey.GetValueOrDefault((m.Layer, m.Kind, m.Subtest)),
             }),
             journeyMemories = journeyEntries.Select(m => new
             {
@@ -427,6 +491,50 @@ public static class CompanionLearnerEndpoints
                 outcome = j.Outcome,
                 isActive = j.IsActive,
             }),
+            // ── The rest of the P03 inventory: what else the companion holds ──
+            availability = await db.CompanionAvailabilities.AsNoTracking()
+                .Where(a => a.UserId == userId)
+                .Select(a => new
+                {
+                    a.DailyMinutesJson,
+                    a.NightShiftDaysJson,
+                    a.LongDayShiftDaysJson,
+                    a.TravelMode,
+                    a.TravelModeMinutesPerDay,
+                    a.TravelUntil,
+                    a.PreferredStudyTime,
+                })
+                .FirstOrDefaultAsync(ct),
+            preferences = await db.CompanionPreferences.AsNoTracking()
+                .Where(p => p.UserId == userId)
+                .Select(p => new
+                {
+                    teachingStyle = p.TeachingStyle.ToString(),
+                    depth = p.Depth.ToString(),
+                    englishOnly = p.EnglishOnly,
+                    languageMode = p.LanguageMode.ToString().ToLowerInvariant(),
+                    preferWorkedExamples = p.PreferWorkedExamples,
+                    p.UpdatedAt,
+                })
+                .FirstOrDefaultAsync(ct),
+            handoffSummaries = await db.CompanionHandoffs.AsNoTracking()
+                .Where(h => h.UserId == userId)
+                .OrderBy(h => h.CreatedAt)
+                .Select(h => new
+                {
+                    h.Route,
+                    h.Status,
+                    h.Summary,
+                    h.CreatedAt,
+                })
+                .ToListAsync(ct),
+            pendingProposals = await db.CompanionPendingProposals.AsNoTracking()
+                .CountAsync(p => p.UserId == userId, ct),
+            inventory = new
+            {
+                includes = new[] { "notes", "bookmarks", "memories", "errorDna", "journeys", "availability", "preferences", "handoffSummaries", "pendingProposals" },
+                excluded = "original graded attempts, payments and audit records live in their own systems and are never companion data; chat transcripts export from the conversation itself",
+            },
         }, new JsonSerializerOptions { WriteIndented = true });
 
         return Results.File(payload, "application/json", "companion-memory.json");
@@ -480,6 +588,18 @@ public static class CompanionLearnerEndpoints
         var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
 
+        // scope=learned (default) clears what the companion LEARNED. scope=all also
+        // clears learner-authored planning data (journeys, availability). Preferences
+        // have their own reset (DELETE /preferences); handoff summaries and original
+        // graded attempts / payment & audit records are deliberately RETAINED — the
+        // response says so, so the visible description can never drift from the code.
+        var scope = http.Request.Query["scope"].FirstOrDefault()?.Trim().ToLowerInvariant();
+        if (scope is not (null or "" or "learned" or "all"))
+        {
+            return Results.BadRequest(new { code = "unknown_scope", message = "scope must be 'learned' or 'all'.", value = scope });
+        }
+        var includePlanning = scope == "all";
+
         var notes = await db.UserNotes
             .Where(n => n.UserId == userId
                         && n.CreatedByFeatureCode != null
@@ -512,12 +632,42 @@ public static class CompanionLearnerEndpoints
             .Where(e => e.UserId == userId)
             .ExecuteDeleteAsync(ct);
 
+        // Pending consequential proposals are exactly what a reset must clear: an
+        // unconfirmed preview surviving a "delete everything about me" would let a
+        // later confirm save data the learner believed was gone.
+        var pendingProposals = await db.CompanionPendingProposals
+            .Where(p => p.UserId == userId)
+            .ExecuteDeleteAsync(ct);
+
+        var journeys = 0;
+        var availability = 0;
+        if (includePlanning)
+        {
+            journeys = await db.CompanionJourneys
+                .Where(j => j.UserId == userId)
+                .ExecuteDeleteAsync(ct);
+
+            availability = await db.CompanionAvailabilities
+                .Where(a => a.UserId == userId)
+                .ExecuteDeleteAsync(ct);
+        }
+
         return Results.Ok(new
         {
+            scope = includePlanning ? "all" : "learned",
             notesDeleted = notes,
             bookmarksDeleted = bookmarks,
             memoriesDeleted = memories,
             errorDnaDeleted = errorDna,
+            pendingProposalsDeleted = pendingProposals,
+            journeysDeleted = journeys,
+            availabilityDeleted = availability,
+            retained = new
+            {
+                preferences = "kept — reset separately with DELETE /v1/companion/preferences",
+                handoffSummaries = "kept — staff-facing records of real requests",
+                gradedAttemptsAndPayments = "always kept — assessment history and payment/audit obligations are never companion data",
+            },
         });
     }
 
@@ -528,12 +678,27 @@ public static class CompanionLearnerEndpoints
             ? CompanionPromptComposer.DefaultPersona
             : configured.Trim();
     }
+
+    /// <summary>F-042 — what the provenance column means, in one word a learner can
+    /// read. Unknown provenance stays "recorded" rather than guessing a source.</summary>
+    private static string SupportLabel(string? provenanceType) => provenanceType?.Trim().ToLowerInvariant() switch
+    {
+        "chat" => "told in chat",
+        "result" or "upload" => "from a document you shared",
+        "attempt" => "from your completed work",
+        "tutor_note" => "from your tutor",
+        "system_event" => "from platform activity",
+        _ => "recorded",
+    };
 }
 
 /// <summary>Teaching-style update. Enum names are sent as strings so the wire
-/// format survives a reordering of the enum.</summary>
+/// format survives a reordering of the enum. <paramref name="LanguageMode"/> is the
+/// F-010 explicit reply language (mixed/english/arabic); when omitted the legacy
+/// <paramref name="EnglishOnly"/> flag decides.</summary>
 public sealed record CompanionPreferenceRequest(
     string TeachingStyle,
     string Depth,
     bool EnglishOnly,
-    bool PreferWorkedExamples);
+    bool PreferWorkedExamples,
+    string? LanguageMode = null);

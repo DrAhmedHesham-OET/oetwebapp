@@ -2293,8 +2293,8 @@ builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionAddPlanItemTool>();
 
-// Study-plan proposal store (singleton, in-memory, per user+thread).
-builder.Services.AddSingleton<OetLearner.Api.Services.AiTools.Tools.CompanionStudyPlanProposalStore>();
+// Study-plan proposal store (DB-backed via CompanionPendingProposals, kind study_plan).
+builder.Services.AddScoped<OetLearner.Api.Services.AiTools.Tools.CompanionStudyPlanProposalStore>();
 
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionGetStudyPlanTool>();
@@ -2323,8 +2323,10 @@ builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionOpsServic
 // Error-DNA feeder: published writing findings become the learner's evidenced recurring errors.
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingErrorDnaFeeder,
     OetLearner.Api.Services.Writing.WritingErrorDnaFeeder>();
-// Score-import proposal store (singleton, in-memory, per user+thread): preview → confirm later turn.
-builder.Services.AddSingleton<OetLearner.Api.Services.AiTools.Tools.CompanionScoreProposalStore>();
+// Score-import proposal store (DB-backed, per user+thread): preview → confirm later turn.
+// Scoped: proposals persist in CompanionPendingProposals so a restart or reconnect
+// cannot silently lose the confirmation task (completion plan P03).
+builder.Services.AddScoped<OetLearner.Api.Services.AiTools.Tools.CompanionScoreProposalStore>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionRecordScoresTool>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,

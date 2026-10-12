@@ -31,6 +31,23 @@ public enum CompanionExplanationDepth
 }
 
 /// <summary>
+/// F-010 — the learner's explicit reply-language preference. <see cref="Mixed"/>
+/// (the default) keeps the historic behaviour: match the language the learner
+/// writes in. English and Arabic pin the reply language either way.
+/// </summary>
+public enum CompanionLanguageMode
+{
+    /// <summary>Match the learner's language turn by turn (historic default).</summary>
+    Mixed = 0,
+
+    /// <summary>Always reply in English (the F-055 immersion mode, kept as a mode).</summary>
+    English = 1,
+
+    /// <summary>Always reply in Arabic, keeping English clinical/OET terms in English.</summary>
+    Arabic = 2,
+}
+
+/// <summary>
 /// One row per learner. Absent means every default, so the companion works
 /// before a learner has expressed any preference — the row is created on first
 /// save, never required.
@@ -51,6 +68,13 @@ public sealed class CompanionPreference
     /// would silently take away the Arabic support many candidates rely on.
     /// </summary>
     public bool EnglishOnly { get; set; }
+
+    /// <summary>
+    /// F-010 — the explicit English/Arabic/mixed preference. Kept in sync with
+    /// <see cref="EnglishOnly"/> (English ⇔ true) so the older wire field and the
+    /// composer's legacy branch keep working; the mode is the authoritative form.
+    /// </summary>
+    public CompanionLanguageMode LanguageMode { get; set; } = CompanionLanguageMode.Mixed;
 
     /// <summary>Prefer a worked example from the learner's profession over prose.</summary>
     public bool PreferWorkedExamples { get; set; } = true;

@@ -22,6 +22,12 @@ public sealed record CompanionContextEnvelope(
     string? QuestionId = null,
     int? VideoTimeSeconds = null,
     string? SubtestCode = null,
+    /// <summary>
+    /// The conversation this turn belongs to. Set by the server from the turn and
+    /// never trusted from the client; carries the thread's temporary language
+    /// override (F-010) into the resolved context.
+    /// </summary>
+    string? ThreadId = null,
     /// <summary>Set by the server from the attempt, never trusted from the client.</summary>
     bool ExamMode = false);
 
@@ -104,6 +110,14 @@ public sealed record CompanionTurnContext
     /// Never null — an absent row means every default.
     /// </summary>
     public CompanionPreference Preferences { get; init; } = new() { UserId = string.Empty };
+
+    /// <summary>
+    /// F-010 — the CURRENT conversation's temporary reply-language override
+    /// ("english" | "arabic" | "mixed"), resolved server-side from the thread row.
+    /// Null = follow <see cref="Preferences.LanguageMode"/>. Scoped to the thread so
+    /// a one-off immersion session never overwrites the saved choice.
+    /// </summary>
+    public string? LanguageOverride { get; init; }
 
     /// <summary>Bounded surface context. Never expands entitlement.</summary>
     public CompanionContextEnvelope Envelope { get; init; } = new();

@@ -30,6 +30,16 @@ public class AiAssistantThread
     [MaxLength(128)]
     public string? ModelOverride { get; set; }
 
+    /// <summary>
+    /// F-010 — temporary reply-language override for THIS conversation only:
+    /// <c>english</c>, <c>arabic</c> or <c>mixed</c>. Null = follow the learner's
+    /// saved <see cref="CompanionPreference.LanguageMode"/>. Deliberately scoped to
+    /// the thread so a one-off immersion session never overwrites the permanent
+    /// choice.
+    /// </summary>
+    [MaxLength(16)]
+    public string? LanguageOverride { get; set; }
+
     public bool IsArchived { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;

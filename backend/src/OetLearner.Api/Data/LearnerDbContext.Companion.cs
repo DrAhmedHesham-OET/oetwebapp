@@ -13,6 +13,7 @@ public partial class LearnerDbContext
     public DbSet<CompanionKnowledgeRelease> CompanionKnowledgeReleases => Set<CompanionKnowledgeRelease>();
     public DbSet<CompanionPreference> CompanionPreferences => Set<CompanionPreference>();
     public DbSet<CompanionMemoryEntry> CompanionMemoryEntries => Set<CompanionMemoryEntry>();
+    public DbSet<CompanionPendingProposal> CompanionPendingProposals => Set<CompanionPendingProposal>();
     public DbSet<ErrorDnaEntry> ErrorDnaEntries => Set<ErrorDnaEntry>();
     public DbSet<CompanionJourney> CompanionJourneys => Set<CompanionJourney>();
     public DbSet<CompanionAvailability> CompanionAvailabilities => Set<CompanionAvailability>();
@@ -32,6 +33,7 @@ public partial class LearnerDbContext
             e.HasKey(x => x.UserId);
             e.Property(x => x.TeachingStyle).HasConversion<int>();
             e.Property(x => x.Depth).HasConversion<int>();
+            e.Property(x => x.LanguageMode).HasConversion<int>();
         });
 
         modelBuilder.Entity<CompanionSource>(e =>
@@ -93,6 +95,16 @@ public partial class LearnerDbContext
             e.HasIndex(x => new { x.UserId, x.Layer, x.Kind, x.Subtest });
             e.HasIndex(x => new { x.UserId, x.JourneyId });
             e.HasIndex(x => x.ConfirmedAt);
+        });
+
+        // Pending consequential proposals (P03): the confirm tool re-reads the
+        // stored preview by (user, thread, kind); the unique index makes the
+        // "newer preview replaces the older one" upsert a plain delete+insert.
+        modelBuilder.Entity<CompanionPendingProposal>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.UserId, x.ThreadId, x.Kind }).IsUnique();
+            e.HasIndex(x => x.CreatedAt);
         });
 
         // Error DNA: upsert matching is by (user, patternKey); spaced review

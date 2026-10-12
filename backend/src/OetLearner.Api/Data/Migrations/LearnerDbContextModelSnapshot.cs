@@ -766,6 +766,10 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<bool>("IsArchived")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("LanguageOverride")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("ModelOverride")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
@@ -6129,6 +6133,51 @@ namespace OetLearner.Api.Data.Migrations
                     b.ToTable("CompanionKnowledgeReleases");
                 });
 
+            modelBuilder.Entity("OetLearner.Api.Domain.CompanionPendingProposal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("score");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PreviewTurnId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ThreadId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("UserId", "ThreadId", "Kind")
+                        .IsUnique();
+
+                    b.ToTable("CompanionPendingProposals");
+                });
+
             modelBuilder.Entity("OetLearner.Api.Domain.CompanionPreference", b =>
                 {
                     b.Property<string>("UserId")
@@ -6140,6 +6189,9 @@ namespace OetLearner.Api.Data.Migrations
 
                     b.Property<bool>("EnglishOnly")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("LanguageMode")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("PreferWorkedExamples")
                         .HasColumnType("boolean");

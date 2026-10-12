@@ -464,18 +464,34 @@ public sealed class CompanionPromptComposer(
             sb.AppendLine("- Prefer a worked example from the learner's own profession over abstract advice.");
         }
 
-        // F-055 — English-only immersion, opt-in.
-        if (preferences.EnglishOnly)
+        // F-010 / F-055 — reply language. The current thread's temporary override
+        // wins; otherwise the learner's saved English/Arabic/mixed preference. The
+        // legacy EnglishOnly flag is folded into LanguageMode by the save path and
+        // the 20270124090000 backfill, so the mode alone decides.
+        var languageMode = context.LanguageOverride?.ToLowerInvariant() switch
         {
-            sb.AppendLine("- ENGLISH-ONLY MODE: the learner has asked to practise immersion. Reply in English even if they write in Arabic. Keep the English simple and clear rather than switching language; if they seem stuck, rephrase more simply instead of translating.");
-        }
-        else if (string.Equals(context.Locale, "ar", StringComparison.OrdinalIgnoreCase))
+            "english" => CompanionLanguageMode.English,
+            "arabic" => CompanionLanguageMode.Arabic,
+            _ => context.Preferences.LanguageMode,
+        };
+        switch (languageMode)
         {
-            sb.AppendLine("- The learner's language is Arabic. Reply in Arabic, but keep English medical and OET exam terminology in English (for example: referral letter, discharge summary, role play).");
-        }
-        else
-        {
-            sb.AppendLine("- Reply in English unless the learner writes in Arabic, in which case match their language and keep English clinical/exam terms in English.");
+            case CompanionLanguageMode.English:
+                sb.AppendLine("- ENGLISH-ONLY MODE: the learner has asked to practise immersion. Reply in English even if they write in Arabic. Keep the English simple and clear rather than switching language; if they seem stuck, rephrase more simply instead of translating.");
+                break;
+            case CompanionLanguageMode.Arabic:
+                sb.AppendLine("- ARABIC PREFERENCE: the learner has asked for Arabic support. Reply in Arabic even if they write in English, and keep English medical and OET exam terminology in English (for example: referral letter, discharge summary, role play).");
+                break;
+            default:
+                if (string.Equals(context.Locale, "ar", StringComparison.OrdinalIgnoreCase))
+                {
+                    sb.AppendLine("- The learner's language is Arabic. Reply in Arabic, but keep English medical and OET exam terminology in English (for example: referral letter, discharge summary, role play).");
+                }
+                else
+                {
+                    sb.AppendLine("- Reply in English unless the learner writes in Arabic, in which case match their language and keep English clinical/exam terms in English.");
+                }
+                break;
         }
 
         sb.AppendLine("- If the learner would be better served by opening a specific lesson, practice or paper, say which one.");

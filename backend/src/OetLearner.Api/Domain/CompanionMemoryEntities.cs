@@ -66,6 +66,45 @@ public class CompanionMemoryEntry
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+/// <summary>
+/// A pending consequential proposal (completion plan P03, F-008/F-090): the
+/// server-held preview a write tool creates and a LATER learner turn must
+/// confirm. Lives in the database rather than process memory so a reload, a
+/// reconnect or an application restart does not silently lose the confirmation
+/// task — the learner would otherwise be asked to confirm something the server
+/// can no longer find.
+///
+/// <para>
+/// At most one pending proposal per (user, thread, kind): a newer preview
+/// replaces the older one, and confirming consumes the row. The two-hour
+/// expiry the in-memory store enforced is applied at read time.
+/// </para>
+/// </summary>
+public class CompanionPendingProposal
+{
+    [Key]
+    public Guid Id { get; set; }
+
+    [MaxLength(64)]
+    public string UserId { get; set; } = default!;
+
+    [MaxLength(64)]
+    public string ThreadId { get; set; } = default!;
+
+    /// <summary>Proposal class: <c>score</c> today; more kinds may follow.</summary>
+    [MaxLength(32)]
+    public string Kind { get; set; } = "score";
+
+    /// <summary>Serialized proposal the confirming tool re-reads verbatim.</summary>
+    public string PayloadJson { get; set; } = default!;
+
+    /// <summary>The turn that created the preview; a confirm from this same turn is refused.</summary>
+    [MaxLength(64)]
+    public string PreviewTurnId { get; set; } = default!;
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public static class CompanionMemoryLayers
 {
     public const int Conversation = 0;

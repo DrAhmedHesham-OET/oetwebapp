@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiTools;
@@ -13,18 +12,72 @@ namespace OetLearner.Api.Services.AiTools.Tools;
 /// Holds one study-plan proposal per user+thread, set by
 /// <c>companion_preview_study_plan</c> and consumed by
 /// <c>companion_create_study_plan</c>. Replaced by a new preview; expires 2 h.
+///
+/// <para>
+/// Backed by <c>CompanionPendingProposals</c> under kind <c>study_plan</c>
+/// (completion plan P03), so a reload, reconnect or restart does not silently
+/// lose the pending confirmation — the same durability rule the score-import
+/// preview follows.
+/// </para>
 /// </summary>
-public sealed class CompanionStudyPlanProposalStore(IMemoryCache cache)
+public sealed class CompanionStudyPlanProposalStore(LearnerDbContext db, TimeProvider clock)
 {
-    private static string Key(string userId, string threadId) => $"studyplan-proposal::{userId}::{threadId}";
+    private static readonly TimeSpan ProposalLifetime = TimeSpan.FromHours(2);
+    private const string ProposalKind = "study_plan";
 
-    public void Store(string userId, string threadId, CompanionStudyPlanProposal proposal) =>
-        cache.Set(Key(userId, threadId), proposal, TimeSpan.FromHours(2));
+    public async Task StoreAsync(string userId, string threadId, CompanionStudyPlanProposal proposal, CancellationToken ct)
+    {
+        var stale = await db.CompanionPendingProposals
+            .Where(p => p.UserId == userId && p.ThreadId == threadId && p.Kind == ProposalKind)
+            .ToListAsync(ct);
+        db.CompanionPendingProposals.RemoveRange(stale);
 
-    public CompanionStudyPlanProposal? Get(string userId, string threadId) =>
-        cache.TryGetValue(Key(userId, threadId), out CompanionStudyPlanProposal? p) ? p : null;
+        db.CompanionPendingProposals.Add(new CompanionPendingProposal
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            ThreadId = threadId,
+            Kind = ProposalKind,
+            PayloadJson = JsonSerializer.Serialize(proposal),
+            PreviewTurnId = proposal.PreviewTurnId,
+            CreatedAt = clock.GetUtcNow(),
+        });
+        await db.SaveChangesAsync(ct);
+    }
 
-    public void Consume(string userId, string threadId) => cache.Remove(Key(userId, threadId));
+    public async Task<CompanionStudyPlanProposal?> GetAsync(string userId, string threadId, CancellationToken ct)
+    {
+        var row = await db.CompanionPendingProposals
+            .Where(p => p.UserId == userId && p.ThreadId == threadId && p.Kind == ProposalKind)
+            .OrderByDescending(p => p.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        if (row is null) return null;
+
+        if (clock.GetUtcNow() - row.CreatedAt > ProposalLifetime)
+        {
+            db.CompanionPendingProposals.Remove(row);
+            await db.SaveChangesAsync(ct);
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<CompanionStudyPlanProposal>(row.PayloadJson);
+        }
+        catch (JsonException)
+        {
+            db.CompanionPendingProposals.Remove(row);
+            await db.SaveChangesAsync(ct);
+            return null;
+        }
+    }
+
+    public async Task ConsumeAsync(string userId, string threadId, CancellationToken ct)
+    {
+        await db.CompanionPendingProposals
+            .Where(p => p.UserId == userId && p.ThreadId == threadId && p.Kind == ProposalKind)
+            .ExecuteDeleteAsync(ct);
+    }
 }
 
 /// <summary>A server-held study-plan proposal created by a preview call.</summary>
@@ -189,7 +242,7 @@ public sealed class CompanionPreviewStudyPlanTool(
             MinutesPerDay: preview.MinutesPerDay,
             Tier: preview.Tier,
             CreatedAt: DateTimeOffset.UtcNow);
-        store.Store(ctx.UserId!, ctx.ThreadId!, proposal);
+        await store.StoreAsync(ctx.UserId!, ctx.ThreadId!, proposal, ct);
 
         return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
         {
@@ -231,7 +284,7 @@ public sealed class CompanionCreateStudyPlanTool(
         var context = await contexts.ResolveAsync(ctx.UserId!, new CompanionContextEnvelope(), ct);
         if (!context.ActionsEnabled) return CompanionToolGuards.ActionsOff();
 
-        var proposal = store.Get(ctx.UserId!, ctx.ThreadId!);
+        var proposal = await store.GetAsync(ctx.UserId!, ctx.ThreadId!, ct);
         if (proposal is null)
             return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new { created = false, reason = "no_proposal" }));
 
@@ -254,7 +307,7 @@ public sealed class CompanionCreateStudyPlanTool(
             {
                 shaperReport = new AvailabilityShaperReport(0, 0, 0);
             }
-            store.Consume(ctx.UserId!, ctx.ThreadId!);
+            await store.ConsumeAsync(ctx.UserId!, ctx.ThreadId!, ct);
 
             return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
             {

@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiTools;
@@ -12,20 +11,78 @@ namespace OetLearner.Api.Services.AiTools.Tools;
 /// <summary>
 /// Holds one score-import proposal per user+thread, set by
 /// <c>companion_record_scores</c> and consumed by <c>companion_confirm_scores</c>.
-/// Replaced by a newer preview; expires 2 h. Mirrors CompanionStudyPlanProposalStore:
-/// the model can never write scores directly — a later human turn confirms.
+/// Replaced by a newer preview; expires 2 h. Backed by
+/// <c>CompanionPendingProposals</c> under kind <c>score</c> (the study-plan
+/// proposal store shares the table under its own kind): the model can never
+/// write scores directly — a later human turn confirms.
 /// </summary>
-public sealed class CompanionScoreProposalStore(IMemoryCache cache)
+public sealed class CompanionScoreProposalStore(LearnerDbContext db, TimeProvider clock)
 {
-    private static string Key(string userId, string threadId) => $"score-proposal::{userId}::{threadId}";
+    private static readonly TimeSpan ProposalLifetime = TimeSpan.FromHours(2);
 
-    public void Store(string userId, string threadId, CompanionScoreProposal proposal) =>
-        cache.Set(Key(userId, threadId), proposal, TimeSpan.FromHours(2));
+    public async Task StoreAsync(string userId, string threadId, CompanionScoreProposal proposal, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
 
-    public CompanionScoreProposal? Get(string userId, string threadId) =>
-        cache.TryGetValue(Key(userId, threadId), out CompanionScoreProposal? p) ? p : null;
+        // One pending proposal per (user, thread): a newer preview replaces the
+        // older one, and stale rows (past their 2 h window) are garbage rather
+        // than confirmable state.
+        var stale = await db.CompanionPendingProposals
+            .Where(p => p.UserId == userId && p.ThreadId == threadId)
+            .ToListAsync(ct);
+        db.CompanionPendingProposals.RemoveRange(stale);
 
-    public void Consume(string userId, string threadId) => cache.Remove(Key(userId, threadId));
+        db.CompanionPendingProposals.Add(new CompanionPendingProposal
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            ThreadId = threadId,
+            Kind = "score",
+            PayloadJson = JsonSerializer.Serialize(proposal),
+            PreviewTurnId = proposal.PreviewTurnId,
+            CreatedAt = now,
+        });
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<CompanionScoreProposal?> GetAsync(string userId, string threadId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var row = await db.CompanionPendingProposals
+            .Where(p => p.UserId == userId && p.ThreadId == threadId && p.Kind == "score")
+            .OrderByDescending(p => p.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        if (row is null) return null;
+
+        if (now - row.CreatedAt > ProposalLifetime)
+        {
+            // Expired previews are unconfirmable state: drop them rather than
+            // letting a learner confirm numbers they were shown hours ago.
+            db.CompanionPendingProposals.Remove(row);
+            await db.SaveChangesAsync(ct);
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<CompanionScoreProposal>(row.PayloadJson);
+        }
+        catch (JsonException)
+        {
+            // An unreadable payload can never be confirmed safely; consume it so
+            // the next preview starts clean rather than failing forever.
+            db.CompanionPendingProposals.Remove(row);
+            await db.SaveChangesAsync(ct);
+            return null;
+        }
+    }
+
+    public async Task ConsumeAsync(string userId, string threadId, CancellationToken ct)
+    {
+        await db.CompanionPendingProposals
+            .Where(p => p.UserId == userId && p.ThreadId == threadId)
+            .ExecuteDeleteAsync(ct);
+    }
 }
 
 /// <summary>A server-held score-import proposal awaiting learner confirmation (F-008/F-090).</summary>
@@ -107,7 +164,7 @@ public sealed class CompanionRecordScoresTool(
         var proposal = new CompanionScoreProposal(
             ctx.ThreadId!, ctx.TurnId!, listening, reading, writing, speaking, testDate, source,
             DateTimeOffset.UtcNow, isOfficial);
-        store.Store(ctx.UserId!, ctx.ThreadId!, proposal);
+        await store.StoreAsync(ctx.UserId!, ctx.ThreadId!, proposal, ct);
 
         return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
         {
@@ -146,7 +203,7 @@ public sealed class CompanionConfirmScoresTool(
         var context = await contexts.ResolveAsync(ctx.UserId!, new CompanionContextEnvelope(), ct);
         if (!context.ActionsEnabled) return CompanionToolGuards.ActionsOff();
 
-        var proposal = proposals.Get(ctx.UserId!, ctx.ThreadId!);
+        var proposal = await proposals.GetAsync(ctx.UserId!, ctx.ThreadId!, ct);
         if (proposal is null)
             return new AiToolExecutionResult(AiToolOutcome.ArgsInvalid, null, "no_proposal",
                 "no pending score proposal — call companion_record_scores first");
@@ -182,7 +239,7 @@ public sealed class CompanionConfirmScoresTool(
             saved.Add($"test_date={date:yyyy-MM-dd}");
         }
 
-        proposals.Consume(ctx.UserId!, ctx.ThreadId!);
+        await proposals.ConsumeAsync(ctx.UserId!, ctx.ThreadId!, ct);
         var journey = await journeys.GetCurrentAsync(ctx.UserId!, ct);
 
         // F-077 / F-078. On an OFFICIAL result, compare each score to the learner's OWN

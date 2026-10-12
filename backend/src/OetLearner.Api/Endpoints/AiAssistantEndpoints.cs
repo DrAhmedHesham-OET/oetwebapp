@@ -144,6 +144,33 @@ public static class AiAssistantEndpoints
             return saved ? Results.NoContent() : Results.NotFound();
         }).RequireRateLimiting("PerUserWrite");
 
+        // F-010 — temporary reply-language override for THIS conversation only.
+        // english/arabic/mixed; null clears back to the learner's saved preference.
+        // Ownership-checked like rename: a foreign thread id reads as 404.
+        group.MapPut("/threads/{threadId}/language", async (
+            string threadId,
+            [FromServices] LearnerDbContext db,
+            HttpContext ctx,
+            [FromBody] SetAiThreadLanguageRequest? req,
+            CancellationToken ct = default) =>
+        {
+            var userId = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+            var raw = string.IsNullOrWhiteSpace(req?.Language) ? null : req.Language.Trim().ToLowerInvariant();
+            if (raw is not (null or "english" or "arabic" or "mixed"))
+                return new ApiErrorResult(400, "ai_thread_language_unknown", "Language must be english, arabic, mixed, or empty to clear.");
+
+            var thread = await db.AiAssistantThreads
+                .FirstOrDefaultAsync(t => t.Id == threadId && t.UserId == userId, ct);
+            if (thread is null) return Results.NotFound();
+
+            thread.LanguageOverride = raw;
+            thread.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { threadId, languageOverride = raw });
+        }).RequireRateLimiting("PerUserWrite");
+
         // Provider groups share credential/activation checks, with a separate learner allowlist.
         // `claude_web` is a UBAG browser target, not an Anthropic model.
         group.MapGet("/models", async (
@@ -1377,6 +1404,8 @@ public sealed record CreateAiThreadRequest(string? Title);
 
 public sealed record RenameAiThreadRequest(string? Title);
 
+/// <summary>F-010 — per-thread reply-language override: english, arabic, mixed, or empty to clear.</summary>
+public sealed record SetAiThreadLanguageRequest(string? Language);
 public sealed record SetAiThreadModelRequest(string? Model);
 
 /// <summary>Per-role slice of the admin AI Assistant config editor.</summary>

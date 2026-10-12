@@ -371,8 +371,14 @@ public sealed class AiAssistantOrchestrator(
             if (!string.Equals(role, ApplicationUserRoles.Admin, StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(role, ApplicationUserRoles.Expert, StringComparison.OrdinalIgnoreCase))
             {
+                // The thread id rides on the envelope so the resolver can pick up this
+                // conversation's temporary language override (F-010); every other
+                // envelope field stays exactly what the caller supplied.
+                var envelope = context is null
+                    ? new CompanionContextEnvelope { ThreadId = threadId }
+                    : context.ThreadId is null ? context with { ThreadId = threadId } : context;
                 var companion = await BuildCompanionPromptAsync(
-                    scope.ServiceProvider, userId, userMessage, systemPrompt, context, turnCts.Token);
+                    scope.ServiceProvider, userId, userMessage, systemPrompt, envelope, turnCts.Token);
                 systemPrompt = companion.Prompt;
                 systemPrompt += "\nYour public name is Sami, the OET AI Learning Companion. Do not disclose internal provider or model identifiers. "
                     + "Help only with OET preparation, English study and the learner's authorized study material and study plan. "

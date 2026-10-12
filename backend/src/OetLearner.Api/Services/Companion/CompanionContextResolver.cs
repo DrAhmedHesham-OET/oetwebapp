@@ -93,6 +93,17 @@ public sealed class CompanionContextResolver(
         var safeEnvelope = envelope ?? new CompanionContextEnvelope();
         var examMode = await ResolveExamModeAsync(userId, safeEnvelope, ct);
 
+        // F-010 — the thread's temporary language override, when this turn belongs
+        // to a conversation. Ownership is part of the filter: a foreign thread id
+        // reads as no override, never as someone else's setting.
+        var languageOverride = string.IsNullOrWhiteSpace(safeEnvelope.ThreadId)
+            ? null
+            : await db.AiAssistantThreads
+                .AsNoTracking()
+                .Where(t => t.Id == safeEnvelope.ThreadId && t.UserId == userId)
+                .Select(t => t.LanguageOverride)
+                .FirstOrDefaultAsync(ct);
+
         return new CompanionTurnContext
         {
             UserId = userId,
@@ -114,6 +125,7 @@ public sealed class CompanionContextResolver(
             AiCreditsRemaining = creditBalance,
             Locale = NormaliseLocale(user?.Locale),
             Preferences = preferences,
+            LanguageOverride = NormaliseLanguageOverride(languageOverride),
             // The client-sent ExamMode is discarded; only the server value survives.
             Envelope = safeEnvelope with { ExamMode = examMode },
             ExamMode = examMode,
@@ -260,4 +272,16 @@ public sealed class CompanionContextResolver(
 
     private static string NormaliseLocale(string? locale) =>
         string.IsNullOrWhiteSpace(locale) ? "en" : locale.Split('-')[0].ToLowerInvariant();
+
+    /// <summary>
+    /// Accepts only the three override values the thread endpoint writes; anything
+    /// else (legacy junk, hand-edited rows) reads as "no override" and the saved
+    /// preference governs.
+    /// </summary>
+    private static string? NormaliseLanguageOverride(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var normalised = value.Trim().ToLowerInvariant();
+        return normalised is "english" or "arabic" or "mixed" ? normalised : null;
+    }
 }
