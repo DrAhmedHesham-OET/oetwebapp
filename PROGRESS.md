@@ -11,12 +11,13 @@ Last updated: 2026-10-12
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
 
-## Active checkpoint - SAMI completion plan P01-P05 COMPLETE (2026-10-13)
+## Active checkpoint - SAMI completion plan P01-P05 + P06a COMPLETE (2026-10-13)
 
 - Plan of record: `docs/ai-learning-companion/REMAINING-WORK-AUDIT-AND-COMPLETION-PLAN-2026-10-12.md` (P01-P13). Executing in plan order.
 - P01-P04 COMPLETE (see SAMI-RUN-STATE.md slice table; migrations 20270123090000..20270124110000).
 - P05 COMPLETE: indexer slice `57c197a91` (Deploy production 38283910366) — CompanionPaperIndexer from the extraction cache, candidate-facing roles only, answer keys never indexed, lands as PendingApproval so the proposals pipeline IS the governance pipeline (pending queue + /sources/{key}/approve with recorded reason); inventory slice `dc90c6674` (Deploy production 38299977516) — GET /ops/paper-inventory reconciles eligible/by-role/cached/indexed-by-state from the ONE shared IngestableRoleSet.
-- Register after P05: 110 EXISTS / 41 PARTIAL / 22 MISSING / 11 DEFERRED = 184 (F-018/F-131 → EXISTS). G02 stays owner-gated. NEXT: P06 bounded tutoring modes (examiner/methodology emphasis, guided/hints/compare client wiring, selection context, per-part coaching). All behavioural changes not tested — owner QA.
+- P06a `f5e5e309e` live (Deploy production 38302870546, migration 20270125090000): F-051 ExaminerMode + F-053 MethodologyEmphasis preference modes with boundaries in the prompt (never award marks; workshops excluded regardless); F-095 bounded SelectionText/Anchor in the envelope, clamped server-side, data-not-instructions.
+- Register after P06a: 113 EXISTS / 38 PARTIAL / 22 MISSING / 11 DEFERRED = 184 (F-051/F-053/F-095 → EXISTS). P06 remainder: F-096 authoritative Speaking context, F-068/F-069 per-part coaching, coach client wiring; F-066 = Speaking redirect (G02 owner-gated). All behavioural changes not tested — owner QA.
 
 ## Active checkpoint - Direct OpenCode gateway (2026-10-08)
 
