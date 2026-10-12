@@ -6188,8 +6188,14 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<bool>("EnglishOnly")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("ExaminerMode")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("LanguageMode")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("MethodologyEmphasis")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("PreferWorkedExamples")
                         .HasColumnType("boolean");

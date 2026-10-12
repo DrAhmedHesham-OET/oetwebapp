@@ -93,6 +93,13 @@ public sealed class CompanionContextResolver(
         var safeEnvelope = envelope ?? new CompanionContextEnvelope();
         var examMode = await ResolveExamModeAsync(userId, safeEnvelope, ct);
 
+        // F-095 — the selection is client-supplied, so its only trusted property is
+        // the clamp applied here: bounded length, single-line anchor. It never
+        // widens retrieval (that runs on the learner's own scope regardless) and
+        // the composer presents it as data, not instructions.
+        var selectionText = ClampSelection(safeEnvelope.SelectionText, MaxSelectionChars);
+        var selectionAnchor = ClampSelection(safeEnvelope.SelectionAnchor, MaxSelectionAnchorChars);
+
         // F-010 — the thread's temporary language override, when this turn belongs
         // to a conversation. Ownership is part of the filter: a foreign thread id
         // reads as no override, never as someone else's setting.
@@ -126,6 +133,8 @@ public sealed class CompanionContextResolver(
             Locale = NormaliseLocale(user?.Locale),
             Preferences = preferences,
             LanguageOverride = NormaliseLanguageOverride(languageOverride),
+            SelectionText = selectionText,
+            SelectionAnchor = selectionAnchor,
             // The client-sent ExamMode is discarded; only the server value survives.
             Envelope = safeEnvelope with { ExamMode = examMode },
             ExamMode = examMode,
@@ -283,5 +292,17 @@ public sealed class CompanionContextResolver(
         if (string.IsNullOrWhiteSpace(value)) return null;
         var normalised = value.Trim().ToLowerInvariant();
         return normalised is "english" or "arabic" or "mixed" ? normalised : null;
+    }
+
+    /// <summary>F-095 bounds. A selection longer than this is truncated, not refused:
+    /// the learner selected it and the companion can still explain the part shown.</summary>
+    internal const int MaxSelectionChars = 2000;
+    internal const int MaxSelectionAnchorChars = 200;
+
+    private static string? ClampSelection(string? value, int max)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var trimmed = value.Trim();
+        return trimmed.Length == 0 ? null : trimmed.Length <= max ? trimmed : trimmed[..max];
     }
 }

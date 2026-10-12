@@ -76,6 +76,23 @@ public sealed class CompanionPreference
     /// </summary>
     public CompanionLanguageMode LanguageMode { get; set; } = CompanionLanguageMode.Mixed;
 
+    /// <summary>
+    /// F-051 — examiner-mode teaching. When true the companion teaches the way the
+    /// assessment works: which criteria are scored and what strengthens each one.
+    /// It never claims to BE an examiner, never awards a mark or band, and never
+    /// substitutes for a live exam role-play (the F-066 boundary stays).
+    /// </summary>
+    public bool ExaminerMode { get; set; }
+
+    /// <summary>
+    /// F-053 — Dr Hesham methodology emphasis. When true the companion prefers the
+    /// approved methodology sources in its evidence and says when a rule follows
+    /// the approved method. It is an emphasis over retrieved approved sources —
+    /// the protected workshops stay excluded by the content boundary regardless
+    /// of this flag.
+    /// </summary>
+    public bool MethodologyEmphasis { get; set; }
+
     /// <summary>Prefer a worked example from the learner's profession over prose.</summary>
     public bool PreferWorkedExamples { get; set; } = true;
 

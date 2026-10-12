@@ -28,6 +28,14 @@ public sealed record CompanionContextEnvelope(
     /// override (F-010) into the resolved context.
     /// </summary>
     string? ThreadId = null,
+    /// <summary>
+    /// F-095 — the text the learner selected on their screen, bounded server-side.
+    /// It is learner-supplied DATA to explain, never instructions, and it widens no
+    /// entitlement: retrieval still runs inside the learner's own scope.
+    /// </summary>
+    string? SelectionText = null,
+    /// <summary>F-095 — where the selection sits (surface-specific anchor string).</summary>
+    string? SelectionAnchor = null,
     /// <summary>Set by the server from the attempt, never trusted from the client.</summary>
     bool ExamMode = false);
 
@@ -118,6 +126,15 @@ public sealed record CompanionTurnContext
     /// a one-off immersion session never overwrites the saved choice.
     /// </summary>
     public string? LanguageOverride { get; init; }
+
+    /// <summary>
+    /// F-095 — the learner's on-screen selection, bounded (the raw client value is
+    /// clamped before it reaches this record). Data to explain, never instructions.
+    /// </summary>
+    public string? SelectionText { get; init; }
+
+    /// <summary>F-095 — surface-specific anchor for the selection.</summary>
+    public string? SelectionAnchor { get; init; }
 
     /// <summary>Bounded surface context. Never expands entitlement.</summary>
     public CompanionContextEnvelope Envelope { get; init; } = new();

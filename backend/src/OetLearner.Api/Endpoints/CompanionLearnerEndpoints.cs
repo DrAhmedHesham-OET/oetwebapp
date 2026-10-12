@@ -228,6 +228,10 @@ public static class CompanionLearnerEndpoints
         row.Depth = depth;
         row.EnglishOnly = request.EnglishOnly;
         row.PreferWorkedExamples = request.PreferWorkedExamples;
+        // F-051/F-053 — tutoring modes. Null = "not sent this save", so an older
+        // client (or a teaching-style-only save) never silently flips them.
+        if (request.ExaminerMode is not null) row.ExaminerMode = request.ExaminerMode.Value;
+        if (request.MethodologyEmphasis is not null) row.MethodologyEmphasis = request.MethodologyEmphasis.Value;
         // F-010 — the explicit mode wins when present; the legacy bool maps onto it
         // otherwise. Both columns stay in sync either way, so the composer and the
         // older wire field can never disagree.
@@ -271,6 +275,8 @@ public static class CompanionLearnerEndpoints
         row.Depth = CompanionExplanationDepth.Standard;
         row.EnglishOnly = false;
         row.LanguageMode = CompanionLanguageMode.Mixed;
+        row.ExaminerMode = false;
+        row.MethodologyEmphasis = false;
         row.PreferWorkedExamples = true;
         row.UpdatedAt = DateTimeOffset.UtcNow;
 
@@ -285,6 +291,9 @@ public static class CompanionLearnerEndpoints
         englishOnly = row.EnglishOnly,
         // F-010 — explicit mode alongside the legacy bool; the two always agree.
         languageMode = row.LanguageMode.ToString().ToLowerInvariant(),
+        // F-051/F-053 — bounded tutoring modes.
+        examinerMode = row.ExaminerMode,
+        methodologyEmphasis = row.MethodologyEmphasis,
         preferWorkedExamples = row.PreferWorkedExamples,
         updatedAt = row.UpdatedAt,
     };
@@ -895,10 +904,13 @@ public sealed record TestDayChecklistRequest(IReadOnlyDictionary<string, bool> D
 /// <summary>Teaching-style update. Enum names are sent as strings so the wire
 /// format survives a reordering of the enum. <paramref name="LanguageMode"/> is the
 /// F-010 explicit reply language (mixed/english/arabic); when omitted the legacy
-/// <paramref name="EnglishOnly"/> flag decides.</summary>
+/// <paramref name="EnglishOnly"/> flag decides. The F-051/F-053 tutoring modes are
+/// nullable: null = "not sent this save", never a silent flip.</summary>
 public sealed record CompanionPreferenceRequest(
     string TeachingStyle,
     string Depth,
     bool EnglishOnly,
     bool PreferWorkedExamples,
-    string? LanguageMode = null);
+    string? LanguageMode = null,
+    bool? ExaminerMode = null,
+    bool? MethodologyEmphasis = null);
