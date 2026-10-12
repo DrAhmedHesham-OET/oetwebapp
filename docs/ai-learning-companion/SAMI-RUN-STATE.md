@@ -20,18 +20,17 @@ through `pnpm run ship` with their own release ancestry; nothing else in the pla
 | P02d per-source reasons + evaluation-reference binding (F-027/F-028/F-130) | `5a3b68555` (commit `91bf70db6` rebased) | Build images 38260000469 + Deploy production 38260685496, live health 200, green slot, migration `20270123110000` applied |
 | P03 durable proposals + language modes + memory confidence + reset/export (F-008/F-010/F-042/F-090/F-158) | `c759a7351` (commits `7f63e8cd3` + drift fix `5fb750b61`) | Build images 38271065116 + Deploy production 38271555208, live health 200, green slot, migration `20270124090000` applied; Speaking Module CI 38271065296 green after the drift fix |
 | P04a Error-DNA feeders + occurrence idempotency (F-044) | `9c294f13b` | Build images 38273598530 + Deploy production 38274178597, live health 200, green slot, migration `20270124100000` applied; Speaking Module CI 38273598351 green first-try |
+| P04b official paper feeders + exam-version resolver (F-044/F-004) | `fface74fb` (commits `06a8f504f` + build fix) | Build images 38276882819 + Deploy production 38277487659, live health 200, blue slot, migration `20270124110000` applied. First push `06a8f504f` failed compile (nested listening record field is `Type` not `QuestionType`; ApiException namespace), fixed in `fface74fb` — the standard bounded fix-loop |
 
-**P04a (F-044 feeders) is live.** `ErrorDnaOccurrences` (migration `20270124100000`) gives
-occurrence-level provenance with unique (user, pattern, source) — replays never double-count;
-`RecordEvidenceAsync` is occurrence-aware (a stale occurrence over a deleted entry is dropped).
-New feeders: objective wrong answers (Reading/Listening, pattern = the stable error type) at the
-shared objective-submit point, and Speaking criteria at ≤ half their own MaxScore from a
-non-low-confidence canonical assessment (both call sites). Reset clears occurrences with the
-entries. Still open in P04/F-044: official Reading-paper (ReadingAttemptService) and official
-Listening (ListeningLearnerService) feeders — the generic objective path is wired, those two
-paper stores are not yet. Next P04 items: exam-version resolver (F-004), companion-led
-diagnostic intake (F-030), named mastery states (F-080), cross-subtest timings (F-082),
-test-day checklist persistence (F-075); G03/G04 stay owner-gated.
+**P04b is live.** Every released assessment surface now feeds Error DNA: writing grades,
+objective wrong answers, official Reading papers, official Listening (relational), and Speaking
+criteria — all occurrence-idempotent, all best-effort, evidence gates only. F-004 ships the
+effective-dated exam-version substrate: approved rows only (source URL + verifier required),
+resolver never guesses, seeded empty on purpose until the owner supplies verified version
+boundaries; the companion session resolves the learner's exam date against the active version.
+Register after P04b: 104 EXISTS / 47 PARTIAL / 22 MISSING / 11 DEFERRED = 184 (F-004 → EXISTS).
+Remaining P04 items: companion-led diagnostic intake (F-030), named mastery states (F-080),
+cross-subtest timings (F-082), test-day checklist persistence (F-075); G03/G04 stay owner-gated.
 
 **P02 and P03 are complete at implementation level.** P02: all four parts live; F-120, F-027,
 F-130 → EXISTS; F-028 stays PARTIAL (effective-dated override audit view not built). P03:

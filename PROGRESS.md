@@ -11,14 +11,14 @@ Last updated: 2026-10-12
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
 
-## Active checkpoint - SAMI completion plan P01-P03 + P04a COMPLETE (2026-10-12)
+## Active checkpoint - SAMI completion plan P01-P03 + P04 COMPLETE (2026-10-12)
 
 - Plan of record: `docs/ai-learning-companion/REMAINING-WORK-AUDIT-AND-COMPLETION-PLAN-2026-10-12.md` (P01-P13). Executing in plan order.
 - P01 docs `15b91d145`: DECISION_LOG D-008..D-013 canonicalised; PROGRAM-STATUS superseded scope; handoff bannered. Nothing-to-deploy (docs-only) — correct.
 - P02 COMPLETE (a `ce276dc0b`/38250553050, b `10618ed1d`/38251777257 + migration 20270123090000, c `52cbccf11`/38258852407, d `5a3b68555`/38260685496 + migration 20270123110000): badge qualification, immutable release membership/rollback/retrieval pinning, all 10 badge criteria + 7 wiring points, per-source reasons + evaluationRef binding.
 - P03 COMPLETE `c759a7351` live (Deploy production 38271555208, migration 20270124090000): pending proposals (scores + study plans) durable in CompanionPendingProposals; EN/AR/mixed preference + per-thread override (PUT /threads/{id}/language); memory confidence/support/corrections derived in GET /memory; reset scope=learned|all + retained-inventory response + DELETE /preferences; export = full inventory. EF drift lesson: CLR initializer ≠ EF default — never hand-add HasDefaultValue to a snapshot.
-- P04a F-044 feeders `9c294f13b` live (Deploy production 38274178597, migration 20270124100000): ErrorDnaOccurrences = occurrence-level provenance, unique (user, pattern, source), replays never double-count; objective (Reading/Listening wrong answers) + Speaking (criterion ≤ half MaxScore, non-low-confidence) feeders live alongside the writing feeder; reset clears occurrences.
-- Register after P04a: F-044 evidence updated (stays PARTIAL — official paper-store feeders + impact evidence open). Next: P04b (exam-version resolver F-004, diagnostic intake F-030, mastery states F-080, timings F-082, checklist F-075). All behavioural changes not tested — owner QA.
+- P04 COMPLETE (a `9c294f13b`/38274178597 + migration 20270124100000, b `fface74fb`/38277487659 + migration 20270124110000): ErrorDnaOccurrences = occurrence-level provenance, replays never double-count; feeders cover writing, objective, official Reading papers, official Listening relational, and Speaking criteria (evidence gates only); ExamVersions = approved-only effective-dated resolver (source+verifier required, never guesses, seeded empty), audited admin CRUD, companion session resolves exam date → version.
+- Register after P04: 104 EXISTS / 47 PARTIAL / 22 MISSING / 11 DEFERRED = 184 (F-004 → EXISTS; F-044 stays PARTIAL on impact evidence). Next: P04 remainder (diagnostic intake F-030, mastery states F-080, timings F-082, checklist F-075), then P05+. All behavioural changes not tested — owner QA.
 
 ## Active checkpoint - Direct OpenCode gateway (2026-10-08)
 

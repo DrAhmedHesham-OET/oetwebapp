@@ -6,6 +6,10 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10-12 16:32 | CI triage | CI triage | 38278167824 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | fface74fb |
+| 2026-10-12 16:27 | CI triage | CI triage | 38277487517 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | fface74fb |
+| 2026-10-12 16:27 | Deploy production | Deploy production | 38277487659 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | fface74fb |
+| 2026-10-12 16:21 | Build images | Build images | 38276882819 | Detect what changed=success Syntax gate (seconds)=success Deployment contract guards=success Typecheck + lint=success build-api=success Retag unchanged agent-gateway=success Retag unchanged db-backup=success Retag unchanged web=success build-backup=skipped build-web=skipped build-agent-gateway=skipped Publish verified release provenance=success | SUCCESS | fface74fb |
 | 2026-10-12 16:03 | CI triage | CI triage | 38274722594 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 9c294f13b |
 | 2026-10-12 15:59 | CI triage | CI triage | 38274178579 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 9c294f13b |
 | 2026-10-12 15:59 | Deploy production | Deploy production | 38274178597 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 9c294f13b |
