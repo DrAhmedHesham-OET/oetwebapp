@@ -26,6 +26,7 @@ through `pnpm run ship` with their own release ancestry; nothing else in the pla
 | P05 reconciled paper-inventory report (F-018 exit) | `dc90c6674` | Build images 38299417640 + Deploy production 38299977516, live health 200. Green first-try |
 | P06a tutoring modes + selection context (F-051/F-053/F-095) | `f5e5e309e` | Build images 38302209747 + Deploy production 38302870546, live health 200, green slot, migration `20270125090000` applied; Speaking Module CI 38302209732 green first-try |
 | P06b authoritative Speaking context + per-part coaching (F-096/F-068/F-069) | `ed160ee89` (commit `bb212ec4a` + 2 build fixes) | Build images 38307014277 + Deploy production 38307429332, live health 200, blue slot. Fixes: SpeakingSession is RolePlayCard-based (Mode/State/ScenarioTitle — NOT the ConversationSession fields), and nested interpolators are not accepted (card label precomputed) |
+| P07 evidence projection + reminder/report tools (F-105/F-108/F-109) | `061cbf1d9` | Build images 38315398457 + Deploy production 38315839945, live health 200, green slot. Green first-try |
 
 **P06 is COMPLETE at backend level** (P06a modes + selection; P06b authoritative Speaking
 context, per-part Reading coaching with distractor susceptibility, per-part Listening coaching
@@ -36,6 +37,8 @@ existing APIs — an ordinary feature on the current design, not the frozen rede
 stays the Speaking redirect (G02 owner-gated). **Next: P07** (actual actions and the
 tutor/support lifecycle: shared evidence projection, staff queue, confirmed reminder and
 report-answer tools, tutor notes provenance).
+
+**P07 first slice is live.** CompanionEvidenceProjection is the ONE evidence source behind both the handoff summary and the tutor pre-session brief (score trend, evidenced errors, recommended focus from the learner's own record). companion_set_reminder creates a real in-app notification (new LearnerCompanionReminder catalog event, in-app only) with thread:turn as the action reference — same-turn retries dedupe via the platform's own DedupeKey. companion_report_answer files wrong-answer reports into the existing support-handoff workflow, idempotent per (learner, question, open). Register after this slice: 119 EXISTS / 33 PARTIAL / 21 MISSING / 11 DEFERRED = 184 (F-105, F-108, F-109 → EXISTS). Remaining P07: tutor notes into memory with tutor_note provenance; adherence and open-question tracking. **Next: P08** (eligible upgrade + checkout return).
 
 **P05 first slice is live.** CompanionPaperIndexer ingests eligible Published + CandidateVisible +
 published-revision paper assets from the extraction cache — candidate-facing roles only, answer
