@@ -120,18 +120,23 @@ public sealed class CompanionEvidenceProjection(
         }
 
         // F-108 — open questions: the learner's own unresolved handoffs. Real asks
-        // with a reference, not a sentiment read from chat.
-        var openQuestions = await db.CompanionHandoffs.AsNoTracking()
+        // with a reference, not a sentiment read from chat. (The snippet is
+        // truncated in memory: a range indexer cannot sit inside a translated
+        // expression tree.)
+        var openHandoffRows = await db.CompanionHandoffs.AsNoTracking()
             .Where(h => h.UserId == userId && h.Status != "resolved")
             .OrderBy(h => h.CreatedAt)
             .Take(5)
+            .Select(h => new { h.Id, h.Route, h.Status, h.Issue, h.CreatedAt })
+            .ToListAsync(ct);
+        var openQuestions = openHandoffRows
             .Select(h => new CompanionOpenQuestion(
                 h.Id,
                 h.Route,
                 h.Status,
                 h.Issue.Length > 160 ? h.Issue[..160] : h.Issue,
                 h.CreatedAt))
-            .ToListAsync(ct);
+            .ToList();
 
         return new CompanionEvidenceSummary(scores, weaknessRows, focus, adherence, openQuestions);
     }
