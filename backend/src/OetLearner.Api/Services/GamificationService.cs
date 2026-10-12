@@ -179,14 +179,29 @@ public class GamificationService(LearnerDbContext db)
                 Xp = xpRow,
                 CurrentStreak = (int?)streak.CurrentStreak ?? 0,
                 EngagementCurrentStreak = user.CurrentStreak,
-                AttemptCount = db.Attempts.Count(a => a.UserId == user.Id),
+                // Completed attempts only: the seeded criteria read "Complete N
+                // practice attempts", and only the authoritative evaluation
+                // transitions an attempt to Completed — an InProgress/Paused/
+                // Abandoned row has finished nothing and must not satisfy a
+                // completion badge.
+                AttemptCount = db.Attempts.Count(a =>
+                    a.UserId == user.Id &&
+                    a.State == AttemptState.Completed),
                 VocabAdded = db.LearnerVocabularies.Count(v => v.UserId == user.Id),
                 VocabMastered = db.LearnerVocabularies.Count(v =>
                     v.UserId == user.Id &&
                     v.Mastery == "mastered"),
                 ForumPosts = db.ForumThreads.Count(t => t.AuthorUserId == user.Id)
                     + db.ForumReplies.Count(r => r.AuthorUserId == user.Id),
-                ReferralsConverted = db.Referrals.Count(r => r.ReferrerUserId == user.Id),
+                // A referral counts only once actually converted: the apply
+                // endpoint writes a "pending" row and immediately calls
+                // TryAwardSafeAsync for the referrer, so counting every row
+                // awarded conversion badges for registrations that never
+                // converted. "credited" is the step beyond converted (reward
+                // paid) and implies it.
+                ReferralsConverted = db.Referrals.Count(r =>
+                    r.ReferrerUserId == user.Id &&
+                    (r.Status == "converted" || r.Status == "credited")),
                 PronunciationDrills = db.PronunciationAttempts.Count(p =>
                     p.UserId == user.Id && p.Status == "completed")
             })
