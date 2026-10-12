@@ -137,6 +137,29 @@ public sealed class AiAssistantGateway(
             yield break;
         }
 
+        // OpenCode Go (owner directive 12 Oct 2026) is for the ADMIN assistant only. A qualified Go id
+        // reaching the tutor or candidate assistant (a stale route or pin) is refused, never served.
+        if (AssistantModelCatalog.IsOpenCodeGoModel(requestedModel) && featureCode != AiFeatureCodes.AiAssistantAdmin)
+        {
+            await RecordFailureAsync(
+                featureCode,
+                userId,
+                requestedProviderCode,
+                requestedModel,
+                AiCallOutcome.GatewayRefused,
+                "opencode_go_admin_only",
+                "OpenCode Go models are available to admins only.",
+                requestSystemPrompt: null,
+                requestUserPrompt: messages.LastOrDefault(m => m.Role == "user")?.Content,
+                startedAt,
+                stopwatch,
+                CancellationToken.None);
+            yield return new LlmTextChunk(
+                "This model is available to admins only. An admin can choose another model on the "
+                + "Sami Model & Provider page.");
+            yield break;
+        }
+
         // OpenCode models are only offered on the learner and staff assistants.
         var primaryIsOpenCode = IsOpenCodeCode(requestedProviderCode);
         if (primaryIsOpenCode && featureCode != AiFeatureCodes.AiAssistantLearner && featureCode != AiFeatureCodes.AiAssistantAdmin
@@ -422,6 +445,8 @@ public sealed class AiAssistantGateway(
         {
             var candidate = chain[attempt];
             var candidateIsOpenCode = IsOpenCodeCode(candidate.ProviderCode);
+            // A qualified Go id carries its prefix and effort; the gateway gets the native id and the effort.
+            var candidateIsOpenCodeGo = candidateIsOpenCode && AssistantModelCatalog.IsOpenCodeGoModel(candidate.Model);
             var isLastCandidate = attempt == chain.Count - 1;
 
             // Rebuilt per candidate rather than mutated: ProviderCode and Model are init-only, and
@@ -445,10 +470,12 @@ public sealed class AiAssistantGateway(
             {
                 ProviderCode = candidate.ProviderCode,
                 Model = isAnthropic
-                    ? AssistantModelCatalog.NativeClaudeModel(candidate.Model) : candidate.Model,
+                    ? AssistantModelCatalog.NativeClaudeModel(candidate.Model)
+                    : candidateIsOpenCodeGo ? AssistantModelCatalog.NativeOpenCodeModel(candidate.Model) : candidate.Model,
                 EnableExtendedThinking = isAnthropic,
                 ThinkingEffort = isAnthropic
-                    ? AssistantModelCatalog.ClaudeEffort(candidate.Model) ?? (candidate.Model.Contains("haiku") || candidate.Model.Contains("opus") ? "medium" : "high") : null,
+                    ? AssistantModelCatalog.ClaudeEffort(candidate.Model) ?? (candidate.Model.Contains("haiku") || candidate.Model.Contains("opus") ? "medium" : "high")
+                    : candidateIsOpenCodeGo ? AssistantModelCatalog.ModelEffort(candidate.Model) : null,
                 ChatSession = isClaudeSub,
                 SystemPrompt = candidateSystem,
                 UserPrompt = userPrompt,
@@ -848,7 +875,8 @@ public sealed class AiAssistantGateway(
         var fallbackModel = await ReadConfiguredFallbackModelAsync(featureCode, ct);
         if (fallbackModel is not null
             && AssistantModelCatalog.IsSelectable(fallbackModel)
-            && !(isLearner && AssistantModelCatalog.IsClaudeApiModel(fallbackModel)))
+            && !(isLearner && AssistantModelCatalog.IsClaudeApiModel(fallbackModel))
+            && !(AssistantModelCatalog.IsOpenCodeGoModel(fallbackModel) && featureCode != AiFeatureCodes.AiAssistantAdmin))
         {
             Add(AssistantModelCatalog.ProviderCodeForModel(fallbackModel), fallbackModel);
         }
@@ -861,7 +889,10 @@ public sealed class AiAssistantGateway(
             ct.ThrowIfCancellationRequested();
             // One entry per provider, except browser targets: two models on the UBAG row (ChatGPT and
             // Gemini) are different services, so a ChatGPT primary may fall back to Gemini.
-            var dedupeKey = string.Equals(code, "ubag", StringComparison.OrdinalIgnoreCase) ? $"{code}|{model}" : code;
+            // OpenCode likewise: a failing model may fail over to a DIFFERENT model on the same row.
+            var dedupeKey = string.Equals(code, "ubag", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(code, OpenCodeProviderDefaults.ProviderCode, StringComparison.OrdinalIgnoreCase)
+                ? $"{code}|{model}" : code;
             if (!seen.Add(dedupeKey)) continue;
 
             // Learner browser execution is limited to the owner's curated choices.

@@ -118,12 +118,14 @@ public static class AiAssistantEndpoints
                     return new ApiErrorResult(400, "ai_assistant_model_unavailable", "This UBAG model is not available right now.");
             }
 
+            if (AssistantModelCatalog.IsOpenCodeGoModel(model) && GetUserRole(ctx.User) != ApplicationUserRoles.Admin)
+                return new ApiErrorResult(403, "ai_assistant_model_role_not_allowed", "OpenCode Go models are available to admins only.");
             if (AssistantModelCatalog.IsServedByOpenCode(model))
             {
                 // Role first, so a non-learner learns nothing about whether the provider is switched on.
                 if (GetUserRole(ctx.User) is not (ApplicationUserRoles.Learner or ApplicationUserRoles.Admin or ApplicationUserRoles.Expert))
                     return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "This model is only available to learners and staff.");
-                if (!(await GetOpenCodeModelsAsync(providerRegistry, ct)).Contains(model!))
+                if (!(await GetOpenCodeModelsAsync(providerRegistry, ct)).Contains(AssistantModelCatalog.NativeOpenCodeModel(model!)))
                     return new ApiErrorResult(400, "ai_assistant_model_unavailable", "This model is not available right now.");
             }
 
@@ -173,10 +175,22 @@ public static class AiAssistantEndpoints
                 ? AssistantModelCatalog.ClaudeApiModels.ToArray()
                 : Array.Empty<string>();
             var groups = new List<object>();
+            // A group also carries each model's reasoning efforts (and, for OpenCode Go, its display
+            // name), so the picker shows a per-model effort dropdown without hardcoding vendor facts.
+            object GroupOf(string provider, string label, string[] ids) => new
+            {
+                provider,
+                label,
+                models = ids,
+                efforts = ids.Where(id => AssistantModelCatalog.EffortsFor(id).Length > 0)
+                    .ToDictionary(id => id, id => AssistantModelCatalog.EffortsFor(id), StringComparer.Ordinal),
+                labels = ids.Where(AssistantModelCatalog.IsOpenCodeGoModel)
+                    .ToDictionary(id => id, AssistantModelCatalog.SamiModelLabel, StringComparer.Ordinal),
+            };
             if (claudeModels.Length > 0)
-                groups.Add(new { provider = AssistantModelCatalog.ClaudeSubscriptionProviderCode, label = "Claude (Max subscription)", models = claudeModels });
+                groups.Add(GroupOf(AssistantModelCatalog.ClaudeSubscriptionProviderCode, "Claude (Max subscription)", claudeModels));
             if (ubagModels.Length > 0)
-                groups.Add(new { provider = UbagProviderRouteDefaults.ProviderCode, label = "UBAG", models = ubagModels });
+                groups.Add(GroupOf(UbagProviderRouteDefaults.ProviderCode, "UBAG", ubagModels));
             var models = claudeModels.Concat(ubagModels);
 
             // Z.AI group for both roles. Offered only while that row is active and credentialed, so the
@@ -208,8 +222,20 @@ public static class AiAssistantEndpoints
                 }
             }
 
-            // The direct OpenCode gateway is no longer offered in the staff selector (owner decision 8).
-            // Its adapter is untouched and a thread already pinned to it keeps working.
+            // OpenCode Go (owner directive 12 Oct 2026): offered to ADMINS only, from the subscription
+            // row, and only while that row is active, keyed and on the Go endpoint. Ids are qualified
+            // (`opencode|<model>`) because several GLM ids also exist on Z.AI, which serves the bare id.
+            if (GetUserRole(ctx.User) == ApplicationUserRoles.Admin)
+            {
+                var openCode = await GetOpenCodeReadinessAsync(providerRegistry, ct);
+                if (openCode.Ready)
+                {
+                    var openCodeIds = openCode.Models.Select(m => AssistantModelCatalog.OpenCodeModelPrefix + m).ToArray();
+                    groups.Add(GroupOf(OpenCodeProviderDefaults.ProviderCode, "OpenCode Go (subscription)", openCodeIds));
+                    models = models.Concat(openCodeIds);
+                }
+            }
+
             return Results.Ok(new { groups, models = models.ToArray() });
         }).RequireRateLimiting("PerUser");
 
@@ -635,6 +661,7 @@ public static class AiAssistantEndpoints
             [FromServices] LearnerDbContext db,
             [FromServices] ISystemPromptProvider systemPrompts,
             [FromServices] IRuntimeSettingsProvider settingsProvider,
+            [FromServices] IAiProviderRegistry providerRegistry,
             CancellationToken ct = default) =>
         {
             var routes = await db.AiFeatureRoutes
@@ -711,7 +738,18 @@ public static class AiAssistantEndpoints
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
-            var availableModels = curated;
+            // OpenCode Go ids are admin-only: the admin list gets them while the row is ready; the tutor
+            // and candidate lists never do. A route already saved on one is still listed (through
+            // routedModels) so the dropdown can show it, and the admin list is the only one that keeps it.
+            var openCodeStatus = await GetOpenCodeReadinessAsync(providerRegistry, ct);
+            var openCodeIds = openCodeStatus.Ready
+                ? openCodeStatus.Models.Select(m => AssistantModelCatalog.OpenCodeModelPrefix + m).ToArray()
+                : Array.Empty<string>();
+            var expertAvailableModels = curated.Where(m => !AssistantModelCatalog.IsOpenCodeGoModel(m)).ToArray();
+            var availableModels = curated.Concat(openCodeIds)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
             var learnerFeatureCode = AssistantFeatureCodeForRole(ApplicationUserRoles.Learner);
             var learnerCurrent = new[]
             {
@@ -723,7 +761,10 @@ public static class AiAssistantEndpoints
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
-            var modelLabels = curated.ToDictionary(m => m, AssistantModelCatalog.SamiModelLabel, StringComparer.Ordinal);
+            var modelLabels = availableModels.ToDictionary(m => m, AssistantModelCatalog.SamiModelLabel, StringComparer.Ordinal);
+            var modelEfforts = availableModels
+                .Where(m => AssistantModelCatalog.EffortsFor(m).Length > 0)
+                .ToDictionary(m => m, m => AssistantModelCatalog.EffortsFor(m), StringComparer.Ordinal);
 
             var availableTools = catalogTools
                 .Concat(grants.Select(g => g.ToolCode))
@@ -731,7 +772,23 @@ public static class AiAssistantEndpoints
                 .OrderBy(t => t, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
 
-            return Results.Ok(new { roles, availableModels, learnerAvailableModels, modelLabels, availableTools });
+            return Results.Ok(new
+            {
+                roles,
+                availableModels,
+                expertAvailableModels,
+                learnerAvailableModels,
+                modelLabels,
+                modelEfforts,
+                availableTools,
+                openCode = new
+                {
+                    ready = openCodeStatus.Ready,
+                    endpoint = openCodeStatus.Endpoint,
+                    message = openCodeStatus.Message,
+                    modelCount = openCodeStatus.Models.Length,
+                },
+            });
         });
 
         // NOT IMPLEMENTED BY DESIGN.
@@ -806,9 +863,16 @@ public static class AiAssistantEndpoints
                     // catalog's provider overrides the route's, so saving one
                     // here would make OpenCode the feature default with no
                     // route approval. Refused with its own code, not "unknown".
-                    if (AssistantModelCatalog.IsServedByOpenCode(roleConfig.Model.Trim()))
+                    if (AssistantModelCatalog.IsServedByOpenCode(roleConfig.Model.Trim())
+                        && !AssistantModelCatalog.IsOpenCodeGoModel(roleConfig.Model.Trim()))
                     {
-                        return new ApiErrorResult(400, "ai_assistant_model_not_defaultable", $"OpenCode model '{roleConfig.Model.Trim()}' can only be chosen per conversation by a learner; it cannot be the default for role '{role}'.");
+                        return new ApiErrorResult(400, "ai_assistant_model_not_defaultable", $"OpenCode model '{roleConfig.Model.Trim()}' can only be chosen per conversation by a learner; it cannot be the default for role '{role}'. Use the OpenCode Go entry (admins only).");
+                    }
+
+                    if (AssistantModelCatalog.IsOpenCodeGoModel(roleConfig.Model.Trim())
+                        && !string.Equals(role, ApplicationUserRoles.Admin, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "OpenCode Go models are available to admins only.");
                     }
 
                     if (string.Equals(role, ApplicationUserRoles.Learner, StringComparison.OrdinalIgnoreCase)
@@ -846,6 +910,12 @@ public static class AiAssistantEndpoints
                             && AssistantModelCatalog.IsClaudeApiModel(fallback))
                         {
                             return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "Claude is available to admins and tutors only, never to candidates.");
+                        }
+
+                        if (AssistantModelCatalog.IsOpenCodeGoModel(fallback)
+                            && !string.Equals(role, ApplicationUserRoles.Admin, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return new ApiErrorResult(400, "ai_assistant_model_role_not_allowed", "OpenCode Go models are available to admins only.");
                         }
                     }
 
@@ -1078,14 +1148,40 @@ public static class AiAssistantEndpoints
         => capability is null
            || (capability.SupportsTools && capability.SupportsStreaming && capability.SupportsVision);
 
-    /// <summary>True while the OpenCode provider row exists and an admin has it active.</summary>
+    /// <summary>The OpenCode models usable right now: the row exists, is active, keyed and on a direct gateway URL.</summary>
     private static async Task<string[]> GetOpenCodeModelsAsync(IAiProviderRegistry providerRegistry, CancellationToken ct)
+        => (await GetOpenCodeReadinessAsync(providerRegistry, ct)).Models;
+
+    /// <summary>
+    /// Whether OpenCode Go can serve the admin assistant, and if not, why in words an admin can act on.
+    /// <c>Ready</c> needs the Go endpoint specifically (<c>/zen/go/v1</c>): the Zen endpoint bills per
+    /// token and is not the subscription the owner asked for. An empty allow-list on the row means "no
+    /// restriction", exactly as the registry enforces it.
+    /// </summary>
+    private sealed record OpenCodeReadiness(bool Ready, string[] Models, string? Endpoint, string? Message);
+
+    private static async Task<OpenCodeReadiness> GetOpenCodeReadinessAsync(IAiProviderRegistry providerRegistry, CancellationToken ct)
     {
         var row = await providerRegistry.FindByCodeAsync(OpenCodeProviderDefaults.ProviderCode, ct);
-        if (row is null || !row.IsActive || row.Dialect != AiProviderDialect.OpenAiCompatible || !OpenCodeProviderDefaults.IsDirectGatewayBaseUrl(row.BaseUrl)
-            || string.IsNullOrWhiteSpace(await providerRegistry.GetPlatformKeyAsync(row.Code, ct))) return [];
+        if (row is null)
+            return new(false, [], null, "The OpenCode provider row does not exist yet. Open Admin > AI Providers and add OpenCode.");
+        if (!row.IsActive)
+            return new(false, [], null, "OpenCode is switched off. Open Admin > AI Providers > OpenCode and turn Active on.");
+        if (row.Dialect != AiProviderDialect.OpenAiCompatible || !OpenCodeProviderDefaults.IsDirectGatewayBaseUrl(row.BaseUrl))
+            return new(false, [], null, "OpenCode's Base URL must be https://opencode.ai/zen/go/v1 (the OpenCode Go endpoint). Fix it in Admin > AI Providers > OpenCode.");
+        if (string.IsNullOrWhiteSpace(await providerRegistry.GetPlatformKeyAsync(row.Code, ct)))
+            return new(false, [], null, "No API key is saved for OpenCode. Open Admin > AI Providers > OpenCode and paste your OpenCode Go API key (an API key, not OAuth).");
+
+        var endpoint = Uri.TryCreate(row.BaseUrl, UriKind.Absolute, out var uri) && uri.AbsolutePath.TrimEnd('/') == "/zen/go/v1" ? "go" : "zen";
         var allowed = row.AllowedModelsCsv.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        return AssistantModelCatalog.OpenCodeModels.Where(m => allowed.Contains(m, StringComparer.Ordinal)).ToArray();
+        var models = AssistantModelCatalog.OpenCodeModels
+            .Where(m => allowed.Length == 0 || allowed.Contains(m, StringComparer.Ordinal))
+            .ToArray();
+        if (models.Length == 0)
+            return new(false, [], endpoint, "OpenCode's allowed-model list contains none of the Go models. Clear that list (empty means all) in Admin > AI Providers > OpenCode.");
+        if (endpoint != "go")
+            return new(false, models, endpoint, "OpenCode is pointed at the pay-per-token Zen endpoint, not your Go subscription. Set its Base URL to https://opencode.ai/zen/go/v1.");
+        return new(true, models, endpoint, null);
     }
 
     /// <summary>

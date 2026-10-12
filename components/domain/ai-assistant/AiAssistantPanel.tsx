@@ -9,7 +9,7 @@ import { SamiAvatar } from './SamiAvatar';
 import { useAiAssistantContext } from '@/contexts/ai-assistant-context';
 import { buildSurfaceContext } from '@/lib/ai-assistant/surface-context';
 import { useAuth } from '@/contexts/auth-context';
-import { assistantModelLabel } from '@/lib/ai-assistant/model-label';
+import { assistantEffortLabel, assistantModelLabel } from '@/lib/ai-assistant/model-label';
 import { getAssistantRole } from '@/lib/ai-assistant/permissions';
 
 export interface AiAssistantPanelProps {
@@ -117,11 +117,26 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
   };
 
   const [selectedModel, selectedEffort = ''] = (threadModel ?? '').split('|effort=');
-  // Claude is served by the owner's Max subscription (provider `writing-claude-sub`); `anthropic` is the
-  // retired paid-API group. Either way the model + reasoning-effort controls apply.
-  const isClaudeGroup = (provider: string) => provider === 'anthropic' || provider === 'writing-claude-sub';
-  const claudeSelected = modelGroups.some((g) => isClaudeGroup(g.provider) && g.models.includes(selectedModel));
-  const effortLabel = selectedModel.includes('haiku') || selectedModel.includes('opus') ? 'Default (Medium)' : 'Default (High)';
+  // The server lists each model's reasoning efforts (Claude on the Max subscription, OpenCode Go) and the
+  // display names it owns; a model with no entry gets no effort control.
+  const effortsFor = (model: string): string[] => {
+    for (const g of modelGroups) {
+      const efforts = g.efforts?.[model];
+      if (efforts && efforts.length > 0) return efforts;
+    }
+    return [];
+  };
+  const labelFor = (model: string): string => {
+    for (const g of modelGroups) {
+      const label = g.labels?.[model];
+      if (label) return label;
+    }
+    return assistantModelLabel(model);
+  };
+  const selectedEfforts = effortsFor(selectedModel);
+  const effortLabel = !selectedModel.startsWith('claude-')
+    ? 'Default'
+    : selectedModel.includes('haiku') || selectedModel.includes('opus') ? 'Default (Medium)' : 'Default (High)';
 
   return (
     <div
@@ -288,8 +303,8 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
           disabled={modelsLoading || isStreaming}
           onChange={(e) => {
             const model = e.target.value;
-            const isClaude = modelGroups.some((g) => isClaudeGroup(g.provider) && g.models.includes(model));
-            void setThreadModel(model === '' ? null : isClaude && selectedEffort ? `${model}|effort=${selectedEffort}` : model);
+            const keepEffort = selectedEffort && effortsFor(model).includes(selectedEffort) ? selectedEffort : '';
+            void setThreadModel(model === '' ? null : keepEffort ? `${model}|effort=${keepEffort}` : model);
           }}
           className="min-w-0 flex-1 truncate rounded-lg border border-border bg-background px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
         >
@@ -301,38 +316,36 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
                     <optgroup key={group.provider || group.label} label={group.label}>
                       {group.models.map((model) => (
                         <option key={`${group.provider}:${model}`} value={model}>
-                          {assistantModelLabel(model)}
+                          {labelFor(model)}
                         </option>
                       ))}
                     </optgroup>
                   ))}
                   {selectedModel && !modelGroups.some((group) => group.models.includes(selectedModel)) && (
-                    <option value={selectedModel}>{assistantModelLabel(selectedModel)} (unavailable)</option>
+                    <option value={selectedModel}>{labelFor(selectedModel)} (unavailable)</option>
                   )}
                 </>
               )
             : (availableModels.length > 0 ? availableModels : threadModel ? [threadModel] : []).map((model) => (
                 <option key={model} value={model}>
-                  {assistantModelLabel(model)}
+                  {labelFor(model)}
                 </option>
               ))}
         </select>
-        {claudeSelected && <div className="flex w-full items-center gap-2">
+        {selectedEfforts.length > 0 && <div className="flex w-full items-center gap-2">
           <label htmlFor="assistant-claude-effort" className="shrink-0 text-xs font-medium text-muted">Reasoning effort</label>
           <select
             id="assistant-claude-effort"
-            aria-label="Claude reasoning effort"
+            aria-label="Reasoning effort"
             value={selectedEffort}
             disabled={modelsLoading || isStreaming}
             onChange={(e) => void setThreadModel(e.target.value ? `${selectedModel}|effort=${e.target.value}` : selectedModel)}
             className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
           >
             <option value="">{effortLabel}</option>
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-            <option value="xhigh">Extra High</option>
-            <option value="max">Max</option>
+            {selectedEfforts.map((effort) => (
+              <option key={effort} value={effort}>{assistantEffortLabel(effort)}</option>
+            ))}
           </select>
         </div>}
       </div>

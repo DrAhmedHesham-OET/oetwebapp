@@ -202,6 +202,10 @@ public sealed class RegistryBackedProvider(
         // OpenCode sends reasoning_effort only when its own row sets one: the env default is tuned
         // for other vendors' models and must not leak onto the gateway.
         var reasoningEffort = openCode ? rowReasoningEffort : rowReasoningEffort ?? options.Value.ReasoningEffort;
+        // An admin's per-conversation / per-audience effort pick (Sami on OpenCode Go) wins over the row's
+        // setting. Only the assistant gateway sets ThinkingEffort for this provider.
+        if (openCode && !string.IsNullOrWhiteSpace(request.ThinkingEffort))
+            reasoningEffort = request.ThinkingEffort!.Trim().ToLowerInvariant();
 
         // The probed capability for the model we are about to call. Resolved ONCE here because three
         // decisions depend on it (streaming, response_format, max_tokens) and the previous arrangement

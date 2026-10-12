@@ -123,3 +123,30 @@ Owner manual QA: a learner receives an OET study reply; old Claude/UBAG/GLM pins
 All admin accounts already had the dashboard chatbot. The expert/instructor launcher is now mounted for every expert account without the learner feature flag. Model discovery, selection and direct gateway inference now admit the expert role. Existing execution-time read-only guards, role tool grants and the learner single-model/study-only policy remain enforced. This does not expand the separate Owner Agent Console allowlist; that scope awaits clarification.
 
 Build images 37694493229 and Deploy production 37695201719 succeeded for release 3b17f4f7bf7241f99e290a40c0867d1a20034224. Live headers/router/image proof match the green slot; web sha256:ab9f23786a65125fba27224d7a08562b6f159a23d4d345e03625025109677bee, API sha256:60f5c2899019817ee01f0af73ab8f8ab7a47b074564223d02aa6721c35006054. Manual account-level and chat acceptance remains **not tested—owner QA**.
+
+## Admin Sami on OpenCode Go, 2026-10-12
+
+Owner directive: admin Sami uses the **OpenCode Go subscription through its API key** (never OAuth) with
+every Go model that speaks chat-completions, each with its own reasoning-effort dropdown. Functional
+acceptance: **not tested - owner QA**.
+
+- **Admins only.** The picker group "OpenCode Go (subscription)" is returned to the admin role only. A
+  qualified id (`opencode|<model>[|effort=<level>]`) is refused for tutors and candidates at the picker,
+  the config save, the thread pin and the gateway (`opencode_go_admin_only`).
+- **Qualified ids.** `glm-5.3-flash` and `glm-5.3` are also Z.AI models and Z.AI serves the bare id, so
+  the OpenCode Go entry carries the `opencode|` prefix. Bare OpenCode ids keep their old meaning.
+- **Ready means:** the `opencode` row is Active, has an API key saved, its Base URL is
+  `https://opencode.ai/zen/go/v1` (the Zen URL is pay-per-token and is reported as "not your Go
+  subscription"), and its allowed-model list is empty or contains the Go models. The reason a row is not
+  ready is shown on `/admin/ai-assistant/config`.
+- **Models (18):** `OpenCodeProviderDefaults.GoChatModels`. Deliberately absent: models on `/responses`
+  or `/messages` (grok-*, gpt-*-luna, muse-spark-*, claude-haiku-5-5, minimax-*, qwen3.7/3.8-*) because
+  this client does not speak those protocols, and `*-free` preview models because free gateway models
+  may train on submitted data.
+- **Reasoning effort:** per request, from the model id suffix. DeepSeek and GLM: low / high / max.
+  Other families: low / medium / high (the set the OpenCode client sends; not individually verified).
+  "Default" uses the row's own setting.
+- **Fallback:** the per-audience fallback model may also be an OpenCode Go model; a failing OpenCode
+  model fails over to a different model on the same row.
+- **Allow-list:** migration `20270122100000_WidenOpenCodeAllowedModels` widens an untouched default
+  list on the row to the Go list; an empty list already means "no restriction".

@@ -130,6 +130,7 @@ public static class AssistantModelCatalog
     public static bool IsStaffSamiModel(string? model) =>
         !string.IsNullOrWhiteSpace(model)
         && ((ClaudeSubscriptionEnabledForStaff && IsClaudeApiModel(model))
+            || IsOpenCodeGoModel(model)
             || StaffSamiNonClaudeModels.Contains(model.Trim(), StringComparer.Ordinal));
 
     /// <summary>Plain-language label for the config selector; unknown ids show as themselves.</summary>
@@ -139,6 +140,7 @@ public static class AssistantModelCatalog
         if (string.Equals(model, "gemini_web|3.8 Flash High", StringComparison.Ordinal)) return "Google Gemini — 3.8 Flash High";
         if (string.Equals(model, ZaiProviderDefaults.DefaultModel, StringComparison.OrdinalIgnoreCase)) return "GLM-5.3-Flash (Z.AI)";
         if (IsClaudeApiModel(model)) return $"Claude — {NativeClaudeModel(model)}";
+        if (IsOpenCodeGoModel(model)) return $"{OpenCodeProviderDefaults.LabelFor(NativeOpenCodeModel(model))} · OpenCode Go";
         return model;
     }
 
@@ -162,12 +164,54 @@ public static class AssistantModelCatalog
     public static bool IsServedByOpenCode(string? model) =>
         string.Equals(ProviderCodeForModel(model), OpenCodeProviderDefaults.ProviderCode, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Prefix of an OpenCode Go model chosen from the admin picker (<c>opencode|kimi-k3</c>, with an
+    /// optional <c>|effort=high</c>). Qualified because several GLM ids also exist on Z.AI, which serves
+    /// the bare id; the prefix is what says "through the OpenCode Go subscription". Admin only.
+    /// </summary>
+    public const string OpenCodeModelPrefix = "opencode|";
+
+    /// <summary>The gateway's own model id: the prefix and any effort suffix removed.</summary>
+    public static string NativeOpenCodeModel(string model)
+    {
+        var native = model.Split("|effort=", 2, StringSplitOptions.None)[0].Trim();
+        return native.StartsWith(OpenCodeModelPrefix, StringComparison.Ordinal) ? native[OpenCodeModelPrefix.Length..] : native;
+    }
+
+    /// <summary>The reasoning effort carried by a model id (<c>|effort=</c>), or null.</summary>
+    public static string? ModelEffort(string? model) => ClaudeEffort(model);
+
+    /// <summary>A qualified OpenCode Go id whose model is on the Go list and whose effort (if any) is valid for it.</summary>
+    public static bool IsOpenCodeGoModel(string? model)
+    {
+        if (string.IsNullOrWhiteSpace(model)) return false;
+        var trimmed = model.Trim();
+        if (!trimmed.StartsWith(OpenCodeModelPrefix, StringComparison.Ordinal)) return false;
+        var native = NativeOpenCodeModel(trimmed);
+        if (!OpenCodeModelSet.Contains(native)) return false;
+        var effort = ModelEffort(trimmed);
+        return effort is null || OpenCodeProviderDefaults.ReasoningEfforts(native).Contains(effort, StringComparer.Ordinal);
+    }
+
+    /// <summary>The reasoning efforts an admin may choose for this model; empty = no effort control.</summary>
+    public static string[] EffortsFor(string? model)
+    {
+        if (string.IsNullOrWhiteSpace(model)) return [];
+        var trimmed = model.Trim();
+        if (trimmed.StartsWith(OpenCodeModelPrefix, StringComparison.Ordinal))
+            return OpenCodeModelSet.Contains(NativeOpenCodeModel(trimmed))
+                ? OpenCodeProviderDefaults.ReasoningEfforts(NativeOpenCodeModel(trimmed))
+                : [];
+        return IsClaudeApiModel(trimmed) ? ClaudeEfforts : [];
+    }
+
     public static bool IsZaiModel(string? model) =>
         !string.IsNullOrWhiteSpace(model) && ZaiModelSet.Contains(model.Trim());
 
     /// <summary>Claude + UBAG + Z.AI. Used by the admin default-model save.</summary>
     public static bool IsSelectable(string? model) =>
-        (ClaudeSubscriptionEnabledForStaff && IsClaudeApiModel(model)) || IsUbagModel(model) || IsZaiModel(model);
+        (ClaudeSubscriptionEnabledForStaff && IsClaudeApiModel(model)) || IsUbagModel(model) || IsZaiModel(model)
+        || IsOpenCodeGoModel(model);
 
 /// <summary>
     /// Models any staff or learner conversation may be pinned to: everything the picker offers
@@ -198,6 +242,7 @@ public static class AssistantModelCatalog
     {
         // A Claude model id is served by the Claude Max subscription route, never the paid API row.
         if (IsClaudeApiModel(model)) return ClaudeSubscriptionProviderCode;
+        if (IsOpenCodeGoModel(model)) return OpenCodeProviderDefaults.ProviderCode;
         if (IsUbagModel(model)) return UbagProviderRouteDefaults.ProviderCode;
         // Z.AI before OpenCode: several GLM ids are offered by BOTH vendors, and Z.AI is the owner's
         // directed provider, so it wins the mapping and the OpenCode gateway keeps only its
@@ -213,7 +258,7 @@ public static class AssistantModelCatalog
         AnthropicProviderCode => "Claude (API)",
         ClaudeSubscriptionProviderCode => "Claude (Max subscription)",
         ZaiProviderDefaults.ProviderCode => "Z.AI (GLM)",
-        OpenCodeProviderDefaults.ProviderCode => "Direct OpenCode gateway",
+        OpenCodeProviderDefaults.ProviderCode => "OpenCode Go (subscription)",
         _ when string.Equals(providerCode, UbagProviderRouteDefaults.ProviderCode, StringComparison.OrdinalIgnoreCase) => "UBAG (browser)",
         _ => providerCode ?? "Unknown",
     };

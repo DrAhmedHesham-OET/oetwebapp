@@ -46,7 +46,57 @@ public static class OpenCodeProviderDefaults
     /// <summary>Models served on the chat-completions protocol that this client speaks. Anything
     /// else on the gateway uses /responses, /messages or a Google protocol and would be refused.
     /// Free gateway models may train on submitted data and must never be listed here.</summary>
-    public static readonly string[] CuratedChatModels = ["deepseek-v4.1-flash", "glm-5.3-flash", "glm-5.3"];
+    /// <summary>
+    /// Every model the OpenCode Go plan serves on the chat-completions protocol (owner directive
+    /// 12 Oct 2026: "all models" for admin Sami). Source: the official Go models page (it names the
+    /// protocol per model), cross-checked against models.dev; only ids both sources agree on are here.
+    ///
+    /// <para>
+    /// Left out on purpose, and the reason matters: (a) models served on <c>/responses</c> (grok-*,
+    /// gpt-*-luna, muse-spark-*) or <c>/messages</c> (claude-haiku-5-5, minimax-*, qwen3.7/3.8-*) — this
+    /// client speaks chat-completions only, so offering them would offer models that fail;
+    /// (b) <c>*-free</c> preview models — free gateway models may train on submitted data.
+    /// </para>
+    /// </summary>
+    public static readonly (string Id, string Label)[] GoChatModels =
+    [
+        ("deepseek-v4.1-flash", "DeepSeek V4.1 Flash"),
+        ("deepseek-v4-pro", "DeepSeek V4 Pro"),
+        ("deepseek-v4-flash", "DeepSeek V4 Flash"),
+        ("deepseek-v4-flash-vision-exp", "DeepSeek V4 Flash Vision (experimental)"),
+        ("glm-5.3-flash", "GLM-5.3-Flash"),
+        ("glm-5.3", "GLM-5.3"),
+        ("glm-5.2", "GLM-5.2"),
+        ("kimi-k3", "Kimi K3"),
+        ("kimi-k2.7-code", "Kimi K2.7 Code"),
+        ("kimi-k2.6", "Kimi K2.6"),
+        ("longcat-2.0", "LongCat 2.0"),
+        ("mimo-v2.6-flash", "MiMo V2.6 Flash"),
+        ("mimo-v2.6-pro", "MiMo V2.6 Pro"),
+        ("mimo-v2.5", "MiMo V2.5"),
+        ("mimo-v2.5-pro", "MiMo V2.5 Pro"),
+        ("hy4-preview", "Hy4 Preview"),
+        ("hy3", "Hy3"),
+        ("space-bunny", "Space Bunny"),
+    ];
+
+    public static readonly string[] CuratedChatModels = GoChatModels.Select(m => m.Id).ToArray();
+
+    /// <summary>Plain-language name for a Go model id; unknown ids show as themselves.</summary>
+    public static string LabelFor(string nativeModel)
+        => GoChatModels.FirstOrDefault(m => string.Equals(m.Id, nativeModel, StringComparison.Ordinal)).Label ?? nativeModel;
+
+    /// <summary>
+    /// The <c>reasoning_effort</c> values offered for a model. DeepSeek and GLM take low / high / max
+    /// (documented for both families in DECISION_LOG D-005). The other families are offered the
+    /// low / medium / high set the OpenCode client itself sends to OpenAI-compatible reasoning models;
+    /// that set is NOT individually verified per model, so "Default" (the row's own setting) is always
+    /// the first choice and a value the model rejects surfaces as a provider error, never silently.
+    /// </summary>
+    public static string[] ReasoningEfforts(string nativeModel)
+        => nativeModel.StartsWith("deepseek-", StringComparison.Ordinal) || nativeModel.StartsWith("glm-", StringComparison.Ordinal)
+            ? ["low", "high", "max"]
+            : ["low", "medium", "high"];
 
     public static string AllowedModelsCsv => string.Join(',', CuratedChatModels);
 

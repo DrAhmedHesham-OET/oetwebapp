@@ -13,3 +13,9 @@ export function assistantModelLabel(model: string): string {
   const [native, effort] = model.split('|effort=');
   return labels[native] ? `${labels[native]}${effort ? ` · ${effort}` : ''}` : model;
 }
+
+/** Plain-language name for a reasoning-effort value. */
+export function assistantEffortLabel(effort: string): string {
+  const labels: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
+  return labels[effort] ?? effort;
+}

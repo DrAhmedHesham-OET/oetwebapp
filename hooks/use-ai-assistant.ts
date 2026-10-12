@@ -46,6 +46,7 @@ import {
   renameThread as apiRenameThread,
   setThreadModel as apiSetThreadModel,
   listAssistantModels as apiListAssistantModels,
+  type AssistantModelGroup,
 } from '@/lib/ai-assistant/api';
 import { getAssistantRole } from '@/lib/ai-assistant/permissions';
 import { documentFromRow } from '@/lib/ai-assistant/documents';
@@ -133,7 +134,7 @@ export interface UseAiAssistantReturn {
   // Per-conversation model override (null = feature-route default).
   threadModel: string | null;
   availableModels: string[];
-  modelGroups: Array<{ provider: string; label: string; models: string[] }>;
+  modelGroups: AssistantModelGroup[];
   modelsLoading: boolean;
   setThreadModel: (model: string | null) => Promise<void>;
 
@@ -187,7 +188,7 @@ export function useAiAssistant(
   // server row (thread.ModelOverride). Null = feature-route default.
   const [threadModel, setThreadModelState] = useState<string | null>(null);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
-  const [modelGroups, setModelGroups] = useState<Array<{ provider: string; label: string; models: string[] }>>([]);
+  const [modelGroups, setModelGroups] = useState<AssistantModelGroup[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
 
   const connectionRef = useRef<HubConnection | null>(null);
@@ -770,6 +771,8 @@ export function useAiAssistant(
           provider: typeof g.provider === 'string' ? g.provider : '',
           label: typeof g.label === 'string' && g.label.length > 0 ? g.label : g.provider,
           models: g.models.filter((m): m is string => typeof m === 'string' && m.length > 0),
+          efforts: g.efforts,
+          labels: g.labels,
         })));
         const flat = groups.length > 0
           ? groups.flatMap((g) => g.models)

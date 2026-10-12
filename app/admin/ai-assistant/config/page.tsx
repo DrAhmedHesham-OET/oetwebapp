@@ -28,28 +28,46 @@ interface RoleConfig {
 interface AssistantConfig {
   roles: RoleConfig[];
   availableModels: string[];
+  /** Tutor list: everything except the admin-only OpenCode Go models. */
+  expertAvailableModels?: string[];
   /** Same list without Claude: Claude is staff-only, so the candidate role never offers it. */
   learnerAvailableModels?: string[];
   modelLabels?: Record<string, string>;
+  /** Reasoning efforts per model id (Claude, OpenCode Go); a model with no entry has no effort control. */
+  modelEfforts?: Record<string, string[]>;
   availableTools: string[];
+  /** Whether OpenCode Go can serve the admin assistant, and if not, why. */
+  openCode?: { ready: boolean; endpoint?: string | null; message?: string | null; modelCount: number };
 }
 
-/** A Claude model id may carry its reasoning effort as `model|effort=<level>`. */
-function splitClaude(value: string): { base: string; effort: string } {
+/** A model id may carry its reasoning effort as `model|effort=<level>`. */
+function splitEffort(value: string): { base: string; effort: string } {
   const [base, effort = ''] = value.split('|effort=');
   return { base, effort };
 }
 
-const isClaudeModel = (value: string) => value.startsWith('claude-');
+const EFFORT_LABELS: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
 
-const CLAUDE_EFFORTS: { value: string; label: string }[] = [
-  { value: '', label: 'Default' },
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-  { value: 'xhigh', label: 'Extra high' },
-  { value: 'max', label: 'Max' },
-];
+/** The reasoning-effort dropdown options for a model: "Default" first, then what the server lists. */
+function effortOptions(config: AssistantConfig, value: string): { value: string; label: string }[] {
+  const efforts = config.modelEfforts?.[splitEffort(value).base] ?? [];
+  return efforts.length === 0
+    ? []
+    : [{ value: '', label: 'Default' }, ...efforts.map((e) => ({ value: e, label: EFFORT_LABELS[e] ?? e }))];
+}
+
+/** Keep the chosen effort when the newly picked model also offers it; otherwise it falls back to Default. */
+function withEffort(config: AssistantConfig, nextBase: string, current: string): string {
+  const { effort } = splitEffort(current);
+  return effort && (config.modelEfforts?.[nextBase] ?? []).includes(effort) ? `${nextBase}|effort=${effort}` : nextBase;
+}
+
+/** The models a role's selectors may show. OpenCode Go ids reach the admin list only. */
+function modelsForRole(config: AssistantConfig, role: string): string[] {
+  if (role === 'learner' && config.learnerAvailableModels) return config.learnerAvailableModels;
+  if (role === 'expert' && config.expertAvailableModels) return config.expertAvailableModels;
+  return config.availableModels;
+}
 
 /** Who each configured role is, in the owner's words. */
 const ROLE_LABELS: Record<string, string> = {
@@ -62,7 +80,7 @@ type PageStatus = 'loading' | 'success' | 'error';
 type ToastState = { variant: 'success' | 'error'; message: string } | null;
 
 const TABS = [
-  { id: 'models', label: 'Models & Limits' },
+  { id: 'models', label: 'Models' },
   { id: 'tools', label: 'Tool Access' },
   { id: 'prompts', label: 'System Prompts' },
   { id: 'rate-limits', label: 'Rate Limiting' },
@@ -167,7 +185,7 @@ export default function AiAssistantConfigPage() {
   return (
     <AdminSettingsLayout
       title="AI Assistant Configuration"
-      description="Configure per-role model selection, token limits, tool access, system prompts, and rate limiting."
+      description="Configure per-role model selection, tool access, system prompts, and rate limiting."
       eyebrow="AI Assistant"
       breadcrumbs={breadcrumbs}
       actions={
@@ -196,6 +214,13 @@ export default function AiAssistantConfigPage() {
                   card) until a conversation is pinned to another model. There is no per-candidate model setting yet.
                   Click Save Configuration after changing a model.
                 </p>
+                {config.openCode && (
+                  <p className="rounded-admin border border-admin-border bg-admin-bg-subtle px-3 py-2 text-xs text-admin-fg-muted">
+                    {config.openCode.ready
+                      ? `OpenCode Go is connected (${config.openCode.modelCount} models, admins only). Pick one under "Sami for admins".`
+                      : `OpenCode Go is not available yet: ${config.openCode.message ?? 'not configured'}`}
+                  </p>
+                )}
                 {config.roles.map((rc) => (
                   <Card key={rc.role}>
                     <CardContent className="p-4">
@@ -207,29 +232,24 @@ export default function AiAssistantConfigPage() {
                         <div>
                           <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Model</label>
                           <Select
-                            value={splitClaude(rc.model).base}
+                            value={splitEffort(rc.model).base}
                             onChange={(e) => {
-                              const next = e.target.value;
-                              const keep = isClaudeModel(next) ? splitClaude(rc.model).effort : '';
-                              updateRoleConfig(rc.role, { model: keep ? `${next}|effort=${keep}` : next });
+                              updateRoleConfig(rc.role, { model: withEffort(config, e.target.value, rc.model) });
                             }}
                             className="h-10 py-0 text-sm"
-                            options={(rc.role === 'learner' && config.learnerAvailableModels
-                              ? config.learnerAvailableModels
-                              : config.availableModels
-                            ).map((m) => ({ value: m, label: config.modelLabels?.[m] ?? m }))}
+                            options={modelsForRole(config, rc.role).map((m) => ({ value: m, label: config.modelLabels?.[m] ?? m }))}
                           />
-                          {isClaudeModel(splitClaude(rc.model).base) && (
+                          {effortOptions(config, rc.model).length > 0 && (
                             <div className="mt-2">
                               <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Reasoning effort</label>
                               <Select
-                                value={splitClaude(rc.model).effort}
+                                value={splitEffort(rc.model).effort}
                                 onChange={(e) => {
-                                  const { base } = splitClaude(rc.model);
+                                  const { base } = splitEffort(rc.model);
                                   updateRoleConfig(rc.role, { model: e.target.value ? `${base}|effort=${e.target.value}` : base });
                                 }}
                                 className="h-10 py-0 text-sm"
-                                options={CLAUDE_EFFORTS}
+                                options={effortOptions(config, rc.model)}
                               />
                             </div>
                           )}
@@ -237,21 +257,30 @@ export default function AiAssistantConfigPage() {
                         <div>
                           <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Fallback model</label>
                           <Select
-                            value={splitClaude(rc.fallbackModel ?? '').base}
+                            value={splitEffort(rc.fallbackModel ?? '').base}
                             onChange={(e) => {
-                              const next = e.target.value;
-                              const keep = isClaudeModel(next) ? splitClaude(rc.fallbackModel ?? '').effort : '';
-                              updateRoleConfig(rc.role, { fallbackModel: keep ? `${next}|effort=${keep}` : next });
+                              updateRoleConfig(rc.role, { fallbackModel: withEffort(config, e.target.value, rc.fallbackModel ?? '') });
                             }}
                             className="h-10 py-0 text-sm"
                             options={[
                               { value: '', label: 'None (show an error)' },
-                              ...(rc.role === 'learner' && config.learnerAvailableModels
-                                ? config.learnerAvailableModels
-                                : config.availableModels
-                              ).map((m) => ({ value: m, label: config.modelLabels?.[m] ?? m })),
+                              ...modelsForRole(config, rc.role).map((m) => ({ value: m, label: config.modelLabels?.[m] ?? m })),
                             ]}
                           />
+                          {effortOptions(config, rc.fallbackModel ?? '').length > 0 && (
+                            <div className="mt-2">
+                              <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Fallback reasoning effort</label>
+                              <Select
+                                value={splitEffort(rc.fallbackModel ?? '').effort}
+                                onChange={(e) => {
+                                  const { base } = splitEffort(rc.fallbackModel ?? '');
+                                  updateRoleConfig(rc.role, { fallbackModel: e.target.value ? `${base}|effort=${e.target.value}` : base });
+                                }}
+                                className="h-10 py-0 text-sm"
+                                options={effortOptions(config, rc.fallbackModel ?? '')}
+                              />
+                            </div>
+                          )}
                           <p className="mt-1 text-3xs text-admin-fg-muted">Used only when the main model fails.</p>
                         </div>
                       </div>

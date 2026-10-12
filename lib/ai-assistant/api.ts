@@ -49,6 +49,10 @@ export interface AssistantModelGroup {
   provider: string;
   label: string;
   models: string[];
+  /** Reasoning efforts per model id (Claude and OpenCode Go); a model with no entry has no effort control. */
+  efforts?: Record<string, string[]>;
+  /** Display names supplied by the server for models the static label map does not know. */
+  labels?: Record<string, string>;
 }
 
 export interface AssistantModelOption {
