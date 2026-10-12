@@ -12,7 +12,7 @@ import { Input, Select } from '@/components/ui/form-controls';
 import { Toast } from '@/components/ui/alert';
 import { Tabs } from '@/components/ui/tabs';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
-import { apiClient } from '@/lib/api';
+import { apiClient, isApiError } from '@/lib/api';
 
 interface RoleConfig {
   role: string;
@@ -108,8 +108,13 @@ export default function AiAssistantConfigPage() {
         variant: 'success',
         message: result?.message ?? 'Configuration saved successfully',
       });
-    } catch {
-      setToast({ variant: 'error', message: 'Failed to save configuration' });
+    } catch (error) {
+      setToast({
+        variant: 'error',
+        message: isApiError(error) && error.userMessage
+          ? `Failed to save configuration: ${error.userMessage}`
+          : 'Failed to save configuration',
+      });
     } finally {
       setSaving(false);
     }

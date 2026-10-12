@@ -781,7 +781,19 @@ public static class AiAssistantEndpoints
 
                 var featureCode = AssistantFeatureCodeForRole(role);
 
-                if (!string.IsNullOrWhiteSpace(roleConfig.Model))
+                var route = await db.AiFeatureRoutes
+                    .FirstOrDefaultAsync(r => r.FeatureCode == featureCode && r.IsActive, ct);
+                var shownModel = string.IsNullOrWhiteSpace(route?.Model)
+                    ? AiAssistantConfiguration.RoleDefaults[role].DefaultModel
+                    : route!.Model;
+
+                // The screen posts back the model GET showed. That value can be one the selector no
+                // longer offers (a seeded route model, the built-in "glm-5" default, an older Claude
+                // pick), and validating it here refused the WHOLE save, so even tool and fallback
+                // changes were lost behind "Failed to save configuration". An unchanged model is not
+                // a change and is never re-validated; a model the admin actually picks still is.
+                if (!string.IsNullOrWhiteSpace(roleConfig.Model)
+                    && !string.Equals(roleConfig.Model.Trim(), shownModel?.Trim(), StringComparison.Ordinal))
                 {
                     // Same guardrail PATCH /threads/{threadId}/model already
                     // enforces: AssistantModelCatalog.cs's "two catalogs,
@@ -810,8 +822,6 @@ public static class AiAssistantEndpoints
                         return new ApiErrorResult(400, "ai_assistant_model_unknown", $"Unknown assistant model '{roleConfig.Model}' for role '{role}'.");
                     }
 
-                    var route = await db.AiFeatureRoutes
-                        .FirstOrDefaultAsync(r => r.FeatureCode == featureCode && r.IsActive, ct);
                     if (route is not null && !string.Equals(route.Model, roleConfig.Model, StringComparison.Ordinal))
                     {
                         route.Model = roleConfig.Model!.Trim();
