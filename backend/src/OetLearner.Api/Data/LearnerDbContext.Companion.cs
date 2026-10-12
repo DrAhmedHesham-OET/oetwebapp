@@ -15,6 +15,7 @@ public partial class LearnerDbContext
     public DbSet<CompanionMemoryEntry> CompanionMemoryEntries => Set<CompanionMemoryEntry>();
     public DbSet<CompanionPendingProposal> CompanionPendingProposals => Set<CompanionPendingProposal>();
     public DbSet<ErrorDnaEntry> ErrorDnaEntries => Set<ErrorDnaEntry>();
+    public DbSet<ErrorDnaOccurrence> ErrorDnaOccurrences => Set<ErrorDnaOccurrence>();
     public DbSet<CompanionJourney> CompanionJourneys => Set<CompanionJourney>();
     public DbSet<CompanionAvailability> CompanionAvailabilities => Set<CompanionAvailability>();
     public DbSet<AiCreditCost> AiCreditCosts => Set<AiCreditCost>();
@@ -115,6 +116,16 @@ public partial class LearnerDbContext
             e.HasIndex(x => new { x.UserId, x.PatternKey }).IsUnique();
             e.HasIndex(x => new { x.UserId, x.NextReviewAt });
             e.HasIndex(x => new { x.UserId, x.Category });
+        });
+
+        // Error-DNA occurrences (P04/F-044): the idempotency key of feeding is
+        // (user, pattern, source) — the same graded result replayed can never
+        // double-count, while each new attempt adds one row.
+        modelBuilder.Entity<ErrorDnaOccurrence>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.UserId, x.PatternKey, x.SourceKind, x.SourceId }).IsUnique();
+            e.HasIndex(x => new { x.UserId, x.OccurredAt });
         });
 
         modelBuilder.Entity<CompanionJourney>(e =>

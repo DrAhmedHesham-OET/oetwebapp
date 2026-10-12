@@ -632,6 +632,13 @@ public static class CompanionLearnerEndpoints
             .Where(e => e.UserId == userId)
             .ExecuteDeleteAsync(ct);
 
+        // Occurrence provenance is part of the Error DNA record: leaving it behind
+        // would make a future same-pattern submission read as "already fed" and
+        // silently not count after a reset.
+        var errorDnaOccurrences = await db.ErrorDnaOccurrences
+            .Where(o => o.UserId == userId)
+            .ExecuteDeleteAsync(ct);
+
         // Pending consequential proposals are exactly what a reset must clear: an
         // unconfirmed preview surviving a "delete everything about me" would let a
         // later confirm save data the learner believed was gone.
@@ -659,6 +666,7 @@ public static class CompanionLearnerEndpoints
             bookmarksDeleted = bookmarks,
             memoriesDeleted = memories,
             errorDnaDeleted = errorDna,
+            errorDnaOccurrencesDeleted = errorDnaOccurrences,
             pendingProposalsDeleted = pendingProposals,
             journeysDeleted = journeys,
             availabilityDeleted = availability,

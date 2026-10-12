@@ -634,6 +634,31 @@ public partial class LearnerService
             await gamification.TryAwardSafeAsync(attempt.UserId, $"{subtest}_completed", cancellationToken);
         }
 
+        // F-044: wrong objective answers are evidenced weaknesses. The pattern is
+        // the stable error type so recurrence aggregates across attempts, and the
+        // occurrence row (source = this attempt) makes a replayed submit free.
+        if (errorDna is not null)
+        {
+            foreach (var question in incorrectItems)
+            {
+                try
+                {
+                    await errorDna.RecordEvidenceAsync(
+                        attempt.UserId,
+                        subtest,
+                        ObjectiveErrorType(subtest, question),
+                        subtest,
+                        $"{subtest}_attempt",
+                        attempt.Id,
+                        cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // Best-effort by contract: a feeder failure never fails the submit.
+                }
+            }
+        }
+
         return new { attemptId = attempt.Id, evaluationId = evaluation.Id, state = "completed" };
     }
 

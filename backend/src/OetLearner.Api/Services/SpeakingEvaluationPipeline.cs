@@ -24,7 +24,8 @@ public sealed class SpeakingEvaluationPipeline(
     ILogger<SpeakingEvaluationPipeline> logger,
     IAiPackageCreditService? aiPackageCreditService = null,
     SpeakingAiAssessmentService? sessionAssessor = null,
-    ISpeakingTranscriptionProvider? attemptTranscriptionProvider = null) : ISpeakingEvaluationPipeline
+    ISpeakingTranscriptionProvider? attemptTranscriptionProvider = null,
+    OetLearner.Api.Services.Companion.IErrorDnaService? errorDna = null) : ISpeakingEvaluationPipeline
 {
     public async Task CompleteTranscriptionAsync(BackgroundJobItem job, CancellationToken cancellationToken)
     {
@@ -135,6 +136,7 @@ public sealed class SpeakingEvaluationPipeline(
         {
             var projection = await sessionAssessor.RunAssessmentAsync(linkedSession.Id, cancellationToken);
             ApplyCanonicalAssessment(attempt, evaluation, projection);
+            await FeedErrorDnaAsync(attempt, projection, cancellationToken);
             return;
         }
 
@@ -211,6 +213,7 @@ public sealed class SpeakingEvaluationPipeline(
 
                     var bridgeProjection = await sessionAssessor.RunAssessmentAsync(bridgeSessionId, cancellationToken);
                     ApplyCanonicalAssessment(attempt, evaluation, bridgeProjection);
+                    await FeedErrorDnaAsync(attempt, bridgeProjection, cancellationToken);
                     return;
                 }
             }
@@ -314,6 +317,35 @@ public sealed class SpeakingEvaluationPipeline(
 
     private static int CriterionOf(SpeakingAiAssessmentProjection projection, string code)
         => projection.CriterionScores.TryGetValue(code, out var score) ? score.Score : 0;
+
+    /// <summary>
+    /// F-044 (completion plan P04): a low criterion feeds the learner's Error DNA
+    /// so recurring speaking weaknesses surface in training and planning. The gate
+    /// is evidence, not invention: at or below HALF of the criterion's own
+    /// MaxScore, from a non-low-confidence assessment. The pattern is the stable
+    /// criterion code so recurrence aggregates across attempts, and the
+    /// occurrence row (source = this attempt) makes a replayed evaluation free.
+    /// Best-effort by contract: a feeder failure never fails grading.
+    /// </summary>
+    private async Task FeedErrorDnaAsync(Attempt attempt, SpeakingAiAssessmentProjection projection, CancellationToken cancellationToken)
+    {
+        if (errorDna is null) return;
+        if (string.Equals(projection.ConfidenceBand, "low", StringComparison.OrdinalIgnoreCase)) return;
+
+        foreach (var (code, criterion) in projection.CriterionScores)
+        {
+            if (criterion.MaxScore <= 0 || criterion.Score > criterion.MaxScore / 2) continue;
+            try
+            {
+                await errorDna.RecordEvidenceAsync(
+                    attempt.UserId, "speaking", code, "speaking", "speaking_assessment", attempt.Id, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Error-DNA feeder: failed to record speaking criterion {Criterion} for attempt {AttemptId}", code, attempt.Id);
+            }
+        }
+    }
 
     private async Task RefundAiPackageCreditAsync(Attempt attempt, Evaluation evaluation, string reasonCode, CancellationToken cancellationToken)
     {

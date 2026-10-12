@@ -186,6 +186,32 @@ public sealed class ErrorDnaService(LearnerDbContext db, TimeProvider clock) : I
     {
         var now = clock.GetUtcNow();
         var key = PatternKeyOf(category, pattern);
+
+        // Occurrence-level idempotency (P04/F-044): the same graded result —
+        // identified by its source id — is recorded once per pattern. Replaying a
+        // report or re-running a submit returns the entry untouched instead of
+        // inflating EvidenceCount, while genuinely new evidence from a later
+        // attempt still counts.
+        if (!string.IsNullOrWhiteSpace(sourceKind) && !string.IsNullOrWhiteSpace(sourceId))
+        {
+            var alreadyFed = await db.ErrorDnaOccurrences
+                .AnyAsync(o => o.UserId == userId && o.PatternKey == key
+                               && o.SourceKind == sourceKind && o.SourceId == sourceId, ct);
+            if (alreadyFed)
+            {
+                var existing = await db.ErrorDnaEntries
+                    .FirstOrDefaultAsync(e => e.UserId == userId && e.PatternKey == key, ct);
+                if (existing is not null) return existing;
+
+                // The entry is gone but its occurrence survived (a scoped delete).
+                // Drop the stale occurrence so this evidence can count again.
+                await db.ErrorDnaOccurrences
+                    .Where(o => o.UserId == userId && o.PatternKey == key
+                                && o.SourceKind == sourceKind && o.SourceId == sourceId)
+                    .ExecuteDeleteAsync(ct);
+            }
+        }
+
         var entry = await db.ErrorDnaEntries
             .FirstOrDefaultAsync(e => e.UserId == userId && e.PatternKey == key, ct);
         if (entry is null)
@@ -219,7 +245,24 @@ public sealed class ErrorDnaService(LearnerDbContext db, TimeProvider clock) : I
             entry.MasteryScore = Math.Max(0, entry.MasteryScore - 10);
             entry.NextReviewAt = now.AddDays(ReviewIntervalDays[0]);
             entry.UpdatedAt = now;
+            entry.SourceKind = sourceKind;
+            entry.SourceId = sourceId;
         }
+
+        if (!string.IsNullOrWhiteSpace(sourceKind) && !string.IsNullOrWhiteSpace(sourceId))
+        {
+            db.ErrorDnaOccurrences.Add(new ErrorDnaOccurrence
+            {
+                Id = Guid.NewGuid(),
+                UserId = userId,
+                PatternKey = key,
+                SourceKind = sourceKind!,
+                SourceId = sourceId!,
+                SubtestCode = string.IsNullOrWhiteSpace(subtest) ? "general" : subtest.ToLowerInvariant(),
+                OccurredAt = now,
+            });
+        }
+
         await db.SaveChangesAsync(ct);
         return entry;
     }

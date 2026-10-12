@@ -6528,6 +6528,50 @@ namespace OetLearner.Api.Data.Migrations
                     b.ToTable("ErrorDnaEntries");
                 });
 
+            modelBuilder.Entity("OetLearner.Api.Domain.ErrorDnaOccurrence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PatternKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("SourceId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("SourceKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("SubtestCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "OccurredAt");
+
+                    b.HasIndex("UserId", "PatternKey", "SourceKind", "SourceId")
+                        .IsUnique();
+
+                    b.ToTable("ErrorDnaOccurrences");
+                });
+
             modelBuilder.Entity("OetLearner.Api.Domain.CompanionSource", b =>
                 {
                     b.Property<Guid>("Id")

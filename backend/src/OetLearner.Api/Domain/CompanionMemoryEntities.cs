@@ -113,6 +113,38 @@ public static class CompanionMemoryLayers
 }
 
 /// <summary>
+/// One evidenced occurrence behind an <see cref="ErrorDnaEntry"/> (completion plan
+/// P04, F-044): the individual graded result that contributed the evidence. The
+/// unique (user, pattern, source) key is what makes feeding idempotent — replaying
+/// the same report or attempt never double-counts, while genuinely new evidence
+/// from a later attempt does.
+/// </summary>
+public class ErrorDnaOccurrence
+{
+    [Key]
+    public Guid Id { get; set; }
+
+    [MaxLength(64)]
+    public string UserId { get; set; } = default!;
+
+    [MaxLength(64)]
+    public string PatternKey { get; set; } = default!;
+
+    /// <summary>writing_grade | reading_attempt | listening_attempt | speaking_assessment</summary>
+    [MaxLength(32)]
+    public string SourceKind { get; set; } = default!;
+
+    /// <summary>The report/attempt id the evidence came from.</summary>
+    [MaxLength(64)]
+    public string SourceId { get; set; } = default!;
+
+    [MaxLength(32)]
+    public string SubtestCode { get; set; } = "general";
+
+    public DateTimeOffset OccurredAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>
 /// One recurring, evidenced weakness (F-044 Error DNA, SAMI §5.3). Entries are created ONLY
 /// from observed evidence — a graded writing finding, a missed listening word, a wrong
 /// reading answer — never from a guess about what the learner probably struggles with.
