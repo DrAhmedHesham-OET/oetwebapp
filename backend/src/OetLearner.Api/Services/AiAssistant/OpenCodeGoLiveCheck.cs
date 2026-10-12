@@ -38,6 +38,23 @@ public static class OpenCodeGoCatalog
     /// <summary>OpenCode marks its no-cost preview models with a <c>-free</c> suffix.</summary>
     public static bool IsFree(string id) => id.EndsWith("-free", StringComparison.Ordinal);
 
+    /// <summary>
+    /// Meta sells Muse Spark in a Standard and a discounted Contributor tier (<c>muse-spark-1.3-contributor</c>).
+    /// Meta's model page says <c>max</c> reasoning is available on the Standard tier only, and the Contributor
+    /// tier tops out at <c>xhigh</c>. The gateway still answers HTTP 200 to a <c>max</c> it does not honour,
+    /// so "accepted by the gateway" is not "offered by the vendor" for these ids and the list is capped here.
+    /// </summary>
+    public static bool IsContributorTier(string id)
+        => id.StartsWith("muse-spark-", StringComparison.Ordinal) && id.Contains("-contributor", StringComparison.Ordinal);
+
+    /// <summary>The efforts the vendor documents for this model, out of the ones the gateway accepted.</summary>
+    public static string[] WithinVendorLimit(string id, IEnumerable<string> efforts)
+        => IsContributorTier(id) ? efforts.Where(e => !string.Equals(e, "max", StringComparison.Ordinal)).ToArray() : efforts.ToArray();
+
+    /// <summary>An effort already pinned on a thread or route (<c>|effort=max</c>) is sent as <c>xhigh</c> on a tier that has no <c>max</c>.</summary>
+    public static string? ClampEffort(string id, string? effort)
+        => string.Equals(effort, "max", StringComparison.Ordinal) && IsContributorTier(id) ? "xhigh" : effort;
+
     private static readonly Dictionary<string, string> WordCase = new(StringComparer.Ordinal)
     {
         ["gpt"] = "GPT", ["glm"] = "GLM", ["mimo"] = "MiMo", ["deepseek"] = "DeepSeek", ["minimax"] = "MiniMax",
@@ -101,8 +118,9 @@ public static class OpenCodeGoCatalog
             var e2e = DetailValue(r.ProbeDetail, "e2e") == "ok";
             var tools = DetailValue(r.ProbeDetail, "tools");
             var status = r.ProbeStatus switch { "ok" => "ok", "partial" => "partial", _ => "failed" };
-            var accepted = r.AllowedReasoningEffortsCsv
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            var accepted = WithinVendorLimit(
+                    r.Model,
+                    r.AllowedReasoningEffortsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 .Select(e => new OpenCodeGoEffortResult(e, true, null, null, 0, null))
                 .ToArray();
             var note = DetailValue(r.ProbeDetail, "note");
@@ -145,7 +163,9 @@ public static class OpenCodeGoCatalog
                 r.Model,
                 LabelFor(r.Model),
                 IsFree(r.Model),
-                r.AllowedReasoningEffortsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                WithinVendorLimit(
+                    r.Model,
+                    r.AllowedReasoningEffortsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)),
                 ProtocolOf(r.ProbeDetail)))
             .ToList();
 
@@ -162,7 +182,9 @@ public static class OpenCodeGoCatalog
             var seen = rows.FirstOrDefault(r => string.Equals(r.Model, id, StringComparison.Ordinal));
             var efforts = seen is null
                 ? OpenCodeProviderDefaults.ReasoningEfforts(id)
-                : seen.AllowedReasoningEffortsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                : WithinVendorLimit(
+                    id,
+                    seen.AllowedReasoningEffortsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
             models.Add(new OpenCodeGoModel(id, LabelFor(id) + " · not verified", true, efforts, seen is null ? "chat" : ProtocolOf(seen.ProbeDetail)));
         }
 
@@ -573,7 +595,7 @@ public sealed class OpenCodeGoLiveCheck(
         // Record protocol and tool support first: the gateway reads them to pick the adapter.
         await RecordCapabilityAsync(id, protocol, toolsAccepted);
 
-        var accepted = efforts.Where(e => e.Accepted).Select(e => e.Effort).ToList();
+        var accepted = OpenCodeGoCatalog.WithinVendorLimit(id, efforts.Where(e => e.Accepted).Select(e => e.Effort)).ToList();
         var e2e = await RunEndToEndAsync(id, effort: null, adminUserId, ct);
         if (!e2e.Ok && toolsAccepted)
         {
@@ -1000,7 +1022,7 @@ public sealed class OpenCodeGoLiveCheck(
                 db.AiProviderModelCapabilities.Add(row);
             }
 
-            var accepted = r.Efforts.Where(e => e.Accepted).Select(e => e.Effort).ToArray();
+            var accepted = OpenCodeGoCatalog.WithinVendorLimit(r.Model, r.Efforts.Where(e => e.Accepted).Select(e => e.Effort));
             row.SupportsTools = r.ToolsAccepted;
             row.SupportsVision = r.VisionOk;
             row.SupportsDocuments = false;

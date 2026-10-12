@@ -143,6 +143,11 @@ acceptance: **not tested - owner QA**.
 - **Reasoning effort:** per request, from the model id suffix. The picker shows, per model, exactly the
   values the live check saw the gateway ACCEPT (low, medium, high, xhigh, max are tried on every model);
   "Default" uses the row's own setting. The check also prints the reasoning tokens each value produced.
+  "Accepted" means HTTP 200, not "honoured": the gateway answers 200 to some values it clamps. Where the
+  vendor documents a lower ceiling the list is capped to it (`OpenCodeGoCatalog.WithinVendorLimit`).
+  Today that is Muse Spark's Contributor tier (`muse-spark-*-contributor*`): Meta's model page lists
+  `max` for the Standard tier only, so the Contributor models offer up to Extra high and a pinned `max`
+  is sent as `xhigh`. The Standard `muse-spark-1.3` is not on the Go listing for this key.
 - **Live streaming (admin Sami):** text reaches the screen as the model produces it, for all three
   protocols (chat-completions SSE, responses SSE, Anthropic messages SSE). The gateway forwards each
   provider delta through a channel; once any text has been delivered a failure ends the turn rather than

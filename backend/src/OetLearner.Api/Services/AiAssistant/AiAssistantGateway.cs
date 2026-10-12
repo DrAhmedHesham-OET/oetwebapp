@@ -477,7 +477,11 @@ public sealed class AiAssistantGateway(
             // failing the turn; paid models keep the single attempt they always had.
             var retryTransient = candidateIsOpenCodeGo
                 && OpenCodeGoCatalog.IsFree(AssistantModelCatalog.NativeOpenCodeModel(candidate.Model));
-            var goEffort = candidateIsOpenCodeGo ? AssistantModelCatalog.ModelEffort(candidate.Model) : null;
+            var goEffort = candidateIsOpenCodeGo
+                ? OpenCodeGoCatalog.ClampEffort(
+                    AssistantModelCatalog.NativeOpenCodeModel(candidate.Model),
+                    AssistantModelCatalog.ModelEffort(candidate.Model))
+                : null;
             // With no effort chosen the OpenCode row's own default ("max") would be sent, and models
             // that top out lower reject it outright. Use the strongest value the live check saw this
             // model accept, or none when it accepts no value at all.
@@ -1051,7 +1055,9 @@ public sealed class AiAssistantGateway(
                 : new OpenCodeGoCapability(
                     OpenCodeGoCatalog.ProtocolOf(row.ProbeDetail),
                     row.SupportsTools,
-                    row.AllowedReasoningEffortsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                    OpenCodeGoCatalog.WithinVendorLimit(
+                        native,
+                        row.AllowedReasoningEffortsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
