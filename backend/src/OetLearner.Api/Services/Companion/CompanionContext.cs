@@ -171,7 +171,7 @@ public sealed record CompanionTurnContext
 /// transcript, recorded answers and audio never travel through it.</summary>
 public sealed record SpeakingSessionContext(
     string SessionId,
-    string TaskTypeCode,
-    string Profession,
-    string SubtestCode,
-    string State);
+    string Mode,
+    string State,
+    string? RolePlayCardTitle,
+    string? Profession);

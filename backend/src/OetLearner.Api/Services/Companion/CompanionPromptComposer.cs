@@ -130,7 +130,7 @@ public sealed class CompanionPromptComposer(
         {
             sb.AppendLine();
             sb.AppendLine("## Speaking practice in progress");
-            sb.AppendLine($"- The learner has a Speaking practice session open: task type {speaking.TaskTypeCode} ({speaking.SubtestCode}, profession {speaking.Profession}), currently {speaking.State}.");
+            sb.AppendLine($"- The learner has a Speaking practice session open ({speaking.Mode}, currently {speaking.State})"{(string.IsNullOrWhiteSpace(speaking.RolePlayCardTitle) ? "" : $": “{speaking.RolePlayCardTitle}” on {speaking.Profession ?? "their profession"}")}.");
             sb.AppendLine("- Coach around this session — structure, criteria, phrases to use. Do NOT role-play the patient or run a live examination in this chat; the Speaking practice room is where the role-play happens.");
         }
 

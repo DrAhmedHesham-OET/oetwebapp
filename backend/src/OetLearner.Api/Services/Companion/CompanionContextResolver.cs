@@ -330,10 +330,22 @@ public sealed class CompanionContextResolver(
             return null;
         }
 
-        return await db.SpeakingSessions.AsNoTracking()
+        var raw = await db.SpeakingSessions.AsNoTracking()
             .Where(s => s.Id == envelope.ResourceId && s.UserId == userId)
-            .Select(s => new SpeakingSessionContext(
-                s.Id, s.TaskTypeCode, s.Profession, s.SubtestCode, s.State))
+            .Select(s => new
+            {
+                s.Id,
+                s.Mode,
+                s.State,
+                RolePlayCardTitle = s.RolePlayCard != null ? s.RolePlayCard.ScenarioTitle : null,
+                Profession = s.RolePlayCard != null ? s.RolePlayCard.ProfessionId : null,
+            })
             .FirstOrDefaultAsync(ct);
+
+        return raw is null
+            ? null
+            : new SpeakingSessionContext(
+                raw.Id, raw.Mode.ToString(), raw.State.ToString(),
+                raw.RolePlayCardTitle, raw.Profession);
     }
 }
