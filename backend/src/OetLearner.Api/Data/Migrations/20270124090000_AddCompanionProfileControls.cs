@@ -41,7 +41,7 @@ namespace OetLearner.Api.Data.Migrations
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     UserId = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     ThreadId = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    Kind = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, defaultValue: "score"),
+                    Kind = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
                     PayloadJson = table.Column<string>(type: "text", nullable: false),
                     PreviewTurnId = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
