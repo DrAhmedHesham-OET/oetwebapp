@@ -47,7 +47,7 @@ export const BILLING_COPY_FIELDS: BillingCopyField[] = [
   { key: 'billing.tab.overview', section: 'Tabs', label: 'Overview tab', default: 'Overview' },
   { key: 'billing.tab.plans', section: 'Tabs', label: 'Plans tab', default: 'Plans' },
   { key: 'billing.tab.credits', section: 'Tabs', label: 'Credits tab', default: 'Credits & Add-ons' },
-  { key: 'billing.tab.aiCredits', section: 'Tabs', label: 'AI Credits tab', default: 'AI Credits' },
+  { key: 'billing.tab.aiCredits', section: 'Tabs', label: 'AI Credits tab', default: 'Credits' },
   { key: 'billing.tab.invoices', section: 'Tabs', label: 'Invoices tab', default: 'Invoices' },
 
   // ── Overview ─────────────────────────────────────────────────
@@ -130,13 +130,13 @@ export const BILLING_COPY_FIELDS: BillingCopyField[] = [
   { key: 'billing.txn.balancePrefix', section: 'Transactions', label: 'Balance prefix', default: 'bal:' },
 
   // ── AI packages ──────────────────────────────────────────────
-  { key: 'billing.ai.eyebrow', section: 'AI packages', label: 'AI eyebrow', default: 'AI Credits' },
-  { key: 'billing.ai.title', section: 'AI packages', label: 'AI title', default: 'AI grading packages' },
-  { key: 'billing.ai.description', section: 'AI packages', label: 'AI description', default: 'Credits grade your Writing letters and Speaking cards with AI. 1 Writing letter or 1 Speaking card = 2 AI credits; a full two-card Speaking exam = 4 AI credits. Listening & Reading practice: the first part of a paper you open consumes 1 credit; the remaining parts of that same paper are free. Credits are deducted when grading starts and automatically refunded if grading fails.', multiline: true },
-  { key: 'billing.ai.unavailable', section: 'AI packages', label: 'AI unavailable text', default: 'AI packages are not available right now. Please check back shortly.', multiline: true },
+  { key: 'billing.ai.eyebrow', section: 'AI packages', label: 'AI eyebrow', default: 'Credits' },
+  { key: 'billing.ai.title', section: 'AI packages', label: 'AI title', default: 'Assessment packages' },
+  { key: 'billing.ai.description', section: 'AI packages', label: 'AI description', default: 'Credits pay for your Writing letter and Speaking card assessments. 1 Writing letter or 1 Speaking card = 2 credits; a full two-card Speaking exam = 4 credits. Listening & Reading practice: the first part of a paper you open consumes 1 credit; the remaining parts of that same paper are free. Credits are deducted when grading starts and automatically refunded if grading fails.', multiline: true },
+  { key: 'billing.ai.unavailable', section: 'AI packages', label: 'AI unavailable text', default: 'Packages are not available right now. Please check back shortly.', multiline: true },
   { key: 'billing.ai.toggle.full', section: 'AI packages', label: 'Full Packages toggle', default: 'Full Packages' },
   { key: 'billing.ai.toggle.separate', section: 'AI packages', label: 'Separate Packages toggle', default: 'Separate Packages' },
-  { key: 'billing.ai.fullIntro', section: 'AI packages', label: 'Full packages intro', default: 'All-in-one packages bundle AI grading credits. OET Mastery also includes unlimited Listening & Reading practice.', multiline: true },
+  { key: 'billing.ai.fullIntro', section: 'AI packages', label: 'Full packages intro', default: 'All-in-one packages bundle assessment credits. OET Mastery also includes unlimited Listening & Reading practice.', multiline: true },
   { key: 'billing.ai.separateIntro', section: 'AI packages', label: 'Separate packages intro', default: 'Targeted packages focus on a single subtest. Listening & Reading are deterministic and always free to grade.', multiline: true },
   { key: 'billing.ai.fullEmpty', section: 'AI packages', label: 'No full packages text', default: 'No full packages are available yet.' },
   { key: 'billing.ai.priority', section: 'AI packages', label: 'Priority badge', default: 'Priority' },
@@ -148,7 +148,7 @@ export const BILLING_COPY_FIELDS: BillingCopyField[] = [
   { key: 'billing.ai.sectionSuffix', section: 'AI packages', label: 'Section suffix (after subtest)', default: 'Packages' },
   { key: 'billing.ai.mock.eyebrow', section: 'AI packages', label: 'Mock eyebrow', default: 'Mock exams' },
   { key: 'billing.ai.mock.title', section: 'AI packages', label: 'Mock title', default: 'Full mock exam packages' },
-  { key: 'billing.ai.mock.description', section: 'AI packages', label: 'Mock description', default: 'Each mock covers all 4 subtests: Writing & Speaking are AI-graded, Listening & Reading are auto-marked. Mock allowances are separate from AI credits.', multiline: true },
+  { key: 'billing.ai.mock.description', section: 'AI packages', label: 'Mock description', default: 'Each mock covers all 4 subtests: Writing & Speaking are assessed with detailed feedback, Listening & Reading are auto-marked. Mock allowances are separate from assessment credits.', multiline: true },
 
   // ── Invoices ─────────────────────────────────────────────────
   { key: 'billing.invoices.eyebrow', section: 'Invoices', label: 'Invoices eyebrow', default: 'Invoices' },

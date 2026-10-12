@@ -82,7 +82,7 @@ public sealed class WritingEntitlementService(
                         WindowDays: opts.FreeTierWindowDays,
                         ResetAt: snapshot.ExpiresAt,
                         Reason: $"{writingLettersRemaining} Writing letter(s) remaining "
-                            + $"({writingLettersRemaining * creditsPerLetter} AI credits at {creditsPerLetter} per letter).");
+                            + $"({writingLettersRemaining * creditsPerLetter} credits at {creditsPerLetter} per letter).");
                 }
             }
         }

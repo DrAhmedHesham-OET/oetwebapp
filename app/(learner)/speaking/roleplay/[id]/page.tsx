@@ -233,7 +233,7 @@ export default function RoleCardPreview() {
                 {waitError ? <InlineAlert variant="error">{waitError}</InlineAlert> : null}
                 <SpeakingRulesConsent freeSample={isFreeCard} onStart={handleStart} />
                 <p className="text-center text-xs font-semibold text-muted" data-testid="speaking-card-credit-cost">
-                  {isFreeCard ? 'No AI credit required for the free sample' : '1 card = 2 AI credits · charged only when graded'}
+                  {isFreeCard ? 'No credit required for the free sample' : '1 card = 2 credits · charged only when graded'}
                 </p>
               </>
             )}

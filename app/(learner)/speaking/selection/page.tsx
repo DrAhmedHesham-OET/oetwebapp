@@ -246,7 +246,7 @@ export default function SpeakingTaskSelection() {
             {' '}available Speaking card{(totalCount ?? cards.length) === 1 ? '' : 's'}
             {appliedProfessionLabel ? ` for ${appliedProfessionLabel}` : ''}
             {single(applied, 'category') ? ` · ${single(applied, 'category')}` : ''}.
-            {' '}Each card uses 2 AI credits.
+            {' '}Each card uses 2 credits.
           </p>
           <div className="grid grid-cols-1 gap-4">
             {cards.map((card, i) => {
@@ -258,7 +258,7 @@ export default function SpeakingTaskSelection() {
                     title={card.scenarioTitle}
                     subtest="Speaking"
                     profession={professionLabel(card.professionId)}
-                    description={[focus ? `Focus: ${focus}` : null, card.primaryCategory ?? 'Other Cards', 'Uses 2 AI credits'].filter(Boolean).join(' · ')}
+                    description={[focus ? `Focus: ${focus}` : null, card.primaryCategory ?? 'Other Cards', 'Uses 2 credits'].filter(Boolean).join(' · ')}
                     onStart={() => {
                       analytics.track('task_started', { taskId: card.cardId, subtest: 'speaking' });
                       window.location.href = `/speaking/roleplay/${encodeURIComponent(card.cardId)}`;

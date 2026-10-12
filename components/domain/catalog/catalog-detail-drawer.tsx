@@ -55,7 +55,7 @@ function bundledStats(plan: PublicCatalogPlanRow, websitePackage?: WebsitePackag
   if (websitePackage?.duration) stats.push({ label: 'Duration', value: websitePackage.duration });
   if (plan.bundledWritingAssessments > 0) stats.push({ label: 'Writing assessments', value: String(plan.bundledWritingAssessments) });
   if (plan.bundledSpeakingSessions > 0) stats.push({ label: 'Speaking sessions', value: String(plan.bundledSpeakingSessions) });
-  if (plan.bundledAiCredits > 0) stats.push({ label: 'AI credits', value: String(plan.bundledAiCredits) });
+  if (plan.bundledAiCredits > 0) stats.push({ label: 'Practice credits', value: String(plan.bundledAiCredits) });
   if (plan.bundledTutorBook) stats.push({ label: 'Tutor Book', value: 'Included' });
   if (plan.bundledBasicEnglish) stats.push({ label: 'Basic English', value: 'Included' });
   return stats;

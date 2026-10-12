@@ -415,7 +415,7 @@ export function deriveDefaultBullets(plan: PublicCatalogPlanRow): string[] {
   }
   if (plan.bundledAiCredits > 0) {
     bullets.push(
-      `${plan.bundledAiCredits} gifted Shared AI credit${plan.bundledAiCredits === 1 ? '' : 's'} for any subtest (Reading or Listening paper = 1 credit; Writing letter or Speaking card = 2 credits; full two-card Speaking exam = 4 credits)`,
+      `${plan.bundledAiCredits} gifted Shared credit${plan.bundledAiCredits === 1 ? '' : 's'} for any subtest (Reading or Listening paper = 1 credit; Writing letter or Speaking card = 2 credits; full two-card Speaking exam = 4 credits)`,
     );
   }
   if (plan.bundledTutorBook) {

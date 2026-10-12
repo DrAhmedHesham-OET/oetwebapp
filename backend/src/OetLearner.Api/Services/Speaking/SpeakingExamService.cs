@@ -1328,7 +1328,7 @@ public sealed class SpeakingExamService(
         if (!hasPackageWallet && refuseWalletlessAccount && creditReservations is not null)
         {
             throw ApiException.PaymentRequired("ai_credits_insufficient",
-                "Not enough AI credits: one Writing letter or Speaking card costs 2 AI credits. Purchase an AI Credits package to continue.");
+                "Not enough credits: one Writing letter or Speaking card costs 2 credits. Purchase a credits package to continue.");
         }
     }
 

@@ -396,10 +396,10 @@ public sealed class CompanionDestinationRegistry(
         new() { Id = "live.classes", Title = "Live classes", Path = "/classes", Kind = CompanionDestinationKind.Library, Description = "Scheduled live classes and recordings.", Keywords = "class live session webinar" },
 
         new() { Id = "account.settings", Title = "Account settings", Path = "/settings", Kind = CompanionDestinationKind.Account, Description = "Profile, language, notifications and privacy settings.", Keywords = "profile password language notification privacy" },
-        new() { Id = "ai.usage", Title = "AI usage", Path = "/ai-usage", Kind = CompanionDestinationKind.Account, Description = "How AI credits have been spent.", Keywords = "credit usage spend consumption" },
+        new() { Id = "ai.usage", Title = "AI usage", Path = "/ai-usage", Kind = CompanionDestinationKind.Account, Description = "How credits have been spent.", Keywords = "credit usage spend consumption" },
 
         new() { Id = "pricing", Title = "Pricing", Path = "/pricing", Kind = CompanionDestinationKind.Commerce, Description = "Plans, courses and what each one includes.", Keywords = "price cost plan package buy upgrade" },
-        new() { Id = "ai.packages", Title = "AI credit packages", Path = "/ai-packages", Kind = CompanionDestinationKind.Commerce, Description = "Buy more AI credits for assessments and feedback.", Keywords = "credits top buy more" },
+        new() { Id = "ai.packages", Title = "Credit packages", Path = "/ai-packages", Kind = CompanionDestinationKind.Commerce, Description = "Buy more credits for assessments and feedback.", Keywords = "credits top buy more" },
         new() { Id = "subscriptions", Title = "Subscriptions and packages", Path = "/subscriptions", Kind = CompanionDestinationKind.Commerce, Description = "Current subscription, packages and renewal dates.", Keywords = "subscription renew plan package" },
         new() { Id = "billing", Title = "Billing", Path = "/billing", Kind = CompanionDestinationKind.Commerce, Description = "Invoices, payment methods and receipts.", Keywords = "invoice receipt payment card refund" },
 

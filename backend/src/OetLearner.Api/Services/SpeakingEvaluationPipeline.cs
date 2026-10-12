@@ -355,7 +355,7 @@ public sealed class SpeakingEvaluationPipeline(
             attempt.UserId,
             evaluation.Id,
             $"refund:{evaluation.Id}:{reasonCode}",
-            "Speaking grading failed before completion. Your AI package credit was refunded.",
+            "Speaking grading failed before completion. Your package credit was refunded.",
             cancellationToken);
     }
 

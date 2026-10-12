@@ -173,7 +173,7 @@ public sealed class CompanionSupportKnowledgeIndexer(
         var credits = new StringBuilder();
         credits.AppendLine(
             "Credits are what the platform spends when a learner starts a chargeable attempt. Writing letters and Speaking " +
-            "cards are marked by AI and are charged in AI credits. Reading and Listening papers are marked automatically " +
+            "cards are marked by AI and are charged in credits. Reading and Listening papers are marked automatically " +
             "from the answer key rather than by AI, but each paper still uses one credit from the Reading, Listening or " +
             "Shared balance. The current costs are:");
         credits.AppendLine($"- One Writing letter marked by AI: {CreditsText(perActivity)}.");

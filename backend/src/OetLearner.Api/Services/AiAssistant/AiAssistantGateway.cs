@@ -230,7 +230,7 @@ public sealed class AiAssistantGateway(
                         model,
                         AiCallOutcome.GatewayRefused,
                         "ai_credit_accounting_unavailable",
-                        "AI credit accounting is not configured.",
+                        "Credit accounting is not configured.",
                         requestSystemPrompt: null,
                         requestUserPrompt: messages.LastOrDefault(m => m.Role == "user")?.Content,
                         startedAt,
@@ -238,7 +238,7 @@ public sealed class AiAssistantGateway(
                         CancellationToken.None,
                         policyTrace: ComposeTrace(quotaDecision?.PolicyTrace, inputRoute));
                 }
-                yield return new LlmTextChunk("AI credit accounting is not configured for this paid assistant feature. Please contact an administrator.");
+                yield return new LlmTextChunk("Credit accounting is not configured for this paid assistant feature. Please contact an administrator.");
                 yield break;
             }
 
@@ -252,14 +252,14 @@ public sealed class AiAssistantGateway(
                     model,
                     AiCallOutcome.GatewayRefused,
                     "ai_credits_insufficient",
-                    "AI grading credits are exhausted.",
+                    "Credits are exhausted.",
                     requestSystemPrompt: null,
                     requestUserPrompt: messages.LastOrDefault(m => m.Role == "user")?.Content,
                     startedAt,
                     stopwatch,
                     CancellationToken.None,
                     policyTrace: ComposeTrace(quotaDecision?.PolicyTrace, inputRoute));
-                yield return new LlmTextChunk("AI grading credits are exhausted. Purchase an AI package or upgrade your plan to continue.");
+                yield return new LlmTextChunk("Your credits are exhausted. Purchase a package or upgrade your plan to continue.");
                 yield break;
             }
         }

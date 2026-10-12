@@ -86,7 +86,7 @@ export default function SpeakingExamLauncherPage() {
             <div className="min-w-0">
               <h2 className="font-bold text-navy">AI examiner</h2>
               <p className="text-sm text-muted">
-                The AI plays the patient and marks your result. Uses 4 AI credits per exam (2 per card).
+                The AI plays the patient and marks your result. Uses 4 credits per exam (2 per card).
               </p>
             </div>
           </div>
@@ -121,7 +121,7 @@ export default function SpeakingExamLauncherPage() {
         message={creditMessage ?? ''}
         onClose={() => setCreditMessage(null)}
         ctaHref={creditHref}
-        ctaLabel="Buy AI Credits"
+        ctaLabel="Buy Credits"
       />
     </>
   );

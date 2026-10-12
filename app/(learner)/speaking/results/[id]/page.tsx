@@ -192,7 +192,7 @@ export default function SpeakingResultSummary() {
             </Button>
           ) : null}
           {noCredits ? (
-            <Button onClick={() => router.push('/ai-packages')}>Buy AI Credits</Button>
+            <Button onClick={() => router.push('/ai-packages')}>Buy Credits</Button>
           ) : null}
           <Button variant="outline" onClick={() => router.push('/speaking')}>
             Back to Speaking

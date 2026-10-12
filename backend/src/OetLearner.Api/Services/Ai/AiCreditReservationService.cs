@@ -133,14 +133,14 @@ public sealed class AiCreditReservationService(
         {
             throw ApiException.PaymentRequired(
                 "ai_credits_insufficient",
-                "Not enough AI credits: one Writing letter or Speaking card costs 2 AI credits. Purchase an AI Credits package to continue.");
+                "Not enough credits: one Writing letter or Speaking card costs 2 credits. Purchase a credits package to continue.");
         }
 
         if (!snapshot.HasWritingActivity)
         {
             throw ApiException.PaymentRequired(
                 "ai_credits_insufficient",
-                "Not enough AI credits: one Writing letter or Speaking card costs 2 AI credits. Purchase an AI Credits package to continue.");
+                "Not enough credits: one Writing letter or Speaking card costs 2 credits. Purchase a credits package to continue.");
         }
 
         // Nothing has paid this reference yet (a revision, or a letter submitted
@@ -216,14 +216,14 @@ public sealed class AiCreditReservationService(
         {
             throw ApiException.PaymentRequired(
                 "ai_credits_insufficient",
-                "Not enough AI credits: one Writing letter or Speaking card costs 2 AI credits. Purchase an AI Credits package to continue.");
+                "Not enough credits: one Writing letter or Speaking card costs 2 credits. Purchase a credits package to continue.");
         }
 
         if (!snapshot.HasSpeakingActivity)
         {
             throw ApiException.PaymentRequired(
                 "ai_credits_insufficient",
-                "Not enough AI credits: one Writing letter or Speaking card costs 2 AI credits. Purchase an AI Credits package to continue.");
+                "Not enough credits: one Writing letter or Speaking card costs 2 credits. Purchase a credits package to continue.");
         }
 
         await EnsureSpeakingOperationAsync(operationId, userId, businessReference, ct);
@@ -413,7 +413,7 @@ public sealed class AiCreditReservationService(
             throw ApiException.PaymentRequired(
                 debitResult.ErrorCode ?? "ai_credits_insufficient",
                 debitResult.ErrorMessage
-                ?? "Not enough AI credits: one Writing letter or Speaking card costs 2 AI credits. Purchase an AI Credits package to continue.");
+                ?? "Not enough credits: one Writing letter or Speaking card costs 2 credits. Purchase a credits package to continue.");
         }
 
         var bucketKind = debitResult.BalanceSource switch

@@ -443,7 +443,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
         var normalized = NormalizeSubtest(subtest);
         if (normalized is not ("writing" or "speaking"))
         {
-            return new(false, "unsupported_subtest", "Only Writing and Speaking consume AI grading credits.", null);
+            return new(false, "unsupported_subtest", "Only Writing and Speaking consume assessment credits.", null);
         }
 
         return await InLedgerTransactionAsync<AiPackageDebitResult>(async () =>
@@ -544,7 +544,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
         var normalized = NormalizeSubtest(subtest);
         if (normalized is not ("writing" or "speaking"))
         {
-            return new(false, "unsupported_subtest", "Only Writing and Speaking consume AI grading credits.", null);
+            return new(false, "unsupported_subtest", "Only Writing and Speaking consume assessment credits.", null);
         }
 
         var account = await GetOrCreateAccountAsync(userId, ct);

@@ -94,7 +94,7 @@ const ROWS: CreditRow[] = [
     name: 'Speaking',
     cost: '2 credits',
     detail:
-      'A single Speaking card uses 2 AI credits (6 Speaking credits = 3 cards). A full Speaking exam contains two cards and uses 4 AI credits in total.',
+      'A single Speaking card uses 2 credits (6 Speaking credits = 3 cards). A full Speaking exam contains two cards and uses 4 credits in total.',
   },
   {
     icon: ClipboardCheck,
@@ -102,7 +102,7 @@ const ROWS: CreditRow[] = [
     name: 'Mock exam',
     cost: '1 mock credit',
     detail:
-      'A full mock uses one Mock credit, a separate allowance. Writing & Speaking in a mock are AI-graded within that mock credit, so they don’t use your AI credits.',
+      'A full mock uses one Mock credit, a separate allowance. Writing & Speaking in a mock are AI-graded within that mock credit, so they don’t use your credits.',
   },
   {
     icon: Gift,

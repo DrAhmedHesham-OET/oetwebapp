@@ -75,7 +75,7 @@ function PracticeLibraryCard() {
           Practise one OET Speaking role-play card at a time - 3 minutes to prepare and 5 minutes to speak. The AI plays the patient and marks your result.
         </p>
         <p className="mt-2 text-xs font-semibold text-muted" data-testid="speaking-credit-cost-note">
-          1 card = 2 AI credits | Browsing the library is free
+          1 card = 2 credits | Browsing the library is free
         </p>
         <Link
           href="/speaking/selection"
@@ -179,7 +179,7 @@ export default function SpeakingHome() {
     description: 'A short unscored intro, then Card A and Card B — 3 minutes to prepare and 5 minutes to speak on each. The AI plays the patient and marks your result.',
     metaItems: [
       { icon: Mic, label: 'Card A + Card B' },
-      { icon: Star, label: '2 cards = 4 AI credits' },
+      { icon: Star, label: '2 cards = 4 credits' },
     ],
     primaryAction: { label: 'Start Speaking Exam', href: '/speaking/exam' },
   };

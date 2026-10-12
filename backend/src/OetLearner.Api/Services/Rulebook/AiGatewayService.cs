@@ -486,7 +486,7 @@ public sealed class AiGatewayService(
                         keySource: prospectiveKeySource,
                         outcome: AiCallOutcome.GatewayRefused,
                         errorCode: "ai_credit_accounting_unavailable",
-                        errorMessage: "AI credit accounting is not configured.",
+                        errorMessage: "Credit accounting is not configured.",
                         latencyMs: (int)stopwatch.ElapsedMilliseconds,
                         retryCount: 0,
                         policyTrace: quotaDecision?.PolicyTrace,
@@ -515,7 +515,7 @@ public sealed class AiGatewayService(
                             keySource: prospectiveKeySource,
                             outcome: AiCallOutcome.GatewayRefused,
                             errorCode: "ai_credits_insufficient",
-                            errorMessage: "AI grading credits are exhausted.",
+                            errorMessage: "Credits are exhausted.",
                             latencyMs: (int)stopwatch.ElapsedMilliseconds,
                             retryCount: 0,
                             policyTrace: quotaDecision?.PolicyTrace,
@@ -528,7 +528,7 @@ public sealed class AiGatewayService(
 
                 throw new AiQuotaDeniedException(
                     "ai_credits_insufficient",
-                    "AI grading credits are exhausted. Purchase an AI package or upgrade your plan to continue.");
+                    "Your credits are exhausted. Purchase a package or upgrade your plan to continue.");
             }
         }
 

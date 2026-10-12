@@ -351,7 +351,7 @@ public sealed class WritingEvaluationPipeline(
             attempt.UserId,
             attempt.Id,
             $"refund:{attempt.Id}:{reasonCode}",
-            "Writing grading failed before completion. Your AI package credit was refunded.",
+            "Writing grading failed before completion. Your package credit was refunded.",
             cancellationToken);
     }
 

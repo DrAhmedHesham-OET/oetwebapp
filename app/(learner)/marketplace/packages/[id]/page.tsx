@@ -251,7 +251,7 @@ export default function PackageDetailPage() {
                 {plan.bundledSpeakingSessions > 0 && (
                   <li>· {plan.bundledSpeakingSessions} private speaking session{plan.bundledSpeakingSessions === 1 ? '' : 's'}</li>
                 )}
-                {plan.bundledAiCredits > 0 && <li>· {plan.bundledAiCredits} AI practice credits</li>}
+                {plan.bundledAiCredits > 0 && <li>· {plan.bundledAiCredits} practice credits</li>}
                 {plan.bundledTutorBook && (
                   <li>
                     · The Tutor Book, First Edition 2026 + WhatsApp access:{' '}

@@ -125,7 +125,7 @@ export default function AiSettingsPage() {
         title="AI Settings"
         description="Bring your own AI provider key or use your platform allowance. Keys are encrypted at rest; we only ever show the last 4 characters."
         highlights={[
-          { icon: Cpu, label: 'Plan', value: aiCredits?.writingUnlimited ? 'OET Mastery' : (loading ? '…' : 'AI packages') },
+          { icon: Cpu, label: 'Plan', value: aiCredits?.writingUnlimited ? 'OET Mastery' : (loading ? '…' : 'Packages') },
           { icon: Shield, label: 'Mode', value: prefs?.mode ?? (loading ? '…' : '-') },
         ]}
         aside={(
@@ -147,7 +147,7 @@ export default function AiSettingsPage() {
               provider token quotas are platform-level operational data and are
               never shown on candidate surfaces. */}
           <MotionSection className="space-y-4">
-            <LearnerSurfaceSectionHeader icon={Cpu} title="AI credit balances" />
+            <LearnerSurfaceSectionHeader icon={Cpu} title="Credit balances" />
             {loading ? (
               <Skeleton className="h-24 w-full rounded-2xl" />
             ) : aiCredits ? (
@@ -187,7 +187,7 @@ export default function AiSettingsPage() {
               // The API always answers with a snapshot (zeros for a learner with no
               // package), so null here means the balance request failed, not "empty".
               <ErrorState
-                title="AI credit balances could not be loaded"
+                title="Credit balances could not be loaded"
                 message="We couldn't read your credit balances just now. Please try again."
                 onRetry={() => void load()}
                 retryLabel="Try again"
