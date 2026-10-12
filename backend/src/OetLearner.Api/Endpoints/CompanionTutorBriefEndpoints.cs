@@ -90,17 +90,17 @@ public static class CompanionTutorBriefEndpoints
                 // F-108 — adherence and open questions, computed in the shared
                 // projection so the brief, the handoff summary and the companion
                 // all read the same numbers.
-                adherence = projection.Adherence is null
-                    ? null
-                    : new
+                adherence = projection.Adherence is { } ad
+                    ? new
                     {
-                        projection.Adherence.Value.WindowDays,
-                        projection.Adherence.Value.ItemsDue,
-                        projection.Adherence.Value.ItemsCompleted,
-                        completionPercent = projection.Adherence.Value.ItemsDue == 0
+                        ad.WindowDays,
+                        ad.ItemsDue,
+                        ad.ItemsCompleted,
+                        completionPercent = ad.ItemsDue == 0
                             ? (double?)null
-                            : Math.Round(100.0 * projection.Adherence.Value.ItemsCompleted / projection.Adherence.Value.ItemsDue, 1),
-                    },
+                            : Math.Round(100.0 * ad.ItemsCompleted / ad.ItemsDue, 1),
+                    }
+                    : null,
                 openQuestions = projection.OpenQuestions,
                 openHandoffs,
                 generatedAt = clock.GetUtcNow()
