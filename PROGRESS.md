@@ -1,6 +1,6 @@
 # PROGRESS — Durable Checkpoint Ledger
 
-Last updated: 2026-10-07
+Last updated: 2026-10-12
 
 ## How this file works
 
@@ -10,6 +10,14 @@ Last updated: 2026-10-07
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
+
+## Active checkpoint - SAMI completion plan P01 + P02 correctness repairs (2026-10-12)
+
+- Plan of record: `docs/ai-learning-companion/REMAINING-WORK-AUDIT-AND-COMPLETION-PLAN-2026-10-12.md` (P01-P13). Executing in plan order.
+- P01 docs `15b91d145`: DECISION_LOG D-008..D-013 canonicalised; PROGRAM-STATUS superseded scope; handoff bannered. Nothing-to-deploy (docs-only) — correct.
+- P02a gamification `ce276dc0b` live (Deploy production 38250553050): attempt/completion and referral/conversion badges require completed + converted evidence.
+- P02b knowledge releases `10618ed1d` live (Deploy production 38251777257, migration 20270123090000 applied): immutable `MemberSourceIdsJson` membership, publish refuses non-draft 409, rollback demotes only provably-new sources, retrieval pins to active published membership with safe fallback.
+- Register F-027/F-120/F-130 notes updated in json+csv+matrix (cross-checked identical; statuses stay PARTIAL). Next slice: P02c evaluator expansion — design + located evidence sources in `SAMI-RUN-STATE.md`. All behavioural changes not tested — owner QA.
 
 ## Active checkpoint - Direct OpenCode gateway (2026-10-08)
 

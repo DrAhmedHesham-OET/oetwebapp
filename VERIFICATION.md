@@ -6,6 +6,14 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10-12 12:56 | CI triage | CI triage | 38252252498 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 10618ed1d |
+| 2026-10-12 12:52 | CI triage | CI triage | 38251784222 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 10618ed1d |
+| 2026-10-12 12:52 | CI triage | CI triage | 38251777159 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 10618ed1d |
+| 2026-10-12 12:52 | Deploy production | Deploy production | 38251777257 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 10618ed1d |
+| 2026-10-12 12:47 | Deploy production | Deploy production | 38251296112 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 10618ed1d |
+| 2026-10-12 12:47 | CI triage | CI triage | 38251296220 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 10618ed1d |
+| 2026-10-12 12:47 | Speaking Module CI | Speaking Module CI | 38251210675 | secrets-scan=success migrations-check=success | SUCCESS | 10618ed1d |
+| 2026-10-12 12:47 | Build images | Build images | 38251210654 | Syntax gate (seconds)=success Deployment contract guards=success Detect what changed=success Typecheck + lint=success build-api=success Retag unchanged agent-gateway=success Retag unchanged web=success Retag unchanged db-backup=success build-backup=skipped build-agent-gateway=skipped build-web=skipped Publish verified release provenance=success | SUCCESS | 10618ed1d |
 | 2026-10-12 12:40 | CI triage | CI triage | 38250553135 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | ce276dc0b |
 | 2026-10-12 12:40 | Deploy production | Deploy production | 38250553050 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | ce276dc0b |
 | 2026-10-12 12:36 | Build images | Build images | 38250125945 | Deployment contract guards=success Detect what changed=success Syntax gate (seconds)=success Typecheck + lint=success build-api=success Retag unchanged db-backup=success Retag unchanged web=success Retag unchanged agent-gateway=success build-web=skipped build-agent-gateway=skipped build-backup=skipped Publish verified release provenance=success | SUCCESS | ce276dc0b |

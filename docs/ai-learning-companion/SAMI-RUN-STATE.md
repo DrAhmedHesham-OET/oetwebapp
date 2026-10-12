@@ -4,7 +4,66 @@ Companion to `PROGRAM-STATUS.md`, scoped to the current push for the SAMI v1.1 F
 `SESSION_STATE.md` is owned by whichever concurrent session is active on it — this file exists so
 parallel SAMI work does not clobber another session's ledger.
 
-Updated: 2026-10-08 · Branch `main` · HEAD `60bec4831`
+Updated: 2026-10-12 · Branch `main` · HEAD `10618ed1d`
+
+## Completion-plan implementation round (2026-10-12, P01 + P02 correctness repairs)
+
+Executing `REMAINING-WORK-AUDIT-AND-COMPLETION-PLAN-2026-10-12.md`. All three slices below shipped
+through `pnpm run ship` with their own release ancestry; nothing else in the plan was touched.
+
+| Slice | Commit (live) | Evidence |
+| --- | --- | --- |
+| P01 decisions/status reconciliation | `15b91d145` | docs-only push (`SHIP-WATCH_NOTHING_TO_DEPLOY`, correct — no deploy needed) |
+| P02a achievement qualification (F-120) | `ce276dc0b` | Build images 38250125945 + Deploy production 38250553050, live health 200, blue slot, serving image proof |
+| P02b immutable release membership + safe rollback + retrieval pinning (F-027/F-130) | `10618ed1d` | Build images 38251210675 + Deploy production 38251777257, live health 200, blue slot, migration `20270123090000` applied (health `migrations: ok`) |
+
+- **P01:** D-008 moved from this file into `DECISION_LOG.md`; D-009..D-013 recorded (content
+  boundary, package-entitlement commercials, round-3 finals, permanent no-quota directive, round-4
+  model/fallback/staff-Claude). `PROGRAM-STATUS.md` superseded-scope section added; old handoff
+  bannered; the audit plan document committed. 184 register IDs untouched.
+- **P02a:** `AttemptCount` counts only `AttemptState.Completed`; `ReferralsConverted` only
+  `converted`/`credited`. Not tested — owner QA.
+- **P02b:** `CompanionKnowledgeReleases.MemberSourceIdsJson` (migration `20270123090000`) is the
+  immutable membership, written once at publish; re-publishing a non-draft version is a 409; chunk
+  `ReleaseId` stamps only never-stamped chunks; rollback demotes only provably-new sources on
+  known membership (legacy null-membership rows demote nothing and log); retrieval pins to the
+  active published membership with a documented fallback (no release / legacy row / unreadable
+  JSON → approved-set behaviour, never an empty corpus). No backfill on purpose — the only
+  candidate data is the column the old behaviour corrupted. Not tested — owner QA.
+- **Register:** F-027/F-120/F-130 evidence/gap notes updated in json+csv+matrix (statuses stay
+  PARTIAL; cross-checked field-identical across all three files). Validator deliberately not run
+  locally (plan rule: authorised Actions context only).
+
+### P02c next slice — design notes (verified against source, not yet implemented)
+
+Extend `GamificationService` for the eight remaining criteria. Evidence sources located:
+
+- `first_grade`/`all_subtests_grade`: canonical grade letters = `Evaluation.ScoreConversionGrade`
+  (Reading/Listening, only when an approved conversion table existed) and `WritingGrade.EstimatedBand`/
+  `BandLabel` (submission Status `graded`). Speaking letter-grade storage still to be verified
+  (`SpeakingEvaluationPipeline` writes an estimated scaled score; check the Speaking grade entity).
+  Join through `Attempt.State == Completed` only.
+- `consecutive_improvement`: same-subtest completed results ordered by `CompletedAt`, strictly
+  increasing comparable score (`ScaledScore`/`EstimatedBand`), across `count` consecutive results.
+- `conversation_sessions`: `ConversationSession` rows in terminal completed state (verify the exact
+  `State` string in `ConversationService` before wiring).
+- `grammar_lessons_completed`: completion recorder not yet located — find where learner grammar
+  lesson completion is persisted before wiring (GrammarEndpoints only list topics/lessons).
+- `review_sessions`: spaced-repetition completion evidence not yet located (ErrorDnaEntries carry
+  scheduling, not session completions) — may belong with the P04 Error-DNA feeders.
+- `leaderboard_rank`: reuse `BuildRankedLeaderboardAsync(null, criteria.period)`; award only when
+  the learner is opted-in and rank ≤ threshold.
+- `mock_exams`: "full mock exam" representation not yet verified (no `Mode == "mock"` writer
+  found; `IsMockEligible` is content-level). Verify against the Speaking full-exam / mock flow.
+- Atomicity/duplicates: award+XP already save in one `SaveChanges`; add the missing unique index
+  on `LearnerAchievements (UserId, AchievementId)` in the same slice (migration), and wire
+  `TryAwardSafeAsync` after each authoritative transition (attempt completion, grade release,
+  conversation completion, grammar completion, leaderboard opt-in).
+
+Also pending in P02 (from the plan): per-source approval/retirement/override reasons (F-028) and
+binding `EvaluationReportRef` at publish. Ops-dashboard "retrievable" count
+(`CompanionAdminDashboardEndpoints`) still describes approved+effective sources and does not yet
+reflect release membership — align when P05 touches coverage reporting.
 
 ## Objective
 
