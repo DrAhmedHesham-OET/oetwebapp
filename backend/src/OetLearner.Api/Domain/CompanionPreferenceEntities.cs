@@ -93,6 +93,16 @@ public sealed class CompanionPreference
     /// </summary>
     public bool MethodologyEmphasis { get; set; }
 
+    /// <summary>
+    /// F-116/F-118/F-122 (completion plan P09) — the learner's CONSENT for
+    /// companion progress notifications: the scheduled weekly progress summary,
+    /// relevance-matched practice alerts and positive-moment prompts. Opt-in:
+    /// default false, and nothing is ever sent without it. Delivery still honours
+    /// the platform's per-account quiet hours and channel toggles at send time,
+    /// and email stays off for these events.
+    /// </summary>
+    public bool ProgressNotificationsEnabled { get; set; }
+
     /// <summary>Prefer a worked example from the learner's profession over prose.</summary>
     public bool PreferWorkedExamples { get; set; } = true;
 

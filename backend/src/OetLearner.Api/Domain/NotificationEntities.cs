@@ -14,6 +14,8 @@ public enum NotificationEventKey
     LearnerStudyPlanRegenerated,
     LearnerStudyPlanDueReminder,
     LearnerCompanionReminder,
+    LearnerCompanionWeeklyProgress,
+    LearnerCompanionPositiveMoment,
     LearnerReadinessUpdated,
     LearnerInvoiceFailed,
     LearnerSubscriptionChanged,

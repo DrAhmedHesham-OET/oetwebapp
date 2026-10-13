@@ -233,6 +233,7 @@ public static class CompanionLearnerEndpoints
         // client (or a teaching-style-only save) never silently flips them.
         if (request.ExaminerMode is not null) row.ExaminerMode = request.ExaminerMode.Value;
         if (request.MethodologyEmphasis is not null) row.MethodologyEmphasis = request.MethodologyEmphasis.Value;
+        if (request.ProgressNotificationsEnabled is not null) row.ProgressNotificationsEnabled = request.ProgressNotificationsEnabled.Value;
         // F-010 — the explicit mode wins when present; the legacy bool maps onto it
         // otherwise. Both columns stay in sync either way, so the composer and the
         // older wire field can never disagree.
@@ -278,6 +279,7 @@ public static class CompanionLearnerEndpoints
         row.LanguageMode = CompanionLanguageMode.Mixed;
         row.ExaminerMode = false;
         row.MethodologyEmphasis = false;
+        row.ProgressNotificationsEnabled = false;
         row.PreferWorkedExamples = true;
         row.UpdatedAt = DateTimeOffset.UtcNow;
 
@@ -295,6 +297,7 @@ public static class CompanionLearnerEndpoints
         // F-051/F-053 — bounded tutoring modes.
         examinerMode = row.ExaminerMode,
         methodologyEmphasis = row.MethodologyEmphasis,
+        progressNotificationsEnabled = row.ProgressNotificationsEnabled,
         preferWorkedExamples = row.PreferWorkedExamples,
         updatedAt = row.UpdatedAt,
     };
@@ -989,4 +992,5 @@ public sealed record CompanionPreferenceRequest(
     bool PreferWorkedExamples,
     string? LanguageMode = null,
     bool? ExaminerMode = null,
-    bool? MethodologyEmphasis = null);
+    bool? MethodologyEmphasis = null,
+    bool? ProgressNotificationsEnabled = null);

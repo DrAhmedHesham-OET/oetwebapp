@@ -345,6 +345,17 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
             await RunSubscriptionLifecycleCheckAsync(db, notifications, cancellationToken);
             await RunSlaAlertCheckAsync(db, notifications, cancellationToken);
             await RunDripCampaignDispatchAsync(db, notifications, cancellationToken);
+            // P09 — consented companion progress delivery (weekly summary +
+            // relevance alerts); its own consent gate and dedup live inside.
+            try
+            {
+                await scope.ServiceProvider.GetRequiredService<Companion.ICompanionProgressNotificationService>()
+                    .DispatchAsync(cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Companion progress notification dispatch failed");
+            }
         }
 
         // Expert auto-assign — runs on its own cadence so reviews flow to

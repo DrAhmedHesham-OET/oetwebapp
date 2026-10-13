@@ -171,7 +171,10 @@ public interface IErrorDnaService
     Task<string> BuildPromptSummaryAsync(string userId, CancellationToken ct);
 }
 
-public sealed class ErrorDnaService(LearnerDbContext db, TimeProvider clock) : IErrorDnaService
+public sealed class ErrorDnaService(
+    LearnerDbContext db,
+    TimeProvider clock,
+    ICompanionProgressNotificationService? progressNotifications = null) : IErrorDnaService
 {
     private static readonly int[] ReviewIntervalDays = [1, 3, 7, 14, 30];
 
@@ -303,8 +306,21 @@ public sealed class ErrorDnaService(LearnerDbContext db, TimeProvider clock) : I
             entry.MasteryScore = Math.Max(0, entry.MasteryScore - 20);
             entry.NextReviewAt = now.AddDays(ReviewIntervalDays[0]);
         }
+        var justMastered = entry.MasteryScore == 100;
         entry.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
+
+        // F-122 — a pattern mastered by the learner's OWN review outcome is a
+        // genuinely qualifying positive event: consent-gated, cooldown-deduped.
+        if (justMastered && progressNotifications is not null)
+        {
+            await progressNotifications.NotifyPositiveMomentAsync(
+                userId,
+                $"You mastered \"{entry.Pattern}\"",
+                "Keep the streak going with a short review set.",
+                ct);
+        }
+
         return entry;
     }
 

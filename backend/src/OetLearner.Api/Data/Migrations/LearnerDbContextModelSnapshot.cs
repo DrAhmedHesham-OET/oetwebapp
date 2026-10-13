@@ -6239,6 +6239,9 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<bool>("PreferWorkedExamples")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("ProgressNotificationsEnabled")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("TeachingStyle")
                         .HasColumnType("integer");
 
