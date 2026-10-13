@@ -21,7 +21,12 @@ export function SamiKnowledgeReindex() {
     try {
       setResult(await reindexCompanionKnowledge());
     } catch (e) {
-      setError((e as Error).message);
+      const message = (e as Error).message;
+      setError(
+        /timed out/i.test(message)
+          ? 'The request timed out, but the rebuild keeps running on the server. Check again in a few minutes: unchanged chunks are skipped, so running it again only finishes the rest.'
+          : message,
+      );
     } finally {
       setBusy(false);
     }

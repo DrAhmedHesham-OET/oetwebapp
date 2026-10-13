@@ -511,12 +511,15 @@ public static class CompanionKnowledgeAdminEndpoints
             // and an operator who wants the cheap pass has to ask for it.
             var embed = request?.Embed ?? true;
 
-            var result = await builder.BuildAsync(professions, embed, ct);
+            // A full rebuild is longer than the proxy lets one request run. The build and its audit
+            // row are therefore NOT tied to the request: if the caller times out the corpus is still
+            // written (chunks that did not change are skipped, so a second click only finishes the rest).
+            var result = await builder.BuildAsync(professions, embed, CancellationToken.None);
 
             await AuditAsync(db, principal, "CompanionKnowledgeReindex", "CompanionCorpus", null,
                 $"professions={(professions.Count == 0 ? "all" : string.Join(",", professions))};embed={embed};" +
                 $"sources={result.SourcesWritten};chunks={result.ChunksWritten};unchanged={result.ChunksUnchanged};" +
-                $"embedded={result.ChunksEmbedded};warnings={result.Warnings.Count}", ct);
+                $"embedded={result.ChunksEmbedded};warnings={result.Warnings.Count}", CancellationToken.None);
 
             return Results.Ok(new
             {
