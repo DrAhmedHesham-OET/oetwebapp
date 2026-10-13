@@ -1581,8 +1581,8 @@
    "dependencies": "Upload pipeline + page/context APIs",
    "implementation_status": "PARTIAL",
    "notes": "SAMI Wave 2 2026-10-07: voice-note transcription pipe live in hub (whisper provider seeded); transcription-then-correction flow verified in Wave 5 UAT with a real voice asset.",
-   "repo_evidence": "ASR providers, `PronunciationService`, and the conversation audio pipeline with a retention worker.",
-   "repo_gap": "Companion-side audio analysis is Stage 3 (voice gate).",
+   "repo_evidence": "ASR providers, `PronunciationService`, and the conversation audio pipeline with a retention worker. | 2026-10-13 (P10, live 41df6492a, Deploy production 38328264693): acoustic honesty VERIFIED in place: the composer carries the D-SAMI-006 contract verbatim — supplied input (image, document text, voice transcription) is real input the model must work from, while pronunciation/accent/stress/pace/intonation/intelligibility are named as requiring the acoustic signal and refused from a transcript, with wording-based feedback offered instead. No transcript-derived acoustic claim exists.",
+   "repo_gap": "Companion-side acoustic analysis remains out of scope (dedicated Speaking service owns it); owner manual QA pending.",
    "repo_stage": "Shipped",
    "risk": "Low"
   },
@@ -1597,10 +1597,10 @@
    "estimate_days": "TO VERIFY - developer after repository audit",
    "phase": "Stage 2-3",
    "dependencies": "Upload pipeline + page/context APIs",
-   "implementation_status": "MISSING",
+   "implementation_status": "EXISTS",
    "notes": "",
-   "repo_evidence": "No handwriting path.",
-   "repo_gap": "Provider-dependent; Stage 2 at the earliest.",
+   "repo_evidence": "No handwriting path. | 2026-10-13 (P10, live 41df6492a, Deploy production 38328264693): handwriting transcription-first contract in the composer: a handwriting photo is handled in two steps the model must not merge — FIRST transcribe into a quoted block marking every unclear word [?] and naming the unclear parts (never guessing), THEN offer language correction as a separate, skippable step; facts read from handwriting go through the existing confirm-before-save rule.",
+   "repo_gap": "Owner manual QA pending with real handwriting photos (not tested).",
    "repo_stage": "Stage 2",
    "risk": "Low"
   },
@@ -2841,7 +2841,7 @@
    "dependencies": "Security/privacy design + auditability",
    "implementation_status": "EXISTS",
    "notes": "",
-   "repo_evidence": "`app/(auth)/account-deletion`, retention workers, `ConversationTranscriptExportService`. | 2026-10-12 (P03, live c759a7351, Deploy production 38271555208, migration 20270124090000): reset (DELETE /v1/companion/memory, scope=learned|all) now also clears pending proposals and, under scope=all, journeys and availability; its response states exactly what is retained (preferences with their own DELETE /v1/companion/preferences, staff-facing handoff summaries, graded attempts/payments always kept). GET /v1/companion/memory/export covers the full inventory: notes, bookmarks, memories, Error DNA, journeys, availability, preferences, handoff summaries, pending count.",
+   "repo_evidence": "`app/(auth)/account-deletion`, retention workers, `ConversationTranscriptExportService`. | 2026-10-12 (P03, live c759a7351, Deploy production 38271555208, migration 20270124090000): reset (DELETE /v1/companion/memory, scope=learned|all) now also clears pending proposals and, under scope=all, journeys and availability; its response states exactly what is retained (preferences with their own DELETE /v1/companion/preferences, staff-facing handoff summaries, graded attempts/payments always kept). GET /v1/companion/memory/export covers the full inventory: notes, bookmarks, memories, Error DNA, journeys, availability, preferences, handoff summaries, pending count. | 2026-10-13 (P10, live 41df6492a, Deploy production 38328264693): retention controls VERIFIED: ConversationAudioRetentionWorker (registered hosted service, 6-hourly sweep) deletes conversation audio past the configurable AudioRetentionDays via IFileStorage; companion documents are turn-scoped server-side and die with the thread; the reset/export inventory covers the rest.",
    "repo_gap": "Owner manual QA pending (not tested).",
    "repo_stage": "Stage 2",
    "risk": "High"
