@@ -15,6 +15,22 @@ Production host: `185.252.233.186` (`ssh vps`), app dir `/opt/oetwebapp`, env fi
 | Fleet stack | `oet-fleet-manager`, `oet-agent-gateway`, `oet-agent-console`, `oet-agent-dockerproxy`, `oet-agent-egress` | helper fleet (see `docs/fleet/`) |
 | Writing sidecars | `oet-writing-claude`, `oet-writing-codex` | subscription-backed graders (do not touch) |
 
+### 2026-10-13 refresh (P12)
+
+- Topology above is unchanged, plus the companion tables added by migrations
+  `20270116090000`..`20270128090000` (access overrides, memory/proposals/continuations,
+  feedback) — all in the same `oet_learner` database, covered by the same nightly dump.
+- Secret custody summary: platform AI keys encrypted in `AiProviders` (admin UI rotation);
+  billing gateway keys + DataProtection key ring + JWT material in `.env.production`
+  (root-readable); writing sidecars hold their own subscription sessions. **Owner
+  verification for handover:** confirm admin login works at `/admin/ai-providers` with a
+  Test button green on at least one provider row, and that the DataProtection volume is
+  included in the backup inventory.
+- Repository access: `github.com/jerryboganda/oetwebapp` (owner: jerryboganda). Actions
+  compute requires the repo PUBLIC (billing wall on private); the ship wrapper owns the
+  public/private flip under a cross-session lease — never flip by hand while a lease or run
+  is live.
+
 ## 2. Environment variable inventory (by consumer)
 
 All production secrets live in `/opt/oetwebapp/.env.production` (never in source). Key groups:

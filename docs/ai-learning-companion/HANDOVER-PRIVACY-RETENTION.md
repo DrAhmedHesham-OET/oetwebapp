@@ -26,6 +26,21 @@ the learner can do about it, and which of these are configuration rather than co
 Sami **voice notes** ride the conversation/audio retention path. Sami does not operate a live
 voice room, so the live-voice windows apply to the separate Speaking products, not to chat.
 
+### 2026-10-13 refresh (P12)
+
+- **AI token quotas are deleted platform-wide** (owner directive, migration
+  `20270122090000`): caps and quota overrides no longer exist to quote. Usage records
+  remain for reporting only.
+- The learner controls grew: per-message feedback (up/down/report, PII-minimal — ids only),
+  a full memory export inventory (memories, Error DNA, journeys, availability, preferences,
+  handoff summaries, pending count), reset with `scope=learned|all` and a stated retained
+  list (preferences reset separately; staff-facing handoffs kept; graded attempts/payments
+  never touched), and the handwriting contract (transcribe-first with [?] uncertainty marks,
+  correction offered separately).
+- Tutor post-session notes enter the learner's memory as confirmed `tutor_note` entries with
+  session provenance; supersede-on-rerecord is the correction path and the learner's scoped
+  delete still applies.
+
 ## 2. What the learner can see, edit, export and delete
 
 Sami exposes memory control through `/v1/companion/*` (authorised `LearnerOnly`), and the UI

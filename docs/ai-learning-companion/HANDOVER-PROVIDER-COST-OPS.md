@@ -11,6 +11,45 @@ runbooks rather than duplicating them.
 > defect that was actually a lost test harness). Treat prose here as a map, and the
 > named file as the authority.
 
+## 0. 2026-10-13 refresh (P12 — read this FIRST; sections below are 2026-10-08 baseline)
+
+The owner decision set of 2026-10-08 → 2026-10-13 (DECISION_LOG.md D-008..D-013) supersedes
+several baseline statements below. Deltas:
+
+- **Access = the package, never a quota.** Per decision D-010, Sami access derives from the
+  live catalogue category via `CompanionPackagePolicy` (Full Courses/crash bundles/Mega-Double
+  Specials grant it automatically) plus per-plan and per-user overrides. **All AI token quotas
+  are deleted** (D-012, migration `20270122090000`): no monthly/weekly/daily caps, no
+  per-user overrides, no quota refusals — usage is counted for reporting only. The §3 note
+  that chat "skips the token-quota reserve" is now historical: there is no quota to skip.
+- **Candidates never see or choose a model** (D-011): the learner models endpoint returns
+  nothing, per-thread model pins are refused for learners, and the gateway ignores legacy
+  pins. **Claude is off for Sami candidates**; the provider is the global default on
+  `Admin > Sami Model & Provider` with a per-audience fallback and, since P06a, a
+  per-thread temporary language override.
+- **Grading order (owner-set)**: Claude Max pool → Anthropic API → Google Gemini API final
+  fallback for Writing/Speaking grading; Z.AI (`glm-5.3-flash`) is the paid provider on the
+  three assistant surfaces via its **subscription** endpoint and a last-resort grading hop
+  (switched off for grading on 2026-10-11); Codex/Z.AI are off in Writing/Speaking grading.
+- **New operational surfaces shipped 2026-10-12/13** (all live, register 127 EXISTS):
+  knowledge releases with immutable membership + safe rollback (P02b), per-source
+  approve/retire reasons and an evaluation-reference bound at publish (P02d), practice-paper
+  indexing into the governance approval queue + `/ops/paper-inventory` (P05), learner
+  feedback with triage + `/ops/turn-quality` aggregation (P11), eligible-upgrade choices from
+  the live catalogue and server-owned checkout-return continuations (P08), and consented
+  progress notifications (P09, in-app only).
+- **Revenue-vs-cost reconciliation — status.** What exists: per-call provider telemetry
+  (`AiUsageRecords` with cost estimates), the credit ledger and grants
+  (`AiPackageCreditService`, grants migration `20270118090000`), the admin AI-pipeline
+  dashboard, and admin revenue screens for the billing gateways. **Labelled missing:** the
+  unified revenue-vs-cost view does not allocate payment-gateway fees, refunds/chargebacks or
+  support cost against provider cost per package; any total that needs those inputs must say
+  "incomplete" rather than approximate them.
+- **Regional prices**: exist only where an admin entered them in
+  `Admin > Billing > Sami Pricing` from approved evidence (Nursing Course+Assessment GBP 75
+  and Nursing Premium Bundle GBP 100 are owner-final and never re-uplifted). No PPP bands or
+  country eligibility may be invented (plan gate G06).
+
 ## 1. Provider routing (configuration, not code)
 
 Model/provider choice is configuration. Swapping providers must not require rebuilding
