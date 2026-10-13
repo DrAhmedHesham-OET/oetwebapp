@@ -6259,7 +6259,7 @@ namespace OetLearner.Api.Data.Migrations
 
                     b.HasIndex("UserId", "CreatedAt");
 
-                    b.ToTable("CompanionMessageFeedback");
+                    b.ToTable("CompanionMessageFeedbacks");
                 });
 
             modelBuilder.Entity("OetLearner.Api.Domain.CompanionPreference", b =>

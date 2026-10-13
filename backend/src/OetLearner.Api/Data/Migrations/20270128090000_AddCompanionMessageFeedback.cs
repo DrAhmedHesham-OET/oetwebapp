@@ -21,7 +21,7 @@ namespace OetLearner.Api.Data.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
-                name: "CompanionMessageFeedback",
+                name: "CompanionMessageFeedbacks",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -35,17 +35,17 @@ namespace OetLearner.Api.Data.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_CompanionMessageFeedback", x => x.Id);
+                    table.PrimaryKey("PK_CompanionMessageFeedbacks", x => x.Id);
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_CompanionMessageFeedback_UserId_ThreadCreated",
-                table: "CompanionMessageFeedback",
+                name: "IX_CompanionMessageFeedbacks_UserId_ThreadCreated",
+                table: "CompanionMessageFeedbacks",
                 columns: new[] { "UserId", "CreatedAt" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_CompanionMessageFeedback_TriageStatus_CreatedAt",
-                table: "CompanionMessageFeedback",
+                name: "IX_CompanionMessageFeedbacks_TriageStatus_CreatedAt",
+                table: "CompanionMessageFeedbacks",
                 columns: new[] { "TriageStatus", "CreatedAt" });
         }
 
@@ -53,7 +53,7 @@ namespace OetLearner.Api.Data.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(
-                name: "CompanionMessageFeedback");
+                name: "CompanionMessageFeedbacks");
         }
     }
 }
