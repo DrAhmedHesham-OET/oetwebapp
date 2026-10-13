@@ -86,6 +86,8 @@ public static class CompanionLearnerEndpoints
         group.MapGet("/test-day-checklist", GetTestDayChecklistAsync);
         group.MapPut("/test-day-checklist", SaveTestDayChecklistAsync);
         group.MapGet("/checkout-return/{ref:guid}", GetCheckoutReturnAsync);
+        group.MapPost("/feedback", PostFeedbackAsync);
+        group.MapGet("/feedback/mine", GetMyFeedbackAsync);
 
         return app;
     }
@@ -810,6 +812,74 @@ public static class CompanionLearnerEndpoints
         });
     }
 
+    /// <summary>
+    /// P11 — the learner's verdict on one companion message: thumbs up/down or a
+    /// report. PII-minimal (ids only, no message text). A report opens the triage
+    /// path; the learner's own history is readable at GET /feedback/mine.
+    /// </summary>
+    private static async Task<IResult> PostFeedbackAsync(
+        HttpContext http,
+        CompanionFeedbackRequest request,
+        LearnerDbContext db,
+        CancellationToken ct)
+    {
+        var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+        var verdict = request.Verdict?.Trim().ToLowerInvariant();
+        if (verdict is not ("up" or "down" or "report"))
+            return Results.BadRequest(new { code = "unknown_verdict", message = "verdict must be up, down or report." });
+
+        var row = new CompanionMessageFeedback
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            ThreadId = request.ThreadId?.Trim() ?? string.Empty,
+            MessageId = request.MessageId?.Trim() ?? string.Empty,
+            Verdict = verdict,
+            Comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim(),
+            TriageStatus = "open",
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+        db.CompanionMessageFeedbacks.Add(row);
+        await db.SaveChangesAsync(ct);
+
+        return Results.Ok(new
+        {
+            feedbackId = row.Id,
+            verdict = row.Verdict,
+            triageStatus = row.TriageStatus,
+            triagePath = verdict == "report"
+                ? "A report opens a review ticket; escalate by asking Sami for a tutor/support handoff if you want a human reply."
+                : null,
+        });
+    }
+
+    private static async Task<IResult> GetMyFeedbackAsync(
+        HttpContext http,
+        LearnerDbContext db,
+        CancellationToken ct)
+    {
+        var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+        var rows = await db.CompanionMessageFeedbacks.AsNoTracking()
+            .Where(f => f.UserId == userId)
+            .OrderByDescending(f => f.CreatedAt)
+            .Take(50)
+            .Select(f => new
+            {
+                f.Id,
+                f.ThreadId,
+                f.MessageId,
+                f.Verdict,
+                f.TriageStatus,
+                f.CreatedAt,
+            })
+            .ToListAsync(ct);
+        return Results.Ok(new { rows });
+    }
+
     /// <summary>F-042 — what the provenance column means, in one word a learner can
     /// read. Unknown provenance stays "recorded" rather than guessing a source.</summary>
     private static string SupportLabel(string? provenanceType) => provenanceType?.Trim().ToLowerInvariant() switch
@@ -979,6 +1049,13 @@ public static class CompanionLearnerEndpoints
 
 /// <summary>F-075 — the learner's own done flags for the canonical test-day items.</summary>
 public sealed record TestDayChecklistRequest(IReadOnlyDictionary<string, bool> Done);
+
+/// <summary>P11 — the learner's verdict on one companion message.</summary>
+public sealed record CompanionFeedbackRequest(
+    string? ThreadId,
+    string? MessageId,
+    string? Verdict,
+    string? Comment = null);
 
 /// <summary>Teaching-style update. Enum names are sent as strings so the wire
 /// format survives a reordering of the enum. <paramref name="LanguageMode"/> is the

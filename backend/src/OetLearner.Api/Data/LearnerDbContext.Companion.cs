@@ -15,6 +15,7 @@ public partial class LearnerDbContext
     public DbSet<CompanionMemoryEntry> CompanionMemoryEntries => Set<CompanionMemoryEntry>();
     public DbSet<CompanionPendingProposal> CompanionPendingProposals => Set<CompanionPendingProposal>();
     public DbSet<CompanionCheckoutContinuation> CompanionCheckoutContinuations => Set<CompanionCheckoutContinuation>();
+    public DbSet<CompanionMessageFeedback> CompanionMessageFeedbacks => Set<CompanionMessageFeedback>();
     public DbSet<ErrorDnaEntry> ErrorDnaEntries => Set<ErrorDnaEntry>();
     public DbSet<ErrorDnaOccurrence> ErrorDnaOccurrences => Set<ErrorDnaOccurrence>();
     public DbSet<CompanionJourney> CompanionJourneys => Set<CompanionJourney>();
@@ -116,6 +117,15 @@ public partial class LearnerDbContext
         {
             e.HasKey(x => x.Id);
             e.HasIndex(x => new { x.UserId, x.State });
+        });
+
+        // Message feedback (P11): the learner's own rows are indexed for their
+        // history; the triage index serves the admin queue.
+        modelBuilder.Entity<CompanionMessageFeedback>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.UserId, x.CreatedAt });
+            e.HasIndex(x => new { x.TriageStatus, x.CreatedAt });
         });
 
         // Error DNA: upsert matching is by (user, patternKey); spaced review

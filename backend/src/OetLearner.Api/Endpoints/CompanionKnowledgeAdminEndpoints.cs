@@ -305,6 +305,91 @@ public static class CompanionKnowledgeAdminEndpoints
             });
         });
 
+        // ── Feedback triage (P11) ────────────────────────────────────────────
+        // The learner-verdict queue: open reports first, then the rest. Aggregated
+        // action-result quality comes from AiToolInvocations (the /ops/quality
+        // and /ops/turn-quality views); this queue is for human triage.
+        group.MapGet("/feedback", async (
+            LearnerDbContext db,
+            string? triageStatus,
+            CancellationToken ct) =>
+        {
+            var query = db.CompanionMessageFeedbacks.AsNoTracking();
+            if (!string.IsNullOrWhiteSpace(triageStatus))
+                query = query.Where(f => f.TriageStatus == triageStatus.Trim().ToLowerInvariant());
+
+            var rows = await query
+                .OrderBy(f => f.TriageStatus == "open" ? 0 : 1)
+                .ThenByDescending(f => f.CreatedAt)
+                .Take(200)
+                .ToListAsync(ct);
+            return Results.Ok(new
+            {
+                rows = rows.Select(f => new
+                {
+                    f.Id,
+                    f.ThreadId,
+                    f.MessageId,
+                    f.Verdict,
+                    f.Comment,
+                    f.TriageStatus,
+                    f.CreatedAt,
+                }),
+            });
+        });
+
+        group.MapPost("/feedback/{id:guid}/triage", async (
+            Guid id,
+            CompanionFeedbackTriageRequest request,
+            LearnerDbContext db,
+            CancellationToken ct) =>
+        {
+            var status = request.TriageStatus?.Trim().ToLowerInvariant();
+            if (status is not ("open" or "triaged" or "resolved"))
+                return new ApiErrorResult(400, "unknown_triage_status", "triageStatus must be open, triaged or resolved.");
+
+            var updated = await db.CompanionMessageFeedbacks
+                .Where(f => f.Id == id)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(f => f.TriageStatus, status), ct);
+            return updated == 0 ? Results.NotFound() : Results.Ok(new { id, triageStatus = status });
+        });
+
+        // ── Turn-quality aggregation (P11) ───────────────────────────────────
+        // Per-tool action results from AiToolInvocations, aggregated without any
+        // learner identifier: outcome counts and error rates per tool. Empty
+        // samples are unknown, not zero-quality incidents.
+        group.MapGet("/ops/turn-quality", async (
+            LearnerDbContext db,
+            int days,
+            CancellationToken ct) =>
+        {
+            var since = DateTimeOffset.UtcNow.AddDays(-Math.Clamp(days, 1, 90));
+            var rows = await db.AiToolInvocations.AsNoTracking()
+                .Where(i => i.CreatedAt >= since && i.ToolCode.StartsWith("companion"))
+                .GroupBy(i => i.ToolCode)
+                .Select(g => new
+                {
+                    tool = g.Key,
+                    calls = g.Count(),
+                    succeeded = g.Count(x => x.Outcome == AiToolOutcome.Success),
+                    failed = g.Count(x => x.Outcome != AiToolOutcome.Success),
+                    topErrors = g.Where(x => x.ErrorCode != null)
+                        .GroupBy(x => x.ErrorCode!)
+                        .Select(eg => new { code = eg.Key, count = eg.Count() })
+                        .OrderByDescending(eg => eg.count)
+                        .Take(3),
+                })
+                .OrderBy(r => r.tool)
+                .ToListAsync(ct);
+            return Results.Ok(new
+            {
+                windowDays = Math.Clamp(days, 1, 90),
+                tools = rows,
+                note = "Aggregated per tool, without learner identifiers. Empty tools are absent from the list — that is unknown, not a zero.",
+            });
+        });
+
         // ── Rebuild the corpus ──────────────────────────────────────────────
         //
         // Audited, because it writes an approved knowledge corpus and calls a
@@ -508,3 +593,7 @@ public sealed record CompanionPublishReleaseRequest(
 public sealed record CompanionReindexRequest(
     IReadOnlyList<string>? Professions = null,
     bool? Embed = null);
+
+
+/// <summary>P11 — triage-status update for one feedback row.</summary>
+public sealed record CompanionFeedbackTriageRequest(string? TriageStatus);

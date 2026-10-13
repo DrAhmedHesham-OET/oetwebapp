@@ -140,6 +140,41 @@ public class CompanionCheckoutContinuation
     public DateTimeOffset? ReturnedAt { get; set; }
 }
 
+/// <summary>
+/// P11: the learner's verdict on one companion message — thumbs up/down or a
+/// report. A report with a comment becomes triageable (it can be escalated into
+/// the support-handoff workflow); a thumb is a lightweight quality signal.
+/// PII-minimal by construction: no message text is stored, only the message id.
+/// </summary>
+public class CompanionMessageFeedback
+{
+    [Key]
+    public Guid Id { get; set; }
+
+    [MaxLength(64)]
+    public string UserId { get; set; } = default!;
+
+    [MaxLength(64)]
+    public string ThreadId { get; set; } = default!;
+
+    [MaxLength(64)]
+    public string MessageId { get; set; } = default!;
+
+    /// <summary>up | down | report</summary>
+    [MaxLength(8)]
+    public string Verdict { get; set; } = default!;
+
+    /// <summary>Optional learner comment on a report.</summary>
+    [MaxLength(1024)]
+    public string? Comment { get; set; }
+
+    /// <summary>open | triaged | resolved</summary>
+    [MaxLength(12)]
+    public string TriageStatus { get; set; } = "open";
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public static class CompanionMemoryLayers
 {
     public const int Conversation = 0;
