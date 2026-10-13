@@ -2362,6 +2362,10 @@ builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingErrorDnaFeede
 // Scoped: proposals persist in CompanionPendingProposals so a restart or reconnect
 // cannot silently lose the confirmation task (completion plan P03).
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.Tools.CompanionScoreProposalStore>();
+// One save path for confirmed scores, shared by the chat confirm tool and the learner
+// panel endpoints so the two can never diverge on memory kinds, provenance or the
+// official-result comparison.
+builder.Services.AddScoped<OetLearner.Api.Services.Companion.CompanionScoreConfirmationService>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionDiagnosticStatusTool>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,

@@ -8,7 +8,9 @@ import { AlertCircle, Lock, Plus, Sparkles } from 'lucide-react';
 import { LearnerPageHero } from '@/components/domain';
 import { AiAssistantInput, AiAssistantMessages } from '@/components/domain/ai-assistant';
 import { CompanionMemoryPanel } from '@/components/domain/companion/CompanionMemoryPanel';
+import { CompanionMistakesPanel } from '@/components/domain/companion/CompanionMistakesPanel';
 import { CompanionPreferencesPanel } from '@/components/domain/companion/CompanionPreferencesPanel';
+import { CompanionScoresPanel } from '@/components/domain/companion/CompanionScoresPanel';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -328,6 +330,13 @@ export default function CompanionPage() {
               )}
             </Card>
           )}
+
+          {/* Score evidence surfaces (F-007/F-008/F-044/F-090). Shown to every learner
+              the page is enabled for: recorded scores and evidenced mistakes are the
+              learner's own data, not chat capability. */}
+          <CompanionScoresPanel />
+
+          <CompanionMistakesPanel />
 
           {canChat && <CompanionPreferencesPanel />}
 

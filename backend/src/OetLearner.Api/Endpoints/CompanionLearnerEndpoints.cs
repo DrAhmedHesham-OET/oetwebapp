@@ -55,6 +55,13 @@ public static class CompanionLearnerEndpoints
         group.MapGet("/session", GetSessionAsync);
         group.MapGet("/memory", GetMemoryAsync);
         group.MapGet("/memory/errors", GetMemoryErrorsAsync);
+        // Score evidence surfaces (F-007/F-008/F-090). The panel reads the same
+        // confirmed records the chat tool reads; the two write paths (a proposal the
+        // server is holding, and values the learner typed) share one save rule set.
+        group.MapGet("/scores", GetScoresAsync);
+        group.MapGet("/scores/pending", GetPendingScoreProposalAsync);
+        group.MapPost("/scores", SaveScoresAsync);
+        group.MapPost("/scores/confirm", ConfirmPendingScoresAsync);
         group.MapGet("/handoffs", async (HttpContext http,
             OetLearner.Api.Services.Companion.ICompanionHandoffService handoffs,
             CancellationToken ct) =>
@@ -398,6 +405,11 @@ public static class CompanionLearnerEndpoints
     /// transparent weakness view. Evidence counts, mastery and the F-080 named
     /// state are shown so a learner can see WHY something is listed and how
     /// current it is.</summary>
+    ///
+    /// <para>F-044 mark-impact provenance: each weakness also carries the individual
+    /// graded results behind it — which writing grade, which reading attempt, when —
+    /// because "seen 4x" is a number, whereas "your 9 Oct and 12 Oct writing grades"
+    /// is the evidence a learner can actually recognise and check.</para>
     private static async Task<IResult> GetMemoryErrorsAsync(
         HttpContext http,
         OetLearner.Api.Services.Companion.IErrorDnaService errorDna,
@@ -407,6 +419,22 @@ public static class CompanionLearnerEndpoints
         var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
         var weaknesses = await errorDna.TopWeaknessesAsync(userId, 30, ct);
+
+        // Occurrence provenance is a second, bounded read per pattern: counts from the
+        // store, the newest few rows for display. A pattern with no recorded occurrence
+        // (older entries predating the occurrence log) simply reports zero — never a
+        // fabricated source.
+        var patternKeys = weaknesses.Select(w => w.PatternKey).ToList();
+        var occurrenceCounts = patternKeys.Count == 0
+            ? new Dictionary<string, int>(StringComparer.Ordinal)
+            : await errorDna.OccurrenceCountsAsync(userId, patternKeys, ct);
+        var recentOccurrences = patternKeys.Count == 0
+            ? Array.Empty<OetLearner.Api.Domain.ErrorDnaOccurrence>()
+            : await errorDna.RecentOccurrencesAsync(userId, patternKeys, 5, ct);
+        var occurrencesByKey = recentOccurrences
+            .GroupBy(o => o.PatternKey)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
         var now = clock.GetUtcNow();
         return Results.Ok(new
         {
@@ -429,10 +457,339 @@ public static class CompanionLearnerEndpoints
                     state,
                     effectiveMastery = effectiveScore,
                     decayBands,
+                    // F-044 — the graded results behind this pattern.
+                    occurrenceCount = occurrenceCounts.GetValueOrDefault(w.PatternKey),
+                    occurrences = occurrencesByKey.GetValueOrDefault(w.PatternKey, new List<OetLearner.Api.Domain.ErrorDnaOccurrence>())
+                        .Select(o => new
+                        {
+                            sourceKind = o.SourceKind,
+                            sourceId = o.SourceId,
+                            subtestCode = o.SubtestCode,
+                            occurredAt = o.OccurredAt,
+                        })
+                        .ToList(),
                 };
             }),
         });
     }
+
+    /// <summary>
+    /// The learner's confirmed sub-test scores as a baseline record (F-007/F-090).
+    ///
+    /// <para>Reads the same confirmed memory entries the chat tool reads, through the
+    /// shared projection, so "my current standing" can never be ranked differently in
+    /// the panel than it is in the conversation. Per sub-test: the current entry (an
+    /// official result outranks a mock), a bounded history, the personal best, and the
+    /// learner's OWN target from their goal — never a pass mark invented here.</para>
+    ///
+    /// <para>Nothing is estimated. An entry whose payload no longer parses is rendered
+    /// with its extras null rather than dropped or guessed.</para>
+    /// </summary>
+    private static async Task<IResult> GetScoresAsync(
+        HttpContext http,
+        ICompanionMemoryService memory,
+        ICompanionContextResolver contexts,
+        CancellationToken ct)
+    {
+        var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+        var context = await contexts.ResolveAsync(userId, new CompanionContextEnvelope(), ct);
+        var entries = await memory.GetCurrentAsync(userId, CompanionMemoryLayers.Learning, ct);
+        var bySubtest = CompanionScoreProjection.GroupCurrentBySubtest(entries);
+
+        var scores = CompanionScoreProjection.Subtests.Select(subtest =>
+        {
+            var list = bySubtest.GetValueOrDefault(subtest) ?? new List<CompanionMemoryEntry>();
+            var numeric = list
+                .Select(m => new { m, score = CompanionScoreProjection.ReadScore(m.DataJson) })
+                .Where(x => x.score is not null)
+                .ToList();
+            var best = numeric.Count == 0 ? null : numeric.OrderByDescending(x => x.score!.Value).First();
+            return new
+            {
+                subtest,
+                // The learner's own stated target (F-005); null means "never set", which
+                // the client must render as unknown rather than as zero.
+                target = TargetFor(context, subtest),
+                current = list.Count > 0 ? ProjectScoreEntry(list[0]) : null,
+                history = list.Take(6).Select(ProjectScoreEntry).ToList(),
+                best = best is null
+                    ? null
+                    : new
+                    {
+                        score = best.score,
+                        on = best.m.RecordedAt.ToString("yyyy-MM-dd"),
+                        wasOfficial = best.m.Kind == "official_result",
+                        attemptsRecorded = numeric.Count,
+                        // F-083 — one result is not yet a best to beat; the surface says so.
+                        basis = numeric.Count >= 2 ? "multiple_results" : "single_result",
+                    },
+            };
+        }).ToList();
+
+        var updatedAt = bySubtest.Values
+            .SelectMany(v => v)
+            .Select(m => (DateTimeOffset?)m.RecordedAt)
+            .Max();
+
+        return Results.Ok(new { scores, updatedAt });
+    }
+
+    private static int? TargetFor(CompanionTurnContext context, string subtest) => subtest switch
+    {
+        "listening" => context.TargetListeningScore,
+        "reading" => context.TargetReadingScore,
+        "writing" => context.TargetWritingScore,
+        "speaking" => context.TargetSpeakingScore,
+        _ => null,
+    };
+
+    /// <summary>
+    /// One confirmed score entry as the panel shows it. Official is the entry KIND
+    /// (F-077), not a payload field — the kind is what the save path itself decided, so
+    /// the two can never disagree. Every payload field is defensive: an entry written
+    /// by an older shape yields nulls, never a fabricated value.
+    /// </summary>
+    private static object ProjectScoreEntry(CompanionMemoryEntry m)
+    {
+        string? testDate = null, source = null, evidence = null;
+        if (!string.IsNullOrWhiteSpace(m.DataJson))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(m.DataJson);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    if (doc.RootElement.TryGetProperty("testDate", out var d) && d.ValueKind == JsonValueKind.String)
+                        testDate = d.GetString();
+                    if (doc.RootElement.TryGetProperty("source", out var s) && s.ValueKind == JsonValueKind.String)
+                        source = s.GetString();
+                    if (doc.RootElement.TryGetProperty("evidence", out var e) && e.ValueKind == JsonValueKind.String)
+                        evidence = e.GetString();
+                }
+            }
+            catch (JsonException)
+            {
+                // An unreadable payload leaves the extras null — never invents them.
+            }
+        }
+
+        return new
+        {
+            score = CompanionScoreProjection.ReadScore(m.DataJson),
+            official = m.Kind == "official_result",
+            testDate,
+            source,
+            evidence,
+            recordedAt = m.RecordedAt,
+        };
+    }
+
+    /// <summary>
+    /// The score preview the server is holding for this learner (F-008/F-090), across
+    /// all their threads. Cross-thread on purpose: a learner who uploaded a score
+    /// report in one conversation must not have to remember which thread it was to act
+    /// on it. Values are rendered verbatim from the stored proposal — the panel cannot
+    /// alter them — and an expired or unreadable proposal reads as none at all.
+    /// </summary>
+    private static async Task<IResult> GetPendingScoreProposalAsync(
+        HttpContext http,
+        OetLearner.Api.Services.AiTools.Tools.CompanionScoreProposalStore proposals,
+        CancellationToken ct)
+    {
+        var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+        var (proposal, threadId) = await proposals.GetLatestForUserAsync(userId, ct);
+        return Results.Ok(new
+        {
+            pending = proposal is null ? null : new
+            {
+                threadId,
+                listening = proposal.Listening,
+                reading = proposal.Reading,
+                writing = proposal.Writing,
+                speaking = proposal.Speaking,
+                testDate = proposal.TestDate?.ToString("yyyy-MM-dd"),
+                source = proposal.Source,
+                evidence = proposal.Evidence,
+                isOfficial = proposal.IsOfficial,
+                // Fields the file did not yield confidently: shown as "could not read",
+                // never as values (the proposal already dropped them at record time).
+                needsTyping = proposal.UnconfirmedFields ?? Array.Empty<string>(),
+                createdAt = proposal.CreatedAt,
+            },
+        });
+    }
+
+    /// <summary>
+    /// Scores the learner typed themselves (F-007 baseline record).
+    ///
+    /// <para>These save directly because the learner is the author of the exact values
+    /// — the confirm-before-save contract exists so a MODEL-proposed value never
+    /// persists without a later explicit yes, and it is enforced for that path by
+    /// <c>companion_confirm_scores</c>. The shared save path (memory kinds, provenance,
+    /// official-result comparison) is identical either way.</para>
+    /// </summary>
+    private static async Task<IResult> SaveScoresAsync(
+        CompanionScoresRequest request,
+        HttpContext http,
+        ICompanionContextResolver contexts,
+        CompanionScoreConfirmationService scoreSaver,
+        CancellationToken ct)
+    {
+        var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+        var invalid = ValidateScoresRequest(request);
+        if (invalid is not null) return Results.BadRequest(invalid);
+
+        var context = await contexts.ResolveAsync(userId, new CompanionContextEnvelope(), ct);
+        if (!context.ActionsEnabled)
+        {
+            return Results.Json(new
+            {
+                code = "actions_disabled",
+                message = "Companion actions are switched off for this account, so scores cannot be saved right now.",
+            }, statusCode: 403);
+        }
+
+        var outcome = await scoreSaver.ApplyAsync(userId, request.ThreadId, new CompanionScoreSaveRequest(
+            request.Listening, request.Reading, request.Writing, request.Speaking,
+            ParseTestDate(request.TestDate), "learner_reported", request.IsOfficial, null), context, ct);
+
+        return Results.Ok(new
+        {
+            saved = outcome.Saved,
+            isOfficial = outcome.IsOfficial,
+            result = outcome.Result,
+        });
+    }
+
+    /// <summary>
+    /// Applies the pending preview the panel is rendering (F-008/F-090 confirmation
+    /// surface).
+    ///
+    /// <para>The proposal is re-read from the server at confirm time — the request
+    /// carries only the thread id — so the values saved are the ones the server is
+    /// holding, never whatever a client claims was shown. The Save click is the
+    /// learner's explicit yes on exactly those values, and the proposal is consumed
+    /// afterwards so it can never be applied twice.</para>
+    /// </summary>
+    private static async Task<IResult> ConfirmPendingScoresAsync(
+        CompanionConfirmScoresRequest request,
+        HttpContext http,
+        ICompanionContextResolver contexts,
+        OetLearner.Api.Services.AiTools.Tools.CompanionScoreProposalStore proposals,
+        CompanionScoreConfirmationService scoreSaver,
+        CancellationToken ct)
+    {
+        var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+        if (string.IsNullOrWhiteSpace(request.ThreadId))
+        {
+            return Results.BadRequest(new { code = "thread_required", message = "threadId is required." });
+        }
+
+        var context = await contexts.ResolveAsync(userId, new CompanionContextEnvelope(), ct);
+        if (!context.ActionsEnabled)
+        {
+            return Results.Json(new
+            {
+                code = "actions_disabled",
+                message = "Companion actions are switched off for this account, so scores cannot be saved right now.",
+            }, statusCode: 403);
+        }
+
+        var proposal = await proposals.GetAsync(userId, request.ThreadId, ct);
+        if (proposal is null)
+        {
+            return Results.NotFound(new
+            {
+                code = "no_proposal",
+                message = "There is no pending score preview for this conversation — it may have expired or already been saved.",
+            });
+        }
+
+        var outcome = await scoreSaver.ApplyAsync(userId, request.ThreadId, new CompanionScoreSaveRequest(
+            proposal.Listening, proposal.Reading, proposal.Writing, proposal.Speaking,
+            proposal.TestDate, proposal.Source, proposal.IsOfficial, proposal.Evidence), context, ct);
+
+        await proposals.ConsumeAsync(userId, request.ThreadId, ct);
+
+        return Results.Ok(new
+        {
+            saved = outcome.Saved,
+            isOfficial = outcome.IsOfficial,
+            journey = new { id = outcome.JourneyId, label = outcome.JourneyLabel },
+            result = outcome.Result,
+        });
+    }
+
+    /// <summary>
+    /// Bounds identical to the chat tool's schema: OET sub-test scores run 100–500.
+    /// At least one score or a test date is required, so an empty submission never
+    /// writes a row that says nothing.
+    /// </summary>
+    private static object? ValidateScoresRequest(CompanionScoresRequest request)
+    {
+        foreach (var (name, value) in new (string, int?)[]
+        {
+            ("listening", request.Listening),
+            ("reading", request.Reading),
+            ("writing", request.Writing),
+            ("speaking", request.Speaking),
+        })
+        {
+            if (value is { } score && score is < 100 or > 500)
+            {
+                return new { code = "invalid_score", message = $"{name} must be between 100 and 500.", value = score };
+            }
+        }
+
+        if (request.Listening is null && request.Reading is null && request.Writing is null
+            && request.Speaking is null && string.IsNullOrWhiteSpace(request.TestDate))
+        {
+            return new { code = "no_scores", message = "Provide at least one sub-test score or a test date." };
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.TestDate) && !DateOnly.TryParse(request.TestDate, out _))
+        {
+            return new { code = "invalid_test_date", message = "testDate must be a date (yyyy-MM-dd).", value = request.TestDate };
+        }
+
+        if (request.ThreadId is { Length: > 64 })
+        {
+            return new { code = "invalid_thread", message = "threadId is too long.", value = request.ThreadId };
+        }
+
+        return null;
+    }
+
+    private static DateOnly? ParseTestDate(string? value)
+        => !string.IsNullOrWhiteSpace(value) && DateOnly.TryParse(value, out var parsed) ? parsed : null;
+
+    /// <summary>
+    /// POST /v1/companion/scores — values the learner typed themselves (F-007). Saving
+    /// typed values immediately IS explicit confirmation: the learner authored the
+    /// exact values, unlike a model-proposed preview which needs a later turn.
+    /// </summary>
+    public sealed record CompanionScoresRequest(
+        int? Listening,
+        int? Reading,
+        int? Writing,
+        int? Speaking,
+        string? TestDate,
+        bool IsOfficial,
+        string? ThreadId);
+
+    /// <summary>
+    /// POST /v1/companion/scores/confirm — act on the server-held preview. Only the
+    /// thread id crosses the wire; the values are re-read server-side at confirm time.
+    /// </summary>
+    public sealed record CompanionConfirmScoresRequest(string ThreadId);
 
     /// <summary>Deletes ONE memory entry (scoped memory control, F-047). Nothing
     /// else is touched — scores, exam dates and history in other entries stay.</summary>

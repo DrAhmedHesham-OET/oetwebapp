@@ -79,6 +79,44 @@ public sealed class CompanionScoreProposalStore(LearnerDbContext db, TimeProvide
         }
     }
 
+    /// <summary>
+    /// The learner's newest pending score proposal across ALL their threads — what the
+    /// scores panel shows (F-008/F-090), because a learner who uploaded a score report
+    /// in one conversation must not have to remember which thread it was to act on it.
+    /// Same expiry and unreadable-payload rules as <see cref="GetAsync"/>: an expired or
+    /// unreadable row is consumed rather than returned, so a panel confirmation can never
+    /// act on numbers the learner was shown hours ago.
+    /// </summary>
+    public async Task<(CompanionScoreProposal? Proposal, string? ThreadId)> GetLatestForUserAsync(
+        string userId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var row = await db.CompanionPendingProposals
+            .Where(p => p.UserId == userId && p.Kind == "score")
+            .OrderByDescending(p => p.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        if (row is null) return (null, null);
+
+        if (now - row.CreatedAt > ProposalLifetime)
+        {
+            db.CompanionPendingProposals.Remove(row);
+            await db.SaveChangesAsync(ct);
+            return (null, null);
+        }
+
+        try
+        {
+            var proposal = JsonSerializer.Deserialize<CompanionScoreProposal>(row.PayloadJson);
+            return (proposal, row.ThreadId);
+        }
+        catch (JsonException)
+        {
+            db.CompanionPendingProposals.Remove(row);
+            await db.SaveChangesAsync(ct);
+            return (null, null);
+        }
+    }
+
     public async Task ConsumeAsync(string userId, string threadId, CancellationToken ct)
     {
         await db.CompanionPendingProposals
@@ -259,8 +297,7 @@ public sealed class CompanionRecordScoresTool(
 public sealed class CompanionConfirmScoresTool(
     ICompanionContextResolver contexts,
     CompanionScoreProposalStore proposals,
-    ICompanionMemoryService memory,
-    ICompanionJourneyService journeys,
+    CompanionScoreConfirmationService scoreSaver,
     LearnerDbContext db) : IAiToolExecutor
 {
     public string Code => "companion_confirm_scores";
@@ -306,108 +343,23 @@ public sealed class CompanionConfirmScoresTool(
             }
         }
 
-        var provenance = fileDerived ? "upload" : "chat";
-        var saved = new List<string>();
-        // F-077. An OFFICIAL result is a different event from a mock: it is the one that
-        // closes a journey and decides whether a resit is needed. Recorded with its own
-        // kind so later reads can tell "my mock was 340" from "my real result was 340",
-        // which is the distinction the whole result-day answer rests on.
-        var kind = proposal.IsOfficial ? "official_result" : "score";
-        async Task SaveSubtestAsync(string subtest, int? score)
-        {
-            if (score is null) return;
-            await memory.RecordAsync(ctx.UserId!, CompanionMemoryLayers.Learning, kind, subtest,
-                $"{subtest} {(proposal.IsOfficial ? "OFFICIAL result" : "score")} {score.Value}{(proposal.TestDate is { } d ? $" on {d:yyyy-MM-dd}" : "")} (source: {proposal.Source})",
-                JsonSerializer.Serialize(new { score = score.Value, testDate = proposal.TestDate, source = proposal.Source, official = proposal.IsOfficial, evidence = proposal.Evidence }),
-                provenance, ctx.ThreadId, DateTimeOffset.UtcNow, ct);
-            saved.Add($"{subtest}={score.Value}");
-        }
-        await SaveSubtestAsync("listening", proposal.Listening);
-        await SaveSubtestAsync("reading", proposal.Reading);
-        await SaveSubtestAsync("writing", proposal.Writing);
-        await SaveSubtestAsync("speaking", proposal.Speaking);
-        if (proposal.TestDate is { } date)
-        {
-            await memory.RecordAsync(ctx.UserId!, CompanionMemoryLayers.Learning, "test_date", "general",
-                $"test date {date:yyyy-MM-dd} (source: {proposal.Source})", null, provenance, ctx.ThreadId,
-                DateTimeOffset.UtcNow, ct);
-            saved.Add($"test_date={date:yyyy-MM-dd}");
-        }
+        // The save itself is shared with the learner panel endpoint (one rule set for
+        // memory kinds, provenance and the official-result comparison). Everything above
+        // this line is the chat-specific part of the contract: a later turn, an explicit
+        // typed yes for file-derived values, and the proposal still being live.
+        var outcome = await scoreSaver.ApplyAsync(ctx.UserId!, ctx.ThreadId!, new CompanionScoreSaveRequest(
+            proposal.Listening, proposal.Reading, proposal.Writing, proposal.Speaking,
+            proposal.TestDate, proposal.Source, proposal.IsOfficial, proposal.Evidence), context, ct);
 
         await proposals.ConsumeAsync(ctx.UserId!, ctx.ThreadId!, ct);
-        var journey = await journeys.GetCurrentAsync(ctx.UserId!, ct);
-
-        // F-077 / F-078. On an OFFICIAL result, compare each score to the learner's OWN
-        // stated target and report the comparison. Deliberately no pass mark is invented:
-        // when the learner never set a target for a sub-test the verdict is "no target on
-        // file", not a defaulted threshold, because a fabricated official requirement is
-        // exactly what SAMI §4.2 forbids. The three buckets are therefore met / short /
-        // unknown, and the plan guidance differs for each.
-        object? result = null;
-        if (proposal.IsOfficial)
-        {
-            var targets = new Dictionary<string, int?>
-            {
-                ["listening"] = context.TargetListeningScore,
-                ["reading"] = context.TargetReadingScore,
-                ["writing"] = context.TargetWritingScore,
-                ["speaking"] = context.TargetSpeakingScore,
-            };
-            var scores = new Dictionary<string, int?>
-            {
-                ["listening"] = proposal.Listening,
-                ["reading"] = proposal.Reading,
-                ["writing"] = proposal.Writing,
-                ["speaking"] = proposal.Speaking,
-            };
-
-            var met = new List<string>();
-            var fellShort = new List<object>();
-            var unknown = new List<string>();
-            foreach (var (subtest, score) in scores)
-            {
-                if (score is null) continue;
-                var target = targets[subtest];
-                if (target is null)
-                {
-                    unknown.Add(subtest);
-                    continue;
-                }
-                if (score.Value >= target.Value) met.Add(subtest);
-                else fellShort.Add(new { subtest, score = score.Value, target = target.Value, gap = target.Value - score.Value });
-            }
-
-            var isResit = fellShort.Count > 0;
-            var needTarget = unknown.Count > 0;
-
-            var guidance = isResit
-                ? "The learner fell short on at least one sub-test against their own target. Do NOT restart the whole course: build a recovery plan focused only on the short sub-tests, reusing their existing history and tutor feedback. Say plainly which sub-tests are short and by how many points."
-                : needTarget
-                    ? "Every recorded sub-test met its target where a target exists, but at least one sub-test has NO target on file, so you cannot call the overall outcome. Ask for the missing target(s) and say plainly that you will not assume one."
-                    : "Every recorded sub-test met the learner's own target. Say so plainly, and note that only a regulator or the exam board can confirm the official outcome — do not promise a pass.";
-
-            result = new
-            {
-                official = true,
-                targetSource = "learner's own stated target (F-005)",
-                met,
-                @short = fellShort,
-                no_target_on_file = unknown,
-                outcome_by_own_target = isResit ? "short_on_at_least_one" : needTarget ? "incomplete_targets" : "met_all_recorded",
-                journeyClosureHint = isResit
-                    ? "A resit journey is warranted. Preserve the current journey so the learner can still compare what changed, then start a new one focused on the short sub-tests (companion_start_journey with focus_subtests)."
-                    : "Consider closing the current journey as passed once the learner agrees; do not close it silently.",
-                instruction = guidance,
-            };
-        }
 
         return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
         {
             status = "saved",
-            saved,
-            isOfficial = proposal.IsOfficial,
-            journey = new { id = journey.Id, label = journey.Label },
-            result,
+            saved = outcome.Saved,
+            isOfficial = outcome.IsOfficial,
+            journey = new { id = outcome.JourneyId, label = outcome.JourneyLabel },
+            result = outcome.Result,
             instruction = proposal.IsOfficial
                 ? "Confirm what was saved, give the learner the comparison against their own target, then act on the result guidance."
                 : "Confirm what was saved, then explain what this means for the learner's priorities and plan.",
@@ -834,18 +786,12 @@ public sealed class CompanionWhyScoreChangeTool(
         // Both kinds count. `official_result` was introduced for F-077 and this filter
         // originally matched only `score`, which made an official result invisible here:
         // a learner who had just recorded a real result and asked why their score moved
-        // would have been told they had no confirmed scores on record.
-        var bySubtest = scoreEntries
-            .Where(m => (m.Kind == "score" || m.Kind == "official_result") && m.ConfirmedAt != null)
-            // An official result outranks a mock at the same sub-test regardless of which
-            // is newer: a mock sat after the real exam must not read as the learner's
-            // current standing. Recency still orders within the same kind.
-            .GroupBy(m => m.Subtest)
-            .ToDictionary(
-                g => g.Key,
-                g => g.OrderBy(m => m.Kind == "official_result" ? 0 : 1)
-                      .ThenByDescending(m => m.RecordedAt)
-                      .ToList());
+        // would have been told they had no confirmed scores on record. The current-first
+        // ordering — official outranks a mock at the same sub-test, recency within a
+        // kind — is the shared score projection, the same one the learner panel
+        // (`GET /v1/companion/scores`) reads, so the two can never rank history
+        // differently.
+        var bySubtest = CompanionScoreProjection.GroupCurrentBySubtest(scoreEntries);
         if (bySubtest.Count == 0)
         {
             return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
@@ -871,7 +817,7 @@ public sealed class CompanionWhyScoreChangeTool(
             {
                 var official = g.Value.FirstOrDefault(m => m.Kind == "official_result");
                 var numeric = g.Value
-                    .Select(m => new { m, score = TryReadScore(m.DataJson) })
+                    .Select(m => new { m, score = CompanionScoreProjection.ReadScore(m.DataJson) })
                     .Where(x => x.score is not null)
                     .ToList();
                 var best = numeric.OrderByDescending(x => x.score!.Value).FirstOrDefault();
@@ -901,30 +847,6 @@ public sealed class CompanionWhyScoreChangeTool(
             }),
             instruction = "Explain the change ONLY from the recorded trend and error evidence. If the history does not support a cause, say exactly that and propose how to measure it (e.g. track answer-changing for a week). You may also state the learner's personal best per sub-test, but when `basis` is `single_result` say plainly that one result is not yet a best to beat — never present a lone score as an achievement.",
         }));
-    }
-
-    /// <summary>
-    /// Reads the numeric score out of a confirmed memory entry's payload. The score is
-    /// stored as JSON rather than a column, so this is deliberately defensive: an entry
-    /// whose payload predates or postdates the current shape yields null and is skipped,
-    /// rather than throwing and taking the whole answer down.
-    /// </summary>
-    private static int? TryReadScore(string? dataJson)
-    {
-        if (string.IsNullOrWhiteSpace(dataJson)) return null;
-        try
-        {
-            using var doc = JsonDocument.Parse(dataJson);
-            return doc.RootElement.ValueKind == JsonValueKind.Object
-                   && doc.RootElement.TryGetProperty("score", out var scoreEl)
-                   && scoreEl.ValueKind == JsonValueKind.Number
-                ? scoreEl.GetInt32()
-                : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
     }
 }
 

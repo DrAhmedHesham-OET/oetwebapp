@@ -208,3 +208,150 @@ export function resetCompanionMemory(): Promise<CompanionMemoryResetResult> {
     method: 'DELETE',
   });
 }
+
+/* ─── Score evidence surfaces (F-007 / F-008 / F-044 / F-090) ─── */
+
+/** One confirmed sub-test score entry. `official` is the stored kind (F-077): a real
+ * result, not a mock. `evidence` is where on the file the value was read — shown so the
+ * learner can check it, never trusted on its own. */
+export interface CompanionScoreEntry {
+  score: number | null;
+  official: boolean;
+  testDate: string | null;
+  source: string | null;
+  evidence: string | null;
+  recordedAt: string;
+}
+
+export interface CompanionPersonalBest {
+  score: number;
+  on: string;
+  wasOfficial: boolean;
+  attemptsRecorded: number;
+  /** F-083 — one result is not yet a best to beat; the surface says so. */
+  basis: 'multiple_results' | 'single_result';
+}
+
+export interface CompanionSubtestScores {
+  subtest: 'listening' | 'reading' | 'writing' | 'speaking';
+  /** The learner's own stated target (F-005); null = never set, never a default. */
+  target: number | null;
+  /** Current standing: an official result outranks a mock regardless of date. */
+  current: CompanionScoreEntry | null;
+  history: CompanionScoreEntry[];
+  best: CompanionPersonalBest | null;
+}
+
+export interface CompanionScores {
+  scores: CompanionSubtestScores[];
+  updatedAt: string | null;
+}
+
+/** The learner's confirmed scores as a baseline record (F-007/F-090). */
+export function fetchCompanionScores(): Promise<CompanionScores> {
+  return apiRequest<CompanionScores>('/v1/companion/scores');
+}
+
+/** The score preview the server is holding for this learner, across all their threads
+ * (F-008/F-090). Values are rendered verbatim from the stored proposal. */
+export interface CompanionPendingScoreProposal {
+  threadId: string;
+  listening: number | null;
+  reading: number | null;
+  writing: number | null;
+  speaking: number | null;
+  testDate: string | null;
+  source: string;
+  evidence: string | null;
+  isOfficial: boolean;
+  /** Fields the file did not yield confidently: never saved, the learner is asked to type them. */
+  needsTyping: string[];
+  createdAt: string;
+}
+
+export function fetchCompanionPendingScores(): Promise<{ pending: CompanionPendingScoreProposal | null }> {
+  return apiRequest<{ pending: CompanionPendingScoreProposal | null }>('/v1/companion/scores/pending');
+}
+
+/** F-077/F-078 — the comparison an official result produces against the learner's OWN
+ * stated targets. No pass mark is ever invented: a sub-test with no target on file is
+ * reported as unknown, and only the regulator or exam board can confirm the outcome. */
+export interface CompanionOfficialResult {
+  official: boolean;
+  targetSource: string;
+  met: string[];
+  short: Array<{ subtest: string; score: number; target: number; gap: number }>;
+  no_target_on_file: string[];
+  outcome_by_own_target: 'short_on_at_least_one' | 'incomplete_targets' | 'met_all_recorded';
+}
+
+export interface CompanionScoresSaveResult {
+  saved: string[];
+  isOfficial: boolean;
+  result: CompanionOfficialResult | null;
+}
+
+/** Values the learner typed themselves (F-007). Saving IS the confirmation — the
+ * learner authored the exact values, so there is no later turn to wait for. */
+export interface CompanionScoresSubmission {
+  listening?: number | null;
+  reading?: number | null;
+  writing?: number | null;
+  speaking?: number | null;
+  testDate?: string | null;
+  isOfficial?: boolean;
+  threadId?: string | null;
+}
+
+export function saveCompanionScores(
+  submission: CompanionScoresSubmission,
+): Promise<CompanionScoresSaveResult> {
+  return apiRequest<CompanionScoresSaveResult>('/v1/companion/scores', {
+    method: 'POST',
+    body: JSON.stringify(submission),
+  });
+}
+
+/** Applies the pending preview. Only the thread id crosses the wire: the values are
+ * re-read server-side at confirm time, and the proposal is consumed afterwards so it
+ * can never be applied twice. */
+export function confirmCompanionScores(
+  threadId: string,
+): Promise<CompanionScoresSaveResult & { journey: { id: string; label: string } }> {
+  return apiRequest<CompanionScoresSaveResult & { journey: { id: string; label: string } }>(
+    '/v1/companion/scores/confirm',
+    {
+      method: 'POST',
+      body: JSON.stringify({ threadId }),
+    },
+  );
+}
+
+/** One graded result behind an Error-DNA pattern (F-044 mark-impact provenance). */
+export interface CompanionErrorOccurrence {
+  sourceKind: string;
+  sourceId: string;
+  subtestCode: string;
+  occurredAt: string;
+}
+
+/** One evidenced recurring weakness, with the named F-080 state and read-time decay. */
+export interface CompanionMistake {
+  id: string;
+  category: string;
+  subtest: string;
+  pattern: string;
+  evidenceCount: number;
+  mastery: number;
+  lastSeenAt: string;
+  nextReviewAt: string | null;
+  state: 'unfamiliar' | 'emerging' | 'developing' | 'strengthening' | 'mastered';
+  effectiveMastery: number;
+  decayBands: number;
+  occurrenceCount: number;
+  occurrences: CompanionErrorOccurrence[];
+}
+
+export function fetchCompanionMistakes(): Promise<{ errors: CompanionMistake[] }> {
+  return apiRequest<{ errors: CompanionMistake[] }>('/v1/companion/memory/errors');
+}

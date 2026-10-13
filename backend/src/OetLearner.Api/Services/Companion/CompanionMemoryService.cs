@@ -169,6 +169,20 @@ public interface IErrorDnaService
 
     /// <summary>Bounded prompt block of the learner's top evidenced error patterns.</summary>
     Task<string> BuildPromptSummaryAsync(string userId, CancellationToken ct);
+
+    /// <summary>
+    /// Total evidenced occurrences per pattern key (F-044 mark-impact provenance). A
+    /// pattern's <see cref="ErrorDnaEntry.EvidenceCount"/> counts feeds; this counts the
+    /// individual graded results behind them, which is what the learner sees.
+    /// </summary>
+    Task<Dictionary<string, int>> OccurrenceCountsAsync(string userId, IReadOnlyList<string> patternKeys, CancellationToken ct);
+
+    /// <summary>
+    /// The newest occurrences per pattern (F-044 mark-impact provenance), newest first.
+    /// The unique (user, pattern, source) key makes feeding idempotent, so every row
+    /// here is a genuinely distinct graded result the learner can recognise.
+    /// </summary>
+    Task<IReadOnlyList<ErrorDnaOccurrence>> RecentOccurrencesAsync(string userId, IReadOnlyList<string> patternKeys, int perKey, CancellationToken ct);
 }
 
 public sealed class ErrorDnaService(
@@ -346,6 +360,35 @@ public sealed class ErrorDnaService(
         }
         sb.AppendLine("Use ONLY these evidenced patterns when the learner asks to train on their mistakes; never invent extra weaknesses.");
         return sb.ToString();
+    }
+
+    public async Task<Dictionary<string, int>> OccurrenceCountsAsync(string userId, IReadOnlyList<string> patternKeys, CancellationToken ct)
+    {
+        if (patternKeys.Count == 0) return new Dictionary<string, int>(StringComparer.Ordinal);
+        var keys = patternKeys.ToHashSet(StringComparer.Ordinal);
+        var rows = await db.ErrorDnaOccurrences.AsNoTracking()
+            .Where(o => o.UserId == userId && keys.Contains(o.PatternKey))
+            .GroupBy(o => o.PatternKey)
+            .Select(g => new { PatternKey = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        return rows.ToDictionary(x => x.PatternKey, x => x.Count, StringComparer.Ordinal);
+    }
+
+    public async Task<IReadOnlyList<ErrorDnaOccurrence>> RecentOccurrencesAsync(string userId, IReadOnlyList<string> patternKeys, int perKey, CancellationToken ct)
+    {
+        if (patternKeys.Count == 0 || perKey <= 0) return Array.Empty<ErrorDnaOccurrence>();
+        var keys = patternKeys.ToHashSet(StringComparer.Ordinal);
+        var rows = await db.ErrorDnaOccurrences.AsNoTracking()
+            .Where(o => o.UserId == userId && keys.Contains(o.PatternKey))
+            .OrderByDescending(o => o.OccurredAt)
+            .Take(perKey * patternKeys.Count)
+            .ToListAsync(ct);
+        // Group in memory so each pattern keeps its own newest `perKey`: a single
+        // pattern with constant new evidence must not crowd the others out.
+        return rows.GroupBy(o => o.PatternKey)
+            .SelectMany(g => g.Take(perKey))
+            .OrderByDescending(o => o.OccurredAt)
+            .ToList();
     }
 }
 
