@@ -4,7 +4,36 @@ Companion to `PROGRAM-STATUS.md`, scoped to the current push for the SAMI v1.1 F
 `SESSION_STATE.md` is owned by whichever concurrent session is active on it — this file exists so
 parallel SAMI work does not clobber another session's ledger.
 
-Updated: 2026-10-12 · Branch `main` · HEAD `10618ed1d`
+Updated: 2026-10-14 · Branch `main` · HEAD `c0ee1fc10` (serving)
+
+## UAT machine-pack re-run on the final build (2026-10-13/14)
+
+Re-ran the four machine-executable UAT packs (54 records) against the serving build
+`c0ee1fc1050d4ab23f153822124cb56cbd99ab59` — the descendant of the `97ee2032e` final-beta
+candidate the plan requires acceptance on.
+
+| Fact | Value |
+| --- | --- |
+| Runner | `.tools-state/sami-ops/run-pack.mjs` (**new** — see note below), Packs 1-4 |
+| Target build | `c0ee1fc105…` (latest green `Deploy production`, 2026-10-13T05:16Z) |
+| Records | 54 (`20 + 20 + 8 + 6`); 52 real responses, 2 correct-by-design free-account denials |
+| Records file | `uat/results/uat-execution-2026-10-13T19-45-54-c0ee1fc10.json` |
+| Outcome view | `uat/UAT-OUTCOME-2026-10-13-c0ee1fc10.md` |
+| Verdicts | **None assigned** — §17.1 pass/fail stays with the reviewer |
+
+**State repair required before the run:** the 12-Oct pricing round (`9029e8c2e`) had left the
+staged UAT accounts with no active `Subscriptions` row, so `EffectiveEntitlementResolver`
+fail-low'd them to free and the companion denied every turn. Repaired via the supported admin
+route `POST /v1/admin/billing/subscriptions` (accounts A + C); verified `GET
+/v1/companion/session` → `canChat:true`. `run-pack.mjs` did not exist under the name the plan
+used — the working runner was `uat-run.mjs`; the new `run-pack.mjs` fixes its double-create-thread
+bug, drives all four packs, and stamps the real serving SHA (the old runner hard-coded a
+placeholder build string).
+
+- Six owner-physical scenarios remain unexecuted (blurred photo, handwritten note, real voice,
+  pronunciation feedback, live pause-and-coach role-play, second-device continuity) —
+  `uat/OWNER-CAPTURE-SHEETS.md`.
+- Full remaining-work handoff: `AGENT-HANDOFF-COMPLETE-REMAINING-2026-10-14.md`.
 
 ## Completion-plan implementation round (2026-10-12, P01 + P02 correctness repairs)
 
