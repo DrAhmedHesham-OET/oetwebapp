@@ -11,7 +11,7 @@ P13 exit criterion and gates G01–G08, acceptance is the owner's own manual act
 | Serving release | `97ee2032e82117a8150da61ef1856f7cd452214d` (slot green at check; blue/green swap freely) |
 | Verified live | `Deploy production` 38331178365 success; web/api/ready all 200; `migrations: ok`; serving-image proof for both tiers |
 | Docs on the build | P12 handover refresh `cc97dfb46` (docs-only, on the same lineage) |
-| Register | 127 EXISTS / 27 PARTIAL / 19 MISSING / 11 DEFERRED = 184 (`traceability/FEATURE_TRACEABILITY_MATRIX.md`) |
+| Register | 133 EXISTS / 21 PARTIAL / 19 MISSING / 11 DEFERRED = 184 (`traceability/FEATURE_TRACEABILITY_MATRIX.md`) |
 | Decision set | `DECISION_LOG.md` D-001..D-013 |
 
 Every slice in this build shipped through the standard pipeline with its own
@@ -23,13 +23,16 @@ build/deploy run ids — see `SAMI-RUN-STATE.md` for the complete table.
   Pack 1 `0482ca9bf`, Pack 2 `0482ca9bf→a9a9fcc07`, Pack 3 `8614f5298`,
   Pack 4 `005f8cdd6`. Records: `uat/results/*.json` + `uat/results/UAT-REGISTER.md`.
 - **Since those packs, the entire P01–P11 change set shipped.** Per the plan's
-  own rule, acceptance must be on ONE final build: re-run the packs (or the
-  owner's chosen subset) against build `97ee2032e` or a descendant. The harness
-  is `.tools-state/sami-ops/run-pack.mjs` (local-only, gitignored).
-- Six scenarios require an owner-run physical capture and were never executed:
-  blurred-photo, handwritten-note photo, real voice recording, live
-  pause-and-coach voice role-play, sensitive-note photo, second-device
-  continuity.
+  own rule, acceptance must be on ONE final build. **Done 2026-10-13:** the machine
+  packs were re-run against the serving descendant `c0ee1fc10` — 54 records
+  (52 real responses + 2 correct free-account denials), no §17.1 verdicts assigned;
+  see `uat/UAT-OUTCOME-2026-10-13-c0ee1fc10.md`. The harness is
+  `.tools-state/sami-ops/run-pack.mjs` (local-only, gitignored).
+- Seven scenarios require an owner-run physical capture and were never executed:
+  blurred-photo, handwritten-note photo, real voice recording, pronunciation
+  feedback from that recording, live pause-and-coach voice role-play,
+  sensitive-note photo, second-device continuity (instructions in
+  `uat/OWNER-CAPTURE-SHEETS.md`).
 - New since the packs: consented notifications (opt-in first), the checkout
   return reference (buy an eligible package → return resolves it), the
   handwriting contract (send a real handwriting photo), feedback thumbs/report,
@@ -59,6 +62,6 @@ build/deploy run ids — see `SAMI-RUN-STATE.md` for the complete table.
   queue + status only until the owner defines deeper triage.
 - Checkout-return endpoint exists; the client wiring into checkout success is
   the remaining half.
-- 27 PARTIAL rows keep their named gaps in the register; 20 MISSING and 11
+- 21 PARTIAL rows keep their named gaps in the register; 19 MISSING and 11
   DEFERRED rows are the expansion/set-aside track (P13 excludes them from beta
   blockers per D-006).

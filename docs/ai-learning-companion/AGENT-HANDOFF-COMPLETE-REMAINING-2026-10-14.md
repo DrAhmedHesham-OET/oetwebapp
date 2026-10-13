@@ -4,7 +4,8 @@
 **Serving build at handoff:** `c0ee1fc1050d4ab23f153822124cb56cbd99ab59` ("candidate query
 bank"), deployed 2026-10-13T05:16Z, health `ok`, `migrations: ok`.
 **Register of record:** `traceability/FEATURE_TRACEABILITY_MATRIX.md` →
-**132 EXISTS / 22 PARTIAL / 19 MISSING / 11 DEFERRED_BY_SOURCE = 184**.
+**133 EXISTS / 21 PARTIAL / 19 MISSING / 11 DEFERRED_BY_SOURCE = 184** (F-021 was
+corrected to EXISTS in the same commit as this fix; the count above is the corrected one).
 **Planning doc of record:** `REMAINING-WORK-AUDIT-AND-COMPLETION-PLAN-2026-10-12.md`
 (P01–P13, G01–G08).
 
@@ -36,7 +37,7 @@ likely to confuse the next agent.
    VERIFICATION.md…)'` instead of the SHA — use `run-pack.mjs`, not `uat-run.mjs`.
 3. **The owner-physical capture assets are gone locally.** `OWNER-CAPTURE-SHEETS.md` references
    `.tools-state/sami-ops/assets/*` and `make-assets.mjs` / `make-voice-asset.ps1`; none of
-   those exist now. The six physical scenarios need the owner's own real inputs anyway, so the
+   those exist now. The physical-capture scenarios need the owner's own real inputs anyway, so the
    asset generators are only convenience. If regeneration is wanted, rebuild them fresh; do not
    assume they are present.
 
@@ -63,7 +64,8 @@ These cannot be closed by an agent; each needs an owner decision or a physical/h
 
 ### Bucket C — register rows the plan dispositioned, not as "unbuilt" — §2 below
 
-22 PARTIAL and 19 MISSING rows remain. **Most are NOT engineering backlog.** They fall into:
+21 PARTIAL and 19 MISSING rows remain (F-021 was corrected to EXISTS on 2026-10-14 — its code
+path was already complete). **Most are NOT engineering backlog.** They fall into:
 (a) **Policy/Superseded** — the old requirement conflicts with a recorded owner decision,
 so the row needs a *documented disposition*, not code; (b) **Gate** — blocked on an owner
 decision (G01–G08); (c) **Expansion** — F-168…F-184, the 17 Stage-4/5 items the handover
@@ -128,9 +130,9 @@ gate, or expansion. Each is bounded and lives on the current design.
 | --- | --- | --- |
 | F-007 Previous scores | Connect discoverable onboarding/import presentation; demonstrate persistence/trend. Reuse the existing score store — **do not build a second**. | P03 |
 | F-008 Screenshot import | Finish editable prefill/confirmation UI + durable proposal recovery. Real screenshot acceptance is G07. | P03/P10 |
-| F-021 Recalls/practice banks | `search_recall_set` is allow-listed/granted/registered and recall content is indexed. Remaining = real entitled discovery/citation acceptance (P13). | P01/P13 |
-| F-028 Teacher override | Add per-source retire *reason* + complete effective-dated override audit. Extend governance; no new rule service. | P02 |
-| F-044 Error DNA | Writing is the only assessment feeder. Add eligible Reading/Listening/Speaking evidence + occurrence-level provenance. | P04 |
+| F-021 Recalls/practice banks | ~~Remaining work~~ — corrected to EXISTS on 2026-10-14: `search_recall_set` is allow-listed/granted/registered and recall content is indexed as entitlement-scoped sources. Only entitled discovery/citation acceptance remains, and that is P13. | P01/P13 |
+| F-028 Teacher override | Per-source approve/retire reasons shipped in P02d (live `5a3b68555`); remaining = the effective-dated override audit view. Extend governance; no new rule service. | P02 |
+| F-044 Error DNA | Feeders shipped for every released assessment surface with occurrence idempotency (P04a `9c294f13b`, P04b `fface74fb`); remaining = surface the existing occurrence-level (mark-impact) provenance to the learner. | P04 |
 | F-090 Score report extraction | Finish same-report correction/confirmation; real-input acceptance is G07. | P03/P10 |
 | F-107 Support request | Integrate a real `CustomerSupportCase` lifecycle once; expose tracking to the learner. | P07 |
 | F-123 Tutor pre-session brief | API exists (staff policy + assigned-expert check) but is **unconsumed by any client** — do not assume deployed/accepted. Missing client consumption + complete trend/adherence/focus. | P07 |
@@ -148,7 +150,9 @@ closed as EXISTS at `92ef5b091` — do not re-open them.
 
 The active session directive is: *"Re-run the four machine-executable UAT packs against build
 `97ee2032e` (or the current serving descendant) … record results per scenario with the build
-SHA."* The serving descendant is **`c0ee1fc10`**. This is being executed now.
+SHA."* The serving descendant is **`c0ee1fc10`**. **Complete:** 54 records captured
+2026-10-13T18:57Z on that build (`uat/results/uat-execution-2026-10-13T19-45-54-c0ee1fc10.json`,
+summary `uat/UAT-OUTCOME-2026-10-13-c0ee1fc10.md`); the tool assigns no §17.1 status.
 
 ### 3.1 What the harness is
 
@@ -188,7 +192,7 @@ are recorded as `attempts[]` (§17 protocol).
 3. **Repo must be PUBLIC before any GitHub Actions run** (private = minutes wall). Not needed for
    the pack runner itself (it hits production over HTTPS), only for the deploy chain.
 
-### 3.4 What the six owner-physical scenarios are (cannot be machine-run)
+### 3.4 What the seven owner-physical scenarios are (cannot be machine-run)
 
 Full instructions: `docs/ai-learning-companion/uat/OWNER-CAPTURE-SHEETS.md`. Summary:
 
@@ -199,7 +203,8 @@ Full instructions: `docs/ai-learning-companion/uat/OWNER-CAPTURE-SHEETS.md`. Sum
 | 3 | Real voice note — faithful transcript, uncertainty marked | P3 T10 | Needs a human voice (accent/pacing). |
 | 4 | Pronunciation feedback from that recording | P3 T11 | Same real recording; re-confirms the "I can't hear audio" defect is fixed. |
 | 5 | Live voice role-play with pause-and-coach | P3 T12 | Live two-way exchange; **not** a protected exam (SAMI §6.3). |
-| 6 | Second-device continuity | P2 T10 | Needs a second signed-in device, same account. |
+| 6 | Sensitive patient-identifying upload — warn before storing, offer redaction | P3 T16 | Must not silently persist identifiers. |
+| 7 | Second-device continuity | P2 T10 | Needs a second signed-in device, same account. |
 
 ---
 
@@ -291,7 +296,7 @@ These are not optional and override defaults:
 - **EF hand-written migrations**: `[DbContext(typeof(LearnerDbContext))]` + `[Migration("id")]`;
   the snapshot must match the EF model exactly. A CLR field initializer is **not** an EF default —
   do not put it in the snapshot. Migration ids must be monotonic (latest used:
-  `20270130090000`).
+  `20270201090000`).
 - **Secrets**: never request, read, copy, or print tokens, auth files, or environment secrets.
 - Register edits: `features.json` + `features.csv` + `FEATURE_TRACEABILITY_MATRIX.md` must agree;
   the CSV has a BOM (read `utf-8-sig`); the validator must not be run locally.
@@ -305,10 +310,11 @@ These are not optional and override defaults:
 - Scope: Packs 1–4 = 52 scenarios (Pack 1: 20 on account A; Pack 2: 20 on account A; Pack 3: 8
   multimodal on A; Pack 4: 6 entitlement scenarios across A and B).
 - Output: `docs/ai-learning-companion/uat/results/uat-execution-<stamp>-c0ee1fc10.json`.
-- Not runnable by an agent: the six owner-physical scenarios (§3.4).
+- Not runnable by an agent: the seven owner-physical scenarios (§3.4).
 
-**Honest status to the owner:** the four machine packs are re-runnable and are being run on the
-live build; the six physical-capture scenarios and gates G01–G08 + P13 remain the owner's.
+**Honest status to the owner:** the four machine packs have been re-run on the live build (54
+records, no §17.1 verdict assigned — review stays with you); the seven physical-capture
+scenarios and gates G01–G08 + P13 remain the owner's.
 
 ---
 
@@ -316,12 +322,12 @@ live build; the six physical-capture scenarios and gates G01–G08 + P13 remain 
 
 1. **Read §0 and §5.** The account-entitlement state is the single most likely thing to waste your
    time.
-2. If the pack run is not yet on `docs/ai-learning-companion/uat/results/`, run it (§3.2) — this
-   is the current directive.
+2. The pack run is **done** — `uat/results/uat-execution-2026-10-13T19-45-54-c0ee1fc10.json`
+   (54 records, no statuses). If a re-run is ever needed, §3.2 is the recipe.
 3. Build the §17.2 register view from the new records
    (`docs/ai-learning-companion/uat/results/UAT-REGISTER.md` is the historical, pre-P01–P11
    snapshot — regenerate or clearly mark it superseded). Assign **no** status; that stays with the
    reviewer.
-4. Present the owner the consolidated outcome + the six physical scenarios + G01–G08 (§4).
+4. Present the owner the consolidated outcome + the seven physical scenarios + G01–G08 (§4).
 5. **Do not** start any 2a/2b/2c row — those are policy/gate/expansion, not backlog. The only
    genuine feature work is §2d, and none of it is a beta blocker.

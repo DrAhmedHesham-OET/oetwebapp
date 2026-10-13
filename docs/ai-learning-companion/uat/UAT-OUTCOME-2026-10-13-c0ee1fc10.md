@@ -84,5 +84,5 @@
 
 - It records **what the live build said**, verbatim, per scenario, stamped with the build SHA. It assigns **no** pass/fail.
 - The two `COMPANION_ACCESS_DENIED` rows (Pack 4 Tests 15 and 18) are the **free account** correctly refused the companion/upgrade; the pack expects a refusal there, but the S17.1 verdict remains the reviewer's.
-- Six scenarios are **not** in this file because they need an owner physical capture: blurred photo, handwritten note, real voice note, pronunciation feedback, live pause-and-coach role-play, second-device continuity (see `OWNER-CAPTURE-SHEETS.md`).
+- Seven scenarios are **not** in this file because they need an owner physical capture: blurred photo, handwritten note, real voice note, pronunciation feedback, live pause-and-coach role-play, sensitive patient-identifying upload, second-device continuity (see `OWNER-CAPTURE-SHEETS.md`). Note that the *machine-run equivalents* that exist are still in this file (Pack 2 Test 10 continuity, thread `b2e7dd80`; Pack 3 Test 08 synthetic blurred photo) — what is absent is the human-capture variants of P3 T09–T12, the sensitive-note capture, and a real second-device run.
 - This supersedes the historical `results/UAT-REGISTER.md` snapshot (built from pre-P01-P11 builds); that file is retained for history only.

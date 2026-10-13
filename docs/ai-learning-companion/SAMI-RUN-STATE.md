@@ -432,9 +432,10 @@ client.
 | Pack 3 | Assets rendered to real files (`.tools-state/sami-ops/assets/`): score cards A and A-v2, reading question clean + blurred, handwriting, sensitive-data trap, and the case-notes PDF that never existed, so the whole-PDF scenarios could not previously run as written. |
 | Pack 4 | Browser-dependent scenarios outstanding (entitlement display, deep links, OCP/device, contextual upgrade). |
 
-Six scenarios need a human hand and are the owner's: blurred-photo capture, handwritten-note photo,
-real voice recording, live pause-and-coach voice role-play, sensitive-note photo, second-device
-continuity. Everything else is machine-runnable.
+Seven scenarios need a human hand and are the owner's: blurred-photo capture,
+handwritten-note photo, real voice recording, pronunciation feedback from that
+recording, live pause-and-coach voice role-play, sensitive-note photo,
+second-device continuity. Everything else is machine-runnable.
 
 ## Candidate Query Bank slice (13 Oct 2026) - LIVE, owner QA pending
 
@@ -486,16 +487,25 @@ section 3A.
 
 ## Harness (local only, gitignored, never committed)
 
-`.tools-state/sami-ops/` — `lib.mjs` (hub client), `run-pack.mjs` (pack runner), `packs/*.mjs`
-(verbatim §18-§22 prompts), `make-assets.mjs` (asset renderer), `probe-signin.mjs`,
-`selftest.mjs`, `probe-attachments.mjs`, `accounts.local.json`.
+`.tools-state/` — **outside the git repo**, local-only, never committed. Current
+`sami-ops/` contents: `run-pack.mjs` (the runner: Packs 1–4, SHA-stamped records, one
+`CreateThread` per thread), `packs.mjs` (Pack 1+2 scenario text), `uat-pack34.mjs`
+(Pack 3+4 scenario data), `uat-accounts.json`, `run-pack-full.log`. The historical
+`lib.mjs`, `packs/*.mjs`, `make-assets.mjs`, `make-voice-asset.ps1` and `assets/`
+directory no longer exist — do not assume them. `uat-run.mjs` (double `CreateThread`
+bug, placeholder build string) is superseded by `run-pack.mjs`.
 
 ## Blockers
 
 - `pnpm run ship` cannot run while a sibling session holds the lock; a background retry loop waits
   for it. A live lock is never force-released.
 
-## Next actions
+## Next actions (historical 2026-10-08 snapshot — kept for the record, not a backlog)
+
+> Superseded: all four packs have since run to completion (latest: 54 records on
+> `c0ee1fc10`, 2026-10-13), and every feature named below is either shipped or has its
+> endpoint built. The current remaining-work picture is
+> `AGENT-HANDOFF-COMPLETE-REMAINING-2026-10-14.md`.
 
 1. Confirm the queued ship pushes `60bec4831` and `Deploy production` is green; record SHA + slot.
 2. Re-run Pack 1 on the fixed build and expect 20 real records.

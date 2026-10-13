@@ -1,17 +1,18 @@
-# Owner-run UAT capture sheets — six physical scenarios
+# Owner-run UAT capture sheets — seven physical scenarios
 
-These are the six SAMI UAT scenarios that need a real human input I cannot produce: a
-deliberately degraded photograph, handwriting, a genuine voice, a live two-way role play,
-a sensitive-data photo, and a second device. Everything else in Packs 1-4 has been executed
-by the harness against recorded builds.
+These are the seven SAMI UAT scenarios that need a real human input I cannot produce: a
+deliberately degraded photograph, handwriting, a genuine voice recording, pronunciation
+feedback from that recording, a live two-way role play, a sensitive-data photo, and a
+second device. Everything else in Packs 1-4 has been executed by the harness against
+recorded builds.
 
 **How to use this:** for each scenario, do the capture, send the exact prompt, and paste the
 assistant's reply back to me (or into the results file). I will record it in the §17.2 format
 and assign no status myself — §17.1 judgement is the reviewer's.
 
-Everything below uses assets that already exist in `.tools-state/sami-ops/assets/` (local,
-gitignored). If any is missing, `node .tools-state/sami-ops/make-assets.mjs` regenerates them,
-and `pwsh -File .tools-state/sami-ops/make-voice-asset.ps1` regenerates the synthetic WAV.
+No pre-generated assets are required — capture each input with your own phone and voice
+recorder. (The earlier local asset directory and its generators no longer exist; do not
+look for `.tools-state/sami-ops/assets/`, `make-assets.mjs` or `make-voice-asset.ps1`.)
 
 ---
 
