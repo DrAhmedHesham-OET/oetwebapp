@@ -26,6 +26,9 @@ import type {
   ReviewVoiceNote,
   ScheduleException,
   SpeakingReviewDetail,
+  TutorCompanionSessionItem,
+  TutorCompanionSessionsResponse,
+  TutorSessionBrief,
   WritingReviewDetail,
 } from '../types/expert';
 
@@ -597,4 +600,20 @@ export interface ExpertAvailabilityConstraints {
 
 export async function fetchExpertAvailabilityConstraints(): Promise<ExpertAvailabilityConstraints> {
   return apiRequest<ExpertAvailabilityConstraints>('/v1/expert/availability/constraints');
+}
+
+/** F-123 — the tutor's companion sessions worklist (GET /v1/tutor/companion/sessions).
+ *  Admin sees every session; a tutor sees only assigned ones (server-enforced).
+ *  Default is the live states soonest-first; pass past states for history. */
+export async function fetchTutorCompanionSessions(params?: { state?: string; take?: number }): Promise<TutorCompanionSessionsResponse> {
+  const queryParams = new URLSearchParams();
+  if (params?.state) queryParams.set('state', params.state);
+  if (params?.take) queryParams.set('take', String(params.take));
+  const query = queryParams.toString();
+  return apiRequest<TutorCompanionSessionsResponse>(`/v1/tutor/companion/sessions${query ? `?${query}` : ''}`);
+}
+
+/** F-123 — the pre-session brief for one session (the shared evidence projection). */
+export async function fetchTutorSessionBrief(sessionId: string): Promise<TutorSessionBrief> {
+  return apiRequest<TutorSessionBrief>(`/v1/tutor/companion/sessions/${encodeURIComponent(sessionId)}/brief`);
 }

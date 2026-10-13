@@ -51,6 +51,8 @@ const TRACKED_EVENTS = [
   'expert_schedule_saved',
   'expert_metrics_viewed',
   'learner_profile_viewed',
+  'expert_tutor_sessions_viewed',
+  'expert_tutor_session_brief_viewed',
   // Admin / CMS events
   'admin_content_created',
   'admin_content_updated',

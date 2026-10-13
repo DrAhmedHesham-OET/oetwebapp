@@ -1334,6 +1334,9 @@ export type {
   ScheduleException,
   SpeakingReviewDetail,
   WritingReviewDetail,
+  TutorCompanionSessionItem,
+  TutorCompanionSessionsResponse,
+  TutorSessionBrief,
 } from './types/expert';
 export type {
   ExpertAvailabilityConstraints,
@@ -1370,6 +1373,8 @@ export {
   fetchScheduleExceptions,
   fetchSpeakingReviewDetail,
   fetchExpertReviewHistory,
+  fetchTutorCompanionSessions,
+  fetchTutorSessionBrief,
   fetchTutorWritingQueue,
   fetchWritingReviewDetail,
   getWritingSubmissionVoiceNote,

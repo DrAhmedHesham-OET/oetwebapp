@@ -707,3 +707,51 @@ export interface SubmitListeningFeedbackRequest {
   rawScoreOverride?: number;
   scoreOverrideReason?: string;
 }
+
+/** F-123 — one row of the tutor's companion sessions worklist
+ *  (GET /v1/tutor/companion/sessions): the client surface the pre-session brief
+ *  endpoint was written for. Admin sees every session; a tutor sees assigned. */
+export interface TutorCompanionSessionItem {
+  sessionId: string;
+  scheduledAt: string;
+  state: string; // booked | confirmed | in_progress | completed | cancelled | no_show
+  subtestFocus: string | null;
+  durationMinutes: number;
+  learnerUserId: string;
+  learnerName: string | null;
+  professionId: string | null;
+  examDate: string | null;
+  expertUserId: string;
+  expertName: string | null;
+  hasLearnerNotes: boolean;
+  hasTutorNote: boolean;
+}
+
+export interface TutorCompanionSessionsResponse {
+  generatedAt: string;
+  scope: 'all' | 'assigned';
+  states: string[];
+  truncated: boolean;
+  items: TutorCompanionSessionItem[];
+}
+
+/** F-123 — the pre-session brief (GET /v1/tutor/companion/sessions/{id}/brief),
+ *  built from the shared evidence projection so it reads exactly what the
+ *  handoff summary reads. */
+export interface TutorSessionBrief {
+  sessionId: string;
+  scheduledAt: string;
+  subtestFocus: string | null;
+  durationMinutes: number;
+  learnerNotes: string | null;
+  learner: { userId: string; professionId: string | null; examDate: string | null };
+  weakSubtests: string[];
+  topWeaknesses: Array<{ category: string; subtest: string; pattern: string; evidenceCount: number; masteryScore: number }>;
+  recommendedFocus: string[];
+  recentScores: Array<{ subtest: string; kind: string; content: string; recordedAt: string }>;
+  activePlan: { version: number; weakSkillFocus: string | null; totalWeeks: number } | null;
+  adherence: { windowDays: number; itemsDue: number; itemsCompleted: number; completionPercent: number | null } | null;
+  openQuestions: Array<{ handoffId: string; route: string | null; status: string; issueSnippet: string; openedAt: string }>;
+  openHandoffs: number;
+  generatedAt: string;
+}
