@@ -1,5 +1,9 @@
 # SAMI UAT Execution Register (§17.2)
 
+> **SUPERSEDED (2026-10-14).** This is the historical pre-P01-P11 snapshot. The current
+> register view for the serving build is `UAT-REGISTER-c0ee1fc10.md` (54 records, machine
+> packs re-run 2026-10-13 on `c0ee1fc10`). Retained for history only.
+>
 > Consolidated from 13 execution runs; the newest record per test number wins.
 > Status (§17.1) is NOT assigned here — the reviewer judges each record against
 > the pack PASS CHECK. Mechanical flags below are triage aids only.
