@@ -57,6 +57,13 @@ One FIFO queue for both types: a slot is handed to the longest-waiting job regar
 type, so Writing cannot starve Speaking or vice versa. There is deliberately no per-type reservation —
 that would idle capacity — and no separate queue per type.
 
+**Priority lane (owner directive 13 Oct 2026, Package 32 / OET Mastery).** `WaitAsync(..., priority: true)` puts a
+waiter in a second FIFO that is dequeued before the standard one. Only the Writing reviewer sets it, from the
+pipeline's server-derived lane (`WritingReviewRequest.PriorityLane`, see `docs/ops/WRITING-AI-PROVIDERS.md` §11); the
+Speaking reviewer never does, so for Speaking the queue is exactly the plain FIFO above. Capacity, the bounded
+`MaxQueueWaitSeconds` wait and the API fallback are identical for both classes, so a standard waiter still leaves the
+queue after the same bound, and no review rule, prompt or limit differs.
+
 ## Recovery / idempotency
 
 - The gate holds no durable state: a restart clears it, and every in-flight review is already covered by

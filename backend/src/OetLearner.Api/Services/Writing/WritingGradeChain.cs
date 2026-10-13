@@ -49,6 +49,14 @@ public sealed class WritingGradeChainOptions
 
     /// <summary>Minutes after submission past which a failed review no longer holds the letter (the 15-minute release window is near).</summary>
     public int ReviewGiveUpMinutes { get; set; } = 9;
+
+    /// <summary>
+    /// Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026). Bounded aging only: while a Mastery letter is
+    /// waiting, a standard letter that has been due for at least this many minutes is served in the same class (oldest
+    /// first), so a steady priority stream can never starve it. 0 = strict priority. It only orders rows that are already
+    /// due: it never makes a row due earlier and never shortens the 15-minute release window. No per-learner cap exists.
+    /// </summary>
+    public int PriorityAgingMinutes { get; set; } = 10;
 }
 
 /// <summary>The three routes of one grading run, in order.</summary>

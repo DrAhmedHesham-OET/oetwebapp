@@ -780,6 +780,7 @@ public sealed class AiGatewayService(
                         ResponseFormatJson = request.ResponseFormatJson,
                         EnableExtendedThinking = request.EnableExtendedThinking || GradingMaxReasoning(featureCode),
                         ThinkingEffort = GradingMaxReasoning(featureCode) ? GradingEffort : request.ThinkingEffort,
+                        LanePriority = request.LanePriority,
                     },
                     circuitProviderKey,
                     circuitCredentialKey,
@@ -2523,6 +2524,14 @@ public sealed record AiGatewayRequest
     /// bound from a request DTO.
     /// </summary>
     public bool FreeSampleGrant { get; init; }
+
+    /// <summary>
+    /// Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026) — SERVER-ONLY. Set solely by the Writing
+    /// grading pipeline from verified ownership, never bound from a request DTO. A provider adapter turns it into the
+    /// <c>x-oet-lane: priority</c> header, and only on a call to a keyless subscription sidecar, whose lane then starts the
+    /// job ahead of standard jobs. It is not part of the request fingerprint and changes nothing else about the call.
+    /// </summary>
+    public bool LanePriority { get; init; }
 }
 
 public sealed class AiGatewayResult
@@ -2713,6 +2722,10 @@ public sealed class AiProviderRequest
     /// leaves the process, so callers pass the raw id and never hash it themselves. Null for
     /// every other provider and call.</summary>
     public string? SessionKey { get; init; }
+
+    /// <summary>See <see cref="AiGatewayRequest.LanePriority"/>. Adapters send <c>x-oet-lane: priority</c> to a keyless
+    /// subscription sidecar only; every other provider never sees it.</summary>
+    public bool LanePriority { get; init; }
 
     // Optional transport callback; never serialized into a provider payload.
     public Func<string, CancellationToken, Task>? OnTextDelta { get; init; }

@@ -380,6 +380,8 @@ public sealed class WritingSubmissionEvaluationPipeline(
             // A new run gets new AI-operation slots (WritingGradeChain.ResourceVersion),
             // so nothing a previous run left behind can be replayed into this one.
             await BumpGradeEpochAsync(submission, ct);
+            // Package 32 / OET Mastery priority lane: resolved once per run, from verified ownership, never stored.
+            _lanePriority = await ResolveQueueLaneAsync(submission, ct);
             return await EvaluateClaimedAsync(submission, ct);
         }
         catch (Exception ex)
@@ -387,6 +389,76 @@ public sealed class WritingSubmissionEvaluationPipeline(
             await RecordFailureAsync(submission, ex, ct);
             throw;
         }
+    }
+
+    /// <summary>
+    /// True while the CURRENT run is in the Package 32 / OET Mastery priority lane. Set at the start of every run by
+    /// <see cref="ResolveQueueLaneAsync"/> and read only to mark the run's provider requests and its review request. A
+    /// pipeline instance (one DI scope, one DbContext) never grades two letters at once, so a field is safe; it is never
+    /// stored on the submission, so a retry, re-queue or fallback recomputes it from ownership.
+    /// </summary>
+    private bool _lanePriority;
+
+    /// <summary>
+    /// Decides the lane of this run (owner directive 13 Oct 2026): priority only when the kill switch is on AND the learner
+    /// owns an active OET Mastery package, both read from the database on every run (a lapsed package loses the lane at
+    /// once). Stages ONE audit event (<c>queue.writing.lane.priority|normal</c>) in its own SaveChanges for the admin
+    /// telemetry; the action is deliberately not prefixed <c>writing.</c> so /admin/writing/audit is not flooded. The
+    /// audit write is best effort: a failure is logged and never fails the grade. The lane changes ordering only; it
+    /// changes no grading, review or release rule.
+    /// </summary>
+    private async Task<bool> ResolveQueueLaneAsync(WritingSubmission submission, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var enabled = await WritingGradePriority.IsEnabledAsync(db, ct);
+        var mastery = enabled && await WritingGradePriority.IsMasteryOwnerAsync(db, submission.UserId, now, ct);
+        var lane = WritingGradePriority.LaneOf(enabled, mastery);
+        var priority = string.Equals(lane, WritingGradePriority.PriorityLane, StringComparison.Ordinal);
+
+        AuditEvent? staged = null;
+        try
+        {
+            var dueAt = submission.NextAutoRetryAt ?? submission.SubmittedAt;
+            var waited = now - dueAt;
+            var aging = TimeSpan.FromMinutes(Math.Max(0, _chainOptions.PriorityAgingMinutes));
+            staged = new AuditEvent
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                OccurredAt = now,
+                ActorId = WritingGradePriority.AuditActorId,
+                ActorName = WritingGradePriority.AuditActorName,
+                Action = priority ? WritingGradePriority.AuditActionPriority : WritingGradePriority.AuditActionNormal,
+                ResourceType = "WritingSubmission",
+                ResourceId = submission.Id.ToString(),
+                Details = JsonSerializer.Serialize(new
+                {
+                    lane,
+                    reason = priority ? WritingGradePriority.MasteryReason : null,
+                    epoch = submission.GradeEpoch,
+                    autoRetry = submission.AutoRetryCount,
+                    dueWaitMs = (long)Math.Max(0d, waited.TotalMilliseconds),
+                    aged = enabled && aging > TimeSpan.Zero && waited >= aging,
+                    flag = enabled,
+                }),
+            };
+            db.AuditEvents.Add(staged);
+            await db.SaveChangesAsync(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            if (staged is not null) db.Entry(staged).State = EntityState.Detached;
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Never leave the staged row tracked: the grade's own SaveChanges must not retry (and fail on) it.
+            if (staged is not null) db.Entry(staged).State = EntityState.Detached;
+            logger.LogWarning(
+                "Writing queue lane audit could not be written for submission {SubmissionId} ({ErrorType}); the run continues.",
+                submission.Id, ex.GetType().Name);
+        }
+
+        return priority;
     }
 
     private async Task BumpGradeEpochAsync(WritingSubmission submission, CancellationToken ct)
@@ -1202,7 +1274,8 @@ public sealed class WritingSubmissionEvaluationPipeline(
             priorities,
             persisted,
             (stage, token) => PersistReviewStageAsync(submission, stage, token),
-            mode);
+            mode,
+            _lanePriority);
 
         // A re-queued letter that reaches the review with under 5 minutes left in its release window cannot finish a
         // review (a pass can take 8 minutes) before the window ends: complete it on the primary grade instead of
@@ -2125,7 +2198,7 @@ private async Task AttachTaskModelAnswerAsync(
             throw ApiException.ServiceUnavailable("writing_rubric_unavailable", "Writing grading prompt is misconfigured.", retryable: true);
         }
 
-        var template = BuildRubricRequest(submission, scenario, caseNotesSnapshot, creditReservationId, prompt, freeSampleGrant);
+        var template = BuildRubricRequest(submission, scenario, caseNotesSnapshot, creditReservationId, prompt, freeSampleGrant, _lanePriority);
         // A row is only ever written to the failure state by RecordFailureAsync,
         // after the whole run: no intermediate "failed" that a Retry could race.
         try
@@ -2267,7 +2340,8 @@ private async Task AttachTaskModelAnswerAsync(
         string caseNotesSnapshot,
         string? creditReservationId,
         AiGroundedPrompt prompt,
-        bool freeSampleGrant)
+        bool freeSampleGrant,
+        bool lanePriority = false)
         => new()
         {
             Prompt = prompt,
@@ -2291,6 +2365,9 @@ private async Task AttachTaskModelAnswerAsync(
             FreeSampleGrant = freeSampleGrant,
             ResourceId = submission.Id.ToString("N"),
             ResourceType = "writing_submission",
+            // Package 32 / OET Mastery priority lane: server-derived from ownership for THIS run (never stored, never
+            // client input). Only a subscription sidecar ever sees it, as the x-oet-lane header.
+            LanePriority = lanePriority,
         };
 
     private static string BuildRubricInput(

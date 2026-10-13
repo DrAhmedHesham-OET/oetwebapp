@@ -355,6 +355,14 @@ public sealed class RegistryBackedProvider(
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
         client.Timeout = openCode ? OpenCodeProviderTimeout : ubagFacade ? UbagFacadeTimeout : StandardProviderTimeout;
         if (openCode) OpenCodeGatewayHeaders.Apply(client.DefaultRequestHeaders, request.SessionKey);
+        // Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026): ask the keyless subscription sidecar
+        // (marker key only) to start this job ahead of standard jobs. A public vendor never receives the header.
+        if (request.LanePriority && WritingSubscriptionProviderDefaults.IsMarkerKey(apiKey))
+        {
+            client.DefaultRequestHeaders.TryAddWithoutValidation(
+                WritingSubscriptionProviderDefaults.LaneHeaderName,
+                WritingSubscriptionProviderDefaults.LanePriorityValue);
+        }
 
         var model = request.Model;
         var maxTokens = request.MaxTokens ?? 4096;
@@ -821,6 +829,14 @@ public sealed class AnthropicProvider(
         client.DefaultRequestHeaders.Remove("anthropic-beta");
         if (!request.MinimalProviderOptions)
             client.DefaultRequestHeaders.Add("anthropic-beta", "prompt-caching-2024-07-31");
+        // Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026): ask the keyless subscription sidecar
+        // (marker key only) to start this job ahead of standard jobs. The Anthropic API and every other host never get it.
+        if (request.LanePriority && WritingSubscriptionProviderDefaults.IsMarkerKey(apiKey))
+        {
+            client.DefaultRequestHeaders.TryAddWithoutValidation(
+                WritingSubscriptionProviderDefaults.LaneHeaderName,
+                WritingSubscriptionProviderDefaults.LanePriorityValue);
+        }
         // OpenCode Go re-hosts Anthropic-protocol models behind its own gateway, which expects the same
         // identity headers as its chat path (a User-Agent and the pseudonymised x-opencode-session) and
         // accepts the key as a bearer token too. Without them the live check's raw calls passed while the

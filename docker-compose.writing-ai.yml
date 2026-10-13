@@ -67,6 +67,10 @@ x-lane-env: &lane-env
   WRITING_QUEUE_WAIT_MS: ${WRITING_QUEUE_WAIT_MS:-420000}
   # One CLI run at a time; raise only after a burst test shows no login/refresh errors.
   WRITING_LANE_CONCURRENCY: ${WRITING_LANE_CONCURRENCY:-1}
+  # Priority lane (Package 32 / OET Mastery, request header x-oet-lane: priority): a waiting standard
+  # request that has waited this long is picked as if it were priority, so priority traffic can never
+  # starve it. 0 turns the aging off. A running job is never preempted.
+  WRITING_PRIORITY_AGING_MS: ${WRITING_PRIORITY_AGING_MS:-360000}
 
 services:
   # ── Claude Max accounts ────────────────────────────────────────────────────────────────────────

@@ -83,6 +83,13 @@ public static class WritingSubscriptionProviderDefaults
 
     public static bool IsMarkerKey(string? storedKey)
         => string.Equals(storedKey, MarkerKey, StringComparison.Ordinal);
+
+    /// <summary>Request header the provider adapters send to a keyless subscription sidecar (marker-key rows ONLY) when the
+    /// call belongs to the Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026). The sidecar lane serves such
+    /// a job ahead of standard jobs; only the exact value <see cref="LanePriorityValue"/> counts, anything else is standard.</summary>
+    public const string LaneHeaderName = "x-oet-lane";
+
+    public const string LanePriorityValue = "priority";
 }
 
 /// <summary>Idempotent startup seeder for the two Writing subscription provider rows.</summary>

@@ -56,12 +56,12 @@ function logFailure(engineName, req, url, status, code, startedAt) {
 /**
  * @param {object} opts
  * @param {string} opts.engineName            e.g. "claude" | "codex"
- * @param {(req:object, ctx:{signal:AbortSignal}) => Promise<object>} opts.onCompletion  returns the provider-native body; `signal` aborts when the client goes away
+ * @param {(req:object, ctx:{signal:AbortSignal, lane:'priority'|'normal'}) => Promise<object>} opts.onCompletion  returns the provider-native body; `signal` aborts when the client goes away; `lane` is 'priority' only when the request carries `x-oet-lane: priority`
  * @param {() => Promise<object>} opts.onUsage                returns the quota snapshot
  * @param {{full:boolean, queueDepth:number}} [opts.lane]     the engine lane, for /readyz
  * @param {{status:() => Promise<{authOk:boolean|null, plan:string|null}>}} [opts.login]  login probe, for /readyz
  * @param {string} [opts.completionPath]      e.g. "/v1/messages" or "/v1/chat/completions"
- * @param {(req:object, ctx:{signal:AbortSignal, emit:(event:string, data:object) => void}) => Promise<boolean>} [opts.onStream]
+ * @param {(req:object, ctx:{signal:AbortSignal, lane:'priority'|'normal', emit:(event:string, data:object) => void}) => Promise<boolean>} [opts.onStream]
  *   OPTIONAL. Called only for a request that sets `stream: true`. It writes server-sent events through
  *   `emit` and resolves true when it handled the request, or resolves false (before emitting anything)
  *   to decline, in which case the request is served by `onCompletion` exactly as before. An engine that
@@ -76,6 +76,12 @@ export function createSidecarServer({ engineName, onCompletion, onStream, onUsag
     // a queued request is then dropped before it runs and a running CLI is killed.
     const abort = new AbortController();
     res.on('close', () => { if (!res.writableFinished) abort.abort(); });
+    // Which lane the request waits in: the .NET backend sends `x-oet-lane: priority` only for a
+    // priority-lane owner (Package 32 / OET Mastery). The header is trusted because the sidecars
+    // publish no ports and sit on the internal control network. Header names are case-insensitive
+    // (Node lower-cases them); ONLY the exact value `priority` counts, a missing header or any other
+    // value is the standard lane, which is exactly the old first-come first-served behaviour.
+    const requestLane = req.headers['x-oet-lane'] === 'priority' ? 'priority' : 'normal';
     try {
       // Liveness only: the container healthcheck stays here, so a dead login never restart-loops it.
       if (req.method === 'GET' && url.pathname === '/healthz') {
@@ -119,7 +125,7 @@ export function createSidecarServer({ engineName, onCompletion, onStream, onUsag
           };
           let handled;
           try {
-            handled = await onStream(parsed, { signal: abort.signal, emit });
+            handled = await onStream(parsed, { signal: abort.signal, emit, lane: requestLane });
           } catch (err) {
             // Nothing sent yet: the normal JSON error below. Part of an answer already sent: the
             // stream ends with an error event (a status line cannot be changed any more).
@@ -135,7 +141,7 @@ export function createSidecarServer({ engineName, onCompletion, onStream, onUsag
             return;
           }
         }
-        const body = await onCompletion(parsed, { signal: abort.signal });
+        const body = await onCompletion(parsed, { signal: abort.signal, lane: requestLane });
         sendJson(res, 200, body);
         return;
       }

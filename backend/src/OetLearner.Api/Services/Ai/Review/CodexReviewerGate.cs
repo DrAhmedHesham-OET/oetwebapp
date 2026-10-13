@@ -32,6 +32,12 @@ public sealed class CodexReviewerPermit : IDisposable
 /// In-process singleton (<see cref="Default"/>): the worker container runs Speaking reviews and the API slots
 /// can run detached Writing reviews, so the global bound is capacity × active processes; the durable circuit
 /// breaker and the sidecar's own serial lane are the cross-process backstop.
+/// <para>
+/// Priority lane (owner directive 13 Oct 2026, Package 32 / OET Mastery): a waiter that asks for <c>priority</c> is
+/// handed the next free slot before any standard waiter (FIFO inside each class). The capacity limit, the bounded wait and
+/// the API fallback are identical for both classes, so a standard waiter still leaves the queue after
+/// <see cref="MaxQueueWaitSeconds"/> exactly as before and the review quality controls are untouched.
+/// </para>
 /// </summary>
 public sealed class CodexReviewerGate
 {
@@ -39,6 +45,8 @@ public sealed class CodexReviewerGate
 
     private readonly object _lock = new();
     private readonly Queue<Waiter> _waiters = new();
+    // Priority-lane waiters (Package 32 / OET Mastery): always dequeued before _waiters, FIFO among themselves.
+    private readonly Queue<Waiter> _priorityWaiters = new();
     private readonly ReviewerQueueMetrics _metrics;
     private int _capacity;
     private TimeSpan _maxQueueWait;
@@ -67,9 +75,10 @@ public sealed class CodexReviewerGate
         }
     }
 
-    /// <summary>Wait for a slot, FIFO across Writing and Speaking. Throws
-    /// <see cref="ReviewerCapacitySaturatedException"/> after <see cref="MaxQueueWaitSeconds"/>.</summary>
-    public async Task<CodexReviewerPermit> WaitAsync(string assessmentType, string assessmentId, CancellationToken ct)
+    /// <summary>Wait for a slot, FIFO across Writing and Speaking; a <paramref name="priority"/> waiter is served before any
+    /// standard waiter (FIFO within each class). Throws <see cref="ReviewerCapacitySaturatedException"/> after
+    /// <see cref="MaxQueueWaitSeconds"/>, for both classes.</summary>
+    public async Task<CodexReviewerPermit> WaitAsync(string assessmentType, string assessmentId, CancellationToken ct, bool priority = false)
     {
         var waiter = new Waiter(assessmentType, assessmentId);
         var acquiredAt = DateTimeOffset.UtcNow;
@@ -83,7 +92,7 @@ public sealed class CodexReviewerGate
             }
             else
             {
-                _waiters.Enqueue(waiter);
+                (priority ? _priorityWaiters : _waiters).Enqueue(waiter);
                 _metrics.JobQueued(assessmentType);
             }
         }
@@ -138,15 +147,9 @@ public sealed class CodexReviewerGate
 
     private void ReleaseLocked(string assessmentType, bool countFinished = true)
     {
-        // Transfer the slot to the next live waiter (FIFO), or free it.
-        Waiter? next = null;
-        while (_waiters.Count > 0)
-        {
-            var candidate = _waiters.Dequeue();
-            if (candidate.Cancelled) continue;
-            next = candidate;
-            break;
-        }
+        // Transfer the slot to the next live waiter: the priority class first, then the standard class (FIFO inside
+        // each), or free it. A cancelled/expired waiter is skipped in both queues.
+        var next = DequeueLive(_priorityWaiters) ?? DequeueLive(_waiters);
 
         if (next is null)
         {
@@ -159,6 +162,18 @@ public sealed class CodexReviewerGate
         }
 
         if (countFinished) _metrics.JobFinished(assessmentType);
+    }
+
+    private static Waiter? DequeueLive(Queue<Waiter> queue)
+    {
+        while (queue.Count > 0)
+        {
+            var candidate = queue.Dequeue();
+            if (candidate.Cancelled) continue;
+            return candidate;
+        }
+
+        return null;
     }
 
     private sealed class Waiter

@@ -335,6 +335,8 @@ public sealed class WritingGradeReviewer(
             FreeSampleGrant = true,
             ResourceId = request.SubmissionId.ToString("N"),
             ResourceType = "writing_submission_review",
+            // Package 32 / OET Mastery priority lane: server-derived by the pipeline; reaches only a subscription sidecar.
+            LanePriority = request.PriorityLane,
         };
 
         var kind = pass == 0
@@ -437,7 +439,8 @@ public sealed class WritingGradeReviewer(
             ct,
             codexEnabled: codexOn,
             apiEnabled: apiOn,
-            apiFirst: apiFirst);
+            apiFirst: apiFirst,
+            priority: request.PriorityLane);
 
         return runResult;
     }

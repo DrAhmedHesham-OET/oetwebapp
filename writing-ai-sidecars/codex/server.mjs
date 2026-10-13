@@ -62,7 +62,7 @@ function buildPrompt(body) {
   return parts.filter(Boolean).join('\n\n');
 }
 
-async function complete(body, { signal } = {}) {
+async function complete(body, { signal, lane } = {}) {
   return mutex.run(async () => {
     const model = typeof body.model === 'string' && body.model ? body.model : MODEL;
     const prompt = buildPrompt(body);
@@ -144,7 +144,7 @@ async function complete(body, { signal } = {}) {
       ],
       usage: { prompt_tokens: inputTokens, completion_tokens: outputTokens, total_tokens: inputTokens + outputTokens },
     };
-  }, { signal });
+  }, { signal, lane });
 }
 
 async function usageSnapshot() {
@@ -167,6 +167,11 @@ async function usageSnapshot() {
     lastQuotaErrorAt: snapshot.lastQuotaErrorAt,
     lastQuotaErrorKind: snapshot.lastQuotaErrorKind,
     lastQuotaErrorResetsAt: snapshot.lastQuotaErrorResetsAt,
+    // Priority lane (x-oet-lane): `lanePriority` tells operators (curl /usage) that this image honours it
+    // (deploy skew; no backend consumer yet); the waiting counters are the current queue split.
+    lanePriority: true,
+    waitingPriority: mutex.waitingPriority,
+    waitingNormal: mutex.waitingNormal,
   };
 }
 

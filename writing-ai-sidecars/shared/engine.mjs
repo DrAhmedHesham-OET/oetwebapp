@@ -18,7 +18,9 @@
 //    do not assume candidate content stays off disk there. Speaking has no Codex
 //    leg; it carries Writing letters only.
 //  - A per-engine lane runs one request at a time (subscription CLIs are not
-//    concurrency-safe on a shared credential set) behind a bounded queue. A
+//    concurrency-safe on a shared credential set) behind a bounded queue; a
+//    priority-lane request (x-oet-lane: priority, see Mutex) is picked ahead of
+//    standard WAITING ones, never ahead of a running one. A
 //    request whose client went away is dropped before it runs, or its CLI is
 //    killed while it runs, so an abandoned grade neither burns allowance nor
 //    blocks the lane. Every refusal is per request: nothing here ever switches
@@ -110,23 +112,37 @@ export function cliError(engine, fallback, text) {
 
 const positiveInt = (value, fallback) => (Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback);
 
+// Like positiveInt but 0 is a valid value (it switches the feature off); unset / empty -> fallback.
+const nonNegativeInt = (value, fallback) => (
+  value != null && String(value).trim() !== '' && Number.isInteger(Number(value)) && Number(value) >= 0 ? Number(value) : fallback
+);
+
 /** The lane every completion runs on: at most `concurrency` jobs at once (default 1, the serial
- * mutex), at most `maxQueue` waiting behind them in arrival order. A job that cannot queue, or that
- * waited `queueWaitMs`, is refused with LaneBusyError; a queued job whose signal aborts is dropped
- * before it runs. Defaults: WRITING_LANE_CONCURRENCY (1), WRITING_QUEUE_MAX (40) and
- * WRITING_QUEUE_WAIT_MS (420000, the backend's 7-minute attempt budget). */
+ * mutex), at most `maxQueue` waiting behind them. A job that cannot queue, or that waited
+ * `queueWaitMs`, is refused with LaneBusyError; a queued job whose signal aborts is dropped before
+ * it runs. A running job is never preempted.
+ *
+ * Who runs next when a slot frees: a waiter in the PRIORITY class first, then the earliest enqueued.
+ * A waiter is in the priority class when its job asked for `lane: 'priority'` (the backend sends that
+ * only for Package 32 / OET Mastery owners) OR it has already waited `agingMs`; once aged, a standard
+ * job competes by enqueue time alone, so a steady priority stream cannot starve it. With no priority
+ * job queued (or no `lane` ever passed) this is exactly first-come first-served.
+ * Defaults: WRITING_LANE_CONCURRENCY (1), WRITING_QUEUE_MAX (40), WRITING_QUEUE_WAIT_MS (420000, the
+ * backend's 7-minute attempt budget) and WRITING_PRIORITY_AGING_MS (360000; 0 = no aging). */
 export class Mutex {
   #running = 0;
-  #waiting = new Set(); // start callbacks, in arrival order
+  #waiting = new Set(); // { start, priority, at } records, in enqueue order (Set order)
 
   constructor({
     concurrency = positiveInt(process.env.WRITING_LANE_CONCURRENCY, 1),
     maxQueue = positiveInt(process.env.WRITING_QUEUE_MAX, 40),
     queueWaitMs = positiveInt(process.env.WRITING_QUEUE_WAIT_MS, 420000),
+    agingMs = nonNegativeInt(process.env.WRITING_PRIORITY_AGING_MS, 360000),
   } = {}) {
     this.concurrency = concurrency;
     this.maxQueue = maxQueue;
     this.queueWaitMs = queueWaitMs;
+    this.agingMs = agingMs;
   }
 
   /** Jobs waiting for the lane (the running ones excluded). */
@@ -134,18 +150,31 @@ export class Mutex {
     return this.#waiting.size;
   }
 
+  /** Waiting jobs that asked for the priority lane (aged standard jobs still count as standard). */
+  get waitingPriority() {
+    let count = 0;
+    for (const waiter of this.#waiting) if (waiter.priority) count += 1;
+    return count;
+  }
+
+  /** Waiting jobs on the standard lane; waitingPriority + waitingNormal === queueDepth. */
+  get waitingNormal() {
+    return this.#waiting.size - this.waitingPriority;
+  }
+
   /** True when a new job would be refused at once. */
   get full() {
     return this.#waiting.size >= this.maxQueue;
   }
 
-  run(fn, { signal } = {}) {
+  /** `lane` is 'priority' for a priority-lane job; anything else is standard. */
+  run(fn, { signal, lane } = {}) {
     if (signal?.aborted) return Promise.reject(signal.reason);
     if (this.#running < this.concurrency) return this.#start(fn);
     if (this.full) return Promise.reject(new LaneBusyError(`lane queue full (${this.maxQueue} waiting)`));
     return new Promise((resolve, reject) => {
       const leave = (err) => {
-        this.#waiting.delete(start);
+        this.#waiting.delete(waiter);
         clearTimeout(timer);
         signal?.removeEventListener('abort', onAbort);
         if (err) reject(err);
@@ -156,9 +185,23 @@ export class Mutex {
       };
       const onAbort = () => leave(signal.reason);
       const timer = setTimeout(() => leave(new LaneBusyError(`waited ${this.queueWaitMs}ms for the lane`)), this.queueWaitMs);
+      const waiter = { start, priority: lane === 'priority', at: performance.now() };
       signal?.addEventListener('abort', onAbort, { once: true });
-      this.#waiting.add(start);
+      this.#waiting.add(waiter);
     });
+  }
+
+  /** The waiter to start next, or null: the first (earliest enqueued) one in the priority class
+   * (a priority-lane job, or any job that has waited `agingMs`), else the first waiter overall.
+   * The Set iterates in enqueue order, so "first" is "earliest enqueue" within each class. */
+  #pickNext() {
+    const now = performance.now();
+    let first = null;
+    for (const waiter of this.#waiting) {
+      if (waiter.priority || (this.agingMs > 0 && now - waiter.at >= this.agingMs)) return waiter;
+      if (first === null) first = waiter;
+    }
+    return first;
   }
 
   async #start(fn) {
@@ -167,8 +210,7 @@ export class Mutex {
       return await fn();
     } finally {
       this.#running -= 1;
-      const [next] = this.#waiting;
-      next?.();
+      this.#pickNext()?.start();
     }
   }
 }

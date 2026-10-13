@@ -85,20 +85,34 @@ public sealed class WritingBatchGradingCron(
         var reclaimed = await WritingGradeRecovery.ReclaimStaleGradingAsync(db, now, ct);
         if (reclaimed > 0) Logger.LogWarning("Reclaimed {Count} stale Writing grading claim(s).", reclaimed);
 
-        var ids = await WritingGradeRecovery.DueQueuedIdsAsync(db, now, WritingGradeRecovery.SweepBatchSize, ct);
-        if (reclaimed > 0 || ids.Count > 0)
-        {
-            Logger.LogInformation("Writing grading sweep: reclaimed {Reclaimed}, due {Due}.", reclaimed, ids.Count);
-        }
+        // Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026): instead of one fixed snapshot of the
+        // oldest due rows, the next letter is picked afresh before each grade (serial execution unchanged), so a Mastery
+        // letter that becomes due while an earlier letter grades is served right after it. The due predicate is the
+        // unchanged legacy one (priority never makes a row due earlier); bounded aging keeps standard letters moving.
+        var chain = scope.ServiceProvider
+            .GetService<Microsoft.Extensions.Options.IOptions<WritingGradeChainOptions>>()?.Value
+            ?? new WritingGradeChainOptions();
+        var aging = TimeSpan.FromMinutes(Math.Max(0, chain.PriorityAgingMinutes));
 
-        foreach (var id in ids)
+        var tried = new List<Guid>();
+        for (var picked = 0; picked < WritingGradeRecovery.SweepBatchSize; picked++)
         {
+            var due = await WritingGradeRecovery.DueQueuedIdsAsync(db, clock.GetUtcNow(), 1, ct, aging, tried);
+            if (due.Count == 0) break;
+            var id = due[0];
+            tried.Add(id);
+
             // One scope (one DbContext) per letter: a failed save of one letter can never leak tracked entities into the next.
             using var rowScope = ScopeFactory.CreateScope();
             var pipeline = rowScope.ServiceProvider.GetRequiredService<IWritingSubmissionEvaluationPipeline>();
             try { await pipeline.EvaluateAsync(id, ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex) { Logger.LogWarning(ex, "Batch grading failed for submission {Id}", id); }
+        }
+
+        if (reclaimed > 0 || tried.Count > 0)
+        {
+            Logger.LogInformation("Writing grading sweep: reclaimed {Reclaimed}, graded {Due}.", reclaimed, tried.Count);
         }
     }
 }

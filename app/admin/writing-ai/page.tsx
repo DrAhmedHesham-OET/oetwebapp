@@ -9,9 +9,16 @@ import { EmptyState } from '@/components/admin/ui/empty-state';
 import { Button } from '@/components/ui/button';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import { fetchWritingAiProvider, type WritingAiProviderStatus } from '@/lib/ai-management-api';
+import { WritingPriorityQueueSelfCheck } from '@/components/domain/admin/writing-priority-queue-self-check';
 
 function fmt(n: number): string {
   return n.toLocaleString();
+}
+function fmtAge(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '0s';
+  if (seconds < 90) return `${Math.round(seconds)}s`;
+  const minutes = seconds / 60;
+  return minutes < 90 ? `${Math.round(minutes)}m` : `${(minutes / 60).toFixed(1)}h`;
 }
 function fmtUsd(n: number): string {
   return `$${n.toFixed(4)}`;
@@ -129,6 +136,33 @@ export default function WritingAiProviderPage() {
                 value={fmtUsd(status.codex.recordedCostWeekUsd)}
                 hint="level 3 — subscription, $0 marginal"
               />
+              {status.queue && (
+                <KpiTile
+                  label="Letters due now"
+                  value={fmt(status.queue.dueNow)}
+                  icon={<Gauge className="w-4 h-4" />}
+                  hint={`${fmt(status.queue.priorityDue)} priority · ${fmt(status.queue.normalDue)} normal${
+                    status.queue.enabled ? '' : ' · priority lane OFF'
+                  }`}
+                  tone={status.queue.enabled ? 'default' : 'warning'}
+                />
+              )}
+              {status.queue && (
+                <KpiTile
+                  label="Oldest due letter"
+                  value={status.queue.dueNow > 0 ? fmtAge(status.queue.oldestDueAgeSeconds) : '—'}
+                  icon={<RefreshCw className="w-4 h-4" />}
+                  hint="waiting since due, the 15-minute release hold is separate"
+                />
+              )}
+              {status.lanes && (
+                <KpiTile
+                  label="Runs today: priority / normal"
+                  value={`${fmt(status.lanes.priorityToday)} / ${fmt(status.lanes.normalToday)}`}
+                  icon={<Zap className="w-4 h-4" />}
+                  hint={`7d: ${fmt(status.lanes.priority7d)} / ${fmt(status.lanes.normal7d)} · Package 32 / OET Mastery`}
+                />
+              )}
             </KpiStrip>
 
             <Card className="mt-4">
@@ -161,6 +195,8 @@ export default function WritingAiProviderPage() {
                 </div>
               </CardContent>
             </Card>
+
+            <WritingPriorityQueueSelfCheck />
           </>
         ) : null
       }

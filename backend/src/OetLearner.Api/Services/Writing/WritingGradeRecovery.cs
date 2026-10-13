@@ -107,17 +107,70 @@ public static class WritingGradeRecovery
     /// Queued rows due for grading: a re-queued row once <see cref="WritingSubmission.NextAutoRetryAt"/>
     /// passed; otherwise batched rows, and express rows whose detached grade never started (2 min grace).
     /// </summary>
-    public static Task<List<Guid>> DueQueuedIdsAsync(LearnerDbContext db, DateTimeOffset now, int take, CancellationToken ct)
+    /// <remarks>
+    /// Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026). With <paramref name="priorityAging"/> null (the
+    /// default) this is the legacy sweep: oldest <c>SubmittedAt</c> first. With a value, the due rows (the SAME predicate:
+    /// priority never makes a row due earlier and never touches the 15-minute release hold) are served priority class first
+    /// (<see cref="WritingGradePriority.Order"/>: verified Mastery owners, plus bounded aging of long-waiting standard rows),
+    /// unless the kill switch is off, in which case the order is the legacy one. <paramref name="exclude"/> lists ids the
+    /// caller already tried in this tick.
+    /// </remarks>
+    public static async Task<List<Guid>> DueQueuedIdsAsync(
+        LearnerDbContext db,
+        DateTimeOffset now,
+        int take,
+        CancellationToken ct,
+        TimeSpan? priorityAging = null,
+        IReadOnlyCollection<Guid>? exclude = null)
+    {
+        var due = DueQuery(db, now);
+        if (exclude is { Count: > 0 })
+        {
+            var skip = exclude.ToList();
+            due = due.Where(s => !skip.Contains(s.Id));
+        }
+
+        if (priorityAging is null || take <= 0 || !await WritingGradePriority.IsEnabledAsync(db, ct))
+        {
+            return await due
+                .OrderBy(s => s.SubmittedAt)
+                .Select(s => s.Id)
+                .Take(take)
+                .ToListAsync(ct);
+        }
+
+        // The oldest due rows (a window, not the whole table) are fetched once and reordered in memory.
+        var window = await due
+            .OrderBy(s => s.SubmittedAt)
+            .Select(s => new { s.Id, s.UserId, s.SubmittedAt, s.NextAutoRetryAt })
+            .Take(WritingGradePriority.SweepWindow)
+            .ToListAsync(ct);
+        if (window.Count <= 1)
+        {
+            return window.Select(r => r.Id).Take(take).ToList();
+        }
+
+        var owners = await WritingGradePriority.MasteryOwnersAsync(db, window.Select(r => r.UserId), now, ct);
+        var ordered = WritingGradePriority.Order(
+            window.Select(r => new WritingGradePriority.QueueRow(r.Id, r.UserId, r.SubmittedAt, r.NextAutoRetryAt ?? r.SubmittedAt)),
+            owners,
+            now,
+            priorityAging.Value);
+        return ordered.Select(r => r.Id).Take(take).ToList();
+    }
+
+    /// <summary>
+    /// The one due-row predicate: a re-queued row once <see cref="WritingSubmission.NextAutoRetryAt"/> passed; otherwise
+    /// batched rows, and express rows whose detached grade never started (2 min grace). Shared by the sweep and the admin
+    /// queue telemetry so the two can never disagree about what is due.
+    /// </summary>
+    internal static IQueryable<WritingSubmission> DueQuery(LearnerDbContext db, DateTimeOffset now)
     {
         var staleExpressCutoff = now.AddMinutes(-2);
         return db.WritingSubmissions.AsNoTracking()
             .Where(s => s.Status == WritingSubmissionStatuses.Queued
                 && ((s.NextAutoRetryAt == null && (s.GradingTier == "batched" || s.SubmittedAt < staleExpressCutoff))
-                    || s.NextAutoRetryAt <= now))
-            .OrderBy(s => s.SubmittedAt)
-            .Select(s => s.Id)
-            .Take(take)
-            .ToListAsync(ct);
+                    || s.NextAutoRetryAt <= now));
     }
 
     /// <summary>On shutdown: give this process's own in-flight claims back to the queue, due now.</summary>

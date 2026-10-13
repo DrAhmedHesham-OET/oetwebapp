@@ -129,7 +129,7 @@ function buildPrompt(body) {
   return parts.filter(Boolean).join('\n\n');
 }
 
-async function complete(body, { signal } = {}) {
+async function complete(body, { signal, lane } = {}) {
   return mutex.run(async () => {
     const model = typeof body.model === 'string' && body.model ? body.model : MODEL;
     const chat = isChat(body);
@@ -218,7 +218,7 @@ async function complete(body, { signal } = {}) {
       // The effort the call actually ran at (the pinned value for grading).
       effort: effortToUse,
     };
-  }, { signal });
+  }, { signal, lane });
 }
 
 // Live streaming of an INTERACTIVE assistant turn (owner directive 12 Oct 2026). Taken only when the
@@ -227,7 +227,7 @@ async function complete(body, { signal } = {}) {
 // every text delta is forwarded as an Anthropic messages server-sent event. It uses the same lane,
 // the same CLI switches (no tools, no persistence, no auto-memory), the same typed failures and the
 // same quota accounting. Returns false to decline (a non-chat request is served buffered).
-async function stream(body, { signal, emit }) {
+async function stream(body, { signal, emit, lane }) {
   if (!isChat(body)) return false;
 
   await mutex.run(async () => {
@@ -327,7 +327,7 @@ async function stream(body, { signal, emit }) {
       usage: { input_tokens: out.inputTokens, output_tokens: out.outputTokens },
     });
     emit('message_stop', { type: 'message_stop' });
-  }, { signal });
+  }, { signal, lane });
   return true;
 }
 
@@ -352,6 +352,11 @@ async function usageSnapshot() {
     lastQuotaErrorAt: snapshot.lastQuotaErrorAt,
     lastQuotaErrorKind: snapshot.lastQuotaErrorKind,
     lastQuotaErrorResetsAt: snapshot.lastQuotaErrorResetsAt,
+    // Priority lane (x-oet-lane): `lanePriority` tells operators (curl /usage) that this image honours it
+    // (deploy skew; no backend consumer yet); the waiting counters are the current queue split.
+    lanePriority: true,
+    waitingPriority: mutex.waitingPriority,
+    waitingNormal: mutex.waitingNormal,
   };
 }
 

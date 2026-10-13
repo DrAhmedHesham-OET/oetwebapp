@@ -128,7 +128,11 @@ public sealed record WritingReviewRequest(
     IReadOnlyList<string> CurrentPriorities,
     WritingReviewStageRecord? Persisted,
     Func<WritingReviewStageRecord, CancellationToken, Task> PersistStageAsync,
-    WritingReviewMode Mode);
+    WritingReviewMode Mode,
+    // Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026): set by the pipeline from verified ownership
+    // (never from a client), recomputed on every run. It only orders the review among waiting jobs; it changes no review
+    // rule, prompt, limit or decision.
+    bool PriorityLane = false);
 
 /// <summary>
 /// What the reviewer decided, after the deterministic applier. <see cref="Scores"/> and <see cref="Findings"/> replace the

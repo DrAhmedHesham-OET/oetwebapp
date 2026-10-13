@@ -206,10 +206,31 @@ public static class WritingAssessmentGovernanceEndpoints
             if (report is null) return Results.NotFound();
             var modelAnswer = await db.WritingAssessmentModelAnswers.AsNoTracking()
                 .SingleOrDefaultAsync(x => x.ReportId == report.Id, ct);
+            // Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026): the lane the pipeline recorded for
+            // this submission's MOST RECENT grading run (one audit row per run), so an admin can see normal vs priority
+            // per submission. Null when the row predates the lane or was never graded by a recorded run.
+            var laneResourceId = submissionId.ToString();
+            var laneRow = await db.AuditEvents.AsNoTracking()
+                .Where(a => a.ResourceType == "WritingSubmission"
+                            && a.ResourceId == laneResourceId
+                            && a.ActorId == WritingGradePriority.AuditActorId)
+                .OrderByDescending(a => a.OccurredAt)
+                .Select(a => new { a.Action, a.OccurredAt, a.Details })
+                .FirstOrDefaultAsync(ct);
             return Results.Ok(new
             {
                 report.Id,
                 report.SubmissionId,
+                queueLane = laneRow is null
+                    ? null
+                    : new
+                    {
+                        lane = laneRow.Action == WritingGradePriority.AuditActionPriority
+                            ? WritingGradePriority.PriorityLane
+                            : WritingGradePriority.NormalLane,
+                        at = laneRow.OccurredAt,
+                        detailsJson = laneRow.Details,
+                    },
                 status = report.Status.ToString(),
                 report.Profession,
                 report.LetterType,

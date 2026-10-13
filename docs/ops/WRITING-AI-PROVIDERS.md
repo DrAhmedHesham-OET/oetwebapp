@@ -91,6 +91,15 @@ device-code login for that account. Content is never persisted outside the CLI's
 - **Visibility:** `/admin/ai-pipelines` → **Subscription accounts** shows every account's two windows,
   its standing (`serving` / `parked` / `cooldown` / `drained`), its last quota error and its drain
   switch; each run logs `Subscription account rotation for <stage>: <group> order <saved> -> <chosen>`.
+- **Priority lane (Package 32 / OET Mastery):** the backend adds the request header
+  `x-oet-lane: priority` for Mastery owners only; a missing header or any other value is the standard
+  lane. Among requests WAITING for one sidecar's lane, a priority request is started first, then the
+  earliest enqueued; a running CLI is never preempted and the queue cap (`WRITING_QUEUE_MAX`), wait
+  limit (`WRITING_QUEUE_WAIT_MS`) and abort handling are unchanged. A standard request that has waited
+  `WRITING_PRIORITY_AGING_MS` (default 360000 = 6 min, just under the 7-minute lane wait; `0` = off) is treated as priority, so it cannot starve.
+  The sidecars publish no ports and are reachable only from containers on the internal `oet_agent_ctl`, `oet_agent_net` and `oet_writing_net` networks (API, ai-worker, owner console, egress infra); the header only orders the queue.
+  `GET /usage` reports `lanePriority: true` (this image honours the header; absent = old image),
+  `waitingPriority` and `waitingNormal`.
 
 ---
 
@@ -507,3 +516,56 @@ Code: `WritingGradeReviewer` (service), `WritingReviewApplier` (the deterministi
   To calibrate first, create the `writing_ai_reviewer_shadow` row (Enabled) in `/admin/flags` BEFORE the
   deploy, run the Medicine C / C+ / B letters through real submissions and compare the recorded proposals with
   the primary, tune the `Writing:Review` limits, then disable or delete the shadow row to enforce.
+
+---
+
+## 11. Priority lane (Package 32 / OET Mastery)
+
+**Owner directive 13 Oct 2026.** Writing letters of a learner who owns an active **OET Mastery** package
+(`pkg_oet_mastery`, Package 32) are processed ahead of standard assessment-package letters. It is an
+ordering rule only: no grading, review, rulebook, scoring or validator rule changes, nothing is shortened and
+nothing is skipped. Code: `Services/Writing/WritingGradePriority.cs`.
+
+- **The backend decides, from ownership only.** No request field, header or client input is read. The test is
+  the same predicate as `AiPackageCreditService.HasActiveUnlimitedGradingAsync` (active, started, unexpired
+  subscription with an active `pkg_oet_mastery` item); it is duplicated on purpose so the ledger stays
+  untouched, and the comment in `WritingGradePriority` says to keep the two in step. Existing Mastery owners
+  get the lane automatically; a lapsed package loses it on the next run.
+- **After the 15-minute hold, never before.** The hold is derived at read time from `SubmittedAt`
+  (`WritingResultRelease`, `WritingGradeTimings.ResultReleaseWindow`) and the lane never touches it: a Mastery
+  letter is `held` until `SubmittedAt + 15 min` exactly like any other. Priority only decides who is graded and
+  reviewed first once work is due.
+- **Where the lane applies** (all recomputed on every run, never stored on the submission, so retries,
+  fallbacks, re-queues and a manual Retry keep it):
+  1. **Recovery sweep** (`WritingBatchGradingCron`, every minute): the due predicate is unchanged (priority never
+     makes a row due earlier). Due rows are served priority class first (Mastery owners), then `SubmittedAt`.
+     The next letter is picked afresh before each grade (up to 5 per tick, serial as before), so a Mastery
+     letter that becomes due while another grades is served right after it. With no Mastery row waiting the
+     order is exactly the legacy `SubmittedAt` order.
+  2. **Subscription sidecar lane:** the provider adapters send `x-oet-lane: priority` on the grade call and on
+     the review call, only to a keyless subscription sidecar (marker-key row), never to a public vendor. The
+     sidecar lane starts such a job ahead of standard jobs (`writing-ai-sidecars/shared/engine.mjs`).
+  3. **Shared Codex reviewer gate** (`CodexReviewerGate`, see `docs/SHARED-CODEX-REVIEWER.md`): a priority waiter
+     is granted the next free slot before standard waiters. Capacity, the bounded `MaxQueueWaitSeconds` wait and
+     the API fallback are identical for both classes.
+- **No starvation, no quotas.** Standard letters age: while a Mastery letter waits, a standard letter that has
+  been due for `Writing:GradeChain:PriorityAgingMinutes` (default 10; 0 = strict priority) is served in the
+  priority class, oldest first. There is no per-learner or per-day cap anywhere.
+- **Kill switch:** FeatureFlags row `writing_priority_queue`. `Enabled = false` turns the whole lane off
+  (every run is the normal lane, no header, plain `SubmittedAt` order). An absent row means ON; an unreadable
+  flag table means OFF. Instant, read on every sweep and every run.
+- **Telemetry** (`/admin/writing-ai`, `GET /v1/admin/ai/writing-provider`): `queue` (letters due now, split
+  priority / normal, oldest due age, switch state) and `lanes` (runs per lane today and 7 days). Each grading
+  run writes ONE `AuditEvent` (actor `system:writing-queue`, action `queue.writing.lane.priority|normal`,
+  deliberately not prefixed `writing.` so `/admin/writing/audit` is not flooded) with details
+  `{lane, reason, epoch, autoRetry, dueWaitMs, aged, flag}`. The per-submission lane is returned as
+  `queueLane` by `GET /v1/admin/writing/assessment-v11/reports/{submissionId}`.
+- **Self-check** (on demand, admin click only, never CI, writes nothing, no AI call):
+  `POST /v1/admin/ai/writing-priority-queue/self-check`, button on `/admin/writing-ai`. Cases S1..S10: Mastery
+  first, two Mastery letters oldest first, no Mastery = legacy order, permutation, aging boundary, re-queue
+  keeps the lane and ownership removal drops it, the 15-minute hold for both lanes (held at 14:59, released at
+  15:00), the real reviewer gate (priority granted first, a cancelled priority waiter does not block), kill
+  switch, and the header / fingerprint contract.
+- **Known limits (accepted):** the sweep orders the 500 oldest due rows; the in-process gate is per process
+  like before; the Speaking reviewer and the optional canon LLM detection (`writing.canon.detect.v1`, not
+  pinned to Max) do not carry the lane. Public marketing copy may advertise the priority only once this is live.

@@ -398,6 +398,24 @@ export interface WritingAiProviderStatus {
   /** Secondary reviewer (writing.grade.review, GPT-6.1 Sol on the Codex route): provider calls and successes in the last 7 days. */
   reviewerCallsWeek?: number;
   reviewerSuccessesWeek?: number;
+  /**
+   * Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026): what the recovery sweep would pick up right now,
+   * split by lane. `enabled` is the kill switch (FeatureFlags `writing_priority_queue`, default on).
+   */
+  queue?: {
+    enabled: boolean;
+    dueNow: number;
+    priorityDue: number;
+    normalDue: number;
+    oldestDueAgeSeconds: number;
+  };
+  /** Grading runs per lane (one audit row per run), today (UTC) and the last 7 days. */
+  lanes?: {
+    priorityToday: number;
+    normalToday: number;
+    priority7d: number;
+    normal7d: number;
+  };
   claude: { callsWeek: number; tokensWeek: number };
   /** Level 2 — pay-as-you-go Anthropic API (real $ spend). */
   claudeApi: { callsWeek: number; tokensWeek: number; costWeekUsd: number };

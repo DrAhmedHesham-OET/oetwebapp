@@ -54,7 +54,10 @@ public static class SharedReviewerRunner
         CancellationToken ct,
         bool codexEnabled = true,
         bool apiEnabled = true,
-        bool apiFirst = false)
+        bool apiFirst = false,
+        // Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026): the job takes a gate slot before any
+        // standard waiter. Capacity, bounded wait and the API fallback are unchanged; default = the plain FIFO.
+        bool priority = false)
     {
         // Owner directive 2026-10-09 (AI Pipeline Control Center): each reviewer step has its own switch and the
         // order can be swapped. Defaults reproduce the previous behaviour exactly (Codex, then the API fallback).
@@ -184,7 +187,7 @@ public static class SharedReviewerRunner
             var waitStart = DateTimeOffset.UtcNow;
             try
             {
-                var p = await g.WaitAsync(type, id, token);
+                var p = await g.WaitAsync(type, id, token, priority);
                 return (p, DateTimeOffset.UtcNow - waitStart);
             }
             catch (ReviewerCapacitySaturatedException)

@@ -326,6 +326,27 @@ public static class AiUsageAdminEndpoints
             var claudeApiRow = usage.FirstOrDefault(u => u.provider == claudeApi);
             var codexRow = usage.FirstOrDefault(u => u.provider == codex);
 
+            // Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026): what the recovery sweep would pick up
+            // right now split by lane, and how many runs each lane had (one audit row per run, written by the pipeline).
+            // Read-only operational telemetry; nothing here changes an order or a setting.
+            var queueSnapshot = await OetLearner.Api.Services.Writing.WritingGradePriority.SnapshotAsync(db, now, ct);
+            var dayStart = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
+            var laneRows = await db.AuditEvents.AsNoTracking()
+                .Where(a => a.ActorId == OetLearner.Api.Services.Writing.WritingGradePriority.AuditActorId
+                            && a.OccurredAt >= weekAgo)
+                .GroupBy(a => a.Action)
+                .Select(g => new
+                {
+                    action = g.Key,
+                    week = g.Count(),
+                    today = g.Count(x => x.OccurredAt >= dayStart),
+                })
+                .ToListAsync(ct);
+            var priorityLaneRow = laneRows.FirstOrDefault(
+                r => r.action == OetLearner.Api.Services.Writing.WritingGradePriority.AuditActionPriority);
+            var normalLaneRow = laneRows.FirstOrDefault(
+                r => r.action == OetLearner.Api.Services.Writing.WritingGradePriority.AuditActionNormal);
+
             var mode = string.IsNullOrWhiteSpace(row.WritingAiProviderMode)
                 ? OetLearner.Api.Services.Writing.WritingSubscriptionProviders.ModeAuto
                 : row.WritingAiProviderMode;
@@ -367,6 +388,21 @@ public static class AiUsageAdminEndpoints
                 reviewerCallsWeek,
                 reviewerSuccessesWeek,
                 reviewerByProviderWeek = reviewerByProviderWeek.Select(r => new { provider = r.provider, calls = r.calls, successes = r.successes }),
+                queue = new
+                {
+                    enabled = queueSnapshot.Enabled,
+                    dueNow = queueSnapshot.DueNow,
+                    priorityDue = queueSnapshot.PriorityDue,
+                    normalDue = queueSnapshot.NormalDue,
+                    oldestDueAgeSeconds = queueSnapshot.OldestDueAgeSeconds,
+                },
+                lanes = new
+                {
+                    priorityToday = priorityLaneRow?.today ?? 0,
+                    normalToday = normalLaneRow?.today ?? 0,
+                    priority7d = priorityLaneRow?.week ?? 0,
+                    normal7d = normalLaneRow?.week ?? 0,
+                },
                 claude = new { callsWeek = claudeRow?.callsWeek ?? 0, tokensWeek = claudeRow?.tokensWeek ?? 0L },
                 claudeApi = new
                 {
@@ -421,6 +457,13 @@ public static class AiUsageAdminEndpoints
             settings.Invalidate();
             return Results.Ok(new { ok = true });
         });
+
+        // ═══ Package 32 / OET Mastery priority lane self-check (owner directive 13 Oct 2026) ═══
+        // On-demand, admin-only product evidence (owner-confirmed in-app self-check carve-out; never CI, never
+        // scheduled). Feeds fixed cases through the REAL ordering, release-window and reviewer-gate code on the server.
+        // Writes nothing, reads no database row, calls no AI provider and never touches the production queue or gate.
+        group.MapPost("/writing-priority-queue/self-check", async (TimeProvider clock, CancellationToken ct) =>
+            Results.Ok(await OetLearner.Api.Services.Writing.WritingPriorityQueueSelfCheck.RunAsync(clock.GetUtcNow(), ct)));
 
         // ═══ Quota plans ═══════════════════════════════════════════════════
         group.MapGet("/plans", async (LearnerDbContext db, CancellationToken ct) =>
