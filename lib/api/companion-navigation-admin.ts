@@ -226,6 +226,21 @@ export interface SemanticThresholds {
   promoteScore: number;
 }
 
+/** How many knowledge-index chunks carry a verified semantic vector, and how many still need one. */
+export interface KnowledgeVectorStatus {
+  chunks: number;
+  semantic: number;
+  unverified: number;
+  withoutVector: number;
+  label: string | null;
+}
+
+/** Embedding provider calls recorded over the last 30 days. */
+export interface EmbeddingCalls30d {
+  success: number;
+  failed: number;
+}
+
 /** State of the multilingual embedding index behind the "embedding similarity" stage. */
 export interface SemanticStatus {
   providerConfigured: boolean;
@@ -237,6 +252,10 @@ export interface SemanticStatus {
   loadedAt: string | null;
   lastError: string | null;
   thresholds: SemanticThresholds;
+  /** Absent on an API that predates the knowledge-vector report. */
+  knowledgeVectors?: KnowledgeVectorStatus | null;
+  /** Absent on an API that predates the embedding-call report. */
+  embeddingCalls30d?: EmbeddingCalls30d | null;
 }
 
 /** 202. The rebuild keeps running on the server after this returns. */
@@ -284,6 +303,111 @@ export interface LearnedWording {
 export interface LearnedWordings {
   status: string;
   items: LearnedWording[];
+}
+
+/**
+ * Which stage of the live resolver settles a probed wording: the fixed vocabulary (`exact`), a remembered
+ * learner wording (`cached`), multilingual similarity (`embedding`), the Sami model choosing among the
+ * candidates (`model_fallback`), a learner report that the link was wrong (`rejected`), or nothing (`unresolved`).
+ */
+export type NavigationProbeMethod =
+  | 'exact'
+  | 'cached'
+  | 'embedding'
+  | 'model_fallback'
+  | 'rejected'
+  | 'unresolved';
+
+/** What Sami would do with the settled wording. */
+export type NavigationProbeAction =
+  | 'open'
+  | 'start'
+  | 'answer'
+  | 'refuse'
+  | 'model_answers'
+  | 'model_classifies'
+  | 'report_unverified';
+
+export type NavigationProbeScript = 'latin' | 'arabic' | 'mixed' | 'neutral';
+
+export type NavigationProbeStyle = 'none' | 'msa' | 'egyptian' | 'franco';
+
+export interface NavigationProbeResource {
+  id: string;
+  title: string;
+  defaultPath: string;
+  routeOverride: string | null;
+  effectivePath: string;
+  routeStatus: NavigationRouteStatus;
+  requiredModuleKey: string | null;
+  requiresTutorBook: boolean;
+  requiresEligibleSubscription: boolean;
+  immersive: boolean;
+  owner: string;
+  verifiedOn: string;
+  verifiedAgainst: string;
+}
+
+export interface NavigationProbeStages {
+  fixedVocabulary: {
+    tier: NavigationMatchTier;
+    score: number;
+    margin: number;
+    intentId: string | null;
+  };
+  /** Null when no learner wording is remembered for this text. */
+  remembered: {
+    intentId: string;
+    method: string;
+    score: number;
+    hits: number;
+    status: string;
+  } | null;
+  embedding: {
+    available: boolean;
+    reason: string | null;
+    score: number;
+    margin: number;
+  };
+}
+
+export interface NavigationProbeCandidate {
+  intentId: string;
+  intentNumber: number;
+  question: string;
+  score: number;
+  wording: string;
+  deterministic: boolean;
+}
+
+/**
+ * One wording run through the live resolver. The snake_case keys (`intent_id`, `resource_id`, `answer_key`,
+ * `verified_at`) are the spec's response object verbatim; the rest is camelCase.
+ */
+export interface NavigationProbeResult {
+  text: string;
+  script: NavigationProbeScript;
+  style: NavigationProbeStyle;
+  method: NavigationProbeMethod;
+  score: number;
+  margin: number;
+  intent_id: string | null;
+  intentNumber: number | null;
+  question: string | null;
+  kind: string | null;
+  deterministic: boolean | null;
+  answer_key: string | null;
+  resource_id: string | null;
+  route: string | null;
+  action: NavigationProbeAction;
+  /** Always null on this probe: entitlement depends on a learner, so it is not evaluated here. */
+  entitled: boolean | null;
+  entitledNote: string;
+  verified_at: string;
+  resource: NavigationProbeResource | null;
+  stages: NavigationProbeStages;
+  /** Nearest intents; present when the live resolver would ask the model to choose among them. */
+  candidates: NavigationProbeCandidate[];
 }
 
 export function fetchNavigationRegistry(days: number): Promise<NavigationRegistry> {
@@ -371,4 +495,9 @@ export function rejectLearnedWording(id: string): Promise<{ id: string; status: 
   return apiClient.post<{ id: string; status: string }>(
     `${BASE}/learned/${encodeURIComponent(id)}/reject`,
   );
+}
+
+/** Runs one wording through the live resolver and reports where it lands. 400 `text_invalid` when empty or over 300 characters. */
+export function probeQuestion(text: string): Promise<NavigationProbeResult> {
+  return apiClient.post<NavigationProbeResult>(`${BASE}/probe`, { text });
 }

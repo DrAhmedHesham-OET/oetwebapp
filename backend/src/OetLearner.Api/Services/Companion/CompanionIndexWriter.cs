@@ -40,6 +40,21 @@ public readonly record struct CompanionChunkDraft(
 /// </summary>
 internal static class CompanionIndexWriter
 {
+    /// <summary>
+    /// <see cref="CompanionChunk.EmbeddingModelId"/> prefix that marks a chunk whose vector is
+    /// a verified SEMANTIC embedding (<c>sem:{model}</c>). A chunk without it holds a vector of
+    /// unknown origin (possibly a hash fallback) and is excluded from vector search until the
+    /// repair pass or a re-index re-embeds it.
+    /// </summary>
+    internal const string SemanticLabelPrefix = "sem:";
+
+    internal static string? SemanticLabel(string? model)
+    {
+        if (string.IsNullOrWhiteSpace(model)) return null;
+        var label = SemanticLabelPrefix + model.Trim();
+        return label.Length <= 64 ? label : label[..64];
+    }
+
     public static async Task<CompanionIndexResult> WriteAsync(
         LearnerDbContext db,
         IEmbeddingService embeddings,
@@ -124,6 +139,21 @@ internal static class CompanionIndexWriter
             .Where(c => c.SourceId == source.Id)
             .ToDictionaryAsync(c => c.Ordinal, ct);
 
+        // The label real vectors carry. Null when no semantic provider is configured: then no
+        // vector is written at all (keyword retrieval), rather than a hash that ranks on noise.
+        string? semanticLabel = null;
+        if (embed && db.Database.IsNpgsql())
+        {
+            try
+            {
+                semanticLabel = SemanticLabel(await embeddings.TryGetSemanticModelAsync(ct));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug(ex, "Companion index could not read the semantic embedding model.");
+            }
+        }
+
         var pending = new List<CompanionChunk>();
         var written = 0;
         var unchanged = 0;
@@ -143,7 +173,11 @@ internal static class CompanionIndexWriter
                 // forever. Equally it must NOT demand an embedding on SQLite,
                 // where the vector column does not exist and every chunk would
                 // look permanently dirty.
-                var needsEmbedding = embed && chunk.Embedding is null && db.Database.IsNpgsql();
+                // A chunk whose vector was not produced by the current semantic model (a
+                // hash fallback, or another model) is re-embedded too, not skipped forever.
+                var needsEmbedding = embed && db.Database.IsNpgsql()
+                    && (chunk.Embedding is null
+                        || (semanticLabel is not null && chunk.EmbeddingModelId != semanticLabel));
                 if (chunk.ContentHash == hash && !needsEmbedding)
                 {
                     unchanged++;
@@ -191,7 +225,7 @@ internal static class CompanionIndexWriter
         var embedded = 0;
         if (embed && pending.Count > 0)
         {
-            embedded = await EmbedAsync(db, embeddings, logger, pending, warnings, ct);
+            embedded = await EmbedAsync(db, embeddings, logger, pending, warnings, semanticLabel, ct);
             await db.SaveChangesAsync(ct);
         }
 
@@ -208,20 +242,38 @@ internal static class CompanionIndexWriter
         ILogger logger,
         List<CompanionChunk> chunks,
         List<string> warnings,
+        string? semanticLabel,
         CancellationToken ct)
     {
         // The embedding provider is optional. Without it retrieval still works
         // through the keyword path, exactly as CodebaseRetriever degrades.
         if (!db.Database.IsNpgsql()) return 0;
 
+        if (semanticLabel is null)
+        {
+            warnings.Add(
+                "No semantic embedding provider is configured; chunks were indexed without vectors " +
+                "and are searched by keyword.");
+            return 0;
+        }
+
         try
         {
-            var vectors = await embeddings.EmbedBatchAsync(chunks.Select(c => c.Text).ToList(), ct);
+            // Semantic-only: a provider failure throws here and the chunks stay unembedded,
+            // instead of being given hash vectors that look real and rank on noise.
+            var vectors = await embeddings.TryEmbedSemanticBatchAsync(chunks.Select(c => c.Text).ToList(), ct);
+            if (vectors is null)
+            {
+                warnings.Add("The semantic embedding provider became unavailable; chunks indexed without vectors.");
+                return 0;
+            }
+
             var embedded = 0;
 
             for (var i = 0; i < chunks.Count && i < vectors.Count; i++)
             {
                 chunks[i].Embedding = new Vector(vectors[i]);
+                chunks[i].EmbeddingModelId = semanticLabel;
                 embedded++;
             }
 

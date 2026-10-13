@@ -431,8 +431,19 @@ public interface ICompanionRetriever
         var results = new Dictionary<Guid, float>();
         if (!db.Database.IsNpgsql()) return results;
 
-        var vector = await embeddings.EmbedAsync(query, ct);
-        if (vector.Length == 0) return results;
+        // Semantic vectors only. EmbedAsync falls back to a deterministic HASH vector when the
+        // provider is missing or refuses a call, and a hash compared with stored vectors ranks
+        // on noise. With no semantic provider this stage is skipped and keyword search answers
+        // (the caller's catch also handles a provider that throws).
+        // The batch method (one text) gives the call its own operation id and throws on a
+        // provider failure; the caller's catch falls back to keyword search.
+        var embeddedQuery = await embeddings.TryEmbedSemanticBatchAsync(new[] { query }, ct);
+        if (embeddedQuery is null || embeddedQuery.Count != 1 || embeddedQuery[0].Length == 0) return results;
+        var vector = embeddedQuery[0];
+
+        // Only vectors produced by THIS model are comparable with the query vector.
+        var label = CompanionIndexWriter.SemanticLabel(await embeddings.TryGetSemanticModelAsync(ct));
+        if (label is null) return results;
 
         var embeddingStr = "[" + string.Join(",", vector) + "]";
 
@@ -442,6 +453,7 @@ public interface ICompanionRetriever
             SELECT ""Id"", 1 - (""Embedding"" <=> @queryEmbedding::vector) AS ""Score""
             FROM ""CompanionChunks""
             WHERE ""Embedding"" IS NOT NULL
+              AND ""EmbeddingModelId"" = @label
               AND ""SourceId"" = ANY(@sourceIds)
             ORDER BY ""Embedding"" <=> @queryEmbedding::vector
             LIMIT @maxResults";
@@ -464,6 +476,11 @@ public interface ICompanionRetriever
             embParam.ParameterName = "@queryEmbedding";
             embParam.Value = embeddingStr;
             command.Parameters.Add(embParam);
+
+            var labelParam = command.CreateParameter();
+            labelParam.ParameterName = "@label";
+            labelParam.Value = label;
+            command.Parameters.Add(labelParam);
 
             var sourceParam = command.CreateParameter();
             sourceParam.ParameterName = "@sourceIds";

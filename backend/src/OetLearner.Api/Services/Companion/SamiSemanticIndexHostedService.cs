@@ -88,6 +88,18 @@ public sealed class SamiSemanticIndexHostedService(
                 built.Wordings, built.Intents, built.Missing, built.ModelId);
         }
 
+        // Knowledge-corpus vectors: re-embed (in bounded batches per cycle) any chunk whose
+        // vector is not a verified semantic one. Cheap when nothing is pending.
+        var repair = scope.ServiceProvider.GetRequiredService<ICompanionVectorRepair>();
+        var repaired = await repair.RepairAsync(maxBatches: 30, ct);
+        if (repaired.Repaired > 0 || repaired.Error is not null)
+        {
+            logger.LogInformation(
+                "Companion vector repair: {Repaired} chunk(s) re-embedded, {Remaining} remaining{Error}.",
+                repaired.Repaired, repaired.Remaining,
+                repaired.Error is null ? string.Empty : "; " + repaired.Error);
+        }
+
         var wordings = scope.ServiceProvider.GetRequiredService<ISamiWordingCache>();
         var promoted = await wordings.PromoteEligibleAsync(ct);
         if (promoted > 0)

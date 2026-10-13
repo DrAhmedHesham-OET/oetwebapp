@@ -190,7 +190,7 @@ public sealed class SamiTurnResolver(
         // ordinary coaching turn, which the prompt path resolves itself right after.
         if (!asksForNamedPage && (match.Best is null || match.Tier == SamiMatchTier.None))
         {
-            return Unmatched(match, message, words, languageTag, input.HasAttachments);
+            return await ResolveUnmatchedAsync(match, message, words, languageTag, input, null, ct);
         }
 
         var context = await contexts.ResolveAsync(input.UserId, input.Envelope, ct);
@@ -205,7 +205,7 @@ public sealed class SamiTurnResolver(
 
         if (match.Best is null || match.Tier == SamiMatchTier.None)
         {
-            return Unmatched(match, message, words, languageTag, input.HasAttachments);
+            return await ResolveUnmatchedAsync(match, message, words, languageTag, input, context, ct);
         }
 
         var intent = match.Best.Intent;
@@ -410,6 +410,61 @@ public sealed class SamiTurnResolver(
     // ─────────────────────────────────────────────────────────────────────────
     // Unmatched
     // ─────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// A question no stage could settle. When it is location-shaped, the learner is told in
+    /// fixed wording that the exact destination could not be verified, with whatever the
+    /// registry search CAN verify as the nearest places (owner decision, 13 Oct 2026). The
+    /// sentence is guaranteed and nothing is invented because no model is involved. When the
+    /// learner's surface does not allow actions the turn goes to the model with the
+    /// do-not-guess note instead.
+    /// </summary>
+    private async Task<SamiTurnResolution> ResolveUnmatchedAsync(
+        SamiIntentMatchResult match,
+        string message,
+        int words,
+        string languageTag,
+        SamiTurnInput input,
+        CompanionTurnContext? context,
+        CancellationToken ct)
+    {
+        var baseline = Unmatched(match, message, words, languageTag, input.HasAttachments);
+        if (baseline.Outcome != "unresolved") return baseline;
+
+        // A spoken question the recogniser was unsure of is read back by the model, never
+        // answered (or searched) from a possibly misheard word.
+        if (input.InputTags is not null
+            && input.InputTags.Contains("uncertain=", StringComparison.OrdinalIgnoreCase))
+        {
+            return baseline;
+        }
+
+        context ??= await contexts.ResolveAsync(input.UserId, input.Envelope, ct);
+        if (!context.ActionsEnabled) return baseline;
+
+        var lang = ChooseLanguage(message, SamiText.DetectScript(message), context);
+        var near = await destinations.SearchAsync(message, context, 3, ct);
+
+        var text = Join(
+            L(lang,
+                "I couldn't verify the exact destination for that, so I won't give you a link or a menu path I can't stand behind.",
+                "لم أستطع التحقق من الوجهة الدقيقة لذلك، لذلك لن أعطيك رابطاً أو مساراً لا أستطيع التأكد منه.",
+                "مقدرتش أتأكد من المكان بالظبط، عشان كده مش هديك لينك ولا مسار مش متأكد منه.",
+                "Ma2dartesh at2akked mel makan bezzabt, fa mesh hadeek link wala masar mesh met2akked menno."),
+            near.Count > 0
+                ? L(lang, "These places do exist and may be what you need:", "هذه أماكن موجودة فعلاً وقد تكون ما تبحث عنه:",
+                    "الأماكن دي موجودة فعلاً وممكن تكون اللي بتدور عليه:",
+                    "El amaken di mawgooda fe3lan, w momken tkoon elly enta 3ayzo:")
+                : null,
+            near.Count > 0 ? string.Join("\n", near.Select(n => $"- {ActionLink(lang, n)}")) : null,
+            L(lang,
+                $"If you believe it exists, tell support at {SupportEmail} and it can be mapped.",
+                $"إذا كنت تعتقد أنها موجودة، أخبر الدعم على {SupportEmail} ليتم ربطها.",
+                $"لو شايف إنها موجودة، قول للدعم على {SupportEmail} عشان يتم ربطها.",
+                $"Lw shayef enha mawgooda, 2ool lel support 3ala {SupportEmail} 3ashan yet-rabat."));
+
+        return baseline with { Handled = true, Answer = text, PromptBlock = null };
+    }
 
     private static SamiTurnResolution Unmatched(
         SamiIntentMatchResult match, string message, int words, string languageTag, bool hasAttachments)

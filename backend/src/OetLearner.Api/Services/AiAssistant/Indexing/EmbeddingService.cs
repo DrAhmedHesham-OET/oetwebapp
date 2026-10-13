@@ -206,12 +206,15 @@ public sealed class EmbeddingService : IEmbeddingService
     }
 
     /// <param name="uniqueOperation">
-    /// True for the semantic-matching callers. The legacy operation key,
+    /// True gives the call its own short random operation id. The legacy key,
     /// <c>{model}:{sha256-hex}</c>, is 70+ characters in a <c>varchar(64)</c> column, so the
-    /// operation store refuses the call before the provider is reached, and an identical
-    /// request would be refused as a duplicate even if it fit. A short random id has neither
-    /// problem: every physical call is its own operation, which is also what the usage
-    /// ledger expects ("one AiUsageRecord per physical provider call").
+    /// operation store refuses the call before the provider is reached (the embedding then
+    /// falls back to a meaningless hash vector), and an identical request would be refused as a
+    /// duplicate even if it fit. Only the semantic-only methods (<see cref="TryEmbedSemanticBatchAsync"/>,
+    /// used by the companion index, its repair pass and the Sami matcher) pass true; the other
+    /// callers (codebase tools, Writing scenarios, live-class recordings) keep their existing
+    /// behaviour on purpose, because their stored vectors are hash vectors and giving them real
+    /// query vectors would make their similarity ranking worse, not better.
     /// </param>
     private async Task<List<float[]>> CallEmbeddingApiAsync(
         List<string> texts, string baseUrl, string apiKey, string model, CancellationToken ct,

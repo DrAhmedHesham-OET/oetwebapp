@@ -519,11 +519,49 @@ public static class SamiQueryBankAdminEndpoints
         });
 
         // ── Hybrid matching: semantic index status, rebuild, calibration ──────
-        group.MapGet("/semantic", async (ISamiSemanticIndex semantic, CancellationToken ct) =>
+        group.MapGet("/semantic", async (
+            ISamiSemanticIndex semantic,
+            ICompanionVectorRepair vectors,
+            LearnerDbContext db,
+            CancellationToken ct) =>
         {
             var status = await semantic.GetStatusAsync(ct);
+            var knowledge = await vectors.GetHealthAsync(ct);
+
+            // The platform's own embedding calls over 30 days: zero successes while the
+            // companion is in use means the legacy path is being refused.
+            var since = DateTimeOffset.UtcNow.AddDays(-30);
+            var embeddingOk = 0;
+            var embeddingFailed = 0;
+            try
+            {
+                embeddingOk = await db.AiUsageRecords.AsNoTracking().CountAsync(
+                    r => r.FeatureCode == AiFeatureCodes.EmbeddingsGenerate
+                        && r.CreatedAt >= since
+                        && r.Outcome == AiCallOutcome.Success,
+                    ct);
+                embeddingFailed = await db.AiUsageRecords.AsNoTracking().CountAsync(
+                    r => r.FeatureCode == AiFeatureCodes.EmbeddingsGenerate
+                        && r.CreatedAt >= since
+                        && r.Outcome != AiCallOutcome.Success,
+                    ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Diagnostics only; the page still renders.
+            }
+
             return Results.Ok(new
             {
+                knowledgeVectors = new
+                {
+                    chunks = knowledge.Chunks,
+                    semantic = knowledge.Semantic,
+                    unverified = knowledge.Unverified,
+                    withoutVector = knowledge.WithoutVector,
+                    label = knowledge.Label,
+                },
+                embeddingCalls30d = new { success = embeddingOk, failed = embeddingFailed },
                 providerConfigured = status.ProviderConfigured,
                 modelId = status.ModelId,
                 wordings = status.Wordings,
@@ -623,6 +661,218 @@ public static class SamiQueryBankAdminEndpoints
                     accepted = r.Accepted,
                     coverage = r.Coverage,
                     precision = r.Precision,
+                }),
+            });
+        })
+        .RequireRateLimiting("PerUserWrite");
+
+        // ── Try a question: the spec's response object, no learner account needed ──
+        group.MapPost("/probe", async (
+            SamiProbeRequest request,
+            ISamiIntentMatcher matcher,
+            ISamiSemanticIndex semantic,
+            ISamiWordingCache wordings,
+            ISamiMappingOverrides mappings,
+            ISamiRouteManifest manifest,
+            CancellationToken ct) =>
+        {
+            var text = request.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(text) || text.Length > 300)
+            {
+                return Results.BadRequest(new { code = "text_invalid", message = "Wording must be 1-300 characters." });
+            }
+
+            var script = SamiText.DetectScript(text);
+            var style = SamiArabicStyleDetector.Detect(text, script);
+            var fixedMatch = await matcher.MatchAsync(text, ct);
+
+            // The same gates the live resolver applies before it spends an embedding or model
+            // call: short, not carrying identifying detail, and not a Latin message that shares
+            // no concept with the bank. A gated wording reports what the live path would do.
+            var wordCount = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+            string? gate = null;
+            if (wordCount > 18) gate = "longer than 18 words";
+            else if (text.Length < 3) gate = "too short";
+            else if (CompanionPiiScreen.ContainsIdentifyingDetail(text)) gate = "carries identifying detail";
+            else if (fixedMatch.Best is null && script is SamiScript.Latin or SamiScript.Neutral)
+            {
+                gate = "shares no concept with any canonical wording";
+            }
+
+            var gatedOff = gate is not null && fixedMatch.Tier != SamiMatchTier.Confident;
+            var found = gatedOff
+                ? SamiSemanticSearch.Unavailable("gated: " + gate)
+                : await semantic.SearchAsync(text, SamiSemanticThresholds.ModelCandidates, ct);
+            var remembered = gatedOff ? null : await wordings.TryGetAsync(text, ct);
+
+            // The same order the live resolver uses, minus the model call.
+            string method;
+            SamiIntent? intent = null;
+            double score = 0d;
+            double margin = 0d;
+
+            var fixedBest = fixedMatch.Best;
+            if (fixedMatch.Tier == SamiMatchTier.Confident && fixedBest is not null)
+            {
+                method = "exact";
+                intent = fixedBest.Intent;
+                score = fixedBest.Score;
+                margin = fixedMatch.Margin;
+            }
+            else if (remembered is { Status: SamiResolvedWording.StatusRejected })
+            {
+                method = "rejected";
+            }
+            else if (remembered is not null && SamiIntentCatalog.ById(remembered.IntentId) is { } rememberedIntent)
+            {
+                method = "cached";
+                intent = rememberedIntent;
+                score = remembered.Score;
+            }
+            else
+            {
+                var top = found.Available ? found.Best : null;
+                var disagrees = top is not null
+                    && fixedMatch.Tier == SamiMatchTier.Hint
+                    && fixedBest is not null
+                    && fixedBest.Intent.HandlerKey != top.Intent.HandlerKey
+                    && fixedBest.Score >= 0.60d;
+
+                if (top is not null
+                    && top.Score >= SamiSemanticThresholds.AcceptScore
+                    && found.Margin >= SamiSemanticThresholds.AcceptMargin
+                    && !disagrees)
+                {
+                    method = "embedding";
+                    intent = top.Intent;
+                    score = top.Score;
+                    margin = found.Margin;
+                }
+                else
+                {
+                    var pool = new List<SamiIntent>();
+                    foreach (var hit in found.Hits.Where(h => h.Score >= SamiSemanticThresholds.ModelBandFloor))
+                    {
+                        if (hit.Intent.IsDeterministic && pool.All(p => p.IntentId != hit.Intent.IntentId)) pool.Add(hit.Intent);
+                    }
+
+                    foreach (var candidate in fixedMatch.Candidates)
+                    {
+                        if (candidate.Intent.IsDeterministic && pool.All(p => p.IntentId != candidate.Intent.IntentId)) pool.Add(candidate.Intent);
+                    }
+
+                    method = pool.Count > 0 ? "model_fallback" : "unresolved";
+                    score = found.Best?.Score ?? fixedBest?.Score ?? 0d;
+                    margin = found.Margin;
+                }
+            }
+
+            object? resource = null;
+            string? route = null;
+            string? resourceId = intent?.ResourceId;
+            if (!string.IsNullOrWhiteSpace(resourceId))
+            {
+                var destination = CompanionDestinationRegistry.FindStatic(resourceId);
+                if (destination is not null)
+                {
+                    var overridden = await mappings.GetRouteOverrideAsync(destination.Id, ct);
+                    var effective = string.IsNullOrWhiteSpace(overridden) ? destination.Path : overridden!;
+                    var snapshot = await manifest.GetAsync(forceRefresh: false, ct);
+                    var routeStatus = "unknown";
+                    if (string.IsNullOrWhiteSpace(effective)) routeStatus = "unmapped";
+                    else if (snapshot is not null && snapshot.Routes.Count > 0)
+                    {
+                        var probePath = effective.Contains("{planCode}", StringComparison.Ordinal)
+                            ? "/marketplace/packages/x"
+                            : effective;
+                        routeStatus = SamiRouteManifestClient.Matches(snapshot.Routes, probePath) ? "verified" : "missing";
+                    }
+
+                    route = effective;
+                    resource = new
+                    {
+                        id = destination.Id,
+                        title = destination.Title,
+                        defaultPath = destination.Path,
+                        routeOverride = string.IsNullOrWhiteSpace(overridden) ? null : overridden,
+                        effectivePath = effective,
+                        routeStatus,
+                        requiredModuleKey = destination.RequiredModuleKey,
+                        requiresTutorBook = destination.RequiresTutorBook,
+                        requiresEligibleSubscription = destination.RequiresEligibleSubscription,
+                        immersive = destination.Immersive,
+                        owner = destination.Owner,
+                        verifiedOn = CompanionDestination.VerifiedOn,
+                        verifiedAgainst = CompanionDestination.VerifiedAgainst,
+                    };
+                }
+            }
+
+            string action;
+            if (intent is null) action = method == "model_fallback" ? "model_classifies" : "report_unverified";
+            else if (intent.Kind == SamiIntentKind.Boundary) action = "refuse";
+            else if (!intent.IsDeterministic) action = "model_answers";
+            else if (!string.IsNullOrWhiteSpace(resourceId))
+            {
+                var immersive = CompanionDestinationRegistry.FindStatic(resourceId)?.Immersive == true;
+                action = immersive ? "start" : "open";
+            }
+            else action = "answer";
+
+            return Results.Ok(new
+            {
+                text,
+                script = script.ToString().ToLowerInvariant(),
+                style = style.ToString().ToLowerInvariant(),
+                method,
+                score = Math.Round(score, 3),
+                margin = Math.Round(margin, 3),
+                intent_id = intent?.IntentId,
+                intentNumber = intent?.Number,
+                question = intent?.Question,
+                kind = intent?.Kind.ToString().ToLowerInvariant(),
+                deterministic = intent?.IsDeterministic,
+                answer_key = intent?.AnswerKey,
+                resource_id = resourceId,
+                route,
+                action,
+                entitled = (bool?)null,
+                entitledNote = "Entitlement is resolved per learner at answer time from the live entitlement snapshot; the probe has no learner.",
+                verified_at = CompanionDestination.VerifiedOn,
+                resource,
+                stages = new
+                {
+                    fixedVocabulary = new
+                    {
+                        tier = fixedMatch.Tier.ToString().ToLowerInvariant(),
+                        score = Math.Round(fixedBest?.Score ?? 0d, 3),
+                        margin = Math.Round(fixedMatch.Margin, 3),
+                        intentId = fixedBest?.Intent.IntentId,
+                    },
+                    remembered = remembered is null ? null : new
+                    {
+                        intentId = remembered.IntentId,
+                        method = remembered.Method,
+                        score = Math.Round(remembered.Score, 3),
+                        hits = remembered.Hits,
+                        status = remembered.Status,
+                    },
+                    embedding = new
+                    {
+                        available = found.Available,
+                        reason = found.Reason,
+                        score = Math.Round(found.Best?.Score ?? 0d, 3),
+                        margin = Math.Round(found.Margin, 3),
+                    },
+                },
+                candidates = found.Hits.Select(h => new
+                {
+                    intentId = h.Intent.IntentId,
+                    intentNumber = h.Intent.Number,
+                    question = h.Intent.Question,
+                    score = Math.Round(h.Score, 3),
+                    wording = h.Wording,
+                    deterministic = h.Intent.IsDeterministic,
                 }),
             });
         })
@@ -881,3 +1131,5 @@ public sealed record SamiMapWordingRequest(string? Text, string? IntentId, strin
 public sealed record SamiRouteOverrideRequest(string? Route, string? Note, bool AcceptUnverified = false);
 
 public sealed record SamiSemanticRebuildRequest(bool Full = false);
+
+public sealed record SamiProbeRequest(string? Text);

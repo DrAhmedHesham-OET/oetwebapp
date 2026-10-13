@@ -94,7 +94,8 @@ public static class CompanionKnowledgeAdminEndpoints
             // Chunks without an embedding still answer through the keyword path,
             // so this is a quality signal rather than an outage.
             var embeddedCount = db.Database.IsNpgsql()
-                ? await db.CompanionChunks.AsNoTracking().CountAsync(c => c.Embedding != null, ct)
+                ? await db.CompanionChunks.AsNoTracking().CountAsync(
+                    c => c.Embedding != null && c.EmbeddingModelId.StartsWith("sem:"), ct)
                 : 0;
 
             var lastIndexedAt = await db.CompanionSources

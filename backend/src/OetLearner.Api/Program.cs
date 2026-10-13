@@ -1554,6 +1554,10 @@ builder.Services.AddScoped<OetLearner.Api.Services.Companion.ISamiWordingCache,
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ISamiIntentClassifier,
     OetLearner.Api.Services.Companion.SamiIntentClassifier>();
 builder.Services.AddHostedService<OetLearner.Api.Services.Companion.SamiSemanticIndexHostedService>();
+// Re-embeds companion knowledge chunks whose vector is not a verified semantic one (the
+// legacy embedding call was refused and silently replaced by hash vectors).
+builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionVectorRepair,
+    OetLearner.Api.Services.Companion.CompanionVectorRepair>();
 builder.Services.AddHttpClient("SamiRouteManifest");
 // Bootstraps the knowledge corpus on first boot with the flag on, so grounding
 // does not depend on someone remembering to call the reindex endpoint. No-ops

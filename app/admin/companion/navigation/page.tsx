@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -8,6 +8,7 @@ import {
   Compass,
   Database,
   Gauge,
+  Info,
   ListChecks,
   Lock,
   Pencil,
@@ -43,6 +44,7 @@ import {
   fetchNavigationUnresolved,
   fetchSemanticStatus,
   mapUnresolvedWording,
+  probeQuestion,
   promoteLearnedWording,
   rebuildSemanticIndex,
   rejectLearnedWording,
@@ -55,6 +57,12 @@ import {
   type NavigationIntent,
   type NavigationMatchTier,
   type NavigationMethodStat,
+  type NavigationProbeAction,
+  type NavigationProbeCandidate,
+  type NavigationProbeMethod,
+  type NavigationProbeResult,
+  type NavigationProbeScript,
+  type NavigationProbeStyle,
   type NavigationRegistry,
   type NavigationReport,
   type NavigationReportFilter,
@@ -155,6 +163,59 @@ const LEARNED_STATUS_TONE: Record<string, BadgeTone> = {
   rejected: 'muted',
 };
 
+/** The live resolver's stage, in plain language, for the "Try a question" probe. */
+const PROBE_METHOD_LABEL: Record<NavigationProbeMethod, string> = {
+  exact: 'Fixed vocabulary',
+  cached: 'Remembered wording',
+  embedding: 'Embedding similarity',
+  model_fallback: 'Sami model would choose',
+  rejected: 'Rejected by a learner report',
+  unresolved: 'Not resolved',
+};
+
+const PROBE_METHOD_TONE: Record<NavigationProbeMethod, BadgeTone> = {
+  exact: 'success',
+  cached: 'success',
+  embedding: 'success',
+  model_fallback: 'warning',
+  unresolved: 'warning',
+  rejected: 'danger',
+};
+
+const PROBE_METHOD_MEANING: Record<NavigationProbeMethod, string> = {
+  exact: 'The fixed vocabulary matches this wording, so no remembered wording, embedding or model is needed.',
+  cached: 'A learner wording the matcher remembered resolves it, so the matcher does not run again.',
+  embedding: 'Multilingual similarity resolves it above the accept score and margin, without asking the model.',
+  model_fallback:
+    'Nothing settled it by itself, so the live resolver would ask the Sami model to choose among the candidates below. The server verifies that pick before any link is shown.',
+  rejected: "A learner reported this wording's link as wrong, so the matcher no longer resolves it to that intent.",
+  unresolved: 'Nothing settled it: no fixed vocabulary, remembered wording or similarity match was strong enough.',
+};
+
+const PROBE_ACTION_LABEL: Record<NavigationProbeAction, string> = {
+  open: 'Open the page',
+  start: 'Start the activity',
+  answer: 'Answer directly from the registry',
+  refuse: 'Refuse (boundary answer)',
+  model_answers: 'Hand to the Sami model to answer',
+  model_classifies: 'Ask the Sami model to classify it',
+  report_unverified: 'Report the route as unverified, no link shown',
+};
+
+const PROBE_SCRIPT_LABEL: Record<NavigationProbeScript, string> = {
+  latin: 'Latin',
+  arabic: 'Arabic',
+  mixed: 'Mixed',
+  neutral: 'Neutral',
+};
+
+const PROBE_STYLE_LABEL: Record<NavigationProbeStyle, string> = {
+  none: 'None detected',
+  msa: 'Modern Standard Arabic',
+  egyptian: 'Egyptian Arabic',
+  franco: 'Franco-Arabic',
+};
+
 /** Plain-language reading of each matcher threshold, in the order the matcher applies them. */
 const THRESHOLD_ROWS: { key: keyof SemanticThresholds; label: string; meaning: string; integer?: boolean }[] = [
   {
@@ -235,7 +296,13 @@ function verifiedLabel(verified: boolean | null): string {
   return 'not checked, no route manifest available';
 }
 
-function entitlementTags(resource: NavigationResource): string[] {
+/** The entitlement fields a resource row and a probe result have in common. */
+type EntitlementFlags = Pick<
+  NavigationResource,
+  'requiredModuleKey' | 'requiresTutorBook' | 'requiresEligibleSubscription' | 'immersive'
+> & Partial<Pick<NavigationResource, 'requiresBasicEnglish' | 'requiredFeatureFlag'>>;
+
+function entitlementTags(resource: EntitlementFlags): string[] {
   const tags: string[] = [];
   if (resource.requiredModuleKey) tags.push(`Module: ${resource.requiredModuleKey}`);
   if (resource.requiresTutorBook) tags.push('Tutor Book');
@@ -263,27 +330,43 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
+/**
+ * A short status line. `onDismiss` is omitted for a notice that mirrors a condition and goes away when the
+ * condition clears; `tone` adds a leading icon for `info` and `warning`.
+ */
 function InlineNotice({
   message,
   onDismiss,
   action,
+  tone = 'neutral',
 }: {
   message: string;
-  onDismiss: () => void;
+  onDismiss?: () => void;
   action?: ReactNode;
+  tone?: 'neutral' | 'info' | 'warning';
 }) {
   return (
     <div
       role="status"
-      className="flex items-start justify-between gap-3 rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-xs text-admin-fg-strong"
+      className="flex items-start gap-3 rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-xs text-admin-fg-strong"
     >
-      <span className="min-w-0 break-words">{message}</span>
-      <span className="flex shrink-0 flex-wrap items-center justify-end gap-3">
-        {action}
-        <button type="button" onClick={onDismiss} className="font-medium underline">
-          Dismiss
-        </button>
-      </span>
+      {tone === 'warning' && (
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--admin-warning)]" aria-hidden="true" />
+      )}
+      {tone === 'info' && (
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--admin-info)]" aria-hidden="true" />
+      )}
+      <span className="min-w-0 flex-1 break-words">{message}</span>
+      {(action || onDismiss) && (
+        <span className="flex shrink-0 flex-wrap items-center justify-end gap-3">
+          {action}
+          {onDismiss && (
+            <button type="button" onClick={onDismiss} className="font-medium underline">
+              Dismiss
+            </button>
+          )}
+        </span>
+      )}
     </div>
   );
 }
@@ -1828,6 +1911,391 @@ function learnedIntentLabel(item: LearnedWording): string {
   return typeof item.intentNumber === 'number' ? `#${item.intentNumber} ${item.intentId}` : item.intentId;
 }
 
+function fmtYesNo(value: boolean | null | undefined): string {
+  return typeof value === 'boolean' ? (value ? 'Yes' : 'No') : '—';
+}
+
+/** What a screen reader hears when a check lands: the deciding stage and the intent, if any. */
+function probeAnnouncement(result: NavigationProbeResult): string {
+  const stage = PROBE_METHOD_LABEL[result.method] ?? result.method;
+  const matched = result.intent_id
+    ? `matched intent ${typeof result.intentNumber === 'number' ? `${result.intentNumber}, ` : ''}${result.intent_id}`
+    : 'no intent matched';
+  return `Result: ${stage}, ${matched}.`;
+}
+
+type ProbeStageRow = {
+  id: string;
+  stage: string;
+  outcome: ReactNode;
+  score: string;
+  margin: string;
+  detail: string;
+};
+
+/**
+ * Runs one learner wording through the live resolver (`POST /probe`) and shows where it lands: the stage
+ * that settled it, the intent, the resource and route, and what Sami would do. Independent of the index
+ * status below it, so it still works when that status cannot be read.
+ */
+function TryQuestionCard() {
+  const [text, setText] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<NavigationProbeResult | null>(null);
+  const errorId = useId();
+
+  const trimmed = text.trim();
+
+  const check = async () => {
+    if (checking || trimmed.length === 0) return;
+    setChecking(true);
+    setError(null);
+    try {
+      setResult(await probeQuestion(trimmed));
+    } catch (err) {
+      // A previous result beside a failed check would read as the answer to the new wording.
+      setResult(null);
+      setError(
+        isApiError(err) && err.code === 'text_invalid'
+          ? 'Enter a wording of 1 to 300 characters.'
+          : errorText(err, 'Could not check that wording.'),
+      );
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-sm">Try a question</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <p className="text-xs text-admin-fg-muted">
+          Type a learner&apos;s wording to see how the live matcher would settle it: which stage decides, the intent,
+          the resource and route, and what Sami would do.
+        </p>
+
+        <form
+          className="flex flex-col gap-3 sm:flex-row sm:items-end"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void check();
+          }}
+        >
+          <Input
+            label="A learner's wording"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            maxLength={300}
+            dir="auto"
+            autoComplete="off"
+            aria-describedby={error ? errorId : undefined}
+            aria-invalid={error ? true : undefined}
+            wrapperClassName="sm:flex-1"
+          />
+          <Button
+            type="submit"
+            size="md"
+            loading={checking}
+            loadingText="Checking…"
+            disabled={trimmed.length === 0}
+            startIcon={<Search className="h-4 w-4" />}
+            className="w-full sm:w-auto"
+          >
+            Check
+          </Button>
+        </form>
+
+        {error && (
+          <p id={errorId} role="alert" className="break-words text-xs text-red-700 dark:text-red-300">{error}</p>
+        )}
+
+        <p aria-live="polite" className="sr-only">
+          {checking ? 'Checking the wording.' : result ? probeAnnouncement(result) : ''}
+        </p>
+
+        {result && <ProbeResultView result={result} busy={checking} />}
+      </CardContent>
+    </Card>
+  );
+}
+
+function ProbeResultView({ result, busy }: { result: NavigationProbeResult; busy: boolean }) {
+  const { method, resource, stages } = result;
+  const candidates = result.candidates ?? [];
+  const tags = resource ? entitlementTags(resource) : [];
+  const fixed = stages.fixedVocabulary;
+  const remembered = stages.remembered;
+  const embedding = stages.embedding;
+
+  // The three stages in the order a question passes through them.
+  const stageRows: ProbeStageRow[] = [
+    {
+      id: 'fixed',
+      stage: 'Fixed vocabulary',
+      outcome: (
+        <div className="space-y-0.5 text-xs">
+          <Badge variant={TIER_TONE[fixed.tier] ?? 'default'} intensity="tinted" size="sm">
+            {capitalise(fixed.tier)}
+          </Badge>
+          {fixed.intentId && <p className="font-mono text-admin-fg-muted">{fixed.intentId}</p>}
+        </div>
+      ),
+      score: fmtThreshold(fixed.score),
+      margin: fmtThreshold(fixed.margin),
+      detail: 'Always runs first',
+    },
+    {
+      id: 'remembered',
+      stage: 'Remembered wording',
+      outcome: remembered ? (
+        <div className="space-y-0.5 text-xs">
+          <p className="font-mono text-admin-fg-strong">{remembered.intentId}</p>
+          <p className="text-admin-fg-muted">{capitalise(remembered.status)} · by {remembered.method}</p>
+        </div>
+      ) : (
+        <span className="text-xs text-admin-fg-muted">None remembered</span>
+      ),
+      score: remembered ? fmtThreshold(remembered.score) : '—',
+      margin: '—',
+      detail: remembered
+        ? `${fmtInt(remembered.hits)} ${remembered.hits === 1 ? 'hit' : 'hits'}`
+        : 'No learner wording is stored for this text',
+    },
+    {
+      id: 'embedding',
+      stage: 'Embedding similarity',
+      outcome: (
+        <Badge variant={embedding.available ? 'success' : 'warning'} intensity="tinted" size="sm">
+          {embedding.available ? 'Available' : 'Unavailable'}
+        </Badge>
+      ),
+      score: embedding.available ? fmtThreshold(embedding.score) : '—',
+      margin: embedding.available ? fmtThreshold(embedding.margin) : '—',
+      detail: embedding.reason ?? (embedding.available ? 'Scored this wording' : 'Did not run'),
+    },
+  ];
+
+  const stageColumns: Column<ProbeStageRow>[] = [
+    {
+      key: 'stage',
+      header: 'Stage',
+      render: (row) => <span className="text-sm font-medium text-admin-fg-strong">{row.stage}</span>,
+    },
+    { key: 'outcome', header: 'Result', render: (row) => row.outcome },
+    {
+      key: 'score',
+      header: 'Score',
+      render: (row) => <span className="tabular-nums text-admin-fg-strong">{row.score}</span>,
+    },
+    {
+      key: 'margin',
+      header: 'Margin',
+      render: (row) => <span className="tabular-nums text-admin-fg-strong">{row.margin}</span>,
+    },
+    {
+      key: 'detail',
+      header: 'Detail',
+      render: (row) => (
+        <span className="block max-w-xs whitespace-normal break-words text-xs text-admin-fg-muted">{row.detail}</span>
+      ),
+    },
+  ];
+
+  const candidateColumns: Column<NavigationProbeCandidate>[] = [
+    {
+      key: 'intent',
+      header: 'Intent',
+      render: (row) => (
+        <div className="min-w-0 text-xs">
+          <p className="font-semibold text-admin-fg-strong">
+            #{row.intentNumber} · <span className="font-mono">{row.intentId}</span>
+          </p>
+          <p className="max-w-xs truncate text-admin-fg-muted" title={row.question}>{row.question}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'score',
+      header: 'Score',
+      render: (row) => <span className="tabular-nums text-admin-fg-strong">{fmtThreshold(row.score)}</span>,
+    },
+    {
+      key: 'wording',
+      header: 'Nearest wording',
+      render: (row) => (
+        <span dir="auto" className="block max-w-xs whitespace-normal break-words text-xs text-admin-fg-strong">
+          {row.wording}
+        </span>
+      ),
+    },
+    {
+      key: 'deterministic',
+      header: 'Answered without a model',
+      render: (row) => (
+        <Badge variant={row.deterministic ? 'muted' : 'warning'} intensity="tinted" size="sm">
+          {fmtYesNo(row.deterministic)}
+        </Badge>
+      ),
+    },
+  ];
+
+  // The spec's response object. `entitled` stays null: it depends on a learner, which an admin probe has none of.
+  const responseObject = {
+    intent_id: result.intent_id,
+    resource_id: result.resource_id,
+    entitled: result.entitled ?? null,
+    route: result.route,
+    action: result.action,
+    answer_key: result.answer_key,
+    verified_at: result.verified_at,
+  };
+
+  const sectionHeading = 'text-xs font-semibold uppercase tracking-wide text-admin-fg-muted';
+
+  return (
+    <section
+      aria-label="Result of the check"
+      aria-busy={busy || undefined}
+      className={`space-y-4 border-t border-admin-border pt-4 ${busy ? 'opacity-60' : ''}`}
+    >
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={PROBE_METHOD_TONE[method] ?? 'default'} intensity="tinted" size="md">
+            {PROBE_METHOD_LABEL[method] ?? method}
+          </Badge>
+          <span className="text-xs text-admin-fg-muted">Registry verified {result.verified_at}</span>
+        </div>
+        <p className="text-xs text-admin-fg-muted">{PROBE_METHOD_MEANING[method] ?? ''}</p>
+        <p className="break-words text-sm text-admin-fg-strong">
+          <span className="text-admin-fg-muted">Wording: </span>
+          <bdi>{result.text}</bdi>
+        </p>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="min-w-0">
+          <h3 className={sectionHeading}>Matched intent</h3>
+          {result.intent_id ? (
+            <dl className="mt-2 space-y-1 text-xs">
+              <DetailRow label="Intent">
+                {typeof result.intentNumber === 'number' ? `#${result.intentNumber} · ` : ''}
+                <span className="font-mono">{result.intent_id}</span>
+              </DetailRow>
+              <DetailRow label="Question">{result.question ?? '—'}</DetailRow>
+              <DetailRow label="Kind">{result.kind ? capitalise(result.kind) : '—'}</DetailRow>
+              <DetailRow label="Answered without a model">{fmtYesNo(result.deterministic)}</DetailRow>
+              <DetailRow label="Answer key"><span className="font-mono">{result.answer_key || '—'}</span></DetailRow>
+            </dl>
+          ) : (
+            <p className="mt-2 text-xs text-admin-fg-muted">No intent settled this wording.</p>
+          )}
+        </div>
+
+        <div className="min-w-0">
+          <h3 className={sectionHeading}>Resource</h3>
+          {resource ? (
+            <dl className="mt-2 space-y-1 text-xs">
+              <DetailRow label="Title">{resource.title}</DetailRow>
+              <DetailRow label="Id"><span className="font-mono">{resource.id}</span></DetailRow>
+              <DetailRow label="Effective route">
+                <span className="font-mono">{resource.effectivePath || '—'}</span>
+              </DetailRow>
+              {resource.routeOverride && (
+                <DetailRow label="Registry default">
+                  <span className="font-mono">{resource.defaultPath || '—'}</span>
+                </DetailRow>
+              )}
+              <DetailRow label="Route status"><RouteStatusBadge status={resource.routeStatus} /></DetailRow>
+              <DetailRow label="Requires">
+                {tags.length === 0 ? (
+                  'Open to every learner'
+                ) : (
+                  <span className="flex flex-wrap justify-end gap-1">
+                    {tags.map((tag) => (
+                      <Badge key={tag} variant="outline" intensity="tinted" size="sm">{tag}</Badge>
+                    ))}
+                  </span>
+                )}
+              </DetailRow>
+            </dl>
+          ) : (
+            <p className="mt-2 text-xs text-admin-fg-muted">
+              {result.resource_id
+                ? `Resource ${result.resource_id} is not in the registry.`
+                : 'This wording links no resource.'}
+            </p>
+          )}
+        </div>
+
+        <div className="min-w-0">
+          <h3 className={sectionHeading}>Decision</h3>
+          <dl className="mt-2 space-y-1 text-xs">
+            <DetailRow label="Action">
+              {PROBE_ACTION_LABEL[result.action] ?? result.action}
+              <span className="block font-mono text-admin-fg-muted">{result.action}</span>
+            </DetailRow>
+            <DetailRow label="Score"><span className="tabular-nums">{fmtThreshold(result.score)}</span></DetailRow>
+            <DetailRow label="Margin"><span className="tabular-nums">{fmtThreshold(result.margin)}</span></DetailRow>
+            <DetailRow label="Script">{PROBE_SCRIPT_LABEL[result.script] ?? result.script}</DetailRow>
+            <DetailRow label="Wording style">{PROBE_STYLE_LABEL[result.style] ?? result.style}</DetailRow>
+          </dl>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <h3 className={sectionHeading}>Matching stages</h3>
+        <DataTable
+          columns={stageColumns}
+          data={stageRows}
+          keyExtractor={(row) => row.id}
+          aria-label="Matching stages for this wording"
+        />
+      </div>
+
+      {candidates.length > 0 && (
+        <div className="space-y-2">
+          <h3 className={sectionHeading}>Candidates</h3>
+          <p className="text-xs text-admin-fg-muted">
+            {method === 'model_fallback'
+              ? 'The Sami model would choose among these nearest intents.'
+              : 'The nearest intents the matcher considered.'}
+          </p>
+          <DataTable
+            columns={candidateColumns}
+            data={candidates}
+            keyExtractor={(row, index) => `${row.intentId}:${index}`}
+            aria-label="Candidate intents for this wording"
+          />
+        </div>
+      )}
+
+      <details className="rounded-admin border border-admin-border bg-admin-bg-surface">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-admin-fg-strong">
+          Response object
+        </summary>
+        <div className="space-y-2 border-t border-admin-border px-4 py-3">
+          <pre
+            tabIndex={0}
+            role="region"
+            aria-label="Response object as JSON"
+            className="overflow-x-auto rounded-admin bg-admin-bg-subtle p-3 font-mono text-xs text-admin-fg-strong"
+          >
+            {JSON.stringify(responseObject, null, 2)}
+          </pre>
+          {result.entitledNote && (
+            <p className="break-words text-xs text-admin-fg-muted">
+              <span className="font-mono">entitled</span>: {result.entitledNote}
+            </p>
+          )}
+        </div>
+      </details>
+    </section>
+  );
+}
+
 /**
  * Hybrid matching: the multilingual embedding index behind the "embedding similarity" stage, its read-only
  * thresholds and calibration, and the wordings the matcher remembered from learner questions.
@@ -1896,6 +2364,11 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
     }
   };
 
+  // Both come from newer API builds; an older API simply omits them and the rows and notices stay hidden.
+  const vectors = semantic?.knowledgeVectors ?? null;
+  const embeddingCalls = semantic?.embeddingCalls30d ?? null;
+  const embeddingRefused = Boolean(semantic?.providerConfigured && embeddingCalls && embeddingCalls.success === 0);
+
   const thresholdColumns: Column<ThresholdRow>[] = [
     {
       key: 'label',
@@ -1922,6 +2395,8 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
 
   return (
     <div className="space-y-4">
+      <TryQuestionCard />
+
       {notice && (
         <InlineNotice
           message={notice}
@@ -1975,6 +2450,20 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
                     </div>
                   )}
 
+                  {embeddingRefused && (
+                    <InlineNotice
+                      tone="warning"
+                      message="No embedding call has succeeded in 30 days: the platform's embedding path is probably being refused; see the Sami query bank doc, section 3A."
+                    />
+                  )}
+
+                  {vectors && vectors.unverified > 0 && (
+                    <InlineNotice
+                      tone="info"
+                      message={`${fmtInt(vectors.unverified)} of ${fmtInt(vectors.chunks)} knowledge chunks await re-embedding; the background repair runs every 10 minutes.`}
+                    />
+                  )}
+
                   <dl className="space-y-1 text-xs">
                     <DetailRow label="Embedding model">
                       <span className="font-mono">{semantic.modelId ?? '—'}</span>
@@ -1987,6 +2476,27 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
                       </span>
                     </DetailRow>
                     <DetailRow label="Loaded">{fmtTimestamp(semantic.loadedAt)}</DetailRow>
+                    {vectors && (
+                      <DetailRow label="Knowledge index vectors">
+                        {fmtInt(vectors.semantic)} of {fmtInt(vectors.chunks)} semantic
+                        <span className="block text-admin-fg-muted">
+                          <span className={vectors.unverified > 0 ? 'text-amber-700 dark:text-amber-300' : undefined}>
+                            {fmtInt(vectors.unverified)} unverified
+                          </span>
+                          {' · '}
+                          {fmtInt(vectors.withoutVector)} without vector
+                        </span>
+                        {vectors.label && <span className="block text-admin-fg-muted">{vectors.label}</span>}
+                      </DetailRow>
+                    )}
+                    {embeddingCalls && (
+                      <DetailRow label="Embedding calls, 30 days">
+                        {fmtInt(embeddingCalls.success)} succeeded /{' '}
+                        <span className={embeddingCalls.failed > 0 ? 'text-amber-700 dark:text-amber-300' : undefined}>
+                          {fmtInt(embeddingCalls.failed)} failed
+                        </span>
+                      </DetailRow>
+                    )}
                   </dl>
 
                   {semantic.lastError ? (

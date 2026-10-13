@@ -28,7 +28,8 @@ learner message
        ├─ deterministic kinds (nav, account fact, support, boundary, trust)
        │      matched + short + nothing attached  →  final answer, NO answer-model call
        ├─ assisted kinds / low confidence  →  server-verified block appended to the system prompt
-       └─ 5 unresolved  →  logged for the admin, and the model is told not to guess a destination
+       └─ 5 unresolved  →  logged for the admin; the learner is told, in fixed wording, that the exact
+                           destination could not be verified (plus the nearest places the registry CAN verify)
 ```
 
 Candidate memory is untouched: the 200 intents are **global platform knowledge**
@@ -95,7 +96,7 @@ order is cheapest first and each stage only hands on what it cannot settle:
 | Remembered wording (`SamiWordingCache`) | one indexed read | a wording an earlier learner already resolved | the original method, `MatchCached = true` |
 | Embedding (`SamiSemanticIndex`) | one short embedding call | similarity >= 0.72 and a lead of >= 0.06 over any rival that would answer differently | `embedding` |
 | Model (`SamiIntentClassifier`) | one small call, max 8 per learner per 10 minutes | only an ambiguous *platform* question: picks one of <= 6 deterministic intents or NONE; confidence >= 0.75 | `model` |
-| Unresolved | none | nothing settled it: logged to the Unresolved tab; the model is told it must not guess a destination | `unresolved` |
+| Unresolved | one registry search | nothing settled a location-shaped question: logged to the Unresolved tab, and the learner is told in fixed wording that the exact destination could not be verified, with the nearest verified places and the support address. No model is involved, so the sentence is guaranteed. (A surface that does not allow actions goes to the model with a do-not-guess note instead.) | `unresolved` |
 
 Guarantees (each is code, not policy):
 
@@ -120,15 +121,22 @@ Guarantees (each is code, not policy):
   newly added wordings. A turn costs one embedding call (a fraction of a cent) when stages 1-2 do
   not settle it and the message is short (18 words or fewer, no attachment).
 
-**Finding while building this (needs an owner decision, not changed here).** The existing
-`EmbeddingService.CallEmbeddingApiAsync` opens its operation with `ResourceId = "{model}:{sha256}"`,
-about 87 characters, into the `AiOperations.ResourceId` `varchar(64)` column. The operation store
-refuses the call before the provider is reached, and `EmbedBatchAsync` then silently substitutes
-deterministic hash vectors. If production behaves as the code reads, the existing companion
-knowledge index is keyword-only. The hybrid matcher uses its own short operation id, so it is not
-affected, and the legacy path was deliberately **not** changed: fixing it alone would compare real
-query vectors against hash-indexed chunks. Fixing it properly means correcting the key and
-re-indexing the knowledge corpus.
+**Embedding path repair (owner decision, 14 Oct 2026).** The platform's own embedding call opened its
+operation with `ResourceId = "{model}:{sha256}"`, about 87 characters, into the
+`AiOperations.ResourceId` `varchar(64)` column. The operation store refused the call before the provider
+was reached and `EmbedBatchAsync` silently substituted deterministic hash vectors, so the companion
+knowledge index probably held vectors with no meaning and the vector half of retrieval (70% of the
+ranking) ranked on noise. Repaired:
+
+* the companion index, its repair pass, the Sami matcher and the Matching probe give every embedding call their own short operation id (the codebase tools, Writing scenarios and live-class recordings still use the legacy key on purpose: their stored vectors are hash vectors, so real query vectors would not help them; they need their own forced re-index first);
+* a chunk's `EmbeddingModelId` is `sem:{model}` only when its vector came from the semantic provider,
+  and **vector search is restricted to such chunks**; everything else is found by keyword;
+* the indexer and the query side never store or compare hash vectors (no semantic provider means
+  keyword retrieval, honestly);
+* a background pass (every 10 minutes, 30 batches of 100 per cycle) re-embeds every chunk that is not
+  labelled for the current model, then stops. Admin > Sami Navigation > Matching shows
+  "Knowledge index vectors" (verified / awaiting) and "Embedding calls, 30 days" (success / failed) so
+  the repair can be watched. Reversible by reverting the commit: nothing is deleted.
 
 ## 4. Matching and answering rules
 
@@ -192,7 +200,7 @@ Admin → Learning Companion → **Sami Navigation**:
 | Intents | the 200 questions: acceptance criterion, variants, tool hints, volume |
 | Unresolved | grouped location-shaped questions the registry could not place; **map a wording to an intent** without a deploy |
 | Reports | learner "Report wrong link" submissions joined to what Sami resolved |
-| Matching | hybrid matching: semantic provider and index status, build / rebuild, threshold calibration, learned wordings (promote / reject) |
+| Matching | **Try a question** (any wording in, the spec's response object out: `intent_id`, `resource_id`, `route`, `action`, `answer_key`, `verified_at`, plus method, score and the candidates; no learner account needed, `entitled` is resolved per learner at answer time), semantic provider and index status, knowledge-vector repair status, build / rebuild, threshold calibration, learned wordings (promote / reject) |
 | Self-check | the regression pack below |
 
 ## 7. The per-release regression pack (spec section 9)
