@@ -684,20 +684,20 @@ Public naming (Package Copy Overhaul, 12 Oct 2026): the parent sections are **As
 
 # Assessment & Exam Prep Packages
 
-Prepare across all four OET skills with mentor-reviewed Writing assessments, immersive live virtual-patient Speaking role-plays, and Listening and Reading practice exams.
+Prepare across all four OET skills with Writing assessments that include a second quality review, immersive live virtual-patient Speaking role-plays, and Listening and Reading practice exams.
 
 ### 30. Quick Check
 
 **Profession:** All disciplines | **Category:** Assessment & Exam Preparation Package | **Purple tags:** Multi-Skill Practice
 
-**Website description:** Get a focused picture of your OET preparation with 5 flexible assessment attempts for Writing letters, Speaking cards or any combination of both, plus 3 Listening and 3 Reading practice exams. Every submitted Writing letter is reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and Rulebook, with detailed Writing assessment delivered within 15 minutes of submission. Practise Speaking through live, two-way role-plays with a virtual patient speaking natural, native-like English and receive detailed feedback.
+**Website description:** Get a focused picture of your OET preparation with 5 flexible assessment attempts for Writing letters, Speaking cards or any combination of both, plus 3 Listening and 3 Reading practice exams. Every submitted Writing letter is assessed using Dr Ahmed Hesham's lectures and Rulebook, with a second quality review; detailed Writing assessment is typically released after a minimum 15-minute review window. Human mentor review is available when required or requested. Practise Speaking through live, two-way role-plays with a virtual patient speaking natural, native-like English and receive detailed feedback.
 
-**Access:** 30 days from purchase | **Format:** Flexible mentor-reviewed Writing assessments or immersive live virtual-patient Speaking role-plays, plus Listening and Reading practice exams
+**Access:** 30 days from purchase | **Format:** Flexible Writing assessments with a second quality review or immersive live virtual-patient Speaking role-plays, plus Listening and Reading practice exams
 
 #### Included components
 
 - 5 flexible Writing or Speaking assessment attempts
-- Writing letters reviewed and assessed by our mentors
+- Writing letters assessed with a second quality review
 - Live virtual-patient Speaking role-plays with native-like English
 - 3 OET Listening practice exams
 - 3 OET Reading practice exams
@@ -711,14 +711,14 @@ Prepare across all four OET skills with mentor-reviewed Writing assessments, imm
 
 **Profession:** All disciplines | **Category:** Assessment & Exam Preparation Package | **Purple tags:** Multi-Skill Practice
 
-**Website description:** Build a complete OET practice routine with 15 flexible Writing or Speaking assessment attempts, usable across letters and immersive live virtual-patient role-play cards with natural, native-like dialogue. Every Writing letter is reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and exclusive Rulebook, with detailed feedback aligned with the latest published OET Writing criteria. Receive your detailed Writing assessment within 15 minutes of submission. Includes 6 Listening and 6 Reading practice exams.
+**Website description:** Build a complete OET practice routine with 15 flexible Writing or Speaking assessment attempts, usable across letters and immersive live virtual-patient role-play cards with natural, native-like dialogue. Every Writing letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, with a second quality review and detailed feedback aligned with the latest published OET Writing criteria. Detailed Writing assessment is typically released after a minimum 15-minute review window. Human mentor review is available when required or requested. Includes 6 Listening and 6 Reading practice exams.
 
-**Access:** 90 days from purchase | **Format:** Flexible mentor-reviewed Writing assessments or immersive live virtual-patient Speaking role-plays, plus Listening and Reading practice exams
+**Access:** 90 days from purchase | **Format:** Flexible Writing assessments with a second quality review or immersive live virtual-patient Speaking role-plays, plus Listening and Reading practice exams
 
 #### Included components
 
 - 15 flexible Writing or Speaking assessment attempts
-- Writing letters reviewed and assessed by our mentors
+- Writing letters assessed with a second quality review
 - Immersive, live virtual-patient Speaking role-plays
 - 6 OET Listening practice exams
 - 6 OET Reading practice exams
@@ -732,13 +732,13 @@ Prepare across all four OET skills with mentor-reviewed Writing assessments, imm
 
 **Profession:** All disciplines | **Category:** Assessment & Exam Preparation Package | **Purple tags:** Recommended, Complete OET Preparation
 
-**Website description:** Access comprehensive OET preparation throughout your 6-month membership: unlimited Writing letters reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and exclusive Rulebook, unlimited immersive Speaking role-plays with a responsive live virtual patient speaking natural, native-like English, and unlimited Listening and Reading practice. Writing assessments are returned within 15 minutes of submission. Receive detailed, criteria-aligned feedback with priority assessment access.
+**Website description:** Access comprehensive OET preparation throughout your 6-month membership: unlimited Writing letters assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook with a second quality review, unlimited immersive Speaking role-plays with a responsive live virtual patient speaking natural, native-like English, and unlimited Listening and Reading practice. Detailed Writing assessment is typically released after a minimum 15-minute review window. Human mentor review is available when required or requested. Receive detailed, criteria-aligned feedback with priority assessment access.
 
-**Access:** 6 months from purchase | **Format:** Unlimited mentor-reviewed Writing assessments, immersive live virtual-patient Speaking role-plays, unlimited Listening and Reading practice, and priority access
+**Access:** 6 months from purchase | **Format:** Unlimited Writing assessments with a second quality review, immersive live virtual-patient Speaking role-plays, unlimited Listening and Reading practice, and priority access
 
 #### Included components
 
-- Unlimited Writing letter assessments reviewed by our mentors
+- Unlimited Writing letter assessments with a second quality review
 - Unlimited live virtual-patient Speaking role-plays
 - Unlimited Listening practice
 - Unlimited Reading practice
@@ -878,21 +878,21 @@ Develop accuracy and confidence with OET Reading practice exams, automatic answe
 
 # Writing Assessment Packages
 
-More than a score: every letter is reviewed and assessed by our mentors, guided by Dr Ahmed Hesham's lectures and exclusive Rulebook. Detailed feedback within 15 minutes.
+More than a score: every letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, with a second quality review. Detailed feedback is typically released after a minimum 15-minute review window; human mentor review is available when required or requested.
 
 ### 39. Writing Starter
 
 **Profession:** All disciplines | **Category:** Writing Assessment Package | **Purple tags:** Writing, Detailed Feedback
 
-**Website description:** Get started with focused practice through 3 complete OET Writing letter assessments. Every letter is reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria. Receive your detailed, criterion-by-criterion assessment within 15 minutes of submission, with clear explanations of your mistakes and practical steps to improve your next letter.
+**Website description:** Get started with focused practice through 3 complete OET Writing letter assessments. Every letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria, with a second quality review. Human mentor review is available when required or requested. Detailed assessment is typically released after a minimum 15-minute review window, with clear explanations of your mistakes and practical steps to improve your next letter.
 
-**Access:** 30 days from purchase | **Format:** Mentor-reviewed OET Writing letters with detailed, criterion-based assessment
+**Access:** 30 days from purchase | **Format:** OET Writing letters with a second quality review and detailed, criterion-based assessment
 
 #### Included components
 
 - 3 OET Writing letter assessments
-- Every letter reviewed and assessed by our mentors
-- Detailed assessment within 15 minutes of submission
+- Every letter assessed with a second quality review
+- Detailed assessment typically released after a minimum 15-minute review window
 - Based on Dr Hesham's lectures and exclusive Rulebook
 - Criterion-by-criterion feedback aligned with OET Writing criteria
 - 30-day access
@@ -905,15 +905,15 @@ More than a score: every letter is reviewed and assessed by our mentors, guided 
 
 **Profession:** All disciplines | **Category:** Writing Assessment Package | **Purple tags:** Writing, Detailed Feedback
 
-**Website description:** Build stronger Writing consistency through 8 complete OET Writing letter assessments. Every letter is reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria. Receive your detailed, criterion-by-criterion assessment within 15 minutes of submission, with clear explanations of your mistakes and practical steps to improve your next letter.
+**Website description:** Build stronger Writing consistency through 8 complete OET Writing letter assessments. Every letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria, with a second quality review. Human mentor review is available when required or requested. Detailed assessment is typically released after a minimum 15-minute review window, with clear explanations of your mistakes and practical steps to improve your next letter.
 
-**Access:** 90 days from purchase | **Format:** Mentor-reviewed OET Writing letters with detailed, criterion-based assessment
+**Access:** 90 days from purchase | **Format:** OET Writing letters with a second quality review and detailed, criterion-based assessment
 
 #### Included components
 
 - 8 OET Writing letter assessments
-- Every letter reviewed and assessed by our mentors
-- Detailed assessment within 15 minutes of submission
+- Every letter assessed with a second quality review
+- Detailed assessment typically released after a minimum 15-minute review window
 - Based on Dr Hesham's lectures and exclusive Rulebook
 - Criterion-by-criterion feedback aligned with OET Writing criteria
 - 90-day access
@@ -926,15 +926,15 @@ More than a score: every letter is reviewed and assessed by our mentors, guided 
 
 **Profession:** All disciplines | **Category:** Writing Assessment Package | **Purple tags:** Writing, Detailed Feedback
 
-**Website description:** Take your Writing preparation further through 15 complete OET Writing letter assessments. Every letter is reviewed and assessed by our mentors using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria. Receive your detailed, criterion-by-criterion assessment within 15 minutes of submission, with clear explanations of your mistakes and practical steps to improve your next letter.
+**Website description:** Take your Writing preparation further through 15 complete OET Writing letter assessments. Every letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria, with a second quality review. Human mentor review is available when required or requested. Detailed assessment is typically released after a minimum 15-minute review window, with clear explanations of your mistakes and practical steps to improve your next letter.
 
-**Access:** 6 months from purchase | **Format:** Mentor-reviewed OET Writing letters with detailed, criterion-based assessment
+**Access:** 6 months from purchase | **Format:** OET Writing letters with a second quality review and detailed, criterion-based assessment
 
 #### Included components
 
 - 15 OET Writing letter assessments
-- Every letter reviewed and assessed by our mentors
-- Detailed assessment within 15 minutes of submission
+- Every letter assessed with a second quality review
+- Detailed assessment typically released after a minimum 15-minute review window
 - Based on Dr Hesham's lectures and exclusive Rulebook
 - Criterion-by-criterion feedback aligned with OET Writing criteria
 - 6-month access
