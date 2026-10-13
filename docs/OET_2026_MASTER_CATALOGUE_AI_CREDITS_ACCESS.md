@@ -846,38 +846,49 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 
 **Profession:** Nursing | Duration: 30+ hours | Category: Course and assessment bundle
 
-**Website description:** The full Nursing OET course bundled with personalised Writing assessment support and practice credits. This option is designed for nurses who want structured learning plus direct feedback on their letters.
+**Website description:** The complete Nursing OET preparation package, combining comprehensive recorded lessons, full Nursing course materials, personalised Writing and Speaking assessments, and practice credits. Designed to provide structured preparation, expert feedback, and focused practice across all OET skills, helping candidates build confidence and work effectively towards their target OET score.
 
-**Access:** 6 months from purchase | Format: Recorded videos, nursing materials and Writing assessments
+**Access:** 6 months from purchase | Format: Recorded videos, Full Nursing materials, and Writing with Speaking assessment
 
 **AI credit rule:** Includes exactly 5 Gifted Shared AI Credits. Shared costs: Reading 1, Listening 1, Writing 2, Speaking 2. This gift is granted once for this qualifying purchase/assignment.
+
+**Entitlement rule (owner final rule, 13 Oct 2026):** includes 1 private Speaking assessment session (`BundledSpeakingSessions = 1`) and the 5 Writing letter assessments. TutorBook is NOT bundled; it is bought separately.
 
 #### Included components
 
 - Everything included in the Full Nursing OET Course
-- 5 Writing letter assessments
+- 5 personalised Writing letter assessments
 - Detailed correction and voice-note feedback via WhatsApp
+- One private Speaking assessment session with personalised feedback
 - 5 practice credits for instant feedback
 
-**Best for:** Nurses who want the full recorded course with personalised Writing feedback.
+**Best for:** Nurses who want the Full Recorded Course with Personalised Writing & Speaking feedback.
 
 ### 7. Nursing Premium Bundle • 5 Gifted Shared AI Credits
 
 **Profession:** Nursing | Duration: 30+ hours plus 11+ hours foundation | Category: Premium bundle
 
-**Website description:** The most complete Nursing package, combining the full Nursing OET course, Writing assessment support, practice credits and the Basic English foundation course for candidates who want to strengthen their English before or alongside OET preparation.
+**Website description:** Our most comprehensive Nursing OET preparation package, combining the complete Nursing OET course with personalised Writing and Speaking assessments, practice credits, the full Basic English foundation course, and the Tutor Book of OET Recalls. Designed for candidates who want complete OET preparation, expert feedback, stronger English foundations, and extensive exam-focused practice in one premium package.
 
-**Access:** 6 months from purchase | Format: Recorded videos, nursing materials, assessments and foundation English course
+**Access:** 6 months from purchase | Format: Recorded videos, nursing materials, assessment and foundation English course
 
 **AI credit rule:** Includes exactly 5 Gifted Shared AI Credits. Shared costs: Reading 1, Listening 1, Writing 2, Speaking 2. This gift is granted once for this qualifying purchase/assignment.
+
+**Entitlement rule (owner final rule, 13 Oct 2026):** includes everything in Package 6, so 1 private Speaking assessment session (`BundledSpeakingSessions = 1`), plus the TutorBook of OET Recalls (`BundledTutorBook = true`) and the Basic English course. Existing owners were backfilled once by migration `20270131090000_NursingFinalEntitlements`.
 
 #### Included components
 
 - Everything included in the Nursing Course + Assessment Package
-- Basic English Course - Preparation for OET
-- 11+ hours of foundation English training
+- 5 personalised Writing letter assessments
+- Detailed correction and voice-note feedback via WhatsApp
+- 1 private Speaking assessment session with personalised feedback
+- 5 practice credits for instant feedback
+- Full Basic English foundation course
+- 11+ hours of English foundation training
 - Grammar, vocabulary and sentence-formation support
-- Course booklet for the Basic English module
+- Tutor Book of OET Recalls included
+- Extensive Listening, Reading, Writing and Speaking recall practice
+- 6 months of course access
 
 **Best for:** Nursing candidates who want OET preparation plus extra English foundation support.
 
