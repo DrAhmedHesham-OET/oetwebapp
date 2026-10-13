@@ -139,6 +139,7 @@ export function WritingCoachActions({
           {hints.length === 0 && <li className="text-xs text-muted">No hints for this draft yet — keep writing.</li>}
           {hints.map((hint) => (
             <li key={hint.id} className="text-xs leading-5 text-muted">
+              <span className="mr-1.5 rounded bg-muted px-1 py-0.5 text-[10px] uppercase tracking-wide">{hint.category}</span>
               {hint.text}
             </li>
           ))}
@@ -172,7 +173,8 @@ export function WritingCoachActions({
           {compare.available && (
             <div className="space-y-1.5">
               <p className="text-xs font-medium">
-                The {compare.strongerVersion === 'B' ? 'current draft' : 'earlier snapshot'} reads stronger.
+                Comparing your current draft against the snapshot taken when you first opened Compare —{' '}
+                the {compare.strongerVersion === 'B' ? 'current draft' : 'earlier snapshot'} reads stronger.
               </p>
               <ul className="list-inside list-disc space-y-1">
                 {compare.reasons.map((reason, i) => (

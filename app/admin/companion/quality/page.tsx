@@ -50,6 +50,53 @@ interface ErrorClassRow {
   codes: ErrorClassCode[];
 }
 
+interface TurnQualityTool {
+  tool: string;
+  calls: number;
+  succeeded: number;
+  failed: number;
+  topErrors: { code: string; count: number }[];
+}
+
+interface TurnQuality {
+  windowDays: number;
+  tools: TurnQualityTool[];
+  feedback: {
+    byVerdict: { verdict: string; count: number }[];
+    mostReportedThreads: { threadId: string; reports: number }[];
+  };
+  lowConfidenceWrongAnswers: number;
+  authorityConflictTurns: number;
+  note: string;
+}
+
+interface TopicCluster {
+  windowDays: number;
+  feedbackByProfession: {
+    profession: string;
+    total: number;
+    up: number;
+    down: number;
+    reports: number;
+  }[];
+  evidencedTopicsBySubtest: {
+    subtest: string;
+    category: string;
+    learners: number;
+    evidence: number;
+    avgMastery: number;
+  }[];
+  note: string;
+}
+
+interface TopicRow {
+  subtest: string;
+  category: string;
+  learners: number;
+  evidence: number;
+  avgMastery: number;
+}
+
 interface CitationCoverage {
   companionAnswers: number;
   citedAnswers: number;
@@ -188,17 +235,23 @@ export default function CompanionQualityPage() {
   const [windowDays, setWindowDays] = useState(30);
   const [summary, setSummary] = useState<QualitySummary | null>(null);
   const [citations, setCitations] = useState<CitationReport | null>(null);
+  const [turnQuality, setTurnQuality] = useState<TurnQuality | null>(null);
+  const [topics, setTopics] = useState<TopicCluster | null>(null);
 
   const load = useCallback(async () => {
     setStatus('loading');
     setError(null);
     try {
-      const [quality, citationReport] = await Promise.all([
+      const [quality, citationReport, turnQualityReport, topicClusters] = await Promise.all([
         apiClient.get<QualitySummary>(`/v1/admin/companion/quality/summary?days=${windowDays}`),
         apiClient.get<CitationReport>(`/v1/admin/companion/quality/citations?days=${windowDays}`),
+        apiClient.get<TurnQuality>(`/v1/admin/companion/knowledge/ops/turn-quality?days=${windowDays}`),
+        apiClient.get<TopicCluster>(`/v1/admin/companion/knowledge/ops/topics?days=${windowDays}`),
       ]);
       setSummary(quality);
       setCitations(citationReport);
+      setTurnQuality(turnQualityReport);
+      setTopics(topicClusters);
       const nothingMeasured =
         quality.totals.calls === 0 &&
         quality.citationCoverage.companionAnswers === 0 &&
@@ -262,6 +315,56 @@ export default function CompanionQualityPage() {
       key: 'failureRatePct',
       header: 'Failure rate',
       render: (row) => <span className="tabular-nums text-admin-fg-muted">{fmtPct(row.failureRatePct)}</span>,
+    },
+  ];
+
+  const toolOutcomeColumns: Column<TurnQualityTool>[] = [
+    {
+      key: 'tool',
+      header: 'Tool',
+      render: (row) => <span className="font-mono text-xs text-admin-fg-strong">{row.tool}</span>,
+    },
+    { key: 'calls', header: 'Calls', render: (row) => <span className="tabular-nums">{row.calls}</span> },
+    { key: 'succeeded', header: 'Succeeded', render: (row) => <span className="tabular-nums">{row.succeeded}</span> },
+    {
+      key: 'failed',
+      header: 'Failed',
+      render: (row) =>
+        row.failed === 0 ? (
+          <span className="tabular-nums text-admin-fg-muted">0</span>
+        ) : (
+          <Badge variant={row.failed / Math.max(1, row.calls) >= 0.2 ? 'danger' : 'warning'} intensity="tinted" size="sm">
+            {row.failed}
+          </Badge>
+        ),
+    },
+    {
+      key: 'topErrors',
+      header: 'Top errors',
+      render: (row) =>
+        row.topErrors.length === 0 ? (
+          <span className="text-admin-fg-muted">—</span>
+        ) : (
+          <span className="text-xs text-admin-fg-muted">
+            {row.topErrors.map((e) => `${e.code} (${e.count})`).join(', ')}
+          </span>
+        ),
+    },
+  ];
+
+  const topicColumns: Column<TopicRow>[] = [
+    { key: 'subtest', header: 'Subtest', render: (row) => row.subtest },
+    { key: 'category', header: 'Category', render: (row) => row.category },
+    { key: 'learners', header: 'Learners', render: (row) => <span className="tabular-nums">{row.learners}</span> },
+    { key: 'evidence', header: 'Evidence', render: (row) => <span className="tabular-nums">{row.evidence}</span> },
+    {
+      key: 'avgMastery',
+      header: 'Avg mastery',
+      render: (row) => (
+        <Badge variant={row.avgMastery >= 80 ? 'success' : row.avgMastery >= 40 ? 'warning' : 'danger'} intensity="tinted" size="sm">
+          {Math.round(row.avgMastery)}/100
+        </Badge>
+      ),
     },
   ];
 
@@ -650,7 +753,92 @@ export default function CompanionQualityPage() {
             <NotInstrumentedPanel signals={summary.notInstrumented} />
           </div>
         )}
+
+        {turnQuality !== null && (
+          <div className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Action outcomes (per companion tool)</CardTitle>
+              </CardHeader>
+              <CardContent className="p-0 pt-0">
+                <DataTable
+                  columns={toolOutcomeColumns}
+                  data={turnQuality.tools}
+                  keyExtractor={(row) => row.tool}
+                  emptyMessage="No companion tool ran in this window."
+                  aria-label="Companion tool action outcomes"
+                />
+                <p className="px-4 pb-4 pt-3 text-xs text-admin-fg-muted">{turnQuality.note}</p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Learner verdicts &amp; signals</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 pt-4">
+                <div className="flex flex-wrap gap-2">
+                  {turnQuality.feedback.byVerdict.length === 0 && (
+                    <p className="text-xs text-admin-fg-muted">No learner verdicts in this window — unknown, not zero.</p>
+                  )}
+                  {turnQuality.feedback.byVerdict.map((v) => (
+                    <KpiTile
+                      key={v.verdict}
+                      label={v.verdict === 'up' ? 'Helpful' : v.verdict === 'down' ? 'Not helpful' : 'Reports'}
+                      value={String(v.count)}
+                    />
+                  ))}
+                  <KpiTile
+                    label="Low-confidence wrong answers"
+                    value={String(turnQuality.lowConfidenceWrongAnswers)}
+                  />
+                  <KpiTile
+                    label="Authority-conflict turns"
+                    value={String(turnQuality.authorityConflictTurns)}
+                  />
+                </div>
+                {turnQuality.feedback.mostReportedThreads.length > 0 && (
+                  <p className="text-xs text-admin-fg-muted">
+                    Most-reported threads:{' '}
+                    {turnQuality.feedback.mostReportedThreads
+                      .map((x) => `${x.threadId.slice(0, 8)}… (${x.reports})`)
+                      .join(', ')}
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {topics !== null && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Evidenced topics by subtest (F-125 clustering)</CardTitle>
+            </CardHeader>
+            <CardContent className="p-0 pt-0">
+              <DataTable
+                columns={topicColumns}
+                data={topicRows}
+                keyExtractor={(row) => `${row.subtest}:${row.category}`}
+                emptyMessage="No evidenced topics in this window."
+                aria-label="Evidenced topics by subtest"
+              />
+              <div className="space-y-1 px-4 pb-4 pt-3">
+                {topics.feedbackByProfession.length > 0 && (
+                  <p className="text-xs text-admin-fg-muted">
+                    Feedback by profession:{' '}
+                    {topics.feedbackByProfession
+                      .map((x) => `${x.profession}: ${x.total} (${x.up}↑/${x.down}↓/${x.reports}⚠)`)
+                      .join(' · ')}
+                  </p>
+                )}
+                <p className="text-xs text-admin-fg-muted">{topics.note}</p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </AsyncStateWrapper>
     </AdminOperationsLayout>
   );
 }
+

@@ -428,6 +428,62 @@ public static class CompanionKnowledgeAdminEndpoints
             });
         });
 
+        // ── Topic clustering (F-125) ─────────────────────────────────────────
+        // Learner signals clustered by profession and subtest from real stored
+        // rows: feedback verdicts joined to the learner's active profession, and
+        // Error-DNA evidence grouped by subtest × category. Aggregates only — no
+        // learner identifiers, no message text.
+        group.MapGet("/ops/topics", async (
+            LearnerDbContext db,
+            int days,
+            CancellationToken ct) =>
+        {
+            var since = DateTimeOffset.UtcNow.AddDays(-Math.Clamp(days, 1, 90));
+
+            var feedback = await (from f in db.CompanionMessageFeedbacks.AsNoTracking()
+                                  join u in db.Users.AsNoTracking() on f.UserId equals u.Id
+                                  where f.CreatedAt >= since
+                                  select new { f.Verdict, Profession = u.ActiveProfessionId ?? "unspecified" })
+                .ToListAsync(ct);
+
+            var byProfession = feedback
+                .GroupBy(f => f.Profession)
+                .Select(g => new
+                {
+                    profession = g.Key,
+                    total = g.Count(),
+                    up = g.Count(x => x.Verdict == "up"),
+                    down = g.Count(x => x.Verdict == "down"),
+                    reports = g.Count(x => x.Verdict == "report"),
+                })
+                .OrderBy(r => r.profession)
+                .ToList();
+
+            var byVerdictSubtest = await db.ErrorDnaEntries.AsNoTracking()
+                .Where(e => e.LastSeenAt >= since && e.Subtest != "general")
+                .GroupBy(e => new { e.Subtest, e.Category })
+                .Select(g => new
+                {
+                    subtest = g.Key.Subtest,
+                    category = g.Key.Category,
+                    learners = g.Count(),
+                    evidence = g.Sum(e => e.EvidenceCount),
+                    avgMastery = g.Average(e => e.MasteryScore),
+                })
+                .OrderBy(r => r.avgMastery)
+                .ThenByDescending(r => r.evidence)
+                .Take(25)
+                .ToListAsync(ct);
+
+            return Results.Ok(new
+            {
+                windowDays = Math.Clamp(days, 1, 90),
+                feedbackByProfession = byProfession,
+                evidencedTopicsBySubtest = byVerdictSubtest,
+                note = "Clusters are aggregated from stored feedback and Error-DNA evidence. Weak topics sort lowest-mastery first. Empty groups are absent — unknown, not zero.",
+            });
+        });
+
         // ── Rebuild the corpus ──────────────────────────────────────────────
         //
         // Audited, because it writes an approved knowledge corpus and calls a
