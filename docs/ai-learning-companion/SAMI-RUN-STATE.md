@@ -495,6 +495,21 @@ section 3A.
 | Readers | Only the codebase index has a reader today (admin assistant code search). Scenario and recording vectors are preparation. |
 | Evidence | Compiled in Build images only. **Not tested - owner QA.** |
 
+## Learner score-evidence surfaces, slice D1 (13 Oct 2026) - LIVE, owner QA pending
+
+The four genuine-remainder rows of `AGENT-HANDOFF-COMPLETE-REMAINING-2026-10-14.md` section 2d that belong to
+the learner's own score evidence (F-007, F-008, F-044, F-090) are closed in code: previous scores are visible
+and enterable on the companion page, and the occurrence-level Error DNA provenance is surfaced beside each
+weakness.
+
+| Item | State |
+| --- | --- |
+| Scope | One save path and one read projection so chat tool and panel cannot diverge: `CompanionScoreConfirmationService` (memory kinds, provenance, F-077 official-result comparison) + `CompanionScoreProjection.GroupCurrentBySubtest`. Learner endpoints `GET /v1/companion/scores`, `GET /v1/companion/scores/pending`, `POST /v1/companion/scores`, `POST /v1/companion/scores/confirm`; `occurrenceCount` plus the 5 newest occurrences per weakness on `GET /v1/companion/mistakes` (new `IErrorDnaService` queries in `CompanionMemoryService`). UI: `CompanionScoresPanel` + `CompanionMistakesPanel` in the companion page aside; en/ar bundles in key/placeholder parity. |
+| Confirm gate | Panel clicks on a server-held proposal and learner-typed values are explicit confirmations (SAMI 3.2); a file-derived proposal still needs the typed yes; the same-turn confirm is still refused. Chat tool behaviour unchanged - it calls the same service. |
+| Release | Code in `4a7631ccc`; live `c50060c3f` (Build images 38479741717, Deploy production 38480311416; the intermediate red run is recorded under the embedding-stores slice above). web + API ready, API live 200, serving-image proof OK, green slot. |
+| Register | F-007, F-008, F-044, F-090 moved PARTIAL -> EXISTS; counts now 137 EXISTS / 17 PARTIAL / 19 MISSING / 11 DEFERRED_BY_SOURCE = 184. |
+| Evidence | Compiled in Build images only. **Not tested - owner QA.** |
+
 ## Harness (local only, gitignored, never committed)
 
 `.tools-state/` — **outside the git repo**, local-only, never committed. Current
