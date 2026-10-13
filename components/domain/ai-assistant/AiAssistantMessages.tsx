@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { MarkdownContent } from '@/components/ui/markdown-content';
 import { documentFromRow } from '@/lib/ai-assistant/documents';
 import type { AiMessage, MessageCitation, StreamingStatus, ToolCallInfo } from '@/lib/ai-assistant/types';
+import { stashCheckoutContinuation } from '@/lib/companion/checkout-continuation';
 
 export interface AiAssistantMessagesProps {
   messages: AiMessage[];
@@ -58,6 +59,26 @@ export function AiAssistantMessages({
   hideToolActivity = false,
 }: AiAssistantMessagesProps) {
   const isStreaming = streamingContent !== undefined;
+
+  // P08 client wiring — when a companion_upgrade tool result arrives carrying a
+  // checkout-return continuation ref, stash it so the payment-return page can
+  // resolve it after checkout. Rendering-scoped: it re-checks as messages land.
+  useEffect(() => {
+    for (const message of messages) {
+      for (const call of message.toolCalls ?? []) {
+        if (call.toolName !== 'companion_upgrade' || !call.result) continue;
+        try {
+          const parsed = JSON.parse(call.result) as { continuation_ref?: string; thread_id?: string };
+          if (parsed.continuation_ref) {
+            stashCheckoutContinuation(parsed.continuation_ref, parsed.thread_id ?? message.threadId ?? '');
+          }
+        } catch {
+          /* result is not JSON — nothing to stash */
+        }
+      }
+    }
+  }, [messages]);
+
   const visibleMessages = hideToolActivity
     ? messages.filter((m) => m.role !== 'tool' && !(m.role === 'assistant' && !(m.content ?? '').trim()))
     : messages;

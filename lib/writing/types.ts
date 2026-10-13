@@ -669,6 +669,22 @@ export interface WritingCoachHintDto {
   dismissed: boolean;
 }
 
+export interface WritingCoachGuidedStepDto {
+  order: number;
+  instruction: string;
+}
+
+export interface WritingCoachGuidedDto {
+  available: boolean;
+  steps: WritingCoachGuidedStepDto[];
+}
+
+export interface WritingCoachCompareDto {
+  available: boolean;
+  strongerVersion: string | null;
+  reasons: string[];
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Stats & readiness
 // ─────────────────────────────────────────────────────────────────────────────

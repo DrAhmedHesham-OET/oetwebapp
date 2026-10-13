@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { useFocusExitGuard } from '@/components/layout/focus-exit';
 import { WritingEditorV2 } from '@/components/domain/writing/WritingEditorV2';
+import { WritingCoachActions } from '@/components/domain/writing/WritingCoachActions';
 import { WritingTimerV2 } from '@/components/domain/writing/WritingTimerV2';
 import { WordCounter } from '@/components/domain/writing/WordCounter';
 import { SubmitBar } from '@/components/domain/writing/SubmitBar';
@@ -713,6 +714,19 @@ export default function WritingPracticeSessionPage() {
             aria-label={t('writing.practice.session.editorLabel')}
             className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4"
           >
+            {/* P06 client wiring — coached mode only: the three coach actions
+                (hints / guided steps / compare-my-revisions) call the coach APIs
+                on the learner's own draft. */}
+            {mode === 'coached' && scenario !== null && baseline && (
+              <WritingCoachActions
+                sessionId={scenarioId}
+                scenarioId={scenario.id}
+                letterType={scenario.letterType}
+                profession={scenario.profession}
+                getDraft={() => ({ letterContent: editorText, wordCount })}
+                disabled={phase !== 'writing' || submitted}
+              />
+            )}
             {/* Mounted only once the draft is known: the editor reads
                 `initialContent` once, so an early mount would start blank. */}
             {baseline ? (

@@ -18,6 +18,12 @@ import {
 } from '@/lib/billing/checkout-return-ref';
 import type { BillingPaymentStatus } from '@/lib/billing-types';
 import { formatMoney } from '@/lib/money';
+import {
+  clearStashedCheckoutContinuation,
+  readStashedCheckoutContinuation,
+  resolveCheckoutContinuation,
+  type CheckoutContinuationResolution,
+} from '@/lib/companion/checkout-continuation';
 import { queryKeys } from '@/lib/query/keys';
 
 type Phase = 'polling' | 'completed' | 'failed' | 'expired' | 'cancelled' | 'timeout';
@@ -54,6 +60,7 @@ function BillingPaymentReturnContent() {
   const [status, setStatus] = useState<BillingPaymentStatus | null>(null);
   const [pollAttempt, setPollAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [companionResume, setCompanionResume] = useState<CheckoutContinuationResolution | null>(null);
 
   useEffect(() => {
     setStoredRefs(readCheckoutReturnRef());
@@ -111,6 +118,16 @@ function BillingPaymentReturnContent() {
           getQueryClient().invalidateQueries({
             queryKey: queryKeys.dashboard.subscription(user?.userId ?? 'current'),
           });
+          // P08 client wiring — resolve the Sami checkout-return continuation
+          // (best-effort): the server polls authoritative fulfilment and either
+          // restores the conversation or reports a still-pending approval.
+          const stashed = readStashedCheckoutContinuation();
+          if (stashed) {
+            resolveCheckoutContinuation(stashed.ref)
+              .then((resolution) => setCompanionResume(resolution))
+              .catch(() => setCompanionResume(null))
+              .finally(() => clearStashedCheckoutContinuation());
+          }
           return;
         }
         if (result.status === 'cancelled' || result.status === 'failed') {
@@ -215,6 +232,33 @@ function PaymentReturnShell({ phase, status, error, onCheckAgain, cancelledHint,
                 <span>Total</span>
                 <span>{formatMoney(status.totalAmount, { currency: status.currency })}</span>
               </p>
+            </div>
+          ) : null}
+
+          {phase === 'completed' && companionResume !== null ? (
+            <div
+              role="status"
+              className="mt-6 rounded-2xl border border-border bg-surface p-4"
+            >
+              <p className="text-sm font-medium">
+                {companionResume.restored
+                  ? 'Your Sami conversation is ready to continue'
+                  : 'Your Sami conversation is waiting on one thing'}
+              </p>
+              <p className="mt-1 text-xs leading-5 text-muted">
+                {companionResume.restored
+                  ? 'Open the companion and pick up exactly where you left off — nothing needs re-explaining.'
+                  : companionResume.access.reason === 'manually_disabled' || companionResume.pendingApproval
+                    ? 'Your purchase was recorded, but access is not active yet (for example while a manual approval completes). The conversation stays open and will continue once access is granted.'
+                    : 'Access is not active for this conversation yet. The conversation stays open.'}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button asChild size="sm">
+                  <Link href={`/companion${companionResume.threadId ? `?thread=${encodeURIComponent(companionResume.threadId)}` : ''}`}>
+                    Continue with Sami <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </Button>
+              </div>
             </div>
           ) : null}
 

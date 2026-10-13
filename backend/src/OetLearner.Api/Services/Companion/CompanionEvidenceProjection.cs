@@ -41,7 +41,11 @@ public sealed record CompanionEvidenceSummary(
 public sealed record CompanionAdherence(
     int WindowDays,
     int ItemsDue,
-    int ItemsCompleted);
+    int ItemsCompleted,
+    /// <summary>F-108 remainder — a longer view for trend, not just the week.</summary>
+    int HistoryWindowDays,
+    int HistoryItemsDue,
+    int HistoryItemsCompleted);
 
 public sealed record CompanionOpenQuestion(
     string HandoffId,
@@ -107,14 +111,20 @@ public sealed class CompanionEvidenceProjection(
         CompanionAdherence? adherence = null;
         if (activePlan is not null)
         {
+            var historyStart = today.AddDays(-27);
             var itemStates = await db.StudyPlanItems.AsNoTracking()
                 .Where(i => i.StudyPlanId == activePlan
-                            && i.DueDate >= DateOnly.FromDateTime(windowStart)
+                            && i.DueDate >= DateOnly.FromDateTime(historyStart)
                             && i.DueDate <= DateOnly.FromDateTime(today))
-                .Select(i => new { i.Status })
+                .Select(i => new { i.DueDate, i.Status })
                 .ToListAsync(ct);
+            // Week = the last 7 days; history = the last 28. One query, two windows.
+            var weekItems = itemStates.Where(i => i.DueDate >= DateOnly.FromDateTime(windowStart)).ToList();
             adherence = new CompanionAdherence(
                 7,
+                weekItems.Count,
+                weekItems.Count(i => i.Status == StudyPlanItemStatus.Completed),
+                28,
                 itemStates.Count,
                 itemStates.Count(i => i.Status == StudyPlanItemStatus.Completed));
         }

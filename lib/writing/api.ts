@@ -139,6 +139,8 @@ import type {
   WritingMockSessionDto,
   WritingMockResultsDto,
   WritingCoachHintDto,
+  WritingCoachGuidedDto,
+  WritingCoachCompareDto,
   WritingStatsDashboardDto,
   WritingStatsBandsDto,
   WritingStatsCriteriaDto,
@@ -608,6 +610,30 @@ export interface WritingCoachHintRequestPayload {
 
 export const requestWritingCoachHints = (payload: WritingCoachHintRequestPayload) =>
   apiClient.post<{ hints: WritingCoachHintDto[] }>('/v1/writing/coach/hints', payload);
+
+export interface WritingCoachGuidedRequestPayload {
+  sessionId: string;
+  scenarioId: string;
+  letterContent: string;
+  wordCount: number;
+  letterType: WritingLetterType;
+  profession: WritingProfession;
+}
+
+export const requestWritingCoachGuided = (payload: WritingCoachGuidedRequestPayload) =>
+  apiClient.post<WritingCoachGuidedDto>('/v1/writing/coach/guided', payload);
+
+export interface WritingCoachCompareRequestPayload {
+  sessionId: string;
+  scenarioId: string;
+  versionA: string;
+  versionB: string;
+  letterType: WritingLetterType;
+  profession: WritingProfession;
+}
+
+export const requestWritingCoachCompare = (payload: WritingCoachCompareRequestPayload) =>
+  apiClient.post<WritingCoachCompareDto>('/v1/writing/coach/compare', payload);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Stats

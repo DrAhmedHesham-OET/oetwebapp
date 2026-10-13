@@ -382,11 +382,49 @@ public static class CompanionKnowledgeAdminEndpoints
                 })
                 .OrderBy(r => r.tool)
                 .ToListAsync(ct);
+            // F-125 — feedback clustered by verdict and thread (topic proxy: the
+            // learner's own words stay in Comment; clustering counts, never prints).
+            var feedbackByVerdict = await db.CompanionMessageFeedbacks.AsNoTracking()
+                .Where(f => f.CreatedAt >= since)
+                .GroupBy(f => f.Verdict)
+                .Select(g => new { verdict = g.Key, count = g.Count() })
+                .ToListAsync(ct);
+            var feedbackByThread = await db.CompanionMessageFeedbacks.AsNoTracking()
+                .Where(f => f.CreatedAt >= since && f.Verdict == "report")
+                .GroupBy(f => f.ThreadId)
+                .Select(g => new { threadId = g.Key, reports = g.Count() })
+                .OrderByDescending(x => x.reports)
+                .Take(10)
+                .ToListAsync(ct);
+
+            // F-126 — the combined view: one response joining action outcomes,
+            // learner verdicts, and (as separate labelled panels) low-confidence
+            // reading answers and authority conflicts from the existing stores.
+            var lowConfidence = await db.ReadingAnswers.AsNoTracking()
+                .Where(a => a.CreatedAt >= since
+                            && a.Confidence != null
+                            && (a.Confidence == ReadingConfidence.Guessed || a.Confidence == ReadingConfidence.Unsure)
+                            && a.IsCorrect == false)
+                .CountAsync(ct);
+            var authorityConflictTurns = await db.AiUsageRecords.AsNoTracking()
+                .Where(u => u.CreatedAt >= since
+                            && u.FeatureCode.StartsWith("ai_assistant")
+                            && u.PolicyTrace != null
+                            && u.PolicyTrace.Contains("authority.conflict_detected"))
+                .CountAsync(ct);
+
             return Results.Ok(new
             {
                 windowDays = Math.Clamp(days, 1, 90),
                 tools = rows,
-                note = "Aggregated per tool, without learner identifiers. Empty tools are absent from the list — that is unknown, not a zero.",
+                feedback = new
+                {
+                    byVerdict = feedbackByVerdict,
+                    mostReportedThreads = feedbackByThread,
+                },
+                lowConfidenceWrongAnswers = lowConfidence,
+                authorityConflictTurns,
+                note = "Combined quality view: action outcomes, learner verdicts, low-confidence misses and detected authority conflicts. Panels are independent measurements, not one score. Empty panels are unknown, not zeros. No learner identifiers.",
             });
         });
 
