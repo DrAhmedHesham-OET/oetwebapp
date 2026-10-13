@@ -1533,6 +1533,18 @@ builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionVocabular
     OetLearner.Api.Services.Companion.CompanionVocabularyIndexer>();
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionDestinationRegistry,
     OetLearner.Api.Services.Companion.CompanionDestinationRegistry>();
+// SAMI Candidate Query Bank (13 Oct 2026): canonical intent registry. The matcher and
+// resolver run before the model on every learner turn; the mapping store holds the
+// admin corrections; the route manifest is the deployed web build's own page list.
+builder.Services.AddScoped<OetLearner.Api.Services.Companion.ISamiMappingOverrides,
+    OetLearner.Api.Services.Companion.SamiMappingStore>();
+builder.Services.AddScoped<OetLearner.Api.Services.Companion.ISamiRouteManifest,
+    OetLearner.Api.Services.Companion.SamiRouteManifestClient>();
+builder.Services.AddScoped<OetLearner.Api.Services.Companion.ISamiIntentMatcher,
+    OetLearner.Api.Services.Companion.SamiIntentMatcher>();
+builder.Services.AddScoped<OetLearner.Api.Services.Companion.ISamiTurnResolver,
+    OetLearner.Api.Services.Companion.SamiTurnResolver>();
+builder.Services.AddHttpClient("SamiRouteManifest");
 // Bootstraps the knowledge corpus on first boot with the flag on, so grounding
 // does not depend on someone remembering to call the reindex endpoint. No-ops
 // once any chunk exists; never blocks startup.
@@ -2348,6 +2360,8 @@ builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionConfirmScoresTool>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionSetAvailabilityTool>();
+builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
+    OetLearner.Api.Services.AiTools.Tools.CompanionSetPreferenceTool>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionStartJourneyTool>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
@@ -3296,6 +3310,8 @@ app.MapCompanionKnowledgeAdminEndpoints();
 // unreachable - ICodebaseIndexer.TriggerReindex/GetStatusAsync had zero callers.
 app.MapAiCodebaseAdminEndpoints();
 app.MapCompanionAccessAdminEndpoints();
+// SAMI query bank: canonical intent / resource registry admin (inspect, correct, self-check).
+app.MapSamiQueryBankAdminEndpoints();
 // SAMI §13.2 operator dashboards (F-127 quality, F-128 content gap, F-129 teaching gap):
 // read-only aggregates over existing telemetry, no new storage.
 app.MapCompanionAdminDashboardEndpoints();

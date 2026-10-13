@@ -321,6 +321,57 @@ public sealed class AiAssistantOrchestrator(
                 await db.SaveChangesAsync(turnCts.Token);
             }
 
+            // SAMI query bank (13 Oct 2026): deterministic-first resolution.
+            //
+            // Location, entitlement, account-fact and scope-boundary questions are
+            // answered from live platform data and the canonical intent registry,
+            // BEFORE the model is asked and without calling it at all when the match
+            // is clear. An unclear or assisted match is handed to the model as a
+            // verified block instead. Staff turns are untouched.
+            SamiTurnResolution? samiResolution = null;
+            var isLearnerTurn = !string.Equals(role, ApplicationUserRoles.Admin, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(role, ApplicationUserRoles.Expert, StringComparison.OrdinalIgnoreCase);
+            if (isLearnerTurn)
+            {
+                samiResolution = await TryResolveSamiAsync(
+                    scope.ServiceProvider, userId, threadId, userMessage, context,
+                    hasAttachments: (imageAttachments?.Count ?? 0) > 0 || documentAttachment is not null,
+                    inputTags,
+                    turnCts.Token);
+
+                if (samiResolution is { Handled: true, Answer: { Length: > 0 } samiAnswer })
+                {
+                    var samiMessage = new AiAssistantMessage
+                    {
+                        Id = Guid.NewGuid().ToString("N"),
+                        ThreadId = threadId,
+                        Role = "assistant",
+                        Content = samiAnswer,
+                        CreatedAt = DateTimeOffset.UtcNow,
+                    };
+                    db.AiAssistantMessages.Add(samiMessage);
+                    thread.UpdatedAt = DateTimeOffset.UtcNow;
+                    if (thread.Title == "New conversation")
+                    {
+                        thread.Title = userMessage.Trim()[..Math.Min(80, userMessage.Trim().Length)];
+                    }
+
+                    await db.SaveChangesAsync(turnCts.Token);
+                    await TryRecordSamiAsync(scope.ServiceProvider, samiResolution, userId, threadId, samiMessage.Id, turnCts.Token);
+
+                    yield return new AssistantTextDelta(samiAnswer);
+                    yield return new AssistantTurnComplete(samiMessage.Id, samiAnswer);
+                    yield break;
+                }
+
+                // Not answered here: record the match (assisted, hint or unresolved) and
+                // carry on to the model with the verified block, if there is one.
+                if (samiResolution is not null)
+                {
+                    await TryRecordSamiAsync(scope.ServiceProvider, samiResolution, userId, threadId, userMsg.Id, turnCts.Token);
+                }
+            }
+
             // Build message history for context. The scripted greeting and stored
             // documents are transcript furniture, not conversation turns: documents
             // reach the model through AssistantDocumentContext below instead.
@@ -384,6 +435,19 @@ public sealed class AiAssistantOrchestrator(
                     + "Help only with OET preparation, English study and the learner's authorized study material and study plan. "
                     + "For unrelated requests, briefly redirect to OET study. You have no codebase, filesystem, shell or deployment access; "
                     + "never offer programming help or claim access to those resources.";
+                if (!string.IsNullOrWhiteSpace(samiResolution?.PromptBlock))
+                {
+                    systemPrompt += "\n\n" + samiResolution.PromptBlock;
+                }
+
+                // A spoken turn carries its detected language and the words the recogniser
+                // was unsure of, so a misheard number is read back, never acted on.
+                var voiceBlock = SamiVoiceNote.BuildPromptBlock(inputTags);
+                if (voiceBlock is not null)
+                {
+                    systemPrompt += "\n\n" + voiceBlock;
+                }
+
                 citations = companion.Citations;
                 evidence = companion.Evidence;
             }
@@ -872,6 +936,15 @@ public sealed class AiAssistantOrchestrator(
 
         thread.IsArchived = true;
         thread.UpdatedAt = DateTimeOffset.UtcNow;
+
+        // An archived conversation is out of sight, so the extracted text of the files
+        // attached to it must not outlive it (SAMI query bank 190: a file is processed,
+        // it does not silently become long-term storage). The transcript itself stays.
+        var documents = await db.AiAssistantMessages
+            .Where(m => m.ThreadId == threadId && m.Role == AssistantDocumentRows.Role)
+            .ToListAsync(ct);
+        if (documents.Count > 0) db.AiAssistantMessages.RemoveRange(documents);
+
         await db.SaveChangesAsync(ct);
         return true;
     }
@@ -928,6 +1001,62 @@ public sealed class AiAssistantOrchestrator(
         {
             logger.LogError(ex, "Companion prompt composition failed for {UserId}; using the static learner prompt.", userId);
             return new CompanionPromptResult(fallbackPrompt, [], []);
+        }
+    }
+
+    /// <summary>
+    /// Runs the canonical-intent resolver for a learner turn. A failure (or the
+    /// companion master flag being off) returns null and the turn goes to the model
+    /// exactly as before — the resolver can add certainty, never remove availability.
+    /// </summary>
+    private async Task<SamiTurnResolution?> TryResolveSamiAsync(
+        IServiceProvider scopedProvider,
+        string userId,
+        string threadId,
+        string userMessage,
+        CompanionContextEnvelope? envelope,
+        bool hasAttachments,
+        string? turnInputTags,
+        CancellationToken ct)
+    {
+        try
+        {
+            var flags = scopedProvider.GetRequiredService<ICompanionFeatureFlags>();
+            if (!await flags.IsEnabledAsync(ct)) return null;
+
+            var resolver = scopedProvider.GetService<ISamiTurnResolver>();
+            if (resolver is null) return null;
+
+            var withThread = envelope is null
+                ? new CompanionContextEnvelope { ThreadId = threadId }
+                : envelope.ThreadId is null ? envelope with { ThreadId = threadId } : envelope;
+
+            return await resolver.ResolveAsync(
+                new SamiTurnInput(userId, threadId, userMessage, withThread, hasAttachments, turnInputTags), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Sami intent resolution failed for {UserId}; the turn continues on the model path.", userId);
+            return null;
+        }
+    }
+
+    private async Task TryRecordSamiAsync(
+        IServiceProvider scopedProvider,
+        SamiTurnResolution resolution,
+        string userId,
+        string threadId,
+        string? messageId,
+        CancellationToken ct)
+    {
+        try
+        {
+            var resolver = scopedProvider.GetService<ISamiTurnResolver>();
+            if (resolver is not null) await resolver.RecordAsync(resolution, userId, threadId, messageId, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Sami navigation telemetry skipped for {UserId}.", userId);
         }
     }
 

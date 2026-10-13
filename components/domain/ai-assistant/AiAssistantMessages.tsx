@@ -1,10 +1,14 @@
 'use client';
 
 import { FileText } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { MarkdownContent } from '@/components/ui/markdown-content';
+import { splitActionLines, toInternalPath, type ActionLine } from '@/lib/ai-assistant/action-lines';
 import { documentFromRow } from '@/lib/ai-assistant/documents';
 import type { AiMessage, MessageCitation, StreamingStatus, ToolCallInfo } from '@/lib/ai-assistant/types';
+import { postCompanionFeedback } from '@/lib/api/companion';
 import { stashCheckoutContinuation } from '@/lib/companion/checkout-continuation';
 
 export interface AiAssistantMessagesProps {
@@ -31,6 +35,11 @@ export interface AiAssistantMessagesProps {
    * not the assistant's internal lookups; staff consoles leave this off to inspect them.
    */
   hideToolActivity?: boolean;
+  /**
+   * Called when the learner follows a link button under an answer. The floating panel passes its close
+   * handler so it does not sit on top of the page it just opened; the full-page companion passes nothing.
+   */
+  onNavigate?: () => void;
 }
 
 /**
@@ -57,6 +66,7 @@ export function AiAssistantMessages({
   onRetryMessage,
   emptyLabel = 'Start a conversation with Sami',
   hideToolActivity = false,
+  onNavigate,
 }: AiAssistantMessagesProps) {
   const isStreaming = streamingContent !== undefined;
 
@@ -94,7 +104,7 @@ export function AiAssistantMessages({
   return (
     <div className="space-y-4">
       {visibleMessages.map((msg) => (
-        <MessageBubble key={msg.id} message={msg} onRetry={onRetryMessage} />
+        <MessageBubble key={msg.id} message={msg} onRetry={onRetryMessage} onNavigate={onNavigate} />
       ))}
       {isStreaming && activeToolCalls && activeToolCalls.length > 0 && (
         <div className="space-y-2" data-testid="active-tool-calls">
@@ -179,7 +189,15 @@ function ThinkingDots() {
   );
 }
 
-function MessageBubble({ message, onRetry }: { message: AiMessage; onRetry?: () => void }) {
+function MessageBubble({
+  message,
+  onRetry,
+  onNavigate,
+}: {
+  message: AiMessage;
+  onRetry?: () => void;
+  onNavigate?: () => void;
+}) {
   const isUser = message.role === 'user';
   const isTool = message.role === 'tool';
 
@@ -219,6 +237,12 @@ function MessageBubble({ message, onRetry }: { message: AiMessage; onRetry?: () 
     );
   }
 
+  // A deterministic answer ends with one markdown link per line: those lines become buttons under the text.
+  // Only stored assistant answers are split; the streaming bubble and the scripted greeting render as before.
+  const split = message.role === 'assistant' ? splitActionLines(message.content ?? '') : null;
+  const body = split ? split.body : message.content;
+  const actions = split ? split.actions : [];
+
   return (
     <div
       className={`rounded-lg p-3 ${isUser ? 'ml-8 bg-primary/10' : 'mr-8 bg-background-light'}`}
@@ -233,7 +257,10 @@ function MessageBubble({ message, onRetry }: { message: AiMessage; onRetry?: () 
       {isUser ? (
         <div className="whitespace-pre-wrap text-sm">{message.content}</div>
       ) : (
-        <MarkdownContent markdown={message.content} className="prose prose-sm max-w-none" />
+        <MarkdownContent markdown={body} className="prose prose-sm max-w-none" />
+      )}
+      {actions.length > 0 && (
+        <MessageActions message={message} actions={actions} onNavigate={onNavigate} />
       )}
       {!isUser && <CitationList citations={message.citations} />}
       {isUser && message.delivery === 'failed' && (
@@ -247,6 +274,119 @@ function MessageBubble({ message, onRetry }: { message: AiMessage; onRetry?: () 
         </div>
       )}
     </div>
+  );
+}
+
+type ReportState = 'idle' | 'sending' | 'sent' | 'error';
+
+/**
+ * The places a deterministic answer points to, as buttons, plus a way to say the first one was the wrong
+ * place. A report opens a triage row an admin reads on Sami Navigation (`wrong_link:<path>` comment).
+ */
+function MessageActions({
+  message,
+  actions,
+  onNavigate,
+}: {
+  message: AiMessage;
+  actions: ActionLine[];
+  onNavigate?: () => void;
+}) {
+  const [report, setReport] = useState<ReportState>('idle');
+  // `window` does not exist while rendering on the server. An absolute link to this app is then a plain
+  // anchor until the client renders it; stored answers only ever render on the client in practice.
+  const origin = typeof window === 'undefined' ? '' : window.location.origin;
+  // Reporting names a stored answer in a stored conversation: both ids must exist.
+  const canReport = Boolean(message.id && message.threadId);
+
+  const sendReport = async () => {
+    if (report === 'sending' || report === 'sent') return;
+    setReport('sending');
+    const first = actions[0];
+    try {
+      await postCompanionFeedback({
+        threadId: message.threadId,
+        messageId: message.id,
+        verdict: 'report',
+        comment: `wrong_link:${toInternalPath(first.href, origin) ?? first.href}`,
+      });
+      setReport('sent');
+    } catch {
+      setReport('error');
+    }
+  };
+
+  const reportLabel =
+    report === 'sending'
+      ? 'Sending…'
+      : report === 'sent'
+        ? 'Thanks — reported'
+        : report === 'error'
+          ? 'Try again'
+          : 'Report wrong link';
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Links from this answer" data-testid="message-actions">
+      {actions.map((action, index) => (
+        <ActionButton
+          key={`${index}:${action.href}`}
+          action={action}
+          primary={index === 0}
+          origin={origin}
+          onNavigate={onNavigate}
+        />
+      ))}
+      {canReport && (
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="underline"
+            disabled={report === 'sending' || report === 'sent'}
+            onClick={() => void sendReport()}
+          >
+            {reportLabel}
+          </Button>
+          {report === 'error' && (
+            <span role="alert" className="text-xs text-danger-strong">
+              Could not send your report.
+            </span>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One link button. A link to this app goes through next/link so the page changes without a reload and the
+ * live connection to Sami survives; anything else opens as an ordinary anchor in a new tab.
+ */
+function ActionButton({
+  action,
+  primary,
+  origin,
+  onNavigate,
+}: {
+  action: ActionLine;
+  primary: boolean;
+  origin: string;
+  onNavigate?: () => void;
+}) {
+  const internalPath = toInternalPath(action.href, origin);
+  return (
+    <Button asChild variant={primary ? 'primary' : 'outline'} size="sm">
+      {internalPath !== null ? (
+        <Link href={internalPath} prefetch={false} onClick={onNavigate}>
+          {action.label}
+        </Link>
+      ) : (
+        <a href={action.href} target="_blank" rel="noopener noreferrer" onClick={onNavigate}>
+          {action.label}
+        </a>
+      )}
+    </Button>
   );
 }
 

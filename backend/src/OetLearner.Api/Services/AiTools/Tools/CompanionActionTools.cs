@@ -101,7 +101,11 @@ public sealed class CompanionFindDestinationTool(
                     id = m.Id,
                     title = m.Title,
                     kind = m.Kind.ToString().ToLowerInvariant(),
+                    description = m.Description,
                     url = m.Url,
+                    // True for a timed or immersive surface: say what will start and
+                    // let the learner press the button.
+                    requires_confirmation = m.RequiresConfirmation,
                 })
                 .ToList(),
         }));
@@ -156,9 +160,14 @@ public sealed class CompanionOpenDestinationTool(
             {
                 allowed = false,
                 destination_id = resolution.Id,
+                title = resolution.Title,
                 reason = resolution.Reason,
                 required_scope = resolution.RequiredScope,
                 upgrade_url = upgrade?.Url,
+                // route_unverified / unknown_destination: the page exists in the product
+                // description (or not at all) but no verified route can be linked. Say so;
+                // never offer a path from memory.
+                verified = resolution.Reason is not ("route_unverified" or "unknown_destination"),
             }));
         }
 
@@ -167,7 +176,10 @@ public sealed class CompanionOpenDestinationTool(
             allowed = true,
             destination_id = resolution.Id,
             title = resolution.Title,
+            description = resolution.Description,
             url = resolution.Url,
+            // Immersive destinations: state what is about to start; the learner starts it.
+            requires_confirmation = resolution.RequiresConfirmation,
         }));
     }
 }

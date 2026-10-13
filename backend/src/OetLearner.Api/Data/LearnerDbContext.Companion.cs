@@ -16,6 +16,8 @@ public partial class LearnerDbContext
     public DbSet<CompanionPendingProposal> CompanionPendingProposals => Set<CompanionPendingProposal>();
     public DbSet<CompanionCheckoutContinuation> CompanionCheckoutContinuations => Set<CompanionCheckoutContinuation>();
     public DbSet<CompanionMessageFeedback> CompanionMessageFeedbacks => Set<CompanionMessageFeedback>();
+    public DbSet<SamiNavigationEvent> SamiNavigationEvents => Set<SamiNavigationEvent>();
+    public DbSet<SamiMappingOverride> SamiMappingOverrides => Set<SamiMappingOverride>();
     public DbSet<ErrorDnaEntry> ErrorDnaEntries => Set<ErrorDnaEntry>();
     public DbSet<ErrorDnaOccurrence> ErrorDnaOccurrences => Set<ErrorDnaOccurrence>();
     public DbSet<CompanionJourney> CompanionJourneys => Set<CompanionJourney>();
@@ -126,6 +128,26 @@ public partial class LearnerDbContext
             e.HasKey(x => x.Id);
             e.HasIndex(x => new { x.UserId, x.CreatedAt });
             e.HasIndex(x => new { x.TriageStatus, x.CreatedAt });
+        });
+
+        // SAMI query bank: navigation telemetry. Read by window, by intent and by
+        // outcome in the admin view; the thread index serves "the link I just
+        // gave you" follow-ups; the query hash groups repeated unresolved wording.
+        modelBuilder.Entity<SamiNavigationEvent>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => new { x.IntentId, x.CreatedAt });
+            e.HasIndex(x => new { x.Outcome, x.CreatedAt });
+            e.HasIndex(x => new { x.ThreadId, x.CreatedAt });
+            e.HasIndex(x => x.QueryHash);
+        });
+
+        // Admin mapping corrections (resource routes, intent wordings).
+        modelBuilder.Entity<SamiMappingOverride>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.Kind, x.Key });
         });
 
         // Error DNA: upsert matching is by (user, patternKey); spaced review

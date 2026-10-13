@@ -176,6 +176,7 @@ public class AiAssistantHub(
         // is echoed back to the client, because a learner who spoke needs to see
         // what was heard — a misheard drug name that silently becomes the
         // question produces an answer to something they never asked.
+        string? voiceTags = null;
         if (audio is not null)
         {
             var transcript = await voice.TranscribeAsync(
@@ -187,6 +188,8 @@ public class AiAssistantHub(
                 {
                     "no_speech_detected" => "I could not hear anything in that recording. Try again, or type it instead.",
                     "empty_audio" => "That recording was empty.",
+                    "asr_auto_language_unavailable" =>
+                        "Voice notes in Arabic or mixed Arabic-English need the multilingual speech service, which is not available right now. Please type your message instead.",
                     // Deliberately not "something went wrong": voice being
                     // unconfigured is a permanent state on this deployment, and
                     // telling the learner to retry would waste their time.
@@ -198,12 +201,17 @@ public class AiAssistantHub(
                 return;
             }
 
-            await Clients.Caller.SendAsync("VoiceTranscript", threadId, transcript.Text,
+            // Language, confidence and the words the recogniser was unsure of ride along as
+            // extra arguments: clients that read only (threadId, text) are unaffected.
+            await Clients.Caller.SendAsync(
+                "VoiceTranscript", threadId, transcript.Text, transcript.Language, transcript.Confidence,
+                transcript.UncertainWords,
                 cancellationToken: Context.ConnectionAborted);
 
             userMessage = string.IsNullOrWhiteSpace(userMessage)
                 ? transcript.Text
                 : $"{userMessage}\n{transcript.Text}";
+            voiceTags = SamiVoiceNote.BuildTags(transcript);
         }
 
 
@@ -219,7 +227,7 @@ public class AiAssistantHub(
 
         var started = turnHost.Start(new AssistantTurnRequest(
             threadId, userId, role, userMessage, context, images, document, clientMessageId,
-            audio is not null ? "voice" : null));
+            voiceTags));
 
         if (started == AssistantTurnStart.AlreadyRunningOtherMessage)
         {

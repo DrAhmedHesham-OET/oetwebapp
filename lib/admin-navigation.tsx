@@ -11,6 +11,7 @@ import {
   CalendarDays,
   Clapperboard,
   Cog,
+  Compass,
   Cpu,
   CreditCard,
   FileCheck2,
@@ -380,6 +381,15 @@ export const adminNavGroups: AdminNavGroup[] = [
         label: 'Companion Teaching Gaps (F-129)',
         icon: <TrendingUp className={iconClassName} />,
         matchPrefix: '/admin/companion/teaching-gaps',
+        requiredPermissions: [AdminPermission.AiConfig],
+      },
+      // Sami's canonical intent bank and resource registry: routes, unresolved questions, wrong-link
+      // reports and the on-demand regression pack. Same AI-config permission as the dashboards above.
+      {
+        href: '/admin/companion/navigation',
+        label: 'Sami Navigation',
+        icon: <Compass className={iconClassName} />,
+        matchPrefix: '/admin/companion/navigation',
         requiredPermissions: [AdminPermission.AiConfig],
       },
       {

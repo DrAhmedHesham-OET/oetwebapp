@@ -830,14 +830,30 @@ public static class CompanionLearnerEndpoints
         if (verdict is not ("up" or "down" or "report"))
             return Results.BadRequest(new { code = "unknown_verdict", message = "verdict must be up, down or report." });
 
+        var threadId = request.ThreadId?.Trim() ?? string.Empty;
+        var messageId = request.MessageId?.Trim() ?? string.Empty;
+        if (threadId.Length == 0 || threadId.Length > 64 || messageId.Length == 0 || messageId.Length > 64)
+            return Results.BadRequest(new { code = "ids_invalid", message = "threadId and messageId are required (64 characters at most)." });
+
+        // A learner can only comment on their own conversation: the feedback queue is
+        // read by admins and joined to navigation telemetry, so ids must be real.
+        var ownsThread = await db.AiAssistantThreads
+            .AsNoTracking()
+            .AnyAsync(t => t.Id == threadId && t.UserId == userId, ct);
+        if (!ownsThread)
+            return Results.NotFound(new { code = "thread_not_found", message = "That conversation could not be found." });
+
+        var comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim();
+        if (comment is { Length: > 1024 }) comment = comment[..1024];
+
         var row = new CompanionMessageFeedback
         {
             Id = Guid.NewGuid(),
             UserId = userId,
-            ThreadId = request.ThreadId?.Trim() ?? string.Empty,
-            MessageId = request.MessageId?.Trim() ?? string.Empty,
+            ThreadId = threadId,
+            MessageId = messageId,
             Verdict = verdict,
-            Comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim(),
+            Comment = comment,
             TriageStatus = "open",
             CreatedAt = DateTimeOffset.UtcNow,
         };

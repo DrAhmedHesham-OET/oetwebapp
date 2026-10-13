@@ -4,13 +4,18 @@ using OetLearner.Api.Services.Conversation.Tts;
 namespace OetLearner.Api.Services.Companion;
 
 /// <summary>One transcribed voice note, or the reason there is none.</summary>
+/// <param name="Confidence">The provider's overall confidence, 0..1, when it reported one.</param>
+/// <param name="UncertainWords">Words (and any number) the provider was not sure it heard.
+/// Never a correction — a list of things to read back, not to guess.</param>
 public sealed record CompanionVoiceTranscript(
     bool Ok,
     string Text,
     int DurationMs,
     string? Provider,
     string? Error,
-    string? Language = null);
+    string? Language = null,
+    double? Confidence = null,
+    IReadOnlyList<string>? UncertainWords = null);
 
 /// <summary>Synthesised speech for one companion reply.</summary>
 public sealed record CompanionVoiceReply(
@@ -77,6 +82,14 @@ public sealed class CompanionVoiceService(
                 var candidate = asrProviders.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
                 if (candidate is not null && await candidate.IsConfiguredAsync(ct)) return candidate;
             }
+
+            // Falling through to the platform selector here used to hand "auto" to a
+            // provider that needs one fixed locale (Azure short-audio), which failed
+            // as a generic "voice unavailable". Say what is actually missing; do not
+            // pretend the speech was English.
+            throw new ConversationAsrException(
+                "asr_auto_language_unavailable",
+                "No speech provider that can detect the spoken language is configured.");
         }
 
         return await asr.SelectAsync(ct);
@@ -117,7 +130,23 @@ public sealed class CompanionVoiceService(
                 return new CompanionVoiceTranscript(false, string.Empty, result.DurationMs, result.ProviderName, "no_speech_detected");
             }
 
-            return new CompanionVoiceTranscript(true, result.Text.Trim(), result.DurationMs, result.ProviderName, null, result.Language);
+            // Whisper can echo its vocabulary hint back when the audio is silence or noise.
+            // That is not something the learner said; treat it as no speech.
+            var heard = result.Text.Trim();
+            if (heard.StartsWith("OET, Occupational English Test", StringComparison.OrdinalIgnoreCase))
+            {
+                return new CompanionVoiceTranscript(false, string.Empty, result.DurationMs, result.ProviderName, "no_speech_detected");
+            }
+
+            return new CompanionVoiceTranscript(
+                true,
+                heard,
+                result.DurationMs,
+                result.ProviderName,
+                null,
+                result.Language,
+                result.Confidence,
+                FindUncertainWords(result.WordConfidences));
         }
         catch (ConversationAsrException ex)
         {
@@ -132,6 +161,36 @@ public sealed class CompanionVoiceService(
             logger.LogWarning(ex, "Companion voice transcription unavailable.");
             return new CompanionVoiceTranscript(false, string.Empty, 0, null, "asr_unavailable");
         }
+    }
+
+    /// <summary>A word below this probability is read back, not trusted.</summary>
+    private const double UncertainWordThreshold = 0.5;
+
+    /// <summary>A number or date is held to a stricter bar: a misheard digit changes the fact.</summary>
+    private const double UncertainNumberThreshold = 0.7;
+
+    private const int MaxUncertainWords = 8;
+
+    internal static IReadOnlyList<string>? FindUncertainWords(IReadOnlyList<ConversationWordConfidence>? words)
+    {
+        if (words is null || words.Count == 0) return null;
+
+        var found = new List<string>();
+        foreach (var word in words)
+        {
+            var text = word.Word.Trim().Trim('.', ',', '!', '?', ';', ':');
+            if (text.Length == 0) continue;
+
+            var hasDigit = text.Any(char.IsDigit);
+            var limit = hasDigit ? UncertainNumberThreshold : UncertainWordThreshold;
+            if (word.Confidence < limit && !found.Contains(text, StringComparer.OrdinalIgnoreCase))
+            {
+                found.Add(text);
+                if (found.Count >= MaxUncertainWords) break;
+            }
+        }
+
+        return found.Count == 0 ? null : found;
     }
 
     public async Task<CompanionVoiceReply> SpeakAsync(string text, string locale, CancellationToken ct)

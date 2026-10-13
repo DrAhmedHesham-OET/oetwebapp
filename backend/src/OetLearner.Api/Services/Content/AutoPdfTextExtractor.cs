@@ -9,6 +9,50 @@ using OetLearner.Api.Services.Settings;
 
 namespace OetLearner.Api.Services.Content;
 
+/// <summary>One page of a document, with where its text came from.</summary>
+/// <param name="Number">1-based page number.</param>
+/// <param name="Text">The page's text; empty when nothing could be read.</param>
+/// <param name="Source"><c>embedded</c> (the PDF's own text layer), <c>ocr</c>
+/// (recognised from the page image) or <c>unread</c> (no usable text from either).</param>
+public sealed record PdfPageContent(int Number, string Text, string Source);
+
+/// <summary>
+/// A page-aware, provenance-aware extraction.
+/// <see cref="OcrStatus"/> is the honest account of the fallback:
+/// <c>not_needed</c> (every page had a text layer), <c>ok</c> (every page that
+/// needed recognition was read), <c>partial</c> (some were), <c>no_text</c>
+/// (recognition ran and read nothing), <c>not_configured</c> (a page needed
+/// recognition and no OCR provider is set up), <c>unavailable</c> (it was
+/// attempted and the provider failed) or <c>disabled</c> (extraction is
+/// configured as text-layer only). <see cref="IsBlob"/> is true when the
+/// provider could only return one undivided transcript.
+/// </summary>
+public sealed record PdfPagesExtraction(
+    IReadOnlyList<PdfPageContent> Pages,
+    string OcrStatus,
+    string? OcrProvider,
+    bool IsBlob = false)
+{
+    public static PdfPagesExtraction Empty(string status) => new(Array.Empty<PdfPageContent>(), status, null);
+
+    public int ReadablePages => Pages.Count(p => p.Source != "unread" && !string.IsNullOrWhiteSpace(p.Text));
+}
+
+/// <summary>
+/// Extraction that keeps per-page provenance. Implemented by
+/// <see cref="AutoPdfTextExtractor"/>; callers that only need text keep using
+/// <see cref="IPdfTextExtractor"/>.
+/// </summary>
+public interface IPdfPageExtractor
+{
+    /// <param name="pageCountHint">The page count when the caller already opened the file.
+    /// A fully scanned PDF reports no text pages, so without it the count is unknown.</param>
+    /// <param name="userId">Attribution for the OCR usage row; also makes the OCR a distinct
+    /// operation, so the same file uploaded twice is read twice rather than refused.</param>
+    Task<PdfPagesExtraction> ExtractPagesDetailedAsync(
+        Stream pdfStream, int? pageCountHint, string? userId, CancellationToken ct);
+}
+
 /// <summary>
 /// Composite <see cref="IPdfTextExtractor"/> that runs PdfPig first and falls
 /// back to OCR when the embedded text is below
@@ -19,8 +63,16 @@ namespace OetLearner.Api.Services.Content;
 /// <c>IAiGatewayService</c>; the Mistral tier still records an
 /// <c>AiUsageRecord</c> via <see cref="IOcrService"/> for traceability.
 /// </summary>
-public sealed class AutoPdfTextExtractor : IPdfTextExtractor
+public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
 {
+    /// <summary>
+    /// A page with fewer characters than this has no usable text layer — a page
+    /// number, a "Scanned by ..." footer, a stray mark. The old rule judged the
+    /// whole document, so one text page (or a footer on every scan) hid every
+    /// scanned page from recognition.
+    /// </summary>
+    private const int MinPageChars = 20;
+
     private const string AzureClientName = "AzureDocIntel";
 
     private readonly ILogger<AutoPdfTextExtractor> _logger;
@@ -73,6 +125,236 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor
         ms.Position = 0;
         var text = await ExtractAsync(ms, ct);
         return string.IsNullOrWhiteSpace(text) ? [] : [text];
+    }
+
+    /// <summary>
+    /// Per-page extraction with provenance (SAMI query bank 179-184).
+    ///
+    /// <para>
+    /// 1. Read the text layer page by page. 2. Every page with no usable text
+    /// layer (<see cref="MinPageChars"/>) is a candidate for recognition — judged
+    /// per page, so a mixed PDF's scanned pages are read and its text pages are
+    /// left alone. 3. One recognition pass over the document returns per-page text,
+    /// which is spliced into just those pages. 4. Pages still empty are marked
+    /// <c>unread</c>, never silently dropped, and the outcome says exactly why:
+    /// not configured, unavailable, or nothing readable.
+    /// </para>
+    /// </summary>
+    public async Task<PdfPagesExtraction> ExtractPagesDetailedAsync(
+        Stream pdfStream, int? pageCountHint, string? userId, CancellationToken ct)
+    {
+        var options = (await _runtimeSettings.GetAsync(ct)).PdfExtraction;
+        if (string.Equals(options.Provider, "noop", StringComparison.OrdinalIgnoreCase))
+        {
+            return PdfPagesExtraction.Empty("disabled");
+        }
+
+        using var ms = new MemoryStream();
+        await pdfStream.CopyToAsync(ms, ct);
+        var bytes = ms.ToArray();
+
+        ms.Position = 0;
+        var embedded = await _pdfPig.ExtractPagesAsync(ms, ct);
+
+        // PdfPig returns no pages at all for a PDF with no text layer anywhere, so the
+        // caller's own page count is what tells us how many pages exist.
+        var total = embedded.Count > 0 ? embedded.Count : Math.Max(0, pageCountHint ?? 0);
+        var texts = new string[total];
+        for (var i = 0; i < total; i++)
+        {
+            texts[i] = i < embedded.Count ? (embedded[i] ?? string.Empty).Trim() : string.Empty;
+        }
+
+        var weak = new List<int>();
+        for (var i = 0; i < total; i++)
+        {
+            if (texts[i].Length < MinPageChars) weak.Add(i);
+        }
+
+        if (total > 0 && weak.Count == 0)
+        {
+            return new PdfPagesExtraction(Build(texts, Array.Empty<int>()), "not_needed", null);
+        }
+
+        if (string.Equals(options.Provider, "pdfpig", StringComparison.OrdinalIgnoreCase))
+        {
+            return new PdfPagesExtraction(Build(texts, weak), "disabled", null);
+        }
+
+        var azureConfigured =
+            !string.IsNullOrWhiteSpace(options.AzureEndpoint) &&
+            !string.IsNullOrWhiteSpace(options.AzureApiKey);
+
+        string? mistralKey = null;
+        try
+        {
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var registry = scope.ServiceProvider.GetRequiredService<IAiProviderRegistry>();
+            mistralKey = await registry.GetPlatformKeyAsync(MistralOcrClient.ProviderCode, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Mistral OCR key lookup failed; treating the tier as not configured.");
+        }
+
+        var mistralConfigured = !string.IsNullOrWhiteSpace(mistralKey);
+        if (!azureConfigured && !mistralConfigured)
+        {
+            return new PdfPagesExtraction(Build(texts, weak), "not_configured", null);
+        }
+
+        IReadOnlyList<string>? recognised = null;
+        string? provider = null;
+        var attempted = false;
+
+        if (azureConfigured)
+        {
+            attempted = true;
+            _logger.LogInformation(
+                "{Event} provider={Provider} sizeBytes={SizeBytes} weakPages={Weak}/{Total}",
+                "pdf.ocr.pages", "azure-docintel", bytes.LongLength, weak.Count, total);
+            var azurePages = await TryAzurePagesAsync(options, bytes, ct);
+            if (azurePages is { Count: > 0 } && azurePages.Any(p => p.Length >= MinPageChars))
+            {
+                recognised = azurePages;
+                provider = "azure-docintel";
+            }
+        }
+
+        if (recognised is null && mistralConfigured)
+        {
+            attempted = true;
+            _logger.LogInformation(
+                "{Event} provider={Provider} sizeBytes={SizeBytes} weakPages={Weak}/{Total}",
+                "pdf.ocr.pages", "mistral-ocr", bytes.LongLength, weak.Count, total);
+            var mistralPages = await TryMistralPagesAsync(bytes, userId, ct);
+            if (mistralPages is { Count: > 0 } && mistralPages.Any(p => p.Length >= 1))
+            {
+                recognised = mistralPages;
+                provider = "mistral-ocr";
+            }
+            else if (mistralPages is null)
+            {
+                // The call itself failed; distinguish it from "it ran and read nothing".
+                return new PdfPagesExtraction(Build(texts, weak), "unavailable", "mistral-ocr");
+            }
+        }
+
+        if (recognised is null)
+        {
+            // Azure answered with nothing usable and Mistral is not configured, or both ran.
+            var status = attempted ? "no_text" : "not_configured";
+            return new PdfPagesExtraction(Build(texts, weak), status, provider);
+        }
+
+        // A provider that returned fewer entries than the document has pages cannot be
+        // aligned to them. One undivided transcript is kept whole as page 1 and flagged.
+        var blob = false;
+        if (total == 0)
+        {
+            total = recognised.Count;
+            texts = new string[total];
+            for (var i = 0; i < total; i++) texts[i] = string.Empty;
+            weak = Enumerable.Range(0, total).ToList();
+        }
+        else if (recognised.Count == 1 && total > 1)
+        {
+            blob = true;
+        }
+
+        var sources = new string[total];
+        for (var i = 0; i < total; i++) sources[i] = texts[i].Length >= MinPageChars ? "embedded" : "unread";
+
+        if (blob)
+        {
+            texts = new[] { recognised[0].Trim() };
+            sources = new[] { texts[0].Length > 0 ? "ocr" : "unread" };
+            var onePage = new List<PdfPageContent> { new(1, texts[0], sources[0]) };
+            return new PdfPagesExtraction(onePage, texts[0].Length > 0 ? "ok" : "no_text", provider, IsBlob: true);
+        }
+
+        var filled = 0;
+        foreach (var index in weak)
+        {
+            if (index >= recognised.Count) continue;
+            var candidate = (recognised[index] ?? string.Empty).Trim();
+            if (candidate.Length > texts[index].Length && candidate.Length > 0)
+            {
+                texts[index] = candidate;
+                sources[index] = "ocr";
+                filled++;
+            }
+        }
+
+        var pages = new List<PdfPageContent>(total);
+        for (var i = 0; i < total; i++)
+        {
+            var hasText = !string.IsNullOrWhiteSpace(texts[i]);
+            pages.Add(new PdfPageContent(i + 1, texts[i], hasText ? sources[i] : "unread"));
+        }
+
+        var stillUnread = weak.Count(i => string.IsNullOrWhiteSpace(texts[i]));
+        var outcome = filled == 0 ? "no_text" : stillUnread == 0 ? "ok" : "partial";
+        return new PdfPagesExtraction(pages, outcome, provider);
+    }
+
+    private static List<PdfPageContent> Build(string[] texts, IReadOnlyCollection<int> weakIndexes)
+    {
+        var weak = new HashSet<int>(weakIndexes);
+        var pages = new List<PdfPageContent>(texts.Length);
+        for (var i = 0; i < texts.Length; i++)
+        {
+            var hasText = !string.IsNullOrWhiteSpace(texts[i]);
+            // A weak page that still has a few characters keeps them, but is flagged
+            // unread so nobody cites a footer as the page's content.
+            var source = !hasText ? "unread" : weak.Contains(i) ? "unread" : "embedded";
+            pages.Add(new PdfPageContent(i + 1, texts[i], source));
+        }
+
+        return pages;
+    }
+
+    private async Task<IReadOnlyList<string>?> TryMistralPagesAsync(byte[] bytes, string? userId, CancellationToken ct)
+    {
+        try
+        {
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var ocr = scope.ServiceProvider.GetRequiredService<IOcrService>();
+            var result = await ocr.OcrToPagesAsync(
+                bytes, "application/pdf", AiFeatureCodes.OcrContentPdfFallback, userId,
+                uniqueOperation: userId is not null, ct);
+
+            if (result.Pages.Count > 0) return result.Pages;
+            return string.IsNullOrWhiteSpace(result.Markdown)
+                ? Array.Empty<string>()
+                : new[] { result.Markdown };
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Mistral OCR page extraction failed.");
+            return null;
+        }
+    }
+
+    private async Task<IReadOnlyList<string>?> TryAzurePagesAsync(
+        PdfExtractionSettings options, byte[] bytes, CancellationToken ct)
+    {
+        var json = await TryAzureRawAsync(options, bytes, ct);
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return ExtractPagesFromAnalyzeResult(doc.RootElement);
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogWarning(ex, "Azure DocIntel result could not be parsed into pages.");
+            return null;
+        }
     }
 
     public async Task<string> ExtractAsync(Stream pdfStream, CancellationToken ct)
@@ -182,6 +464,23 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor
 
     private async Task<string?> TryAzureAsync(PdfExtractionSettings options, byte[] bytes, CancellationToken ct)
     {
+        var json = await TryAzureRawAsync(options, bytes, ct);
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return ExtractTextFromAnalyzeResult(doc.RootElement);
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogWarning(ex, "Azure DocIntel result could not be parsed; falling back to PdfPig result.");
+            return null;
+        }
+    }
+
+    /// <summary>The succeeded analyze-result JSON, or null on any failure.</summary>
+    private async Task<string?> TryAzureRawAsync(PdfExtractionSettings options, byte[] bytes, CancellationToken ct)
+    {
         try
         {
             var client = _httpClientFactory.CreateClient(AzureClientName);
@@ -227,7 +526,7 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor
                 var status = doc.RootElement.TryGetProperty("status", out var s) ? s.GetString() : null;
                 if (string.Equals(status, "succeeded", StringComparison.OrdinalIgnoreCase))
                 {
-                    return ExtractTextFromAnalyzeResult(doc.RootElement);
+                    return json;
                 }
                 if (string.Equals(status, "failed", StringComparison.OrdinalIgnoreCase))
                 {
@@ -248,6 +547,34 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor
             _logger.LogWarning(ex, "Azure DocIntel call failed; falling back to PdfPig result.");
             return null;
         }
+    }
+
+    /// <summary>One entry per page of the analyze result, in page order.</summary>
+    private static List<string> ExtractPagesFromAnalyzeResult(JsonElement root)
+    {
+        var result = new List<string>();
+        if (!root.TryGetProperty("analyzeResult", out var analyze)) return result;
+        if (!analyze.TryGetProperty("pages", out var pages) || pages.ValueKind != JsonValueKind.Array) return result;
+
+        foreach (var page in pages.EnumerateArray())
+        {
+            var sb = new System.Text.StringBuilder();
+            if (page.TryGetProperty("lines", out var lines) && lines.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var line in lines.EnumerateArray())
+                {
+                    if (line.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String)
+                    {
+                        if (sb.Length > 0) sb.Append('\n');
+                        sb.Append(c.GetString());
+                    }
+                }
+            }
+
+            result.Add(sb.ToString().Trim());
+        }
+
+        return result;
     }
 
     private static string ExtractTextFromAnalyzeResult(JsonElement root)

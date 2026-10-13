@@ -111,6 +111,8 @@ export const sidebarPermissionMap: Record<string, string[]> = {
   '/admin/companion/quality': [AdminPermission.AiConfig],
   '/admin/companion/content-gaps': [AdminPermission.AiConfig],
   '/admin/companion/teaching-gaps': [AdminPermission.AiConfig],
+  // Sami navigation and intent registry (routes, unresolved questions, wrong-link reports).
+  '/admin/companion/navigation': [AdminPermission.AiConfig],
   // Owner Agent Console — additionally owner-only (nav hidden unless
   // GET /v1/owner-agent/me says isOwner; the API enforces the allow-list).
   '/admin/agent-console': [AdminPermission.SystemAdmin],
@@ -182,6 +184,7 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin/companion/quality': [AdminPermission.AiConfig],
   '/admin/companion/content-gaps': [AdminPermission.AiConfig],
   '/admin/companion/teaching-gaps': [AdminPermission.AiConfig],
+  '/admin/companion/navigation': [AdminPermission.AiConfig],
   '/admin/ai-config': [AdminPermission.AiConfig],
   '/admin/ai-providers': [AdminPermission.AiConfig],
   '/admin/ai-providers/ubag': [AdminPermission.AiConfig],

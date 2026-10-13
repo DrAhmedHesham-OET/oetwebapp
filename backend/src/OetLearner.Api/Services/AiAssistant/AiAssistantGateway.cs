@@ -499,6 +499,17 @@ public sealed class AiAssistantGateway(
                     + "Answer from the conversation and your general knowledge, and say plainly when you cannot verify something.";
             }
 
+            // SAMI query bank 176-178: a model that is KNOWN (by a successful live probe) not to see
+            // images must never be allowed to answer as though it had read one. Unknown stays as it
+            // was: the capability is assumed, because refusing every unprobed model would be worse.
+            if (effectiveImages.Count > 0
+                && await ModelKnownToLackVisionAsync(candidate.ProviderCode, candidate.Model, ct))
+            {
+                candidateSystem += "\n\nNote: the learner attached " + effectiveImages.Count
+                    + " image(s) that THIS model cannot view. Say plainly that you cannot read the image(s) right now and ask "
+                    + "them to type the text or try again; never describe, transcribe or guess what an image contains.";
+            }
+
             // Live streaming (owner directive 12 Oct 2026: every model, every provider, every
             // audience): a provider that can stream hands each text delta over as it arrives
             // (OpenCode chat-completions, responses and messages, Z.AI, any probed-streaming
@@ -1005,6 +1016,32 @@ public sealed class AiAssistantGateway(
             // An unreadable setting must never take chat down: no fallback is the safe reading.
             logger.LogWarning(ex, "Could not read the Sami fallback model for {FeatureCode}.", featureCode);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// True only when a successful capability probe (<c>ok</c> or <c>partial</c>) recorded that this
+    /// provider/model does NOT accept images. No row, or a failed probe, is "unknown" and returns
+    /// false — the legacy behaviour.
+    /// </summary>
+    private async Task<bool> ModelKnownToLackVisionAsync(string providerCode, string? model, CancellationToken ct)
+    {
+        if (db is null || string.IsNullOrWhiteSpace(model)) return false;
+        try
+        {
+            var row = await db.AiProviderModelCapabilities.AsNoTracking()
+                .Where(c => c.ProviderCode == providerCode && c.Model == model)
+                .Select(c => new { c.SupportsVision, c.ProbeStatus })
+                .FirstOrDefaultAsync(ct);
+
+            return row is not null
+                && (row.ProbeStatus == "ok" || row.ProbeStatus == "partial")
+                && !row.SupportsVision;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Vision capability could not be read for {Provider}/{Model}.", providerCode, model);
+            return false;
         }
     }
 

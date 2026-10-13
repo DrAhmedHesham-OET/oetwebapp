@@ -412,6 +412,7 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
           onRetryMessage={handleRetry}
           emptyLabel={isLearner ? 'Say hello to Sami' : undefined}
           hideToolActivity={isLearner}
+          onNavigate={onClose}
         />
       </div>
 

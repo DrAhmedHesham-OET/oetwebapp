@@ -170,6 +170,32 @@ public sealed class WhisperConversationAsrProvider(
                             value, startMs, endMs, Math.Clamp(wordConfidence, 0.0, 1.0)));
                     }
                 }
+                // A segment with no per-word data still says how sure the model was of it
+                // (avg_logprob). Its words inherit that figure, so a low-confidence stretch
+                // of speech — a number, a date, a drug name — can be read back to the learner
+                // instead of being acted on. Real per-word probabilities, when a compatible
+                // server returns them, take precedence above.
+                if (!(s.TryGetProperty("words", out var nestedWords) && nestedWords.ValueKind == JsonValueKind.Array)
+                    && s.TryGetProperty("avg_logprob", out var fallbackLogProbability)
+                    && fallbackLogProbability.ValueKind == JsonValueKind.Number
+                    && s.TryGetProperty("text", out var fallbackText)
+                    && fallbackText.ValueKind == JsonValueKind.String)
+                {
+                    var fallbackProbability = Math.Clamp(Math.Exp(fallbackLogProbability.GetDouble()), 0.0, 1.0);
+                    var fallbackStart = s.TryGetProperty("start", out var fs) && fs.ValueKind == JsonValueKind.Number
+                        ? Math.Max(0, (int)(fs.GetDouble() * 1000))
+                        : 0;
+                    var fallbackEnd = s.TryGetProperty("end", out var fe) && fe.ValueKind == JsonValueKind.Number
+                        ? Math.Max(fallbackStart, (int)(fe.GetDouble() * 1000))
+                        : fallbackStart;
+                    foreach (var token in (fallbackText.GetString() ?? string.Empty)
+                        .Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        wordConfidences.Add(new ConversationWordConfidence(
+                            token, fallbackStart, fallbackEnd, fallbackProbability));
+                    }
+                }
+
                 if (request.EnableDiarization)
                 {
                     var segmentText = s.TryGetProperty("text", out var st) ? (st.GetString() ?? "").Trim() : "";

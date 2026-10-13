@@ -124,6 +124,10 @@ public sealed class AiToolRegistry : IAiToolRegistry
         "companion_diagnostic_status",
         "companion_set_reminder",
         "companion_report_answer",
+
+        // SAMI query bank 158/159/173: durable teaching-preference save and reset from
+        // chat. Touches only the learner's own CompanionPreference row.
+        "companion_set_preference",
     };
 
     /// <summary>

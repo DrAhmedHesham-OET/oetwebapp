@@ -111,6 +111,37 @@ export function saveCompanionPreferences(
   });
 }
 
+/** P11 — a learner's verdict on one companion message. A `report` opens the admin triage queue. */
+export type CompanionFeedbackVerdict = 'up' | 'down' | 'report';
+
+export interface CompanionFeedbackRequest {
+  threadId: string;
+  messageId: string;
+  verdict: CompanionFeedbackVerdict;
+  /** At most 1024 characters; longer text is cut on the way out. */
+  comment?: string;
+}
+
+export interface CompanionFeedbackResult {
+  feedbackId: string;
+  verdict: CompanionFeedbackVerdict;
+  triageStatus: string;
+}
+
+/** 400 `ids_invalid` and 404 `thread_not_found` come back as an `ApiError` with that code. */
+export function postCompanionFeedback(request: CompanionFeedbackRequest): Promise<CompanionFeedbackResult> {
+  const comment = request.comment?.trim().slice(0, 1024);
+  return apiRequest<CompanionFeedbackResult>('/v1/companion/feedback', {
+    method: 'POST',
+    body: JSON.stringify({
+      threadId: request.threadId,
+      messageId: request.messageId,
+      verdict: request.verdict,
+      ...(comment ? { comment } : {}),
+    }),
+  });
+}
+
 /** Capability snapshot for the current learner. Drives the paywall and the chip. */
 export function fetchCompanionSession(): Promise<CompanionSession> {
   return apiRequest<CompanionSession>('/v1/companion/session');

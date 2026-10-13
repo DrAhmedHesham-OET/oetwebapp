@@ -6,8 +6,15 @@ using OetLearner.Api.Services.Rulebook;
 namespace OetLearner.Api.Services.Ai;
 
 /// <summary>Result of an OCR pass — the concatenated per-page Markdown plus the
-/// page count and model the provider reported (for usage analytics).</summary>
-public sealed record MistralOcrResult(string Markdown, int PagesProcessed, string Model);
+/// page count and model the provider reported (for usage analytics).
+/// <see cref="Pages"/> keeps the provider's own page boundaries (index = page
+/// number − 1, an empty string for a page it returned nothing for), so a caller
+/// can cite pages and tell which pages were actually read.</summary>
+public sealed record MistralOcrResult(
+    string Markdown,
+    int PagesProcessed,
+    string Model,
+    IReadOnlyList<string>? Pages = null);
 
 /// <summary>
 /// Thin client over Mistral's document OCR endpoint (<c>POST /v1/ocr</c>,
@@ -83,16 +90,31 @@ public sealed class MistralOcrClient(
         using var doc = JsonDocument.Parse(body);
         var sb = new StringBuilder();
         var pageCount = 0;
+        var pageTexts = new List<string>();
         if (doc.RootElement.TryGetProperty("pages", out var pages) && pages.ValueKind == JsonValueKind.Array)
         {
             foreach (var page in pages.EnumerateArray())
             {
                 pageCount++;
+                var text = string.Empty;
                 if (page.TryGetProperty("markdown", out var md) && md.ValueKind == JsonValueKind.String)
                 {
-                    sb.AppendLine(md.GetString());
+                    text = md.GetString() ?? string.Empty;
+                    sb.AppendLine(text);
                     sb.AppendLine();
                 }
+
+                // The provider numbers pages from 0. Honour it so a skipped page keeps
+                // its place; fall back to arrival order when it is absent or implausible.
+                var index = pageTexts.Count;
+                if (page.TryGetProperty("index", out var idx) && idx.ValueKind == JsonValueKind.Number
+                    && idx.TryGetInt32(out var parsedIndex) && parsedIndex >= 0 && parsedIndex < 2000)
+                {
+                    index = parsedIndex;
+                }
+
+                while (pageTexts.Count <= index) pageTexts.Add(string.Empty);
+                pageTexts[index] = text;
             }
         }
 
@@ -108,7 +130,7 @@ public sealed class MistralOcrClient(
         var markdown = sb.ToString().Trim();
         if (markdown.Length == 0)
             throw new InvalidOperationException("Mistral OCR returned no extractable text for this document.");
-        return new MistralOcrResult(markdown, pageCount, model);
+        return new MistralOcrResult(markdown, pageCount, model, pageTexts);
     }
 
     /// <summary>Strip a trailing <c>/v1</c> (and trailing slash) so the caller can

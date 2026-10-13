@@ -1,0 +1,1745 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  CheckCircle2,
+  Compass,
+  ListChecks,
+  Lock,
+  Pencil,
+  Play,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+  XCircle,
+} from 'lucide-react';
+
+import { AdminOperationsLayout, KpiStrip } from '@/components/admin/layout/admin-operations-layout';
+import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
+import { Badge, type BadgeTone } from '@/components/admin/ui/badge';
+import { Button } from '@/components/admin/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { EmptyState } from '@/components/admin/ui/empty-state';
+import { Input } from '@/components/admin/ui/input';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
+import { NativeSelect } from '@/components/admin/ui/native-select';
+import { Textarea } from '@/components/admin/ui/textarea';
+import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
+import { DataTable, type Column } from '@/components/ui/data-table';
+import { Modal } from '@/components/ui/modal';
+import { TabPanel, Tabs, type Tab } from '@/components/ui/tabs';
+import { isApiError } from '@/lib/api';
+import {
+  fetchNavigationRegistry,
+  fetchNavigationReports,
+  fetchNavigationStats,
+  fetchNavigationUnresolved,
+  mapUnresolvedWording,
+  revertResourceRoute,
+  runNavigationSelfCheck,
+  setResourceRoute,
+  triageCompanionFeedback,
+  type NavigationIntent,
+  type NavigationMatchTier,
+  type NavigationRegistry,
+  type NavigationReport,
+  type NavigationReportFilter,
+  type NavigationResource,
+  type NavigationRouteStatus,
+  type NavigationSelfCheckReport,
+  type NavigationStats,
+  type NavigationTriageStatus,
+  type NavigationUnresolvedItem,
+} from '@/lib/api/companion-navigation-admin';
+import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
+
+type PageStatus = 'loading' | 'success' | 'error';
+type TabId = 'overview' | 'resources' | 'intents' | 'unresolved' | 'reports' | 'selfcheck';
+
+const WINDOW_OPTIONS = [
+  { value: '7', label: 'Last 7 days' },
+  { value: '30', label: 'Last 30 days' },
+  { value: '90', label: 'Last 90 days' },
+];
+
+const ROUTE_STATUS_TONE: Record<NavigationRouteStatus, BadgeTone> = {
+  verified: 'success',
+  missing: 'danger',
+  unknown: 'warning',
+  unmapped: 'warning',
+  retired: 'muted',
+};
+
+const ROUTE_STATUS_LABEL: Record<NavigationRouteStatus, string> = {
+  verified: 'Verified',
+  missing: 'Missing in build',
+  unknown: 'Not checked',
+  unmapped: 'Unmapped',
+  retired: 'Retired',
+};
+
+const ROUTE_STATUS_FILTER = [
+  { value: 'all', label: 'All route statuses' },
+  { value: 'verified', label: 'Verified' },
+  { value: 'missing', label: 'Missing in build' },
+  { value: 'unknown', label: 'Not checked' },
+  { value: 'unmapped', label: 'Unmapped' },
+  { value: 'retired', label: 'Retired' },
+];
+
+const TIER_TONE: Record<NavigationMatchTier, BadgeTone> = {
+  confident: 'success',
+  hint: 'warning',
+  none: 'default',
+};
+
+const TRIAGE_TONE: Record<string, BadgeTone> = {
+  open: 'danger',
+  triaged: 'warning',
+  resolved: 'success',
+};
+
+const REPORT_FILTER_OPTIONS = [
+  { value: 'open', label: 'Open' },
+  { value: 'triaged', label: 'Triaged' },
+  { value: 'resolved', label: 'Resolved' },
+  { value: 'all', label: 'All' },
+];
+
+const TRI_STATE_OPTIONS = [
+  { value: 'all', label: 'All' },
+  { value: 'yes', label: 'Yes' },
+  { value: 'no', label: 'No' },
+];
+
+/** Same grammar the API enforces: a path inside the web app. The API stays the authority. */
+function isAcceptableRoute(route: string): boolean {
+  return (
+    route.length > 0
+    && route.length <= 280
+    && /^\/(?!\/)[^\s\\]*$/.test(route)
+    && !route.includes('://')
+  );
+}
+
+function fmtInt(value: number): string {
+  return new Intl.NumberFormat('en-GB').format(value);
+}
+
+function fmtTimestamp(value: string | null | undefined): string {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleString();
+}
+
+function fmtShare(part: number, whole: number): string {
+  return whole > 0 ? `${Math.round((part / whole) * 1000) / 10}%` : '—';
+}
+
+function capitalise(value: string): string {
+  return value ? `${value.charAt(0).toUpperCase()}${value.slice(1)}` : value;
+}
+
+function errorText(err: unknown, fallback: string): string {
+  if (isApiError(err)) return err.userMessage || err.message || fallback;
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
+function verifiedLabel(verified: boolean | null): string {
+  if (verified === true) return 'confirmed in the deployed build';
+  if (verified === false) return 'mapped anyway, not in the deployed build';
+  return 'not checked, no route manifest available';
+}
+
+function entitlementTags(resource: NavigationResource): string[] {
+  const tags: string[] = [];
+  if (resource.requiredModuleKey) tags.push(`Module: ${resource.requiredModuleKey}`);
+  if (resource.requiresTutorBook) tags.push('Tutor Book');
+  if (resource.requiresEligibleSubscription) tags.push('Eligible subscription');
+  if (resource.requiresBasicEnglish) tags.push('Basic English');
+  if (resource.requiredFeatureFlag) tags.push(`Flag: ${resource.requiredFeatureFlag}`);
+  if (resource.immersive) tags.push('Immersive');
+  return tags;
+}
+
+function RouteStatusBadge({ status }: { status: NavigationRouteStatus }) {
+  return (
+    <Badge variant={ROUTE_STATUS_TONE[status] ?? 'default'} intensity="tinted" size="sm">
+      {ROUTE_STATUS_LABEL[status] ?? status}
+    </Badge>
+  );
+}
+
+function DetailRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="shrink-0 text-admin-fg-muted">{label}</dt>
+      <dd className="min-w-0 break-words text-end text-admin-fg-strong">{children}</dd>
+    </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// Page
+// ═════════════════════════════════════════════════════════════════════════
+
+/**
+ * Sami Navigation & Intents.
+ *
+ * The operator view of the canonical intent bank and resource registry behind Sami's
+ * "where do I go" and "what do I get" answers: which resources exist, whether each route is in the
+ * deployed web build, what learners asked that Sami could not resolve, and what they reported as a
+ * wrong link. Corrections (a route, a wording) take effect immediately and need no deploy or prompt edit.
+ */
+export default function CompanionNavigationPage() {
+  const { isAuthenticated, role } = useAdminAuth();
+  const [windowDays, setWindowDays] = useState(30);
+  const [tab, setTab] = useState<TabId>('overview');
+  const [status, setStatus] = useState<PageStatus>('loading');
+  const [error, setError] = useState<string | null>(null);
+  const [registry, setRegistry] = useState<NavigationRegistry | null>(null);
+  const [stats, setStats] = useState<NavigationStats | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  /** `silent` re-reads in place (after an edit) so the open tab and its filters are not thrown away. */
+  const load = useCallback(async (silent = false) => {
+    if (silent) {
+      setRefreshing(true);
+    } else {
+      setStatus('loading');
+      setError(null);
+    }
+    try {
+      const [registryData, statsData] = await Promise.all([
+        fetchNavigationRegistry(windowDays),
+        fetchNavigationStats(windowDays),
+      ]);
+      setRegistry(registryData);
+      setStats(statsData);
+      setStatus('success');
+    } catch (err) {
+      if (silent) {
+        setNotice('The change was saved, but the page could not refresh. Use Refresh to read it again.');
+      } else {
+        setError(errorText(err, 'Could not read the navigation registry.'));
+        setStatus('error');
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }, [windowDays]);
+
+  useEffect(() => {
+    if (isAuthenticated && role === 'admin') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      void load();
+    }
+  }, [isAuthenticated, role, load]);
+
+  const handleChanged = useCallback((message: string) => {
+    setNotice(message);
+    void load(true);
+  }, [load]);
+
+  const tabs = useMemo<Tab[]>(() => [
+    { id: 'overview', label: 'Overview' },
+    { id: 'resources', label: 'Resources', count: registry?.resources.length },
+    { id: 'intents', label: 'Intents', count: registry?.intents.length },
+    { id: 'unresolved', label: 'Unresolved' },
+    { id: 'reports', label: 'Reports' },
+    { id: 'selfcheck', label: 'Self-check' },
+  ], [registry]);
+
+  const breadcrumbs = [
+    { label: 'Admin', href: '/admin' },
+    { label: 'Learning Companion', href: '/admin/companion/access' },
+    { label: 'Navigation & Intents' },
+  ];
+
+  if (!isAuthenticated || role !== 'admin') {
+    return (
+      <AdminTableLayout title="Sami Navigation & Intents" eyebrow="Learning Companion" breadcrumbs={breadcrumbs}>
+        <EmptyState
+          title="Admin access required"
+          description="Sign in with an admin account to manage Sami navigation and intents."
+          illustration={<ShieldCheck className="h-8 w-8" />}
+        />
+      </AdminTableLayout>
+    );
+  }
+
+  return (
+    <AdminOperationsLayout
+      title="Sami Navigation & Intents"
+      description="The canonical intent bank and resource registry behind Sami's location, entitlement and boundary answers. Route and wording corrections apply immediately, with no deploy and no prompt change."
+      eyebrow="Learning Companion"
+      breadcrumbs={breadcrumbs}
+      actions={(
+        <div className="flex items-end gap-2">
+          <NativeSelect
+            label="Window"
+            value={String(windowDays)}
+            onChange={(event) => setWindowDays(Number(event.target.value))}
+            options={WINDOW_OPTIONS}
+            wrapperClassName="w-40"
+          />
+          <Button
+            variant="outline"
+            size="md"
+            loading={refreshing}
+            startIcon={<RotateCcw className="h-4 w-4" />}
+            onClick={() => void load(true)}
+          >
+            Refresh
+          </Button>
+        </div>
+      )}
+    >
+      <AsyncStateWrapper
+        status={status}
+        onRetry={() => void load()}
+        errorMessage={error ?? undefined}
+      >
+        {registry && (
+          <div className="space-y-4">
+            {notice && (
+              <div
+                role="status"
+                className="flex items-start justify-between gap-3 rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-xs text-admin-fg-strong"
+              >
+                <span className="min-w-0 break-words">{notice}</span>
+                <button
+                  type="button"
+                  onClick={() => setNotice(null)}
+                  className="shrink-0 font-medium underline"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            <Tabs
+              tabs={tabs}
+              activeTab={tab}
+              onChange={(id) => setTab(id as TabId)}
+              ariaLabel="Navigation sections"
+            />
+
+            <TabPanel id="overview" activeTab={tab}>
+              <OverviewPanel registry={registry} stats={stats} windowDays={windowDays} />
+            </TabPanel>
+            <TabPanel id="resources" activeTab={tab}>
+              <ResourcesPanel resources={registry.resources} manifestAvailable={registry.routeManifest.available} onChanged={handleChanged} />
+            </TabPanel>
+            <TabPanel id="intents" activeTab={tab}>
+              <IntentsPanel intents={registry.intents} resources={registry.resources} />
+            </TabPanel>
+            <TabPanel id="unresolved" activeTab={tab}>
+              <UnresolvedPanel windowDays={windowDays} intents={registry.intents} onMapped={handleChanged} />
+            </TabPanel>
+            <TabPanel id="reports" activeTab={tab}>
+              <ReportsPanel />
+            </TabPanel>
+            <TabPanel id="selfcheck" activeTab={tab}>
+              <SelfCheckPanel />
+            </TabPanel>
+          </div>
+        )}
+      </AsyncStateWrapper>
+    </AdminOperationsLayout>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// Overview
+// ═════════════════════════════════════════════════════════════════════════
+
+type CountRow = { label: string; count: number };
+type TopIntentRow = NavigationStats['topIntents'][number];
+
+function OverviewPanel({
+  registry,
+  stats,
+  windowDays,
+}: {
+  registry: NavigationRegistry;
+  stats: NavigationStats | null;
+  windowDays: number;
+}) {
+  const events = stats?.events ?? 0;
+  const sourceCount = (source: string) => stats?.bySource.find((row) => row.source === source)?.count ?? 0;
+  const outcomeCount = (outcome: string) => stats?.byOutcome.find((row) => row.outcome === outcome)?.count ?? 0;
+  const deterministic = sourceCount('deterministic');
+  const unresolved = outcomeCount('unresolved');
+  const hints = outcomeCount('hint');
+  const locked = outcomeCount('locked');
+  const unverified = outcomeCount('unverified');
+
+  const live = registry.resources.filter((resource) => resource.routeStatus !== 'retired');
+  const verified = live.filter((resource) => resource.routeStatus === 'verified').length;
+  const missing = live.filter((resource) => resource.routeStatus === 'missing').length;
+  const manifest = registry.routeManifest;
+  const bankComplete = registry.bank.loaded === registry.bank.expected && registry.bank.problems.length === 0;
+
+  const intentLookup = useMemo(
+    () => new Map(registry.intents.map((intent) => [intent.intentId, intent] as const)),
+    [registry.intents],
+  );
+
+  const outcomeRows: CountRow[] = (stats?.byOutcome ?? []).map((row) => ({ label: capitalise(row.outcome), count: row.count }));
+  const sourceRows: CountRow[] = (stats?.bySource ?? []).map((row) => ({ label: capitalise(row.source), count: row.count }));
+
+  const countColumns = (heading: string): Column<CountRow>[] => [
+    {
+      key: 'label',
+      header: heading,
+      render: (row) => <span className="text-sm text-admin-fg-strong">{row.label}</span>,
+    },
+    {
+      key: 'count',
+      header: 'Events',
+      render: (row) => <span className="tabular-nums text-admin-fg-strong">{fmtInt(row.count)}</span>,
+    },
+    {
+      key: 'share',
+      header: 'Share',
+      render: (row) => <span className="tabular-nums text-admin-fg-muted">{fmtShare(row.count, events)}</span>,
+    },
+  ];
+
+  const topIntentColumns: Column<TopIntentRow>[] = [
+    {
+      key: 'intent',
+      header: 'Intent',
+      render: (row) => {
+        const intent = intentLookup.get(row.intentId);
+        return (
+          <div className="min-w-0">
+            <p className="font-mono text-xs text-admin-fg-strong">{row.intentId}</p>
+            {intent && (
+              <p className="max-w-md truncate text-xs text-admin-fg-muted" title={intent.question}>{intent.question}</p>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      key: 'count',
+      header: 'Events',
+      render: (row) => <span className="tabular-nums text-admin-fg-strong">{fmtInt(row.count)}</span>,
+    },
+    {
+      key: 'lastSeenAt',
+      header: 'Last seen',
+      render: (row) => <span className="text-xs text-admin-fg-muted">{fmtTimestamp(row.lastSeenAt)}</span>,
+    },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-admin-fg-muted">
+          Window: last {windowDays} days · read at {fmtTimestamp(registry.generatedAt)}
+          {(stats?.sampleCapped || registry.sampleCapped) ? ' · event sample capped, counts are a floor' : ''}
+        </p>
+      </div>
+
+      <KpiStrip>
+        <KpiTile
+          label="Events"
+          value={fmtInt(events)}
+          icon={<Activity className="h-4 w-4" />}
+          hint={`Navigation turns in the last ${windowDays} days`}
+        />
+        <KpiTile
+          label="Deterministic share"
+          value={fmtShare(deterministic, events)}
+          icon={<Compass className="h-4 w-4" />}
+          hint={`${fmtInt(deterministic)} answered from the registry`}
+        />
+        <KpiTile
+          label="Unresolved"
+          value={fmtInt(unresolved)}
+          tone={unresolved > 0 ? 'warning' : 'default'}
+          icon={<AlertTriangle className="h-4 w-4" />}
+          hint={`${fmtInt(hints)} low-confidence hints besides`}
+        />
+        <KpiTile
+          label="Locked"
+          value={fmtInt(locked)}
+          icon={<Lock className="h-4 w-4" />}
+          hint="Answered with an entitlement block"
+        />
+        <KpiTile
+          label="Unverified"
+          value={fmtInt(unverified)}
+          tone={unverified > 0 ? 'danger' : 'default'}
+          icon={<XCircle className="h-4 w-4" />}
+          hint="Route not in the deployed build when answered"
+        />
+        <KpiTile
+          label="Routes verified"
+          value={`${fmtInt(verified)} / ${fmtInt(live.length)}`}
+          tone={missing > 0 ? 'danger' : manifest.available ? 'success' : 'warning'}
+          icon={<CheckCircle2 className="h-4 w-4" />}
+          hint={missing > 0 ? `${fmtInt(missing)} missing in the build` : 'Live resources checked against the build'}
+        />
+      </KpiStrip>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">By outcome</CardTitle>
+          </CardHeader>
+          <CardContent className="p-0 pt-0">
+            <DataTable
+              columns={countColumns('Outcome')}
+              data={outcomeRows}
+              keyExtractor={(row) => row.label}
+              emptyMessage={`No navigation event was recorded in the last ${windowDays} days.`}
+              aria-label="Navigation events by outcome"
+            />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">By source</CardTitle>
+          </CardHeader>
+          <CardContent className="p-0 pt-0">
+            <DataTable
+              columns={countColumns('Source')}
+              data={sourceRows}
+              keyExtractor={(row) => row.label}
+              emptyMessage={`No navigation event was recorded in the last ${windowDays} days.`}
+              aria-label="Navigation events by source"
+            />
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm">Top intents</CardTitle>
+        </CardHeader>
+        <CardContent className="p-0 pt-0">
+          <DataTable
+            columns={topIntentColumns}
+            data={stats?.topIntents ?? []}
+            keyExtractor={(row) => row.intentId}
+            emptyMessage={`No intent was resolved in the last ${windowDays} days.`}
+            aria-label="Most resolved intents"
+          />
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">Intent bank</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={bankComplete ? 'success' : 'danger'} intensity="tinted" size="sm">
+                {bankComplete ? 'Complete' : 'Needs attention'}
+              </Badge>
+              <span className="text-sm tabular-nums text-admin-fg-strong">
+                {fmtInt(registry.bank.loaded)} of {fmtInt(registry.bank.expected)} intents loaded
+              </span>
+            </div>
+            {registry.bank.problems.length > 0 ? (
+              <ul className="list-disc space-y-1 ps-5 text-xs text-red-700 dark:text-red-300">
+                {registry.bank.problems.map((problem) => (
+                  <li key={problem} className="break-words">{problem}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-admin-fg-muted">The bank loaded with no validation problem.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">Route manifest of the deployed web build</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={manifest.available ? 'success' : 'warning'} intensity="tinted" size="sm">
+                {manifest.available ? 'Available' : 'Unavailable'}
+              </Badge>
+              <span className="text-sm tabular-nums text-admin-fg-strong">
+                {fmtInt(manifest.routes)} routes
+              </span>
+            </div>
+            <dl className="space-y-1 text-xs">
+              <DetailRow label="Build">{manifest.buildId ?? '—'}</DetailRow>
+              <DetailRow label="Fetched">{fmtTimestamp(manifest.fetchedAt)}</DetailRow>
+            </dl>
+            {!manifest.available && (
+              <p className="text-xs text-admin-fg-muted">
+                Without a manifest every route reads as not checked, and a route you map cannot be confirmed against the build.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// Resources
+// ═════════════════════════════════════════════════════════════════════════
+
+function ResourcesPanel({
+  resources,
+  manifestAvailable,
+  onChanged,
+}: {
+  resources: NavigationResource[];
+  manifestAvailable: boolean;
+  onChanged: (message: string) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [editing, setEditing] = useState<NavigationResource | null>(null);
+  const [reverting, setReverting] = useState<NavigationResource | null>(null);
+
+  const rows = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return resources.filter((resource) => {
+      if (statusFilter !== 'all' && resource.routeStatus !== statusFilter) return false;
+      if (!needle) return true;
+      return `${resource.id} ${resource.title} ${resource.effectivePath} ${resource.kind}`.toLowerCase().includes(needle);
+    });
+  }, [resources, query, statusFilter]);
+
+  const columns: Column<NavigationResource>[] = [
+    {
+      key: 'resource',
+      header: 'Resource',
+      render: (row) => (
+        <div className="min-w-0">
+          <p className="max-w-[16rem] truncate text-sm font-medium text-admin-fg-strong" title={row.title}>{row.title}</p>
+          <p className="font-mono text-xs text-admin-fg-muted">{row.id}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'route',
+      header: 'Effective route',
+      render: (row) => (
+        <div className="min-w-0">
+          <p className="max-w-[18rem] truncate font-mono text-xs text-admin-fg-strong" title={row.effectivePath}>
+            {row.effectivePath || '—'}
+          </p>
+          {row.routeOverride && (
+            <p className="mt-0.5 text-xs text-admin-fg-muted">
+              Override · default <span className="font-mono">{row.defaultPath || '—'}</span>
+            </p>
+          )}
+          {row.supersededBy && (
+            <p className="mt-0.5 text-xs text-admin-fg-muted">
+              Superseded by <span className="font-mono">{row.supersededBy}</span>
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Route status',
+      render: (row) => <RouteStatusBadge status={row.routeStatus} />,
+    },
+    {
+      key: 'entitlement',
+      header: 'Entitlement',
+      render: (row) => {
+        const tags = entitlementTags(row);
+        return tags.length === 0 ? (
+          <span className="text-xs text-admin-fg-muted">Open to every learner</span>
+        ) : (
+          <div className="flex max-w-[16rem] flex-wrap gap-1">
+            {tags.map((tag) => (
+              <Badge key={tag} variant="outline" intensity="tinted" size="sm">{tag}</Badge>
+            ))}
+          </div>
+        );
+      },
+    },
+    {
+      key: 'verified',
+      header: 'Last verified',
+      render: (row) => (
+        <div className="text-xs text-admin-fg-muted">
+          <p>{fmtTimestamp(row.lastVerifiedAt)}</p>
+          {row.lastVerifiedBuild && <p className="font-mono">{row.lastVerifiedBuild}</p>}
+        </div>
+      ),
+    },
+    {
+      key: 'volume',
+      header: 'Volume',
+      render: (row) => (
+        <div className="text-xs tabular-nums text-admin-fg-muted">
+          <p>
+            <span className="text-admin-fg-strong">{fmtInt(row.answered)}</span> answered ·{' '}
+            {fmtInt(row.locked)} locked ·{' '}
+            <span className={row.unverified > 0 ? 'text-red-700 dark:text-red-300' : undefined}>
+              {fmtInt(row.unverified)} unverified
+            </span>
+          </p>
+          <p>{fmtInt(row.intentCount)} intents</p>
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      render: (row) => (
+        <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-xs"
+            disabled={row.supersededBy !== null}
+            onClick={() => setEditing(row)}
+            aria-label={`Edit route for ${row.title}`}
+          >
+            <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+            Edit route
+          </Button>
+          {row.routeOverride && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => setReverting(row)}
+              aria-label={`Revert route override for ${row.title}`}
+            >
+              <RotateCcw className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+              Revert
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input
+          label="Search resources"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Id, title or route"
+          startIcon={<Search className="h-4 w-4" />}
+        />
+        <NativeSelect
+          label="Route status"
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value)}
+          options={ROUTE_STATUS_FILTER}
+        />
+      </div>
+
+      <p className="text-xs text-admin-fg-muted">
+        {fmtInt(rows.length)} of {fmtInt(resources.length)} resources. An override replaces the registry default for
+        every answer straight away; Revert goes back to the default.
+        {!manifestAvailable && ' No route manifest is available, so routes cannot be confirmed against the build.'}
+      </p>
+
+      <DataTable
+        columns={columns}
+        data={rows}
+        keyExtractor={(row) => row.id}
+        emptyMessage="No resource matches those filters."
+        aria-label="Sami resources and routes"
+      />
+
+      {editing && (
+        <EditRouteModal
+          key={editing.id}
+          resource={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(message) => {
+            setEditing(null);
+            onChanged(message);
+          }}
+        />
+      )}
+
+      {reverting && (
+        <RevertRouteModal
+          key={reverting.id}
+          resource={reverting}
+          onClose={() => setReverting(null)}
+          onReverted={(message) => {
+            setReverting(null);
+            onChanged(message);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function EditRouteModal({
+  resource,
+  onClose,
+  onSaved,
+}: {
+  resource: NavigationResource;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const [route, setRoute] = useState(resource.effectivePath);
+  const [note, setNote] = useState('');
+  const [needsConfirm, setNeedsConfirm] = useState(false);
+  const [acceptUnverified, setAcceptUnverified] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const trimmed = route.trim();
+  const valid = isAcceptableRoute(trimmed);
+  const blocked = needsConfirm && !acceptUnverified;
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await setResourceRoute(resource.id, {
+        route: trimmed,
+        note: note.trim() || undefined,
+        acceptUnverified: needsConfirm && acceptUnverified ? true : undefined,
+      });
+      onSaved(`${resource.title}: route set to ${result.route} (${verifiedLabel(result.verifiedInBuild)}).`);
+    } catch (err) {
+      if (isApiError(err) && err.code === 'route_not_in_build') {
+        setNeedsConfirm(true);
+        setAcceptUnverified(false);
+      }
+      setError(errorText(err, 'Could not save that route.'));
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} title={`Edit route: ${resource.title}`}>
+      <div className="space-y-4">
+        <dl className="space-y-1 text-xs">
+          <DetailRow label="Resource"><span className="font-mono">{resource.id}</span></DetailRow>
+          <DetailRow label="Registry default"><span className="font-mono">{resource.defaultPath || '—'}</span></DetailRow>
+          <DetailRow label="Effective now"><span className="font-mono">{resource.effectivePath || '—'}</span></DetailRow>
+          <DetailRow label="Route status"><RouteStatusBadge status={resource.routeStatus} /></DetailRow>
+        </dl>
+
+        <Input
+          label="Route"
+          value={route}
+          onChange={(event) => {
+            setRoute(event.target.value);
+            setNeedsConfirm(false);
+            setAcceptUnverified(false);
+            setError(null);
+          }}
+          placeholder="/recalls/words"
+          maxLength={280}
+          hint="A path inside the web app: one leading slash, no scheme, no spaces."
+          error={trimmed.length > 0 && !valid ? 'Not a valid in-app path.' : undefined}
+        />
+
+        <Input
+          label="Note (optional)"
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          maxLength={300}
+          hint="Kept with the audit entry."
+        />
+
+        {error && (
+          <p role="alert" className="text-xs text-red-700 dark:text-red-300">{error}</p>
+        )}
+
+        {needsConfirm && (
+          <label className="flex items-start gap-2 rounded-admin border border-admin-border p-3 text-xs text-admin-fg-strong">
+            <input
+              type="checkbox"
+              checked={acceptUnverified}
+              onChange={(event) => setAcceptUnverified(event.target.checked)}
+              className="mt-0.5 h-4 w-4"
+            />
+            <span>
+              Map anyway. I have checked that this page exists; learners will be sent there even though the deployed build
+              does not list it.
+            </span>
+          </label>
+        )}
+
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+          <Button
+            size="sm"
+            loading={saving}
+            disabled={!valid || blocked}
+            onClick={() => void save()}
+          >
+            Save route
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function RevertRouteModal({
+  resource,
+  onClose,
+  onReverted,
+}: {
+  resource: NavigationResource;
+  onClose: () => void;
+  onReverted: (message: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const confirm = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await revertResourceRoute(resource.id);
+      onReverted(
+        `${resource.title}: route override removed (${fmtInt(result.reverted)} reverted). Sami links ${resource.defaultPath || 'nothing'} again.`,
+      );
+    } catch (err) {
+      setError(errorText(err, 'Could not revert that route.'));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} title="Revert route override">
+      <div className="space-y-4">
+        <p className="text-sm text-admin-fg-strong">
+          Remove the override for <span className="font-semibold">{resource.title}</span>?
+        </p>
+        <dl className="space-y-1 text-xs">
+          <DetailRow label="Override now"><span className="font-mono">{resource.routeOverride ?? '—'}</span></DetailRow>
+          <DetailRow label="Goes back to"><span className="font-mono">{resource.defaultPath || '—'}</span></DetailRow>
+        </dl>
+        <p className="text-xs text-admin-fg-muted">
+          Every answer that links this resource uses the registry default from the next turn. You can set an override again at any time.
+        </p>
+        {error && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+          <Button variant="destructive" size="sm" loading={busy} onClick={() => void confirm()}>
+            Revert to default
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// Intents
+// ═════════════════════════════════════════════════════════════════════════
+
+function IntentsPanel({
+  intents,
+  resources,
+}: {
+  intents: NavigationIntent[];
+  resources: NavigationResource[];
+}) {
+  const [query, setQuery] = useState('');
+  const [group, setGroup] = useState('all');
+  const [kind, setKind] = useState('all');
+  const [p0, setP0] = useState('all');
+  const [deterministic, setDeterministic] = useState('all');
+  const [selected, setSelected] = useState<NavigationIntent | null>(null);
+
+  const groupOptions = useMemo(() => [
+    { value: 'all', label: 'All groups' },
+    ...Array.from(new Set(intents.map((intent) => intent.group)))
+      .sort()
+      .map((value) => ({ value, label: `Group ${value}` })),
+  ], [intents]);
+
+  const kindOptions = useMemo(() => [
+    { value: 'all', label: 'All kinds' },
+    ...Array.from(new Set(intents.map((intent) => intent.kind)))
+      .sort()
+      .map((value) => ({ value, label: capitalise(value) })),
+  ], [intents]);
+
+  const rows = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return intents
+      .filter((intent) => {
+        if (group !== 'all' && intent.group !== group) return false;
+        if (kind !== 'all' && intent.kind !== kind) return false;
+        if (p0 !== 'all' && intent.p0 !== (p0 === 'yes')) return false;
+        if (deterministic !== 'all' && intent.deterministic !== (deterministic === 'yes')) return false;
+        if (!needle) return true;
+        return `${intent.number} ${intent.intentId} ${intent.question} ${intent.answerKey} ${intent.resourceId ?? ''}`
+          .toLowerCase()
+          .includes(needle);
+      })
+      .sort((a, b) => a.number - b.number);
+  }, [intents, query, group, kind, p0, deterministic]);
+
+  const columns: Column<NavigationIntent>[] = [
+    {
+      key: 'number',
+      header: '#',
+      render: (row) => <span className="tabular-nums text-admin-fg-muted">{row.number}</span>,
+    },
+    {
+      key: 'intentId',
+      header: 'Intent',
+      render: (row) => (
+        <div className="flex items-center gap-1.5">
+          <span className="font-mono text-xs text-admin-fg-strong">{row.intentId}</span>
+          {row.p0 && <Badge variant="danger" intensity="tinted" size="sm">P0</Badge>}
+        </div>
+      ),
+    },
+    {
+      key: 'question',
+      header: 'Question',
+      render: (row) => (
+        <span className="block max-w-md truncate text-sm text-admin-fg-strong" title={row.question}>{row.question}</span>
+      ),
+    },
+    {
+      key: 'kind',
+      header: 'Kind',
+      render: (row) => (
+        <div className="flex items-center gap-1.5">
+          <Badge variant="muted" intensity="tinted" size="sm">{capitalise(row.kind)}</Badge>
+          {!row.deterministic && <Badge variant="warning" intensity="tinted" size="sm">Model</Badge>}
+        </div>
+      ),
+    },
+    {
+      key: 'resource',
+      header: 'Resource',
+      render: (row) => <span className="font-mono text-xs text-admin-fg-muted">{row.resourceId ?? '—'}</span>,
+    },
+    {
+      key: 'answerKey',
+      header: 'Answer key',
+      render: (row) => <span className="font-mono text-xs text-admin-fg-muted">{row.answerKey || '—'}</span>,
+    },
+    {
+      key: 'variants',
+      header: 'Wordings',
+      render: (row) => (
+        <span className="tabular-nums text-admin-fg-muted">
+          {fmtInt(row.variantCount)}
+          {row.adminVariantCount > 0 ? ` +${fmtInt(row.adminVariantCount)}` : ''}
+        </span>
+      ),
+    },
+    {
+      key: 'events',
+      header: 'Events',
+      render: (row) => <span className="tabular-nums text-admin-fg-strong">{fmtInt(row.events)}</span>,
+    },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <Input
+          label="Search intents"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Number, id or question"
+          startIcon={<Search className="h-4 w-4" />}
+          wrapperClassName="lg:col-span-2"
+        />
+        <NativeSelect label="Group" value={group} onChange={(event) => setGroup(event.target.value)} options={groupOptions} />
+        <NativeSelect label="Kind" value={kind} onChange={(event) => setKind(event.target.value)} options={kindOptions} />
+        <NativeSelect label="P0" value={p0} onChange={(event) => setP0(event.target.value)} options={TRI_STATE_OPTIONS} />
+        <NativeSelect
+          label="Deterministic"
+          value={deterministic}
+          onChange={(event) => setDeterministic(event.target.value)}
+          options={TRI_STATE_OPTIONS}
+        />
+      </div>
+
+      <p className="text-xs text-admin-fg-muted">
+        {fmtInt(rows.length)} of {fmtInt(intents.length)} intents. Select a row for the required behaviour and every wording.
+      </p>
+
+      <DataTable
+        columns={columns}
+        data={rows}
+        keyExtractor={(row) => row.intentId}
+        onRowClick={(row) => setSelected(row)}
+        emptyMessage="No intent matches those filters."
+        aria-label="Sami intent bank"
+      />
+
+      {selected && (
+        <IntentDetailModal
+          intent={selected}
+          resource={resources.find((resource) => resource.id === selected.resourceId) ?? null}
+          onClose={() => setSelected(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function IntentDetailModal({
+  intent,
+  resource,
+  onClose,
+}: {
+  intent: NavigationIntent;
+  resource: NavigationResource | null;
+  onClose: () => void;
+}) {
+  return (
+    <Modal open onClose={onClose} title={`#${intent.number} · ${intent.intentId}`} size="lg">
+      <div className="space-y-4 text-sm">
+        <p className="text-admin-fg-strong">{intent.question}</p>
+
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
+          <DetailRow label="Group">{intent.group}</DetailRow>
+          <DetailRow label="Kind">{capitalise(intent.kind)}</DetailRow>
+          <DetailRow label="P0">{intent.p0 ? 'Yes' : 'No'}</DetailRow>
+          <DetailRow label="Answered by">{intent.deterministic ? 'The registry (deterministic)' : 'The model, with hints'}</DetailRow>
+          <DetailRow label="Answer key"><span className="font-mono">{intent.answerKey || '—'}</span></DetailRow>
+          <DetailRow label="Owner">{intent.owner || '—'}</DetailRow>
+          <DetailRow label="Source of truth">{intent.sourceOfTruth || '—'}</DetailRow>
+          <DetailRow label="Events">{fmtInt(intent.events)}</DetailRow>
+          <DetailRow label="Last seen">{fmtTimestamp(intent.lastSeenAt)}</DetailRow>
+        </dl>
+
+        <section>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">Resource</h3>
+          {intent.resourceId ? (
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-mono text-admin-fg-strong">{intent.resourceId}</span>
+              {resource ? (
+                <>
+                  <span className="text-admin-fg-muted">{resource.title}</span>
+                  <span className="font-mono text-admin-fg-muted">{resource.effectivePath || '—'}</span>
+                  <RouteStatusBadge status={resource.routeStatus} />
+                </>
+              ) : (
+                <span className="text-admin-fg-muted">Not in the registry</span>
+              )}
+            </div>
+          ) : (
+            <p className="mt-1 text-xs text-admin-fg-muted">This intent links no resource.</p>
+          )}
+        </section>
+
+        <section>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">Required behaviour</h3>
+          <p className="mt-1 whitespace-pre-wrap text-xs text-admin-fg-strong">{intent.requiredBehaviour || '—'}</p>
+        </section>
+
+        {intent.fallback && (
+          <section>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">Fallback</h3>
+            <p className="mt-1 whitespace-pre-wrap text-xs text-admin-fg-strong">{intent.fallback}</p>
+          </section>
+        )}
+
+        <section>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">
+            Wordings ({fmtInt(intent.variantCount)} built in
+            {intent.adminVariantCount > 0 ? `, ${fmtInt(intent.adminVariantCount)} added by admins` : ''})
+          </h3>
+          {intent.variants.length === 0 ? (
+            <p className="mt-1 text-xs text-admin-fg-muted">No built-in wording.</p>
+          ) : (
+            <ul className="mt-1 list-disc space-y-0.5 ps-5 text-xs text-admin-fg-strong">
+              {intent.variants.map((variant, index) => (
+                <li key={`${index}:${variant}`} className="break-words">{variant}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">Tool hints</h3>
+          {intent.toolHints.length === 0 ? (
+            <p className="mt-1 text-xs text-admin-fg-muted">None.</p>
+          ) : (
+            <div className="mt-1 flex flex-wrap gap-1">
+              {intent.toolHints.map((hint) => (
+                <Badge key={hint} variant="outline" intensity="tinted" size="sm">{hint}</Badge>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </Modal>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// Unresolved
+// ═════════════════════════════════════════════════════════════════════════
+
+function UnresolvedPanel({
+  windowDays,
+  intents,
+  onMapped,
+}: {
+  windowDays: number;
+  intents: NavigationIntent[];
+  onMapped: (message: string) => void;
+}) {
+  const [status, setStatus] = useState<PageStatus>('loading');
+  const [error, setError] = useState<string | null>(null);
+  const [items, setItems] = useState<NavigationUnresolvedItem[]>([]);
+  const [mapping, setMapping] = useState<NavigationUnresolvedItem | null>(null);
+
+  const load = useCallback(async (silent = false) => {
+    if (!silent) {
+      setStatus('loading');
+      setError(null);
+    }
+    try {
+      const data = await fetchNavigationUnresolved(windowDays);
+      setItems(data.items);
+      setStatus('success');
+    } catch (err) {
+      // A failed in-place refresh keeps the rows already on screen.
+      if (!silent) {
+        setError(errorText(err, 'Could not read the unresolved questions.'));
+        setStatus('error');
+      }
+    }
+  }, [windowDays]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
+
+  const columns: Column<NavigationUnresolvedItem>[] = [
+    {
+      key: 'text',
+      header: 'Question',
+      render: (row) => (
+        <span className="block max-w-md whitespace-normal break-words text-sm text-admin-fg-strong">{row.text}</span>
+      ),
+    },
+    {
+      key: 'count',
+      header: 'Asked',
+      render: (row) => <span className="tabular-nums text-admin-fg-strong">{fmtInt(row.count)}</span>,
+    },
+    {
+      key: 'lastSeenAt',
+      header: 'Last seen',
+      render: (row) => <span className="text-xs text-admin-fg-muted">{fmtTimestamp(row.lastSeenAt)}</span>,
+    },
+    {
+      key: 'language',
+      header: 'Language',
+      render: (row) => <Badge variant="muted" intensity="tinted" size="sm">{row.language}</Badge>,
+    },
+    {
+      key: 'nearest',
+      header: 'Nearest intent when asked',
+      render: (row) => (
+        row.nearestIntentId ? (
+          <div className="text-xs">
+            <p className="font-mono text-admin-fg-strong">{row.nearestIntentId}</p>
+            <p className="tabular-nums text-admin-fg-muted">score {row.nearestScore.toFixed(2)}</p>
+          </div>
+        ) : (
+          <span className="text-xs text-admin-fg-muted">—</span>
+        )
+      ),
+    },
+    {
+      key: 'tier',
+      header: 'Resolves now',
+      render: (row) => (
+        <div className="space-y-0.5 text-xs">
+          <Badge variant={TIER_TONE[row.currentTier] ?? 'default'} intensity="tinted" size="sm">
+            {capitalise(row.currentTier)}
+          </Badge>
+          {row.currentIntentId && (
+            <p className="font-mono text-admin-fg-muted">
+              {row.currentIntentId} · {row.currentScore.toFixed(2)}
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Action',
+      render: (row) => (
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 px-2 text-xs"
+          onClick={() => setMapping(row)}
+          aria-label={`Map this question to an intent: ${row.text}`}
+        >
+          Map to intent
+        </Button>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <p className="text-xs text-admin-fg-muted">
+        Questions in the last {windowDays} days that Sami could not resolve, or resolved with low confidence, grouped by
+        wording. Mapping a wording adds it to an intent straight away, so the next learner who asks it is answered from
+        the registry. Only unresolved wording is kept here, and only after an identifying-detail screen.
+      </p>
+
+      <AsyncStateWrapper
+        status={status}
+        onRetry={() => void load()}
+        errorMessage={error ?? undefined}
+      >
+        <DataTable
+          columns={columns}
+          data={items}
+          keyExtractor={(row) => row.hash}
+          emptyMessage={`No unresolved or low-confidence question in the last ${windowDays} days.`}
+          aria-label="Unresolved Sami questions"
+        />
+      </AsyncStateWrapper>
+
+      {mapping && (
+        <MapWordingModal
+          key={mapping.hash}
+          item={mapping}
+          intents={intents}
+          onClose={() => setMapping(null)}
+          onMapped={(message) => {
+            setMapping(null);
+            onMapped(message);
+            void load(true);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function MapWordingModal({
+  item,
+  intents,
+  onClose,
+  onMapped,
+}: {
+  item: NavigationUnresolvedItem;
+  intents: NavigationIntent[];
+  onClose: () => void;
+  onMapped: (message: string) => void;
+}) {
+  const [text, setText] = useState(item.text);
+  const [intentId, setIntentId] = useState(item.currentIntentId ?? item.nearestIntentId ?? '');
+  const [search, setSearch] = useState('');
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const sorted = useMemo(() => [...intents].sort((a, b) => a.number - b.number), [intents]);
+
+  const candidates = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    const matched = needle
+      ? sorted.filter((intent) =>
+          `${intent.number} ${intent.intentId} ${intent.question} ${intent.answerKey}`.toLowerCase().includes(needle))
+      : sorted;
+    return matched.slice(0, 50);
+  }, [sorted, search]);
+
+  const chosen = sorted.find((intent) => intent.intentId === intentId) ?? null;
+  const trimmed = text.trim();
+  const textValid = trimmed.length > 0 && trimmed.length <= 300;
+
+  const save = async () => {
+    if (!chosen) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await mapUnresolvedWording({
+        text: trimmed,
+        intentId: chosen.intentId,
+        note: note.trim() || undefined,
+      });
+      onMapped(`Wording added to #${result.number} ${result.intentId}. It resolves to that intent from the next turn.`);
+    } catch (err) {
+      setError(errorText(err, 'Could not add that wording.'));
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} title="Map wording to an intent" size="lg">
+      <div className="space-y-4">
+        <Textarea
+          label="Wording"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          rows={3}
+          maxLength={300}
+          hint="Edit out any name, email or number a learner typed before saving. 1 to 300 characters."
+          error={text.length > 0 && !textValid ? 'Wording must be 1 to 300 characters.' : undefined}
+        />
+
+        <fieldset className="min-w-0">
+          <legend className="text-xs font-medium text-admin-fg-muted">Intent</legend>
+          <Input
+            label="Search intents"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Number, id or question"
+            startIcon={<Search className="h-4 w-4" />}
+            wrapperClassName="mt-1"
+          />
+          <p className="mt-1 text-xs text-admin-fg-muted">
+            {chosen ? `Selected: #${chosen.number} ${chosen.intentId}` : 'Pick the intent this wording means.'}
+            {candidates.length === 50 ? ' Showing the first 50 matches; narrow the search for more.' : ''}
+          </p>
+          <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-admin border border-admin-border p-1">
+            {candidates.length === 0 ? (
+              <p className="px-2 py-3 text-xs text-admin-fg-muted">No intent matches that search.</p>
+            ) : candidates.map((intent) => (
+              <label
+                key={intent.intentId}
+                className={`flex cursor-pointer items-start gap-2 rounded-admin px-2 py-1.5 text-xs ${
+                  intent.intentId === intentId ? 'bg-admin-bg-subtle' : 'hover:bg-admin-bg-subtle'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="map-intent"
+                  value={intent.intentId}
+                  checked={intent.intentId === intentId}
+                  onChange={() => setIntentId(intent.intentId)}
+                  className="mt-0.5"
+                />
+                <span className="min-w-0">
+                  <span className="block font-semibold text-admin-fg-strong">
+                    #{intent.number} · <span className="font-mono">{intent.intentId}</span>
+                  </span>
+                  <span className="block break-words text-admin-fg-muted">{intent.question}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <Input
+          label="Note (optional)"
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          maxLength={300}
+          hint="Kept with the audit entry."
+        />
+
+        {error && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{error}</p>}
+
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+          <Button
+            size="sm"
+            loading={saving}
+            disabled={!chosen || !textValid}
+            onClick={() => void save()}
+          >
+            Add wording
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// Reports
+// ═════════════════════════════════════════════════════════════════════════
+
+function ReportsPanel() {
+  const [filter, setFilter] = useState<NavigationReportFilter>('open');
+  const [status, setStatus] = useState<PageStatus>('loading');
+  const [error, setError] = useState<string | null>(null);
+  const [items, setItems] = useState<NavigationReport[]>([]);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setStatus('loading');
+    setError(null);
+    try {
+      const data = await fetchNavigationReports(filter);
+      setItems(data.items);
+      setStatus('success');
+    } catch (err) {
+      setError(errorText(err, 'Could not read the wrong-link reports.'));
+      setStatus('error');
+    }
+  }, [filter]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
+
+  const triage = async (row: NavigationReport, next: NavigationTriageStatus) => {
+    setBusyId(row.id);
+    setActionError(null);
+    try {
+      await triageCompanionFeedback(row.id, next);
+      setItems((previous) => (
+        filter !== 'all' && next !== filter
+          ? previous.filter((item) => item.id !== row.id)
+          : previous.map((item) => (item.id === row.id ? { ...item, triageStatus: next } : item))
+      ));
+    } catch (err) {
+      setActionError(errorText(err, 'Could not update that report.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const columns: Column<NavigationReport>[] = [
+    {
+      key: 'createdAt',
+      header: 'Reported',
+      render: (row) => <span className="text-xs text-admin-fg-muted">{fmtTimestamp(row.createdAt)}</span>,
+    },
+    {
+      key: 'message',
+      header: 'Message',
+      render: (row) => (
+        <span className="block max-w-[10rem] truncate font-mono text-xs text-admin-fg-muted" title={row.messageId}>
+          {row.messageId}
+        </span>
+      ),
+    },
+    {
+      key: 'intent',
+      header: 'Intent',
+      render: (row) => <span className="font-mono text-xs text-admin-fg-strong">{row.intentId ?? '—'}</span>,
+    },
+    {
+      key: 'resource',
+      header: 'Resource',
+      render: (row) => <span className="font-mono text-xs text-admin-fg-muted">{row.resourceId ?? '—'}</span>,
+    },
+    {
+      key: 'route',
+      header: 'Route linked',
+      render: (row) => <span className="font-mono text-xs text-admin-fg-strong">{row.route ?? '—'}</span>,
+    },
+    {
+      key: 'outcome',
+      header: 'Outcome',
+      render: (row) => (
+        <div className="text-xs">
+          <p className="text-admin-fg-strong">{row.outcome ? capitalise(row.outcome) : '—'}</p>
+          {row.reason && <p className="font-mono text-admin-fg-muted">{row.reason}</p>}
+        </div>
+      ),
+    },
+    {
+      key: 'comment',
+      header: 'Learner report',
+      render: (row) => (
+        <span className="block max-w-[14rem] truncate font-mono text-xs text-admin-fg-muted" title={row.comment ?? undefined}>
+          {row.comment ?? '—'}
+        </span>
+      ),
+    },
+    {
+      key: 'triageStatus',
+      header: 'Status',
+      render: (row) => (
+        <Badge variant={TRIAGE_TONE[row.triageStatus] ?? 'default'} intensity="tinted" size="sm">
+          {capitalise(row.triageStatus)}
+        </Badge>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Triage',
+      render: (row) => {
+        const busy = busyId === row.id;
+        return (
+          <div className="flex items-center gap-1">
+            {row.triageStatus === 'open' && (
+              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={busy} onClick={() => void triage(row, 'triaged')}>
+                Mark triaged
+              </Button>
+            )}
+            {row.triageStatus !== 'resolved' && (
+              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={busy} onClick={() => void triage(row, 'resolved')}>
+                Resolve
+              </Button>
+            )}
+            {row.triageStatus !== 'open' && (
+              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={busy} onClick={() => void triage(row, 'open')}>
+                Reopen
+              </Button>
+            )}
+          </div>
+        );
+      },
+    },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <NativeSelect
+          label="Status"
+          value={filter}
+          onChange={(event) => setFilter(event.target.value as NavigationReportFilter)}
+          options={REPORT_FILTER_OPTIONS}
+          wrapperClassName="w-48"
+        />
+        <p className="max-w-xl text-xs text-admin-fg-muted">
+          Learners press Report wrong link under a Sami answer. Each report is joined to the intent, resource and route
+          Sami resolved for that message, so a wrong mapping can be corrected on the Resources or Intents tab.
+        </p>
+      </div>
+
+      {actionError && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{actionError}</p>}
+
+      <AsyncStateWrapper
+        status={status}
+        onRetry={() => void load()}
+        errorMessage={error ?? undefined}
+      >
+        <DataTable
+          columns={columns}
+          data={items}
+          keyExtractor={(row) => row.id}
+          emptyMessage={filter === 'all' ? 'No wrong-link report has been filed.' : `No ${filter} wrong-link report.`}
+          aria-label="Wrong-link reports"
+        />
+      </AsyncStateWrapper>
+    </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// Self-check
+// ═════════════════════════════════════════════════════════════════════════
+
+function SelfCheckPanel() {
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [report, setReport] = useState<NavigationSelfCheckReport | null>(null);
+
+  const run = async () => {
+    setRunning(true);
+    setError(null);
+    try {
+      setReport(await runNavigationSelfCheck());
+    } catch (err) {
+      setError(errorText(err, 'The self-check could not run.'));
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardContent className="space-y-3 pt-4 sm:pt-5">
+          <p className="text-xs text-admin-fg-muted">
+            On-demand, admin-only; runs on the server; never in CI. It replays the golden question pack through the live
+            matcher and checks every resource route against the deployed build. It calls no AI provider. A run also
+            records when and against which build each route was confirmed.
+          </p>
+          <Button
+            size="md"
+            loading={running}
+            loadingText="Running…"
+            startIcon={<Play className="h-4 w-4" />}
+            onClick={() => void run()}
+          >
+            Run regression pack
+          </Button>
+          {error && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{error}</p>}
+        </CardContent>
+      </Card>
+
+      {report && (
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <Badge variant={report.passed ? 'success' : 'danger'} intensity="tinted" size="md">
+              {report.passed ? 'Passed' : 'Failed'}
+            </Badge>
+            <span className="text-sm tabular-nums text-admin-fg-strong">
+              {fmtInt(report.checks)} checks · {fmtInt(report.failed)} failed · {fmtInt(report.verifiedResources)} routes confirmed
+            </span>
+            <span className="text-xs text-admin-fg-muted">Ran {fmtTimestamp(report.ranAt)}</span>
+          </div>
+
+          <div className="space-y-3">
+            {report.sections.map((section) => (
+              <details
+                key={section.name}
+                open={section.failed > 0}
+                className="rounded-admin border border-admin-border bg-admin-bg-surface"
+              >
+                <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-admin-fg-strong">
+                  <span className="flex items-center gap-2">
+                    <ListChecks className="h-4 w-4 text-admin-fg-muted" aria-hidden="true" />
+                    {section.name}
+                  </span>
+                  <Badge variant={section.failed > 0 ? 'danger' : 'success'} intensity="tinted" size="sm">
+                    {section.failed > 0
+                      ? `${fmtInt(section.failed)} failed of ${fmtInt(section.checks.length)}`
+                      : `${fmtInt(section.checks.length)} passed`}
+                  </Badge>
+                </summary>
+                <ul className="divide-y divide-admin-border border-t border-admin-border">
+                  {section.checks.map((check) => (
+                    <li key={check.id} className="flex items-start gap-2 px-4 py-2 text-xs">
+                      {check.ok ? (
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" aria-label="Passed" />
+                      ) : (
+                        <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-700 dark:text-red-300" aria-label="Failed" />
+                      )}
+                      <div className="min-w-0">
+                        <p className={check.ok ? 'text-admin-fg-strong' : 'font-medium text-red-700 dark:text-red-300'}>
+                          {check.label}
+                        </p>
+                        {check.detail && (
+                          <p className="mt-0.5 whitespace-pre-wrap break-words text-admin-fg-muted">{check.detail}</p>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

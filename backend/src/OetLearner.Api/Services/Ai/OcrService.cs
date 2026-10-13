@@ -6,6 +6,16 @@ using OetLearner.Api.Services.Rulebook;
 namespace OetLearner.Api.Services.Ai;
 
 /// <summary>
+/// An OCR pass with the provider's page boundaries kept: <see cref="Pages"/>[i]
+/// is the text of page i + 1 (empty when the provider read nothing from it).
+/// </summary>
+public sealed record OcrPagesResult(
+    string Markdown,
+    IReadOnlyList<string> Pages,
+    int PagesProcessed,
+    string Model);
+
+/// <summary>
 /// Central OCR entry point — the single place every OCR pass flows through so
 /// each one is recorded as an <see cref="AiUsageRecord"/> (full traceability in
 /// /admin/ai-usage and ai-analytics). Wraps <see cref="IMistralOcrClient"/>
@@ -24,6 +34,21 @@ public interface IOcrService
         string featureCode,
         string? userId,
         CancellationToken ct);
+
+    /// <summary>
+    /// OCR a document keeping its page boundaries. <paramref name="uniqueOperation"/>
+    /// makes this call a distinct operation even for identical bytes, which an
+    /// interactive caller needs: a learner who uploads the same scan twice (or two
+    /// learners who upload the same circulated file) must each get a reading, not a
+    /// "duplicate operation" refusal.
+    /// </summary>
+    Task<OcrPagesResult> OcrToPagesAsync(
+        byte[] documentBytes,
+        string mimeType,
+        string featureCode,
+        string? userId,
+        bool uniqueOperation,
+        CancellationToken ct);
 }
 
 public sealed class OcrService(
@@ -31,11 +56,52 @@ public sealed class OcrService(
     IDirectAiCallRecorder recorder,
     TimeProvider clock) : IOcrService
 {
+    /// <summary><c>AiOperation.ResourceId</c> is varchar(64).</summary>
+    private const int ResourceIdMaxLength = 64;
+
     public async Task<string> OcrToMarkdownAsync(
         byte[] documentBytes,
         string mimeType,
         string featureCode,
         string? userId,
+        CancellationToken ct)
+        => (await RunAsync(documentBytes, mimeType, featureCode, userId, uniqueOperation: false, ct)).Markdown;
+
+    public Task<OcrPagesResult> OcrToPagesAsync(
+        byte[] documentBytes,
+        string mimeType,
+        string featureCode,
+        string? userId,
+        bool uniqueOperation,
+        CancellationToken ct)
+        => RunAsync(documentBytes, mimeType, featureCode, userId, uniqueOperation, ct);
+
+    /// <summary>
+    /// The operation's resource id, kept inside the column it is stored in.
+    ///
+    /// <para>
+    /// This used to be <c>{featureCode}:{sha256-hex}</c> — 80 to 89 characters into a
+    /// 64-character column. The operation insert therefore failed on its length (a
+    /// failure the store rightly does not mistake for a duplicate), the recorder
+    /// reported "operation store unavailable", and every OCR call was refused before
+    /// a provider was ever reached — which is how a scanned PDF could be reported as
+    /// "cannot be read" on a platform with a configured OCR provider. The full hash
+    /// still travels in <c>RequestHash</c>; the resource id only needs to be stable.
+    /// </para>
+    /// </summary>
+    internal static string BuildResourceId(string featureCode, string requestHashHex, bool uniqueOperation)
+    {
+        var id = $"{featureCode}:{requestHashHex[..24]}";
+        if (uniqueOperation) id += ":" + Guid.NewGuid().ToString("N")[..12];
+        return id.Length <= ResourceIdMaxLength ? id : id[..ResourceIdMaxLength];
+    }
+
+    private async Task<OcrPagesResult> RunAsync(
+        byte[] documentBytes,
+        string mimeType,
+        string featureCode,
+        string? userId,
+        bool uniqueOperation,
         CancellationToken ct)
     {
         var requestHash = Convert.ToHexString(SHA256.HashData(documentBytes));
@@ -44,7 +110,7 @@ public sealed class OcrService(
             FeatureCode = featureCode,
             Module = "ocr",
             UserId = userId,
-            ResourceId = $"{featureCode}:{requestHash}",
+            ResourceId = BuildResourceId(featureCode, requestHash, uniqueOperation),
             ResourceType = "ocr_document",
             RequestHash = requestHash,
             // Admin content-authoring OCR (content-PDF fallback) is
@@ -103,7 +169,11 @@ public sealed class OcrService(
                         result.Model,
                         CancellationToken.None,
                         lease.BudgetReservation);
-                    return result.Markdown;
+                    return new OcrPagesResult(
+                        result.Markdown,
+                        result.Pages ?? Array.Empty<string>(),
+                        result.PagesProcessed,
+                        result.Model);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {

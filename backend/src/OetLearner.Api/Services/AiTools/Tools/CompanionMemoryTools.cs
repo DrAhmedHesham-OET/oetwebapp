@@ -27,8 +27,10 @@ public sealed class CompanionScoreProposalStore(LearnerDbContext db, TimeProvide
         // One pending proposal per (user, thread): a newer preview replaces the
         // older one, and stale rows (past their 2 h window) are garbage rather
         // than confirmable state.
+        // Only this store's own kind: a score preview must not delete a pending
+        // study-plan proposal the learner has not answered yet.
         var stale = await db.CompanionPendingProposals
-            .Where(p => p.UserId == userId && p.ThreadId == threadId)
+            .Where(p => p.UserId == userId && p.ThreadId == threadId && p.Kind == "score")
             .ToListAsync(ct);
         db.CompanionPendingProposals.RemoveRange(stale);
 
@@ -80,7 +82,7 @@ public sealed class CompanionScoreProposalStore(LearnerDbContext db, TimeProvide
     public async Task ConsumeAsync(string userId, string threadId, CancellationToken ct)
     {
         await db.CompanionPendingProposals
-            .Where(p => p.UserId == userId && p.ThreadId == threadId)
+            .Where(p => p.UserId == userId && p.ThreadId == threadId && p.Kind == "score")
             .ExecuteDeleteAsync(ct);
     }
 }
@@ -104,7 +106,11 @@ public sealed record CompanionScoreProposal(
     /// import is never silently treated as official — that would let a practice score
     /// retire a real exam journey.
     /// </summary>
-    bool IsOfficial = false);
+    bool IsOfficial = false,
+    /// <summary>Where on the file the values were read (e.g. "result card, dated 12 Oct"). Shown, never trusted.</summary>
+    string? Evidence = null,
+    /// <summary>Fields the file did not yield confidently; never saved, the learner is asked to type them.</summary>
+    IReadOnlyList<string>? UnconfirmedFields = null);
 
 /// <summary>
 /// SAMI Wave 1 memory/planning tools. Every write tool goes through the confirm-before-save
@@ -116,7 +122,7 @@ public sealed class CompanionRecordScoresTool(
     CompanionScoreProposalStore store) : IAiToolExecutor
 {
     public string Code => "companion_record_scores";
-    public string Description => "Preview saving OET sub-test scores the learner reported or that you read from their uploaded report. Shows exactly what will be stored and waits for the learner to confirm. Does not save yet.";
+    public string Description => "Preview saving OET sub-test scores (and/or a test date) the learner reported or that you read from their uploaded image, PDF or voice note. Shows exactly what will be stored and waits for the learner to confirm. Does not save yet. For a value read from a file or voice note you MUST declare field_confidence per field: use \"high\" only for a value you could read clearly; anything else is not saved and the learner is asked to type it.";
     public AiToolCategory Category => AiToolCategory.Read;
     public string JsonSchemaArgs => """
     {
@@ -127,8 +133,21 @@ public sealed class CompanionRecordScoresTool(
         "writing":{"type":"integer","minimum":100,"maximum":500},
         "speaking":{"type":"integer","minimum":100,"maximum":500},
         "test_date":{"type":"string","maxLength":10},
-        "source":{"type":"string","enum":["learner_reported","screenshot","result_pdf","admin"],"maxLength":24},
-        "is_official":{"type":"boolean","description":"True only when these are the learner's OFFICIAL OET result, not a mock or practice score. An official result closes the current journey and decides whether a resit plan is needed."}
+        "source":{"type":"string","enum":["learner_reported","screenshot","result_pdf","voice_note","admin"],"maxLength":24},
+        "is_official":{"type":"boolean","description":"True only when these are the learner's OFFICIAL OET result, not a mock or practice score. An official result closes the current journey and decides whether a resit plan is needed."},
+        "field_confidence":{
+          "type":"object",
+          "description":"Per field: high | low | unreadable. Required for screenshot, result_pdf and voice_note sources.",
+          "properties":{
+            "listening":{"type":"string","enum":["high","low","unreadable"]},
+            "reading":{"type":"string","enum":["high","low","unreadable"]},
+            "writing":{"type":"string","enum":["high","low","unreadable"]},
+            "speaking":{"type":"string","enum":["high","low","unreadable"]},
+            "test_date":{"type":"string","enum":["high","low","unreadable"]}
+          },
+          "additionalProperties":false
+        },
+        "evidence":{"type":"string","maxLength":200,"description":"Where on the file each value was read, for the learner to check."}
       },
       "additionalProperties":false
     }
@@ -147,8 +166,6 @@ public sealed class CompanionRecordScoresTool(
         var reading = Get("reading");
         var writing = Get("writing");
         var speaking = Get("speaking");
-        if (listening is null && reading is null && writing is null && speaking is null)
-            return new AiToolExecutionResult(AiToolOutcome.ArgsInvalid, null, "no_scores", "provide at least one sub-test score");
 
         DateOnly? testDate = null;
         if (args.TryGetProperty("test_date", out var dateEl) && dateEl.ValueKind == JsonValueKind.String
@@ -161,9 +178,55 @@ public sealed class CompanionRecordScoresTool(
         var isOfficial = args.TryGetProperty("is_official", out var offEl)
                          && offEl.ValueKind == JsonValueKind.True;
 
+        // SAMI query bank section 6 / 176 / 189: a value READ from a file or a voice note
+        // is kept only when the model declared it legible. Anything else is dropped from the
+        // proposal here, in code, and the learner is asked to type it — a faint "3?0" never
+        // becomes a saved score because the model chose to round it.
+        var unconfirmed = new List<string>();
+        if (SamiConfirmation.IsFileDerivedSource(source))
+        {
+            string Confidence(string field) =>
+                args.TryGetProperty("field_confidence", out var fc) && fc.ValueKind == JsonValueKind.Object
+                && fc.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String
+                    ? value.GetString() ?? string.Empty
+                    : string.Empty;
+
+            int? Keep(string field, int? score)
+            {
+                if (score is null) return null;
+                if (string.Equals(Confidence(field), "high", StringComparison.OrdinalIgnoreCase)) return score;
+                unconfirmed.Add(field);
+                return null;
+            }
+
+            listening = Keep("listening", listening);
+            reading = Keep("reading", reading);
+            writing = Keep("writing", writing);
+            speaking = Keep("speaking", speaking);
+            if (testDate is not null && !string.Equals(Confidence("test_date"), "high", StringComparison.OrdinalIgnoreCase))
+            {
+                unconfirmed.Add("test_date");
+                testDate = null;
+            }
+        }
+
+        if (listening is null && reading is null && writing is null && speaking is null && testDate is null)
+        {
+            return unconfirmed.Count > 0
+                ? new AiToolExecutionResult(AiToolOutcome.ArgsInvalid, null, "no_confident_values",
+                    "Nothing could be read confidently from the file, so nothing was proposed. Tell the learner exactly which values "
+                    + "you could not read (" + string.Join(", ", unconfirmed) + ") and ask them to type them. If they were legible, "
+                    + "call again with field_confidence set to high for those fields.")
+                : new AiToolExecutionResult(AiToolOutcome.ArgsInvalid, null, "no_scores", "provide at least one sub-test score or a test date");
+        }
+
+        var evidence = args.TryGetProperty("evidence", out var evEl) && evEl.ValueKind == JsonValueKind.String
+            ? evEl.GetString() : null;
+        if (evidence is { Length: > 200 }) evidence = evidence[..200];
+
         var proposal = new CompanionScoreProposal(
             ctx.ThreadId!, ctx.TurnId!, listening, reading, writing, speaking, testDate, source,
-            DateTimeOffset.UtcNow, isOfficial);
+            DateTimeOffset.UtcNow, isOfficial, evidence, unconfirmed);
         await store.StoreAsync(ctx.UserId!, ctx.ThreadId!, proposal, ct);
 
         return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
@@ -178,8 +241,17 @@ public sealed class CompanionRecordScoresTool(
                 test_date = proposal.TestDate?.ToString("yyyy-MM-dd"),
                 is_official = proposal.IsOfficial,
                 source = proposal.Source,
+                evidence = proposal.Evidence,
             },
-            instruction = "Tell the learner exactly what you extracted and ask them to confirm before anything is saved. Only call companion_confirm_scores after they explicitly agree.",
+            // Read from the file but not confident: shown as "could not read", never as a value.
+            needs_typing = unconfirmed,
+            instruction = unconfirmed.Count > 0
+                ? "Show the learner exactly what was read and say plainly which fields could not be read confidently ("
+                  + string.Join(", ", unconfirmed) + "): ask them to type those. Ask them to reply yes to confirm the rest. "
+                  + "Only call companion_confirm_scores after they explicitly agree in a later message."
+                : SamiConfirmation.IsFileDerivedSource(source)
+                    ? "Show the learner exactly what was read from the file and ask them to reply yes to confirm before anything is saved. Only call companion_confirm_scores after they explicitly agree in a later message."
+                    : "Tell the learner exactly what you extracted and ask them to confirm before anything is saved. Only call companion_confirm_scores after they explicitly agree.",
         }));
     }
 }
@@ -188,7 +260,8 @@ public sealed class CompanionConfirmScoresTool(
     ICompanionContextResolver contexts,
     CompanionScoreProposalStore proposals,
     ICompanionMemoryService memory,
-    ICompanionJourneyService journeys) : IAiToolExecutor
+    ICompanionJourneyService journeys,
+    LearnerDbContext db) : IAiToolExecutor
 {
     public string Code => "companion_confirm_scores";
     public string Description => "Save the previously previewed scores to the learner's memory after they explicitly confirmed them. Applies the server-held proposal from companion_record_scores.";
@@ -212,6 +285,28 @@ public sealed class CompanionConfirmScoresTool(
             return new AiToolExecutionResult(AiToolOutcome.ArgsInvalid, null, "same_turn",
                 "the learner must confirm in a later message before scores are saved");
 
+        // Values read from a screenshot, a PDF or a voice note need the learner's own
+        // explicit yes in THIS turn's message — checked here, against what they typed, not
+        // against the model's belief that they agreed. "thanks", a question, or text that
+        // came from a stored document can never be the confirmation.
+        var fileDerived = SamiConfirmation.IsFileDerivedSource(proposal.Source);
+        if (fileDerived)
+        {
+            var confirming = await db.AiAssistantMessages
+                .AsNoTracking()
+                .Where(m => m.Id == ctx.TurnId && m.ThreadId == ctx.ThreadId && m.Role == "user")
+                .Select(m => m.Content)
+                .FirstOrDefaultAsync(ct);
+
+            if (!SamiConfirmation.IsExplicit(confirming))
+            {
+                return new AiToolExecutionResult(AiToolOutcome.ArgsInvalid, null, "confirmation_not_explicit",
+                    "The learner has not explicitly confirmed these values in their latest message, so nothing was saved. "
+                    + "Show them the values again and ask them to reply yes (or tell you what to correct).");
+            }
+        }
+
+        var provenance = fileDerived ? "upload" : "chat";
         var saved = new List<string>();
         // F-077. An OFFICIAL result is a different event from a mock: it is the one that
         // closes a journey and decides whether a resit is needed. Recorded with its own
@@ -223,8 +318,8 @@ public sealed class CompanionConfirmScoresTool(
             if (score is null) return;
             await memory.RecordAsync(ctx.UserId!, CompanionMemoryLayers.Learning, kind, subtest,
                 $"{subtest} {(proposal.IsOfficial ? "OFFICIAL result" : "score")} {score.Value}{(proposal.TestDate is { } d ? $" on {d:yyyy-MM-dd}" : "")} (source: {proposal.Source})",
-                JsonSerializer.Serialize(new { score = score.Value, testDate = proposal.TestDate, source = proposal.Source, official = proposal.IsOfficial }),
-                "chat", ctx.ThreadId, DateTimeOffset.UtcNow, ct);
+                JsonSerializer.Serialize(new { score = score.Value, testDate = proposal.TestDate, source = proposal.Source, official = proposal.IsOfficial, evidence = proposal.Evidence }),
+                provenance, ctx.ThreadId, DateTimeOffset.UtcNow, ct);
             saved.Add($"{subtest}={score.Value}");
         }
         await SaveSubtestAsync("listening", proposal.Listening);
@@ -234,7 +329,7 @@ public sealed class CompanionConfirmScoresTool(
         if (proposal.TestDate is { } date)
         {
             await memory.RecordAsync(ctx.UserId!, CompanionMemoryLayers.Learning, "test_date", "general",
-                $"test date {date:yyyy-MM-dd} (source: {proposal.Source})", null, "chat", ctx.ThreadId,
+                $"test date {date:yyyy-MM-dd} (source: {proposal.Source})", null, provenance, ctx.ThreadId,
                 DateTimeOffset.UtcNow, ct);
             saved.Add($"test_date={date:yyyy-MM-dd}");
         }
@@ -396,7 +491,8 @@ public sealed class CompanionSetAvailabilityTool(
 public sealed class CompanionStartJourneyTool(
     ICompanionContextResolver contexts,
     ICompanionJourneyService journeys,
-    ICompanionMemoryService memory) : IAiToolExecutor
+    ICompanionMemoryService memory,
+    LearnerDbContext db) : IAiToolExecutor
 {
     public string Code => "companion_start_journey";
     public string Description => "Start a new exam-preparation journey (for example a Writing-only resit) while keeping all previous journeys and history readable for comparison.";
@@ -429,6 +525,28 @@ public sealed class CompanionStartJourneyTool(
                 .Select(x => x.GetString()!).ToList()
             : null;
 
+        // An exam date is a high-impact fact (SAMI query bank section 6). It is applied here
+        // only when it is the date already on file or the learner typed it themselves in this
+        // turn; a date the model read from a file or a voice note is NOT applied, and the
+        // journey still starts so the learner is never blocked.
+        string? examDateNote = null;
+        if (examDate is { } requestedDate && context.ExamDate != requestedDate)
+        {
+            var typed = await db.AiAssistantMessages
+                .AsNoTracking()
+                .Where(m => m.Id == ctx.TurnId && m.ThreadId == ctx.ThreadId && m.Role == "user")
+                .Select(m => m.Content)
+                .FirstOrDefaultAsync(ct);
+
+            if (!SamiConfirmation.MessageStatesDate(typed, requestedDate))
+            {
+                examDate = null;
+                examDateNote = "The exam date was NOT saved: it is not the date on file and the learner has not stated or confirmed "
+                    + $"{requestedDate:yyyy-MM-dd} in their own message. Show them the date and ask them to confirm it "
+                    + "(companion_record_scores with test_date) before it is used.";
+            }
+        }
+
         var journey = await journeys.StartAsync(ctx.UserId!, label, examDate, focus, ct);
         await memory.RecordAsync(ctx.UserId!, CompanionMemoryLayers.Journey, "journey_marker", "general",
             $"journey started: {label}{(examDate is { } d ? $" (exam {d:yyyy-MM-dd})" : "")}{(focus is { Count: > 0 } ? $" focusing {string.Join(',', focus)}" : "")}",
@@ -439,6 +557,7 @@ public sealed class CompanionStartJourneyTool(
         {
             status = "started",
             journey = new { id = journey.Id, label = journey.Label, exam_date = journey.TargetExamDate?.ToString("yyyy-MM-dd"), focus_subtests = focus },
+            exam_date_note = examDateNote,
             instruction = "Previous journeys and scores are preserved; say so, then propose what this journey's plan should focus on.",
         }));
     }

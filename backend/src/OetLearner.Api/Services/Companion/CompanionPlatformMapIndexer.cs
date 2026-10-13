@@ -52,7 +52,7 @@ public sealed class CompanionPlatformMapIndexer(
     /// itself is content-hashed per chunk, so adding a destination does not need
     /// a version bump — only a change to how destinations are described does.
     /// </summary>
-    internal const string Version = "2026-09-09.1";
+    internal const string Version = "2026-10-13.1";
 
     public Task<CompanionIndexResult> IndexAsync(bool embed, CancellationToken ct)
     {
@@ -92,8 +92,10 @@ public sealed class CompanionPlatformMapIndexer(
     /// </summary>
     internal static IReadOnlyList<CompanionChunkDraft> BuildChunks()
     {
+        // A resource with no verified route is not a place a learner can go; indexing
+        // it would let retrieval describe a page the product does not have.
         var live = CompanionDestinationRegistry.CatalogForIndexing
-            .Where(d => d.SupersededById is null)
+            .Where(d => d.SupersededById is null && !d.Unmapped)
             .ToList();
 
         var chunks = new List<CompanionChunkDraft>
