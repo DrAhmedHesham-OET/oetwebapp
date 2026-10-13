@@ -160,6 +160,17 @@ acceptance: **not tested - owner QA**.
   `muse-spark-1.3` (Standard tier, `max` effort) under Zen, the pay-per-token catalogue, and only the two
   `-contributor` variants under Go, so the check is how the owner's key answers it. A model is offered
   only if this key passes the check on the Go endpoint; the row is never pointed at Zen to make it work.
+  The screen has one-model buttons for `muse-spark-1.3` and for `muse-spark-1.3-contributor` (the servable
+  tier; it may train on submitted data and tops out at `xhigh`).
+- **Provider comparison offers the verified Go models.** `GET /v1/admin/ai-assistant/provider-comparison/options`
+  (`AssistantComparisonRunner.OptionsAsync`) lists, after the built-in routes, every model the live check
+  saw work as `opencode|<id>`, labelled by `SamiModelLabel` (free and Contributor tiers say "may train on
+  data"); the POST validates against the same awaited list. No Go model is added before a check has run.
+  A comparison call (input route `cmp:`) runs WITHOUT the configured fallback model, so a failing route is
+  reported as a failure, never answered by another vendor. With no effort pinned, a chat-protocol Go route
+  sends the strongest effort the check saw accepted (the row's default, `max`, when `max` was accepted);
+  no `|effort=` variants are offered. Effort and `max_tokens` (4096, set in the gateway) are not stored on
+  the usage row, so the result table does not show them.
 - **Live streaming (admin Sami):** text reaches the screen as the model produces it, for all three
   protocols (chat-completions SSE, responses SSE, Anthropic messages SSE). The gateway forwards each
   provider delta through a channel; once any text has been delivered a failure ends the turn rather than

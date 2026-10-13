@@ -356,11 +356,13 @@ public sealed class AiAssistantGateway(
         // costs that learner nothing. Staff can afford a longer chain because a failed admin request
         // is recoverable — and because routing LEARNER traffic to a provider learners are not
         // entitled to would be wrong regardless of availability.
-        // The OpenCode Go live check must report a failure as a failure, never have it answered (and
-        // billed) by the configured fallback vendor, so it runs without that hop.
+        // The OpenCode Go live check and an admin provider comparison must report a failure as a
+        // failure, never have it answered (and billed) by the configured fallback vendor, so they run
+        // without that hop.
         var chain = await BuildAssistantFailoverChainAsync(
             featureCode, isLearner, requestedProviderCode, requestedModel, ct,
-            skipConfiguredFallback: string.Equals(inputRoute, OpenCodeGoLiveCheck.InputRoute, StringComparison.Ordinal));
+            skipConfiguredFallback: string.Equals(inputRoute, OpenCodeGoLiveCheck.InputRoute, StringComparison.Ordinal)
+                || (inputRoute?.StartsWith(AssistantComparisonRunner.TagPrefix, StringComparison.Ordinal) ?? false));
         if (chain.Count == 0)
         {
             await RecordFailureAsync(

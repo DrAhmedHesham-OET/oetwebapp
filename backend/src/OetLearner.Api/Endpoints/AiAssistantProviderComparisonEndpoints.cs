@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
+using OetLearner.Api.Data;
 using OetLearner.Api.Services;
 using OetLearner.Api.Services.AiAssistant;
 using OetLearner.Api.Services.Companion;
@@ -40,17 +41,26 @@ public static class AiAssistantProviderComparisonEndpoints
             .RequireRateLimiting("PerUser")
             .WithTags("AI Assistant Admin");
 
-        group.MapGet("/options", () => Results.Ok(new
+        group.MapGet("/options", async (
+            [FromServices] LearnerDbContext db,
+            CancellationToken ct) =>
         {
-            models = AssistantComparisonRunner.Options(),
-            prompts = AssistantComparisonPack.Prompts.Select(p => new { p.Id, p.Title, p.Expectation, p.Test }),
-            maxModels = MaxModels,
-        }));
+            // Includes the OpenCode Go models the live check verified (qualified `opencode|<id>`).
+            var models = await AssistantComparisonRunner.OptionsAsync(db, ct);
+            return Results.Ok(new
+            {
+                models,
+                prompts = AssistantComparisonPack.Prompts.Select(p => new { p.Id, p.Title, p.Expectation, p.Test }),
+                maxModels = MaxModels,
+            });
+        });
 
-        group.MapPost("/", (
+        group.MapPost("/", async (
             [FromBody] StartProviderComparisonRequest? request,
             [FromServices] IAssistantComparisonRunner runner,
-            HttpContext ctx) =>
+            [FromServices] LearnerDbContext db,
+            HttpContext ctx,
+            CancellationToken ct) =>
         {
             var adminId = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrWhiteSpace(adminId)) return Results.Unauthorized();
@@ -65,7 +75,7 @@ public static class AiAssistantProviderComparisonEndpoints
             if (requested.Count > MaxModels)
                 throw ApiException.Validation("COMPARISON_TOO_MANY_MODELS", $"Compare at most {MaxModels} models at a time.");
 
-            var allowed = AssistantComparisonRunner.Options().Select(o => o.Model).ToHashSet(StringComparer.Ordinal);
+            var allowed = (await AssistantComparisonRunner.OptionsAsync(db, ct)).Select(o => o.Model).ToHashSet(StringComparer.Ordinal);
             var unknown = requested.Where(m => !allowed.Contains(m)).ToList();
             if (unknown.Count > 0)
                 throw ApiException.Validation("COMPARISON_UNKNOWN_MODEL", "Unknown model: " + string.Join(", ", unknown) + ".");

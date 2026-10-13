@@ -284,6 +284,13 @@ public sealed class AssistantComparisonRunner(
     IHostApplicationLifetime lifetime,
     ILogger<AssistantComparisonRunner> logger) : IAssistantComparisonRunner
 {
+    /// <summary>
+    /// Starts every comparison call's input-route tag. The assistant gateway recognises it and runs the
+    /// call WITHOUT the configured fallback model, so a failing route is reported as a failure and
+    /// never answered (and billed) by another vendor.
+    /// </summary>
+    internal const string TagPrefix = "cmp:";
+
     private const int MaxRetainedRuns = 20;
     // Long enough to read a 7-day plan; the panel scrolls it.
     private const int MaxExcerptChars = 6000;
@@ -375,7 +382,7 @@ public sealed class AssistantComparisonRunner(
     {
         // The tag rides into the usage row's PolicyTrace (via the gateway's input route), which is
         // how this call is joined to its recorded provider, tokens and cost afterwards.
-        var tag = $"cmp:{shortId}:{prompt.Id}:{modelIndex}";
+        var tag = $"{TagPrefix}{shortId}:{prompt.Id}:{modelIndex}";
         var started = DateTimeOffset.UtcNow;
         var stopwatch = Stopwatch.StartNew();
         var text = new StringBuilder();
@@ -530,10 +537,46 @@ public sealed class AssistantComparisonRunner(
     }
 
     /// <summary>
-    /// The route options an admin may compare: the owner's four families first (OpenAI, Gemini,
-    /// GLM-5.3-Flash, Claude), then the rest of what a conversation can be pinned to.
+    /// Every route an admin may compare: <see cref="BuiltInOptions"/> plus each OpenCode Go model the
+    /// admin live check verified on the owner's key, as the qualified id <c>opencode|&lt;id&gt;</c> the
+    /// gateway serves through the Go path (measured protocol, accepted efforts, tool support). The
+    /// endpoint validates a requested id against THIS list, so what is offered and what is accepted
+    /// can never disagree. Before a live check has run no Go model is added: an unverified id is not a
+    /// fair row.
     /// </summary>
-    internal static IReadOnlyList<ComparisonModelOption> Options()
+    internal static async Task<IReadOnlyList<ComparisonModelOption>> OptionsAsync(LearnerDbContext db, CancellationToken ct)
+    {
+        var list = BuiltInOptions().ToList();
+
+        var (goModels, verified) = await OpenCodeGoCatalog.LoadAsync(db, ct);
+        if (!verified) return list;
+
+        foreach (var go in goModels)
+        {
+            // LoadAsync keeps a no-cost model listed as "not verified" when the check could not pass
+            // it. A comparison offers only what the check saw work.
+            if (go.Label.EndsWith("not verified", StringComparison.Ordinal)) continue;
+
+            var model = AssistantModelCatalog.OpenCodeModelPrefix + go.Id;
+            if (!AssistantModelCatalog.IsThreadSelectable(model)) continue;
+            if (list.Any(o => string.Equals(o.Model, model, StringComparison.Ordinal))) continue;
+
+            list.Add(new ComparisonModelOption(
+                model,
+                AssistantModelCatalog.ProviderCodeForModel(model),
+                // Free and Contributor tiers carry "may train on data" in this label.
+                AssistantModelCatalog.SamiModelLabel(model),
+                false));
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// The fixed route options: the owner's four families first (OpenAI, Gemini, GLM-5.3-Flash,
+    /// Claude), then the rest of what a conversation can be pinned to.
+    /// </summary>
+    private static IReadOnlyList<ComparisonModelOption> BuiltInOptions()
     {
         var list = new List<ComparisonModelOption>();
 

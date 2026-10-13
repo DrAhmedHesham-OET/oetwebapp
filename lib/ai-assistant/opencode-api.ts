@@ -4,8 +4,9 @@
  *   POST /v1/admin/ai-assistant/opencode/live-check   -> { run }   (starts, or returns the run in progress)
  *   GET  /v1/admin/ai-assistant/opencode/live-check   -> { run }   (latest run, null when none yet)
  *
- * Every figure is measured against the live gateway with the stored key; a figure that was not
- * recorded is `null`, never `0`.
+ * Every figure is measured against the live gateway with the stored key. A result rebuilt from the
+ * saved rows (no run in memory) carries `0` for the latencies below because per-call timings are not
+ * stored; `0` means "not recorded" there, never a measured time, and the screen leaves it out.
  */
 
 import { apiClient } from '@/lib/api';

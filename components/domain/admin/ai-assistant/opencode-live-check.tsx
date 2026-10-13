@@ -25,6 +25,11 @@ function yesNo(ok: boolean): string {
   return ok ? 'Yes' : 'No';
 }
 
+/** 0 means "not recorded" (a result rebuilt from saved rows), never a measured time. */
+function ms(value: number): string | null {
+  return value > 0 ? `${value.toLocaleString()} ms` : null;
+}
+
 function tools(r: OpenCodeModelResult): string {
   if (!r.chatOk) return '-';
   if (r.toolCalled) return 'Called';
@@ -123,6 +128,14 @@ export function OpenCodeLiveCheck({ onFinished }: { onFinished?: () => void }) {
           >
             Check Muse Spark 1.3 only
           </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void start(['muse-spark-1.3-contributor'])}
+            disabled={starting || running}
+          >
+            Check Muse Spark 1.3 Contributor only
+          </Button>
           {run && (
             <span className="text-xs text-admin-fg-muted">
               {running
@@ -135,6 +148,10 @@ export function OpenCodeLiveCheck({ onFinished }: { onFinished?: () => void }) {
           )}
           {error && <span className="text-xs text-[var(--admin-danger)]">{error}</span>}
         </div>
+        <p className="text-xs text-admin-fg-muted">
+          The Standard Muse Spark 1.3 is not on this key&apos;s Go listing; the Contributor tier
+          (muse-spark-1.3-contributor) may train on submitted data and is capped at xhigh reasoning effort.
+        </p>
 
         {rows.length > 0 && (
           <div className="overflow-x-auto rounded-admin border border-admin-border">
@@ -170,7 +187,7 @@ export function OpenCodeLiveCheck({ onFinished }: { onFinished?: () => void }) {
                         {r.note && <div className="mt-1 max-w-[16rem] text-3xs text-admin-fg-muted">{r.note}</div>}
                       </td>
                       <td className="px-3 py-2">{r.protocol}</td>
-                      <td className="px-3 py-2">{r.chatOk ? `${r.chatLatencyMs.toLocaleString()} ms` : 'No'}</td>
+                      <td className="px-3 py-2">{r.chatOk ? (ms(r.chatLatencyMs) ?? 'Yes') : 'No'}</td>
                       <td className="px-3 py-2">{r.chatOk ? yesNo(r.streamingOk) : '-'}</td>
                       <td className="px-3 py-2">{tools(r)}</td>
                       <td className="px-3 py-2">{r.chatOk ? yesNo(r.visionOk) : '-'}</td>
@@ -186,7 +203,7 @@ export function OpenCodeLiveCheck({ onFinished }: { onFinished?: () => void }) {
                       <td className="px-3 py-2">
                         {r.chatOk
                           ? r.endToEndOk
-                            ? `Yes · ${r.endToEndLatencyMs.toLocaleString()} ms`
+                            ? ['Yes', ms(r.endToEndLatencyMs)].filter(Boolean).join(' · ')
                             : `No${r.endToEndError ? `: ${r.endToEndError}` : ''}`
                           : '-'}
                       </td>
