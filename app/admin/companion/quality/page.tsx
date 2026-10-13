@@ -818,7 +818,13 @@ export default function CompanionQualityPage() {
             <CardContent className="p-0 pt-0">
               <DataTable
                 columns={topicColumns}
-                data={topicRows}
+                data={topics.evidencedTopicsBySubtest.map((row) => ({
+                  subtest: row.subtest,
+                  category: row.category,
+                  learners: row.learners,
+                  evidence: row.evidence,
+                  avgMastery: row.avgMastery,
+                }))}
                 keyExtractor={(row) => `${row.subtest}:${row.category}`}
                 emptyMessage="No evidenced topics in this window."
                 aria-label="Evidenced topics by subtest"
