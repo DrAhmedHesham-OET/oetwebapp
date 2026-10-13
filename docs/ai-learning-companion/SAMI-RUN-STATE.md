@@ -481,8 +481,18 @@ section 3A.
 | --- | --- |
 | Release | `87003015c` is an ancestor of the live `7fe8f8adf` (Build images 38465949317, Deploy production 38467116505; web, API ready and API live 200; serving-image proof OK, green slot). The push also carried three peer commits (Sami catalogue tool, Writing Package 32 lane, AGENTS carve-outs). |
 | Production route check | All 74 registry resources exist in the live web build's route manifest (273 routes), including `/recalls/words` and `/learner/tutor-book`. |
-| Embedding repair | Companion index, repair pass and Sami matcher use unique short operation ids; vector search is limited to chunks labelled `sem:{model}`; a background pass re-embeds the rest. **Watch it on Admin > Sami Navigation > Matching > "Knowledge index vectors".** Other legacy embedding callers (codebase tools, Writing scenarios, live-class recordings) are unchanged on purpose. |
+| Embedding repair | Companion index, repair pass and Sami matcher use unique short operation ids; vector search is limited to chunks labelled `sem:{model}`; a background pass re-embeds the rest. **Watch it on Admin > Sami Navigation > Matching > "Knowledge index vectors".** Other legacy embedding callers were left for the slice below. |
 | Hardening (follow-up commit) | Repair no longer re-selects whitespace-only chunks, and an input the provider rejects (400 / 413 / 422) is set aside instead of stalling the pass. |
+| Evidence | Compiled in Build images only. **Not tested - owner QA.** |
+
+### Other embedding stores (14 Oct 2026, owner: "forced re-index for the other embedding callers") - LIVE, owner QA pending
+
+| Item | State |
+| --- | --- |
+| Scope | Admin assistant codebase index (`AiCodebaseChunks`, new `EmbeddingModelId` column, migration `20270201100000`), Writing scenario exemplar vectors (`WritingScenarioEmbeddings.ModelId`) and live-class recording chunks (`ClassRecordingEmbeddings.EmbeddingModel`). All three now store semantic vectors only, labelled `sem:{model}`; no hash vector and no model-written vector. |
+| Re-embed | Bounded background pass (`StoredEmbeddingRepair`, every 10 min, 20 batches per store) plus **Re-embed now** on Admin > Sami Navigation > Matching (single-flight, 409 while one runs). Switching provider or model re-embeds again. |
+| Release | Commit `d1545916a` broke `Build images` (hunk-staging error in `SamiQueryBankAdminEndpoints.cs`; run 38479375210 failed, no deploy happened). Fixed by `c50060c3f`: Build images 38479741717 and Deploy production 38480311416 succeeded; web, API ready and API live 200; serving-image proof OK, green slot. |
+| Readers | Only the codebase index has a reader today (admin assistant code search). Scenario and recording vectors are preparation. |
 | Evidence | Compiled in Build images only. **Not tested - owner QA.** |
 
 ## Harness (local only, gitignored, never committed)
