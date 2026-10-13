@@ -6,6 +6,14 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10-13 05:20 | CI triage | CI triage | 38350852064 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | c0ee1fc10 |
+| 2026-10-13 05:16 | Deploy production | Deploy production | 38350530561 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | c0ee1fc10 |
+| 2026-10-13 05:16 | CI triage | CI triage | 38350530463 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | c0ee1fc10 |
+| 2026-10-13 05:11 | CI triage | CI triage | 38350101969 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | c0ee1fc10 |
+| 2026-10-13 05:11 | Deploy production | Deploy production | 38350097637 | Resolve the build to deploy=skipped Roll out to the VPS=skipped Apply migration SQL (if the API changed)=skipped | SKIPPED | c0ee1fc10 |
+| 2026-10-13 05:11 | CI triage | CI triage | 38350097614 | Classify the failed run (jev-1.13.0)=success | SUCCESS | c0ee1fc10 |
+| 2026-10-13 05:05 | Speaking Module CI | Speaking Module CI | 38349658341 | migrations-check=success secrets-scan=success | SUCCESS | c0ee1fc10 |
+| 2026-10-13 05:05 | Build images | Build images | 38349658372 | build-web=success Syntax gate (seconds)=success Deployment contract guards=success build-backup=skipped Detect what changed=success Retag unchanged db-backup=success Retag unchanged agent-gateway=success build-api=success build-agent-gateway=skipped Typecheck + lint=success Publish verified release provenance=success | SUCCESS | c0ee1fc10 |
 | 2026-10-13 04:32 | CI triage | CI triage | 38346910500 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 92ef5b091 |
 | 2026-10-13 04:27 | CI triage | CI triage | 38346565113 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 92ef5b091 |
 | 2026-10-13 04:27 | Deploy production | Deploy production | 38346565122 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 92ef5b091 |

@@ -407,6 +407,23 @@ Six scenarios need a human hand and are the owner's: blurred-photo capture, hand
 real voice recording, live pause-and-coach voice role-play, sensitive-note photo, second-device
 continuity. Everything else is machine-runnable.
 
+## Candidate Query Bank slice (13 Oct 2026) - LIVE, owner QA pending
+
+Owner requirement `Sami_Candidate_Query_Bank_and_Multimodal_Requirements.pdf`: 200 canonical candidate
+questions, deterministic location/entitlement resolution, scanned/mixed PDF and voice accuracy, high-impact
+fact confirmation, admin correction loop and a per-release regression pack. Design, root causes, admin
+operations and UAT steps: [`SAMI-QUERY-BANK.md`](SAMI-QUERY-BANK.md); verbatim source:
+[`SAMI-QUERY-BANK-SOURCE.md`](SAMI-QUERY-BANK-SOURCE.md).
+
+| Item | State |
+| --- | --- |
+| Commit | `c0ee1fc10` (Build images 38349658372 success on attempt 2 after the known stale web-mounts cache OOM, Deploy production 38350530561 success; web/API ready/live 200, route-manifest 200) |
+| P0 Listening Recalls | Registry path corrected to `/recalls/words` (Recalls module + eligible subscription); paraphrases resolve to one `resource_id` |
+| Scanned PDF "cannot be read" | Root cause was a `varchar(64)` operation id overflow in `OcrService`; per-page OCR with provenance and typed errors now |
+| Admin | `/admin/companion/navigation` (resources, intents, unresolved, reports, self-check); migration `20270130090000_AddSamiQueryBank` |
+| Evidence | Compiled in Build images only. **Not tested - owner QA.** Run the admin Self-check, then the manual UAT in `SAMI-QUERY-BANK.md` section 7 (scanned PDF, mixed PDF, Arabic voice, mixed voice, low-quality image/audio, cross-device, entitlement isolation) |
+| Known limits | Reading/Writing/Speaking Recalls are Unmapped by design (no page exists); one weak page sends a whole PDF to OCR; matcher is closed-vocabulary |
+
 ## Harness (local only, gitignored, never committed)
 
 `.tools-state/sami-ops/` — `lib.mjs` (hub client), `run-pack.mjs` (pack runner), `packs/*.mjs`
