@@ -50,7 +50,8 @@ public sealed class CompanionProgressNotificationService(
             .ToListAsync(ct);
 
         var today = clock.GetUtcNow().Date;
-        var weekStart = today.AddDays(-(int)(today.DayOfWeek == Sunday ? 6 : today.DayOfWeek - 1));
+        var daysSinceMonday = ((int)today.DayOfWeek + 6) % 7; // Monday=0
+        var weekStart = today.AddDays(-daysSinceMonday);
         var weekBucket = weekStart.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var sent = 0;
 
@@ -154,5 +155,4 @@ public sealed class CompanionProgressNotificationService(
         return !string.IsNullOrWhiteSpace(id);
     }
 
-    private const int Sunday = 0;
 }
