@@ -164,7 +164,7 @@ export function ListeningIntroCard(props: ListeningIntroCardProps) {
                 <strong className="text-navy">Exam-day setup guidance:</strong> use reliable audio,
                 a stable connection, and a comfortable display. Resolution, headset type, display
                 scale, VPN, and similar device checks are advisory on this platform and do not block
-                your AI practice attempt.
+                your practice attempt.
               </span>
             </li>
           ) : null}

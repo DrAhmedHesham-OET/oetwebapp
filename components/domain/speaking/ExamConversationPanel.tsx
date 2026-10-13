@@ -139,7 +139,7 @@ function LiveVoiceIndicator({ sessionId, requestedProvider, onVoiceStopReady, on
       ? 'Saving conversation…'
       : connected
         ? voice.recovering ? 'Reconnecting the patient…' : voice.phase === 'speaking' ? 'Patient speaking' : 'Live — the patient is listening'
-        : voice.connection === 'connecting' ? 'Connecting to the AI patient…' : 'Microphone off';
+        : voice.connection === 'connecting' ? 'Connecting to the virtual patient…' : 'Microphone off';
 
   return (
     <>

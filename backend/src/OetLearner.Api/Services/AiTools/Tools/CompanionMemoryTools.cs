@@ -651,7 +651,7 @@ public sealed class CompanionUpgradeTool(
         return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
         {
             blocked_need = need,
-            current_tier = context.Tier,
+            plan_level = context.Tier,
             where_to_buy = packages.Allowed ? packages.Url : null,
             eligible_packages = choices,
             choices_basis = "resolved live from the billing catalogue via CompanionPackagePolicy — no separate Sami subscription exists",
@@ -689,8 +689,8 @@ public sealed class CompanionNextBestActionTool(
         var context = await contexts.ResolveAsync(ctx.UserId!, new CompanionContextEnvelope(), ct);
         if (!context.ActionsEnabled) return CompanionToolGuards.ActionsOff();
 
-        var minutes = args.TryGetProperty("minutes_available", out var mEl) && mEl.ValueKind == JsonValueKind.Number
-            ? mEl.GetInt32() : 30;
+        var minutesStated = args.TryGetProperty("minutes_available", out var mEl) && mEl.ValueKind == JsonValueKind.Number;
+        var minutes = minutesStated ? mEl.GetInt32() : 30;
         var decision = await nextBest.DecideAsync(ctx.UserId!, context, minutes, ct);
         return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
         {
@@ -704,7 +704,12 @@ public sealed class CompanionNextBestActionTool(
                 target_url = decision.TargetUrl,
             },
             why = decision.Why,
-            instruction = "State the ONE chosen action and why, then offer to open/start it. Do not present a long menu.",
+            // The 30 minutes used when none was given is a search default, not something the learner said: without
+            // this the answer read "fits your 30 minutes" for a learner who never mentioned time.
+            minutes_available_stated = minutesStated,
+            instruction = minutesStated
+                ? "State the ONE chosen action and why, then offer to open/start it. Do not present a long menu."
+                : "State the ONE chosen action and why, then offer to open/start it. Do not present a long menu. The learner did not say how much time they have, so do not say the action fits their time or quote the minutes it was searched with.",
         }));
     }
 }
@@ -712,10 +717,11 @@ public sealed class CompanionNextBestActionTool(
 public sealed class CompanionTrainMistakesTool(
     ICompanionContextResolver contexts,
     IErrorDnaService errorDna,
+    LearnerDbContext db,
     TimeProvider clock) : IAiToolExecutor
 {
     public string Code => "companion_train_mistakes";
-    public string Description => "Build a short mixed drill from the learner's OWN evidenced recurring errors (Error DNA). Never invents weaknesses; returns fewer items when evidence is thin.";
+    public string Description => "Build a short mixed drill from the learner's OWN evidenced recurring errors (Error DNA). Never invents weaknesses; returns fewer items when evidence is thin. When no recurring error is saved it also returns a short summary of the learner's graded wrong answers (Reading and Listening).";
     public AiToolCategory Category => AiToolCategory.Read;
     public string JsonSchemaArgs => "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
 
@@ -747,14 +753,104 @@ public sealed class CompanionTrainMistakesTool(
             })
             .ToList();
 
+        // No saved recurring error is not the same as no evidence: the learner's graded answers still show where
+        // marks were lost. Only read them when there is nothing saved, so a learner with Error DNA is unchanged.
+        var gradedWrong = items.Count == 0 ? await GradedWrongAnswersAsync(args, ctx, ct) : null;
+
         return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
         {
             weakness_count = items.Count,
             items,
-            instruction = items.Count == 0
-                ? "There is no recorded error evidence yet — say so honestly and offer a short diagnostic instead of inventing weaknesses."
-                : "Deliver ONE item at a time from this drill and wait for the learner's answer; re-test missed items again later (spaced reinforcement).",
+            graded_wrong_answers = gradedWrong,
+            instruction = items.Count > 0
+                ? "Deliver ONE item at a time from this drill and wait for the learner's answer; re-test missed items again later (spaced reinforcement)."
+                : gradedWrong is not null
+                    ? "No repeated error pattern is saved yet, but the learner's graded answers show where marks were lost (graded_wrong_answers). Say that no repeated pattern is saved yet, then use those counts and reasons as the evidence in plain words. Never say there is no evidence, and never name a word or rule that is not in this data."
+                    : "There is no recorded error evidence yet — say so honestly and offer a short diagnostic instead of inventing weaknesses.",
         }));
+    }
+
+    /// <summary>
+    /// A small plain-English summary of the learner's graded wrong answers (Reading and Listening), taken from
+    /// <see cref="CompanionLearningFingerprintTool"/> itself so it keeps that tool's bounds, its exam-mode refusal
+    /// and its reads — there is no second copy of those queries to drift. Null when nothing graded was wrong or
+    /// the read fails: this is an extra, and it must never take the drill down.
+    /// </summary>
+    private async Task<object?> GradedWrongAnswersAsync(JsonElement args, AiToolContext ctx, CancellationToken ct)
+    {
+        try
+        {
+            var fingerprint = await new CompanionLearningFingerprintTool(contexts, db).ExecuteAsync(args, ctx, ct);
+            if (fingerprint.Outcome != AiToolOutcome.Success || fingerprint.ResultJson is not { } root
+                || root.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            // Listening parts are A1, A2, B1..B6, C1, C2: group them by part letter so the counts stay readable.
+            var byPart = new List<(string Subtest, string Part, int Wrong, int Graded)>();
+            void AddParts(string subtest, string block, bool groupByLetter)
+            {
+                if (!root.TryGetProperty(block, out var section) || section.ValueKind != JsonValueKind.Object
+                    || !section.TryGetProperty("parts", out var parts) || parts.ValueKind != JsonValueKind.Array)
+                {
+                    return;
+                }
+
+                var totals = new SortedDictionary<string, (int Wrong, int Graded)>(StringComparer.Ordinal);
+                foreach (var part in parts.EnumerateArray())
+                {
+                    if (!part.TryGetProperty("part", out var nameEl) || nameEl.GetString() is not { Length: > 0 } name
+                        || !part.TryGetProperty("answers", out var answersEl) || !answersEl.TryGetInt32(out var answers)
+                        || !part.TryGetProperty("correct", out var correctEl) || !correctEl.TryGetInt32(out var correct))
+                    {
+                        continue;
+                    }
+
+                    var key = groupByLetter ? name[..1] : name;
+                    totals.TryGetValue(key, out var soFar);
+                    totals[key] = (soFar.Wrong + Math.Max(0, answers - correct), soFar.Graded + answers);
+                }
+
+                foreach (var (key, total) in totals)
+                {
+                    if (total.Wrong > 0) byPart.Add((subtest, $"Part {key}", total.Wrong, total.Graded));
+                }
+            }
+
+            AddParts("Reading", "per_part", groupByLetter: false);
+            AddParts("Listening", "listening", groupByLetter: true);
+            if (byPart.Count == 0) return null;
+
+            // The fingerprint already words the Reading miss reasons in plain English; keep the three most common.
+            var reasons = new List<object>();
+            if (root.TryGetProperty("distractor_pattern", out var pattern) && pattern.ValueKind == JsonValueKind.Object
+                && pattern.TryGetProperty("by_miss_reason", out var reasonList) && reasonList.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var entry in reasonList.EnumerateArray().Take(3))
+                {
+                    if (entry.TryGetProperty("reason", out var reasonEl) && reasonEl.GetString() is { Length: > 0 } reason
+                        && entry.TryGetProperty("misses", out var missesEl) && missesEl.TryGetInt32(out var misses))
+                    {
+                        reasons.Add(new { reason, answers = misses });
+                    }
+                }
+            }
+
+            return new
+            {
+                wrong_answers_total = byPart.Sum(p => p.Wrong),
+                by_part = byPart
+                    .Select(p => new { subtest = p.Subtest, part = p.Part, wrong = p.Wrong, graded = p.Graded })
+                    .ToList(),
+                most_common_reasons = reasons,
+                basis = "Answers the graders marked wrong: the most recent graded Reading attempts and graded Listening answers. This is graded evidence, not a saved repeated-error pattern.",
+            };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     private static string DrillPromptFor(ErrorDnaEntry w) => w.Category switch

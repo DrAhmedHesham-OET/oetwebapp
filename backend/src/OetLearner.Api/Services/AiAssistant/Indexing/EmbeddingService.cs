@@ -7,6 +7,7 @@ using OetLearner.Api.Configuration;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.Seeding;
 using OetLearner.Api.Services.Settings;
 
 namespace OetLearner.Api.Services.AiAssistant.Indexing;
@@ -15,6 +16,10 @@ namespace OetLearner.Api.Services.AiAssistant.Indexing;
 /// Generates embeddings via the OpenAI-compatible embeddings endpoint.
 /// Falls back to a deterministic hash-based local embedding when no
 /// embedding provider is configured.
+///
+/// The SEMANTIC-only methods (<see cref="TryGetSemanticModelAsync"/>, <see cref="TryEmbedSemanticBatchAsync"/>)
+/// prefer the Voyage AI registry row (<see cref="VoyageProviderDefaults"/>) when it is active AND holds a
+/// key, and are otherwise exactly the gateway path. The hash-vector methods never use Voyage.
 ///
 /// Docker/Migration Notes:
 /// - PostgreSQL needs pgvector extension: CREATE EXTENSION IF NOT EXISTS vector;
@@ -27,24 +32,56 @@ public sealed class EmbeddingService : IEmbeddingService
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IOptions<AiProviderOptions> _options;
     private readonly IRuntimeSettingsProvider _settingsProvider;
+    private readonly IAiProviderRegistry _providerRegistry;
     private readonly ILogger<EmbeddingService> _logger;
     private readonly IDirectAiCallRecorder? _usageRecorder;
 
-    private const int DefaultDimension = 1536;
+    /// <summary>The <c>vector(1536)</c> column width; shorter provider vectors are zero-padded to it.</summary>
+    internal const int DefaultDimension = 1536;
     private const int BatchSize = 20;
+
+    // The registry client refuses redirects, so a 30x can never leave the host the SSRF guard checked.
+    private static readonly TimeSpan VoyageTimeout = TimeSpan.FromSeconds(60);
 
     public EmbeddingService(
         IHttpClientFactory httpClientFactory,
         IOptions<AiProviderOptions> options,
         IRuntimeSettingsProvider settingsProvider,
+        IAiProviderRegistry providerRegistry,
         ILogger<EmbeddingService> logger,
         IDirectAiCallRecorder? usageRecorder = null)
     {
         _httpClientFactory = httpClientFactory ?? throw new ArgumentNullException(nameof(httpClientFactory));
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _settingsProvider = settingsProvider ?? throw new ArgumentNullException(nameof(settingsProvider));
+        _providerRegistry = providerRegistry ?? throw new ArgumentNullException(nameof(providerRegistry));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _usageRecorder = usageRecorder;
+    }
+
+    /// <summary>The Voyage row as resolved for one call: base URL, decrypted key, model, and the row's
+    /// per-1K-token price (admin-editable on /admin/ai-providers).</summary>
+    private sealed record VoyageTarget(string BaseUrl, string ApiKey, string Model, decimal PricePer1kTokens);
+
+    /// <summary>
+    /// The Voyage row when it is ACTIVE and holds a readable key, else null (the registry returns only
+    /// active rows and null for a keyless or undecryptable one). Never logs or returns the key beyond
+    /// the in-memory target.
+    /// </summary>
+    private async Task<VoyageTarget?> TryResolveVoyageAsync(CancellationToken ct)
+    {
+        var row = await _providerRegistry.FindByCodeAsync(VoyageProviderDefaults.ProviderCode, ct);
+        // The keyless/inactive case is the common one until the owner pastes the key: one cheap query.
+        if (row is null || string.IsNullOrWhiteSpace(row.BaseUrl) || string.IsNullOrWhiteSpace(row.EncryptedApiKey))
+            return null;
+
+        var apiKey = await _providerRegistry.GetPlatformKeyAsync(row.Code, ct);
+        if (string.IsNullOrWhiteSpace(apiKey)) return null;
+
+        var model = string.IsNullOrWhiteSpace(row.DefaultModel)
+            ? VoyageProviderDefaults.DefaultModel
+            : row.DefaultModel.Trim();
+        return new VoyageTarget(row.BaseUrl.Trim(), apiKey, model, row.PricePer1kPromptTokens);
     }
 
     public async Task<float[]> EmbedAsync(string text, CancellationToken ct)
@@ -56,25 +93,25 @@ public sealed class EmbeddingService : IEmbeddingService
         return results[0];
     }
 
+    // One query text through the SAME provider TryGetSemanticModelAsync names (Voyage when its row is active
+    // and keyed, else the gateway), so a vector from here is always comparable with vectors stored under
+    // that model tag. Retrieval must never compare a hash vector as semantic evidence; API failures
+    // propagate to the caller's keyword fallback.
     public async Task<float[]?> TryEmbedSemanticAsync(string text, CancellationToken ct)
     {
-        var effective = await _settingsProvider.GetAsync(ct);
-        var baseUrl = effective.AiGateway.BaseUrl;
-        var apiKey = _options.Value.ApiKey;
-        if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(baseUrl)
-            || string.IsNullOrWhiteSpace(apiKey) || IsUbagEmbeddingsBaseUrl(baseUrl))
-            return null;
+        if (string.IsNullOrWhiteSpace(text)) return null;
 
-        // Retrieval must never compare a random hash query vector as semantic
-        // evidence. API failures propagate to the retriever's keyword fallback;
-        // the existing physical-call recorder still accounts for the request.
-        var vectors = await CallEmbeddingApiAsync(new List<string> { text }, baseUrl,
-            apiKey, effective.AiAssistant.EmbeddingModel, ct);
-        return vectors.Count == 1 ? vectors[0] : null;
+        var vectors = await TryEmbedSemanticBatchAsync(new[] { text }, ct, isQuery: true);
+        return vectors is { Count: 1 } ? vectors[0] : null;
     }
 
     public async Task<string?> TryGetSemanticModelAsync(CancellationToken ct)
     {
+        // An active Voyage row WITH a key is the semantic provider. Its tag carries provider + model +
+        // output dimension, so vectors from another provider or model are never compared with these.
+        if (await TryResolveVoyageAsync(ct) is { } voyage)
+            return VoyageProviderDefaults.ModelTag(voyage.Model);
+
         var effective = await _settingsProvider.GetAsync(ct);
         var baseUrl = effective.AiGateway.BaseUrl;
         if (string.IsNullOrWhiteSpace(baseUrl)
@@ -88,24 +125,46 @@ public sealed class EmbeddingService : IEmbeddingService
         return string.IsNullOrWhiteSpace(model) ? null : model.Trim();
     }
 
-    public async Task<List<float[]>?> TryEmbedSemanticBatchAsync(IReadOnlyList<string> texts, CancellationToken ct)
+    public async Task<List<float[]>?> TryEmbedSemanticBatchAsync(
+        IReadOnlyList<string> texts, CancellationToken ct, bool isQuery = false)
     {
         if (texts == null || texts.Count == 0)
             return new List<float[]>();
 
-        var effective = await _settingsProvider.GetAsync(ct);
-        var baseUrl = effective.AiGateway.BaseUrl;
-        var apiKey = _options.Value.ApiKey;
-        if (string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(apiKey) || IsUbagEmbeddingsBaseUrl(baseUrl))
-            return null;
+        // Voyage when its row is active and keyed; otherwise exactly the gateway path below. A Voyage
+        // failure propagates (never hash vectors, never a silent switch to the gateway): the caller
+        // stores these vectors under the tag TryGetSemanticModelAsync returned for the same provider.
+        var voyage = await TryResolveVoyageAsync(ct);
+        string baseUrl;
+        string apiKey;
+        string model;
+        if (voyage is not null)
+        {
+            baseUrl = voyage.BaseUrl;
+            apiKey = voyage.ApiKey;
+            model = voyage.Model;
+        }
+        else
+        {
+            var effective = await _settingsProvider.GetAsync(ct);
+            var gatewayBaseUrl = effective.AiGateway.BaseUrl;
+            var gatewayKey = _options.Value.ApiKey;
+            if (string.IsNullOrWhiteSpace(gatewayBaseUrl) || string.IsNullOrWhiteSpace(gatewayKey)
+                || IsUbagEmbeddingsBaseUrl(gatewayBaseUrl))
+                return null;
 
-        var model = effective.AiAssistant.EmbeddingModel;
+            baseUrl = gatewayBaseUrl;
+            apiKey = gatewayKey;
+            model = effective.AiAssistant.EmbeddingModel;
+        }
+
         var all = new List<float[]>(texts.Count);
         for (var i = 0; i < texts.Count; i += BatchSize)
         {
             ct.ThrowIfCancellationRequested();
             var batch = texts.Skip(i).Take(BatchSize).ToList();
-            var vectors = await CallEmbeddingApiAsync(batch, baseUrl, apiKey, model, ct, uniqueOperation: true);
+            var vectors = await CallEmbeddingApiAsync(
+                batch, baseUrl, apiKey, model, ct, uniqueOperation: true, voyage: voyage, isQuery: isQuery);
             if (vectors.Count != batch.Count)
                 throw new InvalidOperationException("The embedding provider returned an unexpected number of vectors.");
             all.AddRange(vectors);
@@ -216,21 +275,42 @@ public sealed class EmbeddingService : IEmbeddingService
     /// behaviour on purpose, because their stored vectors are hash vectors and giving them real
     /// query vectors would make their similarity ranking worse, not better.
     /// </param>
+    /// <param name="voyage">
+    /// Non-null sends the Voyage-shaped request (<see cref="VoyageProviderDefaults.BuildEmbeddingsPayload"/>)
+    /// and records the call under provider id <c>voyage</c> with its billed tokens and the row's price.
+    /// Null is the existing OpenAI-shaped request, unchanged. <paramref name="isQuery"/> only matters
+    /// to Voyage (<c>input_type</c>).
+    /// </param>
     private async Task<List<float[]>> CallEmbeddingApiAsync(
         List<string> texts, string baseUrl, string apiKey, string model, CancellationToken ct,
-        bool uniqueOperation = false)
+        bool uniqueOperation = false, VoyageTarget? voyage = null, bool isQuery = false)
     {
-        var client = _httpClientFactory.CreateClient("AiEmbedding");
+        // Same guard every registry row obeys (https, no loopback / IP literal / private address),
+        // run immediately before provider traffic.
+        if (voyage is not null)
+        {
+            var unsafeBaseUrlReason = AiProviderConnectionTester.GetUnsafeBaseUrlReason(baseUrl);
+            if (unsafeBaseUrlReason is not null)
+                throw new InvalidOperationException(unsafeBaseUrlReason);
+        }
+
+        var providerId = voyage is null ? "openai-embeddings" : VoyageProviderDefaults.ProviderCode;
+
+        var client = _httpClientFactory.CreateClient(voyage is null ? "AiEmbedding" : "AiRegistryClient");
+        if (voyage is not null) client.Timeout = VoyageTimeout;
         var normalizedBaseUrl = baseUrl.TrimEnd('/');
         client.BaseAddress = new Uri(normalizedBaseUrl + "/");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
 
-        var payload = new
-        {
-            model,
-            input = texts,
-            dimensions = DefaultDimension
-        };
+        // Voyage rejects OpenAI's `dimensions` and needs `input_type` / `output_dimension`.
+        object payload = voyage is null
+            ? new
+            {
+                model,
+                input = texts,
+                dimensions = DefaultDimension
+            }
+            : VoyageProviderDefaults.BuildEmbeddingsPayload(model, texts, isQuery);
 
         var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
         {
@@ -268,7 +348,7 @@ public sealed class EmbeddingService : IEmbeddingService
             response = await DirectAiOperationReconciler.RunAsync(
                 _usageRecorder,
                 lease,
-                "openai-embeddings",
+                providerId,
                 async () => await client.SendAsync(request, ct),
                 ct);
         }
@@ -288,10 +368,24 @@ public sealed class EmbeddingService : IEmbeddingService
                         FeatureCode: AiFeatureCodes.EmbeddingsGenerate,
                         RulebookVersion: null, PromptTemplateId: null,
                         SystemPrompt: null, UserPrompt: null, StartedAt: startedAt),
-                    "openai-embeddings", model, AiCallOutcome.ProviderError,
+                    providerId, model, AiCallOutcome.ProviderError,
                     $"http_{(int)response.StatusCode}", "embedding_http_error",
                     (int)sw.ElapsedMilliseconds, "embeddings.failed", ct,
                     operationId: lease.OperationId, attemptNumber: lease.AttemptNumber);
+
+                // Close the Voyage operation so a rate-limited bulk build does not leave a leased
+                // operation and its budget hold behind for every refused batch.
+                if (voyage is not null && lease.OperationId is not null)
+                {
+                    await _usageRecorder.CompleteOperationAsync(
+                        lease.OperationId,
+                        AiOperationState.FailedTerminal,
+                        null,
+                        providerId,
+                        model,
+                        CancellationToken.None,
+                        lease.BudgetReservation);
+                }
             }
             response.EnsureSuccessStatusCode();
         }
@@ -314,10 +408,16 @@ public sealed class EmbeddingService : IEmbeddingService
             results.Add(embedding);
         }
 
+        // A Voyage vector wider than the column would be silently truncated below, which is not a
+        // meaning-preserving operation; refuse it instead (the capability probe reports the same).
+        if (voyage is not null && results.Any(r => r.Length > DefaultDimension))
+            throw new InvalidOperationException(
+                $"The embedding model '{model}' returned vectors wider than {DefaultDimension}; choose a model/dimension that fits.");
+
         // UBAG facade serves deterministic hash vectors (same contract shape,
         // float arrays). Pad/truncate defensively so a dimension drift can
         // never corrupt a vector column — the failure mode is a padded row,
-        // never a short write.
+        // never a short write. (Zero padding preserves cosine similarity.)
         for (var i = 0; i < results.Count; i++)
         {
             if (results[i].Length != DefaultDimension)
@@ -333,13 +433,32 @@ public sealed class EmbeddingService : IEmbeddingService
         {
             var approxTokens = texts.Sum(t => Math.Max(1, t.Length / 4));
             var costUsd = Math.Max(0.00001m, approxTokens * 0.00000002m);
+            AiUsage? usage = null;
+            if (voyage is not null)
+            {
+                // Voyage reports the billed tokens; the chars/4 estimate only covers an absent field.
+                // Cost is the row's own per-1K price (seeded as an estimate to verify, admin-editable).
+                var billedTokens = approxTokens;
+                if (doc.RootElement.TryGetProperty("usage", out var usageElement)
+                    && usageElement.ValueKind == JsonValueKind.Object
+                    && usageElement.TryGetProperty("total_tokens", out var totalTokens)
+                    && totalTokens.TryGetInt32(out var reported)
+                    && reported > 0)
+                {
+                    billedTokens = reported;
+                }
+
+                usage = new AiUsage { PromptTokens = billedTokens };
+                costUsd = billedTokens / 1000m * voyage.PricePer1kTokens;
+            }
+
             var usageId = await _usageRecorder.RecordSuccessAsync(
                 new AiUsageContext(
                     UserId: null, AuthAccountId: null, TenantId: null,
                     FeatureCode: AiFeatureCodes.EmbeddingsGenerate,
                     RulebookVersion: null, PromptTemplateId: null,
                     SystemPrompt: null, UserPrompt: null, StartedAt: startedAt),
-                "openai-embeddings", model, usage: null,
+                providerId, model, usage,
                 (int)sw.ElapsedMilliseconds, $"embeddings.n={texts.Count}", costUsd, ct,
                 operationId: lease.OperationId, attemptNumber: lease.AttemptNumber);
             if (lease.OperationId is not null)
@@ -348,7 +467,7 @@ public sealed class EmbeddingService : IEmbeddingService
                     lease.OperationId,
                     AiOperationState.Completed,
                     usageId,
-                    "openai-embeddings",
+                    providerId,
                     model,
                     CancellationToken.None,
                     lease.BudgetReservation);

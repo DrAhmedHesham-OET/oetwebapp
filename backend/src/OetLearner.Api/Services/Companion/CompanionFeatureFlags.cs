@@ -72,8 +72,35 @@ public sealed class CompanionFeatureFlags(LearnerDbContext db, ILogger<Companion
 
     public Task<bool> IsScoreDisplayEnabledAsync(CancellationToken ct) => IsFlagOnAsync(ScoreDisplayKey, ct);
 
-    public Task<bool> IsPlatformFlagOnAsync(string key, CancellationToken ct) =>
-        string.IsNullOrWhiteSpace(key) ? Task.FromResult(false) : IsFlagOnAsync(key, ct);
+    // Surfaces whose own service reads a MISSING row as ON (VideoLibraryLearnerService also accepts the
+    // "video-library" alias; StrategyGuideService). The companion must read them the same way, otherwise it
+    // tells a learner that a page that works is "switched off".
+    private static readonly Dictionary<string, string[]> OpenByDefault = new(StringComparer.Ordinal)
+    {
+        ["video_library"] = ["video_library", "video-library"],
+        ["strategy_guides"] = ["strategy_guides", "strategy-guides"],
+    };
+
+    public async Task<bool> IsPlatformFlagOnAsync(string key, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return false;
+        if (!OpenByDefault.TryGetValue(key, out var keys)) return await IsFlagOnAsync(key, ct);
+
+        try
+        {
+            var flag = await db.FeatureFlags
+                .AsNoTracking()
+                .Where(f => keys.Contains(f.Key))
+                .OrderByDescending(f => f.UpdatedAt)
+                .FirstOrDefaultAsync(ct);
+            return flag?.Enabled ?? true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Platform flag '{Key}' could not be read; failing closed.", key);
+            return false;
+        }
+    }
 
     private async Task<bool> IsFlagOnAsync(string key, CancellationToken ct)
     {

@@ -104,24 +104,51 @@ public sealed class CompanionLearningFingerprintTool(
         "ReadingAnswer rows the Reading grader set IsCorrect on. Answers held for integrity or multiple-selection " +
         "review have IsCorrect = null and are excluded, as are questions the learner never answered.";
 
+    // Labels and tags below are read back to the learner by the model, so they are plain English rather than
+    // enum names or snake_case codes ("outofscope", "wrong_text" were being quoted in answers).
     private static readonly (ReadingConfidence Level, string Label)[] ConfidenceLevels =
     [
         (ReadingConfidence.Guessed, "guessed"),
         (ReadingConfidence.Unsure, "unsure"),
-        (ReadingConfidence.FairlySure, "fairly_sure"),
+        (ReadingConfidence.FairlySure, "fairly sure"),
         (ReadingConfidence.Certain, "certain"),
     ];
 
     private static readonly (ReadingDistractorCategory Category, string Label)[] DistractorLabels =
     [
-        (ReadingDistractorCategory.Opposite, "opposite"),
-        (ReadingDistractorCategory.TooBroad, "too_broad"),
-        (ReadingDistractorCategory.TooSpecific, "too_specific"),
-        (ReadingDistractorCategory.WrongSpeaker, "wrong_speaker"),
-        (ReadingDistractorCategory.NotInText, "not_in_text"),
-        (ReadingDistractorCategory.DistortedDetail, "distorted_detail"),
-        (ReadingDistractorCategory.OutOfScope, "out_of_scope"),
+        (ReadingDistractorCategory.Opposite, "meant the opposite of the text"),
+        (ReadingDistractorCategory.TooBroad, "went too broad"),
+        (ReadingDistractorCategory.TooSpecific, "went too specific"),
+        (ReadingDistractorCategory.WrongSpeaker, "credited to the wrong person"),
+        (ReadingDistractorCategory.NotInText, "was not in the text"),
+        (ReadingDistractorCategory.DistortedDetail, "distorted a detail"),
+        (ReadingDistractorCategory.OutOfScope, "was on a different topic from the text"),
     ];
+
+    /// <summary>The grader's Reading miss-reason codes in plain English; an unknown code reads as unclassified.</summary>
+    private static string PlainMissReason(string? code) => code switch
+    {
+        "blank" => "left blank",
+        "spelling" => "right idea, but spelled or cased wrongly",
+        "number_form" => "singular or plural form was wrong",
+        "distractor" => "picked an option that looked right but was a trap",
+        "wrong_text" => "matched to the wrong text",
+        "incomplete" => "answer was incomplete",
+        "wrong" => "answer was wrong",
+        _ => "reason not classified",
+    };
+
+    /// <summary>A Listening distractor tag in plain English (the enum name is never shown).</summary>
+    private static string PlainListeningDistractor(ListeningDistractorCategory category) => category switch
+    {
+        ListeningDistractorCategory.TooStrong => "option was stronger than what the speaker said",
+        ListeningDistractorCategory.TooWeak => "option was weaker than what the speaker said",
+        ListeningDistractorCategory.WrongSpeaker => "option was credited to the wrong speaker",
+        ListeningDistractorCategory.OppositeMeaning => "option meant the opposite of what was said",
+        ListeningDistractorCategory.ReusedKeyword => "option reused a word from the audio with a different meaning",
+        ListeningDistractorCategory.OutOfScope => "option went beyond what the audio said",
+        _ => "other trap",
+    };
 
     public async Task<AiToolExecutionResult> ExecuteAsync(JsonElement args, AiToolContext ctx, CancellationToken ct)
     {
@@ -297,7 +324,7 @@ public sealed class CompanionLearningFingerprintTool(
 
         var missReasons = incorrect
             .GroupBy(r => string.IsNullOrWhiteSpace(r.MissReason) ? "unclassified" : r.MissReason!)
-            .Select(g => new { reason = g.Key, misses = g.Count() })
+            .Select(g => new { reason = PlainMissReason(g.Key), misses = g.Count() })
             .OrderByDescending(x => x.misses)
             .ThenBy(x => x.reason, StringComparer.Ordinal)
             .ToList();
@@ -370,7 +397,7 @@ public sealed class CompanionLearningFingerprintTool(
             },
             high_confidence = new
             {
-                levels = new[] { "fairly_sure", "certain" },
+                levels = new[] { "fairly sure", "certain" },
                 answers = confidence.HighAnswers,
                 accuracy_percent = confidence.HighAccuracyPercent,
             },
@@ -477,8 +504,7 @@ public sealed class CompanionLearningFingerprintTool(
             basis =
                 "A distractor category is recorded only when the wrong option the learner picked carried authoring " +
                 "metadata, so untagged misses are counted but not attributed. Miss reasons are the grader's own " +
-                "classification of the same misses (blank / spelling / number_form / distractor / wrong_text / " +
-                "incomplete / wrong).",
+                "classification of the same misses, already worded in plain English; repeat them as written.",
             instruction = taggedMisses.Count == 0
                 ? "None of the missed options carried distractor metadata, so no distractor pattern can be named. " +
                   "Report the miss reasons instead, and do not invent a distractor type."
@@ -556,7 +582,7 @@ public sealed class CompanionLearningFingerprintTool(
                         top_distractors = gRows
                             .Where(r => r.Distractor is not null)
                             .GroupBy(r => r.Distractor!.Value)
-                            .Select(dg => new { category = dg.Key.ToString().ToLowerInvariant(), misses = dg.Count() })
+                            .Select(dg => new { category = PlainListeningDistractor(dg.Key), misses = dg.Count() })
                             .OrderByDescending(x => x.misses)
                             .Take(3),
                         tagged_misses = tagged,

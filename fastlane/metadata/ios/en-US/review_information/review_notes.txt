@@ -9,7 +9,7 @@ WHAT TO REVIEW
 - After sign-in you land on the Dashboard. Navigation groups: Course Materials; Listening Practice; Reading Practice; Writing Practice; Speaking Practice.
 - Course Materials may include protected video lessons streamed inside the app only.
 - Listening/Reading open timed practice and full exams; submit to see review screens with transcripts and answer tabs.
-- Writing accepts a letter/case-note submission and returns AI feedback (consumes AI credits visible in the app).
+- Writing accepts a letter/case-note submission and returns an assessment with feedback generated with AI processing (consumes credits visible in the app).
 - Speaking requires microphone permission; recording, playback and submission are exercised there.
 - Settings includes Account Deletion, which fully initiates deletion of the account and its data.
 

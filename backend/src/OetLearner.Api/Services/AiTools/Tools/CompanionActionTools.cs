@@ -298,9 +298,11 @@ public sealed class CompanionShowAllowanceTool(
         var costs = await creditCosts.GetAllAsync(ct);
         return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
         {
-            tier = context.Tier,
+            // Plain keys on purpose: the model reads these back to the learner, and "tier" and "AI credits" are
+            // wording the owner removed (it says "credits", and never a tier for a package).
+            plan_level = context.Tier,
             has_subscription = context.HasEligibleSubscription,
-            ai_credits_remaining = context.AiCreditsRemaining,
+            credits_remaining = context.AiCreditsRemaining,
             // False means no new charge can be made at all right now — the
             // companion must say so rather than promise a chargeable action.
             charging_enabled = context.CreditConsumptionEnabled,

@@ -155,23 +155,127 @@ public sealed class GetUserRecentAttemptsTool : IAiToolExecutor
         if (limit < 1) limit = 1;
         if (limit > 10) limit = 10;
 
+        // Reading and Listening papers are attempted in their own tables, not in Attempts, so a learner with graded
+        // Reading attempts read as having none. Their paper attempts are listed first; the generic attempts below
+        // stay the answer for every other skill, and for these two when no paper attempt exists.
+        if (skill is "reading" or "listening")
+        {
+            var paper = await PaperAttemptsAsync(skill, ctx.UserId!, limit, ct);
+            if (paper is not null)
+            {
+                return new AiToolExecutionResult(AiToolOutcome.Success, LookupRulebookRuleTool.ToJson(paper));
+            }
+        }
+
         var rows = await _db.Attempts.AsNoTracking()
             .Where(a => a.UserId == ctx.UserId && a.SubtestCode == skill)
             .OrderByDescending(a => a.SubmittedAt ?? a.StartedAt)
             .Take(limit)
+            .Select(a => new { a.Id, a.State, a.StartedAt, a.SubmittedAt, a.ElapsedSeconds })
+            .ToListAsync(ct);
+
+        // The state is worded for the learner: the enum name ("inprogress") was being read back to them.
+        var attempts = rows
             .Select(a => new
             {
                 id = a.Id,
-                state = a.State.ToString().ToLowerInvariant(),
+                state = PlainAttemptState(a.State.ToString()),
                 started_at = a.StartedAt,
                 submitted_at = a.SubmittedAt,
                 elapsed_seconds = a.ElapsedSeconds,
             })
-            .ToListAsync(ct);
+            .ToList();
 
         return new AiToolExecutionResult(AiToolOutcome.Success,
-            LookupRulebookRuleTool.ToJson(new { attempts = rows }));
+            LookupRulebookRuleTool.ToJson(new { attempts }));
     }
+
+    /// <summary>
+    /// The learner's own Reading or Listening paper attempts with their scores, newest first, plus how many are on
+    /// record. Null when there are none, so the caller falls back to the generic attempts.
+    /// </summary>
+    private async Task<object?> PaperAttemptsAsync(string skill, string userId, int limit, CancellationToken ct)
+    {
+        const string countBasis = "Counts every paper attempt on record, drills and mini-tests included.";
+
+        if (skill == "reading")
+        {
+            var query = _db.ReadingAttempts.AsNoTracking().Where(a => a.UserId == userId);
+            var total = await query.CountAsync(ct);
+            if (total == 0) return null;
+
+            var submitted = await query.CountAsync(a => a.Status == ReadingAttemptStatus.Submitted, ct);
+            var rows = await query
+                .OrderByDescending(a => a.SubmittedAt ?? a.StartedAt)
+                .Take(limit)
+                .Select(a => new { a.Id, a.Status, a.StartedAt, a.SubmittedAt, a.RawScore, a.MaxRawScore, a.ScaledScore })
+                .ToListAsync(ct);
+
+            return new
+            {
+                attempts = rows
+                    .Select(a => new
+                    {
+                        id = a.Id,
+                        state = PlainAttemptState(a.Status.ToString()),
+                        started_at = a.StartedAt,
+                        submitted_at = a.SubmittedAt,
+                        raw_score = a.RawScore,
+                        max_raw_score = a.MaxRawScore,
+                        scaled_score_out_of_500 = a.ScaledScore,
+                    })
+                    .ToList(),
+                reading_attempts_on_record = total,
+                submitted_attempts_on_record = submitted,
+                basis = countBasis,
+            };
+        }
+
+        var listeningQuery = _db.ListeningAttempts.AsNoTracking().Where(a => a.UserId == userId);
+        var listeningTotal = await listeningQuery.CountAsync(ct);
+        if (listeningTotal == 0) return null;
+
+        var listeningSubmitted = await listeningQuery.CountAsync(a => a.Status == ListeningAttemptStatus.Submitted, ct);
+        var listeningRows = await listeningQuery
+            .OrderByDescending(a => a.SubmittedAt ?? a.StartedAt)
+            .Take(limit)
+            .Select(a => new { a.Id, a.Status, a.StartedAt, a.SubmittedAt, a.RawScore, a.MaxRawScore, a.ScaledScore })
+            .ToListAsync(ct);
+
+        return new
+        {
+            attempts = listeningRows
+                .Select(a => new
+                {
+                    id = a.Id,
+                    state = PlainAttemptState(a.Status.ToString()),
+                    started_at = a.StartedAt,
+                    submitted_at = a.SubmittedAt,
+                    raw_score = a.RawScore,
+                    max_raw_score = a.MaxRawScore,
+                    scaled_score_out_of_500 = a.ScaledScore,
+                })
+                .ToList(),
+            listening_attempts_on_record = listeningTotal,
+            submitted_attempts_on_record = listeningSubmitted,
+            basis = countBasis,
+        };
+    }
+
+    /// <summary>An attempt status in plain English for the learner (generic, Reading and Listening attempts).</summary>
+    private static string PlainAttemptState(string status) => status switch
+    {
+        "NotStarted" => "not started",
+        "InProgress" => "in progress, not submitted yet",
+        "Paused" => "paused, not submitted yet",
+        "Submitted" => "submitted",
+        "Evaluating" => "submitted and being evaluated",
+        "Completed" => "completed and graded",
+        "Failed" => "could not be processed",
+        "Abandoned" => "abandoned before submitting",
+        "Expired" => "timed out before submitting",
+        _ => "status not recorded",
+    };
 }
 
 public sealed class SearchRecallSetTool : IAiToolExecutor

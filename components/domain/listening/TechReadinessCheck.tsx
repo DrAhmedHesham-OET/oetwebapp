@@ -10,7 +10,7 @@ import { prebufferAudioChunks } from '@/lib/listening/audio-prebuffer';
  * candidate's audio output before the strict FSM can advance out of `intro`.
  * Separate device, resolution, scale, and network requirements are
  * candidate-facing real-exam guidance only; they are recorded as telemetry
- * and never used to block an AI practice attempt.
+ * and never used to block a practice attempt.
  */
 
 type ProbeStatus = 'idle' | 'running' | 'ok' | 'failed';

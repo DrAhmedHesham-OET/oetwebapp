@@ -102,7 +102,7 @@ export function SpeakingAdmissionWait({ admission, subject, onAttempt, onLeave, 
             You&apos;re in the queue
           </h2>
           <p className="text-sm text-muted">
-            Live AI patients are very busy right now. Your {activity} starts as soon as a place is free.
+            Live virtual patients are very busy right now. Your {activity} starts as soon as a place is free.
           </p>
         </div>
       </div>

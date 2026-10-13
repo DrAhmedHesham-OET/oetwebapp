@@ -16,7 +16,7 @@ export interface SpeakingSelfPracticeButtonProps {
 
 export function SpeakingSelfPracticeButton({
   taskId,
-  label = 'Practise this scenario with the AI patient',
+  label = 'Practise this scenario with a virtual patient',
   className,
 }: SpeakingSelfPracticeButtonProps) {
   const router = useRouter();

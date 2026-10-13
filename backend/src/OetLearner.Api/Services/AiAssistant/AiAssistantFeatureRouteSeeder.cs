@@ -34,7 +34,9 @@ public sealed class AiAssistantFeatureRouteSeeder(
                                // Nor onto a row that does not participate in automatic selection
                                // (OpenCode, and every vendor row added since that column landed):
                                // reachable only by a deliberate pick, never as a seeded default.
-                               && provider.ParticipatesInAutoSelection)
+                               && provider.ParticipatesInAutoSelection
+                               // Nor onto the embeddings-only Voyage AI row: it has no chat endpoint.
+                               && provider.Code != OetLearner.Api.Services.Seeding.VoyageProviderDefaults.ProviderCode)
             .OrderBy(provider => provider.FailoverPriority)
             .FirstOrDefaultAsync(ct);
         if (defaultProvider is null)

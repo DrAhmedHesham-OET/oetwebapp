@@ -208,7 +208,9 @@ public sealed class AiProviderConnectionTester(
             ? (string.IsNullOrWhiteSpace(provider.DefaultModel) ? "mock" : provider.DefaultModel)
             : model.Trim();
 
+        // Voyage AI (embeddings-only) has no chat endpoint: its Test button probes /embeddings instead.
         if (provider.Category != AiProviderCategory.TextChat
+            || VoyageProviderDefaults.IsVoyageBaseUrl(provider.BaseUrl)
             || provider.Dialect is not (AiProviderDialect.OpenAiCompatible or AiProviderDialect.Cloudflare or AiProviderDialect.Copilot or AiProviderDialect.Anthropic))
         {
             steps.Add(new AiModelTestStep("pipeline",
@@ -717,6 +719,13 @@ public sealed class AiProviderConnectionTester(
             return new ProbePlan(jevProbe, null);
         }
 
+        // Voyage AI is embeddings-only (no /chat/completions): a one-word embedding with Voyage's own
+        // payload is the cheapest request that proves the key, the base URL and the model together.
+        if (VoyageProviderDefaults.IsVoyageBaseUrl(baseUrl))
+        {
+            return new ProbePlan(BuildVoyageEmbeddingsProbe(baseUrl, apiKey, provider.DefaultModel), null);
+        }
+
         // Keyless subscription sidecar rows: probe the sidecar's own health route. A real
         // completion would burn subscription quota, queue behind running grades on the sidecar's
         // single lane and outlive the 15 s probe timeout.
@@ -860,6 +869,17 @@ public sealed class AiProviderConnectionTester(
         if (IsUbagFacadeBaseUrl(baseUrl))
             body["ubag_nonce"] = Guid.NewGuid().ToString("N");
         req.Content = JsonContent.Create(body);
+        return req;
+    }
+
+    private static HttpRequestMessage BuildVoyageEmbeddingsProbe(string baseUrl, string apiKey, string? defaultModel)
+    {
+        var url = new Uri(new Uri(TrimBase(baseUrl) + "/", UriKind.Absolute), "embeddings");
+        var model = string.IsNullOrWhiteSpace(defaultModel) ? VoyageProviderDefaults.DefaultModel : defaultModel.Trim();
+        var req = new HttpRequestMessage(HttpMethod.Post, url);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        req.Content = JsonContent.Create(
+            VoyageProviderDefaults.BuildEmbeddingsPayload(model, new[] { "ping" }, isQuery: false));
         return req;
     }
 

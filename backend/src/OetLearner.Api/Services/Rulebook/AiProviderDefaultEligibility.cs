@@ -27,6 +27,8 @@ public static class AiProviderDefaultEligibility
     /// <summary>The single rule every implicit-default site must call.</summary>
     public static bool IsDefaultEligible(AiProvider row)
         => !WritingSubscriptionProviderDefaults.IsMarkerKey(row.EncryptedApiKey)
+           // An embeddings-only row (Voyage AI) has no chat endpoint; no toggle may make it a chat default.
+           && !VoyageProviderDefaults.IsEmbeddingsOnlyProvider(row.Code, row.BaseUrl)
            && row.ParticipatesInAutoSelection;
 
     /// <summary>
@@ -49,6 +51,8 @@ public static class AiProviderDefaultEligibility
     {
         if (WritingSubscriptionProviderDefaults.IsMarkerKey(row.EncryptedApiKey))
             return "Keyless subscription sidecar row (marker key) — reachable only through an explicit pipeline hop.";
+        if (VoyageProviderDefaults.IsEmbeddingsOnlyProvider(row.Code, row.BaseUrl))
+            return "Embeddings-only provider (Voyage AI) - it has no chat endpoint and serves embeddings.generate only.";
         if (!row.IsActive)
             return "Provider is switched off.";
         if (string.IsNullOrWhiteSpace(row.EncryptedApiKey))

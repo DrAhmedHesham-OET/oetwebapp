@@ -269,7 +269,7 @@ public sealed class AiCreditReservationService(
             {
                 "speaking" => "Speaking",
                 "writing" => "Writing",
-                _ => "AI",
+                _ => "Assessment",
             };
             await packageCredits.RefundAsync(
                 row.UserId,

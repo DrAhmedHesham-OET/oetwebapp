@@ -1,0 +1,59 @@
+# Voyage AI embeddings (provider code `voyage`)
+
+Owner directive 2026-10-14: one Voyage AI API key for all embeddings functionality.
+
+## What it is
+
+The semantic (multilingual, Arabic + English) embedding provider for the AI Learning Companion (Sami):
+the companion knowledge index and its repair pass, the companion retriever, and the Sami hybrid intent
+matcher (admin Self-Check items "A semantic (multilingual) embedding provider is configured" and
+"Every canonical wording has a stored vector").
+
+It is a normal provider row (TextChat / OpenAiCompatible, because in this registry embeddings ride on a
+text-chat row and the probed `SupportsEmbeddings` flag decides routing). It has **no chat endpoint**; do
+not route a chat feature or a pipeline hop at it.
+
+## Where the key goes
+
+1. `/admin/ai-providers` -> row **Voyage AI (embeddings)** -> Edit. The row is seeded **inactive and
+   keyless**, with auto-selection off, so seeding it never changed who answers any other feature.
+2. Paste the API key (stored encrypted, never shown again), tick **Active**, Save.
+3. Click **Test** (one-word embedding) and **Probe capabilities** (records `embeddings: yes` and the
+   vector dimension; nothing is assumed proven before this).
+4. Rebuild what was embedded under the old tag (Sami never compares vectors across providers):
+   - `/admin/ai-assistant/sami-live-run` -> **Rebuild knowledge**.
+   - `/admin/companion/navigation` -> **Matching** tab -> **Build missing** (or **Rebuild all**), then
+     **Calibrate**. Thresholds were set for the previous model; read the calibration before trusting them.
+
+## Behaviour
+
+- Endpoint `POST {BaseUrl}/embeddings`, base URL `https://api.voyageai.com/v1`, `Authorization: Bearer`.
+- Default model `voyage-3.5`; `output_dimension` 1024 (sent only for models documented to support it).
+  The `vector(1536)` column takes the vector **zero-padded to 1536**, which preserves cosine similarity.
+  A vector wider than 1536 is refused (never silently truncated).
+- Stored-vector tag: `voyage:<model>:<dimension>` (for example `voyage:voyage-3.5:1024`). Changing the
+  row's default model changes the tag, so Sami re-embeds under the new one.
+- `input_type`: stored text (knowledge chunks, canonical wordings) is `document`; a learner/admin query
+  (matcher, companion retriever) is `query`.
+- Batches of 20 texts, one `AiUsageRecord` per physical call (provider `voyage`, feature
+  `embeddings.generate`, tokens from `usage.total_tokens`).
+- **No key (or row inactive) = unchanged behaviour**: the gateway path, the UBAG exclusion and the hash
+  fallbacks are exactly what they were. Switching the row off returns to that path.
+- The other stores (codebase index, Writing scenario exemplars, live-class recording chunks) use the same
+  semantic-only methods and are re-embedded by `StoredEmbeddingRepair` under the same tag, so a switch to
+  Voyage re-embeds them too. `TryEmbedSemanticAsync` (single text) goes through the same provider as
+  `TryGetSemanticModelAsync`. The hash-fallback methods `EmbedAsync` / `EmbedBatchAsync` never use Voyage
+  and no vector they produce is stored under a semantic tag.
+- Voyage is embeddings-only: the capability gate refuses every chat feature for it, it is never a default
+  chat provider, and it is not offered as an AI pipeline hop.
+
+## Cost (TO VERIFY)
+
+The row's `PricePer1kPromptTokens` is seeded at 0.00006 USD per 1K tokens (about $0.06 per 1M for
+`voyage-3.5`). TO VERIFY (vendor price, checked 2026-10-14): recalled from Voyage's public price list, not
+re-read from the vendor page, and Voyage's free-token allowance is not modelled. Correct the row on
+`/admin/ai-providers`; cost estimates follow it. Also check the account's rate limits on the Voyage
+dashboard before a full Sami rebuild: a low-limit account answers 429, the build stops with the error
+shown, and **Build missing** resumes where it stopped.
+
+Code: `Services/Seeding/VoyageProviderDefaults.cs`, `Services/AiAssistant/Indexing/EmbeddingService.cs`.

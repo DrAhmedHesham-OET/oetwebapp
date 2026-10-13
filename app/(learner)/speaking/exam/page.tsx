@@ -65,7 +65,7 @@ export default function SpeakingExamLauncherPage() {
     }
   }, [router, starting, mockAttemptId, mockSectionId]);
 
-  // No reveal motion here: the production E2E clicks "Start AI exam" right after load.
+  // No reveal motion here: the production E2E clicks "Start Speaking Exam" right after load.
   return (
     <>
       <LearnerPageHero
@@ -84,9 +84,9 @@ export default function SpeakingExamLauncherPage() {
               <GraduationCap className="h-5 w-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <h2 className="font-bold text-navy">AI examiner</h2>
+              <h2 className="font-bold text-navy">Live virtual patient</h2>
               <p className="text-sm text-muted">
-                The AI plays the patient and marks your result. Uses 4 credits per exam (2 per card).
+                A virtual patient plays the patient role and your result is marked automatically. Uses 4 credits per exam (2 per card).
               </p>
             </div>
           </div>
@@ -97,7 +97,7 @@ export default function SpeakingExamLauncherPage() {
           ) : null}
           <Button className="mt-4 w-full" onClick={startAiExam} disabled={starting}>
             {starting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            Start AI exam
+            Start Speaking exam
           </Button>
         </Card>
 

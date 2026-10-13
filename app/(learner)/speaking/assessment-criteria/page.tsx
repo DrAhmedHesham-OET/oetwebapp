@@ -159,7 +159,7 @@ export default function SpeakingAssessmentCriteriaPage() {
 
       <Card padding="md" className="border-dashed">
         <p className="text-sm leading-6 text-muted">
-          Candidate reference only. This page is separate from internal grading prompts, AI audit rules,
+          Candidate reference only. This page is separate from internal grading prompts, audit rules,
           and tutor teaching material. Revisit it any time from{' '}
           <Link href="/speaking/selection" className="font-semibold text-primary hover:underline">
             Speaking selection

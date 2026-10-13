@@ -9,7 +9,7 @@ export interface ScoreBandGraphProps {
   tableVersion?: string | null;
   className?: string;
 }
-const PRACTICE_SCORE_LABEL = 'AI Practice Score — not an official OET result.';
+const PRACTICE_SCORE_LABEL = 'Practice Score — not an official OET result.';
 
 /**
  * Platform-branded score-band visualization. It deliberately uses a compact

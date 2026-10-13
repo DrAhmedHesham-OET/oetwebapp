@@ -329,6 +329,16 @@ public static class AiFeatureCapabilityRequirements
             return AllowedVerdict;
         }
 
+        // An embeddings-only vendor row (Voyage AI) is a TextChat row in the registry but has no chat
+        // endpoint, so no chat feature may be routed at it - even a plain-text one, which would otherwise
+        // be allowed without a probe below. Embeddings features were decided above, from the probed flag.
+        if (OetLearner.Api.Services.Seeding.VoyageProviderDefaults.IsEmbeddingsOnlyProvider(provider.Code, provider.BaseUrl))
+        {
+            return new Verdict(false,
+                $"'{featureCode}' is a chat feature, but '{provider.Code}' is an embeddings-only provider with no chat endpoint. "
+                + "It can serve embeddings.generate only.");
+        }
+
         return EvaluateChat(provider, capability, model, req.Capabilities, featureCode, req);
     }
 

@@ -756,7 +756,10 @@ public static class AiAssistantEndpoints
             });
             var routedModels = effectiveModels
                 .Concat(fallbackFlags.Where(f => f.Enabled).Select(f => f.Description ?? string.Empty))
-                .Where(m => !string.IsNullOrWhiteSpace(m));
+                .Where(m => !string.IsNullOrWhiteSpace(m))
+                // The effort is a separate control (the picker selects by the part before "|effort="), so a
+                // route saved with an effort must not list the same model a second time.
+                .Select(m => m.Split("|effort=", 2, StringSplitOptions.None)[0].Trim());
             var curated = AssistantModelCatalog.StaffSamiNonClaudeModels
                 .Concat(AssistantModelCatalog.ClaudeSubscriptionEnabledForStaff
                     ? AssistantModelCatalog.ClaudeApiModels
@@ -788,7 +791,7 @@ public static class AiAssistantEndpoints
             };
             var learnerAvailableModels = availableModels
                 .Where(m => !AssistantModelCatalog.IsClaudeApiModel(m))
-                .Concat(learnerCurrent.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m!))
+                .Concat(learnerCurrent.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m!.Split("|effort=", 2, StringSplitOptions.None)[0].Trim()))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
                 .ToArray();

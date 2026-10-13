@@ -36,8 +36,8 @@ export function ScoreConversionEvidence({
     ? null
     : Math.min(100, Math.max(0, (scaledScore / 500) * 100));
   const graphAriaLabel = hasConversion
-    ? `${assessment} AI Practice Score, ${scaledScore} out of 500. Not an official OET result.`
-    : `${assessment} AI Practice Score graph. Converted score unavailable. Not an official OET result.`;
+    ? `${assessment} Practice Score, ${scaledScore} out of 500. Not an official OET result.`
+    : `${assessment} Practice Score graph. Converted score unavailable. Not an official OET result.`;
 
   return (
     <section className={cn(cardClassName({}), className)} aria-label={`${assessment} score conversion evidence`}>
@@ -90,7 +90,7 @@ export function ScoreConversionEvidence({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="tile-label text-white/70">Platform score graph</p>
-            <p className="mt-1 text-sm font-bold tracking-tight">AI Practice Score — not an official OET result</p>
+            <p className="mt-1 text-sm font-bold tracking-tight">Practice Score — not an official OET result</p>
           </div>
           <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-bold tabular-nums">
             {hasConversion ? `${scaledScore}/500` : 'Awaiting table'}

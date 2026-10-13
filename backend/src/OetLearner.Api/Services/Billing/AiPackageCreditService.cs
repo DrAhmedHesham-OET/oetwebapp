@@ -473,7 +473,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
 
             if (account.ExpiredBecausePassed || (account.ExpiresAt is not null && account.ExpiresAt <= now))
             {
-                return new(false, "ai_package_expired", "Your AI package has expired. Purchase a package to continue.", null);
+                return new(false, "ai_package_expired", "Your package has expired. Purchase a package to continue.", null);
             }
 
             if (await ShouldBypassGradingDebitForLegacyAccountAsync(account, ct))
@@ -562,7 +562,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
 
         if (account.ExpiredBecausePassed || (account.ExpiresAt is not null && account.ExpiresAt <= now))
         {
-            return new(false, "ai_package_expired", "Your AI package has expired. Purchase a package to continue.", null);
+            return new(false, "ai_package_expired", "Your package has expired. Purchase a package to continue.", null);
         }
 
         if (await ShouldBypassGradingDebitForLegacyAccountAsync(account, ct))
@@ -600,7 +600,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
 
             if (account.ExpiredBecausePassed || (account.ExpiresAt is not null && account.ExpiresAt <= DateTimeOffset.UtcNow))
             {
-                return new(false, "ai_package_expired", "Your AI package has expired. Purchase a package to continue.", null);
+                return new(false, "ai_package_expired", "Your package has expired. Purchase a package to continue.", null);
             }
 
             var listeningDelta = 0;
@@ -741,7 +741,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
 
             if (account.ExpiredBecausePassed || (account.ExpiresAt is not null && account.ExpiresAt <= DateTimeOffset.UtcNow))
             {
-                return new(false, "ai_package_expired", "Your AI package has expired. Purchase a package to continue.", null);
+                return new(false, "ai_package_expired", "Your package has expired. Purchase a package to continue.", null);
             }
             if (account.MockExamsRemaining <= 0)
             {

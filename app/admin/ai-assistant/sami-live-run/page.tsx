@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { SamiLiveRun } from '@/components/domain/admin/ai-assistant/sami-live-run';
+import { SamiKnowledgeReindex } from '@/components/domain/admin/ai-assistant/sami-knowledge-reindex';
 
 export const metadata: Metadata = {
   title: 'Sami live response run · Admin',
@@ -8,5 +9,10 @@ export const metadata: Metadata = {
 };
 
 export default function SamiLiveRunPage() {
-  return <SamiLiveRun />;
+  return (
+    <>
+      <SamiLiveRun />
+      <SamiKnowledgeReindex />
+    </>
+  );
 }

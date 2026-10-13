@@ -754,7 +754,7 @@ public static partial class SamiIntentCatalog
         // ── C. Listening study and coaching ──────────────────────────────────
         yield return Assist(
             61, "CCH_LISTENING_TODAY", false, SamiIntentKind.Coaching, "listening.practice",
-            "companion_next_best_action,companion_continue_last_activity",
+            "companion_next_best_action,companion_continue_last_activity,companion_learning_fingerprint",
             "How should I study Listening today?",
             "Use latest Listening score, weak part, available time and exam date; recommend one concrete task.",
             "What should I do for Listening today?",
@@ -873,7 +873,7 @@ public static partial class SamiIntentCatalog
 
         yield return Assist(
             70, "PLN_PART_A_OR_C", false, SamiIntentKind.Planning, null,
-            "get_user_recent_attempts",
+            "get_user_recent_attempts,companion_learning_fingerprint",
             "Should I do Part A or Part C today?",
             "Choose from current weakness/score trend, not a generic answer.",
             "Which should I practise today, Part A or Part C?",

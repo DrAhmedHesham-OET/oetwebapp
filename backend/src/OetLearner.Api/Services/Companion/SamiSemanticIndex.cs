@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiAssistant.Indexing;
+using OetLearner.Api.Services.Seeding;
 
 namespace OetLearner.Api.Services.Companion;
 
@@ -183,18 +184,23 @@ public sealed class SamiSemanticIndex(
             var snapshot = await EnsureLoadedAsync(scope.ServiceProvider, model, ct);
             if (snapshot.Entries.Length == 0) return SamiSemanticSearch.Unavailable("index_empty");
 
-            if (!TryGetQuery(normalised, out var vector))
+            // Keyed by model too: a cached vector from the previous provider must never be ranked
+            // against an index built under another one (switching to Voyage changes the tag).
+            var cacheKey = model + "\u001f" + normalised;
+            if (!TryGetQuery(cacheKey, out var vector))
             {
                 // The batch method, with one text: it gives every call its own operation
-                // identity, so a repeated wording is never refused as a duplicate.
-                var embedded = await embeddings.TryEmbedSemanticBatchAsync(new[] { normalised }, ct);
+                // identity, so a repeated wording is never refused as a duplicate. It is a
+                // learner/admin query (the stored wordings are documents), which Voyage embeds
+                // differently.
+                var embedded = await embeddings.TryEmbedSemanticBatchAsync(new[] { normalised }, ct, isQuery: true);
                 if (embedded is null || embedded.Count != 1 || embedded[0].Length == 0)
                 {
                     return SamiSemanticSearch.Unavailable("no_provider");
                 }
 
                 vector = Normalise(embedded[0]);
-                StoreQuery(normalised, vector);
+                StoreQuery(cacheKey, vector);
             }
 
             return Rank(snapshot, vector, Math.Clamp(topK, 1, 12));
@@ -265,7 +271,8 @@ public sealed class SamiSemanticIndex(
             var model = await embeddings.TryGetSemanticModelAsync(ct);
             if (model is null)
             {
-                return new SamiSemanticStatus(false, null, 0, 0, 0, null, false, "No semantic embedding provider is configured.");
+                return new SamiSemanticStatus(false, null, 0, 0, 0, null, false,
+                    "No semantic embedding provider is configured. " + VoyageProviderDefaults.AdminHint);
             }
 
             var snapshot = await EnsureLoadedAsync(scope.ServiceProvider, model, ct);
@@ -305,7 +312,8 @@ public sealed class SamiSemanticIndex(
             var model = await embeddings.TryGetSemanticModelAsync(ct);
             if (model is null)
             {
-                return new SamiSemanticStatus(false, null, 0, 0, 0, null, false, "No semantic embedding provider is configured.");
+                return new SamiSemanticStatus(false, null, 0, 0, 0, null, false,
+                    "No semantic embedding provider is configured. " + VoyageProviderDefaults.AdminHint);
             }
 
             var desired = await ComputeDesiredAsync(mappings, ct);

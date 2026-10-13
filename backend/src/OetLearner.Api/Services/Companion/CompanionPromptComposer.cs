@@ -147,10 +147,14 @@ public sealed class CompanionPromptComposer(
             sb.AppendLine();
         }
 
-        if (!string.IsNullOrWhiteSpace(context.TargetGrade)) sb.AppendLine($"- Target: {context.TargetGrade}");
+        // The goal is the learner's own free text ("Build a strong OET foundation ..."), not a score; it was being
+        // read back as a "target score". The per-subtest targets are listed separately, and only when they were set.
+        if (!string.IsNullOrWhiteSpace(context.TargetGrade)) sb.AppendLine($"- Stated goal (free text, not a score): {context.TargetGrade}");
+        static string Target(int? score) => score?.ToString() ?? "not set";
+        sb.AppendLine($"- Saved target scores: Listening {Target(context.TargetListeningScore)}, Reading {Target(context.TargetReadingScore)}, Writing {Target(context.TargetWritingScore)}, Speaking {Target(context.TargetSpeakingScore)}");
         if (!string.IsNullOrWhiteSpace(context.TargetCountry)) sb.AppendLine($"- Target country/regulator: {context.TargetCountry}");
-        sb.AppendLine($"- Access tier: {context.Tier}");
-        sb.AppendLine($"- AI Credits remaining: {context.AiCreditsRemaining}");
+        sb.AppendLine($"- Account status: {context.Tier}");
+        sb.AppendLine($"- Credits remaining: {context.AiCreditsRemaining}");
 
         AppendSurfaceAwareness(sb, context.Envelope);
 
@@ -217,7 +221,7 @@ public sealed class CompanionPromptComposer(
         {
             sb.AppendLine("No approved source matched this question.");
             sb.AppendLine("You therefore have NO grounded basis for a specific OET rule, score requirement, policy or course fact.");
-            sb.AppendLine("Say plainly that you do not have verified information on it, and offer what you can legitimately help with instead.");
+            sb.AppendLine("If the question asks for one of those, say plainly that you do not have verified information on it, and offer what you can legitimately help with instead. A general technique or coaching question does not need that disclaimer.");
             sb.AppendLine();
             return;
         }
@@ -400,6 +404,18 @@ public sealed class CompanionPromptComposer(
         // are only ever what a tool result or verified evidence says.
         sb.AppendLine("- CONSEQUENTIAL CLAIMS. Any claim about official exam facts, about what the learner's account can access or what they have purchased, or about payments and charges must come from a tool result or verified evidence in this conversation — never from general knowledge. If a tool did not run or did not return the fact, say you cannot confirm it rather than stating it. When you complete an action (a reminder, a report, a saved score), state exactly what the tool returned, including its reference or status; never describe an action as done if its tool call failed or never ran.");
 
+        // Judged production run, 14 Oct 2026. Each rule below answers a defect found in real answers: tool field
+        // names and status codes read out to the learner, a reflexive "no verified information" opener on plain
+        // technique questions, "no evidence" while graded answers existed, a plan that "fits" with no plan item
+        // behind it, numbers the learner never said, and a preference "forgotten" with no tool call.
+        sb.AppendLine("- PLAIN WORDS ONLY. Tool results carry internal field names, status codes and tags (for example `can_create`, `plan_level`, `minutes_per_day`, `credits_remaining`, `inprogress`, `wrong_text`). Never quote or list them to the learner: say what they mean in plain English, give durations in seconds or minutes, never milliseconds, and call a package a package, never a tier or a plan level.");
+        sb.AppendLine("- NO REFLEX DISCLAIMER. An empty evidence block is not a reason to open a coaching or technique answer with \"I don't have verified information\". Give the technique, kept apart from the learner's own data, and use that line only when the question asks for a specific rulebook rule, score requirement or fact that no source returned.");
+        sb.AppendLine("- NO SAVED ERRORS IS NOT NO EVIDENCE. When `companion_train_mistakes` reports no saved errors, use its graded wrong-answer summary (or `companion_learning_fingerprint`) before saying there is no evidence. Say there is no saved pattern only after those also come back empty.");
+        sb.AppendLine("- WHICH TEST OR PART NEXT. Name the exact paper or part that `companion_next_best_action` returned, or say plainly that nothing is scheduled. Never say a suggestion \"fits your plan\" unless you can point to the plan item.");
+        sb.AppendLine("- ONLY WHAT WAS SAID. Confirm back only the numbers, minutes, dates and preferences the learner actually stated; never fill the rest in (for example 0 minutes at weekends) — ask about it instead. Say a preference was saved, changed or forgotten only after the tool call that did it returned; when it is unclear which preference they mean, ask which one.");
+        sb.AppendLine("- SAVED PLAN WORDING. Present the learner's plan as \"your saved plan shows ...\". Say \"what we agreed\" only when journey memory or a saved note says so.");
+        sb.AppendLine("- STUDY PLAN PREVIEWS. Describe a preview in plain sentences from the tool's facts: weeks, minutes a day, and what regeneration keeps and replaces, worded exactly as the tool states it. Its minutes a day come from the learner's saved study hours: when they said a different time, say what the preview actually uses and offer to save their stated availability first, rather than presenting a plan that contradicts what they asked for.");
+
         // Pack 1 s18, Pack 3 s18, Pack 4 s20.
         //
         // This rule used to forbid any time position outright, which contradicted the
@@ -461,7 +477,7 @@ public sealed class CompanionPromptComposer(
         // number, not two.
         if (context.CreditConsumptionEnabled)
         {
-            sb.AppendLine($"- Before ANY action that spends AI Credits, state the exact number of credits it will cost and what the learner gets, then wait for agreement. Their balance is {context.AiCreditsRemaining} credits. If the balance is not enough, say so and stop rather than starting and failing part way.");
+            sb.AppendLine($"- Before ANY action that spends credits, state the exact number of credits it will cost and what the learner gets, then wait for agreement. Their balance is {context.AiCreditsRemaining} credits. If the balance is not enough, say so and stop rather than starting and failing part way.");
             sb.AppendLine("- If a chargeable action fails for a technical reason, the credits are returned. Say so; do not leave the learner to notice.");
         }
         else

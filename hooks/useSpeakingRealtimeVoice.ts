@@ -71,7 +71,7 @@ const RATE_LIMIT_RETRY_DELAY_MS = 1_500;
  */
 export const GEMINI_STOP_DRAIN_MS = 2_000;
 /** The one learner-facing start failure: provider names, provider bodies and transport detail never reach the UI. */
-export const LIVE_VOICE_UNAVAILABLE = 'The live AI patient could not start. Please try again.';
+export const LIVE_VOICE_UNAVAILABLE = 'The live virtual patient could not start. Please try again.';
 const LIVE_VOICE_INTERRUPTED = 'The live conversation was interrupted.';
 const LIVE_VOICE_ENDED = 'The live conversation ended. End the role-play to save the completed transcript.';
 const LIVE_VOICE_UNREADABLE = 'The live voice stream returned an unreadable event.';

@@ -169,7 +169,7 @@ public sealed class AiCreditReservationService(
                 row.UserId,
                 row.BusinessReference,
                 $"{row.BusinessReference}:release",
-                "AI credit reservation released.",
+                "Credit reservation released.",
                 ct);
 
             row.State = AiCreditReservationState.Released;

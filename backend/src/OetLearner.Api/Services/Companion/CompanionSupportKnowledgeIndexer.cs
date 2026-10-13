@@ -56,7 +56,7 @@ public sealed class CompanionSupportKnowledgeIndexer(
     IRuntimeSettingsProvider? settings = null) : ICompanionSupportKnowledgeIndexer
 {
     internal const string SourceKey = "platform:support-knowledge";
-    internal const string Version = "2026-10-14.1";
+    internal const string Version = "2026-10-14.2";
 
     public async Task<CompanionIndexResult> IndexAsync(bool embed, CancellationToken ct)
     {
@@ -111,8 +111,9 @@ public sealed class CompanionSupportKnowledgeIndexer(
             "A device is remembered after it has been approved once, so a learner who uses the same phone and the same " +
             "laptop is not asked again.");
         devices.AppendLine(
-            "Signing in on a new device beyond the limit does not lock the account. The oldest trusted device is retired " +
-            "to make room, and the new one takes its place.");
+            "Signing in on a new device beyond the limit does not lock the account. After the one-time code, the learner " +
+            "chooses which existing device to replace (otherwise the least recently used one is replaced), and the " +
+            "replaced device is signed out.");
         devices.AppendLine(
             $"Device replacements are rate limited: at most {maxPerWindow} approved changes in a rolling {windowDays}-day window. " +
             "Beyond that the learner waits for the window to roll rather than being permanently blocked; support can help " +
@@ -142,8 +143,9 @@ public sealed class CompanionSupportKnowledgeIndexer(
             "Course access is time limited. When a package expires, its modules close and the account falls back to free " +
             "access; the account itself is not deleted and progress, attempts and results remain.");
         expiry.AppendLine(
-            "Renewing or buying a new package restores access. Subscriptions and packages, with renewal dates, are shown in " +
-            "the learner's own account area.");
+            "Buying the package again restores access. Packages are one-time purchases, so each one has an access " +
+            "end date rather than a renewal date; the Subscriptions and packages page in the learner's own account area " +
+            "shows all packages with their current prices and access end dates.");
         expiry.AppendLine(
             "Never state whether a specific learner's access is active, expired or about to expire unless that has been " +
             "provided for this conversation, and never promise an extension, a refund or a discount. Those are decisions for " +

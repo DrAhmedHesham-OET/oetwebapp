@@ -118,6 +118,12 @@ public sealed class AiProviderCapabilityProbe(
 
     private async Task<ModelCapabilityResult> ProbeModelAsync(AiProvider row, string apiKey, string model, CancellationToken ct)
     {
+        // Voyage is an embeddings-only vendor: it has no /chat/completions, so every chat sub-probe below
+        // would 404 and the model would read as unusable. The one question that matters is whether
+        // /embeddings answers with a usable vector for Voyage's own request shape.
+        if (VoyageProviderDefaults.IsVoyageBaseUrl(row.BaseUrl))
+            return await ProbeVoyageEmbeddingsAsync(row, apiKey, model, ct);
+
         var notes = new List<string>();
         var status = "ok";
 
@@ -280,6 +286,90 @@ public sealed class AiProviderCapabilityProbe(
         var ladder = new List<string> { "low", "medium", "high", "xhigh", "max" };
         if (canDisable) ladder.Add("none");
         return ladder;
+    }
+
+    /// <summary>
+    /// Probes a Voyage model: ONE <c>POST {base}/embeddings</c> with the Voyage payload and the stored
+    /// key. <c>SupportsEmbeddings</c> is true only when a vector came back AND it fits the
+    /// <c>vector(1536)</c> column (a wider vector would be truncated, which loses meaning). Every chat
+    /// capability stays false: Voyage has none, and an unproven flag must never read as capable.
+    /// </summary>
+    private async Task<ModelCapabilityResult> ProbeVoyageEmbeddingsAsync(
+        AiProvider row, string apiKey, string model, CancellationToken ct)
+    {
+        var notes = new List<string>();
+
+        var unsafeReason = AiProviderConnectionTester.GetUnsafeBaseUrlReason(row.BaseUrl);
+        if (unsafeReason is not null) return Failed(model, unsafeReason, notes);
+
+        // The registry client refuses redirects, as on the production call path.
+        using var client = httpClientFactory.CreateClient("AiRegistryClient");
+        client.Timeout = ProbeTimeout;
+        client.BaseAddress = new Uri(row.BaseUrl.Trim().TrimEnd('/') + "/");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "embeddings")
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(
+                    VoyageProviderDefaults.BuildEmbeddingsPayload(model, new[] { "probe" }, isQuery: false)),
+                Encoding.UTF8, "application/json"),
+        };
+
+        try
+        {
+            using var response = await client.SendAsync(request, ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                var body = await SafeReadAsync(response, ct);
+                return Failed(model,
+                    $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}: "
+                    + Shorten(AiProviderConnectionTester.RedactSecrets(body, apiKey)),
+                    notes);
+            }
+
+            var json = await response.Content.ReadAsStringAsync(ct);
+            using var doc = JsonDocument.Parse(json);
+            var dimension = 0;
+            if (doc.RootElement.TryGetProperty("data", out var data)
+                && data.ValueKind == JsonValueKind.Array
+                && data.GetArrayLength() > 0
+                && data[0].TryGetProperty("embedding", out var embedding)
+                && embedding.ValueKind == JsonValueKind.Array)
+            {
+                dimension = embedding.GetArrayLength();
+            }
+
+            if (dimension == 0)
+                return Failed(model, "the response carried no embedding vector", notes);
+
+            var stored = OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingService.DefaultDimension;
+            if (dimension > stored)
+            {
+                return Failed(model,
+                    $"vector dimension {dimension} exceeds the stored width {stored}; it would be truncated",
+                    notes);
+            }
+
+            return new ModelCapabilityResult(
+                model, false, false, false, false, true,
+                false, false, false,
+                Array.Empty<string>(), 0, 0,
+                "ok", Truncate($"vector dimension {dimension}; stored zero-padded to {stored}"));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException)
+        {
+            return Failed(model, $"timed out after {ProbeTimeout.TotalSeconds:0}s", notes);
+        }
+        catch (HttpRequestException ex)
+        {
+            return Failed(model, $"network error: {Shorten(ex.Message)}", notes);
+        }
+        catch (JsonException ex)
+        {
+            return Failed(model, $"unparseable response: {Shorten(ex.Message)}", notes);
+        }
     }
 
     private async Task<bool> ProbeEmbeddingsAsync(AiProvider row, string apiKey, string model, CancellationToken ct)

@@ -92,7 +92,7 @@ const SUBTEST_META: Record<
     title: 'Speaking Sub-Test',
     icon: Mic,
     durationMinutes: 20,
-    description: '2 clinical role-play cards with an AI patient avatar.',
+    description: '2 clinical role-play cards with a virtual patient.',
     rules: [
       'Short unscored warm-up identification',
       'Role-play Card 1: 3-minute preparation + 5-minute consultation',

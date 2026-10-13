@@ -170,7 +170,7 @@ public sealed class ManualPaymentService : IManualPaymentService
         if (referencesAiPackage)
         {
             throw new InvalidOperationException(
-                "AI, practice and mock packages are activated instantly online and cannot be purchased via bank transfer or payment proof. Please complete the checkout with an online payment method.");
+                "Assessment & Exam Prep, individual skill and mock packages are activated instantly online and cannot be purchased via bank transfer or payment proof. Please complete the checkout with an online payment method.");
         }
 
         // A proof file is evidence for exactly one order. Reject it when it has already

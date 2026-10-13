@@ -32,7 +32,7 @@ export function DashboardHero({ readinessScore, predictedScore, daysToExam, stre
       accent: readinessScore >= 80 ? 'text-success-strong' : readinessScore >= 60 ? 'text-warning-strong' : 'text-danger-strong',
     },
     {
-      label: 'AI Practice Score',
+      label: 'Practice Score',
       value: predictedScore != null && predictedScore > 0 ? metric(predictedScore) : '–',
       sub: predictedScore != null && predictedScore > 0 ? 'Not an official OET result' : 'No data yet',
       accent: 'text-muted',

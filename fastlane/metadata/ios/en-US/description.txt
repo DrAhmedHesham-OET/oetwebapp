@@ -6,11 +6,11 @@ FEATURES
 - OET preparation courses and structured learning materials, including the Course Materials library.
 - Listening Practice: computer-based Part A/B/C practice and full exams with full transcripts and review.
 - Reading Practice: timed Part A/B/C and Full Exam practice with a simplified Practice Hub.
-- Writing Practice: submit letters and case notes for AI-assisted feedback with model answers.
-- Speaking Practice: record role-plays with microphone capture, playback and AI assessment.
+- Writing Assessment: letters are assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, with a second quality review and detailed feedback.
+- Speaking Assessment: practise realistic OET-style role-plays with a live virtual patient, with microphone capture and playback.
 - Practice Spelling and recall resources for exam-critical vocabulary.
 - Profession-specific content for eligible healthcare professions.
-- Shared AI credits with clear per-task costs shown before you use them.
+- Shared credits with clear per-task costs shown before you use them.
 - Secure video lessons streamed inside the app only, protecting course content.
 - Account-based access across devices with device limits for your security.
 

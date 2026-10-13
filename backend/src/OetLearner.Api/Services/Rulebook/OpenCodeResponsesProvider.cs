@@ -126,6 +126,17 @@ public sealed class OpenCodeResponsesProvider(IHttpClientFactory httpClientFacto
                             if (request.OnTextDelta is { } onText) await onText(piece, ct);
                         }
                         break;
+                    case "response.output_item.added":
+                        // A second message item (a preamble before the answer, or the answer after one) starts a
+                        // new paragraph; without a break the two read as one run-on sentence.
+                        if (text.Length > 0
+                            && root.TryGetProperty("item", out var started)
+                            && started.TryGetProperty("type", out var startedType) && startedType.GetString() == "message")
+                        {
+                            text.Append("\n\n");
+                            if (request.OnTextDelta is { } onBreak) await onBreak("\n\n", ct);
+                        }
+                        break;
                     case "response.output_item.done":
                         if (root.TryGetProperty("item", out var item)
                             && item.TryGetProperty("type", out var itemType) && itemType.GetString() == "function_call"
@@ -287,10 +298,18 @@ public sealed class OpenCodeResponsesProvider(IHttpClientFactory httpClientFacto
                 var type = item.TryGetProperty("type", out var t) ? t.GetString() : null;
                 if (type == "message" && item.TryGetProperty("content", out var parts) && parts.ValueKind == JsonValueKind.Array)
                 {
+                    var messageText = new StringBuilder();
                     foreach (var part in parts.EnumerateArray())
                     {
                         if (part.TryGetProperty("text", out var textProp) && textProp.ValueKind == JsonValueKind.String)
-                            text.Append(textProp.GetString());
+                            messageText.Append(textProp.GetString());
+                    }
+
+                    // One paragraph per message item: a preamble and the answer must not run together.
+                    if (messageText.Length > 0)
+                    {
+                        if (text.Length > 0) text.Append("\n\n");
+                        text.Append(messageText);
                     }
                 }
                 else if (type == "function_call")

@@ -309,7 +309,7 @@ function ListeningResultsContent() {
         description="Time is reported from server-persisted attempt and audio telemetry. Unavailable telemetry is shown as not recorded."
       />
 
-      <InlineAlert variant="warning" live="polite" title="AI Practice Score — not an official OET result.">
+      <InlineAlert variant="warning" live="polite" title="Practice Score — not an official OET result.">
         This platform grades minor spelling variations strictly to build exam-safe habits — some real OET examiners may allow minor variants at their discretion.
       </InlineAlert>
 

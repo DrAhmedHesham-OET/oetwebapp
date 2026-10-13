@@ -186,7 +186,7 @@ export default function ListeningMockResultsPage() {
             <InlineAlert
               variant="warning"
               live="polite"
-              title="AI Practice Score — not an official OET result."
+              title="Practice Score — not an official OET result."
               data-testid="listening-marking-strictness-disclosure"
             >
               This platform grades minor spelling variations strictly to build exam-safe habits — some real OET examiners may allow minor variants at their discretion.

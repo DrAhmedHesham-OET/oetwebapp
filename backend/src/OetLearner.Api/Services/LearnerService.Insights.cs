@@ -753,7 +753,7 @@ public partial class LearnerService
             },
             plans = planComparison,
             recommendation = currentPlan is null
-                ? "Start with a plan to unlock tutor reviews, mock exams, and AI-powered feedback."
+                ? "Start with a plan to unlock tutor reviews, mock exams, and detailed assessments."
                 : reviewsUsedThisMonth >= (currentPlan.IncludedCredits * 0.8)
                     ? "You've used most of your included reviews. Consider upgrading for more credits."
                     : "Your current plan is meeting your usage needs."

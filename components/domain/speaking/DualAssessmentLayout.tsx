@@ -37,7 +37,7 @@ export function DualAssessmentLayout({
     <div className="flex flex-col gap-4" data-testid="dual-assessment-layout">
       <DualAssessmentColumn
         kind="ai"
-        title="AI Assessment"
+        title="Speaking Assessment"
         assessment={ai}
         showFullCriteria={showFullCriteria}
         showReadinessBand={showReadinessBand}

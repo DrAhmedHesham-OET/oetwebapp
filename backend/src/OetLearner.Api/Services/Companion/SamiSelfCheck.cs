@@ -448,9 +448,16 @@ public static class SamiSelfCheck
         Add(checks, "gate.exam", "No timed activity is opened during a protected attempt",
             CompanionDestinationRegistry.Gate(start, inExam, withRecalls).Reason == "exam_in_progress");
 
-        var unmapped = CompanionDestinationRegistry.CatalogForIndexing.Where(d => d.Unmapped).ToList();
-        Add(checks, "gate.unmapped", "Reading, Writing and Speaking Recalls are never linked without a verified route",
-            unmapped.Count >= 3 && unmapped.All(d => string.IsNullOrEmpty(d.Path)));
+        // Owner decision 13 Oct 2026: only Listening has a Recalls page; Reading, Writing and Speaking
+        // recalls live inside the Tutor Book, so they resolve to the Tutor Book reader (when owned) or its
+        // purchase page - never to a page that does not exist.
+        var otherRecalls = new[] { "reading.recalls", "writing.recalls", "speaking.recalls" }
+            .Select(id => CompanionDestinationRegistry.FindStatic(id))
+            .ToList();
+        var tutorPurchase = CompanionDestinationRegistry.FindStatic("tutor.book.purchase");
+        Add(checks, "gate.unmapped", "Reading, Writing and Speaking Recalls resolve only to the Tutor Book (reader or purchase page), never to a page that does not exist",
+            otherRecalls.All(d => d is not null && d.RequiresTutorBook && !d.Unmapped && !string.IsNullOrEmpty(d.Path))
+            && tutorPurchase is not null && !string.IsNullOrEmpty(tutorPurchase.Path));
 
         return new SamiSelfCheckSection("Entitlement and package isolation", checks);
     }
@@ -471,7 +478,8 @@ public static class SamiSelfCheck
             status.ProviderConfigured
                 ? $"model {status.ModelId}"
                 : "Only deterministic hash vectors are available, so the embedding stage is inactive. "
-                    + "The fixed vocabulary and the model fallback still run."));
+                    + OetLearner.Api.Services.Seeding.VoyageProviderDefaults.AdminHint
+                    + " The fixed vocabulary and the model fallback still run."));
 
         checks.Add(new SamiSelfCheckItem(
             "hybrid.index",

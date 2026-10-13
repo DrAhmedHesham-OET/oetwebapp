@@ -52,7 +52,7 @@ public sealed class CompanionPlatformMapIndexer(
     /// itself is content-hashed per chunk, so adding a destination does not need
     /// a version bump — only a change to how destinations are described does.
     /// </summary>
-    internal const string Version = "2026-10-13.1";
+    internal const string Version = "2026-10-14.1";
 
     public Task<CompanionIndexResult> IndexAsync(bool embed, CancellationToken ct)
     {

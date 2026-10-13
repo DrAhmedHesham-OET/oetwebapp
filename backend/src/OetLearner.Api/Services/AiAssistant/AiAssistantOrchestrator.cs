@@ -1181,9 +1181,9 @@ public sealed class AiAssistantOrchestrator(
         CompanionAccessReasons.PolicyUnavailable =>
             "We could not read your plan just now. Please try again in a moment.",
         CompanionAccessReasons.MonthlyCapReached =>
-            "You have used this month's AI allowance. It resets at the start of next month.",
+            "You have reached your limit for this period. Please try again later.",
         CompanionAccessReasons.DailyCapReached =>
-            "You have used today's AI allowance. It resets tomorrow.",
+            "You have reached your limit for this period. Please try again later.",
         _ => "The AI Learning Companion is not available for your account right now.",
     };
 

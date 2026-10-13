@@ -27,6 +27,14 @@ public interface IEmbeddingService
     /// configured. Unlike <see cref="EmbedBatchAsync"/> it NEVER substitutes hash vectors:
     /// a provider failure propagates, so a caller persisting the vectors cannot store
     /// non-semantic ones by accident.
+    /// <para>
+    /// <paramref name="isQuery"/> is <see langword="true"/> for text a learner/admin typed that is
+    /// compared against stored vectors (the Sami matcher query, the companion retriever query) and
+    /// <see langword="false"/> for text that is stored (knowledge chunks, canonical wordings). Providers
+    /// with a query/document distinction (Voyage <c>input_type</c>) use it; the OpenAI-shaped gateway
+    /// ignores it.
+    /// </para>
     /// </summary>
-    Task<List<float[]>?> TryEmbedSemanticBatchAsync(IReadOnlyList<string> texts, CancellationToken ct);
+    Task<List<float[]>?> TryEmbedSemanticBatchAsync(
+        IReadOnlyList<string> texts, CancellationToken ct, bool isQuery = false);
 }

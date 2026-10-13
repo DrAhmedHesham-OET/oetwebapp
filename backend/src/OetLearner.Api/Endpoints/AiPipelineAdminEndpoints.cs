@@ -30,7 +30,9 @@ public static class AiPipelineAdminEndpoints
             // Opening the page applies any scheduled change that has fallen due, so the screen is never a tick behind.
             await store.ApplyDueSchedulesAsync(null, ct);
             var providerRows = await db.AiProviders.AsNoTracking()
-                .Where(p => p.Category == AiProviderCategory.TextChat)
+                // The Voyage AI row is a TextChat row but embeddings-only: it must never be offered as a pipeline hop.
+                .Where(p => p.Category == AiProviderCategory.TextChat
+                            && p.Code != OetLearner.Api.Services.Seeding.VoyageProviderDefaults.ProviderCode)
                 .OrderBy(p => p.Name)
                 .Select(p => new { p.Code, p.Name, p.Dialect, p.DefaultModel, p.IsActive, p.EncryptedApiKey, p.LastTestStatus, p.LastTestedAt })
                 .ToListAsync(ct);

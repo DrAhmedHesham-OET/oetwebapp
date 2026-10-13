@@ -27,6 +27,9 @@ namespace OetLearner.Api.Services.Ai;
 ///   <item><c>z-ai</c> — Z.AI / GLM international platform (OpenAI-compatible text chat, seeded
 ///   INACTIVE, keyless and NOT auto-selectable; reached only where a capability-gated route points
 ///   at it). See <c>ZaiProviderDefaults</c> and <c>docs/ops/ZAI-PROVIDER.md</c>.</item>
+///   <item><c>voyage</c> — Voyage AI embeddings for the companion/Sami semantic stages (seeded
+///   INACTIVE, keyless and NOT auto-selectable). See <c>VoyageProviderDefaults</c> and
+///   <c>docs/ops/VOYAGE-EMBEDDINGS.md</c>.</item>
 /// </list>
 /// <para>
 /// Safety: strictly additive. Rows are seeded <b>keyless</b>
@@ -288,6 +291,24 @@ public sealed class CoreAiProviderSeeder(
             FailoverPriority: 110,
             IsActive: true,
             ApiKeyHint: "live-voice key"),
+
+        // Voyage AI embeddings (owner directive 2026-10-14): the semantic (multilingual) embedding provider for
+        // the AI Learning Companion and the Sami matcher. Keyless AND inactive: the owner pastes the key here on
+        // /admin/ai-providers and switches the row on. Never auto-selected, and it has no chat endpoint, so no
+        // chat feature can resolve to it. Embeddings ride on a TextChat row in this registry (the probed
+        // SupportsEmbeddings flag decides routing), so no new category/dialect exists. The price is a seeded
+        // estimate to verify (VoyageProviderDefaults.DefaultPricePer1kTokens); the admin can correct it on the row.
+        new CoreProviderSeed(
+            Code: VoyageProviderDefaults.ProviderCode,
+            Name: VoyageProviderDefaults.ProviderName,
+            Category: AiProviderCategory.TextChat,
+            Dialect: AiProviderDialect.OpenAiCompatible,
+            BaseUrl: VoyageProviderDefaults.BaseUrl,
+            DefaultModel: VoyageProviderDefaults.DefaultModel,
+            PricePer1kPromptTokens: VoyageProviderDefaults.DefaultPricePer1kTokens,
+            PricePer1kCompletionTokens: 0m,
+            FailoverPriority: VoyageProviderDefaults.FailoverPriority,
+            IsActive: false),
     };
 }
 

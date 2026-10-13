@@ -72,7 +72,7 @@ function PracticeLibraryCard() {
         </span>
         <h3 className="mt-3 text-base font-bold text-navy">Practice Library</h3>
         <p className="mt-1 flex-1 text-sm leading-snug text-muted">
-          Practise one OET Speaking role-play card at a time - 3 minutes to prepare and 5 minutes to speak. The AI plays the patient and marks your result.
+          Practise one OET Speaking role-play card at a time - 3 minutes to prepare and 5 minutes to speak. A virtual patient plays the patient and your result is marked automatically.
         </p>
         <p className="mt-2 text-xs font-semibold text-muted" data-testid="speaking-credit-cost-note">
           1 card = 2 credits | Browsing the library is free
@@ -173,10 +173,10 @@ export default function SpeakingHome() {
     kind: 'task',
     sourceType: 'backend_task',
     accent: 'speaking',
-    eyebrow: 'AI Assessment',
+    eyebrow: 'Speaking Assessment',
     eyebrowIcon: Mic,
-    title: 'Full AI Speaking Mock',
-    description: 'A short unscored intro, then Card A and Card B — 3 minutes to prepare and 5 minutes to speak on each. The AI plays the patient and marks your result.',
+    title: 'Full Speaking Mock',
+    description: 'A short unscored intro, then Card A and Card B — 3 minutes to prepare and 5 minutes to speak on each. A virtual patient plays the patient and your result is marked automatically.',
     metaItems: [
       { icon: Mic, label: 'Card A + Card B' },
       { icon: Star, label: '2 cards = 4 credits' },
@@ -215,8 +215,8 @@ export default function SpeakingHome() {
         eyebrow="Speaking"
         icon={Mic}
         accent="speaking"
-        title="Get assessed by AI or book a live tutor"
-        description="Practise any role-play card on the platform, take a full two-card Speaking exam marked by AI, or book a tutor to play your patient."
+        title="Get a Speaking Assessment or book a live tutor"
+        description="Practise any role-play card on the platform, take a full two-card Speaking exam with a virtual patient, or book a tutor to play your patient."
         highlights={speakingCards ? [{ icon: Star, label: 'Speaking cards', value: speakingCards }] : undefined}
       />
 
@@ -241,9 +241,9 @@ export default function SpeakingHome() {
       <MotionSection>
         <section aria-label="Start Speaking" data-tour="speaking-hub" className="space-y-4">
           <LearnerSurfaceSectionHeader
-            eyebrow="AI Assessment"
+            eyebrow="Speaking Assessment"
             title="Start Speaking"
-            description="Try a free sample, browse the library, take the full AI mock, or book a tutor."
+            description="Try a free sample, browse the library, take the full Speaking mock, or book a tutor."
           />
 
           {/* Resume in-progress role play — necessary for progress; backend

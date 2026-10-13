@@ -45,11 +45,11 @@ export default function MockSpeakingGatewayPage() {
     kind: 'task',
     sourceType: 'backend_task',
     accent: 'primary',
-    eyebrow: 'AI Exam',
+    eyebrow: 'Speaking Exam',
     eyebrowIcon: GraduationCap,
-    title: 'Start AI Speaking Exam',
-    description: 'The AI plays the patient and marks your two-card exam instantly. This uses your Mock Attempt — no extra Speaking credits.',
-    primaryAction: { label: 'Start AI Speaking Exam', href: aiHref },
+    title: 'Start Speaking Exam',
+    description: 'A virtual patient plays the patient and your two-card exam is marked automatically. This uses your Mock Attempt — no extra Speaking credits.',
+    primaryAction: { label: 'Start Speaking Exam', href: aiHref },
   };
 
   const tutorCard: LearnerSurfaceCardModel = {
@@ -59,7 +59,7 @@ export default function MockSpeakingGatewayPage() {
     eyebrow: 'Live Tutor',
     eyebrowIcon: Users,
     title: 'Book a Tutor',
-    description: 'Optional extra: book a human tutor for additional review. AI grading still releases your mock result.',
+    description: 'Optional extra: book a human tutor for additional review. Your Speaking Assessment still releases your mock result.',
     primaryAction: { label: 'Book a Tutor', href: tutorHref, variant: 'outline' },
   };
 

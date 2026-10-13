@@ -355,7 +355,7 @@ export default function SpeakingSessionRecordingPage() {
 
       <Modal open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Finish and submit?" size="sm">
         <p className="text-sm text-foreground">
-          Your role-play ends now and is sent for AI grading. You can&apos;t continue speaking afterwards.
+          Your role-play ends now and is sent for assessment. You can&apos;t continue speaking afterwards.
         </p>
         <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="ghost" onClick={() => setConfirmOpen(false)}>

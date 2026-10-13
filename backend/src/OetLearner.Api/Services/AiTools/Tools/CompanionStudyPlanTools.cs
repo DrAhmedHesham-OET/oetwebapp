@@ -244,22 +244,47 @@ public sealed class CompanionPreviewStudyPlanTool(
             CreatedAt: DateTimeOffset.UtcNow);
         await store.StoreAsync(ctx.UserId!, ctx.ThreadId!, proposal, ct);
 
+        // Regeneration keeps only the items already completed or in progress (StudyPlanGenerator.GenerateAsync);
+        // every other item is replaced, including ones the learner added. Stated here in words so the model
+        // repeats exactly that and not "your own items stay".
+        var planExists = preview.PendingItemCount + preview.CompletedItemCount + preview.LearnerAddedItemCount > 0;
+
         return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
         {
             can_create = true,
             today = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd"),
             total_weeks = preview.TotalWeeks,
             minutes_per_day = preview.MinutesPerDay,
-            tier = preview.Tier,
-            template_slug = preview.TemplateSlug,
+            minutes_per_day_basis = "Taken from the learner's saved study hours per week, not from a time mentioned only in chat.",
+            plan_level = preview.Tier,
+            plan_shape = PlainPlanShape(preview.TemplateSlug),
             pending_items = preview.PendingItemCount,
             completed_items = preview.CompletedItemCount,
-            learner_added_items = preview.LearnerAddedItemCount,
             approx_task_count = preview.ApproxTaskCount,
-            plan_exists = preview.PendingItemCount + preview.CompletedItemCount > 0,
-            drops_pending_items = preview.PendingItemCount > 0 || preview.LearnerAddedItemCount > 0,
+            regeneration_keeps = planExists
+                ? "Only items already completed or in progress stay in the plan."
+                : "There is no saved plan with items yet, so nothing existing is affected.",
+            regeneration_replaces = planExists
+                ? "Every other item is replaced, including items the learner added themselves."
+                : "Nothing.",
+            instruction = "Describe this in plain sentences: how many weeks, how many minutes a day, the shape of the plan, and what regeneration keeps and replaces, exactly as stated here. If the learner gave a different daily time, say that this preview uses minutes_per_day and offer to save their stated availability first. Never print field names, codes or the plan level.",
         }));
     }
+
+    /// <summary>A plain name for the plan template, so a slug like "sami-90day" is never read out to the learner.</summary>
+    private static string PlainPlanShape(string? slug) => slug switch
+    {
+        "sami-exam-eve" => "an exam-eve plan for the final 24 hours",
+        "sami-final-3d" => "a final 3-day revision plan",
+        "sami-emergency-7d" => "a 7-day emergency plan",
+        "sami-intensive-14d" => "a 14-day intensive plan",
+        "sami-single-subtest" => "a single-subtest resit recovery plan",
+        "sami-20min" => "a 20-minutes-a-day plan",
+        "sami-30day" => "a 30-day plan",
+        "sami-60day" => "a 60-day plan",
+        "sami-90day" => "a 90-day plan",
+        _ => "a general study plan",
+    };
 }
 
 /// <summary>Apply a server-held study-plan proposal. Write tool: the model only confirms.</summary>

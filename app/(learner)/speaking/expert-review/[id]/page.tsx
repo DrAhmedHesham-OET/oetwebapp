@@ -87,7 +87,7 @@ function ExpertReviewRequestContent() {
   if (isSuccess) {
     return (
       <LearnerPageHero
-        eyebrow="Beyond AI Evaluation"
+        eyebrow="Beyond Instant Feedback"
         icon={CheckCircle2}
         accent="emerald"
         title="Request Submitted"
@@ -118,13 +118,13 @@ function ExpertReviewRequestContent() {
 
   return (
     <>
-      {/* The "Beyond AI Evaluation" note is the page's purpose, so it is the hero, not a callout under it. */}
+      {/* The "Beyond Instant Feedback" note is the page's purpose, so it is the hero, not a callout under it. */}
       <LearnerPageHero
-        eyebrow="Beyond AI Evaluation"
+        eyebrow="Beyond Instant Feedback"
         icon={Sparkles}
         accent="speaking"
         title="Request Tutor Review"
-        description="While our AI provides immediate insights, a Tutor Review offers deep clinical nuance, specific OET grading, and personalized coaching from certified healthcare educators."
+        description="While your Speaking Assessment provides immediate insights, a Tutor Review offers deep clinical nuance, specific OET grading, and personalized coaching from certified healthcare educators."
       />
 
       <form onSubmit={handleSubmit} className="space-y-6 sm:space-y-8">

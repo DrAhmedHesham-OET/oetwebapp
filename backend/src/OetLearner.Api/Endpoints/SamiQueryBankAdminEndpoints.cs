@@ -620,7 +620,8 @@ public static class SamiQueryBankAdminEndpoints
                 {
                     code = "no_semantic_provider",
                     message = "No semantic embedding provider is configured, so there is nothing to build. "
-                        + "Fixed matching and the model fallback still run.",
+                        + OetLearner.Api.Services.Seeding.VoyageProviderDefaults.AdminHint
+                        + " Fixed matching and the model fallback still run.",
                 });
             }
 

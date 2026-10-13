@@ -790,9 +790,9 @@ export default function PrivateSpeakingPage() {
         icon={Mic}
         aside={(
           <div className="flex flex-col items-start gap-2 lg:items-end">
-            <p className="text-sm text-muted">Prefer an AI speaking practice session?</p>
+            <p className="text-sm text-muted">Prefer a Speaking practice session with a virtual patient?</p>
             <Button asChild variant="outline" size="sm">
-              <Link href="/speaking/selection">Practice with AI</Link>
+              <Link href="/speaking/selection">Practice with a virtual patient</Link>
             </Button>
           </div>
         )}

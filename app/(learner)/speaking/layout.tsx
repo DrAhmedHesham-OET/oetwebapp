@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: 'OET Speaking',
-  description: 'OET Speaking practice: role-plays, structure guides, and AI conversation practice.',
+  description: 'OET Speaking practice: role-plays, structure guides, and conversation practice with a virtual patient.',
 };
 
 export default function SegmentLayout({ children }: { children: React.ReactNode }) {

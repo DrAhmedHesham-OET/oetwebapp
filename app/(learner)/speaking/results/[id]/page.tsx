@@ -169,7 +169,7 @@ export default function SpeakingResultSummary() {
         </div>
         <h1 className="text-2xl font-bold tracking-tight text-navy">Analyzing Recording</h1>
         <p className="mt-3 max-w-md text-sm leading-relaxed text-muted">
-          Our AI is evaluating your performance against the speaking criteria for your selected exam family...
+          Your performance is being evaluated against the speaking criteria for your selected exam family...
         </p>
       </Card>
     );
@@ -351,7 +351,7 @@ export default function SpeakingResultSummary() {
             {result.taskId ? (
               <SpeakingSelfPracticeButton
                 taskId={result.taskId}
-                label="Practise with AI patient"
+                label="Practise with a virtual patient"
               />
             ) : null}
           </div>
@@ -370,7 +370,7 @@ export default function SpeakingResultSummary() {
                     variant={result.criteriaSource === 'ai_grounded' ? 'success' : 'warning'}
                     size="sm"
                   >
-                    {result.criteriaSource === 'ai_grounded' ? 'AI grounded' : 'Rulebook fallback'}
+                    {result.criteriaSource === 'ai_grounded' ? 'Criteria assessed' : 'Rulebook fallback'}
                   </Badge>
                 </div>
               ) : undefined}

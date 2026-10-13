@@ -528,7 +528,7 @@ public sealed class CompanionDestinationRegistry(
     private static readonly IReadOnlyList<CompanionDestination> Catalog =
     [
         // ── Practice and exams ────────────────────────────────────────────────
-        new() { Id = "writing.practice", Title = "Writing practice", Path = "/writing", Kind = CompanionDestinationKind.Practice, SubtestCode = "writing", Description = "The Writing hub: write referral letters and get AI feedback against the writing rulebook.", Keywords = "letter referral discharge transfer task" },
+        new() { Id = "writing.practice", Title = "Writing practice", Path = "/writing", Kind = CompanionDestinationKind.Practice, SubtestCode = "writing", Description = "The Writing hub: write referral letters and get a detailed assessment against the Writing rulebook.", Keywords = "letter referral discharge transfer task" },
         new() { Id = "speaking.practice", Title = "Speaking practice", Path = "/speaking", Kind = CompanionDestinationKind.Practice, SubtestCode = "speaking", Description = "The Speaking hub: role-play cards with feedback on the speaking criteria.", Keywords = "role play roleplay card interlocutor" },
         new() { Id = "reading.practice", Title = "Reading practice", Path = "/reading", Kind = CompanionDestinationKind.Practice, SubtestCode = "reading", Description = "The Reading hub: timed papers and part A, B and C practice.", Keywords = "part matching gap fill text" },
         new() { Id = "listening.practice", Title = "Listening practice", Path = "/listening", Kind = CompanionDestinationKind.Practice, SubtestCode = "listening", Description = "The Listening hub: papers, drills and lessons.", Keywords = "audio consultation extract drill" },
@@ -536,7 +536,7 @@ public sealed class CompanionDestinationRegistry(
         new() { Id = "grammar.practice", Title = "Grammar", Path = "/grammar", Kind = CompanionDestinationKind.Practice, Description = "Grammar lessons, topics and exercises.", Keywords = "tense article preposition clause material" },
         new() { Id = "conversation.practice", Title = "AI conversation", Path = "/conversation", Kind = CompanionDestinationKind.Practice, SubtestCode = "speaking", Description = "Live spoken practice with the AI conversation partner.", Keywords = "voice talk speak partner" },
         new() { Id = "practice.hub", Title = "Practice", Path = "/practice", Kind = CompanionDestinationKind.Practice, Description = "Choose a practice mode: practice exams, interleaved practice and quick sessions.", Keywords = "practice exams papers drill quick session interleaved" },
-        new() { Id = "mock.exams", Title = "Mock exams", Path = "/mocks", Kind = CompanionDestinationKind.Practice, Description = "The mock exam hub: full-length timed mocks by subtest. Mocks are separate purchases and use mock credits.", Keywords = "full test simulation timed" },
+        new() { Id = "mock.exams", Title = "Mock exams", Path = "/mocks", Kind = CompanionDestinationKind.Practice, Description = "The mock exam hub: full-length timed mocks by subtest. Mocks are separate purchases (the Full Mock packages).", Keywords = "full test simulation timed" },
 
         // Immersive surfaces. Marked Immersive so a timed paper is never opened
         // without the learner pressing the button.
@@ -612,7 +612,10 @@ public sealed class CompanionDestinationRegistry(
         new() { Id = "live.classes", Title = "Live classes", Path = "/classes", Kind = CompanionDestinationKind.Library, Description = "Scheduled live classes and sessions you can join.", Keywords = "class live session webinar weekly schedule" },
         new() { Id = "me.classes.upcoming", Title = "My upcoming classes", Path = "/me/classes/upcoming", Kind = CompanionDestinationKind.Library, Description = "The live classes you have joined, coming up.", Keywords = "my classes upcoming enrolled live session" },
         new() { Id = "me.classes.past", Title = "My past classes and recordings", Path = "/me/classes/past", Kind = CompanionDestinationKind.Library, Description = "Past live classes with their recordings, transcripts and feedback.", Keywords = "past previous classes recordings replay workshop" },
-        new() { Id = "basic.english", Title = "Basic English course", Path = "/materials", Kind = CompanionDestinationKind.Library, RequiresBasicEnglish = true, RequiresEligibleSubscription = true, Description = "General English foundation materials, for learners whose package includes them.", Keywords = "general english basic foundation beginner grammar" },
+        // The Basic English Course is a video collection inside the Video library (the "Basic English Course" card on
+        // /videos, see lib/videos/video-library-modules.ts); the Materials library has no Basic English section. It is
+        // gated like the Video library (platform flag) plus the Basic English entitlement.
+        new() { Id = "basic.english", Title = "Basic English course", Path = "/videos", Kind = CompanionDestinationKind.Library, RequiredFeatureFlag = "video_library", RequiresBasicEnglish = true, RequiresEligibleSubscription = true, SourceOfTruth = "BasicEnglishUnlocked + the Basic English Course collection in the Video library (/videos)", Description = "The Basic English Course is a video collection inside the Video library: open the Video library and choose the Basic English Course card. Available to learners whose package includes it.", Keywords = "general english basic foundation beginner grammar" },
 
         // ── Account ─────────────────────────────────────────────────────────
         new() { Id = "dashboard", Title = "Dashboard", Path = "/dashboard", Kind = CompanionDestinationKind.Account, Description = "Your home dashboard: today's priorities, active course and exam signals.", Keywords = "home dashboard course active overview today" },
@@ -628,14 +631,14 @@ public sealed class CompanionDestinationRegistry(
 
         // ── Packages, credits and billing ────────────────────────────────────
         new() { Id = "pricing", Title = "Pricing", Path = "/pricing", Kind = CompanionDestinationKind.Commerce, Description = "Plans, courses and what each one includes.", Keywords = "price cost plan package buy upgrade" },
-        new() { Id = "ai.packages", Title = "Credit packages", Path = "/ai-packages", Kind = CompanionDestinationKind.Commerce, Description = "Buy more credits for assessments and feedback.", Keywords = "credits top buy more" },
-        new() { Id = "subscriptions", Title = "Subscriptions and packages", Path = "/subscriptions", Kind = CompanionDestinationKind.Commerce, Description = "Current subscription, packages and renewal dates.", Keywords = "subscription renew plan package expiry expires" },
+        new() { Id = "ai.packages", Title = "Choose your OET package", Path = "/ai-packages", Kind = CompanionDestinationKind.Commerce, Description = "Assessment & Exam Prep, Individual Skill and Full Mock packages.", Keywords = "credits top buy more" },
+        new() { Id = "subscriptions", Title = "Subscriptions and packages", Path = "/subscriptions", Kind = CompanionDestinationKind.Commerce, Description = "All packages with current prices and access end dates.", Keywords = "subscription renew plan package expiry expires" },
         new() { Id = "course.details", Title = "Your package details", Path = "/marketplace/packages/{planCode}", Kind = CompanionDestinationKind.Commerce, Description = "The description and contents of your own package.", Keywords = "package course details contents included description" },
         new() { Id = "billing", Title = "Billing", Path = "/billing", Kind = CompanionDestinationKind.Commerce, Description = "Invoices, payment methods and receipts.", Keywords = "invoice receipt payment card refund" },
 
         // ── Support ─────────────────────────────────────────────────────────
         new() { Id = "support", Title = "Support", Path = "/support", Kind = CompanionDestinationKind.Support, Description = "Contact the support team about an account or technical problem.", Keywords = "help contact problem issue ticket email" },
         new() { Id = "escalations", Title = "Escalations", Path = "/escalations", Kind = CompanionDestinationKind.Support, Description = "Raise or track a formal escalation about marking or service.", Keywords = "escalate complaint dispute appeal" },
-        new() { Id = "feedback.guide", Title = "Understanding your feedback", Path = "/feedback-guide", Kind = CompanionDestinationKind.Support, Description = "How to read the AI and expert feedback reports.", Keywords = "feedback report criteria explain" },
+        new() { Id = "feedback.guide", Title = "Understanding your feedback", Path = "/feedback-guide", Kind = CompanionDestinationKind.Support, Description = "How to read your assessment and tutor feedback reports.", Keywords = "feedback report criteria explain" },
     ];
 }

@@ -74,7 +74,7 @@ function AiProcessingCta() {
     <div className="flex flex-col items-start gap-2">
       <p className="text-sm font-semibold text-navy">Assessment processing…</p>
       <p className="text-xs leading-relaxed text-muted">
-        Your AI assessment will appear here automatically in a few minutes.
+        Your assessment will appear here automatically in a few minutes.
       </p>
     </div>
   );
@@ -345,8 +345,8 @@ export default function SpeakingSessionResultsPage() {
 
   const hiddenAiPlaceholder = (
     <VisibilityLockedCta
-      title="AI estimate hidden"
-      body="This result visibility profile hides the AI estimate for learners on this card."
+      title="Practice estimate hidden"
+      body="This result visibility profile hides the practice estimate for learners on this card."
     />
   );
 
@@ -501,7 +501,7 @@ export default function SpeakingSessionResultsPage() {
               <Card padding="lg" className="text-center text-sm text-muted" data-testid="speaking-drills-empty">
                 {visibleData?.ai
                   ? 'No practice drills were suggested for this attempt.'
-                  : 'Your personalised drills appear here as soon as your AI assessment is ready.'}
+                  : 'Your personalised drills appear here as soon as your assessment is ready.'}
               </Card>
             ) : (
               <Card padding="md" className="flex flex-col gap-3" data-testid="speaking-drills">

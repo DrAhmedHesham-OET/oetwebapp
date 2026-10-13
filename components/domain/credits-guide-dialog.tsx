@@ -23,7 +23,7 @@ import { Modal } from '@/components/ui/modal';
 //   Reading / Listening — 1 credit per PAPER (parts + re-tries free)
 //   Writing             — 2 credits per letter (no parts)
 //   Speaking            — 2 credits per card; full two-card exam = 4 credits
-//   Mock                — 1 mock credit; Writing/Speaking are AI-graded inside it (no AI credits)
+//   Mock                — 1 mock credit; Writing/Speaking are assessed inside it (no extra credits)
 
 type Accent = 'blue' | 'violet' | 'amber' | 'emerald' | 'rose';
 
@@ -86,7 +86,7 @@ const ROWS: CreditRow[] = [
     name: 'Writing',
     cost: '2 credits',
     detail:
-      'Charged per exam — one AI-marked letter. Writing has no parts. Packages are sold in letters but shown in credits: 6 Writing credits = 3 letters.',
+      'Charged per exam — one assessed letter. Writing has no parts. Packages are sold in letters but shown in credits: 6 Writing credits = 3 letters.',
   },
   {
     icon: Mic,
@@ -102,7 +102,7 @@ const ROWS: CreditRow[] = [
     name: 'Mock exam',
     cost: '1 mock credit',
     detail:
-      'A full mock uses one Mock credit, a separate allowance. Writing & Speaking in a mock are AI-graded within that mock credit, so they don’t use your credits.',
+      'A full mock uses one Mock credit, a separate allowance. Writing & Speaking in a mock are assessed with detailed feedback within that mock credit, so they don’t use your credits.',
   },
   {
     icon: Gift,
@@ -110,7 +110,7 @@ const ROWS: CreditRow[] = [
     name: 'Free sample',
     cost: 'No credits',
     detail:
-      'Look for the FREE SAMPLE card: one free Listening paper, one free Reading paper, plus one AI-graded Writing letter and one AI-graded Speaking card. Free samples never use your credits.',
+      'Look for the FREE SAMPLE card: one free Listening paper, one free Reading paper, plus one Writing letter task (two graded attempts) and one assessed Speaking card. Free samples never use your credits.',
   },
 ];
 

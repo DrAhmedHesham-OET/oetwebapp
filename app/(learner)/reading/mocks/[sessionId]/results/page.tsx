@@ -145,7 +145,7 @@ export default function MockResultsPage() {
       </MotionSection>
 
       {/* The page's two disclosures, as one callout under the result they qualify. */}
-      <InlineAlert variant="warning" live="polite" data-testid="reading-mock-practice-score-disclosure" title="AI Practice Score — not an official OET result.">
+      <InlineAlert variant="warning" live="polite" data-testid="reading-mock-practice-score-disclosure" title="Practice Score — not an official OET result.">
         <span data-testid="reading-mock-marking-strictness-disclosure">
           This platform grades minor spelling variations strictly to build exam-safe habits — some real OET examiners may allow minor variants at their discretion.
         </span>

@@ -123,7 +123,7 @@ export default function AiSettingsPage() {
       <LearnerPageHero
         icon={Cpu}
         title="AI Settings"
-        description="Bring your own AI provider key or use your platform allowance. Keys are encrypted at rest; we only ever show the last 4 characters."
+        description="Bring your own AI provider key or use your credits. Keys are encrypted at rest; we only ever show the last 4 characters."
         highlights={[
           { icon: Cpu, label: 'Plan', value: aiCredits?.writingUnlimited ? 'OET Mastery' : (loading ? '…' : 'Packages') },
           { icon: Shield, label: 'Mode', value: prefs?.mode ?? (loading ? '…' : '-') },

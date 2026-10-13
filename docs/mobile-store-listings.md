@@ -16,7 +16,7 @@ Package: `com.oetwithdrhesham.app`. Same application record is used for testing 
 | Default language | English (United Kingdom) or the account's existing English default. No extra locales unless professionally translated. |
 | App type | App (not a game) |
 | Category | Education (exam-preparation / learning application) |
-| Short description (80-char limit) | `OET preparation for healthcare professionals with courses, practice and AI tools.` |
+| Short description (80-char limit) | `OET preparation for healthcare professionals: courses, practice and assessments.` |
 | Website (Store listing contact details) | `https://www.oetwithdrhesham.co.uk` |
 | Support email (actively monitored) | `support@oetwithdrhesham.co.uk` |
 | Phone | Optional — official support/business number only if the team intends to publish it (visible publicly). |
@@ -28,7 +28,7 @@ Do NOT publish generic metadata: no package name as visible title, no default An
 ## 1. Short description (exact)
 
 ```text
-OET preparation for healthcare professionals with courses, practice and AI tools.
+OET preparation for healthcare professionals: courses, practice and assessments.
 ```
 
 ## 2. Full description (exact default English — final pass against live build before submission)
@@ -44,7 +44,7 @@ Key features may include:
 - Writing and Speaking preparation resources.
 - Profession-specific learning content for eligible healthcare professions.
 - Recalls, revision resources and exam-practice materials where included in the learner's package.
-- AI-powered practice and assessment tools where available in the current version.
+- Writing and Speaking assessments with detailed feedback, where available in the current version.
 - Account-based access so learners can continue using the content assigned to their subscription or purchase.
 
 Some courses, tests, credits, recalls or other learning features require an active account, eligible access, or a separate purchase. Availability depends on the learner's profession and package.

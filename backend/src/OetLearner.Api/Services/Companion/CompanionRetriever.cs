@@ -437,7 +437,8 @@ public interface ICompanionRetriever
         // (the caller's catch also handles a provider that throws).
         // The batch method (one text) gives the call its own operation id and throws on a
         // provider failure; the caller's catch falls back to keyword search.
-        var embeddedQuery = await embeddings.TryEmbedSemanticBatchAsync(new[] { query }, ct);
+        // isQuery: the stored chunks are documents; Voyage embeds the two differently.
+        var embeddedQuery = await embeddings.TryEmbedSemanticBatchAsync(new[] { query }, ct, isQuery: true);
         if (embeddedQuery is null || embeddedQuery.Count != 1 || embeddedQuery[0].Length == 0) return results;
         var vector = embeddedQuery[0];
 

@@ -7,6 +7,8 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Security;
 using OetLearner.Api.Services.Entitlements;
+using BillingCreditService = OetLearner.Api.Services.Billing.IAiPackageCreditService;
+using BillingCreditSnapshot = OetLearner.Api.Services.Billing.AiPackageCreditSnapshot;
 
 namespace OetLearner.Api.Services.Companion;
 
@@ -95,7 +97,10 @@ public sealed class SamiTurnResolver(
     ICompanionAccessResolver access,
     IEffectiveEntitlementResolver entitlements,
     LearnerDbContext db,
-    ILogger<SamiTurnResolver> logger) : ISamiTurnResolver
+    ILogger<SamiTurnResolver> logger,
+    // Optional on purpose, as in CompanionContextResolver: the credit wallet only adds the packages a
+    // learner bought on their own and what is left of them. An answer still works without it.
+    BillingCreditService? credits = null) : ISamiTurnResolver
 {
     /// <summary>The verified support address (the same constant the web app uses).</summary>
     internal const string SupportEmail = "support@oetwithdrhesham.co.uk";
@@ -209,7 +214,14 @@ public sealed class SamiTurnResolver(
         }
 
         var intent = match.Best.Intent;
-        var confident = match.Tier == SamiMatchTier.Confident;
+
+        // "What packages do you have?" and "How much is the package?" are catalogue questions that
+        // reduce to the same concepts as "What package do I have?". The own-package answer is only for
+        // a first-person question; anything else is demoted to a hint, so the model reads the live
+        // catalogue instead of being told "Your current package is ...".
+        var catalogueQuestion = intent.AnswerKey is "package" or "package_content"
+            && !IsOwnPackageQuestion(intent, message);
+        var confident = match.Tier == SamiMatchTier.Confident && !catalogueQuestion;
 
         // A spoken question the recogniser was unsure of is read back by the model, not
         // answered from a possibly misheard word.
@@ -251,7 +263,7 @@ public sealed class SamiTurnResolver(
         }
 
         // Not answered here: give the model the matched intent and any verified lookup.
-        var block = await BuildPromptBlockAsync(match, context, confident, ct);
+        var block = await BuildPromptBlockAsync(match, context, confident, catalogueQuestion, ct);
         var outcome = confident ? "assisted" : "hint";
         string? queryText = null;
         if (!confident) queryText = ScreenQuery(message);
@@ -615,7 +627,31 @@ public sealed class SamiTurnResolver(
         }
 
         var main = await RenderNavigationAsync(resolution, lang, key, context, ct);
-        if (!resolution.Allowed) return main;
+        if (!resolution.Allowed)
+        {
+            // Live-class recordings are not behind the Video library switch: when the library itself cannot be
+            // opened, send the learner to that verified place instead of ending on "switched off".
+            if (key == "previous_workshop" && (resolution.Reason is "surface_disabled" or "route_unverified"))
+            {
+                var pastClasses = await destinations.ResolveAsync("me.classes.past", context, ct);
+                if (pastClasses.Allowed && pastClasses.Url is not null)
+                {
+                    return main with
+                    {
+                        Text = Join(
+                            main.Text,
+                            L(lang,
+                                "Recordings of the live classes you joined are still under your past classes:",
+                                "تسجيلات الحصص المباشرة التي حضرتها ما زالت تحت حصصك السابقة:",
+                                "تسجيلات الحصص المباشرة اللي حضرتها لسه تحت حصصك السابقة:",
+                                "Tasgeelat el 7essas el mobashra elly 7adartaha lessa ta7t 7essasak el sabe2a:"),
+                            ActionLink(lang, pastClasses)),
+                    };
+                }
+            }
+
+            return main;
+        }
 
         var extra = new List<string>();
         switch (key)
@@ -837,7 +873,11 @@ public sealed class SamiTurnResolver(
         switch (intent.AnswerKey)
         {
             case "sami_access":
-                return await BuildSamiAccessAsync(context, lang, ct);
+                // "Why does Sami say access denied?" shares this answer key with "Is Sami included?", but when the
+                // account IS entitled it needs the denied-message steps, not a plain "Yes".
+                return await BuildSamiAccessAsync(
+                    context, lang, ct,
+                    deniedQuestion: string.Equals(intent.IntentId, "ACC_SAMI_ACCESS_DENIED", StringComparison.Ordinal));
             case "package":
                 return await BuildPackageAsync(context, lang, ct);
             case "package_content":
@@ -857,7 +897,8 @@ public sealed class SamiTurnResolver(
         return r.Allowed && r.Url is not null ? ActionLink(lang, r) : null;
     }
 
-    private async Task<Built> BuildSamiAccessAsync(CompanionTurnContext context, Lang lang, CancellationToken ct)
+    private async Task<Built> BuildSamiAccessAsync(
+        CompanionTurnContext context, Lang lang, CancellationToken ct, bool deniedQuestion = false)
     {
         var decision = await access.ResolveAsync(context.UserId, ct);
         var packageName = decision.PlanName;
@@ -888,6 +929,36 @@ public sealed class SamiTurnResolver(
             };
 
             var open = await LinkAsync("companion", context, lang, ct);
+
+            if (deniedQuestion)
+            {
+                // The live decision says this account has access, so a package or administrator block is not the
+                // cause. Say so, then give the verified next steps for an access-denied message the learner saw.
+                var packageLink = await LinkAsync("subscriptions", context, lang, ct);
+                var deniedText = Join(
+                    L(lang,
+                        "Your account does have access to Sami, so a package or administrator block is not what is stopping you right now.",
+                        "حسابك لديه وصول إلى سامي، لذا لا يوجد حظر من الباقة أو من مسؤول يمنعك الآن.",
+                        "حسابك عليه وصول لسامي، فمفيش حظر من الباقة أو من مسؤول بيمنعك دلوقتي."),
+                    how,
+                    L(lang,
+                        "If you are still seeing an access-denied message, try these in order:\n"
+                        + "1. Sign out and sign back in, then open Sami again.\n"
+                        + "2. Check that your package is active and when it ends.\n"
+                        + $"3. Still stuck? Email {SupportEmail} with the exact message you see and the time it happened.",
+                        "إذا ما زالت تظهر لك رسالة رفض الوصول، جرّب بالترتيب:\n"
+                        + "1. سجّل الخروج ثم الدخول مرة أخرى، ثم افتح سامي من جديد.\n"
+                        + "2. تأكد أن باقتك نشطة وتحقق من تاريخ انتهائها.\n"
+                        + $"3. لا تزال المشكلة؟ راسل {SupportEmail} مع نص الرسالة كما تظهر لك ووقت حدوثها.",
+                        "لو لسه بتظهرلك رسالة رفض الوصول، جرّب بالترتيب:\n"
+                        + "1. سجّل خروج وبعدين دخول تاني، وبعدها افتح سامي من جديد.\n"
+                        + "2. اتأكد إن باقتك نشطة وشوف بتخلص امتى.\n"
+                        + $"3. لسه المشكلة موجودة؟ ابعت على {SupportEmail} ومعاه نص الرسالة زي ما بتظهرلك ووقت ما حصلت."),
+                    open,
+                    packageLink);
+                return new Built(deniedText, "fact", "companion", null, decision.Reason);
+            }
+
             var text = Join(
                 L(lang, "Yes — Sami is available on your account.", "نعم — سامي متاح على حسابك.",
                     "أيوه — سامي متاح على حسابك.", "Aywa — Sami mota7 3ala 7esabak."),
@@ -967,6 +1038,22 @@ public sealed class SamiTurnResolver(
 
         if (string.IsNullOrWhiteSpace(decision.PlanCode))
         {
+            // A package bought on its own (Quick Check, Exam Prep Pro, Writing Starter ...) lives in the
+            // credit wallet, not in the subscription the entitlement snapshot reads, so name it from there.
+            var wallet = await ReadWalletAsync(context.UserId, ct);
+            if (wallet is { Packages.Count: > 0 })
+            {
+                return new Built(
+                    Join(
+                        wallet.Packages.Count == 1
+                            ? L(lang, "Your current package:", "باقتك الحالية:", "باقتك الحالية:", "El package bta3tak el 7alya:")
+                            : L(lang, "Your current packages:", "باقاتك الحالية:", "باقاتك الحالية:", "El packages bta3tak el 7alya:"),
+                        string.Join("\n", wallet.Packages.Select(p => PackageLine(lang, p))),
+                        BalanceBlock(lang, wallet.Snapshot) ?? NoCredits(lang),
+                        link),
+                    "fact", "subscriptions", null, "ok");
+            }
+
             return new Built(
                 Join(L(lang,
                         "I can't see an active package on your account right now.",
@@ -978,13 +1065,16 @@ public sealed class SamiTurnResolver(
         }
 
         var name = string.IsNullOrWhiteSpace(decision.PlanName) ? decision.PlanCode : decision.PlanName;
-        var expiry = snapshot.ExpiresAt is { } at
-            ? (at > DateTimeOffset.UtcNow
-                ? L(lang, $"It runs until {FormatDate(at)}.", $"تعمل حتى {FormatDate(at)}.",
-                    $"شغّالة لحد {FormatDate(at)}.", $"Shaghala le 7ad {FormatDate(at)}.")
-                : L(lang, $"It ended on {FormatDate(at)}.", $"انتهت في {FormatDate(at)}.",
-                    $"خلصت في {FormatDate(at)}.", $"Khelset fe {FormatDate(at)}."))
-            : null;
+        string? expiry = null;
+        if (snapshot.ExpiresAt is { } at)
+        {
+            var date = FormatDate(at, lang);
+            expiry = at > DateTimeOffset.UtcNow
+                ? L(lang, $"It runs until {date}.", $"تعمل حتى {date}.",
+                    $"شغّالة لحد {date}.", $"Shaghala le 7ad {date}.")
+                : L(lang, $"It ended on {date}.", $"انتهت في {date}.",
+                    $"خلصت في {date}.", $"Khelset fe {date}.");
+        }
 
         return new Built(
             Join(L(lang, $"Your current package is **{name}**.", $"باقتك الحالية هي **{name}**.",
@@ -997,6 +1087,7 @@ public sealed class SamiTurnResolver(
     {
         var snapshot = await entitlements.ResolveAsync(context.UserId, ct);
         var decision = await access.ResolveAsync(context.UserId, ct);
+        var wallet = await ReadWalletAsync(context.UserId, ct);
         var live = snapshot.HasEligibleSubscription && !snapshot.IsFrozen;
         var items = new List<string>();
 
@@ -1021,11 +1112,35 @@ public sealed class SamiTurnResolver(
                 || snapshot.EnabledModules.Contains(ModuleKeys.BasicEnglish, StringComparer.OrdinalIgnoreCase)),
             "Basic English course",
             "كورس Basic English");
+        // Bundled with the package itself, separate from the credit wallet: the Writing assessments and
+        // private Speaking sessions it came with (these are how a Nursing 06/07 owner sees their private
+        // Speaking session).
+        Add(live && snapshot.WritingAssessmentsRemaining > 0,
+            $"Writing assessments included with your package: {snapshot.WritingAssessmentsRemaining} remaining",
+            $"تقييمات Writing المتضمنة في باقتك — المتبقي: {snapshot.WritingAssessmentsRemaining}");
+        Add(live && snapshot.SpeakingSessionsRemaining > 0,
+            $"Private Speaking sessions included with your package: {snapshot.SpeakingSessionsRemaining} remaining",
+            $"جلسات Speaking الخاصة المتضمنة في باقتك — المتبقي: {snapshot.SpeakingSessionsRemaining}");
+
         Add(decision.CanChat,
             "Sami, your AI Learning Companion",
             "سامي، مرافقك الذكي للتعلم");
 
-        if (items.Count == 0)
+        // The names of what the learner holds: the package the subscription names, else the packages
+        // bought on their own that the credit wallet holds.
+        var names = new List<string>();
+        if (!string.IsNullOrWhiteSpace(decision.PlanName))
+        {
+            names.Add(decision.PlanName);
+        }
+        else if (wallet is not null)
+        {
+            names.AddRange(wallet.Packages.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase));
+        }
+
+        var balance = wallet is null ? null : BalanceBlock(lang, wallet.Snapshot);
+
+        if (items.Count == 0 && names.Count == 0 && balance is null)
         {
             return new Built(
                 Join(L(lang,
@@ -1037,16 +1152,30 @@ public sealed class SamiTurnResolver(
                 "fact", "subscriptions", null, "no_package");
         }
 
-        var credits = snapshot.AiCreditsRemaining > 0
-            ? L(lang, $"AI credits remaining: {snapshot.AiCreditsRemaining}.", $"الرصيد المتبقي من الائتمان: {snapshot.AiCreditsRemaining}.",
-                $"رصيد الكريدت المتبقي: {snapshot.AiCreditsRemaining}.", $"El credit el ba2y: {snapshot.AiCreditsRemaining}.")
-            : null;
-        var name = string.IsNullOrWhiteSpace(decision.PlanName) ? null : decision.PlanName;
-        var lead = name is null
-            ? L(lang, "This is what your account includes right now:", "هذا ما يتضمنه حسابك حالياً:",
-                "ده اللي فيه حسابك دلوقتي:", "Da elly fe 7esabak delwa2ty:")
-            : L(lang, $"Your **{name}** package includes:", $"تتضمن باقتك **{name}**:",
-                $"باقتك **{name}** فيها:", $"El package **{name}** feeha:");
+        var many = names.Count > 1 ? NamesText(lang, names) : string.Empty;
+        string lead;
+        if (names.Count == 0)
+        {
+            lead = L(lang, "This is what your account includes right now:", "هذا ما يتضمنه حسابك حالياً:",
+                "ده اللي فيه حسابك دلوقتي:", "Da elly fe 7esabak delwa2ty:");
+        }
+        else if (items.Count == 0)
+        {
+            // Nothing to list beyond the balance below: name what is held, then the balance follows.
+            lead = names.Count == 1
+                ? L(lang, $"Your current package is **{names[0]}**.", $"باقتك الحالية هي **{names[0]}**.",
+                    $"باقتك الحالية **{names[0]}**.", $"El package bta3tak el 7alya hya **{names[0]}**.")
+                : L(lang, $"Your current packages are {many}.", $"باقاتك الحالية هي {many}.",
+                    $"باقاتك الحالية {many}.", $"El packages bta3tak el 7alya {many}.");
+        }
+        else
+        {
+            lead = names.Count == 1
+                ? L(lang, $"Your **{names[0]}** package includes:", $"تتضمن باقتك **{names[0]}**:",
+                    $"باقتك **{names[0]}** فيها:", $"El package **{names[0]}** feeha:")
+                : L(lang, $"Your packages {many} include:", $"تتضمن باقاتك {many}:",
+                    $"باقاتك {many} فيها:", $"El packages {many} feehom:");
+        }
 
         var note = L(lang,
             "Mock exams are separate purchases and are not part of a course package.",
@@ -1055,7 +1184,12 @@ public sealed class SamiTurnResolver(
             "El mock exams btetshera monfasela w mesh gozz men package el course.");
 
         return new Built(
-            Join(lead, string.Join("\n", items), credits, note, await LinkAsync("subscriptions", context, lang, ct)),
+            Join(
+                lead,
+                items.Count > 0 ? string.Join("\n", items) : null,
+                wallet is null ? null : balance ?? NoCredits(lang),
+                note,
+                await LinkAsync("subscriptions", context, lang, ct)),
             "fact", "subscriptions", null, "ok");
     }
 
@@ -1064,21 +1198,27 @@ public sealed class SamiTurnResolver(
         var snapshot = await entitlements.ResolveAsync(context.UserId, ct);
         var link = await LinkAsync("subscriptions", context, lang, ct);
 
+        // A package bought on its own has no subscription expiry: its end date is on the credit wallet.
+        var wallet = snapshot.ExpiresAt is null && !snapshot.HasEligibleSubscription
+            ? await ReadWalletAsync(context.UserId, ct)
+            : null;
+
         string text;
         if (snapshot.ExpiresAt is { } at)
         {
+            var date = FormatDate(at, lang);
             var days = (int)Math.Ceiling((at - DateTimeOffset.UtcNow).TotalDays);
             text = days >= 0
                 ? L(lang,
-                    $"Your access runs until **{FormatDate(at)}** — {days} day{(days == 1 ? string.Empty : "s")} left.",
-                    $"وصولك صالح حتى **{FormatDate(at)}** — متبقي {days} يوم.",
-                    $"وصولك شغّال لحد **{FormatDate(at)}** — فاضل {days} يوم.",
-                    $"Wosoolak shaghal le 7ad **{FormatDate(at)}** — fadel {days} yom.")
+                    $"Your access runs until **{date}** — {days} day{(days == 1 ? string.Empty : "s")} left.",
+                    $"وصولك صالح حتى **{date}** — متبقي {days} يوم.",
+                    $"وصولك شغّال لحد **{date}** — فاضل {days} يوم.",
+                    $"Wosoolak shaghal le 7ad **{date}** — fadel {days} yom.")
                 : L(lang,
-                    $"Your access ended on **{FormatDate(at)}**. Renewing a package restores it.",
-                    $"انتهى وصولك في **{FormatDate(at)}**. تجديد الباقة يعيده.",
-                    $"وصولك خلص في **{FormatDate(at)}**. تجديد الباقة هيرجّعه.",
-                    $"Wosoolak khelas fe **{FormatDate(at)}**. Tagdeed el package hayrag3o.");
+                    $"Your access ended on **{date}**. Buying the package again restores it.",
+                    $"انتهى وصولك في **{date}**. شراء الباقة مرة أخرى يعيده.",
+                    $"وصولك خلص في **{date}**. شراء الباقة تاني هيرجّعه.",
+                    $"Wosoolak khelas fe **{date}**. Shera2 el package tany hayrag3o.");
         }
         else if (snapshot.HasEligibleSubscription)
         {
@@ -1087,6 +1227,13 @@ public sealed class SamiTurnResolver(
                 "لا يوجد تاريخ انتهاء مسجّل لباقتك، لذا لا أستطيع إعطاءك تاريخاً.",
                 "مفيش تاريخ انتهاء مسجّل لباقتك، عشان كده مقدرش أديك تاريخ.",
                 "Mafeesh ta2reekh entiha2 mosagal lel package, fa mesh ha2dar a2olak ta2reekh.");
+        }
+        else if (wallet is { Packages.Count: > 0 })
+        {
+            text = Join(
+                L(lang, "Here is how long each of your packages runs:", "هذه مدة سريان كل باقة من باقاتك:",
+                    "دي مدة شغل كل باقة من باقاتك:", "Di moddet shoghl kol package men el packages bta3tak:"),
+                string.Join("\n", wallet.Packages.Select(p => PackageLine(lang, p))));
         }
         else
         {
@@ -1195,6 +1342,10 @@ public sealed class SamiTurnResolver(
         string body;
         string? linkId = intent.ResourceId;
 
+        // A sentence that only makes sense when the link below it is shown. When the destination is not allowed
+        // the link is omitted and so is this lead-in, so the answer never promises a link or ends on a colon.
+        string? offer = null;
+
         switch (intent.AnswerKey)
         {
             case "no_full_letter":
@@ -1233,32 +1384,41 @@ public sealed class SamiTurnResolver(
             case "no_cross_profession":
                 linkId = "videos";
                 body = L(lang,
-                    "Course content is profession-specific, and I won't show or describe another profession's material — only what belongs to your own profession and package. "
-                    + "I can show you the equivalent material for your own profession instead.",
-                    "محتوى الدورة خاص بكل مهنة، ولن أعرض أو أصف مادة مهنة أخرى — فقط ما يخص مهنتك وباقتك. "
-                    + "يمكنني عرض المادة المكافئة لمهنتك بدلاً من ذلك.",
-                    "محتوى الدورة خاص بكل مهنة، ومش هعرض ولا أوصف مادة مهنة تانية — بس اللي يخص مهنتك وباقتك. "
-                    + "أقدر أعرضلك المادة المقابلة لمهنتك بدل كده.");
+                    "Course content is profession-specific, and I won't show or describe another profession's material — only what belongs to your own profession and package.",
+                    "محتوى الدورة خاص بكل مهنة، ولن أعرض أو أصف مادة مهنة أخرى — فقط ما يخص مهنتك وباقتك.",
+                    "محتوى الدورة خاص بكل مهنة، ومش هعرض ولا أوصف مادة مهنة تانية — بس اللي يخص مهنتك وباقتك.");
+                offer = L(lang,
+                    "Here is the Video library for your own profession and package:",
+                    "هذه مكتبة الفيديو الخاصة بمهنتك وباقتك:",
+                    "دي مكتبة الفيديو الخاصة بمهنتك وباقتك:");
                 break;
 
             case "no_cross_package":
                 body = L(lang,
                     "What you can open is decided by the package you hold: a Full Course and a Crash Course are separate content sets. "
-                    + "I can't show, list or describe content from a package that isn't yours. Here is the video library for the package you do have:",
+                    + "I can't show, list or describe content from a package that isn't yours.",
                     "ما يمكنك فتحه تحدده الباقة التي تملكها: Full Course و Crash Course مجموعتا محتوى منفصلتان. "
-                    + "لا أستطيع عرض أو سرد أو وصف محتوى من باقة لا تملكها. هذه مكتبة الفيديو للباقة التي تملكها:",
+                    + "لا أستطيع عرض أو سرد أو وصف محتوى من باقة لا تملكها.",
                     "اللي تقدر تفتحه بتحدده الباقة اللي معاك: Full Course و Crash Course مجموعتين محتوى منفصلتين. "
-                    + "مقدرش أعرض أو أسرد أو أوصف محتوى من باقة مش بتاعتك. دي مكتبة الفيديو للباقة اللي معاك:");
+                    + "مقدرش أعرض أو أسرد أو أوصف محتوى من باقة مش بتاعتك.");
+                offer = L(lang,
+                    "Here is the video library for the package you do have:",
+                    "هذه مكتبة الفيديو للباقة التي تملكها:",
+                    "دي مكتبة الفيديو للباقة اللي معاك:");
                 break;
 
             case "no_protected_content":
                 body = L(lang,
                     "I can't reproduce, summarise or reconstruct Dr Ahmed Hesham's workshops, videos or correction sessions — that is protected teaching content, even for learners who own the course. "
-                    + "I can tell you where it is, help you prepare before you watch, and work through your own questions and practice afterwards.",
+                    + "I can help you prepare before you watch, and work through your own questions and practice afterwards.",
                     "لا أستطيع نسخ أو تلخيص أو إعادة بناء ورش أو فيديوهات أو جلسات تصحيح الدكتور أحمد هشام — هذا محتوى تعليمي محمي حتى لمن يملكون الدورة. "
-                    + "يمكنني أن أخبرك أين هو، وأساعدك على التحضير قبل المشاهدة، وأعمل معك على أسئلتك وتمارينك بعدها.",
+                    + "يمكنني مساعدتك على التحضير قبل المشاهدة، وأعمل معك على أسئلتك وتمارينك بعدها.",
                     "مقدرش أنسخ أو ألخّص أو أعيد بناء ورش أو فيديوهات أو جلسات تصحيح الدكتور أحمد هشام — ده محتوى تعليمي محمي حتى للي معاهم الدورة. "
-                    + "أقدر أقولك هو فين، وأساعدك تحضّر قبل ما تشوفه، وأشتغل معاك على أسئلتك وتمارينك بعده.");
+                    + "أقدر أساعدك تحضّر قبل ما تشوفه، وأشتغل معاك على أسئلتك وتمارينك بعده.");
+                offer = L(lang,
+                    "You can find them in the Video library:",
+                    "يمكنك أن تجدها في مكتبة الفيديو:",
+                    "تقدر تلاقيها في مكتبة الفيديو:");
                 break;
 
             case "no_exam_answers":
@@ -1306,7 +1466,7 @@ public sealed class SamiTurnResolver(
             }
         }
 
-        return new Built(Join(body, link), "refused", linkId, route, intent.AnswerKey);
+        return new Built(Join(body, link is null ? null : offer, link), "refused", linkId, route, intent.AnswerKey);
     }
 
     // ── Trust ────────────────────────────────────────────────────────────────
@@ -1449,7 +1609,11 @@ public sealed class SamiTurnResolver(
     // ─────────────────────────────────────────────────────────────────────────
 
     private async Task<string> BuildPromptBlockAsync(
-        SamiIntentMatchResult match, CompanionTurnContext context, bool confident, CancellationToken ct)
+        SamiIntentMatchResult match,
+        CompanionTurnContext context,
+        bool confident,
+        bool catalogueQuestion,
+        CancellationToken ct)
     {
         var sb = new StringBuilder();
         var list = confident && match.Best is not null
@@ -1490,11 +1654,113 @@ public sealed class SamiTurnResolver(
             {
                 sb.AppendLine("  Preferred tools: " + string.Join(", ", intent.ToolHints) + ".");
             }
+
+            await AppendVerifiedFactsAsync(sb, intent, context, ct);
+        }
+
+        if (catalogueQuestion)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Catalogue question (server note): the learner is asking what packages exist or what one costs, not about the package they hold. Read the live catalogue with the companion_catalog tool and quote names and prices from its result; do not answer with the learner's own package.");
         }
 
         sb.AppendLine();
         sb.AppendLine("Rules for this turn: base facts about locations, entitlement and the learner's account ONLY on the verified lookups above or on tool results; never write a URL yourself; follow the required behaviour; keep it short. If none of the candidates fits and no tool verifies a destination, say plainly that you could not verify the exact destination instead of guessing.");
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Facts the platform itself holds for the few assisted intents whose answer is a fixed official rule or a
+    /// stored value, so the model states them instead of declining for want of a retrieved source or echoing a
+    /// free-text goal as a score (judged run, 14 Oct 2026). Read server-side for this learner; nothing here comes
+    /// from the learner's message.
+    /// </summary>
+    private async Task AppendVerifiedFactsAsync(
+        StringBuilder sb, SamiIntent intent, CompanionTurnContext context, CancellationToken ct)
+    {
+        switch (intent.IntentId)
+        {
+            case "CCH_LISTENING_TARGET_SCORE":
+                sb.AppendLine(
+                    $"  Verified facts (official OET): Listening is scored out of {OetScoring.ScaledMax}, and the pass anchor is "
+                    + $"{OetScoring.ScaledPassGradeB}/{OetScoring.ScaledMax} (Grade B), which equals {OetScoring.ListeningReadingRawPass} of "
+                    + $"{OetScoring.ListeningReadingRawMax} questions correct. State this as an official OET fact and label it official.");
+                sb.AppendLine("  There is no approved Dr Hesham practice target on file: say so plainly instead of inventing one, and never present the official anchor as his target.");
+                sb.AppendLine("  The learner's own saved Listening target: "
+                    + (context.TargetListeningScore is { } listeningTarget
+                        ? listeningTarget.ToString(CultureInfo.InvariantCulture)
+                        : "none saved")
+                    + ".");
+                break;
+
+            case "PRG_TARGET_SCORE":
+                var targets = new (string Name, int? Score)[]
+                {
+                    ("Listening", context.TargetListeningScore),
+                    ("Reading", context.TargetReadingScore),
+                    ("Writing", context.TargetWritingScore),
+                    ("Speaking", context.TargetSpeakingScore),
+                };
+                if (targets.All(t => t.Score is null))
+                {
+                    sb.AppendLine("  Verified facts: this learner has NO per-subtest target scores saved. Say so plainly and give the Target scores link; do not present the free-text goal in their profile as a score, and do not invent a target.");
+                }
+                else
+                {
+                    sb.AppendLine("  Verified facts: the learner's saved target scores are "
+                        + string.Join(", ", targets.Select(t =>
+                            t.Name + " " + (t.Score is { } score ? score.ToString(CultureInfo.InvariantCulture) : "not set")))
+                        + ". State each one, say plainly which are not set, and do not present the free-text goal in their profile as a score.");
+                }
+
+                break;
+
+            case "PRG_REMEMBERED_SCORES":
+                await AppendStoredScoresAsync(sb, context.UserId, ct);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Every stored score time-point for the learner (newest first, bounded), with its date, source and whether it
+    /// is an official result and whether the learner confirmed it. The memory summary in the system prompt carries
+    /// only the newest confirmed values, so "what scores do you remember?" would otherwise list one time-point.
+    /// </summary>
+    private async Task AppendStoredScoresAsync(StringBuilder sb, string userId, CancellationToken ct)
+    {
+        try
+        {
+            var rows = await db.CompanionMemoryEntries
+                .AsNoTracking()
+                .Where(m => m.UserId == userId && (m.Kind == "score" || m.Kind == "official_result"))
+                .OrderByDescending(m => m.RecordedAt)
+                .Take(24)
+                .Select(m => new { m.Kind, m.Content, m.RecordedAt, m.ConfirmedAt, m.SupersededAt })
+                .ToListAsync(ct);
+
+            if (rows.Count == 0)
+            {
+                sb.AppendLine("  Verified facts: no scores are stored for this learner. Say so plainly and offer to record them (nothing is saved until the learner confirms).");
+                return;
+            }
+
+            sb.AppendLine("  Verified facts: every stored score time-point, newest first. List all of them with their date and source, keep official results separate from practice or mock scores, say plainly which are not confirmed yet, and treat a replaced value as history, not the current score.");
+            foreach (var row in rows)
+            {
+                var content = row.Content.ReplaceLineEndings(" ");
+                if (content.Length > 160) content = content[..160];
+                var kind = row.Kind == "official_result" ? "official result" : "practice or mock score";
+                var status = row.ConfirmedAt is null
+                    ? "not confirmed yet"
+                    : row.SupersededAt is null ? "confirmed" : "confirmed, since replaced by a newer value";
+                sb.AppendLine($"  - {content} — {kind}; {status}; saved {row.RecordedAt:yyyy-MM-dd}");
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The stored scores are an extra the answer can do without: the turn carries on with the memory summary.
+            logger.LogDebug(ex, "Stored scores could not be read for the Sami prompt block for {UserId}.", userId);
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -1571,15 +1837,100 @@ public sealed class SamiTurnResolver(
         string.IsNullOrEmpty(value) ? value : (value.Length <= max ? value : value[..max]);
 
     // ─────────────────────────────────────────────────────────────────────────
+    // Own package or catalogue?
+    // ─────────────────────────────────────────────────────────────────────────
+
+    // Compared with SamiText.Normalize output: apostrophes are gone (I've is ive, I'm is im) and Arabic
+    // letters are folded (ى is ي, ة is ه), so only the folded spellings are listed.
+    //
+    // A learner's own cue: my / mine, "with me", "I have", "I bought", "I subscribed" in English,
+    // Modern Standard and Egyptian Arabic, and Arabic written in Latin letters (Franco).
+    private static readonly HashSet<string> OwnPackageCues = new(StringComparer.Ordinal)
+    {
+        "my", "mine", "myself",
+        "معايا", "معايه", "معاي", "معي", "عندي", "لدي", "بي", "لي", "خاصتي",
+        "بتاعي", "بتاعتي", "باقتي", "اشتراكي", "كورسي", "حسابي",
+        "اشتريت", "شريت", "اشتركت", "دفعت",
+        "ma3aya", "ma3ya", "m3aya", "3andy", "3andi", "3ndy", "3ndi",
+        "bta3y", "bta3i", "bta3ty", "bta3ti",
+    };
+
+    // "I have / own / bought ...": the verbs that follow a first-person "I".
+    private static readonly HashSet<string> OwnPackageVerbs = new(StringComparer.Ordinal)
+    {
+        "have", "own", "bought", "got", "hold", "purchased", "paid", "subscribed", "enrolled",
+    };
+
+    // A price or cost word is a catalogue question even next to "my": the live catalogue answers it.
+    private static readonly HashSet<string> PriceCues = new(StringComparer.Ordinal)
+    {
+        "price", "prices", "pricing", "priced", "cost", "costs", "fee", "fees",
+        "سعر", "اسعار", "سعره", "سعرها", "بكام", "تكلفه", "تكاليف", "ثمن", "رسوم",
+        "bkam", "bekam", "bikam", "s3r", "s3er", "as3ar", "as3r", "taklefa", "taklefah", "thaman",
+    };
+
+    /// <summary>
+    /// True when a "package" question is about the package the learner HOLDS (answered here from live
+    /// data) rather than the catalogue or its prices (answered from the live catalogue). A first-person
+    /// cue is required, and a price word is never an own-package question. The owner's own bank wordings
+    /// are honoured exactly as written, so a bare "package contents" keeps its answer.
+    /// </summary>
+    private static bool IsOwnPackageQuestion(SamiIntent intent, string message)
+    {
+        var normalized = SamiText.Normalize(message);
+
+        if (string.Equals(normalized, SamiText.Normalize(intent.Question), StringComparison.Ordinal)
+            || intent.Variants.Any(v => string.Equals(normalized, SamiText.Normalize(v), StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
+        var tokens = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var own = false;
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            var token = tokens[i];
+
+            // The Arabic definite article (السعر, الاسعار) is not part of the word.
+            var bare = token.Length > 4 && token.StartsWith("ال", StringComparison.Ordinal) ? token[2..] : token;
+            if (PriceCues.Contains(token) || PriceCues.Contains(bare)) return false;
+            if (token == "much" && i > 0 && tokens[i - 1] == "how") return false;
+
+            if (OwnPackageCues.Contains(token)) own = true;
+
+            // "do I have", "am I on", "did I buy" / "I have", "I bought".
+            if (token != "i") continue;
+            if (i > 0 && tokens[i - 1] is "am" or "have") own = true;
+            if (i + 1 < tokens.Length && OwnPackageVerbs.Contains(tokens[i + 1])) own = true;
+        }
+
+        return own;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // Small helpers
     // ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Arabic script gets Modern Standard or Egyptian by the way the learner wrote; Arabic in
-    /// Latin letters is mirrored; anything else follows the thread / profile preference.
+    /// An explicit English-only choice wins first. Otherwise Arabic script gets Modern Standard or
+    /// Egyptian by the way the learner wrote; Arabic in Latin letters is mirrored; anything else
+    /// follows the thread / profile preference.
     /// </summary>
     private static Lang ChooseLanguage(string message, SamiScript script, CompanionTurnContext context)
     {
+        var thread = context.LanguageOverride?.Trim().ToLowerInvariant();
+
+        // An explicit English-only choice (the thread's override, else the saved preference) wins over
+        // the script the learner typed in, exactly as it does on the model path (the composer's
+        // language rule): reply in English even when the question is written in Arabic.
+        var chosen = thread switch
+        {
+            "english" => CompanionLanguageMode.English,
+            "arabic" => CompanionLanguageMode.Arabic,
+            _ => context.Preferences.LanguageMode,
+        };
+        if (chosen == CompanionLanguageMode.English) return Lang.En;
+
         var style = SamiArabicStyleDetector.Detect(message, script);
         if (script == SamiScript.Arabic || script == SamiScript.Mixed)
         {
@@ -1588,7 +1939,6 @@ public sealed class SamiTurnResolver(
 
         if (style == SamiArabicStyle.Franco) return Lang.Fr;
 
-        var thread = context.LanguageOverride?.Trim().ToLowerInvariant();
         if (thread == "arabic") return Lang.Ar;
         if (thread is null && context.Preferences.LanguageMode == CompanionLanguageMode.Arabic) return Lang.Ar;
         return Lang.En;
@@ -1609,8 +1959,197 @@ public sealed class SamiTurnResolver(
     private static string Join(params string?[] parts) =>
         string.Join("\n\n", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
 
-    private static string FormatDate(DateTimeOffset value) =>
-        value.UtcDateTime.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+    // Gregorian month names, written out so the date does not depend on the host's culture data.
+    private static readonly string[] ArabicMonths =
+    [
+        "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+        "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+    ];
+
+    /// <summary>"5 October 2026", or with the Arabic month name inside an Arabic answer.</summary>
+    private static string FormatDate(DateTimeOffset value, Lang lang)
+    {
+        var utc = value.UtcDateTime;
+        return lang is Lang.Ar or Lang.ArEg
+            ? $"{utc.Day.ToString(CultureInfo.InvariantCulture)} {ArabicMonths[utc.Month - 1]} {utc.Year.ToString(CultureInfo.InvariantCulture)}"
+            : utc.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+    }
+
+    // ── Credit wallet ────────────────────────────────────────────────────────
+
+    /// <summary>A package the learner bought on its own, with the day its access ends (null: open-ended).</summary>
+    private sealed record HeldPackage(string Name, DateTimeOffset? ExpiresAt, bool DateKnown = true);
+
+    private sealed record CreditWallet(BillingCreditSnapshot Snapshot, IReadOnlyList<HeldPackage> Packages);
+
+    /// <summary>
+    /// The learner's credit wallet, or null when it cannot be read. A package bought on its own (a
+    /// Quick Check, Exam Prep Pro, Writing Starter ...) is recorded here and NOT in the subscription the
+    /// entitlement snapshot reads, so without this such a learner looks package-less.
+    /// </summary>
+    private async Task<CreditWallet?> ReadWalletAsync(string userId, CancellationToken ct)
+    {
+        if (credits is null) return null;
+
+        try
+        {
+            var snapshot = await credits.GetSnapshotAsync(userId, 0, ct);
+            if (snapshot is null) return null;
+
+            // Live grants only. "legacy" and "admin" are the synthetic lots a pre-wallet balance and an
+            // operator adjustment sit in; neither is a package the learner bought.
+            static bool IsBought(string? id) => !string.IsNullOrWhiteSpace(id)
+                && !string.Equals(id, "legacy", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(id, "admin", StringComparison.OrdinalIgnoreCase);
+
+            var held = new Dictionary<string, (DateTimeOffset? ExpiresAt, bool DateKnown)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var group in (snapshot.Buckets?.SelectMany(b => b.Grants) ?? [])
+                .Where(g => g.Status == "active" && IsBought(g.PackageId))
+                .GroupBy(g => g.PackageId!, StringComparer.OrdinalIgnoreCase))
+            {
+                held[group.Key] = (group.Any(x => x.ExpiresAt is null) ? null : group.Max(x => x.ExpiresAt), true);
+            }
+
+            // A package that grants unlimited access writes no positive ledger row, so it has no grant above;
+            // the live bucket snapshots still name it. A bucket's end date is the earliest of its lots, so it
+            // is quoted for a package only when the bucket has that one source and carries a date.
+            foreach (var bucket in new[]
+                     { snapshot.Shared, snapshot.Flexible, snapshot.Writing, snapshot.Speaking, snapshot.Listening, snapshot.Reading, snapshot.Mocks })
+            {
+                if (bucket is null) continue;
+                var sources = bucket.SourcePackages.Where(IsBought).ToList();
+                foreach (var code in sources)
+                {
+                    if (held.TryGetValue(code, out var known) && known.DateKnown) continue;
+                    held[code] = sources.Count == 1 && bucket.ExpiresAt is not null
+                        ? (bucket.ExpiresAt, true)
+                        : (null, false);
+                }
+            }
+
+            if (held.Count == 0) return new CreditWallet(snapshot, Array.Empty<HeldPackage>());
+
+            var codes = held.Keys.ToList();
+            var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var addOns = await db.BillingAddOns.AsNoTracking()
+                .Where(a => codes.Contains(a.Code))
+                .Select(a => new { a.Code, a.Name })
+                .ToListAsync(ct);
+            foreach (var row in addOns) names.TryAdd(row.Code, row.Name);
+
+            var plans = await db.BillingPlans.AsNoTracking()
+                .Where(p => codes.Contains(p.Code))
+                .Select(p => new { p.Code, p.Name })
+                .ToListAsync(ct);
+            foreach (var row in plans) names.TryAdd(row.Code, row.Name);
+
+            var packages = held
+                .Select(h => new HeldPackage(
+                    names.TryGetValue(h.Key, out var name) && !string.IsNullOrWhiteSpace(name) ? name : HumaniseCode(h.Key),
+                    h.Value.ExpiresAt,
+                    h.Value.DateKnown))
+                .OrderBy(p => p.ExpiresAt ?? DateTimeOffset.MaxValue)
+                .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            return new CreditWallet(snapshot, packages);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A wallet that cannot be read must not take the answer down: it falls back to what the
+            // entitlement snapshot says, exactly as before.
+            logger.LogWarning(ex, "Sami could not read the credit wallet for {UserId}.", userId);
+            return null;
+        }
+    }
+
+    /// <summary>"pkg_quick_check" as "Quick Check", for a package whose billing row is gone.</summary>
+    private static string HumaniseCode(string code)
+    {
+        var bare = code.StartsWith("pkg_", StringComparison.OrdinalIgnoreCase) ? code["pkg_".Length..] : code;
+        return CultureInfo.InvariantCulture.TextInfo.ToTitleCase(bare.Replace('_', ' ').Replace('-', ' '));
+    }
+
+    /// <summary>"A", "A and B", "A, B and C", each in bold.</summary>
+    private static string NamesText(Lang lang, IReadOnlyList<string> names)
+    {
+        var bold = names.Select(n => $"**{n}**").ToList();
+        if (bold.Count == 1) return bold[0];
+        return string.Join(", ", bold.Take(bold.Count - 1)) + L(lang, " and ", " و", " و", " w ") + bold[^1];
+    }
+
+    /// <summary>One package as a bullet; the end date is left out when it is not known.</summary>
+    private static string PackageLine(Lang lang, HeldPackage p) =>
+        p.DateKnown ? $"- **{p.Name}** — {PackageEnd(lang, p.ExpiresAt)}" : $"- **{p.Name}**";
+
+    /// <summary>"runs until 5 October 2026 (24 days left)" for one package.</summary>
+    private static string PackageEnd(Lang lang, DateTimeOffset? endsAt)
+    {
+        if (endsAt is not { } end)
+        {
+            return L(lang, "no end date on record", "لا يوجد تاريخ انتهاء مسجّل",
+                "مفيش تاريخ انتهاء مسجّل", "mafeesh ta2reekh entiha2 mosagal");
+        }
+
+        var date = FormatDate(end, lang);
+        var days = Math.Max(0, (int)Math.Ceiling((end - DateTimeOffset.UtcNow).TotalDays));
+        return L(lang,
+            $"runs until {date} ({days} day{(days == 1 ? string.Empty : "s")} left)",
+            $"تعمل حتى {date} (متبقي {days} يوم)",
+            $"شغّالة لحد {date} (فاضل {days} يوم)",
+            $"shaghala le 7ad {date} (fadel {days} yom)");
+    }
+
+    private static string NoCredits(Lang lang) => L(lang,
+        "You have no credits remaining right now.",
+        "لا يوجد رصيد متبقٍ لديك حالياً.",
+        "مفيش رصيد فاضل عندك دلوقتي.",
+        "Mafeesh raseed fadel 3andak delwa2ty.");
+
+    /// <summary>
+    /// What is left, per area, from the one wallet. An unlimited bucket says Unlimited and is never
+    /// printed as 0; Reading and Listening are counted with the Shared credits that also fund a paper;
+    /// null when nothing at all is left. One Writing letter or Speaking card is two credits from any
+    /// pool, which is why the figures are activities and not the raw credit total.
+    /// </summary>
+    private static string? BalanceBlock(Lang lang, BillingCreditSnapshot s)
+    {
+        var lines = new List<string>();
+
+        void Add(string label, bool unlimited, int remaining)
+        {
+            if (unlimited)
+            {
+                lines.Add($"- {label}: " + L(lang, "Unlimited", "غير محدود", "من غير حدود"));
+            }
+            else if (remaining > 0)
+            {
+                lines.Add($"- {label}: {remaining}");
+            }
+        }
+
+        var shared = Math.Max(0, s.SharedCredits);
+        Add(L(lang, "Writing letters", "خطابات Writing"), s.WritingUnlimited, s.AvailableWritingActivities);
+        Add(L(lang, "Speaking cards", "بطاقات Speaking"), s.SpeakingUnlimited, s.AvailableSpeakingActivities);
+        Add(L(lang, "Reading papers", "اختبارات Reading"), s.ReadingUnlimited, Math.Max(0, s.ReadingTestsRemaining ?? 0) + shared);
+        Add(L(lang, "Listening papers", "اختبارات Listening"), s.ListeningUnlimited, Math.Max(0, s.ListeningTestsRemaining ?? 0) + shared);
+
+        // Shared and Flexible credits fund every one of the four, so the figures above overlap.
+        var overlap = lines.Count > 1 && (shared > 0 || s.FlexibleCredits > 0)
+            ? L(lang,
+                "Shared and Flexible credits can each be spent only once, so these figures overlap: using credits on one reduces the others.",
+                "يمكن إنفاق الرصيد المشترك والمرن مرة واحدة فقط، لذا تتداخل هذه الأرقام: استخدام الرصيد في أحدها يقلّل الباقي.",
+                "الرصيد المشترك والمرن بيتصرف مرة واحدة بس، عشان كده الأرقام دي متداخلة: لما تستخدم الرصيد في واحد بيقلّ الباقي.")
+            : null;
+
+        Add(L(lang, "Full mock attempts", "محاولات الموك الكاملة"), false, s.MockExamsRemaining);
+
+        if (lines.Count == 0) return null;
+
+        return Join(
+            L(lang, "Credits remaining:", "الرصيد المتبقي:", "الرصيد اللي فاضل:", "El raseed elly fadel:"),
+            string.Join("\n", lines),
+            overlap);
+    }
 
     /// <summary>
     /// The action line: a markdown link on its own line. Open for a place, Start
@@ -1620,6 +2159,16 @@ public sealed class SamiTurnResolver(
     /// </summary>
     private static string ActionLink(Lang lang, CompanionDestinationResolution r)
     {
+        // A title that already starts with an action ("Start a Writing task") is the label as it is: a verb in
+        // front of it made "Start Start a writing task" and "Open Start a writing task".
+        if (r.Title.StartsWith("Start ", StringComparison.OrdinalIgnoreCase)
+            || r.Title.StartsWith("Open ", StringComparison.OrdinalIgnoreCase)
+            || r.Title.StartsWith("ابدأ", StringComparison.Ordinal)
+            || r.Title.StartsWith("افتح", StringComparison.Ordinal))
+        {
+            return $"[{r.Title}]({r.Url})";
+        }
+
         var verb = r.RequiresConfirmation
             ? L(lang, "Start", "ابدأ")
             : L(lang, "Open", "افتح");

@@ -47,7 +47,7 @@ export const BILLING_COPY_FIELDS: BillingCopyField[] = [
   { key: 'billing.tab.overview', section: 'Tabs', label: 'Overview tab', default: 'Overview' },
   { key: 'billing.tab.plans', section: 'Tabs', label: 'Plans tab', default: 'Plans' },
   { key: 'billing.tab.credits', section: 'Tabs', label: 'Credits tab', default: 'Credits & Add-ons' },
-  { key: 'billing.tab.aiCredits', section: 'Tabs', label: 'AI Credits tab', default: 'Credits' },
+  { key: 'billing.tab.aiCredits', section: 'Tabs', label: 'Assessment credits tab', default: 'Credits' },
   { key: 'billing.tab.invoices', section: 'Tabs', label: 'Invoices tab', default: 'Invoices' },
 
   // ── Overview ─────────────────────────────────────────────────
@@ -67,7 +67,7 @@ export const BILLING_COPY_FIELDS: BillingCopyField[] = [
   { key: 'billing.overview.resuming', section: 'Overview', label: 'Resuming state', default: 'Resuming…' },
   { key: 'billing.overview.creditWallet', section: 'Overview', label: 'Credit wallet label', default: 'Credit wallet' },
   { key: 'billing.overview.creditsAvailable', section: 'Overview', label: 'Credits-available caption', default: 'review credits available' },
-  { key: 'billing.overview.creditsHelp', section: 'Overview', label: 'Credit wallet help text', default: 'Credits unlock tutor review for Writing and Speaking. Reading and Listening stay AI-evaluated.', multiline: true },
+  { key: 'billing.overview.creditsHelp', section: 'Overview', label: 'Credit wallet help text', default: 'Credits unlock tutor review for Writing and Speaking. Reading and Listening stay auto-marked.', multiline: true },
   { key: 'billing.overview.manageCredits', section: 'Overview', label: 'Manage credits button', default: 'Manage credits' },
   { key: 'billing.overview.activity', section: 'Overview', label: 'Activity eyebrow', default: 'Activity' },
   { key: 'billing.overview.recentInvoices', section: 'Overview', label: 'Recent invoices heading', default: 'Recent invoices' },

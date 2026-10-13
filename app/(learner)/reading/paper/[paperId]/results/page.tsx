@@ -331,7 +331,7 @@ function ReadingPaperResultsContent({ params }: { params: Promise<{ paperId: str
                           : 'This result reports raw practice marks because an owner-approved conversion table is not configured.'}
                       </p>
                       <p className="mt-3 border-t border-border pt-3 text-xs font-semibold leading-5 text-muted">
-                        AI Practice Score — not an official OET result.
+                        Practice Score — not an official OET result.
                       </p>
                     </div>
                     <div className="rounded-xl border border-border bg-background-light p-4">
