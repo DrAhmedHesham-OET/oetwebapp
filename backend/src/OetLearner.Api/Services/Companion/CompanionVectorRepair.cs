@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
@@ -92,7 +93,7 @@ public sealed class CompanionVectorRepair(
                 // Not labelled for the current model, OR labelled but holding no vector (its text
                 // changed and the re-embed failed): both are invisible to vector search.
                 var chunks = await db.CompanionChunks
-                    .Where(c => c.EmbeddingModelId != label || (c.Embedding == null && c.Text != string.Empty))
+                    .Where(c => c.EmbeddingModelId != label || (c.Embedding == null && c.Text.Trim() != string.Empty))
                     .Where(c => !skipped.Contains(c.Id))
                     .OrderBy(c => c.Id)
                     .Take(BatchSize)
@@ -109,6 +110,7 @@ public sealed class CompanionVectorRepair(
                         chunk.Embedding = null;
                         chunk.EmbeddingModelId = label;
                         chunk.UpdatedAt = now;
+                        skipped.Add(chunk.Id);
                     }
                     else
                     {
@@ -157,7 +159,7 @@ public sealed class CompanionVectorRepair(
         try
         {
             remaining = await db.CompanionChunks.CountAsync(
-                c => c.EmbeddingModelId != label || (c.Embedding == null && c.Text != string.Empty), ct);
+                c => c.EmbeddingModelId != label || (c.Embedding == null && c.Text.Trim() != string.Empty), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -224,6 +226,15 @@ public sealed class CompanionVectorRepair(
                 // on. Three failures in a row with nothing embedded is the provider, not the
                 // input: stop and report unavailable rather than hammer it for the whole batch.
                 logger.LogDebug(ex, "Companion chunk {ChunkId} could not be embedded.", chunk.Id);
+
+                var inputRejected = ex is HttpRequestException
+                {
+                    StatusCode: HttpStatusCode.BadRequest
+                        or HttpStatusCode.RequestEntityTooLarge
+                        or HttpStatusCode.UnprocessableEntity,
+                };
+                if (inputRejected) continue;
+
                 consecutiveFailures++;
                 if (embedded == 0 && consecutiveFailures >= 3) return null;
             }

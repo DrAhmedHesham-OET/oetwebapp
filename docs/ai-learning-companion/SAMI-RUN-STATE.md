@@ -469,6 +469,21 @@ operational finding: [`SAMI-QUERY-BANK.md`](SAMI-QUERY-BANK.md) section 3A.
 | Evidence | Compiled in Build images only. **Not tested - owner QA.** Run the Self-check, then Calibrate on the Matching tab, then the manual UAT in `SAMI-QUERY-BANK.md` section 7. |
 | Open decision | The legacy `EmbeddingService` operation key overflows `varchar(64)`, so existing companion retrieval is probably keyword-only. Not changed (needs a key fix plus a corpus re-index): owner to decide. |
 
+## Embedding repair, unresolved wording and probe slice (14 Oct 2026) - LIVE, owner QA pending
+
+Owner decisions (14 Oct 2026): repair the companion embedding path and re-embed the knowledge corpus; answer
+an unsettled location question in fixed wording ("could not verify" + nearest verified places); give the admin
+a "Try a question" probe that returns the spec's response object. Detail: [`SAMI-QUERY-BANK.md`](SAMI-QUERY-BANK.md)
+section 3A.
+
+| Item | State |
+| --- | --- |
+| Release | `87003015c` is an ancestor of the live `7fe8f8adf` (Build images 38465949317, Deploy production 38467116505; web, API ready and API live 200; serving-image proof OK, green slot). The push also carried three peer commits (Sami catalogue tool, Writing Package 32 lane, AGENTS carve-outs). |
+| Production route check | All 74 registry resources exist in the live web build's route manifest (273 routes), including `/recalls/words` and `/learner/tutor-book`. |
+| Embedding repair | Companion index, repair pass and Sami matcher use unique short operation ids; vector search is limited to chunks labelled `sem:{model}`; a background pass re-embeds the rest. **Watch it on Admin > Sami Navigation > Matching > "Knowledge index vectors".** Other legacy embedding callers (codebase tools, Writing scenarios, live-class recordings) are unchanged on purpose. |
+| Hardening (follow-up commit) | Repair no longer re-selects whitespace-only chunks, and an input the provider rejects (400 / 413 / 422) is set aside instead of stalling the pass. |
+| Evidence | Compiled in Build images only. **Not tested - owner QA.** |
+
 ## Harness (local only, gitignored, never committed)
 
 `.tools-state/sami-ops/` — `lib.mjs` (hub client), `run-pack.mjs` (pack runner), `packs/*.mjs`
