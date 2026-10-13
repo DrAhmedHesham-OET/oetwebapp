@@ -1127,8 +1127,11 @@ export function useAiAssistant(
 
       // Encode attachments for the hub wire format (server re-validates).
       let wire: AssistantTurnAttachments | undefined;
+      let attachmentNotice: string | null = null;
       try {
-        wire = encodeAttachments(attachments);
+        const encoded = encodeAttachments(attachments);
+        wire = encoded.wire;
+        attachmentNotice = encoded.notice;
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Could not read attachment');
         turnRunningRef.current = false;
@@ -1165,7 +1168,14 @@ export function useAiAssistant(
         }];
       });
 
-      await dispatchTurn(threadForMessage, messageId, content, context, wire);
+      const dispatched = dispatchTurn(threadForMessage, messageId, content, context, wire);
+      // dispatchTurn clears `error` as it starts, so say what was left out after that. The updater keeps a
+      // send failure that dispatchTurn already raised instead of hiding it behind this notice.
+      if (attachmentNotice) {
+        const notice = attachmentNotice;
+        setError((current) => current ?? notice);
+      }
+      await dispatched;
     },
     [ensureThread, dispatchTurn],
   );
@@ -1371,16 +1381,39 @@ function toUint8(bytes: Uint8Array | ArrayBuffer): Uint8Array {
   return bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
 }
 
+/** Per-turn image limits. They mirror the server; the hub re-validates and stays authoritative. */
+const MAX_TURN_IMAGES = 3;
+const MAX_TURN_IMAGE_BYTES = 5 * 1024 * 1024;
+
 /**
  * Encode hook-level attachments to the hub wire format. Client-side caps
  * mirror the server (3 images, 5 MB each, images-only); the hub re-validates
- * and stays authoritative.
+ * and stays authoritative. An image left out for count or size is reported in
+ * `notice` (never dropped silently) so the caller can tell the learner.
  */
-function encodeAttachments(input?: AssistantAttachmentInput): AssistantTurnAttachments | undefined {
-  if (!input) return undefined;
-  const images = (input.images ?? [])
-    .filter((img) => img.bytes.byteLength > 0 && img.bytes.byteLength <= 5 * 1024 * 1024)
-    .slice(0, 3)
+function encodeAttachments(
+  input?: AssistantAttachmentInput,
+): { wire: AssistantTurnAttachments | undefined; notice: string | null } {
+  if (!input) return { wire: undefined, notice: null };
+
+  const offered = (input.images ?? []).filter((img) => img.bytes.byteLength > 0);
+  const withinSize = offered.filter((img) => img.bytes.byteLength <= MAX_TURN_IMAGE_BYTES);
+  const tooLarge = offered.length - withinSize.length;
+  const overCount = Math.max(0, withinSize.length - MAX_TURN_IMAGES);
+  const notes: string[] = [];
+  if (overCount > 0) {
+    notes.push(`Only ${MAX_TURN_IMAGES} images can be sent at once; the rest were left out.`);
+  }
+  if (tooLarge > 0) {
+    const limit = `${MAX_TURN_IMAGE_BYTES / (1024 * 1024)} MB`;
+    notes.push(tooLarge === 1
+      ? `An image over ${limit} was left out.`
+      : `${tooLarge} images over ${limit} were left out.`);
+  }
+  const notice = notes.length > 0 ? notes.join(' ') : null;
+
+  const images = withinSize
+    .slice(0, MAX_TURN_IMAGES)
     .map((img) => {
       const mime = img.mimeType.toLowerCase();
       if (!['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(mime)) {
@@ -1403,6 +1436,9 @@ function encodeAttachments(input?: AssistantAttachmentInput): AssistantTurnAttac
     audio = `data:${input.audio.mimeType.toLowerCase()};base64,${base64FromBytes(toUint8(input.audio.bytes))}`;
   }
 
-  if (images.length === 0 && !document && !audio) return undefined;
-  return { imageDataUrls: images.length > 0 ? images : null, document, audioDataUrl: audio };
+  if (images.length === 0 && !document && !audio) return { wire: undefined, notice };
+  return {
+    wire: { imageDataUrls: images.length > 0 ? images : null, document, audioDataUrl: audio },
+    notice,
+  };
 }

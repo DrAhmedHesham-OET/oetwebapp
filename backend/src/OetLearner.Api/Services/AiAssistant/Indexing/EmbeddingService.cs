@@ -73,6 +73,47 @@ public sealed class EmbeddingService : IEmbeddingService
         return vectors.Count == 1 ? vectors[0] : null;
     }
 
+    public async Task<string?> TryGetSemanticModelAsync(CancellationToken ct)
+    {
+        var effective = await _settingsProvider.GetAsync(ct);
+        var baseUrl = effective.AiGateway.BaseUrl;
+        if (string.IsNullOrWhiteSpace(baseUrl)
+            || string.IsNullOrWhiteSpace(_options.Value.ApiKey)
+            || IsUbagEmbeddingsBaseUrl(baseUrl))
+        {
+            return null;
+        }
+
+        var model = effective.AiAssistant.EmbeddingModel;
+        return string.IsNullOrWhiteSpace(model) ? null : model.Trim();
+    }
+
+    public async Task<List<float[]>?> TryEmbedSemanticBatchAsync(IReadOnlyList<string> texts, CancellationToken ct)
+    {
+        if (texts == null || texts.Count == 0)
+            return new List<float[]>();
+
+        var effective = await _settingsProvider.GetAsync(ct);
+        var baseUrl = effective.AiGateway.BaseUrl;
+        var apiKey = _options.Value.ApiKey;
+        if (string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(apiKey) || IsUbagEmbeddingsBaseUrl(baseUrl))
+            return null;
+
+        var model = effective.AiAssistant.EmbeddingModel;
+        var all = new List<float[]>(texts.Count);
+        for (var i = 0; i < texts.Count; i += BatchSize)
+        {
+            ct.ThrowIfCancellationRequested();
+            var batch = texts.Skip(i).Take(BatchSize).ToList();
+            var vectors = await CallEmbeddingApiAsync(batch, baseUrl, apiKey, model, ct, uniqueOperation: true);
+            if (vectors.Count != batch.Count)
+                throw new InvalidOperationException("The embedding provider returned an unexpected number of vectors.");
+            all.AddRange(vectors);
+        }
+
+        return all;
+    }
+
     public async Task<List<float[]>> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct)
     {
         if (texts == null || texts.Count == 0)
@@ -164,8 +205,17 @@ public sealed class EmbeddingService : IEmbeddingService
         return allEmbeddings;
     }
 
+    /// <param name="uniqueOperation">
+    /// True for the semantic-matching callers. The legacy operation key,
+    /// <c>{model}:{sha256-hex}</c>, is 70+ characters in a <c>varchar(64)</c> column, so the
+    /// operation store refuses the call before the provider is reached, and an identical
+    /// request would be refused as a duplicate even if it fit. A short random id has neither
+    /// problem: every physical call is its own operation, which is also what the usage
+    /// ledger expects ("one AiUsageRecord per physical provider call").
+    /// </param>
     private async Task<List<float[]>> CallEmbeddingApiAsync(
-        List<string> texts, string baseUrl, string apiKey, string model, CancellationToken ct)
+        List<string> texts, string baseUrl, string apiKey, string model, CancellationToken ct,
+        bool uniqueOperation = false)
     {
         var client = _httpClientFactory.CreateClient("AiEmbedding");
         var normalizedBaseUrl = baseUrl.TrimEnd('/');
@@ -197,12 +247,12 @@ public sealed class EmbeddingService : IEmbeddingService
             {
                 FeatureCode = AiFeatureCodes.EmbeddingsGenerate,
                 Module = "embeddings",
-                ResourceId = $"{model}:{requestHash}",
+                ResourceId = uniqueOperation ? Guid.NewGuid().ToString("N") : $"{model}:{requestHash}",
                 ResourceType = "embedding_batch",
                 RequestHash = requestHash,
                 OperationClass = AiOperationClass.AdminBatch,
                 AllowRetryAfterFailure = true,
-            }, ct);
+            }, ct, uniqueOperation ? 0.0001m : null);
             if (!lease.CanProceed)
                 throw new InvalidOperationException($"Embeddings are unavailable ({lease.Reason}).");
         }

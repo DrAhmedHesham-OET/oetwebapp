@@ -1544,6 +1544,16 @@ builder.Services.AddScoped<OetLearner.Api.Services.Companion.ISamiIntentMatcher,
     OetLearner.Api.Services.Companion.SamiIntentMatcher>();
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ISamiTurnResolver,
     OetLearner.Api.Services.Companion.SamiTurnResolver>();
+// Hybrid matching (13 Oct 2026): fixed vocabulary -> remembered wording -> multilingual
+// embedding -> Sami model classifier -> registry verification. The index is a singleton
+// (it opens its own scopes); the wording cache and classifier are per-request.
+builder.Services.AddSingleton<OetLearner.Api.Services.Companion.ISamiSemanticIndex,
+    OetLearner.Api.Services.Companion.SamiSemanticIndex>();
+builder.Services.AddScoped<OetLearner.Api.Services.Companion.ISamiWordingCache,
+    OetLearner.Api.Services.Companion.SamiWordingCache>();
+builder.Services.AddScoped<OetLearner.Api.Services.Companion.ISamiIntentClassifier,
+    OetLearner.Api.Services.Companion.SamiIntentClassifier>();
+builder.Services.AddHostedService<OetLearner.Api.Services.Companion.SamiSemanticIndexHostedService>();
 builder.Services.AddHttpClient("SamiRouteManifest");
 // Bootstraps the knowledge corpus on first boot with the flag on, so grounding
 // does not depend on someone remembering to call the reindex endpoint. No-ops

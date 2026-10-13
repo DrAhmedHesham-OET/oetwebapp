@@ -19,11 +19,16 @@ result.
 ```
 learner message
   └─ SamiTurnResolver (before the model)
-       ├─ SamiIntentMatcher   English / Arabic / Arabic-English  →  canonical intent id
-       ├─ CompanionDestinationRegistry   resource_id → entitlement gate → verified route
+       ├─ 1 exact      SamiIntentMatcher (fixed vocabulary)         English / Arabic / Egyptian / mixed
+       ├─ 2 cache      remembered wording (SamiResolvedWordings)    no embedding, no model
+       ├─ 3 embedding  SamiSemanticIndex (multilingual vectors)     intent chosen by similarity
+       ├─ 4 model      SamiIntentClassifier (Sami model, closed list of <= 6 intents, rare)
+       │      each stage only picks an INTENT; any stage that cannot decide hands on
+       ├─ CompanionDestinationRegistry   resource_id → entitlement gate → verified route   (always)
        ├─ deterministic kinds (nav, account fact, support, boundary, trust)
-       │      confident + short + nothing attached  →  final answer, NO model call
-       └─ assisted kinds / low confidence  →  server-verified block appended to the system prompt
+       │      matched + short + nothing attached  →  final answer, NO answer-model call
+       ├─ assisted kinds / low confidence  →  server-verified block appended to the system prompt
+       └─ 5 unresolved  →  logged for the admin, and the model is told not to guess a destination
 ```
 
 Candidate memory is untouched: the 200 intents are **global platform knowledge**
@@ -60,10 +65,13 @@ devices, `/mocks` for "start") — all corrected; `mock.*` no longer demands the
 course plans can never carry, so it was refused for almost everyone); `materials`/`videos` now need
 a live subscription (the module check alone fails open for a never-subscribed learner).
 
-**Reading / Writing / Speaking Recalls have no page.** The only Recalls module is the vocabulary one.
-These three are registered as `Unmapped` resources: Sami says plainly it cannot verify such a page
-and offers the verified alternatives (Tutor Book, Listening Recalls…). An admin can map a route the
-day one ships (Admin → Sami Navigation → Resources) without a deploy.
+**Reading / Writing / Speaking Recalls are inside the Tutor Book of Recalls.** The website has no
+Recalls page except Listening (owner decision, 13 Oct 2026). `reading.recalls`, `writing.recalls` and
+`speaking.recalls` therefore resolve to the Tutor Book reader (`/learner/tutor-book`) for a learner
+who owns it, and to the Tutor Book purchase page
+(`tutor.book.purchase`, `/subscriptions?package=tutorbook-first-edition-2026`) for one who does not,
+with the plain statement that the Recalls for that sub-test are inside the purchasable Tutor Book.
+Never an invented page. An admin can still override any route without a deploy.
 
 **Scanned PDFs "cannot be read" — real root cause.** `OcrService` built the operation's
 `ResourceId` as `{featureCode}:{sha256-hex}` (80–89 characters) into a `varchar(64)` column. The
@@ -75,11 +83,59 @@ entirely once it had 50 characters in total (now judged **per page**), page boun
 provenance were discarded (kept), and all failure modes collapsed into one message (typed:
 `pdf_ocr_not_configured`, `pdf_ocr_unavailable`, `pdf_unreadable_scan`, `pdf_no_text`).
 
+## 3A. Hybrid matching (owner decision, 13 Oct 2026)
+
+Candidates ask the same question in many forms: English, Arabic, Egyptian, Arabic and English mixed,
+informal wording, spelling variants, paraphrases. One matcher cannot be both free and flexible, so the
+order is cheapest first and each stage only hands on what it cannot settle:
+
+| Stage | Cost | Decides | Logged `MatchMethod` |
+| --- | --- | --- | --- |
+| Fixed vocabulary (`SamiIntentMatcher`) | none | wording the registry already knows (200 questions, 7-8 variants each, admin variants, promoted wordings) | `exact` |
+| Remembered wording (`SamiWordingCache`) | one indexed read | a wording an earlier learner already resolved | the original method, `MatchCached = true` |
+| Embedding (`SamiSemanticIndex`) | one short embedding call | similarity >= 0.72 and a lead of >= 0.06 over any rival that would answer differently | `embedding` |
+| Model (`SamiIntentClassifier`) | one small call, max 8 per learner per 10 minutes | only an ambiguous *platform* question: picks one of <= 6 deterministic intents or NONE; confidence >= 0.75 | `model` |
+| Unresolved | none | nothing settled it: logged to the Unresolved tab; the model is told it must not guess a destination | `unresolved` |
+
+Guarantees (each is code, not policy):
+
+* **A semantic or model match can never open anything.** It chooses an intent; the resource, the
+  entitlement and the route are then resolved by the same registry gate as for an exact match, and
+  the route must exist in the deployed web build or the link is withheld.
+* **No model call for a clear match.** Exact, remembered and high-confidence embedding matches never
+  reach the classifier, and a deterministic answer is built from templates, not generated.
+* **Disagreement goes to the model, not to a guess.** If the fixed vocabulary has a moderate,
+  different opinion (score >= 0.60) than the embedding, neither wins alone.
+* **Visible reading.** An answer that came from embedding or model matching begins with
+  "I read your question as: ...", so a wrong reading is obvious and reportable.
+* **Cached wordings are fallible, so they are reversible.** A wrong-link report rejects the wording
+  that produced it immediately; a wording that keeps resolving (3 turns, similarity or confidence >=
+  0.78) with no report against it is promoted to an ordinary registry variant (`auto-promoted` note,
+  visible and revocable in Admin > Sami Navigation > Matching).
+* **Never hash vectors.** `IEmbeddingService.TryEmbedSemanticBatchAsync` returns null when only
+  deterministic hash vectors are configured and throws on a provider failure, so non-semantic vectors
+  are never stored or compared. With no semantic provider the stage reports itself inactive and the
+  pipeline continues to the model stage.
+* **Cost.** The first index build embeds about two thousand short wordings once; afterwards only
+  newly added wordings. A turn costs one embedding call (a fraction of a cent) when stages 1-2 do
+  not settle it and the message is short (18 words or fewer, no attachment).
+
+**Finding while building this (needs an owner decision, not changed here).** The existing
+`EmbeddingService.CallEmbeddingApiAsync` opens its operation with `ResourceId = "{model}:{sha256}"`,
+about 87 characters, into the `AiOperations.ResourceId` `varchar(64)` column. The operation store
+refuses the call before the provider is reached, and `EmbedBatchAsync` then silently substitutes
+deterministic hash vectors. If production behaves as the code reads, the existing companion
+knowledge index is keyword-only. The hybrid matcher uses its own short operation id, so it is not
+affected, and the legacy path was deliberately **not** changed: fixing it alone would compare real
+query vectors against hash-indexed chunks. Fixing it properly means correcting the key and
+re-indexing the knowledge corpus.
+
 ## 4. Matching and answering rules
 
-* Tiers: **Confident** (score ≥ 0.78, margin ≥ 0.08 over a rival that would answer differently) →
-  deterministic kinds are answered without the model; **Hint** (≥ 0.50) → the model gets the
-  candidates and their verified lookups; below that nothing changes.
+* Tiers (fixed vocabulary): **Confident** (score ≥ 0.78, margin ≥ 0.08 over a rival that would
+  answer differently) → deterministic kinds are answered without the model; **Hint** (≥ 0.50) → the
+  model gets the candidates and their verified lookups; below that the embedding and model stages
+  (section 3A) get their turn before anything is left unresolved.
 * A deterministic answer is never given when: anything is attached, the message is long
   (> 30 words), the recogniser was unsure of a spoken word, or actions are switched off (navigation).
 * The answer's link line is a markdown link on its own line. The web client renders it as an Open /
@@ -91,6 +147,21 @@ provenance were discarded (kept), and all failure modes collapsed into one messa
 * Boundaries are deterministic: no full-letter grading/correction, no live role-play or Speaking mock
   grading, no protected workshop/video/correction-session reproduction (even for entitled learners),
   no cross-profession / cross-package content, no answers during a real exam.
+
+## 4A. Answer language and style (owner decision, 13 Oct 2026)
+
+Fixed answers follow how the learner writes, in all three ways the owner asked for:
+
+* **Modern Standard Arabic** for Arabic script with no colloquial markers (also the fallback for
+  any string without a colloquial variant).
+* **Egyptian dialect** when the Arabic message carries Egyptian markers.
+* **Mirror the learner**: Arabic written in Latin letters and chat digits is answered in kind for
+  the short answers; the long step lists (OTP, sign-out, password reset, boundary explanations)
+  fall back to English, which a Latin-script writer reads.
+
+Detection is conservative (`SamiArabicStyleDetector`): ordinary English is never read as Franco, and
+a wrong guess changes only how a sentence reads, never a fact, a link or an entitlement. A saved
+language preference (or a thread override) still applies when the message itself carries no signal.
 
 ## 5. High-impact fact confirmation (section 6 of the spec)
 
@@ -121,6 +192,7 @@ Admin → Learning Companion → **Sami Navigation**:
 | Intents | the 200 questions: acceptance criterion, variants, tool hints, volume |
 | Unresolved | grouped location-shaped questions the registry could not place; **map a wording to an intent** without a deploy |
 | Reports | learner "Report wrong link" submissions joined to what Sami resolved |
+| Matching | hybrid matching: semantic provider and index status, build / rebuild, threshold calibration, learned wordings (promote / reject) |
 | Self-check | the regression pack below |
 
 ## 7. The per-release regression pack (spec section 9)
@@ -147,8 +219,10 @@ Manual UAT steps the pack cannot do from text (record verbatim responses with th
 ## 8. Honest limits
 
 * Not compiled or executed by the author: the build and the self-check are the evidence.
-* The matcher is a closed-vocabulary concept matcher, not an embedding; an unmatched paraphrase
-  degrades to a model hint, never to a guess. Add the wording from the Unresolved tab.
+* The embedding stage needs a real multilingual embedding provider. With only hash vectors (or none)
+  it is inactive, and the Matching tab and the self-check say so; the fixed vocabulary and the model
+  stage still run. The thresholds (0.72 / 0.06 / 0.50 / 0.75) are starting values: run Calibrate on
+  the Matching tab and change the constants in `SamiSemanticThresholds` from its precision table.
 * The route manifest needs the web build to expose `/api/sami/route-manifest`; when it cannot be
   fetched, routes are served from the registry and reported "unknown", never blocked.
 * Per-word voice confidence exists only when the speech provider returns it; otherwise segment-level

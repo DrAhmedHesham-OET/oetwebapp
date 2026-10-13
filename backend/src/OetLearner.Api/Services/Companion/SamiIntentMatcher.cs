@@ -16,14 +16,16 @@ public interface ISamiIntentMatcher
 /// Weighted-overlap intent matcher over language-neutral concepts.
 ///
 /// <para>
-/// <b>Why not an embedding or a model.</b> The first job of this stage is to
-/// answer location, entitlement and boundary questions <i>without</i> model
-/// memory, at no token cost, identically on every call. An embedding match would
-/// add a network hop and a score nobody can inspect. A concept-overlap score is
-/// explainable (the admin view shows the matched wording), testable offline, and
-/// good enough because the vocabulary is closed: 200 intents, a few dozen
-/// distinguishing concepts. Anything the matcher is not sure of is handed to the
-/// model as a hint rather than answered.
+/// <b>First stage of a hybrid.</b> This is the cheap, deterministic stage: it
+/// answers location, entitlement and boundary questions <i>without</i> model
+/// memory, at no token cost, identically on every call, and its score is
+/// explainable (the admin view shows the matched wording). It is deliberately
+/// not the whole pipeline: a wording it does not recognise goes on to a
+/// remembered-wording lookup, a multilingual embedding match
+/// (<see cref="ISamiSemanticIndex"/>) and, rarely, a model classifier
+/// (<see cref="ISamiIntentClassifier"/>), orchestrated in
+/// <see cref="SamiTurnResolver"/>. Every stage only chooses an intent; the
+/// registry resolves, entitles and verifies the route afterwards.
 /// </para>
 ///
 /// <para>

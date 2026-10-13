@@ -1,0 +1,100 @@
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Data;
+
+namespace OetLearner.Api.Services.Companion;
+
+/// <summary>
+/// Keeps the semantic matching index complete, and promotes learner wordings that
+/// have earned a place in the registry.
+///
+/// <para>
+/// <b>It never blocks boot and never fails a turn.</b> It waits for migrations and
+/// the tool seeder, then every cycle it only does work when something is missing:
+/// a stored vector exists for every canonical wording, so a steady state costs one
+/// status read. With no semantic embedding provider it does nothing but check again
+/// later; it never stores hash vectors.
+/// </para>
+///
+/// <para>
+/// <b>Cost.</b> A full first build embeds about two thousand short wordings, a few
+/// hundredths of a US cent at current embedding prices, once. Each later cycle
+/// embeds only the wordings an admin added or the registry promoted.
+/// </para>
+/// </summary>
+public sealed class SamiSemanticIndexHostedService(
+    IServiceProvider services,
+    ISamiSemanticIndex index,
+    ILogger<SamiSemanticIndexHostedService> logger) : BackgroundService
+{
+    private static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(45);
+    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan NoProviderInterval = TimeSpan.FromMinutes(30);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await Task.Delay(StartupDelay, stoppingToken);
+
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                var wait = Interval;
+                try
+                {
+                    wait = await RunOnceAsync(stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Sami semantic index cycle failed; it will retry.");
+                }
+
+                await Task.Delay(wait, stoppingToken);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Host shutting down.
+        }
+    }
+
+    private async Task<TimeSpan> RunOnceAsync(CancellationToken ct)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+        if (!db.Database.IsNpgsql()) return NoProviderInterval;
+
+        var flags = scope.ServiceProvider.GetRequiredService<ICompanionFeatureFlags>();
+        if (!await flags.IsEnabledAsync(ct)) return NoProviderInterval;
+
+        var wait = Interval;
+
+        var status = await index.GetStatusAsync(ct);
+        if (!status.ProviderConfigured)
+        {
+            logger.LogInformation(
+                "Sami semantic matching is inactive: no semantic embedding provider is configured. "
+                + "Fixed matching and the model fallback still run.");
+            wait = NoProviderInterval;
+        }
+        else if (status.Missing > 0)
+        {
+            var built = await index.BuildAsync(full: false, ct);
+            logger.LogInformation(
+                "Sami semantic index: {Wordings} wordings over {Intents} intents, {Missing} missing, model {Model}.",
+                built.Wordings, built.Intents, built.Missing, built.ModelId);
+        }
+
+        var wordings = scope.ServiceProvider.GetRequiredService<ISamiWordingCache>();
+        var promoted = await wordings.PromoteEligibleAsync(ct);
+        if (promoted > 0)
+        {
+            logger.LogInformation("Sami promoted {Count} learner wording(s) to the registry.", promoted);
+        }
+
+        return wait;
+    }
+}

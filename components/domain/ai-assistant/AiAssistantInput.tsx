@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { Send, Square, Paperclip, X, FileText, Image as ImageIcon, Mic, Loader2 } from 'lucide-react';
+import { Send, Square, Paperclip, X, FileText, Image as ImageIcon, Mic, Loader2, AlertTriangle } from 'lucide-react';
 import type { AssistantAttachmentInput, AssistantDocumentUploadResult } from '@/hooks/use-ai-assistant';
+import { documentProvenance, documentSizeLabel } from '@/lib/ai-assistant/documents';
 import type { AssistantDocument } from '@/lib/ai-assistant/types';
 
 export interface AiAssistantInputProps {
@@ -283,29 +284,37 @@ export function AiAssistantInput({
     <div className="border-t border-border p-3">
       {hasChips && (
         <div className="mb-2 flex flex-wrap gap-2" data-testid="assistant-attachments">
-          {documents.map((doc) => (
-            <span
-              key={doc.id}
-              data-testid="assistant-document-chip"
-              className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1 text-xs"
-            >
-              <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{doc.fileName}</span>
-              <span className="shrink-0 text-muted">
-                {doc.ocr ? 'scanned' : `${doc.pageCount} ${doc.pageCount === 1 ? 'page' : 'pages'}`}
+          {documents.map((doc) => {
+            const provenance = documentProvenance(doc);
+            return (
+              <span
+                key={doc.id}
+                data-testid="assistant-document-chip"
+                className="inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-lg border border-border bg-background px-2 py-1 text-xs"
+              >
+                <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{doc.fileName}</span>
+                <span className="shrink-0 text-muted">{documentSizeLabel(doc)}</span>
+                {provenance.ocr && <span className="shrink-0 text-muted">· {provenance.ocr}</span>}
+                {provenance.unread && (
+                  <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-danger-strong">
+                    <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    {provenance.unread}
+                  </span>
+                )}
+                {onRemoveDocument && (
+                  <button
+                    type="button"
+                    onClick={() => onRemoveDocument(doc.id)}
+                    aria-label={`Remove ${doc.fileName}`}
+                    className="rounded p-0.5 hover:bg-background-light"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
               </span>
-              {onRemoveDocument && (
-                <button
-                  type="button"
-                  onClick={() => onRemoveDocument(doc.id)}
-                  aria-label={`Remove ${doc.fileName}`}
-                  className="rounded p-0.5 hover:bg-background-light"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </span>
-          ))}
+            );
+          })}
           {uploading && (
             <span
               data-testid="assistant-document-uploading"

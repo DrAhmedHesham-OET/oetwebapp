@@ -18,7 +18,8 @@ namespace OetLearner.Api.Endpoints;
 /// Authorised like the rest of the companion admin surface
 /// (<c>AdminAiConfig</c>). Every write records an <see cref="AuditEvent"/> and
 /// invalidates the mapping cache. The self-check is on-demand only: it runs on an
-/// admin click, never in CI, and calls no AI provider.
+/// admin click, never in CI, and calls no generation model (it may call the
+/// embeddings endpoint for its paraphrase probes).
 /// </para>
 /// </summary>
 public static class SamiQueryBankAdminEndpoints
@@ -173,6 +174,17 @@ public static class SamiQueryBankAdminEndpoints
                 .OrderByDescending(x => x.count).ToList();
             var byOutcome = sample.GroupBy(r => r.Outcome).Select(g => new { outcome = g.Key, count = g.Count() })
                 .OrderByDescending(x => x.count).ToList();
+            var byMethod = sample
+                .GroupBy(r => r.MatchMethod ?? "legacy")
+                .Select(g => new
+                {
+                    method = g.Key,
+                    count = g.Count(),
+                    cached = g.Count(r => r.MatchCached),
+                    averageScore = Math.Round(g.Average(r => r.Score), 3),
+                })
+                .OrderByDescending(x => x.count)
+                .ToList();
             var topIntents = sample
                 .Where(r => r.IntentId != null)
                 .GroupBy(r => r.IntentId!)
@@ -193,6 +205,7 @@ public static class SamiQueryBankAdminEndpoints
                 sampleCapped = sample.Count >= SampleLimit,
                 bySource,
                 byOutcome,
+                byMethod,
                 topIntents,
                 daily,
             });
@@ -505,16 +518,216 @@ public static class SamiQueryBankAdminEndpoints
             return Results.Ok(new { status = wanted, items });
         });
 
-        // ── On-demand regression pack (never CI, no AI call, writes only stamps) ──
+        // ── Hybrid matching: semantic index status, rebuild, calibration ──────
+        group.MapGet("/semantic", async (ISamiSemanticIndex semantic, CancellationToken ct) =>
+        {
+            var status = await semantic.GetStatusAsync(ct);
+            return Results.Ok(new
+            {
+                providerConfigured = status.ProviderConfigured,
+                modelId = status.ModelId,
+                wordings = status.Wordings,
+                intents = status.Intents,
+                missing = status.Missing,
+                ready = status.Ready,
+                loadedAt = status.LoadedAt,
+                lastError = status.LastError,
+                thresholds = new
+                {
+                    acceptScore = SamiSemanticThresholds.AcceptScore,
+                    acceptMargin = SamiSemanticThresholds.AcceptMargin,
+                    modelBandFloor = SamiSemanticThresholds.ModelBandFloor,
+                    modelAcceptConfidence = SamiSemanticThresholds.ModelAcceptConfidence,
+                    modelCandidates = SamiSemanticThresholds.ModelCandidates,
+                    promoteHits = SamiSemanticThresholds.PromoteHits,
+                    promoteScore = SamiSemanticThresholds.PromoteScore,
+                },
+            });
+        });
+
+        group.MapPost("/semantic/rebuild", async (
+            SamiSemanticRebuildRequest? request,
+            HttpContext http,
+            LearnerDbContext db,
+            ISamiSemanticIndex semantic,
+            CancellationToken ct) =>
+        {
+            var before = await semantic.GetStatusAsync(ct);
+            if (!before.ProviderConfigured)
+            {
+                return Results.Conflict(new
+                {
+                    code = "no_semantic_provider",
+                    message = "No semantic embedding provider is configured, so there is nothing to build. "
+                        + "Fixed matching and the model fallback still run.",
+                });
+            }
+
+            var full = request?.Full ?? false;
+
+            // A first full build embeds a couple of thousand short wordings in batches: longer
+            // than a request should wait. It runs detached and persists as it goes; the
+            // status endpoint shows what is still missing.
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await semantic.BuildAsync(full, CancellationToken.None);
+                }
+                catch
+                {
+                    // BuildAsync records its own failures; nothing to surface from a detached run.
+                }
+            });
+
+            var adminId = AdminId(http);
+            db.AuditEvents.Add(Audit(http, adminId, "SamiSemanticIndexRebuild", "SamiRegistry", "semantic-index",
+                new { full, missingBefore = before.Missing }));
+            await db.SaveChangesAsync(ct);
+
+            return Results.Accepted(value: new { started = true, full, missingBefore = before.Missing });
+        })
+        .RequireRateLimiting("PerUserWrite");
+
+        group.MapPost("/semantic/calibrate", async (
+            HttpContext http,
+            LearnerDbContext db,
+            ISamiSemanticIndex semantic,
+            CancellationToken ct) =>
+        {
+            var calibration = await semantic.CalibrateAsync(ct);
+            if (calibration is null)
+            {
+                return Results.Conflict(new
+                {
+                    code = "index_not_ready",
+                    message = "The semantic index is not built yet, so there is nothing to calibrate against.",
+                });
+            }
+
+            var adminId = AdminId(http);
+            db.AuditEvents.Add(Audit(http, adminId, "SamiSemanticCalibrated", "SamiRegistry", "semantic-index",
+                new { calibration.Samples, calibration.RecommendedThreshold }));
+            await db.SaveChangesAsync(ct);
+
+            return Results.Ok(new
+            {
+                samples = calibration.Samples,
+                margin = calibration.Margin,
+                acceptScore = calibration.AcceptScore,
+                acceptMargin = calibration.AcceptMargin,
+                recommendedThreshold = calibration.RecommendedThreshold,
+                rows = calibration.Rows.Select(r => new
+                {
+                    threshold = r.Threshold,
+                    accepted = r.Accepted,
+                    coverage = r.Coverage,
+                    precision = r.Precision,
+                }),
+            });
+        })
+        .RequireRateLimiting("PerUserWrite");
+
+        // ── Learned wordings: what the embedding / model stages resolved ──────
+        group.MapGet("/learned", async (
+            string? status,
+            int? limit,
+            LearnerDbContext db,
+            CancellationToken ct) =>
+        {
+            var take = Math.Clamp(limit ?? 100, 1, 300);
+            var wanted = string.IsNullOrWhiteSpace(status) ? "active" : status.Trim().ToLowerInvariant();
+
+            try
+            {
+                var query = db.SamiResolvedWordings.AsNoTracking().AsQueryable();
+                if (wanted != "all") query = query.Where(w => w.Status == wanted);
+
+                var rows = await query
+                    .OrderByDescending(w => w.Hits)
+                    .ThenByDescending(w => w.LastUsedAt)
+                    .Take(take)
+                    .ToListAsync(ct);
+
+                var items = rows.Select(w =>
+                {
+                    var intent = SamiIntentCatalog.ById(w.IntentId);
+                    return new
+                    {
+                        id = w.Id,
+                        text = w.Text,
+                        intentId = w.IntentId,
+                        intentNumber = intent?.Number,
+                        question = intent?.Question,
+                        method = w.Method,
+                        score = Math.Round(w.Score, 3),
+                        hits = w.Hits,
+                        status = w.Status,
+                        createdAt = w.CreatedAt,
+                        lastUsedAt = w.LastUsedAt,
+                    };
+                }).ToList();
+
+                return Results.Ok(new { status = wanted, items });
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The table does not exist yet (rolling deploy): the page still works.
+                return Results.Ok(new { status = wanted, items = Array.Empty<object>() });
+            }
+        });
+
+        group.MapPost("/learned/{id:guid}/promote", async (
+            Guid id,
+            HttpContext http,
+            LearnerDbContext db,
+            ISamiWordingCache wordings,
+            CancellationToken ct) =>
+        {
+            var adminId = AdminId(http);
+            var ok = await wordings.PromoteAsync(id, adminId, ct);
+            if (!ok)
+            {
+                return Results.NotFound(new { code = "unknown_wording", message = "That remembered wording does not exist." });
+            }
+
+            db.AuditEvents.Add(Audit(http, adminId, "SamiLearnedWordingPromoted", "SamiWording", id.ToString("N"), new { id }));
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { id, status = SamiResolvedWording.StatusPromoted });
+        })
+        .RequireRateLimiting("PerUserWrite");
+
+        group.MapPost("/learned/{id:guid}/reject", async (
+            Guid id,
+            HttpContext http,
+            LearnerDbContext db,
+            ISamiWordingCache wordings,
+            CancellationToken ct) =>
+        {
+            var adminId = AdminId(http);
+            var ok = await wordings.RejectAsync(id, adminId, ct);
+            if (!ok)
+            {
+                return Results.NotFound(new { code = "unknown_wording", message = "That remembered wording does not exist." });
+            }
+
+            db.AuditEvents.Add(Audit(http, adminId, "SamiLearnedWordingRejected", "SamiWording", id.ToString("N"), new { id }));
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { id, status = SamiResolvedWording.StatusRejected });
+        })
+        .RequireRateLimiting("PerUserWrite");
+
+        // ── On-demand regression pack (never CI, no generation model, writes only stamps) ──
         group.MapPost("/self-check", async (
             HttpContext http,
             LearnerDbContext db,
             ISamiIntentMatcher matcher,
             ISamiRouteManifest manifest,
             ISamiMappingOverrides mappings,
+            ISamiSemanticIndex semantic,
             CancellationToken ct) =>
         {
-            var report = await SamiSelfCheck.RunAsync(matcher, manifest, mappings, ct);
+            var report = await SamiSelfCheck.RunAsync(matcher, manifest, mappings, semantic, ct);
 
             // A passing run stamps every verified resource with when and against which
             // build it was confirmed ("last_verified_at" in the registry).
@@ -588,7 +801,8 @@ public static class SamiQueryBankAdminEndpoints
     }
 
     private sealed record SampleRow(
-        DateTimeOffset CreatedAt, string Source, string Outcome, string? IntentId, string? ResourceId);
+        DateTimeOffset CreatedAt, string Source, string Outcome, string? IntentId, string? ResourceId,
+        string? MatchMethod, bool MatchCached, double Score);
 
     private sealed record UnresolvedRow(
         string Hash, string Text, DateTimeOffset At, string Language, string? IntentId, double Score);
@@ -604,7 +818,8 @@ public static class SamiQueryBankAdminEndpoints
                 .Where(e => e.CreatedAt >= since)
                 .OrderByDescending(e => e.CreatedAt)
                 .Take(SampleLimit)
-                .Select(e => new SampleRow(e.CreatedAt, e.Source, e.Outcome, e.IntentId, e.ResourceId))
+                .Select(e => new SampleRow(
+                    e.CreatedAt, e.Source, e.Outcome, e.IntentId, e.ResourceId, e.MatchMethod, e.MatchCached, e.Score))
                 .ToListAsync(ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -664,3 +879,5 @@ public static class SamiQueryBankAdminEndpoints
 public sealed record SamiMapWordingRequest(string? Text, string? IntentId, string? Note);
 
 public sealed record SamiRouteOverrideRequest(string? Route, string? Note, bool AcceptUnverified = false);
+
+public sealed record SamiSemanticRebuildRequest(bool Full = false);

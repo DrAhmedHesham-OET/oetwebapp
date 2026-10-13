@@ -413,6 +413,7 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
           emptyLabel={isLearner ? 'Say hello to Sami' : undefined}
           hideToolActivity={isLearner}
           onNavigate={onClose}
+          allowWrongLinkReport={isLearner}
         />
       </div>
 

@@ -332,7 +332,11 @@ public static partial class SamiIntentCatalog
             "فين ريكولز الليسننج؟",
             "أين أجد ريكولز الاستماع؟",
             "فين الـ Listening Recalls؟",
-            "فين الـ recalls بتاعة الـ Listening؟");
+            "فين الـ recalls بتاعة الـ Listening؟",
+            "فين listening recalls",
+            "الـrecalls بتاعة listening فين",
+            "I need the recall listening tests",
+            "Where can I practise the recall listening material?");
 
         yield return Nav(
             27, "NAV_LISTENING_RECALLS_OPEN", true, "listening.recalls",
@@ -344,7 +348,8 @@ public static partial class SamiIntentCatalog
             "افتحلي ريكولز الليسننج",
             "افتح ريكولز الاستماع",
             "افتحلي الـ Listening Recalls",
-            "وديني على الـ recalls بتاعة الـ Listening");
+            "وديني على الـ recalls بتاعة الـ Listening",
+            "وديني على listening recalls");
 
         yield return Nav(
             28, "NAV_READING_RECALLS", true, "reading.recalls",

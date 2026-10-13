@@ -25,6 +25,10 @@ export interface AssistantDocument {
   charCount: number;
   truncated: boolean;
   ocr: boolean;
+  /** Pages whose text came from OCR. Absent on a server that predates per-page provenance. */
+  ocrPages?: number;
+  /** Pages with no readable text at all (nothing can be cited from them). Absent on an older server. */
+  unreadPages?: number;
 }
 
 /** Server-side recovery state for one conversation (survives a dropped socket). */

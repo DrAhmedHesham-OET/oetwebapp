@@ -14,4 +14,19 @@ public interface IEmbeddingService
 
     /// <summary>Embed multiple texts in batches.</summary>
     Task<List<float[]>> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct);
+
+    /// <summary>
+    /// The embedding model id when a SEMANTIC provider is configured, or null when only
+    /// hash embeddings are (no provider, or the deterministic UBAG facade). Callers that
+    /// compare meaning must not use hash vectors; this is how they find out.
+    /// </summary>
+    Task<string?> TryGetSemanticModelAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Embeds every text with the semantic provider, or returns null when none is
+    /// configured. Unlike <see cref="EmbedBatchAsync"/> it NEVER substitutes hash vectors:
+    /// a provider failure propagates, so a caller persisting the vectors cannot store
+    /// non-semantic ones by accident.
+    /// </summary>
+    Task<List<float[]>?> TryEmbedSemanticBatchAsync(IReadOnlyList<string> texts, CancellationToken ct);
 }

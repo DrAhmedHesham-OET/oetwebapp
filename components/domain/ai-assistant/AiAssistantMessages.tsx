@@ -1,12 +1,12 @@
 'use client';
 
-import { FileText } from 'lucide-react';
+import { AlertTriangle, FileText } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { MarkdownContent } from '@/components/ui/markdown-content';
 import { splitActionLines, toInternalPath, type ActionLine } from '@/lib/ai-assistant/action-lines';
-import { documentFromRow } from '@/lib/ai-assistant/documents';
+import { documentFromRow, documentProvenance, documentSizeLabel } from '@/lib/ai-assistant/documents';
 import type { AiMessage, MessageCitation, StreamingStatus, ToolCallInfo } from '@/lib/ai-assistant/types';
 import { postCompanionFeedback } from '@/lib/api/companion';
 import { stashCheckoutContinuation } from '@/lib/companion/checkout-continuation';
@@ -40,6 +40,11 @@ export interface AiAssistantMessagesProps {
    * handler so it does not sit on top of the page it just opened; the full-page companion passes nothing.
    */
   onNavigate?: () => void;
+  /**
+   * Show "Report wrong link" under a link answer. The feedback endpoint is learner-only, so staff
+   * (admin / expert) surfaces pass `false`. Defaults to `true`: the learner companion page passes nothing.
+   */
+  allowWrongLinkReport?: boolean;
 }
 
 /**
@@ -67,6 +72,7 @@ export function AiAssistantMessages({
   emptyLabel = 'Start a conversation with Sami',
   hideToolActivity = false,
   onNavigate,
+  allowWrongLinkReport = true,
 }: AiAssistantMessagesProps) {
   const isStreaming = streamingContent !== undefined;
 
@@ -104,7 +110,13 @@ export function AiAssistantMessages({
   return (
     <div className="space-y-4">
       {visibleMessages.map((msg) => (
-        <MessageBubble key={msg.id} message={msg} onRetry={onRetryMessage} onNavigate={onNavigate} />
+        <MessageBubble
+          key={msg.id}
+          message={msg}
+          onRetry={onRetryMessage}
+          onNavigate={onNavigate}
+          allowWrongLinkReport={allowWrongLinkReport}
+        />
       ))}
       {isStreaming && activeToolCalls && activeToolCalls.length > 0 && (
         <div className="space-y-2" data-testid="active-tool-calls">
@@ -193,10 +205,12 @@ function MessageBubble({
   message,
   onRetry,
   onNavigate,
+  allowWrongLinkReport,
 }: {
   message: AiMessage;
   onRetry?: () => void;
   onNavigate?: () => void;
+  allowWrongLinkReport: boolean;
 }) {
   const isUser = message.role === 'user';
   const isTool = message.role === 'tool';
@@ -206,16 +220,29 @@ function MessageBubble({
   if (message.role === 'document') {
     const doc = documentFromRow(message);
     if (!doc) return null;
+    const provenance = documentProvenance(doc);
     return (
       <div
-        className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs"
+        className="rounded-lg border border-border bg-background px-3 py-2 text-xs"
         data-testid="document-message"
       >
-        <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate font-medium">{doc.fileName}</span>
-        <span className="shrink-0 text-muted">
-          {doc.ocr ? 'scanned' : `${doc.pageCount} ${doc.pageCount === 1 ? 'page' : 'pages'}`}
-        </span>
+        <div className="flex items-center gap-2">
+          <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate font-medium">{doc.fileName}</span>
+          <span className="shrink-0 text-muted">{documentSizeLabel(doc)}</span>
+        </div>
+        {provenance.ocr && (
+          <p className="mt-1 text-muted" data-testid="document-ocr-pages">{provenance.ocr}</p>
+        )}
+        {provenance.unread && (
+          <p
+            className="mt-1 flex items-center gap-1 font-medium text-danger-strong"
+            data-testid="document-unread-pages"
+          >
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            {provenance.unread}
+          </p>
+        )}
       </div>
     );
   }
@@ -260,7 +287,12 @@ function MessageBubble({
         <MarkdownContent markdown={body} className="prose prose-sm max-w-none" />
       )}
       {actions.length > 0 && (
-        <MessageActions message={message} actions={actions} onNavigate={onNavigate} />
+        <MessageActions
+          message={message}
+          actions={actions}
+          onNavigate={onNavigate}
+          allowReport={allowWrongLinkReport}
+        />
       )}
       {!isUser && <CitationList citations={message.citations} />}
       {isUser && message.delivery === 'failed' && (
@@ -287,17 +319,20 @@ function MessageActions({
   message,
   actions,
   onNavigate,
+  allowReport,
 }: {
   message: AiMessage;
   actions: ActionLine[];
   onNavigate?: () => void;
+  allowReport: boolean;
 }) {
   const [report, setReport] = useState<ReportState>('idle');
   // `window` does not exist while rendering on the server. An absolute link to this app is then a plain
   // anchor until the client renders it; stored answers only ever render on the client in practice.
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
-  // Reporting names a stored answer in a stored conversation: both ids must exist.
-  const canReport = Boolean(message.id && message.threadId);
+  // Reporting names a stored answer in a stored conversation: both ids must exist. Staff never report
+  // (the feedback endpoint is learner-only), so their surfaces pass `allowReport={false}`.
+  const canReport = allowReport && Boolean(message.id && message.threadId);
 
   const sendReport = async () => {
     if (report === 'sending' || report === 'sent') return;

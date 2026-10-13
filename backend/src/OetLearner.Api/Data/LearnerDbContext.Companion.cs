@@ -18,6 +18,8 @@ public partial class LearnerDbContext
     public DbSet<CompanionMessageFeedback> CompanionMessageFeedbacks => Set<CompanionMessageFeedback>();
     public DbSet<SamiNavigationEvent> SamiNavigationEvents => Set<SamiNavigationEvent>();
     public DbSet<SamiMappingOverride> SamiMappingOverrides => Set<SamiMappingOverride>();
+    public DbSet<SamiIntentEmbedding> SamiIntentEmbeddings => Set<SamiIntentEmbedding>();
+    public DbSet<SamiResolvedWording> SamiResolvedWordings => Set<SamiResolvedWording>();
     public DbSet<ErrorDnaEntry> ErrorDnaEntries => Set<ErrorDnaEntry>();
     public DbSet<ErrorDnaOccurrence> ErrorDnaOccurrences => Set<ErrorDnaOccurrence>();
     public DbSet<CompanionJourney> CompanionJourneys => Set<CompanionJourney>();
@@ -148,6 +150,22 @@ public partial class LearnerDbContext
         {
             e.HasKey(x => x.Id);
             e.HasIndex(x => new { x.Kind, x.Key });
+        });
+
+        // Hybrid matching: stored wording vectors (one per intent wording per model) and
+        // the learner wordings the embedding / model stages resolved.
+        modelBuilder.Entity<SamiIntentEmbedding>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.IntentId, x.TextHash, x.ModelId }).IsUnique();
+            e.HasIndex(x => x.ModelId);
+        });
+
+        modelBuilder.Entity<SamiResolvedWording>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.TextHash).IsUnique();
+            e.HasIndex(x => new { x.Status, x.Hits });
         });
 
         // Error DNA: upsert matching is by (user, patternKey); spaced review

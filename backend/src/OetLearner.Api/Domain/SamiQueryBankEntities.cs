@@ -40,6 +40,16 @@ public class SamiNavigationEvent
     [MaxLength(16)]
     public string Source { get; set; } = "deterministic";
 
+    /// <summary>
+    /// How the intent was found: exact (the fixed vocabulary) | embedding | model |
+    /// unresolved. Null on rows written before hybrid matching.
+    /// </summary>
+    [MaxLength(12)]
+    public string? MatchMethod { get; set; }
+
+    /// <summary>True when a remembered wording supplied the intent (no embedding or model call).</summary>
+    public bool MatchCached { get; set; }
+
     [MaxLength(64)]
     public string? IntentId { get; set; }
 

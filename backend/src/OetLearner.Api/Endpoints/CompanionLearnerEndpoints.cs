@@ -821,6 +821,7 @@ public static class CompanionLearnerEndpoints
         HttpContext http,
         CompanionFeedbackRequest request,
         LearnerDbContext db,
+        ISamiWordingCache wordings,
         CancellationToken ct)
     {
         var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -859,6 +860,23 @@ public static class CompanionLearnerEndpoints
         };
         db.CompanionMessageFeedbacks.Add(row);
         await db.SaveChangesAsync(ct);
+
+        // A wrong-link report stops the wording that produced the link from serving anyone
+        // else (hybrid matching remembers resolved wordings; a reported one must not repeat).
+        // Best effort: the report itself is already saved and must never fail on this.
+        if (verdict == "report"
+            && comment is not null
+            && comment.StartsWith("wrong_link", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                await wordings.RejectForReportAsync(threadId, messageId, ct);
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                // Swallowed on purpose; see above.
+            }
+        }
 
         return Results.Ok(new
         {

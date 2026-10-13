@@ -96,12 +96,29 @@ export interface NavigationRegistry {
   intents: NavigationIntent[];
 }
 
+/**
+ * Which stage of hybrid matching settled a turn: fixed vocabulary (`exact`), a remembered or embedding
+ * match (`embedding`), the Sami model fallback (`model`), or nothing (`unresolved`). `legacy` is an event
+ * written before hybrid matching existed.
+ */
+export type NavigationResolveMethod = 'exact' | 'embedding' | 'model' | 'unresolved' | 'legacy';
+
+export interface NavigationMethodStat {
+  method: NavigationResolveMethod | string;
+  count: number;
+  /** Turns answered from a remembered wording instead of running the stage again. */
+  cached: number;
+  averageScore: number;
+}
+
 export interface NavigationStats {
   windowDays: number;
   events: number;
   sampleCapped: boolean;
   bySource: { source: string; count: number }[];
   byOutcome: { outcome: string; count: number }[];
+  /** Absent only on an API that predates hybrid matching. */
+  byMethod?: NavigationMethodStat[];
   topIntents: { intentId: string; count: number; lastSeenAt: string }[];
   daily: { date: string; count: number }[];
 }
@@ -198,6 +215,77 @@ export interface NavigationSelfCheckReport {
   sections: NavigationSelfCheckSection[];
 }
 
+/** Read-only matcher thresholds (set in the API; shown so an operator can read the calibration). */
+export interface SemanticThresholds {
+  acceptScore: number;
+  acceptMargin: number;
+  modelBandFloor: number;
+  modelAcceptConfidence: number;
+  modelCandidates: number;
+  promoteHits: number;
+  promoteScore: number;
+}
+
+/** State of the multilingual embedding index behind the "embedding similarity" stage. */
+export interface SemanticStatus {
+  providerConfigured: boolean;
+  modelId: string | null;
+  wordings: number;
+  intents: number;
+  missing: number;
+  ready: boolean;
+  loadedAt: string | null;
+  lastError: string | null;
+  thresholds: SemanticThresholds;
+}
+
+/** 202. The rebuild keeps running on the server after this returns. */
+export interface SemanticRebuildResult {
+  started: boolean;
+  full: boolean;
+  missingBefore: number;
+}
+
+export interface SemanticCalibrationRow {
+  threshold: number;
+  accepted: number;
+  coverage: number;
+  precision: number;
+}
+
+export interface SemanticCalibration {
+  samples: number;
+  margin: number;
+  acceptScore: number;
+  acceptMargin: number;
+  recommendedThreshold: number | null;
+  rows: SemanticCalibrationRow[];
+}
+
+export type LearnedWordingStatus = 'active' | 'promoted' | 'rejected';
+
+export type LearnedWordingFilter = LearnedWordingStatus | 'all';
+
+/** A learner wording the matcher resolved by embedding or model and remembered. */
+export interface LearnedWording {
+  id: string;
+  text: string;
+  intentId: string;
+  intentNumber: number | null;
+  question: string | null;
+  method: 'embedding' | 'model' | string;
+  score: number;
+  hits: number;
+  status: LearnedWordingStatus | string;
+  createdAt: string;
+  lastUsedAt: string;
+}
+
+export interface LearnedWordings {
+  status: string;
+  items: LearnedWording[];
+}
+
 export function fetchNavigationRegistry(days: number): Promise<NavigationRegistry> {
   return apiClient.get<NavigationRegistry>(`${BASE}/registry?days=${days}`);
 }
@@ -248,4 +336,39 @@ export function triageCompanionFeedback(
 /** On-demand regression pack. Runs on the server, calls no AI provider, never runs in CI. */
 export function runNavigationSelfCheck(): Promise<NavigationSelfCheckReport> {
   return apiClient.post<NavigationSelfCheckReport>(`${BASE}/self-check`);
+}
+
+export function fetchSemanticStatus(): Promise<SemanticStatus> {
+  return apiClient.get<SemanticStatus>(`${BASE}/semantic`);
+}
+
+/**
+ * Starts embedding the wordings in the background (`full` re-embeds every one, otherwise only the missing).
+ * 202 `{ started }`; 409 `no_semantic_provider` when no embedding provider is configured.
+ */
+export function rebuildSemanticIndex(full: boolean): Promise<SemanticRebuildResult> {
+  return apiClient.post<SemanticRebuildResult>(`${BASE}/semantic/rebuild`, { full });
+}
+
+/** Scores the index against past events at a range of thresholds. 409 `index_not_ready` until it is built. */
+export function calibrateSemanticIndex(): Promise<SemanticCalibration> {
+  return apiClient.post<SemanticCalibration>(`${BASE}/semantic/calibrate`);
+}
+
+export function fetchLearnedWordings(status: LearnedWordingFilter, limit = 100): Promise<LearnedWordings> {
+  return apiClient.get<LearnedWordings>(`${BASE}/learned?status=${status}&limit=${limit}`);
+}
+
+/** Moves a remembered wording into the registry for good. 404 `unknown_wording`. */
+export function promoteLearnedWording(id: string): Promise<{ id: string; status: string }> {
+  return apiClient.post<{ id: string; status: string }>(
+    `${BASE}/learned/${encodeURIComponent(id)}/promote`,
+  );
+}
+
+/** Stops the matcher resolving that wording. 404 `unknown_wording`. */
+export function rejectLearnedWording(id: string): Promise<{ id: string; status: string }> {
+  return apiClient.post<{ id: string; status: string }>(
+    `${BASE}/learned/${encodeURIComponent(id)}/reject`,
+  );
 }

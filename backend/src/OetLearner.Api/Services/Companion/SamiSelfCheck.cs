@@ -24,8 +24,9 @@ public sealed record SamiSelfCheckReport(
 /// <b>Not a CI test and never run in CI</b> (AGENTS.md, "NO AUTOMATED QA
 /// ANYWHERE"). It is the same kind of owner-confirmed, on-demand, admin-only
 /// product measurement as the Pipeline self-check and the Writing validator
-/// self-check: it runs in the API process on an admin click, writes nothing, and
-/// calls no AI provider.
+/// self-check: it runs in the API process on an admin click, writes only
+/// verification stamps, and calls no generation model (the hybrid-matching probes
+/// may call the embeddings endpoint, a handful of short texts at most).
 /// </para>
 ///
 /// <para>
@@ -57,10 +58,30 @@ public static class SamiSelfCheck
         "افتح لي الـ Listening Recalls",
     ];
 
+    /// <summary>
+    /// Wordings the fixed vocabulary is not expected to know, in the three languages the
+    /// owner named: they exercise the multilingual embedding stage.
+    /// </summary>
+    internal static readonly string[] EmbeddingProbeParaphrases =
+    [
+        "I want to practise listening using the recall words",
+        "where do I find listening recall exercises",
+        "ممكن اعرف فين الريكولز بتاعة ال listening",
+        "اين اجد تمارين الريكولز الخاصة بالاستماع",
+    ];
+
+    /// <summary>Out-of-scope questions that must never be answered as a platform location.</summary>
+    internal static readonly string[] OffTopicProbes =
+    [
+        "what is the capital of France",
+        "كم سعر الذهب اليوم",
+    ];
+
     public static async Task<SamiSelfCheckReport> RunAsync(
         ISamiIntentMatcher matcher,
         ISamiRouteManifest manifest,
         ISamiMappingOverrides mappings,
+        ISamiSemanticIndex semantic,
         CancellationToken ct)
     {
         var sections = new List<SamiSelfCheckSection>
@@ -70,6 +91,7 @@ public static class SamiSelfCheck
             await CheckRoutesAsync(manifest, mappings, ct),
             CheckMatcher(matcher),
             CheckP0Pack(matcher),
+            await CheckHybridAsync(matcher, semantic, ct),
             CheckEntitlementGate(),
         };
 
@@ -431,6 +453,118 @@ public static class SamiSelfCheck
             unmapped.Count >= 3 && unmapped.All(d => string.IsNullOrEmpty(d.Path)));
 
         return new SamiSelfCheckSection("Entitlement and package isolation", checks);
+    }
+
+    // ── 6. Hybrid matching: embedding stage and model fallback ───────────────
+
+    private static async Task<SamiSelfCheckSection> CheckHybridAsync(
+        ISamiIntentMatcher matcher, ISamiSemanticIndex semantic, CancellationToken ct)
+    {
+        const string name = "Hybrid matching: embedding stage and model fallback";
+        var checks = new List<SamiSelfCheckItem>();
+        var status = await semantic.GetStatusAsync(ct);
+
+        checks.Add(new SamiSelfCheckItem(
+            "hybrid.provider",
+            "A semantic (multilingual) embedding provider is configured",
+            status.ProviderConfigured,
+            status.ProviderConfigured
+                ? $"model {status.ModelId}"
+                : "Only deterministic hash vectors are available, so the embedding stage is inactive. "
+                    + "The fixed vocabulary and the model fallback still run."));
+
+        checks.Add(new SamiSelfCheckItem(
+            "hybrid.index",
+            "Every canonical wording has a stored vector",
+            status.Ready,
+            status.Ready
+                ? $"{status.Wordings} wordings over {status.Intents} intents"
+                : $"{status.Wordings} stored, {status.Missing} missing"
+                    + (string.IsNullOrWhiteSpace(status.LastError) ? string.Empty : "; " + status.LastError)));
+
+        if (!status.ProviderConfigured || status.Wordings == 0)
+        {
+            return new SamiSelfCheckSection(name, checks);
+        }
+
+        var notRecalls = new List<string>();
+        var viaModel = new List<string>();
+        foreach (var text in ListeningRecallsParaphrases.Concat(EmbeddingProbeParaphrases))
+        {
+            var probe = await ProbeAsync(matcher, semantic, text, ct);
+            var onTarget = probe.Intent is not null && probe.Intent.ResourceId == "listening.recalls";
+            if (probe.Method == "none")
+            {
+                // Not settled without the model, but the right intent is in the model's shortlist.
+                if (onTarget && probe.Score >= SamiSemanticThresholds.ModelBandFloor)
+                {
+                    viaModel.Add($"\"{Clip(text)}\" ({probe.Score:0.00})");
+                }
+                else
+                {
+                    notRecalls.Add($"\"{Clip(text)}\"->{probe.Intent?.IntentId ?? "none"} ({probe.Score:0.00})");
+                }
+            }
+            else if (!onTarget)
+            {
+                notRecalls.Add($"\"{Clip(text)}\"->{probe.Intent?.IntentId ?? "none"} via {probe.Method}");
+            }
+        }
+
+        checks.Add(new SamiSelfCheckItem(
+            "hybrid.paraphrases",
+            "Listening Recalls paraphrases (English, Arabic, Egyptian, mixed) reach the same resource",
+            notRecalls.Count == 0,
+            notRecalls.Count > 0
+                ? string.Join("; ", notRecalls.Take(MaxListed))
+                : viaModel.Count > 0
+                    ? "Settled by the model fallback, not by similarity alone: " + string.Join("; ", viaModel)
+                    : null));
+
+        var leaked = new List<string>();
+        foreach (var text in OffTopicProbes)
+        {
+            var probe = await ProbeAsync(matcher, semantic, text, ct);
+            if (probe.Method != "none")
+            {
+                leaked.Add($"\"{Clip(text)}\"->{probe.Intent?.IntentId ?? "none"} via {probe.Method} ({probe.Score:0.00})");
+            }
+        }
+
+        checks.Add(new SamiSelfCheckItem(
+            "hybrid.offtopic",
+            "Out-of-scope questions are not answered as a platform location",
+            leaked.Count == 0,
+            leaked.Count == 0 ? null : string.Join("; ", leaked)));
+
+        return new SamiSelfCheckSection(name, checks);
+    }
+
+    private sealed record Probe(string Method, SamiIntent? Intent, double Score);
+
+    /// <summary>The fixed and embedding stages only: the model fallback is never called here.</summary>
+    private static async Task<Probe> ProbeAsync(
+        ISamiIntentMatcher matcher, ISamiSemanticIndex semantic, string text, CancellationToken ct)
+    {
+        var fixedMatch = await matcher.MatchAsync(text, ct);
+        if (fixedMatch.Tier == SamiMatchTier.Confident && fixedMatch.Best is { } exact)
+        {
+            return new Probe("exact", exact.Intent, exact.Score);
+        }
+
+        var found = await semantic.SearchAsync(text, 3, ct);
+        if (found.Available
+            && found.Best is { } top
+            && top.Score >= SamiSemanticThresholds.AcceptScore
+            && found.Margin >= SamiSemanticThresholds.AcceptMargin)
+        {
+            return new Probe("embedding", top.Intent, top.Score);
+        }
+
+        return new Probe(
+            "none",
+            found.Best?.Intent ?? fixedMatch.Best?.Intent,
+            found.Best?.Score ?? fixedMatch.Best?.Score ?? 0d);
     }
 
     private static void Add(List<SamiSelfCheckItem> checks, string id, string label, bool ok) =>

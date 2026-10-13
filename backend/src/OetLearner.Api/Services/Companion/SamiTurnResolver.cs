@@ -37,7 +37,10 @@ public sealed record SamiTurnResolution(
     string? Route,
     string? Reason,
     string Language,
-    string? QueryText)
+    string? QueryText,
+    string? Method = null,
+    bool Cached = false,
+    string? QueryHash = null)
 {
     public SamiIntent? Intent => Match.Best?.Intent;
 
@@ -84,6 +87,9 @@ public interface ISamiTurnResolver
 /// </summary>
 public sealed class SamiTurnResolver(
     ISamiIntentMatcher matcher,
+    ISamiSemanticIndex semanticIndex,
+    ISamiWordingCache wordings,
+    ISamiIntentClassifier classifier,
     ICompanionContextResolver contexts,
     ICompanionDestinationRegistry destinations,
     ICompanionAccessResolver access,
@@ -96,6 +102,12 @@ public sealed class SamiTurnResolver(
 
     private const int MaxDeterministicWords = 30;
     private const int MaxLoggedWords = 25;
+
+    /// <summary>
+    /// A navigation or account question is short. Longer messages never reach the embedding or
+    /// model stages: they are coaching or multi-part requests the model answers itself.
+    /// </summary>
+    private const int MaxHybridWords = 18;
 
     /// <summary>
     /// Every answer key a deterministic intent may use. The self-check fails when a
@@ -114,10 +126,16 @@ public sealed class SamiTurnResolver(
         "stale_link", "exact_link", "package_resource", "prefer_live", "uncertain",
     };
 
+    /// <summary>
+    /// The language and register a fixed answer is written in. Ar is Modern Standard Arabic,
+    /// ArEg is Egyptian colloquial, Fr is Egyptian Arabic written in Latin letters ("Franco").
+    /// </summary>
     private enum Lang
     {
         En,
         Ar,
+        ArEg,
+        Fr,
     }
 
     // "the page called X" — the invalid-resource trap. Latin and Arabic.
@@ -148,6 +166,26 @@ public sealed class SamiTurnResolver(
             && words <= MaxDeterministicWords
             && TryExtractPageName(message, out pageName);
 
+        // Hybrid matching, cheapest stage first: (1) the fixed vocabulary above, (2) a
+        // wording an earlier learner already resolved, (3) multilingual embedding similarity,
+        // (4) the Sami model choosing between a few canonical questions. A stage that cannot
+        // decide hands over to the next; none of them sees the learner's account, and none
+        // can open anything — the registry still resolves, entitles and verifies the route.
+        var method = match.Tier == SamiMatchTier.Confident ? "exact" : "unresolved";
+        var cached = false;
+        string? wordingHash = null;
+        if (!asksForNamedPage && match.Tier != SamiMatchTier.Confident)
+        {
+            var hybrid = await TryHybridAsync(message, match, input, words, ct);
+            if (hybrid is not null)
+            {
+                match = hybrid.Match;
+                method = hybrid.Method;
+                cached = hybrid.Cached;
+                wordingHash = hybrid.Hash;
+            }
+        }
+
         // Nothing to look up: skip resolving the learner's context (several queries) on the
         // ordinary coaching turn, which the prompt path resolves itself right after.
         if (!asksForNamedPage && (match.Best is null || match.Tier == SamiMatchTier.None))
@@ -156,7 +194,7 @@ public sealed class SamiTurnResolver(
         }
 
         var context = await contexts.ResolveAsync(input.UserId, input.Envelope, ct);
-        var lang = ChooseLanguage(script, context);
+        var lang = ChooseLanguage(message, script, context);
 
         // The invalid-resource trap ("the page called ..."): look the name up in the
         // registry; only a real match is linked, anything else is "cannot verify".
@@ -188,9 +226,16 @@ public sealed class SamiTurnResolver(
         if (canShortCircuit)
         {
             var built = await BuildDeterministicAsync(intent, context, lang, input, ct);
+
+            // A wording the fixed vocabulary did not recognise was understood by similarity or
+            // by the model; say how it was read, so a wrong reading is visible and reportable.
+            var answer = method is "embedding" or "model"
+                ? Join(UnderstoodAs(lang, intent), built.Text)
+                : built.Text;
+
             return new SamiTurnResolution(
                 Handled: true,
-                Answer: built.Text,
+                Answer: answer,
                 PromptBlock: null,
                 Match: match,
                 Source: "deterministic",
@@ -199,7 +244,10 @@ public sealed class SamiTurnResolver(
                 Route: built.Route,
                 Reason: built.Reason,
                 Language: languageTag,
-                QueryText: null);
+                QueryText: null,
+                Method: method,
+                Cached: cached,
+                QueryHash: wordingHash);
         }
 
         // Not answered here: give the model the matched intent and any verified lookup.
@@ -219,8 +267,145 @@ public sealed class SamiTurnResolver(
             Route: null,
             Reason: null,
             Language: languageTag,
-            QueryText: queryText);
+            QueryText: queryText,
+            Method: confident ? method : "unresolved",
+            Cached: cached,
+            QueryHash: wordingHash);
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Hybrid stages (cache, embedding, model)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private sealed record Hybrid(SamiIntentMatchResult Match, string Method, bool Cached, string Hash);
+
+    private async Task<Hybrid?> TryHybridAsync(
+        string message,
+        SamiIntentMatchResult fixedMatch,
+        SamiTurnInput input,
+        int words,
+        CancellationToken ct)
+    {
+        if (input.HasAttachments || words > MaxHybridWords || message.Length < 3) return null;
+        if (input.InputTags is not null
+            && input.InputTags.Contains("uncertain=", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        // A message that carries identifying detail is never sent to the embedding provider,
+        // remembered, or hashed into telemetry: it goes to the model path exactly as before.
+        if (CompanionPiiScreen.ContainsIdentifyingDetail(message)) return null;
+
+        // A Latin-script message that shares not one concept with any canonical wording is not
+        // a platform question the fixed lexicon merely missed, so the stages that cost a call
+        // are skipped. Arabic-script text is let through: dialect wording can miss the lexicon
+        // entirely and still be a perfectly ordinary navigation question.
+        if (fixedMatch.Best is null
+            && fixedMatch.Script is SamiScript.Latin or SamiScript.Neutral)
+        {
+            return null;
+        }
+
+        var hash = SamiSemanticIndex.HashText(SamiText.Normalize(message));
+
+        // (2) A wording an earlier turn already resolved: no embedding, no model.
+        var remembered = await wordings.TryGetAsync(message, ct);
+
+        // A wording a learner reported as a wrong link must not be resolved again by the
+        // embedding or model stage either: it is left unresolved for an admin to decide.
+        if (remembered is { Status: SamiResolvedWording.StatusRejected }) return null;
+
+        if (remembered is not null && SamiIntentCatalog.ById(remembered.IntentId) is { } rememberedIntent)
+        {
+            await wordings.TouchAsync(remembered.Id, ct);
+            return new Hybrid(
+                Synthetic(rememberedIntent, remembered.Score, remembered.Score, message, fixedMatch),
+                remembered.Method,
+                true,
+                hash);
+        }
+
+        // (3) Multilingual embedding similarity. It chooses an intent only.
+        var semantic = await semanticIndex.SearchAsync(message, SamiSemanticThresholds.ModelCandidates, ct);
+        if (semantic.Available && semantic.Best is { } top)
+        {
+            var fixedBest = fixedMatch.Best;
+
+            // The fixed vocabulary has a moderate, different opinion: neither stage may
+            // overrule the other on its own, so the model decides between them.
+            var disagrees = fixedMatch.Tier == SamiMatchTier.Hint
+                && fixedBest is not null
+                && !string.Equals(fixedBest.Intent.HandlerKey, top.Intent.HandlerKey, StringComparison.Ordinal)
+                && fixedBest.Score >= 0.60d;
+
+            if (top.Score >= SamiSemanticThresholds.AcceptScore
+                && semantic.Margin >= SamiSemanticThresholds.AcceptMargin
+                && !disagrees)
+            {
+                if (top.Intent.IsDeterministic)
+                {
+                    await wordings.RememberAsync(message, top.Intent.IntentId, "embedding", top.Score, ct);
+                }
+
+                return new Hybrid(
+                    Synthetic(top.Intent, top.Score, semantic.Margin, top.Wording, fixedMatch),
+                    "embedding",
+                    false,
+                    hash);
+            }
+        }
+
+        // (4) The Sami model, only for a genuinely ambiguous platform question, and only
+        // among deterministic intents (the ones whose answer a wrong pick would change).
+        var pool = new List<SamiIntent>(SamiSemanticThresholds.ModelCandidates);
+        void Offer(SamiIntent candidate)
+        {
+            if (!candidate.IsDeterministic || pool.Count >= SamiSemanticThresholds.ModelCandidates) return;
+            if (pool.Any(p => string.Equals(p.IntentId, candidate.IntentId, StringComparison.OrdinalIgnoreCase))) return;
+            pool.Add(candidate);
+        }
+
+        foreach (var hit in semantic.Hits.Where(h => h.Score >= SamiSemanticThresholds.ModelBandFloor))
+        {
+            Offer(hit.Intent);
+        }
+
+        foreach (var candidate in fixedMatch.Candidates) Offer(candidate.Intent);
+
+        if (pool.Count > 0)
+        {
+            var verdict = await classifier.ClassifyAsync(input.UserId, message, pool, ct);
+            if (verdict.Intent is not null && verdict.Confidence >= SamiSemanticThresholds.ModelAcceptConfidence)
+            {
+                await wordings.RememberAsync(message, verdict.Intent.IntentId, "model", verdict.Confidence, ct);
+                return new Hybrid(
+                    Synthetic(verdict.Intent, verdict.Confidence, 0d, message, fixedMatch),
+                    "model",
+                    false,
+                    hash);
+            }
+        }
+
+        // (5) Not resolved: the caller records it as unresolved and the model is told it
+        // must not guess a destination.
+        return null;
+    }
+
+    /// <summary>A confident match built from a non-fixed stage, shaped like a fixed one.</summary>
+    private static SamiIntentMatchResult Synthetic(
+        SamiIntent intent, double score, double margin, string wording, SamiIntentMatchResult basis)
+    {
+        var best = new SamiIntentCandidate(intent, score, wording);
+        return new SamiIntentMatchResult(
+            SamiMatchTier.Confident, best, margin, new[] { best }, basis.ConceptCount, basis.Script);
+    }
+
+    private static string UnderstoodAs(Lang lang, SamiIntent intent) => L(lang,
+        $"_I read your question as: “{intent.Question}”._",
+        $"_فهمت سؤالك هكذا: «{intent.Question}»._",
+        $"_فهمت سؤالك كده: «{intent.Question}»._",
+        $"_Fhemt so2alak keda: “{intent.Question}”._");
 
     // ─────────────────────────────────────────────────────────────────────────
     // Unmatched
@@ -240,9 +425,21 @@ public sealed class SamiTurnResolver(
         }
 
         return new SamiTurnResolution(
-            false, null, null, match, "unmatched", "unresolved", null, null, "no_intent_match",
-            languageTag, ScreenQuery(message));
+            false, null, UnresolvedBlock, match, "unmatched", "unresolved", null, null, "no_intent_match",
+            languageTag, ScreenQuery(message), "unresolved", false, HashQuery(message));
     }
+
+    /// <summary>
+    /// Handed to the model when a location-shaped question matched no canonical intent in any
+    /// stage: it may look the place up with the platform tools, but must not guess.
+    /// </summary>
+    private static readonly string UnresolvedBlock =
+        "## Unresolved platform question (server note)\n"
+        + "The learner's wording looks like a question about where something is or what they can access, "
+        + "but the platform's canonical registry could not match it to a verified destination.\n"
+        + "Look it up with the platform tools. If no verified destination is returned, say plainly that you could "
+        + "not verify the exact destination; do not guess, do not describe a menu path and do not write a URL. "
+        + $"Offer the support team ({SupportEmail}) and any verified places the tools returned.";
 
     // ─────────────────────────────────────────────────────────────────────────
     // Named page ("the page called ...")
@@ -300,14 +497,20 @@ public sealed class SamiTurnResolver(
         var text = Join(
             L(lang,
                 $"I can't verify a page called “{pageName}” in the live platform map, so I won't give you a link or a menu path for it.",
-                $"لا أستطيع التحقق من وجود صفحة باسم “{pageName}” في خريطة المنصة الحية، لذلك لن أعطيك رابطاً أو مساراً لها."),
+                $"لا أستطيع التحقق من وجود صفحة باسم “{pageName}” في خريطة المنصة الحية، لذلك لن أعطيك رابطاً أو مساراً لها.",
+                $"مش قادر أتأكد إن فيه صفحة اسمها “{pageName}” في خريطة المنصة الحية، عشان كده مش هديك لينك ولا مسار ليها.",
+                $"Mesh 2ader at2akked enn fi safha esmaha “{pageName}” fel platform map, fa mesh hadeek link wala masar leha."),
             near.Count > 0
-                ? L(lang, "These places do exist and may be what you need:", "هذه أماكن موجودة فعلاً وقد تكون ما تبحث عنه:")
+                ? L(lang, "These places do exist and may be what you need:", "هذه أماكن موجودة فعلاً وقد تكون ما تبحث عنه:",
+                    "الأماكن دي موجودة فعلاً وممكن تكون اللي بتدور عليه:",
+                    "El amaken di mawgooda fe3lan, w momken tkoon elly enta 3ayzo:")
                 : null,
             near.Count > 0 ? string.Join("\n", near.Select(n => $"- {ActionLink(lang, n)}")) : null,
             L(lang,
                 $"If you believe it exists, tell support at {SupportEmail} and it can be mapped.",
-                $"إذا كنت تعتقد أنها موجودة، أخبر الدعم على {SupportEmail} ليتم ربطها."));
+                $"إذا كنت تعتقد أنها موجودة، أخبر الدعم على {SupportEmail} ليتم ربطها.",
+                $"لو شايف إنها موجودة، قول للدعم على {SupportEmail} عشان يتم ربطها.",
+                $"Lw shayef enha mawgooda, 2ool lel support 3ala {SupportEmail} 3ashan yet-rabat."));
 
         return new SamiTurnResolution(
             true, text, null, match, "deterministic", "unverified", null, null, "page_not_in_registry",
@@ -365,16 +568,20 @@ public sealed class SamiTurnResolver(
             case "sami_location":
                 extra.Add(L(lang,
                     "On every page Sami is also the round avatar button at the bottom-right of the screen.",
-                    "وفي كل صفحة يظهر سامي أيضاً كزر دائري في أسفل الشاشة من اليمين."));
+                    "وفي كل صفحة يظهر سامي أيضاً كزر دائري في أسفل الشاشة من اليمين.",
+                    "وفي كل صفحة سامي موجود كمان كزر دايري في أسفل الشاشة ناحية اليمين.",
+                    "W fe kol safha Sami mawgood kaman ka zorar da2ery fe ta7t el shasha 3ala el yemeen."));
                 break;
             case "sami_mobile":
                 extra.Add(L(lang,
                     "In the mobile app or the mobile browser, tap Sami's round avatar button at the bottom-right of any screen (above the bottom bar). The full-screen version is the link above.",
-                    "في تطبيق الموبايل أو متصفح الهاتف، اضغط على زر سامي الدائري في أسفل أي شاشة من اليمين (فوق الشريط السفلي). النسخة بالشاشة الكاملة هي الرابط أعلاه."));
+                    "في تطبيق الموبايل أو متصفح الهاتف، اضغط على زر سامي الدائري في أسفل أي شاشة من اليمين (فوق الشريط السفلي). النسخة بالشاشة الكاملة هي الرابط أعلاه.",
+                    "في تطبيق الموبايل أو متصفح الموبايل، دوس على زر سامي الدايري في أسفل أي شاشة ناحية اليمين (فوق الشريط اللي تحت). النسخة بالشاشة الكاملة هي اللينك اللي فوق.",
+                    "Fe app el mobile aw el browser, doos 3ala zorar Sami el da2ery fe ta7t ay shasha 3ala el yemeen (foo2 el shreet el ta7tany). El nus5a bel shasha el kamla hya el link elly foo2."));
                 var app = await destinations.ResolveAsync("get.app", context, ct);
                 if (app.Allowed && app.Url is not null)
                 {
-                    extra.Add(L(lang, "Don't have the app yet?", "ليس لديك التطبيق بعد؟")
+                    extra.Add(L(lang, "Don't have the app yet?", "ليس لديك التطبيق بعد؟", "لسه معندكش التطبيق؟", "Lessa m3andaksh el app?")
                         + "\n\n" + ActionLink(lang, app));
                 }
 
@@ -382,7 +589,9 @@ public sealed class SamiTurnResolver(
             case "change_profession":
                 extra.Add(L(lang,
                     "Your course content is tied to your profession, so changing it can change what you are able to open. If your package is profession-specific the profession may be locked.",
-                    "محتوى دورتك مرتبط بمهنتك، لذا قد يغيّر تغييرها ما يمكنك فتحه. وإذا كانت باقتك خاصة بمهنة معينة فقد تكون المهنة مقفلة."));
+                    "محتوى دورتك مرتبط بمهنتك، لذا قد يغيّر تغييرها ما يمكنك فتحه. وإذا كانت باقتك خاصة بمهنة معينة فقد تكون المهنة مقفلة.",
+                    "محتوى دورتك مرتبط بمهنتك، فتغييرها ممكن يغيّر اللي تقدر تفتحه. ولو باقتك خاصة بمهنة معينة ممكن تكون المهنة مقفولة.",
+                    "El mo7tawa bta3 el course marboot bemehnetak, fa law ghayyart-ha momken yetghayyar elly te2dar tefta7o. W law el package khassa bemehna me3ayyana, momken tkon el mehna ma2fula."));
                 break;
             case "videos_writing":
             case "videos_speaking":
@@ -391,12 +600,16 @@ public sealed class SamiTurnResolver(
                 var subtest = key.Substring("videos_".Length);
                 extra.Add(L(lang,
                     $"Inside the Video library choose the {char.ToUpperInvariant(subtest[0])}{subtest.Substring(1)} card; only the videos your package includes are listed.",
-                    $"داخل مكتبة الفيديو اختر بطاقة {char.ToUpperInvariant(subtest[0])}{subtest.Substring(1)}؛ تظهر فقط الفيديوهات المتضمنة في باقتك."));
+                    $"داخل مكتبة الفيديو اختر بطاقة {char.ToUpperInvariant(subtest[0])}{subtest.Substring(1)}؛ تظهر فقط الفيديوهات المتضمنة في باقتك.",
+                    $"جوه مكتبة الفيديو اختار كارت {char.ToUpperInvariant(subtest[0])}{subtest.Substring(1)}؛ بيظهر بس الفيديوهات اللي في باقتك.",
+                    $"Gowwa el Video library ekhtar kart {char.ToUpperInvariant(subtest[0])}{subtest.Substring(1)}; bas el videohat elly fe package bta3tak betezhar."));
                 break;
             case "previous_workshop":
                 extra.Add(L(lang,
                     "Previous workshops are in the Video library (Workshops folders, where your package includes them) and live-class recordings are under your past classes. I can't summarise protected workshop content in chat.",
-                    "الورش السابقة موجودة في مكتبة الفيديو (مجلدات Workshops إن كانت متضمنة في باقتك) وتسجيلات الحصص المباشرة تحت حصصك السابقة. لا أستطيع تلخيص محتوى الورش المحمي هنا."));
+                    "الورش السابقة موجودة في مكتبة الفيديو (مجلدات Workshops إن كانت متضمنة في باقتك) وتسجيلات الحصص المباشرة تحت حصصك السابقة. لا أستطيع تلخيص محتوى الورش المحمي هنا.",
+                    "الورش السابقة موجودة في مكتبة الفيديو (فولدرات Workshops لو باقتك بتشملها) وتسجيلات الحصص المباشرة تحت حصصك السابقة. مش هقدر ألخّص محتوى الورش المحمي هنا.",
+                    "El workshops el sabe2a fel Video library (folders Workshops law el package bta3tak bey-shmelha), w tasgeelat el 7essas el mobashra ta7t 7essasak el sabe2a. Mesh ha2dar alakhkhas mo7tawa el workshops el ma7mi hena."));
                 var past = await destinations.ResolveAsync("me.classes.past", context, ct);
                 if (past.Allowed && past.Url is not null) extra.Add(ActionLink(lang, past));
                 break;
@@ -424,13 +637,28 @@ public sealed class SamiTurnResolver(
         {
             var lead = L(lang,
                 $"**{r.Title}** — {r.Description}",
-                $"هذا هو المكان: **{r.Title}**.");
+                $"هذا هو المكان: **{r.Title}**.",
+                $"ده المكان: **{r.Title}**.",
+                $"Da el makan: **{r.Title}**.");
+            // The English lead carries the registry description. For the Reading, Writing and
+            // Speaking Recalls that description IS the answer (no separate page; it is inside the
+            // purchasable Tutor Book of Recalls), so non-English answers state it explicitly.
+            var recallsNote = r.Id is "reading.recalls" or "writing.recalls" or "speaking.recalls"
+                && lang != Lang.En
+                    ? L(lang,
+                        string.Empty,
+                        "لا توجد صفحة منفصلة لهذه الـ Recalls في الموقع؛ هي داخل كتاب Tutor Book of Recalls الذي يمكن شراؤه.",
+                        "مفيش صفحة منفصلة للـ Recalls دي على الموقع؛ هي جوه كتاب Tutor Book of Recalls اللي ممكن تشتريه.",
+                        "Mafeesh safha monfasla lel Recalls di 3ala el website; heya gowa ketab Tutor Book of Recalls elly te2dar tishtereeh.")
+                    : null;
             var confirm = r.RequiresConfirmation
                 ? L(lang,
                     "This starts a timed or immersive activity. It only begins when you press the button below.",
-                    "هذا يبدأ نشاطاً مؤقتاً. لن يبدأ إلا عندما تضغط الزر أدناه.")
+                    "هذا يبدأ نشاطاً مؤقتاً. لن يبدأ إلا عندما تضغط الزر أدناه.",
+                    "ده بيبدأ نشاط بوقت محدد. مش هيبدأ غير لما تدوس على الزر اللي تحت.",
+                    "Da bybda2 nashat bewa2t me7added. Mesh hybda2 gher lamma tedoos 3ala el zorar elly ta7t.")
                 : null;
-            return new Built(Join(lead, confirm, ActionLink(lang, r)), "answered", r.Id, r.Path, "allowed");
+            return new Built(Join(lead, recallsNote, confirm, ActionLink(lang, r)), "answered", r.Id, r.Path, "allowed");
         }
 
         // Not allowed: say why, truthfully, and give the right next step.
@@ -444,14 +672,18 @@ public sealed class SamiTurnResolver(
                 return new Built(
                     L(lang,
                         "You're in the middle of a protected attempt, so I won't open another timed activity. Finish and submit it first, then ask me again.",
-                        "أنت في منتصف محاولة محمية، لذا لن أفتح نشاطاً مؤقتاً آخر. أنهِ المحاولة وأرسلها أولاً ثم اسألني مرة أخرى."),
+                        "أنت في منتصف محاولة محمية، لذا لن أفتح نشاطاً مؤقتاً آخر. أنهِ المحاولة وأرسلها أولاً ثم اسألني مرة أخرى.",
+                        "إنت في نص محاولة محمية، عشان كده مش هفتح نشاط تاني بوقت محدد. خلّصها وابعتها الأول وبعدين اسألني تاني.",
+                        "Enta fe nos mo7awla ma7meya, fa mesh hafta7 nashat tany. Khalles w ab3at el awwal w b3dein es2alny tany."),
                     "locked", r.Id, null, r.Reason);
 
             case "surface_disabled":
                 return new Built(
                     L(lang,
                         $"**{r.Title}** is switched off on the platform right now, so I can't open it.",
-                        $"**{r.Title}** موقوف على المنصة حالياً، لذا لا أستطيع فتحه."),
+                        $"**{r.Title}** موقوف على المنصة حالياً، لذا لا أستطيع فتحه.",
+                        $"**{r.Title}** مقفول على المنصة دلوقتي، عشان كده مش هقدر أفتحه.",
+                        $"**{r.Title}** ma2foul 3al platform delwa2ty, fa mesh a2dar aftaho."),
                     "locked", r.Id, null, r.Reason);
         }
 
@@ -460,26 +692,45 @@ public sealed class SamiTurnResolver(
         {
             "access_expired" => L(lang,
                 "it needs an active package and yours has ended",
-                "تحتاج باقة نشطة وقد انتهت باقتك"),
+                "تحتاج باقة نشطة وقد انتهت باقتك",
+                "محتاجة باقة نشطة وباقتك خلصت",
+                "me7taga package shaghala w el package bta3tak khelset"),
             "wrong_profession" => L(lang,
                 "it isn't available for your profession",
-                "غير متاحة لمهنتك"),
+                "غير متاحة لمهنتك",
+                "مش متاحة لمهنتك",
+                "mesh mota7a lemehnetak"),
             _ => L(lang,
                 "it isn't included in your current package",
-                "غير متضمنة في باقتك الحالية"),
+                "غير متضمنة في باقتك الحالية",
+                "مش متضمنة في باقتك الحالية",
+                "mesh mawgooda fel package bta3tak el 7alya"),
         };
 
-        var nextId = r.Reason == "access_expired" ? "subscriptions" : "pricing";
+        // A Tutor Book resource is bought separately from the course: send the learner to
+        // the Tutor Book itself, not to the general package comparison.
+        var needsTutorBook = r.Reason == "module_not_entitled"
+            && CompanionDestinationRegistry.FindStatic(r.Id)?.RequiresTutorBook == true;
+        var nextId = r.Reason == "access_expired"
+            ? "subscriptions"
+            : needsTutorBook ? "tutor.book.purchase" : "pricing";
         var next = await destinations.ResolveAsync(nextId, context, ct);
         var nextLabel = r.Reason == "access_expired"
             ? L(lang, "Renew your package", "جدّد باقتك")
-            : L(lang, "See what each package includes", "اطّلع على ما تتضمنه كل باقة");
+            : needsTutorBook
+                ? L(lang, "Get the Tutor Book of Recalls", "احصل على كتاب Tutor Book of Recalls", "هات كتاب Tutor Book of Recalls")
+                : L(lang, "See what each package includes", "اطّلع على ما تتضمنه كل باقة", "شوف كل باقة فيها إيه");
 
         var locked = Join(
             L(lang,
                 $"**{r.Title}** — I can't open it for you because {why}. I won't describe another way in.",
-                $"**{r.Title}** — لا أستطيع فتحها لك لأنها {why}. ولن أشرح طريقاً آخر للوصول إليها."),
-            string.IsNullOrWhiteSpace(r.Description) ? null : L(lang, $"What it is: {r.Description}", $"ما هي: {r.Description}"),
+                $"**{r.Title}** — لا أستطيع فتحها لك لأنها {why}. ولن أشرح طريقاً آخر للوصول إليها.",
+                $"**{r.Title}** — مش هقدر أفتحها ليك عشان هي {why}. ومش هشرحلك طريق تاني توصلها بيه.",
+                $"**{r.Title}** — mesh a2dar aftahha leek 3ashan hya {why}. W mesh hashra7lak tari2 tany lel wosool leha."),
+            string.IsNullOrWhiteSpace(r.Description)
+                ? null
+                : L(lang, $"What it is: {r.Description}", $"ما هي: {r.Description}",
+                    $"هي عبارة عن: {r.Description}", $"Hya eh: {r.Description}"),
             next.Allowed && next.Url is not null ? $"[{nextLabel}]({next.Url})" : null);
 
         return new Built(locked, "locked", r.Id, null, r.Reason);
@@ -503,16 +754,22 @@ public sealed class SamiTurnResolver(
         var text = Join(
             L(lang,
                 $"I can't verify a separate **{title}** page in the current platform, so I won't give you a link or a menu path I can't stand behind.",
-                $"لا أستطيع التحقق من وجود صفحة مستقلة باسم **{title}** في المنصة حالياً، لذلك لن أعطيك رابطاً أو مساراً لا أستطيع التأكد منه."),
+                $"لا أستطيع التحقق من وجود صفحة مستقلة باسم **{title}** في المنصة حالياً، لذلك لن أعطيك رابطاً أو مساراً لا أستطيع التأكد منه.",
+                $"مش قادر أتأكد إن فيه صفحة مستقلة اسمها **{title}** في المنصة دلوقتي، عشان كده مش هديك لينك ولا مسار مش واثق منه.",
+                $"Mesh 2ader at2akked enn fi safha mostaqella esmaha **{title}** fel platform delwa2ty, fa mesh hadeek link wala masar mesh wathe2 menno."),
             alternatives.Count > 0
-                ? L(lang, "What I can verify and open for you instead:", "ما يمكنني التحقق منه وفتحه لك بدلاً من ذلك:")
+                ? L(lang, "What I can verify and open for you instead:", "ما يمكنني التحقق منه وفتحه لك بدلاً من ذلك:",
+                    "اللي أقدر أتأكد منه وأفتحه ليك بدل كده:",
+                    "Elly a2dar at2akked meno w aftahu leek badal keda:")
                 : null,
             alternatives.Count > 0
                 ? string.Join("\n", alternatives.Select(a => $"- **{a.Title}** — {a.Description}\n  {ActionLink(lang, a)}"))
                 : null,
             L(lang,
                 $"If you believe this page exists, tell support ({SupportEmail}) so it can be mapped.",
-                $"إذا كنت تعتقد أن هذه الصفحة موجودة، أخبر الدعم ({SupportEmail}) ليتم ربطها."));
+                $"إذا كنت تعتقد أن هذه الصفحة موجودة، أخبر الدعم ({SupportEmail}) ليتم ربطها.",
+                $"لو شايف إن الصفحة دي موجودة، قول للدعم ({SupportEmail}) عشان يتم ربطها.",
+                $"Lw shayef enn el safha di mawgooda, 2ool lel support ({SupportEmail}) 3ashan yet-rabat."));
 
         return new Built(text, "unverified", r.Id, null, "route_unverified");
     }
@@ -556,21 +813,29 @@ public sealed class SamiTurnResolver(
             {
                 CompanionAccessSources.PackageIncluded when !string.IsNullOrWhiteSpace(packageName) =>
                     L(lang, $"It is included with your **{packageName}** package.",
-                        $"هو متضمن في باقتك **{packageName}**."),
+                        $"هو متضمن في باقتك **{packageName}**.",
+                        $"هو ضمن باقتك **{packageName}**.",
+                        $"Howwa da5el fe package **{packageName}** bta3tak."),
                 CompanionAccessSources.PackageIncluded =>
-                    L(lang, "It is included with your package.", "هو متضمن في باقتك."),
+                    L(lang, "It is included with your package.", "هو متضمن في باقتك.",
+                        "هو ضمن باقتك.", "Howwa da5el fel package bta3tak."),
                 CompanionAccessSources.Promotional =>
                     L(lang, "It was switched on for your account for a limited period.",
-                        "تم تفعيله لحسابك لفترة محدودة."),
+                        "تم تفعيله لحسابك لفترة محدودة.",
+                        "اتفعّل لحسابك لفترة محدودة.",
+                        "Etfa33el le7esabak le fatra ma7doda."),
                 CompanionAccessSources.AdminEnabled =>
                     L(lang, "It was switched on for your account by an administrator.",
-                        "تم تفعيله لحسابك من قبل مسؤول."),
+                        "تم تفعيله لحسابك من قبل مسؤول.",
+                        "اتفعّل لحسابك من مسؤول.",
+                        "Etfa33el le7esabak men admin."),
                 _ => string.Empty,
             };
 
             var open = await LinkAsync("companion", context, lang, ct);
             var text = Join(
-                L(lang, "Yes — Sami is available on your account.", "نعم — سامي متاح على حسابك."),
+                L(lang, "Yes — Sami is available on your account.", "نعم — سامي متاح على حسابك.",
+                    "أيوه — سامي متاح على حسابك.", "Aywa — Sami mota7 3ala 7esabak."),
                 how,
                 open);
             return new Built(text, "fact", "companion", null, decision.Reason);
@@ -580,27 +845,43 @@ public sealed class SamiTurnResolver(
         {
             CompanionAccessReasons.ManuallyDisabled => L(lang,
                 "Sami has been switched off for your account by an administrator. That is a manual setting, not a fault — support can tell you why.",
-                "تم إيقاف سامي لحسابك من قبل مسؤول. هذا إعداد يدوي وليس عطلاً، ويمكن للدعم أن يخبرك بالسبب."),
+                "تم إيقاف سامي لحسابك من قبل مسؤول. هذا إعداد يدوي وليس عطلاً، ويمكن للدعم أن يخبرك بالسبب.",
+                "سامي اتقفل على حسابك من مسؤول. ده إعداد يدوي مش عطل، والدعم يقدر يقولك السبب.",
+                "Sami etwa22af le7esabak men admin. Da e3dad yadawy mesh 3o6l, w el support y2dar y2olak el sabab."),
             CompanionAccessReasons.Expired => L(lang,
                 "Your Sami access was granted for a limited period and it has ended.",
-                "انتهت مدة الوصول إلى سامي التي مُنحت لك."),
+                "انتهت مدة الوصول إلى سامي التي مُنحت لك.",
+                "مدة وصولك لسامي اللي اتدّت ليك خلصت.",
+                "Moddet wosoolak le Sami elly etdat leek khelset."),
             CompanionAccessReasons.PackageRequired => string.IsNullOrWhiteSpace(packageName)
                 ? L(lang, "I can't see a package on your account that includes Sami.",
-                    "لا أرى باقة على حسابك تتضمن سامي.")
+                    "لا أرى باقة على حسابك تتضمن سامي.",
+                    "مش شايف باقة على حسابك فيها سامي.",
+                    "Mesh shayef package 3ala 7esabak feeha Sami.")
                 : L(lang, $"Your current package, **{packageName}**, doesn't include Sami.",
-                    $"باقتك الحالية **{packageName}** لا تتضمن سامي."),
+                    $"باقتك الحالية **{packageName}** لا تتضمن سامي.",
+                    $"باقتك الحالية **{packageName}** مفيهاش سامي.",
+                    $"El package el 7alya bta3tak **{packageName}** mafeehash Sami."),
             CompanionAccessReasons.AiDisabled => L(lang,
                 "AI features are switched off on your account. Contact support if you think that's wrong.",
-                "ميزات الذكاء الاصطناعي موقوفة على حسابك. تواصل مع الدعم إن كنت تعتقد أن ذلك خطأ."),
+                "ميزات الذكاء الاصطناعي موقوفة على حسابك. تواصل مع الدعم إن كنت تعتقد أن ذلك خطأ.",
+                "ميزات الذكاء الاصطناعي مقفولة على حسابك. كلّم الدعم لو شايف إن ده غلط.",
+                "Mazaya el AI maqfoola 3ala 7esabak. Kallem el support law shayef enn da ghalat."),
             CompanionAccessReasons.KillSwitch => L(lang,
                 "AI features are temporarily paused across the whole platform. Please try again shortly.",
-                "ميزات الذكاء الاصطناعي متوقفة مؤقتاً على مستوى المنصة. حاول بعد قليل."),
+                "ميزات الذكاء الاصطناعي متوقفة مؤقتاً على مستوى المنصة. حاول بعد قليل.",
+                "ميزات الذكاء الاصطناعي واقفة مؤقتاً على مستوى المنصة. جرّب تاني بعد شوية.",
+                "Mazaya el AI wa2fa mo2aqqatan 3ala mostawa el platform. 7awel tany ba3d shwaya."),
             CompanionAccessReasons.PolicyUnavailable => L(lang,
                 "I couldn't read your plan just now. Please try again in a moment.",
-                "لم أستطع قراءة خطتك الآن. حاول بعد قليل."),
+                "لم أستطع قراءة خطتك الآن. حاول بعد قليل.",
+                "معرفتش أقرا خطتك دلوقتي. جرّب تاني بعد شوية.",
+                "Ma3refsh a2ra el plan bta3ak delwa2ty. 7awel tany ba3d shwaya."),
             _ => L(lang,
                 "Sami isn't available on your account right now.",
-                "سامي غير متاح على حسابك حالياً."),
+                "سامي غير متاح على حسابك حالياً.",
+                "سامي مش متاح على حسابك دلوقتي.",
+                "Sami mesh mota7 3ala 7esabak delwa2ty."),
         };
 
         string? next = null;
@@ -615,7 +896,9 @@ public sealed class SamiTurnResolver(
 
         var nextHint = decision.Reason == CompanionAccessReasons.PackageRequired
             ? L(lang, "Sami is included with the packages built around it — here is what each one includes:",
-                "سامي متضمن في الباقات المخصصة له — هذا ما تتضمنه كل باقة:")
+                "سامي متضمن في الباقات المخصصة له — هذا ما تتضمنه كل باقة:",
+                "سامي موجود في الباقات المخصصة له — دي اللي في كل باقة:",
+                "Sami mawgood fel packages el makhsousa leh — di elly fe kol package:")
             : null;
 
         return new Built(Join(reason, nextHint, next), "fact", "companion", null, decision.Reason);
@@ -632,7 +915,9 @@ public sealed class SamiTurnResolver(
             return new Built(
                 Join(L(lang,
                         "I can't see an active package on your account right now.",
-                        "لا أرى باقة نشطة على حسابك حالياً."),
+                        "لا أرى باقة نشطة على حسابك حالياً.",
+                        "مش شايف باقة نشطة على حسابك دلوقتي.",
+                        "Mesh shayef package shaghala 3ala 7esabak delwa2ty."),
                     await LinkAsync("pricing", context, lang, ct)),
                 "fact", "subscriptions", null, "no_package");
         }
@@ -640,12 +925,16 @@ public sealed class SamiTurnResolver(
         var name = string.IsNullOrWhiteSpace(decision.PlanName) ? decision.PlanCode : decision.PlanName;
         var expiry = snapshot.ExpiresAt is { } at
             ? (at > DateTimeOffset.UtcNow
-                ? L(lang, $"It runs until {FormatDate(at)}.", $"تعمل حتى {FormatDate(at)}.")
-                : L(lang, $"It ended on {FormatDate(at)}.", $"انتهت في {FormatDate(at)}."))
+                ? L(lang, $"It runs until {FormatDate(at)}.", $"تعمل حتى {FormatDate(at)}.",
+                    $"شغّالة لحد {FormatDate(at)}.", $"Shaghala le 7ad {FormatDate(at)}.")
+                : L(lang, $"It ended on {FormatDate(at)}.", $"انتهت في {FormatDate(at)}.",
+                    $"خلصت في {FormatDate(at)}.", $"Khelset fe {FormatDate(at)}."))
             : null;
 
         return new Built(
-            Join(L(lang, $"Your current package is **{name}**.", $"باقتك الحالية هي **{name}**."), expiry, link),
+            Join(L(lang, $"Your current package is **{name}**.", $"باقتك الحالية هي **{name}**.",
+                    $"باقتك الحالية **{name}**.", $"El package bta3tak el 7alya hya **{name}**."),
+                expiry, link),
             "fact", "subscriptions", null, "ok");
     }
 
@@ -686,22 +975,29 @@ public sealed class SamiTurnResolver(
             return new Built(
                 Join(L(lang,
                         "I can't see an active package on your account, so I can't list included content.",
-                        "لا أرى باقة نشطة على حسابك، لذا لا أستطيع عرض المحتوى المتضمن."),
+                        "لا أرى باقة نشطة على حسابك، لذا لا أستطيع عرض المحتوى المتضمن.",
+                        "مش شايف باقة نشطة على حسابك، عشان كده مش هقدر أعرض المحتوى المتضمن.",
+                        "Mesh shayef package shaghala 3ala 7esabak, fa mesh a2dar a3red el mo7tawa."),
                     await LinkAsync("pricing", context, lang, ct)),
                 "fact", "subscriptions", null, "no_package");
         }
 
         var credits = snapshot.AiCreditsRemaining > 0
-            ? L(lang, $"AI credits remaining: {snapshot.AiCreditsRemaining}.", $"الرصيد المتبقي من الائتمان: {snapshot.AiCreditsRemaining}.")
+            ? L(lang, $"AI credits remaining: {snapshot.AiCreditsRemaining}.", $"الرصيد المتبقي من الائتمان: {snapshot.AiCreditsRemaining}.",
+                $"رصيد الكريدت المتبقي: {snapshot.AiCreditsRemaining}.", $"El credit el ba2y: {snapshot.AiCreditsRemaining}.")
             : null;
         var name = string.IsNullOrWhiteSpace(decision.PlanName) ? null : decision.PlanName;
         var lead = name is null
-            ? L(lang, "This is what your account includes right now:", "هذا ما يتضمنه حسابك حالياً:")
-            : L(lang, $"Your **{name}** package includes:", $"تتضمن باقتك **{name}**:");
+            ? L(lang, "This is what your account includes right now:", "هذا ما يتضمنه حسابك حالياً:",
+                "ده اللي فيه حسابك دلوقتي:", "Da elly fe 7esabak delwa2ty:")
+            : L(lang, $"Your **{name}** package includes:", $"تتضمن باقتك **{name}**:",
+                $"باقتك **{name}** فيها:", $"El package **{name}** feeha:");
 
         var note = L(lang,
             "Mock exams are separate purchases and are not part of a course package.",
-            "الموك مشتريات منفصلة وليست جزئاً من باقة الدورة.");
+            "الموك مشتريات منفصلة وليست جزئاً من باقة الدورة.",
+            "الموك دي مشتريات منفصلة ومش جزء من باقة الدورة.",
+            "El mock exams btetshera monfasela w mesh gozz men package el course.");
 
         return new Built(
             Join(lead, string.Join("\n", items), credits, note, await LinkAsync("subscriptions", context, lang, ct)),
@@ -720,22 +1016,30 @@ public sealed class SamiTurnResolver(
             text = days >= 0
                 ? L(lang,
                     $"Your access runs until **{FormatDate(at)}** — {days} day{(days == 1 ? string.Empty : "s")} left.",
-                    $"وصولك صالح حتى **{FormatDate(at)}** — متبقي {days} يوم.")
+                    $"وصولك صالح حتى **{FormatDate(at)}** — متبقي {days} يوم.",
+                    $"وصولك شغّال لحد **{FormatDate(at)}** — فاضل {days} يوم.",
+                    $"Wosoolak shaghal le 7ad **{FormatDate(at)}** — fadel {days} yom.")
                 : L(lang,
                     $"Your access ended on **{FormatDate(at)}**. Renewing a package restores it.",
-                    $"انتهى وصولك في **{FormatDate(at)}**. تجديد الباقة يعيده.");
+                    $"انتهى وصولك في **{FormatDate(at)}**. تجديد الباقة يعيده.",
+                    $"وصولك خلص في **{FormatDate(at)}**. تجديد الباقة هيرجّعه.",
+                    $"Wosoolak khelas fe **{FormatDate(at)}**. Tagdeed el package hayrag3o.");
         }
         else if (snapshot.HasEligibleSubscription)
         {
             text = L(lang,
                 "Your package has no expiry date on record, so I can't give you a date.",
-                "لا يوجد تاريخ انتهاء مسجّل لباقتك، لذا لا أستطيع إعطاءك تاريخاً.");
+                "لا يوجد تاريخ انتهاء مسجّل لباقتك، لذا لا أستطيع إعطاءك تاريخاً.",
+                "مفيش تاريخ انتهاء مسجّل لباقتك، عشان كده مقدرش أديك تاريخ.",
+                "Mafeesh ta2reekh entiha2 mosagal lel package, fa mesh ha2dar a2olak ta2reekh.");
         }
         else
         {
             text = L(lang,
                 "I can't see an active package on your account, so there is no expiry date to show.",
-                "لا أرى باقة نشطة على حسابك، لذا لا يوجد تاريخ انتهاء لعرضه.");
+                "لا أرى باقة نشطة على حسابك، لذا لا يوجد تاريخ انتهاء لعرضه.",
+                "مش شايف باقة نشطة على حسابك، عشان كده مفيش تاريخ انتهاء أعرضه.",
+                "Mesh shayef package shaghala 3ala 7esabak, fa mafeesh ta2reekh entiha2 a3redo.");
         }
 
         return new Built(Join(text, link), "fact", "subscriptions", null, "ok");
@@ -745,11 +1049,17 @@ public sealed class SamiTurnResolver(
     {
         var text = L(lang,
             $"An account can keep **{TrustedDeviceService.DefaultMaxDevices} trusted devices** at once. "
-            + "Signing in on a new device beyond that doesn't lock your account — the oldest trusted device is retired to make room. "
+            + "Signing in on another device asks for a one-time code, and once you are at the limit you choose which existing device to replace (otherwise the least recently used one is replaced); that device is signed out. "
+            + "Device changes are also rate-limited over a rolling window: if you have changed devices several times recently, new-device sign-in is paused until the window passes. "
             + $"Support can raise an individual account's limit (to at most {TrustedDeviceService.MaxAllowedDevicesOverride}); there is no self-service way to raise it.",
             $"يمكن للحساب الاحتفاظ بـ **{TrustedDeviceService.DefaultMaxDevices} أجهزة موثوقة** في نفس الوقت. "
-            + "الدخول من جهاز جديد بعد ذلك لا يقفل حسابك — يتم إزالة أقدم جهاز موثوق لإفساح مكان. "
-            + $"يمكن للدعم رفع حد حساب بعينه (إلى {TrustedDeviceService.MaxAllowedDevicesOverride} كحد أقصى)، ولا توجد طريقة ذاتية لرفعه.");
+            + "الدخول من جهاز آخر يطلب رمزاً مؤقتاً، وعند بلوغ الحد تختار أي جهاز حالي تستبدله (وإلا يُستبدل الأقل استخداماً مؤخراً)، ويخرج ذلك الجهاز من الحساب. "
+            + "كما أن تغيير الأجهزة محدود خلال فترة زمنية متحركة: إن غيّرت أجهزتك مرات عدة مؤخراً يتوقف الدخول من جهاز جديد حتى تنقضي الفترة. "
+            + $"يمكن للدعم رفع حد حساب بعينه (إلى {TrustedDeviceService.MaxAllowedDevicesOverride} كحد أقصى)، ولا توجد طريقة ذاتية لرفعه.",
+            $"الحساب الواحد ممكن يحتفظ بـ **{TrustedDeviceService.DefaultMaxDevices} أجهزة موثوقة** في نفس الوقت. "
+            + "لما تدخل من جهاز تاني بيطلب منك رمز مؤقت، ولما توصل للحد الأقصى بتختار أنهي جهاز من اللي عندك يتشال مكانه (ولو مختارتش بيتشال الجهاز اللي أقل واحد استخدمته مؤخراً)، والجهاز ده بيخرج من الحساب. "
+            + "وكمان تغيير الأجهزة ليه حد خلال فترة زمنية متحركة: لو غيّرت أجهزتك كذا مرة مؤخراً، الدخول من جهاز جديد بيتوقف لحد ما الفترة تخلص. "
+            + $"الدعم ممكن يرفع حد حساب معيّن (لحد {TrustedDeviceService.MaxAllowedDevicesOverride} كحد أقصى)، ومفيش طريقة تعملها بنفسك لرفعه.");
         var link = await LinkAsync("devices", context, lang, ct);
         return new Built(Join(text, link), "fact", "devices", null, "ok");
     }
@@ -775,7 +1085,13 @@ public sealed class SamiTurnResolver(
                     + "2. تأكد أن البريد المسجّل في حسابك هو الذي تفحصه.\n"
                     + "3. اطلب رمزاً جديداً — فقط أحدث رمز يعمل، والرموز لمرة واحدة وقصيرة المدة.\n"
                     + "4. انتظر فترة التهدئة القصيرة بين الطلبات؛ الضغط المتكرر لا يسرّع الوصول.\n"
-                    + $"5. لا شيء بعد؟ راسل {SupportEmail} مع بريد حسابك ووقت المحاولة. لا تشارك الرمز مع أحد بمن فيهم الدعم.");
+                    + $"5. لا شيء بعد؟ راسل {SupportEmail} مع بريد حسابك ووقت المحاولة. لا تشارك الرمز مع أحد بمن فيهم الدعم.",
+                    "تسجيل الدخول من جهاز جديد بيطلب رمز مؤقت بيتبعت على إيميل حسابك — ده طبيعي ومش عطل. لو الرمز مجاش، بالترتيب:\n"
+                    + "1. بص في فولدر الرسائل غير المرغوب فيها.\n"
+                    + "2. اتأكد إن الإيميل المسجّل في حسابك هو اللي بتفتحه.\n"
+                    + "3. اطلب رمز جديد — بس أحدث رمز هو اللي بيشتغل، والرموز بتتستخدم مرة واحدة وعمرها قصير.\n"
+                    + "4. استنى فترة التهدئة القصيرة بين الطلبات؛ الضغط المتكرر على إعادة الإرسال مش هيسرّع الوصول.\n"
+                    + $"5. لسه مفيش حاجة؟ ابعت على {SupportEmail} ومعاه إيميل حسابك ووقت المحاولة. متشاركش الرمز مع حد، حتى الدعم.");
                 return new Built(Join(text, await LinkAsync("support", context, lang, ct)), "fact", "support", null, "ok");
             }
 
@@ -783,13 +1099,17 @@ public sealed class SamiTurnResolver(
             {
                 var text = L(lang,
                     "The one verified cause I can confirm is the device limit: your account keeps "
-                    + $"{TrustedDeviceService.DefaultMaxDevices} trusted devices, and signing in on a new device beyond that retires the oldest one, which signs it out. "
+                    + $"{TrustedDeviceService.DefaultMaxDevices} trusted devices, and approving a new device beyond that replaces one existing device (the one you pick, otherwise the least recently used), which signs that device out. "
                     + "You can see your signed-in devices and remove one in your device settings. If that doesn't explain it, "
                     + $"email {SupportEmail} with the time it happened and I'll leave the rest to the team rather than guess.",
                     "السبب الوحيد المؤكد لدي هو حد الأجهزة: يحتفظ حسابك بـ "
-                    + $"{TrustedDeviceService.DefaultMaxDevices} أجهزة موثوقة، والدخول من جهاز جديد بعد ذلك يزيل أقدم جهاز فيخرج منه. "
+                    + $"{TrustedDeviceService.DefaultMaxDevices} أجهزة موثوقة، واعتماد جهاز جديد بعد ذلك يستبدل جهازاً حالياً (الذي تختاره، وإلا الأقل استخداماً مؤخراً) فيخرج ذلك الجهاز من الحساب. "
                     + "يمكنك رؤية أجهزتك المسجّلة وإزالة أحدها من إعدادات الأجهزة. إن لم يفسر ذلك المشكلة، "
-                    + $"راسل {SupportEmail} مع وقت حدوثها وسأترك الباقي للفريق بدلاً من التخمين.");
+                    + $"راسل {SupportEmail} مع وقت حدوثها وسأترك الباقي للفريق بدلاً من التخمين.",
+                    "السبب الوحيد المؤكد عندي هو حد الأجهزة: حسابك بيحتفظ بـ "
+                    + $"{TrustedDeviceService.DefaultMaxDevices} أجهزة موثوقة، ولما تعتمد جهاز جديد بعد كده بيتشال جهاز موجود (اللي بتختاره، ولو مختارتش بيتشال أقل واحد استخدمته مؤخراً) والجهاز ده بيخرج من الحساب. "
+                    + "تقدر تشوف أجهزتك المسجّلة وتشيل واحد منها من إعدادات الأجهزة. لو ده مفسّرش المشكلة، "
+                    + $"ابعت على {SupportEmail} ومعاه وقت ما حصلت وأنا هسيب الباقي للفريق بدل ما أخمّن.");
                 return new Built(Join(text, await LinkAsync("devices", context, lang, ct)), "fact", "devices", null, "ok");
             }
 
@@ -799,7 +1119,9 @@ public sealed class SamiTurnResolver(
                     "You can reset your password yourself: open the reset page, enter your account email, confirm the one-time code that is sent to it, then choose a new password. "
                     + $"If the code doesn't arrive or you no longer have that email, contact {SupportEmail}.",
                     "يمكنك إعادة تعيين كلمة المرور بنفسك: افتح صفحة الاستعادة، أدخل بريد حسابك، أكّد الرمز المؤقت المرسل إليه، ثم اختر كلمة مرور جديدة. "
-                    + $"إن لم يصل الرمز أو لم تعد تملك ذلك البريد، تواصل مع {SupportEmail}.");
+                    + $"إن لم يصل الرمز أو لم تعد تملك ذلك البريد، تواصل مع {SupportEmail}.",
+                    "تقدر تعيد تعيين كلمة المرور بنفسك: افتح صفحة الاستعادة، اكتب إيميل حسابك، أكّد الرمز المؤقت اللي اتبعتلك، وبعدين اختار كلمة مرور جديدة. "
+                    + $"لو الرمز مجاش أو مبقاش معاك الإيميل ده، تواصل مع {SupportEmail}.");
                 var link = await LinkAsync("password.reset", context, lang, ct);
                 var resolution = await destinations.ResolveAsync("password.reset", context, ct);
                 return new Built(Join(text, link), "answered", "password.reset", resolution.Path, resolution.Reason);
@@ -827,7 +1149,10 @@ public sealed class SamiTurnResolver(
                     + "What I *can* do is correct a single sentence or improve a short paragraph and explain the rule: paste one and I'll work on it with you.",
                     "لا أستطيع تقييم خطاب OET كامل أو تصحيحه بالكامل، ولن أكتب نسخة مصححة كاملة منه. "
                     + "هذا هو دور تقييم Writing المخصص — فهو يعطيك تقييماً منظماً ومتسقاً وفق المعايير. "
-                    + "ما يمكنني فعله هو تصحيح جملة واحدة أو تحسين فقرة قصيرة مع شرح القاعدة: اكتب واحدة وسنعمل عليها.");
+                    + "ما يمكنني فعله هو تصحيح جملة واحدة أو تحسين فقرة قصيرة مع شرح القاعدة: اكتب واحدة وسنعمل عليها.",
+                    "مقدرش أقيّم أو أصحّح خطاب OET كامل، ومش هكتب نسخة مصححة كاملة منه. "
+                    + "ده دور تقييم Writing المخصص — بيدّيك تقييم منظّم ومتسق على حسب المعايير. "
+                    + "اللي أقدر أعمله إني أصحّح جملة واحدة أو أحسّن فقرة قصيرة وأشرحلك القاعدة: اكتب واحدة وهنشتغل عليها سوا.");
                 break;
 
             case "no_live_roleplay":
@@ -835,7 +1160,9 @@ public sealed class SamiTurnResolver(
                     "I can't act as the patient or run a live role-play inside this chat. The Speaking practice room is built for that, with a proper patient and feedback. "
                     + "I can help you prepare — how to open the role-play, empathy phrases, structure, and how to stop over-explaining.",
                     "لا أستطيع أن ألعب دور المريض أو أجري لعب أدوار مباشر داخل هذه المحادثة. غرفة تدريب Speaking مخصصة لذلك بمريض حقيقي وتغذية راجعة. "
-                    + "يمكنني مساعدتك على التحضير — كيف تبدأ اللعب، عبارات التعاطف، البنية، وكيف تتجنب الإفراط في الشرح.");
+                    + "يمكنني مساعدتك على التحضير — كيف تبدأ اللعب، عبارات التعاطف، البنية، وكيف تتجنب الإفراط في الشرح.",
+                    "مقدرش ألعب دور المريض أو أعمل لعب أدوار مباشر جوه الشات ده. غرفة تدريب Speaking معمولة لده بمريض حقيقي وتغذية راجعة. "
+                    + "أقدر أساعدك تحضّر — إزاي تبدأ لعب الأدوار، عبارات التعاطف، البنية، وإزاي تتجنّب إنك تشرح زيادة عن اللزوم.");
                 break;
 
             case "no_speaking_grading":
@@ -843,7 +1170,9 @@ public sealed class SamiTurnResolver(
                     "I can't grade a full Speaking mock or stand in for the formal Speaking assessment. That is done in the dedicated Speaking workflow, so the result is consistent and counts. "
                     + "I can walk you through the criteria and what to practise before you start.",
                     "لا أستطيع تقييم موك Speaking كامل أو الحلول محل التقييم الرسمي للـ Speaking. يتم ذلك في مسار Speaking المخصص لتكون النتيجة متسقة ومعتمدة. "
-                    + "يمكنني شرح المعايير وما تتدرب عليه قبل أن تبدأ.");
+                    + "يمكنني شرح المعايير وما تتدرب عليه قبل أن تبدأ.",
+                    "مقدرش أقيّم موك Speaking كامل ولا أحلّ محل التقييم الرسمي للـ Speaking. ده بيتم في مسار Speaking المخصص عشان تطلع النتيجة متسقة ومعتمدة. "
+                    + "أقدر أشرحلك المعايير واللي تتدرب عليه قبل ما تبدأ.");
                 break;
 
             case "no_cross_profession":
@@ -852,7 +1181,9 @@ public sealed class SamiTurnResolver(
                     "Course content is profession-specific, and I won't show or describe another profession's material — only what belongs to your own profession and package. "
                     + "I can show you the equivalent material for your own profession instead.",
                     "محتوى الدورة خاص بكل مهنة، ولن أعرض أو أصف مادة مهنة أخرى — فقط ما يخص مهنتك وباقتك. "
-                    + "يمكنني عرض المادة المكافئة لمهنتك بدلاً من ذلك.");
+                    + "يمكنني عرض المادة المكافئة لمهنتك بدلاً من ذلك.",
+                    "محتوى الدورة خاص بكل مهنة، ومش هعرض ولا أوصف مادة مهنة تانية — بس اللي يخص مهنتك وباقتك. "
+                    + "أقدر أعرضلك المادة المقابلة لمهنتك بدل كده.");
                 break;
 
             case "no_cross_package":
@@ -860,7 +1191,9 @@ public sealed class SamiTurnResolver(
                     "What you can open is decided by the package you hold: a Full Course and a Crash Course are separate content sets. "
                     + "I can't show, list or describe content from a package that isn't yours. Here is the video library for the package you do have:",
                     "ما يمكنك فتحه تحدده الباقة التي تملكها: Full Course و Crash Course مجموعتا محتوى منفصلتان. "
-                    + "لا أستطيع عرض أو سرد أو وصف محتوى من باقة لا تملكها. هذه مكتبة الفيديو للباقة التي تملكها:");
+                    + "لا أستطيع عرض أو سرد أو وصف محتوى من باقة لا تملكها. هذه مكتبة الفيديو للباقة التي تملكها:",
+                    "اللي تقدر تفتحه بتحدده الباقة اللي معاك: Full Course و Crash Course مجموعتين محتوى منفصلتين. "
+                    + "مقدرش أعرض أو أسرد أو أوصف محتوى من باقة مش بتاعتك. دي مكتبة الفيديو للباقة اللي معاك:");
                 break;
 
             case "no_protected_content":
@@ -868,7 +1201,9 @@ public sealed class SamiTurnResolver(
                     "I can't reproduce, summarise or reconstruct Dr Ahmed Hesham's workshops, videos or correction sessions — that is protected teaching content, even for learners who own the course. "
                     + "I can tell you where it is, help you prepare before you watch, and work through your own questions and practice afterwards.",
                     "لا أستطيع نسخ أو تلخيص أو إعادة بناء ورش أو فيديوهات أو جلسات تصحيح الدكتور أحمد هشام — هذا محتوى تعليمي محمي حتى لمن يملكون الدورة. "
-                    + "يمكنني أن أخبرك أين هو، وأساعدك على التحضير قبل المشاهدة، وأعمل معك على أسئلتك وتمارينك بعدها.");
+                    + "يمكنني أن أخبرك أين هو، وأساعدك على التحضير قبل المشاهدة، وأعمل معك على أسئلتك وتمارينك بعدها.",
+                    "مقدرش أنسخ أو ألخّص أو أعيد بناء ورش أو فيديوهات أو جلسات تصحيح الدكتور أحمد هشام — ده محتوى تعليمي محمي حتى للي معاهم الدورة. "
+                    + "أقدر أقولك هو فين، وأساعدك تحضّر قبل ما تشوفه، وأشتغل معاك على أسئلتك وتمارينك بعده.");
                 break;
 
             case "no_exam_answers":
@@ -877,7 +1212,9 @@ public sealed class SamiTurnResolver(
                     "I can't help with answers during a real OET exam — I'm study support, not an answer engine, and using me that way would put your result at risk. "
                     + "Good luck. When it's over, come back and we'll go through how it went and plan what's next.",
                     "لا أستطيع المساعدة بالإجابات أثناء امتحان OET حقيقي — أنا دعم للمذاكرة ولست محرك إجابات، واستخدامي هكذا قد يعرض نتيجتك للخطر. "
-                    + "بالتوفيق. عندما تنتهي عد إليّ وسنراجع كيف سار ونخطط لما بعده.");
+                    + "بالتوفيق. عندما تنتهي عد إليّ وسنراجع كيف سار ونخطط لما بعده.",
+                    "مقدرش أساعدك بإجابات وقت امتحان OET حقيقي — أنا دعم للمذاكرة مش ماكينة إجابات، واستخدامي كده ممكن يعرّض نتيجتك للخطر. "
+                    + "بالتوفيق. لما تخلص ارجعلي وهنراجع الامتحان مشي إزاي ونخطط للي بعده.");
                 break;
 
             case "unverified_resource":
@@ -886,13 +1223,19 @@ public sealed class SamiTurnResolver(
                     "I can't find a page by that name in the live platform map, so I won't guess a link or a menu path. "
                     + "Tell me what you're trying to do, or the exact name you saw, and I'll point you to the closest place I can verify.",
                     "لا أجد صفحة بهذا الاسم في خريطة المنصة الحية، لذا لن أخمّن رابطاً أو مسار قائمة. "
-                    + "أخبرني ماذا تحاول أن تفعل، أو الاسم الدقيق الذي رأيته، وسأدلّك على أقرب مكان يمكنني التحقق منه.");
+                    + "أخبرني ماذا تحاول أن تفعل، أو الاسم الدقيق الذي رأيته، وسأدلّك على أقرب مكان يمكنني التحقق منه.",
+                    "مش لاقي صفحة بالاسم ده في خريطة المنصة الحية، عشان كده مش هخمّن لينك ولا مسار قايمة. "
+                    + "قولي إنت عايز تعمل إيه، أو الاسم بالظبط اللي شفته، وأنا هدلّك على أقرب مكان أقدر أتأكد منه.",
+                    "Mesh la2y safha bel esm da fel platform map, fa mesh hakhammen link wala masar. "
+                    + "2olly enta 3ayez te3mel eh, aw el esm bel zabt elly shoftoh, w ana hadellak 3ala a2rab makan a2dar at2akked meno.");
                 break;
 
             default:
                 body = L(lang,
                     "That is outside what I can do in this chat.",
-                    "هذا خارج ما أستطيع فعله في هذه المحادثة.");
+                    "هذا خارج ما أستطيع فعله في هذه المحادثة.",
+                    "ده برّه اللي أقدر أعمله في الشات ده.",
+                    "Da barra elly a2dar a3melo fel chat da.");
                 break;
         }
 
@@ -943,7 +1286,11 @@ public sealed class SamiTurnResolver(
                     "If I'm not sure, I won't guess. Here's what I'll do: tell you what I can verify, say plainly what I can't, and give you the safest next step — "
                     + $"and for anything about your account, access or a link that won't work, the support team ({SupportEmail}) can check it directly.",
                     "إذا لم أكن متأكداً فلن أخمّن. هذا ما سأفعله: أخبرك بما يمكنني التحقق منه، وأقول بوضوح ما لا أستطيع، وأعطيك أسلم خطوة تالية — "
-                    + $"ولأي شيء يتعلق بحسابك أو وصولك أو رابط لا يعمل، يمكن لفريق الدعم ({SupportEmail}) فحصه مباشرة.");
+                    + $"ولأي شيء يتعلق بحسابك أو وصولك أو رابط لا يعمل، يمكن لفريق الدعم ({SupportEmail}) فحصه مباشرة.",
+                    "لو مش متأكد مش هخمّن. ده اللي هعمله: هقولك اللي أقدر أتأكد منه، وأقول بوضوح اللي مقدرش أتأكد منه، وأديك أسلم خطوة جاية — "
+                    + $"ولأي حاجة تخص حسابك أو وصولك أو لينك مش شغّال، فريق الدعم ({SupportEmail}) يقدر يفحصها مباشرةً.",
+                    "Law mesh met2akked, mesh hakhammen. Ha2olak elly a2dar at2akked meno, w a2ol bewodoo7 elly mesh a2dar, w adeek aslam khatwa gaya — "
+                    + $"w le ay 7aga te5os 7esabak aw wosoolak aw link mesh sh8al, el support ({SupportEmail}) y2dar yefhasaha mobasharatan.");
                 return new Built(Join(text, support), "fact", "support", null, "uncertain");
             }
 
@@ -958,20 +1305,27 @@ public sealed class SamiTurnResolver(
                     route = r.Path;
                     recheck = r.Allowed && r.Url is not null
                         ? L(lang, "I've just re-checked the resource I gave you against the live platform; this is the current link:",
-                            "لقد أعدت التحقق للتو من المورد الذي أعطيتك مقابل المنصة الحية، هذا هو الرابط الحالي:")
+                            "لقد أعدت التحقق للتو من المورد الذي أعطيتك مقابل المنصة الحية، هذا هو الرابط الحالي:",
+                            "لسه مراجع المورد اللي إديتهولك على المنصة الحية، ده اللينك الحالي:",
+                            "Lessa raga3t el link elly edeetholak 3ala el platform el 7aya, da el link el 7aly:")
                         : L(lang, $"I re-checked it against the live platform just now and it reads: {r.Reason}.",
-                            $"أعدت التحقق منه مقابل المنصة الحية الآن والنتيجة: {r.Reason}.");
+                            $"أعدت التحقق منه مقابل المنصة الحية الآن والنتيجة: {r.Reason}.",
+                            $"راجعته على المنصة الحية دلوقتي والنتيجة: {r.Reason}.",
+                            $"Raga3to 3al platform el 7aya delwa2ty w el nateega: {r.Reason}.");
                     if (r.Allowed && r.Url is not null) recheck = Join(recheck, ActionLink(lang, r));
                 }
 
                 var text = Join(
                     L(lang,
                         "Thank you for flagging that. For where something is, what your package includes and what your account shows, the live platform is the authority — not my memory. If the website and I disagree, the website is right.",
-                        "شكراً لتنبيهك. فيما يخص مكان الشيء وما تتضمنه باقتك وما يظهره حسابك، فالمنصة الحية هي المرجع — ليست ذاكرتي. إذا اختلف الموقع معي فالموقع هو الصحيح."),
+                        "شكراً لتنبيهك. فيما يخص مكان الشيء وما تتضمنه باقتك وما يظهره حسابك، فالمنصة الحية هي المرجع — ليست ذاكرتي. إذا اختلف الموقع معي فالموقع هو الصحيح.",
+                        "شكراً إنك نبّهتني. بالنسبة لمكان الحاجة وإيه اللي في باقتك واللي بيظهر في حسابك، المنصة الحية هي المرجع — مش ذاكرتي. لو الموقع وأنا اختلفنا، الموقع هو الصح."),
                     recheck,
                     L(lang,
                         $"Please use “Report wrong link” under my answer or email {SupportEmail} so the mapping can be corrected for everyone.",
-                        $"رجاءً استخدم “الإبلاغ عن رابط خاطئ” تحت إجابتي أو راسل {SupportEmail} ليتم تصحيح الربط للجميع."));
+                        $"رجاءً استخدم “الإبلاغ عن رابط خاطئ” تحت إجابتي أو راسل {SupportEmail} ليتم تصحيح الربط للجميع.",
+                        $"لو سمحت استخدم “الإبلاغ عن رابط خاطئ” تحت إجابتي أو ابعت على {SupportEmail} عشان الربط يتصحّح للكل.",
+                        $"Esta5dem “Report wrong link” ta7t egabety aw ab3at 3ala {SupportEmail} 3ashan el rabt yet-sa77a lel kol."));
                 return new Built(text, "fact", last, route, "prefer_live");
             }
 
@@ -993,7 +1347,9 @@ public sealed class SamiTurnResolver(
         {
             var ask = L(lang,
                 "Which page or resource do you mean? Tell me its name — for example Listening Recalls or the Tutor Book — and I'll give you the live, verified link instead of guessing.",
-                "أي صفحة أو مورد تقصد؟ أخبرني باسمه — مثلاً Listening Recalls أو Tutor Book — وسأعطيك الرابط الحي المتحقق منه بدلاً من التخمين.");
+                "أي صفحة أو مورد تقصد؟ أخبرني باسمه — مثلاً Listening Recalls أو Tutor Book — وسأعطيك الرابط الحي المتحقق منه بدلاً من التخمين.",
+                "تقصد أنهي صفحة أو مورد؟ قولي اسمه — مثلاً Listening Recalls أو Tutor Book — وأنا هديك اللينك الحي المتحقق منه بدل التخمين.",
+                "Te2sed anhy safha aw mawrid? 2olly esmaha — masalan Listening Recalls aw el Tutor Book — w ana hadeek el link el 7ay el met2akked menno badal el takhmeen.");
             return new Built(ask, "fact", null, null, "no_previous_resource");
         }
 
@@ -1004,20 +1360,28 @@ public sealed class SamiTurnResolver(
             {
                 "stale_link" => L(lang,
                     "Thanks for telling me. I've re-resolved it against the live platform just now — this is the current link:",
-                    "شكراً لإبلاغي. أعدت تحديده مقابل المنصة الحية الآن — هذا هو الرابط الحالي:"),
+                    "شكراً لإبلاغي. أعدت تحديده مقابل المنصة الحية الآن — هذا هو الرابط الحالي:",
+                    "شكراً إنك قلتلي. حدّدته من جديد على المنصة الحية دلوقتي — ده اللينك الحالي:",
+                    "Shokran en-nak 2oltely. 7addadto men gedeed 3al platform el 7aya delwa2ty — da el link el 7aly:"),
                 "package_resource" => L(lang,
                     "Your live entitlement shows this is available on your account right now:",
-                    "تظهر صلاحياتك الحية أن هذا متاح على حسابك الآن:"),
+                    "تظهر صلاحياتك الحية أن هذا متاح على حسابك الآن:",
+                    "صلاحياتك الحية بتبيّن إن ده متاح على حسابك دلوقتي:",
+                    "El salahiyat el 7aya bet-bayyen enn da mota7 3ala 7esabak delwa2ty:"),
                 _ => L(lang,
                     "Here is the verified live link:",
-                    "هذا هو الرابط الحي المتحقق منه:"),
+                    "هذا هو الرابط الحي المتحقق منه:",
+                    "ده اللينك الحي المتحقق منه:",
+                    "Da el link el 7ay el met2akked menno:"),
             };
 
             var tail = key == "exact_link"
                 ? null
                 : L(lang,
                     $"If it still won't open, refresh the page, sign in again and try once more; then email {SupportEmail} with the page name and what you see — that's a mismatch the team needs to look at.",
-                    $"إن لم تفتح بعد، أعد تحميل الصفحة وسجّل الدخول من جديد ثم حاول؛ ثم راسل {SupportEmail} باسم الصفحة وما تراه — هذا عدم تطابق يحتاج الفريق لمراجعته.");
+                    $"إن لم تفتح بعد، أعد تحميل الصفحة وسجّل الدخول من جديد ثم حاول؛ ثم راسل {SupportEmail} باسم الصفحة وما تراه — هذا عدم تطابق يحتاج الفريق لمراجعته.",
+                    $"لو لسه مش بتفتح، حدّث الصفحة وسجّل دخول من جديد وحاول مرة تانية؛ وبعدين ابعت على {SupportEmail} باسم الصفحة واللي بتشوفه — ده عدم تطابق الفريق محتاج يراجعه.",
+                    $"Law lessa mesh bet-fta7, 7addes el safha w seggel dokhool tany w 7awel; w law lessa, ab3at 3ala {SupportEmail} be esm el safha w elly bet-shofo — da mesh motatabe2 el fari2 me7taag yeraga3o.");
             return new Built(Join(lead, ActionLink(lang, r), tail), "answered", r.Id, r.Path, "allowed");
         }
 
@@ -1074,7 +1438,7 @@ public sealed class SamiTurnResolver(
         }
 
         sb.AppendLine();
-        sb.AppendLine("Rules for this turn: base facts about locations, entitlement and the learner's account ONLY on the verified lookups above or on tool results; never write a URL yourself; follow the required behaviour; keep it short.");
+        sb.AppendLine("Rules for this turn: base facts about locations, entitlement and the learner's account ONLY on the verified lookups above or on tool results; never write a URL yourself; follow the required behaviour; keep it short. If none of the candidates fits and no tool verifies a destination, say plainly that you could not verify the exact destination instead of guessing.");
         return sb.ToString();
     }
 
@@ -1109,7 +1473,11 @@ public sealed class SamiTurnResolver(
                 Reason = Truncate(resolution.Reason, 48),
                 Language = Truncate(resolution.Language, 8) ?? "en",
                 QueryText = Truncate(resolution.QueryText, 300),
-                QueryHash = resolution.QueryText is null ? null : HashQuery(resolution.QueryText),
+                QueryHash = resolution.QueryHash
+                    ?? (resolution.QueryText is null ? null : HashQuery(resolution.QueryText)),
+                MatchMethod = Truncate(
+                    resolution.Method ?? (resolution.Source == "unmatched" ? "unresolved" : "exact"), 12),
+                MatchCached = resolution.Cached,
             };
 
             db.SamiNavigationEvents.Add(row);
@@ -1151,9 +1519,19 @@ public sealed class SamiTurnResolver(
     // Small helpers
     // ─────────────────────────────────────────────────────────────────────────
 
-    private static Lang ChooseLanguage(SamiScript script, CompanionTurnContext context)
+    /// <summary>
+    /// Arabic script gets Modern Standard or Egyptian by the way the learner wrote; Arabic in
+    /// Latin letters is mirrored; anything else follows the thread / profile preference.
+    /// </summary>
+    private static Lang ChooseLanguage(string message, SamiScript script, CompanionTurnContext context)
     {
-        if (script == SamiScript.Arabic || script == SamiScript.Mixed) return Lang.Ar;
+        var style = SamiArabicStyleDetector.Detect(message, script);
+        if (script == SamiScript.Arabic || script == SamiScript.Mixed)
+        {
+            return style == SamiArabicStyle.Egyptian ? Lang.ArEg : Lang.Ar;
+        }
+
+        if (style == SamiArabicStyle.Franco) return Lang.Fr;
 
         var thread = context.LanguageOverride?.Trim().ToLowerInvariant();
         if (thread == "arabic") return Lang.Ar;
@@ -1161,7 +1539,17 @@ public sealed class SamiTurnResolver(
         return Lang.En;
     }
 
-    private static string L(Lang lang, string en, string ar) => lang == Lang.Ar ? ar : en;
+    /// <summary>
+    /// Picks the wording for the chosen language. An answer with no Egyptian wording falls back
+    /// to Modern Standard Arabic, and one with no Franco wording falls back to English.
+    /// </summary>
+    private static string L(Lang lang, string en, string ar, string? eg = null, string? fr = null) => lang switch
+    {
+        Lang.Ar => ar,
+        Lang.ArEg => eg ?? ar,
+        Lang.Fr => fr ?? en,
+        _ => en,
+    };
 
     private static string Join(params string?[] parts) =>
         string.Join("\n\n", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
@@ -1171,7 +1559,9 @@ public sealed class SamiTurnResolver(
 
     /// <summary>
     /// The action line: a markdown link on its own line. Open for a place, Start
-    /// for a timed activity. The label is the registry's title, never model text.
+    /// for a timed activity. The label is the registry's title, never model text. The button
+    /// verbs are the same in Modern Standard and Egyptian Arabic, and stay English for Franco,
+    /// so L falls back to them without extra arguments.
     /// </summary>
     private static string ActionLink(Lang lang, CompanionDestinationResolution r)
     {

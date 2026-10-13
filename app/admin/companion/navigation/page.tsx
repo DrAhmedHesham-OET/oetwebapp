@@ -1,15 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Activity,
   AlertTriangle,
   CheckCircle2,
   Compass,
+  Database,
+  Gauge,
   ListChecks,
   Lock,
   Pencil,
   Play,
+  RefreshCw,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -32,17 +35,26 @@ import { Modal } from '@/components/ui/modal';
 import { TabPanel, Tabs, type Tab } from '@/components/ui/tabs';
 import { isApiError } from '@/lib/api';
 import {
+  calibrateSemanticIndex,
+  fetchLearnedWordings,
   fetchNavigationRegistry,
   fetchNavigationReports,
   fetchNavigationStats,
   fetchNavigationUnresolved,
+  fetchSemanticStatus,
   mapUnresolvedWording,
+  promoteLearnedWording,
+  rebuildSemanticIndex,
+  rejectLearnedWording,
   revertResourceRoute,
   runNavigationSelfCheck,
   setResourceRoute,
   triageCompanionFeedback,
+  type LearnedWording,
+  type LearnedWordingFilter,
   type NavigationIntent,
   type NavigationMatchTier,
+  type NavigationMethodStat,
   type NavigationRegistry,
   type NavigationReport,
   type NavigationReportFilter,
@@ -52,11 +64,16 @@ import {
   type NavigationStats,
   type NavigationTriageStatus,
   type NavigationUnresolvedItem,
+  type SemanticCalibration,
+  type SemanticCalibrationRow,
+  type SemanticRebuildResult,
+  type SemanticStatus,
+  type SemanticThresholds,
 } from '@/lib/api/companion-navigation-admin';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 
 type PageStatus = 'loading' | 'success' | 'error';
-type TabId = 'overview' | 'resources' | 'intents' | 'unresolved' | 'reports' | 'selfcheck';
+type TabId = 'overview' | 'resources' | 'intents' | 'unresolved' | 'reports' | 'matching' | 'selfcheck';
 
 const WINDOW_OPTIONS = [
   { value: '7', label: 'Last 7 days' },
@@ -112,6 +129,71 @@ const TRI_STATE_OPTIONS = [
   { value: 'all', label: 'All' },
   { value: 'yes', label: 'Yes' },
   { value: 'no', label: 'No' },
+];
+
+/** The stages of hybrid matching, in the order a question passes through them. */
+const METHOD_ORDER = ['exact', 'embedding', 'model', 'unresolved', 'legacy'];
+
+const METHOD_LABEL: Record<string, string> = {
+  exact: 'Exact vocabulary',
+  embedding: 'Embedding similarity',
+  model: 'Model fallback',
+  unresolved: 'Unresolved',
+  legacy: 'Before hybrid matching',
+};
+
+const LEARNED_FILTER_OPTIONS = [
+  { value: 'active', label: 'Active' },
+  { value: 'promoted', label: 'Promoted' },
+  { value: 'rejected', label: 'Rejected' },
+  { value: 'all', label: 'All' },
+];
+
+const LEARNED_STATUS_TONE: Record<string, BadgeTone> = {
+  active: 'info',
+  promoted: 'success',
+  rejected: 'muted',
+};
+
+/** Plain-language reading of each matcher threshold, in the order the matcher applies them. */
+const THRESHOLD_ROWS: { key: keyof SemanticThresholds; label: string; meaning: string; integer?: boolean }[] = [
+  {
+    key: 'acceptScore',
+    label: 'Accept score',
+    meaning: 'Embedding similarity at or above which a wording is answered straight from the registry, without asking the model.',
+  },
+  {
+    key: 'acceptMargin',
+    label: 'Accept margin',
+    meaning: 'How far the best intent must lead the nearest rival that would give a different answer.',
+  },
+  {
+    key: 'modelBandFloor',
+    label: 'Model band floor',
+    meaning: 'Below this the embedding result is treated as noise and nothing is offered to the model.',
+  },
+  {
+    key: 'modelAcceptConfidence',
+    label: 'Model accept confidence',
+    meaning: "How confident the model's own answer must be before its choice is used. The server still verifies it.",
+  },
+  {
+    key: 'modelCandidates',
+    label: 'Model candidates',
+    meaning: 'How many nearest intents the model chooses between.',
+    integer: true,
+  },
+  {
+    key: 'promoteHits',
+    label: 'Promote after hits',
+    meaning: 'A remembered wording that resolved this many learner turns with no wrong-link report is promoted to the registry.',
+    integer: true,
+  },
+  {
+    key: 'promoteScore',
+    label: 'Promote score',
+    meaning: 'The least similarity or confidence a wording must have had when first resolved to be promoted.',
+  },
 ];
 
 /** Same grammar the API enforces: a path inside the web app. The API stays the authority. */
@@ -177,6 +259,31 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
     <div className="flex justify-between gap-3">
       <dt className="shrink-0 text-admin-fg-muted">{label}</dt>
       <dd className="min-w-0 break-words text-end text-admin-fg-strong">{children}</dd>
+    </div>
+  );
+}
+
+function InlineNotice({
+  message,
+  onDismiss,
+  action,
+}: {
+  message: string;
+  onDismiss: () => void;
+  action?: ReactNode;
+}) {
+  return (
+    <div
+      role="status"
+      className="flex items-start justify-between gap-3 rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-xs text-admin-fg-strong"
+    >
+      <span className="min-w-0 break-words">{message}</span>
+      <span className="flex shrink-0 flex-wrap items-center justify-end gap-3">
+        {action}
+        <button type="button" onClick={onDismiss} className="font-medium underline">
+          Dismiss
+        </button>
+      </span>
     </div>
   );
 }
@@ -250,6 +357,7 @@ export default function CompanionNavigationPage() {
     { id: 'intents', label: 'Intents', count: registry?.intents.length },
     { id: 'unresolved', label: 'Unresolved' },
     { id: 'reports', label: 'Reports' },
+    { id: 'matching', label: 'Matching' },
     { id: 'selfcheck', label: 'Self-check' },
   ], [registry]);
 
@@ -305,21 +413,7 @@ export default function CompanionNavigationPage() {
       >
         {registry && (
           <div className="space-y-4">
-            {notice && (
-              <div
-                role="status"
-                className="flex items-start justify-between gap-3 rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-xs text-admin-fg-strong"
-              >
-                <span className="min-w-0 break-words">{notice}</span>
-                <button
-                  type="button"
-                  onClick={() => setNotice(null)}
-                  className="shrink-0 font-medium underline"
-                >
-                  Dismiss
-                </button>
-              </div>
-            )}
+            {notice && <InlineNotice message={notice} onDismiss={() => setNotice(null)} />}
 
             <Tabs
               tabs={tabs}
@@ -342,6 +436,9 @@ export default function CompanionNavigationPage() {
             </TabPanel>
             <TabPanel id="reports" activeTab={tab}>
               <ReportsPanel />
+            </TabPanel>
+            <TabPanel id="matching" activeTab={tab}>
+              <MatchingPanel onChanged={handleChanged} />
             </TabPanel>
             <TabPanel id="selfcheck" activeTab={tab}>
               <SelfCheckPanel />
@@ -407,6 +504,49 @@ function OverviewPanel({
       key: 'share',
       header: 'Share',
       render: (row) => <span className="tabular-nums text-admin-fg-muted">{fmtShare(row.count, events)}</span>,
+    },
+  ];
+
+  // Hybrid matching stages in the order a question passes through them; an unknown method sorts last.
+  const methodRows: NavigationMethodStat[] = [...(stats?.byMethod ?? [])].sort((a, b) => {
+    const rank = (method: string) => {
+      const index = METHOD_ORDER.indexOf(method);
+      return index === -1 ? METHOD_ORDER.length : index;
+    };
+    return rank(a.method) - rank(b.method);
+  });
+
+  const methodColumns: Column<NavigationMethodStat>[] = [
+    {
+      key: 'method',
+      header: 'Method',
+      render: (row) => (
+        <span className="text-sm text-admin-fg-strong">{METHOD_LABEL[row.method] ?? capitalise(row.method)}</span>
+      ),
+    },
+    {
+      key: 'count',
+      header: 'Events',
+      render: (row) => <span className="tabular-nums text-admin-fg-strong">{fmtInt(row.count)}</span>,
+    },
+    {
+      key: 'share',
+      header: 'Share',
+      render: (row) => <span className="tabular-nums text-admin-fg-muted">{fmtShare(row.count, events)}</span>,
+    },
+    {
+      key: 'cached',
+      header: 'Remembered-wording hits',
+      render: (row) => <span className="tabular-nums text-admin-fg-strong">{fmtInt(row.cached)}</span>,
+    },
+    {
+      key: 'averageScore',
+      header: 'Average score',
+      render: (row) => (
+        <span className="tabular-nums text-admin-fg-muted">
+          {row.averageScore > 0 ? row.averageScore.toFixed(2) : '—'}
+        </span>
+      ),
     },
   ];
 
@@ -520,6 +660,25 @@ function OverviewPanel({
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm">How questions were resolved</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 p-0 pt-0">
+          <p className="px-4 text-xs text-admin-fg-muted sm:px-5">
+            A question passes through the fixed vocabulary, a remembered wording, embedding similarity and then the Sami
+            model fallback; a model pick is verified on the server before any link is shown.
+          </p>
+          <DataTable
+            columns={methodColumns}
+            data={methodRows}
+            keyExtractor={(row) => row.method}
+            emptyMessage={`No resolution method was recorded in the last ${windowDays} days.`}
+            aria-label="Navigation events by resolution method"
+          />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -1640,6 +1799,689 @@ function ReportsPanel() {
         />
       </AsyncStateWrapper>
     </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// Matching
+// ═════════════════════════════════════════════════════════════════════════
+
+type ThresholdRow = (typeof THRESHOLD_ROWS)[number];
+
+function fmtThreshold(value: number | undefined, integer?: boolean): string {
+  if (typeof value !== 'number' || Number.isNaN(value)) return '—';
+  return integer ? fmtInt(value) : value.toFixed(2);
+}
+
+function rebuildNotice(result: SemanticRebuildResult): string {
+  if (!result.started) {
+    return 'The server did not start a build. One may already be running, or nothing is missing.';
+  }
+  return `${result.full ? 'Rebuild' : 'Build'} started; refresh in a minute. It runs in the background on the server, and ${fmtInt(result.missingBefore)} wordings were missing before it began.`;
+}
+
+function clipText(value: string, max = 80): string {
+  return value.length > max ? `${value.slice(0, max)}…` : value;
+}
+
+function learnedIntentLabel(item: LearnedWording): string {
+  return typeof item.intentNumber === 'number' ? `#${item.intentNumber} ${item.intentId}` : item.intentId;
+}
+
+/**
+ * Hybrid matching: the multilingual embedding index behind the "embedding similarity" stage, its read-only
+ * thresholds and calibration, and the wordings the matcher remembered from learner questions.
+ */
+function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) {
+  const [status, setStatus] = useState<PageStatus>('loading');
+  const [error, setError] = useState<string | null>(null);
+  const [semantic, setSemantic] = useState<SemanticStatus | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [busy, setBusy] = useState<'build' | 'calibrate' | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmRebuild, setConfirmRebuild] = useState(false);
+  const [calibration, setCalibration] = useState<SemanticCalibration | null>(null);
+
+  const load = useCallback(async (silent = false) => {
+    if (silent) {
+      setRefreshing(true);
+    } else {
+      setStatus('loading');
+      setError(null);
+    }
+    try {
+      setSemantic(await fetchSemanticStatus());
+      setStatus('success');
+    } catch (err) {
+      // A failed in-place refresh keeps the status already on screen.
+      if (silent) {
+        setActionError(errorText(err, 'Could not refresh the index status.'));
+      } else {
+        setError(errorText(err, 'Could not read the matching status.'));
+        setStatus('error');
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
+
+  const buildMissing = async () => {
+    setBusy('build');
+    setActionError(null);
+    setNotice(null);
+    try {
+      setNotice(rebuildNotice(await rebuildSemanticIndex(false)));
+    } catch (err) {
+      setActionError(errorText(err, 'Could not start the build.'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const calibrate = async () => {
+    setBusy('calibrate');
+    setActionError(null);
+    try {
+      setCalibration(await calibrateSemanticIndex());
+    } catch (err) {
+      setActionError(errorText(err, 'Could not calibrate the index.'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const thresholdColumns: Column<ThresholdRow>[] = [
+    {
+      key: 'label',
+      header: 'Setting',
+      render: (row) => <span className="text-sm font-medium text-admin-fg-strong">{row.label}</span>,
+    },
+    {
+      key: 'value',
+      header: 'Value',
+      render: (row) => (
+        <span className="tabular-nums text-admin-fg-strong">
+          {fmtThreshold(semantic?.thresholds?.[row.key], row.integer)}
+        </span>
+      ),
+    },
+    {
+      key: 'meaning',
+      header: 'What it does',
+      render: (row) => (
+        <span className="block max-w-xl whitespace-normal text-xs text-admin-fg-muted">{row.meaning}</span>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-4">
+      {notice && (
+        <InlineNotice
+          message={notice}
+          onDismiss={() => setNotice(null)}
+          action={(
+            <Button
+              variant="outline"
+              size="sm"
+              loading={refreshing}
+              startIcon={<RotateCcw className="h-4 w-4" />}
+              onClick={() => void load(true)}
+            >
+              Refresh
+            </Button>
+          )}
+        />
+      )}
+
+      <AsyncStateWrapper
+        status={status}
+        onRetry={() => void load()}
+        errorMessage={error ?? undefined}
+      >
+        {semantic && (
+          <div className="space-y-4">
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-sm">Embedding index</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={semantic.ready ? 'success' : 'warning'} intensity="tinted" size="sm">
+                      {semantic.ready ? 'Ready' : 'Not ready'}
+                    </Badge>
+                    <Badge variant={semantic.providerConfigured ? 'success' : 'warning'} intensity="tinted" size="sm">
+                      {semantic.providerConfigured ? 'Provider configured' : 'No provider configured'}
+                    </Badge>
+                  </div>
+
+                  {!semantic.providerConfigured && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-admin border border-admin-border bg-admin-bg-subtle px-3 py-2 text-xs text-admin-fg-strong"
+                    >
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                      <p>
+                        No embedding provider is configured, so the embedding-similarity stage is inactive. The fixed
+                        vocabulary and the Sami model fallback still run.
+                      </p>
+                    </div>
+                  )}
+
+                  <dl className="space-y-1 text-xs">
+                    <DetailRow label="Embedding model">
+                      <span className="font-mono">{semantic.modelId ?? '—'}</span>
+                    </DetailRow>
+                    <DetailRow label="Wordings indexed">{fmtInt(semantic.wordings)}</DetailRow>
+                    <DetailRow label="Intents indexed">{fmtInt(semantic.intents)}</DetailRow>
+                    <DetailRow label="Missing">
+                      <span className={semantic.missing > 0 ? 'text-amber-700 dark:text-amber-300' : undefined}>
+                        {fmtInt(semantic.missing)}
+                      </span>
+                    </DetailRow>
+                    <DetailRow label="Loaded">{fmtTimestamp(semantic.loadedAt)}</DetailRow>
+                  </dl>
+
+                  {semantic.lastError ? (
+                    <p className="break-words text-xs text-red-700 dark:text-red-300">
+                      Last error: {semantic.lastError}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-admin-fg-muted">No error recorded.</p>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-sm">Maintain the index</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <p className="text-xs text-admin-fg-muted">
+                    Builds embed wordings through the embedding provider and run in the background on the server.
+                    Build missing embeds only the wordings with no vector yet; Rebuild all re-embeds every one.
+                    Calibrate scores the index against past learner wordings.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="md"
+                      loading={busy === 'build'}
+                      disabled={busy !== null || !semantic.providerConfigured}
+                      startIcon={<Database className="h-4 w-4" />}
+                      onClick={() => void buildMissing()}
+                    >
+                      Build missing
+                    </Button>
+                    <Button
+                      size="md"
+                      variant="outline"
+                      disabled={busy !== null || !semantic.providerConfigured}
+                      startIcon={<RefreshCw className="h-4 w-4" />}
+                      onClick={() => setConfirmRebuild(true)}
+                    >
+                      Rebuild all
+                    </Button>
+                    <Button
+                      size="md"
+                      variant="outline"
+                      loading={busy === 'calibrate'}
+                      loadingText="Calibrating…"
+                      disabled={busy !== null}
+                      startIcon={<Gauge className="h-4 w-4" />}
+                      onClick={() => void calibrate()}
+                    >
+                      Calibrate
+                    </Button>
+                    <Button
+                      size="md"
+                      variant="ghost"
+                      loading={refreshing}
+                      startIcon={<RotateCcw className="h-4 w-4" />}
+                      onClick={() => void load(true)}
+                    >
+                      Refresh
+                    </Button>
+                  </div>
+                  {!semantic.providerConfigured && (
+                    <p className="text-xs text-admin-fg-muted">
+                      Building needs an embedding provider; the build buttons are off until one is configured.
+                    </p>
+                  )}
+                  {actionError && (
+                    <p role="alert" className="break-words text-xs text-red-700 dark:text-red-300">{actionError}</p>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Matching thresholds</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 p-0 pt-0">
+                <p className="px-4 text-xs text-admin-fg-muted sm:px-5">
+                  Read-only: the API fixes these values. Calibrate shows what each accept score would have done on past
+                  learner wordings.
+                </p>
+                <DataTable
+                  columns={thresholdColumns}
+                  data={THRESHOLD_ROWS}
+                  keyExtractor={(row) => row.key}
+                  emptyMessage="No threshold was reported."
+                  aria-label="Matching thresholds"
+                />
+              </CardContent>
+            </Card>
+
+            {calibration && <CalibrationCard calibration={calibration} />}
+          </div>
+        )}
+      </AsyncStateWrapper>
+
+      <LearnedWordingsSection onChanged={onChanged} />
+
+      {confirmRebuild && semantic && (
+        <RebuildAllModal
+          wordings={semantic.wordings}
+          onClose={() => setConfirmRebuild(false)}
+          onStarted={(result) => {
+            setConfirmRebuild(false);
+            setActionError(null);
+            setNotice(rebuildNotice(result));
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function CalibrationCard({ calibration }: { calibration: SemanticCalibration }) {
+  const sameThreshold = (a: number, b: number) => Math.abs(a - b) < 0.005;
+  const recommended = calibration.recommendedThreshold;
+  // The table steps in 0.05; the live accept score (0.72) rarely lands on a row, so the
+  // row marked "at current setting" is the highest threshold not above it.
+  const currentThreshold = calibration.rows
+    .map((row) => row.threshold)
+    .filter((threshold) => threshold <= calibration.acceptScore + 0.0001)
+    .reduce<number | null>((best, threshold) => (best === null || threshold > best ? threshold : best), null);
+
+  const columns: Column<SemanticCalibrationRow>[] = [
+    {
+      key: 'threshold',
+      header: 'Threshold',
+      render: (row) => {
+        const current = currentThreshold !== null && sameThreshold(row.threshold, currentThreshold);
+        const suggested = recommended !== null && sameThreshold(row.threshold, recommended);
+        return (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className={`tabular-nums text-admin-fg-strong ${current ? 'font-semibold' : ''}`}>
+              {row.threshold.toFixed(2)}
+            </span>
+            {current && <Badge variant="primary" intensity="tinted" size="sm">At current setting</Badge>}
+            {suggested && <Badge variant="success" intensity="tinted" size="sm">Recommended</Badge>}
+          </div>
+        );
+      },
+    },
+    {
+      key: 'accepted',
+      header: 'Accepted',
+      render: (row) => <span className="tabular-nums text-admin-fg-strong">{fmtInt(row.accepted)}</span>,
+    },
+    {
+      key: 'coverage',
+      header: 'Coverage',
+      render: (row) => <span className="tabular-nums text-admin-fg-strong">{fmtShare(row.coverage, 1)}</span>,
+    },
+    {
+      key: 'precision',
+      header: 'Precision',
+      render: (row) => <span className="tabular-nums text-admin-fg-strong">{fmtShare(row.precision, 1)}</span>,
+    },
+  ];
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-sm">Calibration</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2 p-0 pt-0">
+        <p className="px-4 text-xs text-admin-fg-strong sm:px-5">
+          {fmtInt(calibration.samples)} past wordings scored with an accept margin of {calibration.margin.toFixed(2)}.
+          The matcher currently accepts at {calibration.acceptScore.toFixed(2)}.{' '}
+          {recommended !== null
+            ? `Recommended accept score: ${recommended.toFixed(2)}.`
+            : 'No score has enough accepted wordings at high precision to recommend yet.'}
+        </p>
+        <DataTable
+          columns={columns}
+          data={calibration.rows}
+          keyExtractor={(row) => String(row.threshold)}
+          emptyMessage="No calibration row was returned."
+          aria-label="Calibration by accept score"
+        />
+        <p className="px-4 pb-4 text-xs text-admin-fg-muted sm:px-5 sm:pb-5">
+          Precision is the share of accepted wordings that resolved to the right intent. Coverage is the share of all
+          scored wordings the score accepts without asking the model.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function RebuildAllModal({
+  wordings,
+  onClose,
+  onStarted,
+}: {
+  wordings: number;
+  onClose: () => void;
+  onStarted: (result: SemanticRebuildResult) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const confirm = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      onStarted(await rebuildSemanticIndex(true));
+    } catch (err) {
+      setError(errorText(err, 'Could not start the rebuild.'));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} title="Rebuild the whole index">
+      <div className="space-y-4">
+        <p className="text-sm text-admin-fg-strong">
+          Re-embed all <span className="font-semibold tabular-nums">{fmtInt(wordings)}</span> wordings?
+        </p>
+        <p className="text-xs text-admin-fg-muted">
+          Every wording is sent to the embedding provider again, which takes a while and uses provider calls. It runs
+          in the background on the server. Use it after the embedding model changes; Build missing is enough for new
+          wordings.
+        </p>
+        {error && <p role="alert" className="break-words text-xs text-red-700 dark:text-red-300">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+          <Button size="sm" loading={busy} onClick={() => void confirm()}>
+            Rebuild all
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function LearnedWordingsSection({ onChanged }: { onChanged: (message: string) => void }) {
+  const [filter, setFilter] = useState<LearnedWordingFilter>('active');
+  const [status, setStatus] = useState<PageStatus>('loading');
+  const [error, setError] = useState<string | null>(null);
+  const [items, setItems] = useState<LearnedWording[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState<LearnedWording | null>(null);
+
+  // Only the latest request may write its result: switching the filter quickly must not let an
+  // older, slower response overwrite the rows of the newer one.
+  const requestRef = useRef(0);
+
+  const load = useCallback(async (silent = false) => {
+    const request = ++requestRef.current;
+    if (silent) {
+      setRefreshing(true);
+    } else {
+      setStatus('loading');
+      setError(null);
+    }
+    try {
+      const data = await fetchLearnedWordings(filter);
+      if (request !== requestRef.current) return;
+      setItems(data.items);
+      setStatus('success');
+    } catch (err) {
+      if (request !== requestRef.current) return;
+      // A failed in-place refresh keeps the rows already on screen.
+      if (silent) {
+        setActionError(errorText(err, 'Could not refresh the list. The rows shown are the last ones read.'));
+      } else {
+        setError(errorText(err, 'Could not read the learned wordings.'));
+        setStatus('error');
+      }
+    } finally {
+      if (request === requestRef.current) setRefreshing(false);
+    }
+  }, [filter]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
+
+  const promote = async (row: LearnedWording) => {
+    setBusyId(row.id);
+    setActionError(null);
+    try {
+      await promoteLearnedWording(row.id);
+      onChanged(`Promoted "${clipText(row.text)}" to the registry under ${learnedIntentLabel(row)}.`);
+      void load(true);
+    } catch (err) {
+      setActionError(errorText(err, 'Could not promote that wording.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const columns: Column<LearnedWording>[] = [
+    {
+      key: 'text',
+      header: 'Wording',
+      render: (row) => (
+        <span className="block max-w-md whitespace-normal break-words text-sm text-admin-fg-strong">{row.text}</span>
+      ),
+    },
+    {
+      key: 'intent',
+      header: 'Mapped intent',
+      render: (row) => (
+        <div className="min-w-0 text-xs">
+          <p className="font-semibold text-admin-fg-strong">
+            {typeof row.intentNumber === 'number' ? `#${row.intentNumber} · ` : ''}
+            <span className="font-mono">{row.intentId}</span>
+          </p>
+          {row.question && (
+            <p className="max-w-xs truncate text-admin-fg-muted" title={row.question}>{row.question}</p>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'method',
+      header: 'Method',
+      render: (row) => <Badge variant="muted" intensity="tinted" size="sm">{capitalise(row.method)}</Badge>,
+    },
+    {
+      key: 'score',
+      header: 'Score',
+      render: (row) => <span className="tabular-nums text-admin-fg-strong">{row.score.toFixed(2)}</span>,
+    },
+    {
+      key: 'hits',
+      header: 'Hits',
+      render: (row) => <span className="tabular-nums text-admin-fg-strong">{fmtInt(row.hits)}</span>,
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (row) => (
+        <Badge variant={LEARNED_STATUS_TONE[row.status] ?? 'default'} intensity="tinted" size="sm">
+          {capitalise(row.status)}
+        </Badge>
+      ),
+    },
+    {
+      key: 'lastUsedAt',
+      header: 'Last used',
+      render: (row) => <span className="text-xs text-admin-fg-muted">{fmtTimestamp(row.lastUsedAt)}</span>,
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      render: (row) => {
+        const busy = busyId === row.id;
+        return (
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              disabled={busy || row.status === 'promoted'}
+              onClick={() => void promote(row)}
+              aria-label={`Promote wording to the registry: ${row.text}`}
+            >
+              Promote
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              disabled={busy || row.status === 'rejected'}
+              onClick={() => setRejecting(row)}
+              aria-label={`Reject wording: ${row.text}`}
+            >
+              Reject
+            </Button>
+          </div>
+        );
+      },
+    },
+  ];
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-sm">Learned wordings</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex items-end gap-2">
+            <NativeSelect
+              label="Status"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value as LearnedWordingFilter)}
+              options={LEARNED_FILTER_OPTIONS}
+              wrapperClassName="w-48"
+            />
+            <Button
+              variant="outline"
+              size="md"
+              loading={refreshing}
+              startIcon={<RotateCcw className="h-4 w-4" />}
+              onClick={() => void load(true)}
+            >
+              Refresh
+            </Button>
+          </div>
+          <p className="max-w-xl text-xs text-admin-fg-muted">
+            Active wordings are remembered answers: the next learner who asks the same thing is answered without
+            running the matcher again. A wording that keeps resolving with no wrong-link report is promoted to the
+            registry automatically; promote one by hand once you have checked it, or reject one that points to the
+            wrong place.
+          </p>
+        </div>
+
+        {actionError && (
+          <p role="alert" className="break-words text-xs text-red-700 dark:text-red-300">{actionError}</p>
+        )}
+
+        <AsyncStateWrapper
+          status={status}
+          onRetry={() => void load()}
+          errorMessage={error ?? undefined}
+        >
+          <DataTable
+            columns={columns}
+            data={items}
+            keyExtractor={(row) => row.id}
+            emptyMessage={filter === 'all' ? 'No wording has been learned yet.' : `No ${filter} learned wording.`}
+            aria-label="Learned wordings"
+          />
+        </AsyncStateWrapper>
+      </CardContent>
+
+      {rejecting && (
+        <RejectWordingModal
+          key={rejecting.id}
+          item={rejecting}
+          onClose={() => setRejecting(null)}
+          onRejected={(message) => {
+            setRejecting(null);
+            onChanged(message);
+            void load(true);
+          }}
+        />
+      )}
+    </Card>
+  );
+}
+
+function RejectWordingModal({
+  item,
+  onClose,
+  onRejected,
+}: {
+  item: LearnedWording;
+  onClose: () => void;
+  onRejected: (message: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const confirm = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await rejectLearnedWording(item.id);
+      onRejected(`Rejected "${clipText(item.text)}". Sami no longer resolves it to ${learnedIntentLabel(item)}.`);
+    } catch (err) {
+      setError(errorText(err, 'Could not reject that wording.'));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} title="Reject remembered wording">
+      <div className="space-y-4">
+        <p className="text-sm text-admin-fg-strong">Reject this wording?</p>
+        <dl className="space-y-1 text-xs">
+          <DetailRow label="Wording">{item.text}</DetailRow>
+          <DetailRow label="Mapped to"><span className="font-mono">{learnedIntentLabel(item)}</span></DetailRow>
+          <DetailRow label="Resolved">
+            {fmtInt(item.hits)} {item.hits === 1 ? 'time' : 'times'} by {item.method}, score {item.score.toFixed(2)}
+          </DetailRow>
+        </dl>
+        <p className="text-xs text-admin-fg-muted">
+          Sami stops resolving this wording to that intent. It stays on file under Rejected.
+        </p>
+        {error && <p role="alert" className="break-words text-xs text-red-700 dark:text-red-300">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+          <Button variant="destructive" size="sm" loading={busy} onClick={() => void confirm()}>
+            Reject wording
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
