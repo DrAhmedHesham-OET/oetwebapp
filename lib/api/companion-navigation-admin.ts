@@ -241,6 +241,24 @@ export interface EmbeddingCalls30d {
   failed: number;
 }
 
+/**
+ * One embedding store outside the knowledge index. `semantic` counts vectors produced by the current
+ * semantic model; `pending` counts rows still awaiting re-embedding.
+ */
+export interface EmbeddingStoreCounts {
+  total: number;
+  semantic: number;
+  pending: number;
+}
+
+/** The other embedding stores the background re-embedding pass maintains. */
+export interface OtherEmbeddingStores {
+  label: string | null;
+  codebase: EmbeddingStoreCounts;
+  writingScenarios: EmbeddingStoreCounts;
+  recordings: EmbeddingStoreCounts;
+}
+
 /** State of the multilingual embedding index behind the "embedding similarity" stage. */
 export interface SemanticStatus {
   providerConfigured: boolean;
@@ -256,6 +274,8 @@ export interface SemanticStatus {
   knowledgeVectors?: KnowledgeVectorStatus | null;
   /** Absent on an API that predates the embedding-call report. */
   embeddingCalls30d?: EmbeddingCalls30d | null;
+  /** Absent on an API that predates the other-embedding-stores report. */
+  otherEmbeddingStores?: OtherEmbeddingStores | null;
 }
 
 /** 202. The rebuild keeps running on the server after this returns. */
@@ -263,6 +283,11 @@ export interface SemanticRebuildResult {
   started: boolean;
   full: boolean;
   missingBefore: number;
+}
+
+/** 202. The re-embedding pass keeps running on the server after this returns. */
+export interface EmbeddingRepairResult {
+  started: boolean;
 }
 
 export interface SemanticCalibrationRow {
@@ -472,6 +497,15 @@ export function fetchSemanticStatus(): Promise<SemanticStatus> {
  */
 export function rebuildSemanticIndex(full: boolean): Promise<SemanticRebuildResult> {
   return apiClient.post<SemanticRebuildResult>(`${BASE}/semantic/rebuild`, { full });
+}
+
+/**
+ * Starts the same re-embedding pass the background cycle runs (knowledge chunks, codebase index, Writing
+ * scenario exemplars, recording chunks), detached on the server. 202 `{ started }`; 409
+ * `no_semantic_provider` when no embedding provider is configured. Progress shows in the status counts.
+ */
+export function startEmbeddingRepair(): Promise<EmbeddingRepairResult> {
+  return apiClient.post<EmbeddingRepairResult>(`${BASE}/embeddings/repair`);
 }
 
 /** Scores the index against past events at a range of thresholds. 409 `index_not_ready` until it is built. */

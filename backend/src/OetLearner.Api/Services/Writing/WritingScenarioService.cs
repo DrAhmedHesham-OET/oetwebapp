@@ -331,16 +331,16 @@ public sealed class WritingScenarioService(
                 .Where(s => s.ScenarioId == scenarioId)
                 .OrderBy(s => s.Ordinal)
                 .ToListAsync(ct);
-            var topics = SafeDeserializeList(scenario.TopicsJson);
-            var text = string.Join("\n", new[]
-            {
-                scenario.Title,
-                string.Join(", ", topics),
-            }.Concat(sentences.Select(s => s.SentenceText))
-                .Where(part => !string.IsNullOrWhiteSpace(part)));
+            var text = BuildExemplarEmbeddingText(scenario, sentences);
             if (string.IsNullOrWhiteSpace(text)) return;
-            var vector = await embeddingService.EmbedAsync(text, ct);
-            if (vector is not { Length: 1536 }) return;
+
+            // A SEMANTIC vector labelled with its model, or nothing: a hash vector would look
+            // like an embedding and mean nothing. The embedding repair pass fills a missing row in.
+            var label = OetLearner.Api.Services.Companion.CompanionIndexWriter.SemanticLabel(
+                await embeddingService.TryGetSemanticModelAsync(ct));
+            if (label is null) return;
+            var embedded = await embeddingService.TryEmbedSemanticBatchAsync(new[] { text }, ct);
+            if (embedded is null || embedded.Count != 1 || embedded[0] is not { Length: 1536 } vector) return;
             var existing = await db.WritingScenarioEmbeddings
                 .FirstOrDefaultAsync(e => e.ScenarioId == scenarioId, ct);
             if (existing is null)
@@ -349,24 +349,45 @@ public sealed class WritingScenarioService(
                 {
                     Id = Guid.NewGuid(),
                     ScenarioId = scenarioId,
-                    ModelId = "text-embedding-3-small",
+                    ModelId = label,
                     Dimensions = vector.Length,
                     EmbeddingJson = JsonSerializer.Serialize(vector, JsonOptions),
+                    Embedding = new Pgvector.Vector(vector),
                     CreatedAt = clock.GetUtcNow(),
                 });
             }
             else
             {
                 existing.EmbeddingJson = JsonSerializer.Serialize(vector, JsonOptions);
-                existing.ModelId = "text-embedding-3-small";
+                existing.Embedding = new Pgvector.Vector(vector);
+                existing.ModelId = label;
                 existing.Dimensions = vector.Length;
             }
             await db.SaveChangesAsync(ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
+            // A provider timeout (TaskCanceledException) is not a caller cancellation: the scenario
+            // row is already saved and this refresh is best-effort.
             logger?.LogDebug(ex, "Exemplar embedding refresh skipped for scenario {ScenarioId}.", scenarioId);
         }
+    }
+
+    /// <summary>
+    /// The text the exemplar embedding is computed from (title, topics, case-note sentences).
+    /// Shared with the embedding repair pass so a re-embed can never drift from a fresh one.
+    /// </summary>
+    internal static string BuildExemplarEmbeddingText(
+        WritingScenario scenario,
+        IReadOnlyList<WritingScenarioStructuredSentence> sentences)
+    {
+        var topics = SafeDeserializeList(scenario.TopicsJson);
+        return string.Join("\n", new[]
+        {
+            scenario.Title,
+            string.Join(", ", topics),
+        }.Concat(sentences.Select(s => s.SentenceText))
+            .Where(part => !string.IsNullOrWhiteSpace(part)));
     }
 
     private static WritingScenarioView ToView(WritingScenario row, IReadOnlyList<WritingScenarioStructuredSentence> sentences)

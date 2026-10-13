@@ -67,44 +67,73 @@ public sealed class SamiSemanticIndexHostedService(
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
         if (!db.Database.IsNpgsql()) return NoProviderInterval;
 
+        // The Sami matcher index, the companion knowledge repair and wording promotion are companion
+        // features; the other embedding stores below (admin code search, Writing scenarios,
+        // recordings) are not, so they run whatever the companion flag says.
         var flags = scope.ServiceProvider.GetRequiredService<ICompanionFeatureFlags>();
-        if (!await flags.IsEnabledAsync(ct)) return NoProviderInterval;
+        var companionEnabled = await flags.IsEnabledAsync(ct);
 
         var wait = Interval;
 
-        var status = await index.GetStatusAsync(ct);
-        if (!status.ProviderConfigured)
+        if (companionEnabled)
         {
-            logger.LogInformation(
-                "Sami semantic matching is inactive: no semantic embedding provider is configured. "
-                + "Fixed matching and the model fallback still run.");
+            var status = await index.GetStatusAsync(ct);
+            if (!status.ProviderConfigured)
+            {
+                logger.LogInformation(
+                    "Sami semantic matching is inactive: no semantic embedding provider is configured. "
+                    + "Fixed matching and the model fallback still run.");
+                wait = NoProviderInterval;
+            }
+            else if (status.Missing > 0)
+            {
+                var built = await index.BuildAsync(full: false, ct);
+                logger.LogInformation(
+                    "Sami semantic index: {Wordings} wordings over {Intents} intents, {Missing} missing, model {Model}.",
+                    built.Wordings, built.Intents, built.Missing, built.ModelId);
+            }
+
+            // Knowledge-corpus vectors: re-embed (in bounded batches per cycle) any chunk whose
+            // vector is not a verified semantic one. Cheap when nothing is pending.
+            var repair = scope.ServiceProvider.GetRequiredService<ICompanionVectorRepair>();
+            var repaired = await repair.RepairAsync(maxBatches: 30, ct);
+            if (repaired.Repaired > 0 || repaired.Error is not null)
+            {
+                logger.LogInformation(
+                    "Companion vector repair: {Repaired} chunk(s) re-embedded, {Remaining} remaining{Error}.",
+                    repaired.Repaired, repaired.Remaining,
+                    repaired.Error is null ? string.Empty : "; " + repaired.Error);
+            }
+        }
+        else
+        {
             wait = NoProviderInterval;
         }
-        else if (status.Missing > 0)
-        {
-            var built = await index.BuildAsync(full: false, ct);
-            logger.LogInformation(
-                "Sami semantic index: {Wordings} wordings over {Intents} intents, {Missing} missing, model {Model}.",
-                built.Wordings, built.Intents, built.Missing, built.ModelId);
-        }
 
-        // Knowledge-corpus vectors: re-embed (in bounded batches per cycle) any chunk whose
-        // vector is not a verified semantic one. Cheap when nothing is pending.
-        var repair = scope.ServiceProvider.GetRequiredService<ICompanionVectorRepair>();
-        var repaired = await repair.RepairAsync(maxBatches: 30, ct);
-        if (repaired.Repaired > 0 || repaired.Error is not null)
+        // The other embedding stores (codebase index, Writing scenario exemplars, recording
+        // chunks): same rule, bounded per cycle.
+        var stored = scope.ServiceProvider
+            .GetRequiredService<OetLearner.Api.Services.AiAssistant.Indexing.IStoredEmbeddingRepair>();
+        var storedResult = await stored.RepairAsync(maxBatches: 20, ct);
+        if (storedResult.Codebase + storedResult.WritingScenarios + storedResult.Recordings > 0
+            || storedResult.Error is not null)
         {
             logger.LogInformation(
-                "Companion vector repair: {Repaired} chunk(s) re-embedded, {Remaining} remaining{Error}.",
-                repaired.Repaired, repaired.Remaining,
-                repaired.Error is null ? string.Empty : "; " + repaired.Error);
+                "Stored embedding repair: {Codebase} codebase chunk(s), {Scenarios} Writing scenario(s), "
+                + "{Recordings} recording chunk(s) re-embedded, {Remaining} remaining{Error}.",
+                storedResult.Codebase, storedResult.WritingScenarios, storedResult.Recordings,
+                storedResult.Remaining,
+                storedResult.Error is null ? string.Empty : "; " + storedResult.Error);
         }
 
-        var wordings = scope.ServiceProvider.GetRequiredService<ISamiWordingCache>();
-        var promoted = await wordings.PromoteEligibleAsync(ct);
-        if (promoted > 0)
+        if (companionEnabled)
         {
-            logger.LogInformation("Sami promoted {Count} learner wording(s) to the registry.", promoted);
+            var wordings = scope.ServiceProvider.GetRequiredService<ISamiWordingCache>();
+            var promoted = await wordings.PromoteEligibleAsync(ct);
+            if (promoted > 0)
+            {
+                logger.LogInformation("Sami promoted {Count} learner wording(s) to the registry.", promoted);
+            }
         }
 
         return wait;

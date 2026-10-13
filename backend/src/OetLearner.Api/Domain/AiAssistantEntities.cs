@@ -212,6 +212,15 @@ public class AiCodebaseChunk
     /// </summary>
     public Vector? Embedding { get; set; }
 
+    /// <summary>
+    /// <c>sem:{model}</c> only when <see cref="Embedding"/> came from the semantic provider (never
+    /// a hash fallback). Null or another value means the vector is of unknown origin: it is
+    /// excluded from vector search (keyword search still finds the chunk) until the embedding
+    /// repair pass re-embeds it. Same convention as <c>CompanionChunk.EmbeddingModelId</c>.
+    /// </summary>
+    [MaxLength(64)]
+    public string? EmbeddingModelId { get; set; }
+
     public DateTimeOffset IndexedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? EmbeddedAt { get; set; }
 }

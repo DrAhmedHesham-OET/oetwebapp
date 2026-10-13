@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiAssistant.Tools;
+using OetLearner.Api.Services.Companion;
 
 namespace OetLearner.Api.Services.AiAssistant.Indexing;
 
@@ -226,14 +227,35 @@ public sealed class CodebaseIndexer : ICodebaseIndexer
             db.AiCodebaseChunks.RemoveRange(oldChunks);
         }
 
-        // Generate embeddings for new chunks
-        var texts = newChunks.Select(c => c.chunk.Content).ToList();
-        var embeddings = await _embeddingService.EmbedBatchAsync(texts, ct);
+        // Generate embeddings for new chunks: SEMANTIC vectors only, labelled with the model that
+        // produced them. With no semantic provider (or a provider failure) the chunks are stored
+        // without a vector and found by keyword; the embedding repair pass fills them in later.
+        // A hash fallback is never stored: it ranks on noise.
+        var texts = newChunks.Select(c => StoredEmbeddingRepair.ForEmbedding(c.chunk.Content)).ToList();
+        string? semanticLabel = null;
+        List<float[]>? embeddings = null;
+        try
+        {
+            semanticLabel = CompanionIndexWriter.SemanticLabel(await _embeddingService.TryGetSemanticModelAsync(ct));
+            if (semanticLabel is not null)
+            {
+                embeddings = await _embeddingService.TryEmbedSemanticBatchAsync(texts, ct);
+            }
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // A registry/DB error or a provider timeout: the chunks are stored without vectors.
+            _logger.LogWarning(ex, "Codebase chunks indexed without vectors; the repair pass will embed them.");
+            embeddings = null;
+        }
 
         // Store new chunks
         for (int i = 0; i < newChunks.Count; i++)
         {
             var (chunk, relativePath, hash) = newChunks[i];
+            float[]? vector = embeddings is not null && i < embeddings.Count && embeddings[i] is { Length: > 0 } v
+                ? v
+                : null;
             var entity = new AiCodebaseChunk
             {
                 Id = Guid.NewGuid().ToString("N"),
@@ -244,7 +266,9 @@ public sealed class CodebaseIndexer : ICodebaseIndexer
                 Language = chunk.Language,
                 ChunkType = "block",
                 SymbolName = chunk.Symbol,
-                Embedding = embeddings[i] is { Length: > 0 } embedding ? new Pgvector.Vector(embedding) : null,
+                Embedding = vector is null ? null : new Pgvector.Vector(vector),
+                EmbeddingModelId = vector is null ? null : semanticLabel,
+                EmbeddedAt = vector is null ? null : DateTimeOffset.UtcNow,
                 ContentHash = hash,
                 IndexedAt = DateTimeOffset.UtcNow
             };

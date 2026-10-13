@@ -715,23 +715,22 @@ public sealed class LiveClassRecordingProcessingService(
         var now = timeProvider.GetUtcNow();
         var inserted = 0;
 
-        // IAiGatewayService does not expose a batch-embedding contract. Keep
-        // concurrency at one so its scoped usage-accounting DbContext and
-        // provider rate limits are never exercised concurrently.
-        foreach (var chunk in chunks)
+        // One semantic batch for the whole transcript (the service batches 20 per request).
+        // Best-effort: a provider that is missing or failing does not fail the job; the chunks
+        // are stored with an empty vector and the embedding repair pass fills them in later.
+        var (vectors, label) = await TryEmbedChunksAsync(chunks.Select(c => c.Text).ToList(), ct);
+        for (var i = 0; i < chunks.Count; i++)
         {
-            // Best-effort: a missing/embedding-failed chunk doesn't fail the
-            // whole job. We store a zero-vector placeholder so retrieval can
-            // still surface the chunk via keyword fallback in v2.
-            var embedding = await TryEmbedChunkAsync(chunk.Text, ct);
+            var chunk = chunks[i];
+            var vector = vectors is not null && i < vectors.Count && vectors[i] is { Length: > 0 } v ? v : null;
             db.ClassRecordingEmbeddings.Add(new ClassRecordingEmbedding
             {
                 Id = $"cre-{Guid.NewGuid():N}",
                 ClassRecordingId = recordingId,
                 ChunkIndex = chunk.Index,
                 ChunkText = chunk.Text,
-                EmbeddingJson = embedding ?? "[]",
-                EmbeddingModel = "text-embedding-3-small",
+                EmbeddingJson = vector is null ? "[]" : JsonSerializer.Serialize(vector),
+                EmbeddingModel = vector is null || label is null ? "unembedded" : label,
                 StartTimeSeconds = chunk.StartTimeSeconds,
                 EndTimeSeconds = chunk.EndTimeSeconds,
                 CreatedAt = now,
@@ -750,67 +749,33 @@ public sealed class LiveClassRecordingProcessingService(
     // Helpers
     // ───────────────────────────────────────────────────────────────────
 
-    private async Task<string?> TryEmbedChunkAsync(string text, CancellationToken ct)
+    /// <summary>
+    /// Semantic vectors for the transcript chunks, with the label of the model that produced them.
+    /// Null vectors when no semantic provider is configured or the provider fails: the chunks are
+    /// then stored without a vector and re-embedded later. Never a hash vector, and never a vector
+    /// a text model was asked to write out (the former fallback did exactly that, which produces
+    /// plausible-looking numbers that mean nothing).
+    /// </summary>
+    private async Task<(List<float[]>? Vectors, string? Label)> TryEmbedChunksAsync(
+        IReadOnlyList<string> texts, CancellationToken ct)
     {
-        // v2 — dedicated embedding path first: the shared IEmbeddingService
-        // calls POST /embeddings on the configured provider (real vectors
-        // from OpenAI-compatible hosts; deterministic hash vectors from the
-        // UBAG facade, which the EmbeddingService routes automatically). The
-        // legacy gateway-text prompt below stays as the fallback so a missing
-        // embedding registration can never regress to empty vectors.
-        if (embeddingService is not null)
-        {
-            try
-            {
-                var vector = await embeddingService.EmbedAsync(text, ct);
-                if (vector is { Length: > 0 })
-                {
-                    return JsonSerializer.Serialize(vector);
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogDebug(ex, "Embedding service failed (best-effort); falling back to gateway-text path.");
-            }
-        }
+        if (embeddingService is null || texts.Count == 0) return (null, null);
 
-        // v1 — we route through the existing AI gateway with a small
-        // grounded wrapper. Real embedding providers (OpenAI's
-        // /v1/embeddings) return a numeric vector; until that endpoint is
-        // surfaced through IAiModelProvider, the gateway returns text — so
-        // we treat any non-JSON response as "embedding deferred" and store
-        // an empty vector. v2 will swap this for a dedicated embedding path.
         try
         {
-            var prompt = aiGateway.BuildGroundedPrompt(new AiGroundingContext
-            {
-                Kind = RuleKind.Grammar,
-                Profession = ExamProfession.Medicine,
-                Task = AiTaskMode.Coach,
-            });
-            var userMessage = $"Return a 1536-dim text-embedding-3-small vector as JSON for the text below. Output JSON array only.\n\n{text}";
-            var result = await aiGateway.CompleteAsync(new AiGatewayRequest
-            {
-                Prompt = prompt,
-                UserInput = userMessage,
-                FeatureCode = AiFeatureCodes.ClassAssistantQna,
-                UserId = null,
-                Temperature = 0.0,
-                MaxTokens = 8192,
-            }, ct);
+            var label = OetLearner.Api.Services.Companion.CompanionIndexWriter.SemanticLabel(
+                await embeddingService.TryGetSemanticModelAsync(ct));
+            if (label is null) return (null, null);
 
-            var completion = result.Completion?.Trim();
-            if (!string.IsNullOrEmpty(completion) && completion.StartsWith('['))
-            {
-                return completion;
-            }
+            var inputs = texts.Select(t => t.Length <= 8000 ? t : t[..8000]).ToList();
+            var vectors = await embeddingService.TryEmbedSemanticBatchAsync(inputs, ct);
+            return vectors is null ? (null, null) : (vectors, label);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogDebug(ex, "Embedding chunk failed (best-effort); storing empty vector.");
+            logger.LogDebug(ex, "Recording embedding failed (best-effort); chunks stored without vectors.");
+            return (null, null);
         }
-
-        return null;
     }
 
     internal static IReadOnlyList<TranscriptChunk> ChunkTranscript(string transcript, int totalDurationSeconds)

@@ -51,7 +51,10 @@ import {
   revertResourceRoute,
   runNavigationSelfCheck,
   setResourceRoute,
+  startEmbeddingRepair,
   triageCompanionFeedback,
+  type EmbeddingRepairResult,
+  type EmbeddingStoreCounts,
   type LearnedWording,
   type LearnedWordingFilter,
   type NavigationIntent,
@@ -327,6 +330,19 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
       <dt className="shrink-0 text-admin-fg-muted">{label}</dt>
       <dd className="min-w-0 break-words text-end text-admin-fg-strong">{children}</dd>
     </div>
+  );
+}
+
+/** Plain-words state of one embedding store: verified of total, and how many await re-embedding. */
+function EmbeddingStoreSummary({ counts }: { counts: EmbeddingStoreCounts }) {
+  if (counts.total === 0) return <>nothing stored</>;
+  return (
+    <>
+      {fmtInt(counts.semantic)} of {fmtInt(counts.total)} verified,{' '}
+      <span className={counts.pending > 0 ? 'text-amber-700 dark:text-amber-300' : undefined}>
+        {fmtInt(counts.pending)} awaiting re-embedding
+      </span>
+    </>
   );
 }
 
@@ -1903,6 +1919,13 @@ function rebuildNotice(result: SemanticRebuildResult): string {
   return `${result.full ? 'Rebuild' : 'Build'} started; refresh in a minute. It runs in the background on the server, and ${fmtInt(result.missingBefore)} wordings were missing before it began.`;
 }
 
+function repairNotice(result: EmbeddingRepairResult): string {
+  if (!result.started) {
+    return 'The server did not start a re-embedding pass. One may already be running.';
+  }
+  return 'Re-embedding started; refresh in a minute. It runs in the background on the server, and the counts update as it finishes.';
+}
+
 function clipText(value: string, max = 80): string {
   return value.length > max ? `${value.slice(0, max)}…` : value;
 }
@@ -2305,11 +2328,12 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
   const [error, setError] = useState<string | null>(null);
   const [semantic, setSemantic] = useState<SemanticStatus | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [busy, setBusy] = useState<'build' | 'calibrate' | null>(null);
+  const [busy, setBusy] = useState<'build' | 'calibrate' | 'repair' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmRebuild, setConfirmRebuild] = useState(false);
   const [calibration, setCalibration] = useState<SemanticCalibration | null>(null);
+  const otherStoresHeadingId = useId();
 
   const load = useCallback(async (silent = false) => {
     if (silent) {
@@ -2352,6 +2376,23 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
     }
   };
 
+  const reembedNow = async () => {
+    setBusy('repair');
+    setActionError(null);
+    setNotice(null);
+    try {
+      setNotice(repairNotice(await startEmbeddingRepair()));
+    } catch (err) {
+      setActionError(
+        isApiError(err) && err.code === 'no_semantic_provider'
+          ? 'No embedding provider is configured, so there is nothing to re-embed with. Configure one, then try again.'
+          : errorText(err, 'Could not start re-embedding.'),
+      );
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const calibrate = async () => {
     setBusy('calibrate');
     setActionError(null);
@@ -2364,10 +2405,14 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
     }
   };
 
-  // Both come from newer API builds; an older API simply omits them and the rows and notices stay hidden.
+  // These come from newer API builds; an older API simply omits them and the rows and notices stay hidden.
   const vectors = semantic?.knowledgeVectors ?? null;
   const embeddingCalls = semantic?.embeddingCalls30d ?? null;
   const embeddingRefused = Boolean(semantic?.providerConfigured && embeddingCalls && embeddingCalls.success === 0);
+  const otherStores = semantic?.otherEmbeddingStores ?? null;
+  const otherStoresPending = otherStores
+    ? [otherStores.codebase, otherStores.writingScenarios, otherStores.recordings].some((store) => store.pending > 0)
+    : false;
 
   const thresholdColumns: Column<ThresholdRow>[] = [
     {
@@ -2499,6 +2544,37 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
                     )}
                   </dl>
 
+                  {otherStores && (
+                    <section
+                      aria-labelledby={otherStoresHeadingId}
+                      className="space-y-2 border-t border-admin-border pt-3"
+                    >
+                      <div>
+                        <h3 id={otherStoresHeadingId} className="text-xs font-semibold text-admin-fg-strong">
+                          Other embedding stores
+                        </h3>
+                        {otherStores.label && <p className="text-xs text-admin-fg-muted">{otherStores.label}</p>}
+                      </div>
+                      <dl className="space-y-1 text-xs">
+                        <DetailRow label="Admin assistant codebase index">
+                          <EmbeddingStoreSummary counts={otherStores.codebase} />
+                        </DetailRow>
+                        <DetailRow label="Writing scenario exemplars">
+                          <EmbeddingStoreSummary counts={otherStores.writingScenarios} />
+                        </DetailRow>
+                        <DetailRow label="Live-class recording chunks">
+                          <EmbeddingStoreSummary counts={otherStores.recordings} />
+                        </DetailRow>
+                      </dl>
+                      {otherStoresPending && semantic.providerConfigured && (
+                        <InlineNotice
+                          tone="info"
+                          message="Re-embedding runs automatically every 10 minutes; use Re-embed now to start a pass immediately."
+                        />
+                      )}
+                    </section>
+                  )}
+
                   {semantic.lastError ? (
                     <p className="break-words text-xs text-red-700 dark:text-red-300">
                       Last error: {semantic.lastError}
@@ -2517,7 +2593,9 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
                   <p className="text-xs text-admin-fg-muted">
                     Builds embed wordings through the embedding provider and run in the background on the server.
                     Build missing embeds only the wordings with no vector yet; Rebuild all re-embeds every one.
-                    Calibrate scores the index against past learner wordings.
+                    Re-embed now runs the background re-embedding pass at once: knowledge chunks, the codebase
+                    index, Writing scenario exemplars and recording chunks. Calibrate scores the index against past
+                    learner wordings.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <Button
@@ -2537,6 +2615,17 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
                       onClick={() => setConfirmRebuild(true)}
                     >
                       Rebuild all
+                    </Button>
+                    <Button
+                      size="md"
+                      variant="outline"
+                      loading={busy === 'repair'}
+                      loadingText="Starting…"
+                      disabled={busy !== null || !semantic.providerConfigured}
+                      startIcon={<Play className="h-4 w-4" />}
+                      onClick={() => void reembedNow()}
+                    >
+                      Re-embed now
                     </Button>
                     <Button
                       size="md"

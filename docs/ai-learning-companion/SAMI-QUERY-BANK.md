@@ -128,7 +128,7 @@ was reached and `EmbedBatchAsync` silently substituted deterministic hash vector
 knowledge index probably held vectors with no meaning and the vector half of retrieval (70% of the
 ranking) ranked on noise. Repaired:
 
-* the companion index, its repair pass, the Sami matcher and the Matching probe give every embedding call their own short operation id (the codebase tools, Writing scenarios and live-class recordings still use the legacy key on purpose: their stored vectors are hash vectors, so real query vectors would not help them; they need their own forced re-index first);
+* the companion index, its repair pass, the Sami matcher and the Matching probe give every embedding call its own short operation id, and so do the other stores below, which now use the same semantic-only methods;
 * a chunk's `EmbeddingModelId` is `sem:{model}` only when its vector came from the semantic provider,
   and **vector search is restricted to such chunks**; everything else is found by keyword;
 * the indexer and the query side never store or compare hash vectors (no semantic provider means
@@ -137,6 +137,22 @@ ranking) ranked on noise. Repaired:
   labelled for the current model, then stops. Admin > Sami Navigation > Matching shows
   "Knowledge index vectors" (verified / awaiting) and "Embedding calls, 30 days" (success / failed) so
   the repair can be watched. Reversible by reverting the commit: nothing is deleted.
+
+**Other embedding stores (owner instruction, 14 Oct 2026).** The admin assistant's codebase index,
+the Writing scenario exemplar embeddings and the live-class recording chunks had the same defect
+(hash vectors; the recording pipeline's second fallback even asked a text model to write out a
+"1536-number vector"). They now use the semantic-only methods too:
+
+* each store records which model produced a vector: `AiCodebaseChunks.EmbeddingModelId` (new column),
+  `WritingScenarioEmbeddings.ModelId`, `ClassRecordingEmbeddings.EmbeddingModel`, all `sem:{model}`;
+* new vectors are stored only when a semantic provider answers; otherwise the row is stored without a
+  vector (keyword retrieval) and filled in later; no hash vector and no model-written vector is stored;
+* the codebase retriever compares only vectors labelled with the current model;
+* a bounded background pass (every 10 minutes, 20 batches per store per cycle) re-embeds every row not
+  labelled for the current model, so a switch of provider or model re-embeds again; **Re-embed now** on the
+  Matching tab runs the same pass on a click, and the tab shows verified / awaiting counts per store;
+* only the codebase index is read today (admin assistant code search); the Writing scenario and recording
+  vectors have no reader yet, so re-embedding them is preparation, not a visible change.
 
 ## 4. Matching and answering rules
 

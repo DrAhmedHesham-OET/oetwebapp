@@ -26,6 +26,10 @@ public static class SamiQueryBankAdminEndpoints
 {
     private const int SampleLimit = 20_000;
 
+    // One detached embedding job at a time per process: repeated clicks must not run concurrent
+    // passes (duplicate provider spend, tracked-entity races).
+    private static readonly SemaphoreSlim EmbeddingJobGate = new(1, 1);
+
     public static IEndpointRouteBuilder MapSamiQueryBankAdminEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/v1/admin/companion/navigation")
@@ -522,11 +526,13 @@ public static class SamiQueryBankAdminEndpoints
         group.MapGet("/semantic", async (
             ISamiSemanticIndex semantic,
             ICompanionVectorRepair vectors,
+            OetLearner.Api.Services.AiAssistant.Indexing.IStoredEmbeddingRepair stored,
             LearnerDbContext db,
             CancellationToken ct) =>
         {
             var status = await semantic.GetStatusAsync(ct);
             var knowledge = await vectors.GetHealthAsync(ct);
+            var other = await stored.GetHealthAsync(ct);
 
             // The platform's own embedding calls over 30 days: zero successes while the
             // companion is in use means the legacy path is being refused.
@@ -562,6 +568,23 @@ public static class SamiQueryBankAdminEndpoints
                     label = knowledge.Label,
                 },
                 embeddingCalls30d = new { success = embeddingOk, failed = embeddingFailed },
+                otherEmbeddingStores = new
+                {
+                    label = other.Label,
+                    codebase = new { total = other.Codebase.Total, semantic = other.Codebase.Semantic, pending = other.Codebase.Pending },
+                    writingScenarios = new
+                    {
+                        total = other.WritingScenarios.Total,
+                        semantic = other.WritingScenarios.Semantic,
+                        pending = other.WritingScenarios.Pending,
+                    },
+                    recordings = new
+                    {
+                        total = other.Recordings.Total,
+                        semantic = other.Recordings.Semantic,
+                        pending = other.Recordings.Pending,
+                    },
+                },
                 providerConfigured = status.ProviderConfigured,
                 modelId = status.ModelId,
                 wordings = status.Wordings,
@@ -607,6 +630,15 @@ public static class SamiQueryBankAdminEndpoints
             // than a request should wait. It runs detached and persists as it goes; the
             // status endpoint shows what is still missing.
             _ = Task.Run(async () =>
+            if (!await EmbeddingJobGate.WaitAsync(0, ct))
+            {
+                return Results.Conflict(new
+                {
+                    code = "embedding_job_running",
+                    message = "A re-embedding or index build is already running. Refresh in a minute to see its progress.",
+                });
+            }
+
             {
                 try
                 {
@@ -617,6 +649,10 @@ public static class SamiQueryBankAdminEndpoints
                     // BuildAsync records its own failures; nothing to surface from a detached run.
                 }
             });
+                finally
+                {
+                    EmbeddingJobGate.Release();
+                }
 
             var adminId = AdminId(http);
             db.AuditEvents.Add(Audit(http, adminId, "SamiSemanticIndexRebuild", "SamiRegistry", "semantic-index",
@@ -627,6 +663,65 @@ public static class SamiQueryBankAdminEndpoints
         })
         .RequireRateLimiting("PerUserWrite");
 
+
+        // Re-embed now: the same repair the background cycle runs (companion knowledge chunks,
+        // codebase index, Writing scenario exemplars, recording chunks), on an admin click.
+        // Detached, with its own scope, because a corpus is more than a request should wait for.
+        group.MapPost("/embeddings/repair", async (
+            HttpContext http,
+            LearnerDbContext db,
+            ISamiSemanticIndex semantic,
+            IServiceScopeFactory scopes,
+            CancellationToken ct) =>
+        {
+            var before = await semantic.GetStatusAsync(ct);
+            if (!before.ProviderConfigured)
+            {
+                return Results.Conflict(new
+                {
+                    code = "no_semantic_provider",
+                    message = "No semantic embedding provider is configured, so there is nothing to re-embed with.",
+                });
+            }
+
+            if (!await EmbeddingJobGate.WaitAsync(0, ct))
+            {
+                return Results.Conflict(new
+                {
+                    code = "embedding_job_running",
+                    message = "A re-embedding or index build is already running. Refresh in a minute to see its progress.",
+                });
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await using var scope = scopes.CreateAsyncScope();
+                    var companion = scope.ServiceProvider.GetRequiredService<ICompanionVectorRepair>();
+                    await companion.RepairAsync(maxBatches: 30, CancellationToken.None);
+                    var others = scope.ServiceProvider
+                        .GetRequiredService<OetLearner.Api.Services.AiAssistant.Indexing.IStoredEmbeddingRepair>();
+                    await others.RepairAsync(maxBatches: 30, CancellationToken.None);
+                }
+                catch
+                {
+                    // The repair services log their own failures; nothing to surface from a detached run.
+                }
+                finally
+                {
+                    EmbeddingJobGate.Release();
+                }
+            });
+
+            var adminId = AdminId(http);
+            db.AuditEvents.Add(Audit(http, adminId, "SamiEmbeddingRepairStarted", "SamiRegistry", "embedding-repair",
+                new { model = before.ModelId }));
+            await db.SaveChangesAsync(ct);
+
+            return Results.Accepted(value: new { started = true });
+        })
+        .RequireRateLimiting("PerUserWrite");
         group.MapPost("/semantic/calibrate", async (
             HttpContext http,
             LearnerDbContext db,

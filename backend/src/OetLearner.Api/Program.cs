@@ -1558,6 +1558,10 @@ builder.Services.AddHostedService<OetLearner.Api.Services.Companion.SamiSemantic
 // legacy embedding call was refused and silently replaced by hash vectors).
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionVectorRepair,
     OetLearner.Api.Services.Companion.CompanionVectorRepair>();
+// Same repair for the other embedding stores: the codebase index, Writing scenario exemplars and
+// live-class recording chunks (owner instruction, 14 Oct 2026).
+builder.Services.AddScoped<OetLearner.Api.Services.AiAssistant.Indexing.IStoredEmbeddingRepair,
+    OetLearner.Api.Services.AiAssistant.Indexing.StoredEmbeddingRepair>();
 builder.Services.AddHttpClient("SamiRouteManifest");
 // Bootstraps the knowledge corpus on first boot with the flag on, so grounding
 // does not depend on someone remembering to call the reindex endpoint. No-ops

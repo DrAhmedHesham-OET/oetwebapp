@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using OetLearner.Api.Data;
+using OetLearner.Api.Services.Companion;
 
 namespace OetLearner.Api.Services.AiAssistant.Indexing;
 
@@ -86,8 +87,14 @@ public sealed class CodebaseRetriever : ICodebaseRetriever
     private async Task<List<RetrievalResult>> VectorSearchAsync(
         LearnerDbContext db, string query, int maxResults, CancellationToken ct)
     {
-        var queryEmbedding = await _embeddingService.TryEmbedSemanticAsync(query, ct);
-        if (queryEmbedding is null) return new List<RetrievalResult>();
+        // Only vectors produced by the CURRENT semantic model are comparable with the query
+        // vector; chunks without that label (not yet re-embedded) are found by keyword search.
+        var label = CompanionIndexWriter.SemanticLabel(await _embeddingService.TryGetSemanticModelAsync(ct));
+        if (label is null) return new List<RetrievalResult>();
+
+        var embedded = await _embeddingService.TryEmbedSemanticBatchAsync(new[] { query }, ct);
+        if (embedded is null || embedded.Count != 1 || embedded[0].Length == 0) return new List<RetrievalResult>();
+        var queryEmbedding = embedded[0];
         var embeddingStr = "[" + string.Join(",", queryEmbedding) + "]";
 
         // Use raw SQL with pgvector's cosine distance operator
@@ -95,6 +102,8 @@ public sealed class CodebaseRetriever : ICodebaseRetriever
             SELECT ""Id"", ""FilePath"", ""StartLine"", ""EndLine"", ""Content"", ""SymbolName"",
                    1 - (""Embedding"" <=> @queryEmbedding::vector) AS ""Score""
             FROM ""AiCodebaseChunks""
+            WHERE ""Embedding"" IS NOT NULL
+              AND ""EmbeddingModelId"" = @label
             ORDER BY ""Embedding"" <=> @queryEmbedding::vector
             LIMIT @maxResults";
 
@@ -112,6 +121,11 @@ public sealed class CodebaseRetriever : ICodebaseRetriever
             embParam.ParameterName = "@queryEmbedding";
             embParam.Value = embeddingStr;
             command.Parameters.Add(embParam);
+
+            var labelParam = command.CreateParameter();
+            labelParam.ParameterName = "@label";
+            labelParam.Value = label;
+            command.Parameters.Add(labelParam);
 
             var limitParam = command.CreateParameter();
             limitParam.ParameterName = "@maxResults";

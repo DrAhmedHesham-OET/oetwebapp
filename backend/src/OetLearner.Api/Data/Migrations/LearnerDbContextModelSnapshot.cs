@@ -1003,6 +1003,10 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<Vector>("Embedding")
                         .HasColumnType("vector(1536)");
 
+                    b.Property<string>("EmbeddingModelId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<int>("EndLine")
                         .HasColumnType("integer");
 

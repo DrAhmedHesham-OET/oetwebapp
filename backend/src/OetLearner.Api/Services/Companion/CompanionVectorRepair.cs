@@ -69,7 +69,7 @@ public sealed class CompanionVectorRepair(
         {
             label = CompanionIndexWriter.SemanticLabel(await embeddings.TryGetSemanticModelAsync(ct));
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogDebug(ex, "Companion vector repair could not read the embedding model.");
             return new CompanionVectorRepairResult(false, 0, 0, "The embedding model could not be read.");
@@ -148,7 +148,7 @@ public sealed class CompanionVectorRepair(
                 await Task.Delay(150, ct);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Companion vector repair stopped.");
             error = "The repair pass failed and will retry.";
@@ -161,7 +161,7 @@ public sealed class CompanionVectorRepair(
             remaining = await db.CompanionChunks.CountAsync(
                 c => c.EmbeddingModelId != label || (c.Embedding == null && c.Text.Trim() != string.Empty), ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogDebug(ex, "Companion vector repair could not count what remains.");
         }
@@ -198,7 +198,7 @@ public sealed class CompanionVectorRepair(
                 return chunks.Count;
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogDebug(ex, "Companion vector repair batch failed; trying chunks one at a time.");
         }
@@ -220,7 +220,7 @@ public sealed class CompanionVectorRepair(
                 embedded++;
                 consecutiveFailures = 0;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 // One input the provider rejects: leave it unlabelled (keyword-only) and move
                 // on. Three failures in a row with nothing embedded is the provider, not the
@@ -236,7 +236,7 @@ public sealed class CompanionVectorRepair(
                 if (inputRejected) continue;
 
                 consecutiveFailures++;
-                if (embedded == 0 && consecutiveFailures >= 3) return null;
+                if (consecutiveFailures >= 3) return embedded == 0 ? null : embedded;
             }
         }
 
@@ -252,7 +252,7 @@ public sealed class CompanionVectorRepair(
         {
             label = CompanionIndexWriter.SemanticLabel(await embeddings.TryGetSemanticModelAsync(ct));
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogDebug(ex, "Companion vector health could not read the embedding model.");
         }
@@ -269,7 +269,7 @@ public sealed class CompanionVectorRepair(
             var withoutVector = await db.CompanionChunks.CountAsync(c => c.Embedding == null, ct);
             return new CompanionVectorHealth(chunks, semantic, Math.Max(0, chunks - semantic), withoutVector, label);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogDebug(ex, "Companion vector health could not be counted.");
             return new CompanionVectorHealth(0, 0, 0, 0, label);
