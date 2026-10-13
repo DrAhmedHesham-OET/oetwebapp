@@ -30,7 +30,9 @@ type Phase = 'polling' | 'completed' | 'failed' | 'expired' | 'cancelled' | 'tim
 
 export default function BillingPaymentReturnPage() {
   return (
-    <Suspense fallback={<PaymentReturnShell phase="polling" />}>
+    <Suspense fallback={<PaymentReturnShell phase="polling" 
+              companionResume={companionResume}
+            />}>
       <BillingPaymentReturnContent />
     </Suspense>
   );
@@ -169,7 +171,7 @@ function BillingPaymentReturnContent() {
   );
 }
 
-function PaymentReturnShell({ phase, status, error, onCheckAgain, cancelledHint, successHint }: { phase: Phase; status?: BillingPaymentStatus | null; error?: string | null; onCheckAgain?: () => void; cancelledHint?: boolean; successHint?: boolean }) {
+function PaymentReturnShell({ phase, status, error, onCheckAgain, cancelledHint, successHint, companionResume }: { phase: Phase; status?: BillingPaymentStatus | null; error?: string | null; onCheckAgain?: () => void; cancelledHint?: boolean; successHint?: boolean; companionResume?: CheckoutContinuationResolution | null }) {
   const destination = useMemo(() => {
     if (status?.productType === 'addon_purchase' && status.addOnCodes.some((code) => code.startsWith('pkg_'))) return '/ai-packages';
     if (status?.productType === 'addon_purchase') return '/billing';

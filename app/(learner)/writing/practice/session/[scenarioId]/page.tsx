@@ -714,10 +714,10 @@ export default function WritingPracticeSessionPage() {
             aria-label={t('writing.practice.session.editorLabel')}
             className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4"
           >
-            {/* P06 client wiring — coached mode only: the three coach actions
-                (hints / guided steps / compare-my-revisions) call the coach APIs
-                on the learner's own draft. */}
-            {mode === 'coached' && scenario !== null && baseline && (
+            {/* P06 client wiring — the three coach actions (hints / guided
+                steps / compare-my-revisions) call the coach APIs on the
+                learner's own draft. This page runs in practice mode. */}
+            {scenario !== null && baseline && (
               <WritingCoachActions
                 sessionId={scenarioId}
                 scenarioId={scenario.id}
