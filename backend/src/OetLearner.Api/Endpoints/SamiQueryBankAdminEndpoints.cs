@@ -629,7 +629,6 @@ public static class SamiQueryBankAdminEndpoints
             // A first full build embeds a couple of thousand short wordings in batches: longer
             // than a request should wait. It runs detached and persists as it goes; the
             // status endpoint shows what is still missing.
-            _ = Task.Run(async () =>
             if (!await EmbeddingJobGate.WaitAsync(0, ct))
             {
                 return Results.Conflict(new
@@ -639,6 +638,7 @@ public static class SamiQueryBankAdminEndpoints
                 });
             }
 
+            _ = Task.Run(async () =>
             {
                 try
                 {
@@ -648,11 +648,11 @@ public static class SamiQueryBankAdminEndpoints
                 {
                     // BuildAsync records its own failures; nothing to surface from a detached run.
                 }
-            });
                 finally
                 {
                     EmbeddingJobGate.Release();
                 }
+            });
 
             var adminId = AdminId(http);
             db.AuditEvents.Add(Audit(http, adminId, "SamiSemanticIndexRebuild", "SamiRegistry", "semantic-index",
@@ -662,7 +662,6 @@ public static class SamiQueryBankAdminEndpoints
             return Results.Accepted(value: new { started = true, full, missingBefore = before.Missing });
         })
         .RequireRateLimiting("PerUserWrite");
-
 
         // Re-embed now: the same repair the background cycle runs (companion knowledge chunks,
         // codebase index, Writing scenario exemplars, recording chunks), on an admin click.
@@ -722,6 +721,7 @@ public static class SamiQueryBankAdminEndpoints
             return Results.Accepted(value: new { started = true });
         })
         .RequireRateLimiting("PerUserWrite");
+
         group.MapPost("/semantic/calibrate", async (
             HttpContext http,
             LearnerDbContext db,
