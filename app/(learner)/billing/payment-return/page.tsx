@@ -30,9 +30,7 @@ type Phase = 'polling' | 'completed' | 'failed' | 'expired' | 'cancelled' | 'tim
 
 export default function BillingPaymentReturnPage() {
   return (
-    <Suspense fallback={<PaymentReturnShell phase="polling" 
-              companionResume={companionResume}
-            />}>
+    <Suspense fallback={<PaymentReturnShell phase="polling" />}>
       <BillingPaymentReturnContent />
     </Suspense>
   );
@@ -167,7 +165,9 @@ function BillingPaymentReturnContent() {
       cancelledHint={cancelledHint}
       successHint={initialStatus === 'success' || initialStatus === 'succeeded'}
       onCheckAgain={() => setPollAttempt((attempt) => attempt + 1)}
-    />
+    
+              companionResume={companionResume}
+            />
   );
 }
 
@@ -237,7 +237,7 @@ function PaymentReturnShell({ phase, status, error, onCheckAgain, cancelledHint,
             </div>
           ) : null}
 
-          {phase === 'completed' && companionResume !== null ? (
+          {phase === 'completed' && companionResume != null ? (
             <div
               role="status"
               className="mt-6 rounded-2xl border border-border bg-surface p-4"
