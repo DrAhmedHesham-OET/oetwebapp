@@ -2395,6 +2395,14 @@ builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionRequestHandoffTool>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionUpgradeTool>();
+// Live package catalogue for Sami: names, section headings, prices, validity and inclusions read from the
+// billing rows and the admin overlay at call time (read-only), never from model memory.
+builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
+    OetLearner.Api.Services.AiTools.Tools.CompanionCatalogTool>();
+// SAMI live response run (13 Oct 2026): admin-only, on-demand, confirmed run of the 200 canonical
+// questions against the production candidate chatbot (calls the paid provider; never CI, never scheduled).
+builder.Services.AddSingleton<OetLearner.Api.Services.Companion.ISamiLiveRunService,
+    OetLearner.Api.Services.Companion.SamiLiveRunService>();
 
 // External-network tool HTTP client — strict timeout, no auto-redirect, no
 // proxy passthrough. The tool itself enforces host allowlist + max-bytes.
@@ -3326,6 +3334,8 @@ app.MapAiCodebaseAdminEndpoints();
 app.MapCompanionAccessAdminEndpoints();
 // SAMI query bank: canonical intent / resource registry admin (inspect, correct, self-check).
 app.MapSamiQueryBankAdminEndpoints();
+// SAMI live response run: start / status / cancel / results (AdminAiConfig; never automatic).
+app.MapSamiLiveRunEndpoints();
 // SAMI §13.2 operator dashboards (F-127 quality, F-128 content gap, F-129 teaching gap):
 // read-only aggregates over existing telemetry, no new storage.
 app.MapCompanionAdminDashboardEndpoints();

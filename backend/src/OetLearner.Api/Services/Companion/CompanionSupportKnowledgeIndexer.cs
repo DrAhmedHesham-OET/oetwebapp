@@ -56,7 +56,7 @@ public sealed class CompanionSupportKnowledgeIndexer(
     IRuntimeSettingsProvider? settings = null) : ICompanionSupportKnowledgeIndexer
 {
     internal const string SourceKey = "platform:support-knowledge";
-    internal const string Version = "2026-09-09.1";
+    internal const string Version = "2026-10-14.1";
 
     public async Task<CompanionIndexResult> IndexAsync(bool embed, CancellationToken ct)
     {
@@ -173,11 +173,11 @@ public sealed class CompanionSupportKnowledgeIndexer(
         var credits = new StringBuilder();
         credits.AppendLine(
             "Credits are what the platform spends when a learner starts a chargeable attempt. Writing letters and Speaking " +
-            "cards are marked by AI and are charged in credits. Reading and Listening papers are marked automatically " +
-            "from the answer key rather than by AI, but each paper still uses one credit from the Reading, Listening or " +
-            "Shared balance. The current costs are:");
-        credits.AppendLine($"- One Writing letter marked by AI: {CreditsText(perActivity)}.");
-        credits.AppendLine($"- One Speaking role-play card marked by AI: {CreditsText(perActivity)}.");
+            "cards are assessed and are charged in credits. Reading and Listening papers are marked automatically " +
+            "from the answer key; each paper uses one credit from the Reading, Listening or " +
+            "Shared balance when it is started, and the marking itself carries no extra charge. The current costs are:");
+        credits.AppendLine($"- One Writing letter assessment: {CreditsText(perActivity)}.");
+        credits.AppendLine($"- One Speaking role-play card assessment: {CreditsText(perActivity)}.");
         credits.AppendLine(
             $"- A full two-card Speaking exam: {CreditsText(AiGradingCreditCost.SpeakingExam * perActivity)} " +
             $"({AiGradingCreditCost.SpeakingExam} cards at {CreditsText(perActivity)} each), because each card is charged " +
@@ -200,9 +200,18 @@ public sealed class CompanionSupportKnowledgeIndexer(
             "failed to mark is retried on the same letter at no extra cost, and a Speaking card or exam that could not be " +
             "marked is refunded — say so rather than leaving the learner to ask.");
         credits.AppendLine(
-            "Credits are bought in packages and spending is itemised in the learner's AI usage view. A credit is taken only " +
+            "Credits are bought in packages and spending is itemised in the learner's usage view. A credit is taken only " +
             "when an attempt actually starts: looking at a paper or card does not cost anything, and reopening or resuming " +
             "the same attempt does not take another credit.");
+
+        var writingReview = new StringBuilder();
+        writingReview.AppendLine(
+            "Every Writing letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, with a second " +
+            "quality review. Human mentor review is available when required or requested.");
+        writingReview.AppendLine(
+            "Detailed assessment is typically released after a minimum 15-minute review window. The 15 minutes is a " +
+            "minimum review window, not a guaranteed maximum, so a letter can take longer; never promise a result " +
+            "within 15 minutes. Scores are practice feedback and are not an official OET result.");
 
         var problems = new StringBuilder();
         problems.AppendLine(
@@ -210,8 +219,8 @@ public sealed class CompanionSupportKnowledgeIndexer(
             "question and what they answered, explain the reasoning behind the expected answer if the approved material " +
             "covers it, and tell them it can be reported for review from the question itself.");
         problems.AppendLine(
-            "Never overturn, re-grade or promise to change a score, and never claim an official OET result. AI marking is " +
-            "practice feedback and is not an OET result.");
+            "Never overturn, re-grade or promise to change a score, and never claim an official OET result. Practice " +
+            "assessments and scores on this platform are practice feedback and are not an OET result.");
         problems.AppendLine(
             "Escalate to the support team for: payment, refunds and invoices; access that is wrong after a purchase; " +
             "lost account access; a suspected marking error the learner wants formally reviewed; and anything about a real " +
@@ -226,7 +235,8 @@ public sealed class CompanionSupportKnowledgeIndexer(
             new("Support — sign-in codes (OTP) and email verification", otp.ToString().Trim()),
             new("Support — package expiry and renewal", expiry.ToString().Trim()),
             new("Support — what packages include, and package isolation", packages.ToString().Trim()),
-            new("Support — AI Credits and what each action costs", credits.ToString().Trim()),
+            new("Support — Credits and what each action costs", credits.ToString().Trim()),
+            new("Support — how Writing letters are assessed and when results are released", writingReview.ToString().Trim()),
             new("Support — wrong answers, marking disputes and escalation", problems.ToString().Trim()),
         ];
     }

@@ -178,6 +178,7 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin/ai-assistant/config': [AdminPermission.AiConfig],
   '/admin/ai-assistant/threads': [AdminPermission.AiConfig],
   '/admin/ai-assistant/threads/:param': [AdminPermission.AiConfig],
+  '/admin/ai-assistant/sami-live-run': [AdminPermission.AiConfig],
   '/admin/companion': [AdminPermission.AiConfig],
   '/admin/companion/access': [AdminPermission.AiConfig],
   // SAMI §13.2 operator dashboards (F-127/F-128/F-129).

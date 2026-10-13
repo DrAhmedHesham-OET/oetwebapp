@@ -113,6 +113,12 @@ public sealed class AiToolRegistry : IAiToolRegistry
         "companion_why_score_change",
         "companion_weekly_report",
 
+        // Live package catalogue (names, section headings, prices, validity, what is included).
+        // Strictly read-only over public catalogue data: ACTIVE, VISIBLE, non-draft plans and ACTIVE
+        // ai_package add-ons, with the admin copy overlay. It reads only the caller's own parent-course
+        // eligibility, to decide whether the discounted TutorBook add-on may be listed.
+        "companion_catalog",
+
         // F-045/F-070 Learning Fingerprint: read-only analysis of the learner's OWN
         // graded Reading answers (confidence vs accuracy, answer changing, pace against
         // their own median, distractor pattern). It resolves nothing outside the

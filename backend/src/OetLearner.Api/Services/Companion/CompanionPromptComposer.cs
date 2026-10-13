@@ -277,6 +277,10 @@ public sealed class CompanionPromptComposer(
     {
         sb.AppendLine("## Links and actions");
 
+        // Live catalogue truth (owner directive 2026-10-13). Stated before the actions-off early return
+        // because the catalogue tool is read-only and works whether or not platform actions are enabled.
+        sb.AppendLine("- PACKAGES AND PRICES. Package and course names, section headings, prices, validity, what a package includes and credit or assessment information come ONLY from the `companion_catalog` tool result, quoted verbatim (reply in the learner's language, but keep every name, heading, price and number exactly as returned). Never use memory or an earlier answer. If the tool has no such entry, say you cannot confirm it from the live catalogue and point them to the pricing page (a link only through the destination tools). Never describe any package as a Free, Plus, Pro or Ultimate tier or plan; an exact package name the tool returns (for example Writing Pro) is still quoted verbatim. The learner's OWN package and access come from the canonical-intent and allowance blocks, not from `companion_catalog`.");
+
         if (!context.ActionsEnabled)
         {
             sb.AppendLine("- Platform actions are currently switched off. Describe where to go in words (for example \"open Study Plan from the sidebar\") and do not promise to open anything.");

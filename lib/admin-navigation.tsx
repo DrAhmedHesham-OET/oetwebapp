@@ -392,6 +392,15 @@ export const adminNavGroups: AdminNavGroup[] = [
         matchPrefix: '/admin/companion/navigation',
         requiredPermissions: [AdminPermission.AiConfig],
       },
+      // On-demand live run of the 200 canonical questions against production Sami (calls the paid
+      // provider; explicit confirmation; never scheduled, never CI). Not the Self-check above.
+      {
+        href: '/admin/ai-assistant/sami-live-run',
+        label: 'Sami Live Response Run',
+        icon: <Activity className={iconClassName} />,
+        matchPrefix: '/admin/ai-assistant/sami-live-run',
+        requiredPermissions: [AdminPermission.AiConfig],
+      },
       {
         href: '/admin/notifications',
         label: 'Notifications',
@@ -658,6 +667,7 @@ const adminPageTitleRules: AdminPageTitleRule[] = [
   { prefix: '/admin/learners', title: 'Learners' },
   { prefix: '/admin/study-plan-templates', title: 'Study Plan Templates' },
   { prefix: '/admin/community', title: 'Community Moderation' },
+  { prefix: '/admin/ai-assistant/sami-live-run', title: 'Sami Live Response Run' },
   { prefix: '/admin/ai-assistant', title: 'AI Assistant' },
   { prefix: '/admin/agent-console/settings', title: 'Agent Console Settings' },
   { prefix: '/admin/agent-console/history', title: 'Agent Console History' },
