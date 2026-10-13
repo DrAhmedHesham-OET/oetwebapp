@@ -424,6 +424,22 @@ operations and UAT steps: [`SAMI-QUERY-BANK.md`](SAMI-QUERY-BANK.md); verbatim s
 | Evidence | Compiled in Build images only. **Not tested - owner QA.** Run the admin Self-check, then the manual UAT in `SAMI-QUERY-BANK.md` section 7 (scanned PDF, mixed PDF, Arabic voice, mixed voice, low-quality image/audio, cross-device, entitlement isolation) |
 | Known limits | Reading/Writing/Speaking Recalls are Unmapped by design (no page exists); one weak page sends a whole PDF to OCR; matcher is closed-vocabulary |
 
+## Hybrid matching slice (13 Oct 2026) - LIVE, owner QA pending
+
+Owner decision on the query-bank matcher: fixed vocabulary -> remembered wording -> multilingual embedding
+-> Sami model classifier -> server-side verification -> unresolved. Design, guarantees, thresholds and the
+operational finding: [`SAMI-QUERY-BANK.md`](SAMI-QUERY-BANK.md) section 3A.
+
+| Item | State |
+| --- | --- |
+| Release | `b93d23158` live (Build images 38449186313, Deploy production 38449943663; web, API ready and API live 200; serving-image proof OK, green slot). The same push carried a peer's already-committed Nursing 06/07 entitlement commit `9029e8c2e`. |
+| Embedding stage | Active only when a **semantic** embedding provider is configured; otherwise inactive and the Matching tab and the self-check say so. Whether production has one is **not yet confirmed**: open Admin > Sami Navigation > Matching. |
+| Recalls | Reading / Writing / Speaking Recalls resolve to the Tutor Book of Recalls (reader if owned, purchase page if not); only Listening has a Recalls page (owner decision). |
+| Arabic | Fixed answers follow the learner: Modern Standard, Egyptian, or Franco (Arabic in Latin letters; long step lists fall back to English). |
+| Device answer | Corrected to the code: a replacement is chosen and a rolling cooldown applies. |
+| Evidence | Compiled in Build images only. **Not tested - owner QA.** Run the Self-check, then Calibrate on the Matching tab, then the manual UAT in `SAMI-QUERY-BANK.md` section 7. |
+| Open decision | The legacy `EmbeddingService` operation key overflows `varchar(64)`, so existing companion retrieval is probably keyword-only. Not changed (needs a key fix plus a corpus re-index): owner to decide. |
+
 ## Harness (local only, gitignored, never committed)
 
 `.tools-state/sami-ops/` — `lib.mjs` (hub client), `run-pack.mjs` (pack runner), `packs/*.mjs`
