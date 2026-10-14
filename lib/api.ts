@@ -1613,12 +1613,16 @@ export {
 export type {
   AdminBillingAnalyticsResponse,
   AdminBillingAnalyticsSeriesPoint,
+  AdminBillingContributionResponse,
   AdminBillingProduct,
   AdminBillingProductPrice,
   AdminRefundRequest,
+  BillingContributionAiCost,
+  BillingContributionCurrencyLeg,
 } from './api/billing-products';
 export {
   fetchAdminBillingAnalytics,
+  fetchAdminBillingContribution,
   fetchAdminBillingProduct,
   fetchAdminBillingProducts,
   fetchAdminRefunds,

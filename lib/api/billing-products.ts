@@ -118,3 +118,58 @@ export async function fetchAdminBillingAnalytics(params?: { from?: string; to?: 
   if (result) return { ...result, available: true };
   return { mrr: [], churnRate: [], ltv: [], currency: 'AUD', available: false };
 }
+
+/** F-132 — one native-currency revenue leg of the contribution view. */
+export interface BillingContributionCurrencyLeg {
+  currency: string;
+  gross: number;
+  refunds: number;
+  paymentCount: number;
+  refundCount: number;
+  fxRateToUsd: number | null;
+  grossUsd: number | null;
+  refundsUsd: number | null;
+}
+
+/** The AI cost leg with the basis it was computed on. */
+export interface BillingContributionAiCost {
+  costUsd: number;
+  calls: number;
+  estimatedRows: number;
+  byokCallsExcluded: number;
+}
+
+/**
+ * F-132 — unified revenue-versus-AI-cost contribution view. `paymentFeesUsd`,
+ * `supportCostUsd` and `refundFeesUsd` are null by design: no backing table
+ * exists, and a zero would read as "free". `contributionUsd` is computed only
+ * from tracked legs and therefore OVERSTATES margin by the untracked costs.
+ */
+export interface AdminBillingContributionResponse {
+  from: string;
+  to: string;
+  currency: string;
+  revenueByCurrency: BillingContributionCurrencyLeg[];
+  grossRevenueUsd: number | null;
+  refundsUsd: number | null;
+  netRevenueUsd: number | null;
+  aiCost: BillingContributionAiCost;
+  paymentFeesUsd: number | null;
+  supportCostUsd: number | null;
+  refundFeesUsd: number | null;
+  contributionUsd: number | null;
+  incompleteComponents: string[];
+  blockers: string[];
+  fxBasis: string;
+  note: string;
+}
+
+export async function fetchAdminBillingContribution(params?: { from?: string; to?: string }): Promise<AdminBillingContributionResponse> {
+  const qs = new URLSearchParams();
+  if (params?.from) qs.set('from', params.from);
+  if (params?.to) qs.set('to', params.to);
+  const q = qs.toString();
+  return apiRequest<AdminBillingContributionResponse>(
+    `/v1/admin/billing/contribution${q ? `?${q}` : ''}`,
+  );
+}

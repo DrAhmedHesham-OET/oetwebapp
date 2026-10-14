@@ -1638,6 +1638,7 @@ builder.Services.AddScoped<OetLearner.Api.Services.Billing.IRetentionActionDispa
 builder.Services.AddHostedService<OetLearner.Api.Services.Billing.RetentionDispatchWorker>();
 builder.Services.AddHostedService<OetLearner.Api.Services.Billing.ExperimentConversionWorker>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IBillingMetricsService, OetLearner.Api.Services.Billing.BillingMetricsService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Billing.IBillingContributionService, OetLearner.Api.Services.Billing.BillingContributionService>();
 builder.Services.AddHostedService<OetLearner.Api.Services.Billing.BillingMetricsRollupWorker>();
 // Registered as a singleton as well as a hosted service so the admin
 // "reconcile this payment now" endpoint can drive the same recovery path the

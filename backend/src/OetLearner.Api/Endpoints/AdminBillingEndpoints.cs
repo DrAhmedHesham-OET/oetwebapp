@@ -41,6 +41,12 @@ public static class AdminBillingEndpoints
         billing.MapGet("/churn", GetChurn);
         billing.MapGet("/ltv", GetLtv);
 
+        // ── Unified contribution view (F-132) ─────────────────────────────────
+        // Revenue versus AI cost on one cash-basis window, with the cost legs
+        // the schema cannot compute (payment fees, support cost, refund fees)
+        // reported as null with reasons rather than fabricated zeros.
+        billing.MapGet("/contribution", GetContribution);
+
         // ── Refunds ────────────────────────────────────────────────────────────
         // Mounted directly at /v1/admin/refunds per the §10 contract; reads
         // require AdminBillingRead, writes require AdminBillingRefundWrite.
@@ -378,6 +384,27 @@ public static class AdminBillingEndpoints
 
         return TypedResults.Ok(new RevenueResponse(
             fromTs, toTs, gross, refunded, net, ledger));
+    }
+
+    /// <summary>
+    /// F-132 — the unified revenue-versus-cost contribution view. Read-only;
+    /// the aggregation itself lives in <see cref="IBillingContributionService"/>
+    /// because the honest part is the conversion and the nulls, not the routes.
+    /// </summary>
+    private static async Task<Ok<BillingContributionResponse>> GetContribution(
+        IBillingContributionService contribution,
+        [FromQuery] DateTimeOffset? from,
+        [FromQuery] DateTimeOffset? to,
+        CancellationToken ct)
+    {
+        var fromTs = from ?? DateTimeOffset.UtcNow.AddDays(-30);
+        var toTs = to ?? DateTimeOffset.UtcNow;
+        if (toTs < fromTs)
+        {
+            (fromTs, toTs) = (toTs, fromTs);
+        }
+
+        return TypedResults.Ok(await contribution.GetContributionAsync(fromTs, toTs, ct));
     }
 
     private static async Task<Ok<MrrResponse>> GetMrr(

@@ -132,6 +132,7 @@ export const sidebarPermissionMap: Record<string, string[]> = {
   '/admin/billing/payment-methods': [AdminPermission.BillingRead],
   '/admin/billing/payment-gateways': [AdminPermission.BillingRead],
   '/admin/billing/stripe-accounts': [AdminPermission.BillingRead],
+  '/admin/billing/contribution': [AdminPermission.BillingRead],
   '/admin/flags': [AdminPermission.FeatureFlags],
   '/admin/audit-logs': [AdminPermission.AuditLogs],
   '/admin/documentation-center': [AdminPermission.SystemAdmin],

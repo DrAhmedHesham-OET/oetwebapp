@@ -502,6 +502,15 @@ export const adminNavGroups: AdminNavGroup[] = [
         matchPrefix: '/admin/billing/stripe-accounts',
         requiredPermissions: [AdminPermission.BillingRead],
       },
+      // F-132 — revenue versus AI cost on one cash-basis window; the cost
+      // legs with no backing table are reported missing, never as zero.
+      {
+        href: '/admin/billing/contribution',
+        label: 'Contribution (F-132)',
+        icon: <TrendingUp className={iconClassName} />,
+        matchPrefix: '/admin/billing/contribution',
+        requiredPermissions: [AdminPermission.BillingRead],
+      },
       {
         href: '/admin/freeze',
         label: 'Subscription Freezes',
