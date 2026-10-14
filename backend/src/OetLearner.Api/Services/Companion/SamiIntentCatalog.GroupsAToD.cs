@@ -336,7 +336,13 @@ public static partial class SamiIntentCatalog
             "فين listening recalls",
             "الـrecalls بتاعة listening فين",
             "I need the recall listening tests",
-            "Where can I practise the recall listening material?");
+            "Where can I practise the recall listening material?",
+            // Modern Standard Arabic and Egyptian phrasings built on "recall exercises", which the
+            // semantic stage otherwise pulls toward the Listening videos ("exercises") intent.
+            "أين أجد تمارين الريكولز الخاصة بمهارة الاستماع؟",
+            "أريد أن أتدرب على ريكولز الاستماع، أين هي؟",
+            "فين تمارين الريكولز بتاعة الاستماع؟",
+            "فين أسئلة الريكولز بتاعة الليسننج؟");
 
         yield return Nav(
             27, "NAV_LISTENING_RECALLS_OPEN", true, "listening.recalls",
