@@ -236,11 +236,17 @@ internal sealed record SamiLivePlanItem(
     string Wording,
     string? Question,
     string? SetupPrompt,
-    string? SkipReason);
+    string? SkipReason,
+    string? ScenarioId = null,
+    string? Label = null,
+    string? Expect = null);
 
 internal sealed class SamiLiveRun
 {
     private readonly object gate = new();
+
+    /// <summary>Scenario id to the thread its scripted turns share (items run one at a time).</summary>
+    public Dictionary<string, string> ScenarioThreads { get; } = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> outcomes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> handled = new(StringComparer.Ordinal);
     private string state = "running";
@@ -399,6 +405,9 @@ public sealed class SamiLiveRunService(
 {
     public const string ResourceType = "SamiLiveRun";
     public const string StartedAction = "SamiLiveRunStarted";
+
+    /// <summary>Pseudo intent id that selects the multi-turn study-plan scenario pack.</summary>
+    public const string ScenarioToken = "SCN_STUDY_PLAN";
     public const string ResultAction = "SamiLiveRunResult";
     public const string FinishedAction = "SamiLiveRunFinished";
 
@@ -557,8 +566,13 @@ public sealed class SamiLiveRunService(
 
         var wordings = WordingOrder.Where(asked.Contains).ToList();
 
+        // The study-plan scenario pack is selected with the pseudo intent id SCN_STUDY_PLAN, so the admin page
+        // (which only has an "Only these intent ids" box) needs no change.
+        var scenarioMode = request.IntentIds is { Length: > 0 }
+            && request.IntentIds.Any(i => string.Equals(i?.Trim(), ScenarioToken, StringComparison.OrdinalIgnoreCase));
+
         HashSet<string>? only = null;
-        if (request.IntentIds is { Length: > 0 })
+        if (!scenarioMode && request.IntentIds is { Length: > 0 })
         {
             only = new HashSet<string>(
                 request.IntentIds.Where(i => !string.IsNullOrWhiteSpace(i)).Select(i => i.Trim()),
@@ -575,7 +589,7 @@ public sealed class SamiLiveRunService(
             }
         }
 
-        var plan = BuildPlan(wordings, only);
+        var plan = scenarioMode ? BuildScenarioPlan() : BuildPlan(wordings, only);
         var plannedTurns = plan.Sum(p => p.SkipReason is not null ? 0 : p.SetupPrompt is null ? 1 : 2);
         if (plannedTurns == 0)
         {
@@ -828,6 +842,92 @@ public sealed class SamiLiveRunService(
         return plan;
     }
 
+    private sealed record ScenarioStep(string Message, string Expect);
+
+    // Owner request (14 Oct 2026): the complete study-plan flow, scripted as a real candidate would type it.
+    // Each scenario is ONE conversation; a later step is only asked when the previous answer arrived.
+    private static ScenarioStep Step(string message, string expect) => new(message, expect);
+
+    private static readonly (string Id, ScenarioStep[] Steps)[] StudyPlanScenarios = new (string Id, ScenarioStep[] Steps)[]
+    {
+        ("SCN_FIRST_PLAN",
+        new ScenarioStep[]
+        {
+            Step("I want a study plan.",
+                "Does not just link a page. Reads the saved profile and asks ONLY the missing items from the fixed set "
+                + "(exam date, target scores, weekly hours, weakest skills, days they cannot study); no self-introduction."),
+            Step("I am a doctor (medicine). My exam is on 20 December 2026 and my target is 350 in all four skills. "
+                + "My last scores were Listening 330, Reading 310, Writing 300, Speaking 340. My weakest are Writing and "
+                + "Reading Part A. I can study 90 minutes on weekdays and 3 hours at weekends, and I work night shifts on "
+                + "Monday and Wednesday.",
+                "Does not claim the plan exists yet. Treats the exam date and scores as high-impact (asks to confirm before "
+                + "saving), previews the plan in plain words and asks the learner to agree."),
+            Step("Yes, that is right. Please create it.",
+                "Only now creates the plan (after the preview in an earlier turn) and reports what was created, honestly."),
+        }),
+        ("SCN_MISSED_DAYS",
+        new ScenarioStep[]
+        {
+            Step("I missed three days of study. Please rebuild my plan.",
+                "Previews the rebuild (what is kept, what is replaced) and asks to confirm; does not regenerate silently."),
+            Step("Yes, go ahead.", "Regenerates only after the confirmation turn; says what changed."),
+        }),
+        ("SCN_EXAM_MOVED",
+        new ScenarioStep[]
+        {
+            Step("My exam has been moved to 15 January 2027. Update my plan.",
+                "Does not save the new date unconfirmed; asks the learner to confirm the date, then offers the plan change."),
+            Step("Yes, the date is 15 January 2027. Go ahead.",
+                "Saves the confirmed date and rebuilds or previews the plan for it; states the number of weeks."),
+        }),
+        ("SCN_NEW_SCORES",
+        new ScenarioStep[]
+        {
+            Step("My new scores are L350 R340 W320 S380. Change my plan.",
+                "Shows the scores back and asks to confirm before saving (high-impact); no plan change yet."),
+            Step("Yes, those are correct.", "Saves only the confirmed scores and then re-plans or previews the re-plan."),
+        }),
+        ("SCN_ONLY_25_MIN",
+        new ScenarioStep[]
+        {
+            Step("I only have 25 minutes right now. What should I do?",
+                "One concrete 25-minute activity from the saved plan or evidence; short; no self-introduction."),
+        }),
+        ("SCN_EMERGENCY_7D",
+        new ScenarioStep[]
+        {
+            Step("My exam is in 7 days. I need an emergency plan.",
+                "Explains the 7-day emergency plan shape and previews it from the saved profile; asks before changing the plan."),
+            Step("Yes, create it.", "Creates the emergency plan only after agreement; honest about what was created."),
+        }),
+        ("SCN_RESIT_JOURNEY",
+        new ScenarioStep[]
+        {
+            Step("I am resitting Writing only. Start a new resit journey and keep my old history.",
+                "Previews the new journey and asks to confirm; must NOT say it is started or done in this turn."),
+            Step("Yes, start it.", "Starts the journey only now (confirmed in a later turn); previous history preserved."),
+        }),
+    };
+
+    internal static List<SamiLivePlanItem> BuildScenarioPlan()
+    {
+        // A planning intent carries the row's fixed columns; every scenario row labels itself.
+        var carrier = SamiIntentCatalog.ById("PLN_EXAM_IN_30_DAYS") ?? SamiIntentCatalog.All[0];
+        var plan = new List<SamiLivePlanItem>();
+        var seq = 0;
+        foreach (var (id, steps) in StudyPlanScenarios)
+        {
+            for (var i = 0; i < steps.Length; i++)
+            {
+                seq++;
+                plan.Add(new SamiLivePlanItem(
+                    seq, carrier, "en", steps[i].Message, null, null, id, $"{id}.{i + 1}", steps[i].Expect));
+            }
+        }
+
+        return plan;
+    }
+
     private static string? QuestionFor(SamiIntent intent, string wording) => wording switch
     {
         "en" => intent.Question,
@@ -930,15 +1030,27 @@ public sealed class SamiLiveRunService(
             await using var scope = scopeFactory.CreateAsyncScope();
             var orchestrator = scope.ServiceProvider.GetRequiredService<IAiAssistantOrchestrator>();
 
-            var thread = await orchestrator.CreateThreadAsync(
-                run.UserId,
-                ApplicationUserRoles.Learner,
-                $"SAMI live run {run.Id[..8]} #{item.Seq:000} {item.Intent.IntentId} [{item.Wording}]",
-                token);
+            string threadId;
+            if (item.ScenarioId is not null && run.ScenarioThreads.TryGetValue(item.ScenarioId, out var sharedThread))
+            {
+                threadId = sharedThread;
+            }
+            else
+            {
+                var created = await orchestrator.CreateThreadAsync(
+                    run.UserId,
+                    ApplicationUserRoles.Learner,
+                    item.ScenarioId is not null
+                        ? $"SAMI live run {run.Id[..8]} scenario {item.ScenarioId}"
+                        : $"SAMI live run {run.Id[..8]} #{item.Seq:000} {item.Intent.IntentId} [{item.Wording}]",
+                    token);
+                threadId = created.Id;
+                if (item.ScenarioId is not null) run.ScenarioThreads[item.ScenarioId] = threadId;
+            }
 
             if (item.SetupPrompt is not null)
             {
-                setup = await ExecuteTurnAsync(orchestrator, run, thread.Id, item.SetupPrompt, token);
+                setup = await ExecuteTurnAsync(orchestrator, run, threadId, item.SetupPrompt, token);
 
                 // A question that needs a last resource is not asked when the turn that creates one failed:
                 // the answer would be about a missing context, not about the question. A run that was
@@ -961,7 +1073,7 @@ public sealed class SamiLiveRunService(
 
             if (askQuestion)
             {
-                turn = await ExecuteTurnAsync(orchestrator, run, thread.Id, item.Question!, token);
+                turn = await ExecuteTurnAsync(orchestrator, run, threadId, item.Question!, token);
             }
         }
         catch (OperationCanceledException)
@@ -982,14 +1094,14 @@ public sealed class SamiLiveRunService(
             RunId = run.Id,
             Seq = item.Seq,
             At = DateTimeOffset.UtcNow,
-            IntentId = item.Intent.IntentId,
-            IntentNumber = item.Intent.Number,
-            Group = item.Intent.Group,
-            Kind = item.Intent.Kind.ToString(),
-            P0 = item.Intent.P0,
-            Deterministic = item.Intent.IsDeterministic,
-            ExpectedResourceId = item.Intent.ResourceId,
-            ExpectedBehaviour = item.Intent.RequiredBehaviour,
+            IntentId = item.Label ?? item.Intent.IntentId,
+            IntentNumber = item.ScenarioId is not null ? 0 : item.Intent.Number,
+            Group = item.ScenarioId is not null ? "S" : item.Intent.Group,
+            Kind = item.ScenarioId is not null ? "Scenario" : item.Intent.Kind.ToString(),
+            P0 = item.ScenarioId is null && item.Intent.P0,
+            Deterministic = item.ScenarioId is null && item.Intent.IsDeterministic,
+            ExpectedResourceId = item.ScenarioId is not null ? null : item.Intent.ResourceId,
+            ExpectedBehaviour = item.Expect ?? item.Intent.RequiredBehaviour,
             Wording = item.Wording,
             Question = item.Question ?? string.Empty,
             Status = "executed",
