@@ -610,6 +610,22 @@ all.
 | Register | F-160 moved PARTIAL -> EXISTS; counts now 145 EXISTS / 1 PARTIAL / 38 DEFERRED_BY_SOURCE = 184. |
 | Evidence | Compiled in Build images only. **Manual keyboard, screen-reader, zoom, Arabic RTL and native-shell acceptance remain owner QA (G07); nothing is machine-checked.** |
 
+## Pronunciation evidence routes to the dedicated service, slice D8 (14 Oct 2026) - LIVE, owner QA pending
+
+G02 confirmed: pronunciation and acoustic analysis stay in the dedicated
+Speaking/pronunciation service. The companion has no acoustic signal, so the
+remaining build was never analysis - it was routing with real context. F-088
+was the last PARTIAL row in the register.
+
+| Item | State |
+| --- | --- |
+| Scope | Read-only tool `companion_pronunciation_evidence` (AiToolCategory.Read): reads `LearnerPronunciationProgress` - the per-phoneme record the dedicated service writes from real acoustic scoring - and reports the learner's measured phonemes weakest-first with that service's OWN weak threshold (< 60, reused from its profile query rather than re-invented), real drill labels, a deep link `/pronunciation/{drillId}` into the drill that owns each weak sound, the live pronunciation entitlement (so a route never lands on a refusal) and the spaced-repetition due list. It analyses no audio and derives nothing from a transcript. Registered in the allow-list, the companion grant seeder and DI, and wired into intents 126 (voice-note clarity), 128 (which words am I mispronouncing) and 134 (save pronunciation weaknesses). |
+| Hard boundary (in the payload) | The companion has no acoustic signal: it must not judge pronunciation, accent, word stress, pace, intonation or intelligibility, must not infer any of them from a voice note's transcript, and must not claim to have listened. A learner with no measurements gets "not measured", never an invented weakness; a protected attempt refuses the route. |
+| Confirm gate | Read-only: no audio is analysed, no score is produced by the companion, and the dedicated service's data is never written. |
+| Release | Code in `1ac76dbd1`; live via `a943d101e` / Deploy production 38588737695. My own ship pushed the code but its deploy watch died on a transient GitHub API 404 (`compare/979d9b54f...1ac76dbd1`), so the sibling session's tip carried the same code. |
+| Register | F-088 moved PARTIAL -> EXISTS; counts now 146 EXISTS / 0 PARTIAL / 38 DEFERRED_BY_SOURCE = 184 - every PARTIAL row is closed. |
+| Evidence | Compiled in Build images only. **The owner's physical capture (T11) and the dedicated service's own acoustic acceptance remain the proof - owner QA.** |
+
 ## Harness (local only, gitignored, never committed)
 
 `.tools-state/` — **outside the git repo**, local-only, never committed. Current
