@@ -276,6 +276,9 @@ public static class SamiText
             ("reset my password", "forgot password"), ("change my password", "forgot password"), ("lost my password", "forgot password"),
             ("نسيت كلمه السر", "forgot password"), ("نسيت كلمه المرور", "forgot password"),
             ("نسيت الباسورد", "forgot password"), ("نسيت الباسوورد", "forgot password"),
+            ("اغير الباسورد", "forgot password"), ("اغير الباسوورد", "forgot password"), ("تغيير الباسورد", "forgot password"),
+            ("غير الباسورد", "forgot password"), ("اغير كلمه السر", "forgot password"), ("اغير كلمه المرور", "forgot password"),
+            ("تغيير كلمه المرور", "forgot password"), ("تغيير كلمه السر", "forgot password"), ("اعيد تعيين كلمه المرور", "forgot password"),
             ("كلمه السر", "password"), ("كلمه المرور", "password"), ("الرقم السري", "password"),
             // one-time code
             ("one time code", "otp"), ("one time password", "otp"), ("verification code", "otp"), ("security code", "otp"), ("sign in code", "otp"),
