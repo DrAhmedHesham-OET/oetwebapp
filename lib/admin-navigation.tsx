@@ -392,6 +392,17 @@ export const adminNavGroups: AdminNavGroup[] = [
         matchPrefix: '/admin/companion/navigation',
         requiredPermissions: [AdminPermission.AiConfig],
       },
+      // The corpus register plus the F-028 effective-dated override audit view:
+      // which source version was live in which window, and why each approval or
+      // retirement was taken. Reads the same governance acts the approval gate
+      // writes.
+      {
+        href: '/admin/companion/sources',
+        label: 'Knowledge Sources (F-028)',
+        icon: <Library className={iconClassName} />,
+        matchPrefix: '/admin/companion/sources',
+        requiredPermissions: [AdminPermission.AiConfig],
+      },
       // On-demand live run of the 200 canonical questions against production Sami (calls the paid
       // provider; explicit confirmation; never scheduled, never CI). Not the Self-check above.
       {

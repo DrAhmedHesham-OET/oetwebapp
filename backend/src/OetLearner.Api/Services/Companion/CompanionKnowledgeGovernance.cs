@@ -34,6 +34,14 @@ public interface ICompanionKnowledgeGovernance
     Task<IReadOnlyList<CompanionReleaseSummary>> ListReleasesAsync(int limit, CancellationToken ct);
 
     Task<CompanionAssetRegister> BuildAssetRegisterAsync(CancellationToken ct);
+
+    /// <summary>
+    /// F-028 — the effective-dated override audit view for one source key:
+    /// every version row with its effective window and recorded reasons, plus
+    /// the complete governance act trail from the audit events. Null when the
+    /// source key does not exist.
+    /// </summary>
+    Task<CompanionSourceHistory?> GetSourceHistoryAsync(string sourceKey, int limit, CancellationToken ct);
 }
 
 /// <summary>
@@ -325,6 +333,8 @@ public sealed class CompanionKnowledgeGovernance(
     /// </summary>
     public async Task<CompanionAssetRegister> BuildAssetRegisterAsync(CancellationToken ct)
     {
+        var now = DateTimeOffset.UtcNow;
+
         var sources = await db.CompanionSources
             .AsNoTracking()
             .OrderBy(s => s.SourceType).ThenBy(s => s.SourceKey)
@@ -348,11 +358,123 @@ public sealed class CompanionKnowledgeGovernance(
                 s.VerifiedAt,
                 s.SourceUrl,
                 s.StorageLocator,
-                s.SupersededBySourceId != null))
+                s.SupersededBySourceId != null,
+                // F-028: the effective window travels with the entry, so the
+                // register shows WHEN each version is authoritative rather than
+                // only that it currently is.
+                s.EffectiveFrom,
+                s.EffectiveTo,
+                s.State == CompanionSourceState.Approved
+                    && s.SupersededBySourceId == null
+                    && (s.EffectiveFrom == null || s.EffectiveFrom <= now)
+                    && (s.EffectiveTo == null || s.EffectiveTo >= now)))
             .ToListAsync(ct);
 
         return new CompanionAssetRegister(sources, NotIngested);
     }
+
+    /// <summary>
+    /// F-028 — "Teacher override" is only auditable if the whole timeline is
+    /// visible: which version was live in which effective window, why each act
+    /// was taken, and who took it.
+    ///
+    /// <para>
+    /// The source row remembers only the <b>last</b> act: a re-approval
+    /// overwrites the approver and the reason, and each act clears the opposite
+    /// reason column. The row therefore cannot answer "when was this overridden,
+    /// and why" on its own — so this reads the rows for the current projection
+    /// and joins the audit events for the complete who/what/when trail. A view
+    /// built from the row alone would show exactly one reason and imply it was
+    /// the only one, which is the failure this closes.
+    /// </para>
+    /// </summary>
+    public async Task<CompanionSourceHistory?> GetSourceHistoryAsync(
+        string sourceKey, int limit, CancellationToken ct)
+    {
+        var rows = await db.CompanionSources
+            .AsNoTracking()
+            .Where(s => s.SourceKey == sourceKey)
+            .ToListAsync(ct);
+
+        if (rows.Count == 0) return null;
+
+        var now = DateTimeOffset.UtcNow;
+
+        // Resolve supersede links so the view reads "superseded by
+        // rulebook:writing:medicine:v2" rather than a GUID nobody can trace.
+        var supersedeIds = rows
+            .Where(r => r.SupersededBySourceId is not null)
+            .Select(r => r.SupersededBySourceId!.Value)
+            .Distinct()
+            .ToList();
+
+        var supersedeTargets = supersedeIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await db.CompanionSources
+                .AsNoTracking()
+                .Where(s => supersedeIds.Contains(s.Id))
+                .ToDictionaryAsync(s => s.Id, s => s.SourceKey + "@" + s.Version, ct);
+
+        // Oldest first: this list is a timeline, and the supersede chain only
+        // reads correctly in the order the versions were created.
+        var versions = rows
+            .OrderBy(r => r.CreatedAt)
+            .Select(r => new CompanionSourceVersionEntry(
+                r.Id,
+                r.Version,
+                r.State.ToString(),
+                r.AuthorityClass.ToString(),
+                r.EffectiveFrom,
+                r.EffectiveTo,
+                EffectiveNow(r, now),
+                r.ApprovedByUserId,
+                r.ApprovedAt,
+                r.ApprovalReason,
+                r.RetirementReason,
+                r.VerifiedByUserId,
+                r.VerifiedAt,
+                r.SupersededBySourceId,
+                r.SupersededBySourceId is { } sid ? supersedeTargets.GetValueOrDefault(sid) : null,
+                r.CreatedAt,
+                r.UpdatedAt))
+            .ToList();
+
+        // Every governance act ever recorded against this source key, newest
+        // first. Approve and retire write these with ResourceType
+        // "CompanionSource"; the reason text travels in Details verbatim.
+        var take = Math.Clamp(limit, 1, 200);
+        var events = await db.AuditEvents
+            .AsNoTracking()
+            .Where(e => e.ResourceType == "CompanionSource" && e.ResourceId == sourceKey)
+            .OrderByDescending(e => e.OccurredAt)
+            .Take(take)
+            .Select(e => new CompanionSourceAuditEvent(
+                e.OccurredAt,
+                e.Action,
+                e.ActorId,
+                e.ActorName,
+                e.Details ?? string.Empty))
+            .ToListAsync(ct);
+
+        return new CompanionSourceHistory(sourceKey, versions, events, HistoryNote);
+    }
+
+    /// <summary>
+    /// The same rule the corpus status endpoint applies: a version answers a
+    /// learner only when it is approved, not superseded, and inside its
+    /// effective window right now.
+    /// </summary>
+    private static bool EffectiveNow(CompanionSource s, DateTimeOffset now) =>
+        s.State == CompanionSourceState.Approved
+        && s.SupersededBySourceId == null
+        && (s.EffectiveFrom == null || s.EffectiveFrom <= now)
+        && (s.EffectiveTo == null || s.EffectiveTo >= now);
+
+    private const string HistoryNote =
+        "Effective windows and reasons are the current projection of each version row — a later act " +
+        "overwrites the earlier one, so this list alone is not the full trail. The audit events are the " +
+        "complete who/what/when record of every act taken against this source key. An open-ended window " +
+        "(no end date) means the version stays effective until it is superseded or retired.";
 
     /// <summary>
     /// Deliberate exclusions. Each is a decision, not an omission.
@@ -477,7 +599,53 @@ public sealed record CompanionAssetEntry(
     DateTimeOffset? VerifiedAt,
     string? SourceUrl,
     string? StorageLocator,
-    bool Superseded);
+    bool Superseded,
+    DateTimeOffset? EffectiveFrom = null,
+    DateTimeOffset? EffectiveTo = null,
+    bool EffectiveNow = false);
+
+/// <summary>
+/// F-028 — one version row of a source, projected for the effective-dated
+/// override audit view. The two reason fields describe the state the row is in
+/// <b>now</b>; earlier acts survive only on the audit events.
+/// </summary>
+public sealed record CompanionSourceVersionEntry(
+    Guid Id,
+    string Version,
+    string State,
+    string Authority,
+    DateTimeOffset? EffectiveFrom,
+    DateTimeOffset? EffectiveTo,
+    bool EffectiveNow,
+    string? ApprovedByUserId,
+    DateTimeOffset? ApprovedAt,
+    string? ApprovalReason,
+    string? RetirementReason,
+    string? VerifiedByUserId,
+    DateTimeOffset? VerifiedAt,
+    Guid? SupersededBySourceId,
+    string? SupersededBy,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+/// <summary>One governance act recorded against a source key (approve, retire).</summary>
+public sealed record CompanionSourceAuditEvent(
+    DateTimeOffset OccurredAt,
+    string Action,
+    string ActorId,
+    string ActorName,
+    string Details);
+
+/// <summary>
+/// F-028 — the effective-dated override audit view: the current projection of
+/// every version plus the complete act trail, so "who overrode this, when, and
+/// why" is answerable for any window.
+/// </summary>
+public sealed record CompanionSourceHistory(
+    string SourceKey,
+    IReadOnlyList<CompanionSourceVersionEntry> Versions,
+    IReadOnlyList<CompanionSourceAuditEvent> Events,
+    string Note);
 
 public sealed record CompanionNotIngestedEntry(string Asset, string Reason);
 

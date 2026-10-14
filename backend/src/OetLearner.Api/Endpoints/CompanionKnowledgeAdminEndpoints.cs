@@ -581,6 +581,27 @@ public static class CompanionKnowledgeAdminEndpoints
             return Results.Ok(new { retired = true, sourcesAffected = result.SourcesAffected });
         });
 
+        // ── Effective-dated override audit view (F-028) ─────────────────────
+        // "Teacher override" is only auditable if the whole timeline is visible:
+        // which version was live in which effective window, why each act was
+        // taken, and who took it. The source row remembers only the LAST act —
+        // a re-approval overwrites the approver and the reason — so this reads
+        // the version rows for the current projection and joins the audit
+        // events for the complete who/what/when trail. Reading the row alone
+        // would show one reason and imply it was the only one.
+        group.MapGet("/sources/{sourceKey}/history", async (
+            string sourceKey,
+            ICompanionKnowledgeGovernance governance,
+            int? limit,
+            CancellationToken ct) =>
+        {
+            var history = await governance.GetSourceHistoryAsync(sourceKey, limit ?? 50, ct);
+
+            return history is null
+                ? Results.NotFound(new { code = "unknown_source", message = $"Knowledge source {sourceKey} does not exist.", sourceKey })
+                : Results.Ok(history);
+        });
+
         // ── Releases: publish and roll back without an application deploy ───
         group.MapGet("/releases", async (
             ICompanionKnowledgeGovernance governance,
