@@ -2403,6 +2403,10 @@ builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
 // median, distractor pattern, and the knowledge-vs-confidence/pace separation.
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionLearningFingerprintTool>();
+// F-088 — pronunciation evidence, read from the DEDICATED pronunciation service's own
+// acoustic measurements (never derived from a transcript), plus the route into it.
+builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
+    OetLearner.Api.Services.AiTools.Tools.CompanionPronunciationEvidenceTool>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionRequestHandoffTool>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,

@@ -82,6 +82,7 @@ public sealed class AiToolCatalogSeederHostedService(
         "companion_why_score_change",
         "companion_weekly_report",
         "companion_learning_fingerprint",
+        "companion_pronunciation_evidence",
         "companion_diagnostic_status",
         "companion_set_reminder",
         "companion_report_answer",

@@ -203,9 +203,9 @@ public static partial class SamiIntentCatalog
             "ازاي اوقف over explaining في Speaking؟", "عايز اوقف الشرح الكتير في role play");
 
         yield return Assist(126, "MM_VOICE_NOTE_CLARITY", false, SamiIntentKind.Multimodal,
-            null, "",
+            "pronunciation.practice", "companion_pronunciation_evidence",
             "Can you listen to this voice note and tell me if I am clear?",
-            "Analyse supported uploaded audio for clarity/fluency/pronunciation where implemented.",
+            "The companion cannot hear the audio: teach wording/grammar/structure from the transcript, refuse any pronunciation or clarity verdict, and route to the dedicated pronunciation service with the learner's measured sounds (F-088).",
             "Please listen to my voice note and tell me how clear I sound", "Is my voice note clear enough? Listen to it", "listen to my voice message, am I clear?",
             "اسمع الفويس نوت دي وقولي لو صوتي واضح؟", "هل يمكنك الاستماع الى هذه الملاحظه الصوتيه وتخبرني اذا كنت واضحا؟",
             "اسمع voice note دي وقولي لو انا clear؟", "ممكن تسمع voice note بتاعتي وتقولي صوتي واضح؟");
@@ -219,9 +219,9 @@ public static partial class SamiIntentCatalog
             "فرغلي voice note بتاعت Speaking", "عايز transcript من voice note بتاعتي في Speaking");
 
         yield return Assist(128, "MM_MISPRONUNCIATION", false, SamiIntentKind.Multimodal,
-            "pronunciation.practice", "",
+            "pronunciation.practice", "companion_pronunciation_evidence",
             "Which words am I mispronouncing?",
-            "Use actual uploaded recording/transcript only; no generic invented errors.",
+            "Report only what the dedicated pronunciation service measured for this learner (real phoneme scores), never a transcript-derived guess, and route to the drill that owns each weak sound.",
             "What words do I pronounce wrong?", "Which words did I mispronounce in my voice note?", "tell me my pronunciation mistakes",
             "ايه الكلمات اللي النطق فيها غلط؟", "ما هي الكلمات التي يوجد فيها خطا في النطق عندي؟",
             "انهي words غلط في pronunciation؟", "ايه words اللي بقولها غلط في pronunciation؟");
@@ -263,9 +263,9 @@ public static partial class SamiIntentCatalog
             "ايه mistake اللي بكرره اكتر في Speaking؟", "ايه اكتر غلط بيتكرر في Speaking بتاعي؟");
 
         yield return Assist(134, "MEM_SAVE_PRONUNCIATION", false, SamiIntentKind.Memory,
-            null, "save_user_note,companion_train_mistakes",
+            null, "companion_pronunciation_evidence,save_user_note,companion_train_mistakes",
             "Can you save my pronunciation weaknesses?",
-            "Save permitted learner-specific weakness summary.",
+            "Save the weaknesses the dedicated pronunciation service actually measured; never a transcript-derived guess.",
             "Please remember my pronunciation weak points", "Store my pronunciation weaknesses for later", "save pronunciation weaknesses",
             "احفظلي نقاط الضعف بتاعتي في النطق", "هل يمكنك تذكر نقاط الضعف في النطق لدي؟",
             "احفظ pronunciation weaknesses بتاعتي", "remember نقاط ضعفي في pronunciation عشان الخطه");

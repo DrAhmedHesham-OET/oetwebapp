@@ -125,6 +125,11 @@ public sealed class AiToolRegistry : IAiToolRegistry
         // caller's own rows and reveals no question content.
         "companion_learning_fingerprint",
 
+        // F-088 pronunciation evidence: read-only over the learner's OWN per-phoneme scores as
+        // measured by the dedicated pronunciation service, plus the route into that service. It
+        // analyses no audio and derives nothing from a transcript — the G02 boundary.
+        "companion_pronunciation_evidence",
+
         // F-030 companion-led diagnostic intake: read-only over the learner's OWN
         // recorded diagnostic sessions; resolves links through the destination registry.
         "companion_diagnostic_status",
