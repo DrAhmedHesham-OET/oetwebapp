@@ -60,6 +60,14 @@ type PartBreakdownEntry = ReadingAttemptReviewDto['partBreakdown'][number] & {
   accuracyPercent?: number | null;
 };
 
+/** F-070 — display labels for the stored confidence levels. */
+const CONFIDENCE_LABELS: Record<string, string> = {
+  Guessed: 'Guessed',
+  Unsure: 'Unsure',
+  FairlySure: 'Fairly sure',
+  Certain: 'Certain',
+};
+
 interface TutorFeedbackEntry {
   id: string;
   scope: string;
@@ -503,6 +511,49 @@ function ReadingPaperResultsContent({ params }: { params: Promise<{ paperId: str
                 description="Each question shows your answer beside the correct answer, colour-coded green for correct and red for incorrect, with explanations and miss diagnostics."
                 className="mb-5"
               />
+              {/* F-070 — confidence vs accuracy. Rated answers only: an unrated
+                  answer is excluded rather than assumed "unsure", and
+                  confident-but-wrong is the row to act on. */}
+              {review.confidenceSummary && review.confidenceSummary.ratedCount > 0 ? (
+                <Card className="mb-5" data-testid="reading-confidence-summary">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge className="gap-1">Confidence vs accuracy</Badge>
+                    <span className="text-xs text-muted">
+                      {review.confidenceSummary.ratedCount} of {review.confidenceSummary.ratedCount + review.confidenceSummary.unratedCount} questions rated
+                    </span>
+                  </div>
+                  <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                    <div>
+                      <dt className="text-xs text-muted">Confident &amp; right</dt>
+                      <dd className="font-semibold tabular-nums text-navy">{review.confidenceSummary.confidentCorrect}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted">Confident &amp; wrong</dt>
+                      <dd className="font-semibold tabular-nums text-danger-strong">{review.confidenceSummary.confidentWrong}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted">Unsure &amp; right</dt>
+                      <dd className="font-semibold tabular-nums text-navy">{review.confidenceSummary.unsureCorrect}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted">Unsure &amp; wrong</dt>
+                      <dd className="font-semibold tabular-nums text-navy">{review.confidenceSummary.unsureWrong}</dd>
+                    </div>
+                  </dl>
+                  {review.confidenceSummary.byLevel.some((row) => row.answered > 0) ? (
+                    <ul className="mt-3 space-y-1 text-xs text-muted">
+                      {review.confidenceSummary.byLevel
+                        .filter((row) => row.answered > 0)
+                        .map((row) => (
+                          <li key={row.level}>
+                            {CONFIDENCE_LABELS[row.level] ?? row.level}: {row.correct}/{row.answered} correct
+                          </li>
+                        ))}
+                    </ul>
+                  ) : null}
+                  <p className="mt-3 text-xs text-muted">{review.confidenceSummary.note}</p>
+                </Card>
+              ) : null}
               <div className="space-y-3">
                 {review.items.map((item, index) => (
                   <MotionItem key={item.questionId} delayIndex={Math.min(index, 5)}>
@@ -574,6 +625,13 @@ function ReviewItemDetails({
     : typeof item.elapsedMs === 'number' && item.elapsedMs > 0
       ? item.elapsedMs
       : null;
+  // F-070 — the learner's own rating for this question, and the one case
+  // worth flagging in place: they were confident and the answer was wrong.
+  const confidenceLabel = item.confidence ? CONFIDENCE_LABELS[item.confidence] ?? null : null;
+  const confidentWrong = confidenceLabel !== null
+    && !invalid
+    && !item.isCorrect
+    && (item.confidence === 'FairlySure' || item.confidence === 'Certain');
 
   return (
     <AnswerComparisonCard
@@ -597,6 +655,12 @@ function ReviewItemDetails({
         </div>
       ) : null}
     >
+      {confidenceLabel ? (
+        <p className="text-xs text-muted" data-testid="reading-confidence">
+          You rated this <span className="font-semibold text-navy">{confidenceLabel}</span>
+          {confidentWrong ? ' — worth a second look: you were confident but this one was wrong.' : ''}
+        </p>
+      ) : null}
       {item.boxExplanations && Object.keys(item.boxExplanations).length > 0 ? (
         <div className="space-y-2">
           {Object.entries(item.boxExplanations).map(([key, text]) => (

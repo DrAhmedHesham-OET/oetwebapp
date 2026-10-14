@@ -15,6 +15,9 @@ output/
 output/playwright/
 .tmp-*.png
 .agents/
+# Agent-local memory + scratch state (never part of the product).
+.workbuddy-ai/
+.tools-state/
 .agents.disabled/
 .claude/
 .github/context-mode/

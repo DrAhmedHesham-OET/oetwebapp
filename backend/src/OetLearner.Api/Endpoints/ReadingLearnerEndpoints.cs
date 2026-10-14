@@ -780,6 +780,7 @@ public static class ReadingLearnerEndpoints
                             EvidenceSentence = showCorrectAnswer ? q.EvidenceSentence : null,
                             SelectedDistractorCategory = answer?.SelectedDistractorCategory?.ToString(),
                             MissReason = answer?.MissReason,
+                            Confidence = answer?.Confidence?.ToString(),
                             ElapsedMs = answer?.ElapsedMs,
                             TotalElapsedMs = answer?.TotalElapsedMs,
                             BoxExplanations = includeExplanation && q.QuestionType == ReadingQuestionType.ShortAnswerLabeled
@@ -788,6 +789,31 @@ public static class ReadingLearnerEndpoints
                         };
                     }))
                 .ToList();
+
+            // F-070 — confidence-vs-accuracy. Only answers the learner actually
+            // rated are counted; an unrated answer is excluded, never assumed
+            // "unsure". "Confident but wrong" is the calibration signal that
+            // matters: it is where a learner is losing marks while believing
+            // they are safe, and it is invisible from correctness alone.
+            var rated = items.Where(i => i.Confidence is not null).ToList();
+            var confidentLevels = new[] { nameof(ReadingConfidence.FairlySure), nameof(ReadingConfidence.Certain) };
+            var confidenceSummary = new
+            {
+                ratedCount = rated.Count,
+                unratedCount = items.Count - rated.Count,
+                confidentCorrect = rated.Count(i => confidentLevels.Contains(i.Confidence!) && i.IsCorrect),
+                confidentWrong = rated.Count(i => confidentLevels.Contains(i.Confidence!) && !i.IsCorrect && !i.IsInvalid),
+                unsureCorrect = rated.Count(i => !confidentLevels.Contains(i.Confidence!) && i.IsCorrect),
+                unsureWrong = rated.Count(i => !confidentLevels.Contains(i.Confidence!) && !i.IsCorrect && !i.IsInvalid),
+                byLevel = Enum.GetValues<ReadingConfidence>().Select(level => new
+                {
+                    level = level.ToString(),
+                    answered = rated.Count(i => i.Confidence == level.ToString()),
+                    correct = rated.Count(i => i.Confidence == level.ToString() && i.IsCorrect),
+                }).ToList(),
+                note = "Rated answers only; unrated answers are excluded rather than assumed. "
+                    + "Confident-but-wrong answers are the ones to review first.",
+            };
 
             var clusters = items
                 .Where(i => !i.IsCorrect && !i.IsInvalid)
@@ -947,6 +973,7 @@ public static class ReadingLearnerEndpoints
                         : "Learner Reading review payloads do not serialize answer keys or explanations.",
                 },
                 items,
+                confidenceSummary,
                 clusters,
                 partBreakdown,
                 skillBreakdown,
@@ -1880,6 +1907,12 @@ public static class ReadingLearnerEndpoints
         public string? EvidenceSentence { get; init; }
         public string? SelectedDistractorCategory { get; init; }
         public string? MissReason { get; init; }
+        // F-070 — the learner's own confidence for this answer (Guessed /
+        // Unsure / FairlySure / Certain), absent when they did not rate it.
+        // Absence is meaningful: it is excluded from the calibration summary
+        // rather than counted as "unsure".
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? Confidence { get; init; }
         public int? ElapsedMs { get; init; }
         public int? TotalElapsedMs { get; init; }
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

@@ -15,8 +15,11 @@ export function QuestionInput({
   flagged,
   eliminatedChoices,
   locked,
+  showConfidence,
+  confidence,
   onToggleFlag,
   onToggleEliminated,
+  onConfidenceChange,
   onChange,
 }: {
   partCode: ReadingPartCode;
@@ -26,8 +29,12 @@ export function QuestionInput({
   flagged: boolean;
   eliminatedChoices: Set<string>;
   locked: boolean;
+  /** F-070 — practice modes only; the timed exam player is deliberately unchanged. */
+  showConfidence?: boolean;
+  confidence?: number | null;
   onToggleFlag: () => void;
   onToggleEliminated: (optionValue: string) => void;
+  onConfidenceChange?: (level: number) => void;
   onChange: (value: unknown) => void;
 }) {
   const current = useMemo(() => parseAnswer(valueJson), [valueJson]);
@@ -63,9 +70,54 @@ export function QuestionInput({
       ) : (
         <TextAnswerControl current={current} locked={locked} onChange={onChange} />
       )}
+
+      {/* F-070 — self-rated confidence. Practice modes only (the timed exam
+          player is deliberately unchanged), optional by design: leaving it
+          unset is a valid state and is excluded from calibration rather than
+          treated as "unsure". */}
+      {showConfidence && onConfidenceChange ? (
+        <fieldset className="rounded-lg border border-border bg-background-light p-3" disabled={locked}>
+          <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted">
+            How sure are you? <span className="font-normal normal-case">(optional)</span>
+          </legend>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {CONFIDENCE_OPTIONS.map((option) => {
+              const selected = confidence === option.level;
+              return (
+                <label
+                  key={option.level}
+                  className={cn(
+                    'flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm transition-colors',
+                    selected ? 'border-primary bg-primary/5 font-medium text-navy' : 'border-border text-navy',
+                    locked && 'cursor-not-allowed opacity-70',
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name={`confidence-${question.id}`}
+                    className="h-4 w-4"
+                    checked={selected}
+                    disabled={locked}
+                    onChange={() => onConfidenceChange(option.level)}
+                  />
+                  {option.label}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      ) : null}
     </div>
   );
 }
+
+/** F-070 — the four confidence levels, in the enum's order (0..3). */
+const CONFIDENCE_OPTIONS = [
+  { level: 0, label: 'Guessed' },
+  { level: 1, label: 'Unsure' },
+  { level: 2, label: 'Fairly sure' },
+  { level: 3, label: 'Certain' },
+] as const;
 
 export function McqControl({
   question,

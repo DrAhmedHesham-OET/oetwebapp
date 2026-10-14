@@ -45,6 +45,13 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
   const [attempt, setAttempt] = useState<ActiveAttempt | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [flagged, setFlagged] = useState<Set<string>>(() => new Set());
+  /**
+   * F-070 — self-rated confidence per question (0 guessed … 3 certain).
+   * Practice modes only: the timed exam player deliberately shows no picker,
+   * so exam calibration data is never collected under time pressure.
+   */
+  const [confidenceByQuestion, setConfidenceByQuestion] = useState<Record<string, number>>({});
+  const confidenceRef = useRef<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -635,7 +642,9 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
     if (pending && pending.attemptId === attempt.attemptId && pending.valueJson === valueJson) {
       pending.inFlight = true;
     }
-    const request = saveReadingAnswer(attempt.attemptId, questionId, valueJson, elapsedMs);
+    const request = saveReadingAnswer(attempt.attemptId, questionId, valueJson, elapsedMs, {
+      confidence: confidenceRef.current[questionId] ?? null,
+    });
     inFlightSaves.current.add(request);
     void request.catch(() => {}).finally(() => inFlightSaves.current.delete(request));
     try {
@@ -694,6 +703,19 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
       setError(readErrorMessage(err, 'Autosave failed.'));
     }
   }, [attempt, questionPartById]);
+
+  /**
+   * F-070 — record the learner's confidence for one question. The rating is
+   * held locally and rides on the next answer save; when the answer is
+   * already stored, it is persisted immediately so the picker alone produces
+   * calibration data. Ratings are never sent after a section locks.
+   */
+  const setConfidence = useCallback((questionId: string, level: number) => {
+    confidenceRef.current = { ...confidenceRef.current, [questionId]: level };
+    setConfidenceByQuestion(confidenceRef.current);
+    const savedValue = serverAnswers.current[questionId];
+    if (savedValue) void persistAnswer(questionId, savedValue);
+  }, [persistAnswer]);
 
   const setAnswer = (question: ReadingQuestionLearnerDto, value: unknown) => {
     if (!attempt || isQuestionLocked(activePart, partALocked, attemptInputsLocked, breakPending)) return;
@@ -1186,6 +1208,9 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
                   onToggleFlag={(questionId) => setFlagged((prev) => toggleSetValue(prev, questionId))}
                   onToggleEliminated={toggleEliminated}
                   onAnswerChange={setAnswer}
+                  showConfidence={isPracticeMode}
+                  confidenceByQuestion={confidenceByQuestion}
+                  onConfidenceChange={setConfidence}
                 />
               </div>
             ) : null}

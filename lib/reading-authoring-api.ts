@@ -589,7 +589,25 @@ export interface ReadingAttemptReviewDto {
     isInvalid?: boolean;
     pointsEarned: number;
     maxPoints: number;
+    /** F-070 — the learner's self-rated confidence, absent when unrated. */
+    confidence?: 'Guessed' | 'Unsure' | 'FairlySure' | 'Certain' | null;
   }>;
+  /**
+   * F-070 — confidence-vs-accuracy calibration. Rated answers only: an
+   * unrated answer is excluded, never counted as "unsure". `confidentWrong`
+   * is the signal worth acting on — marks lost while believing the answer
+   * was safe.
+   */
+  confidenceSummary?: {
+    ratedCount: number;
+    unratedCount: number;
+    confidentCorrect: number;
+    confidentWrong: number;
+    unsureCorrect: number;
+    unsureWrong: number;
+    byLevel: Array<{ level: string; answered: number; correct: number }>;
+    note: string;
+  } | null;
   clusters: Array<{
     label: string;
     incorrectCount: number;
@@ -1139,22 +1157,28 @@ export const startReadingAttempt = (
  *   question between focus and save. Server caps at 14_400_000 ms (4 h)
  *   and silently discards non-positive values. Pass `null` / omit when
  *   timing is unavailable.
+ * @param options.keepalive Keep the request alive across an unload.
+ * @param options.confidence F-070 — optional self-rated confidence for this
+ *   answer: 0 guessed, 1 unsure, 2 fairly sure, 3 certain. Omit / pass null
+ *   when the learner has not rated it; the server keeps whatever is already
+ *   stored rather than clearing it.
  */
 export const saveReadingAnswer = (
   attemptId: string,
   questionId: string,
   userAnswerJson: string,
   elapsedMs?: number | null,
-  options?: Pick<RequestInit, 'keepalive'>,
+  options?: Pick<RequestInit, 'keepalive'> & { confidence?: number | null },
 ) =>
   api<void>(`/v1/reading-papers/attempts/${attemptId}/answers/${questionId}`, {
     method: 'PUT',
-    ...options,
-    body: JSON.stringify(
-      elapsedMs != null && elapsedMs > 0
-        ? { userAnswerJson, elapsedMs: Math.floor(elapsedMs) }
-        : { userAnswerJson },
-    ),
+    ...(options?.keepalive != null ? { keepalive: options.keepalive } : {}),
+    body: JSON.stringify({
+      userAnswerJson,
+      ...(elapsedMs != null && elapsedMs > 0 ? { elapsedMs: Math.floor(elapsedMs) } : {}),
+      // 0 is a real value (guessed), so this must test for null, not truthiness.
+      ...(options?.confidence != null ? { confidence: options.confidence } : {}),
+    }),
   });
 
 export const resumeReadingBreak = (attemptId: string) =>
