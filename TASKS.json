@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-14T20:18:00Z",
+  "updated": "2026-10-15T00:10:00Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -374,13 +374,14 @@
     {
       "id": "AGT-02",
       "title": "Ship verifies the private flip, prunes dead same-host holders, explains the GH_TOKEN 404",
-      "status": "in_progress",
+      "status": "done",
       "owner": "ship-visibility-fix",
       "blockedBy": [],
       "verify": "ship:gate; ship ends with SHIP_VISIBILITY_PRIVATE and PUBLIC_WINDOW_HOLDERS []",
       "evidence": [
         "Holder DESKTOP-ISMR85K#5232 verified dead and cleared 2026-10-14T21:58:38Z (Jev 0.82/0.97). The private flip then returned HTTP 404 because an injected non-admin GH_TOKEN overrode the admin login.",
-        "ship.mjs now prunes dead same-host host#pid holders, verifies the flip and fails with SHIP_VISIBILITY_FLIP_FAILED plus an admin-login hint. ship:gate OK. Not tested - owner QA."
+        "ship.mjs now prunes dead same-host host#pid holders, verifies the flip and fails with SHIP_VISIBILITY_FLIP_FAILED plus an admin-login hint. ship:gate OK. Not tested - owner QA.",
+        "5e7c9d149 shipped: pnpm run ship ended SHIP-VISIBILITY_PRIVATE; repo PRIVATE, PUBLIC_WINDOW_HOLDERS [], --may-flip-private exit 0. Watcher ended SHIP-WATCH_NOTHING_TO_DEPLOY RELEASE_NO_DEPLOYMENT_INPUTS (no build input in the diff), so no Actions run exists to record. Functional acceptance not tested - owner QA."
       ]
     },
     {

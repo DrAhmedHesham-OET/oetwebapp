@@ -1,6 +1,6 @@
 # PROGRESS — Durable Checkpoint Ledger
 
-Last updated: 2026-10-12
+Last updated: 2026-10-15
 
 ## How this file works
 
@@ -10,6 +10,13 @@ Last updated: 2026-10-12
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
+
+## Active checkpoint - Ship visibility fix CLOSED (2026-10-15)
+
+- `5e7c9d149`: the repo stayed PUBLIC after ships because the dead holder `DESKTOP-ISMR85K#5232` blocked the close and an injected non-admin `GH_TOKEN` made the flip fail silently with HTTP 404.
+- `maybeFlipPrivate()` now re-reads the visibility and prints `SHIP_VISIBILITY_FLIP_FAILED` with an admin-login hint and recovery steps (non-zero exit) instead of claiming success; `acquireLease()` prunes only dead same-host `host#pid` holders (`SHIP_REMOTE_HOLDER_PRUNED`) and never touches other hosts, `agent-console:*` entries or odd shapes.
+- Shipped live: `pnpm run ship` ended `SHIP_VISIBILITY_PRIVATE`; repo PRIVATE, `PUBLIC_WINDOW_HOLDERS` `[]`, `--may-flip-private` exit 0. Watcher ended `SHIP-WATCH_NOTHING_TO_DEPLOY RELEASE_NO_DEPLOYMENT_INPUTS` — the diff touched no build input, so no image was rebuilt and production is unchanged.
+- Also removed the five stale "tests" lines from the always-on instructions (AGENTS.md, .github/copilot-instructions.md, agentic-workflow.instructions.md) and rewrote six local gitignored `.claude/commands` files. Not tested - owner QA.
 
 ## Active checkpoint - SAMI completion plan P01-P06 COMPLETE (2026-10-13)
 

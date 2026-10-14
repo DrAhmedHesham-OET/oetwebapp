@@ -2,10 +2,10 @@
 
 Session: ship-visibility-fix
 Goal: The ship verifies its private flip and fails loudly with a GH_TOKEN hint, prunes dead same-host holders, the stale test lines are gone, the local .claude commands follow the repo rules, and the repo ends PRIVATE with holders [].
-Mode: execute
-Updated: 2026-10-15T00:00:00Z
+Mode: done
+Updated: 2026-10-15T00:10:00Z
 Branch: main
-HEAD: 96ee8052f
+HEAD: 5e7c9d149
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -38,7 +38,7 @@ always-on instructions. Six local `.claude/commands` files broke repo rules.
 - [x] AC-3 The public-flip error and `scripts/agent/README.md` explain the `GH_TOKEN` 404 and the prune.
 - [x] AC-4 The five stale test lines in `AGENTS.md`, `.github/copilot-instructions.md` and the agentic-workflow instructions are removed.
 - [x] AC-5 The six `.claude/commands` files follow the repo rules (local only: that folder is gitignored).
-- [ ] AC-6 After the ship the repo is PRIVATE and `PUBLIC_WINDOW_HOLDERS` is `[]`.
+- [x] AC-6 After the ship the repo is PRIVATE and `PUBLIC_WINDOW_HOLDERS` is `[]`.
 
 ## Decisions (do not revisit)
 
@@ -63,13 +63,21 @@ always-on instructions. Six local `.claude/commands` files broke repo rules.
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
 | ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
+| ax-check | pnpm run ax:check | local:ax:check | PASS |
+
+No Actions run exists for `5e7c9d149`: the diff touches no build input, so the watcher correctly ended `SHIP-WATCH_NOTHING_TO_DEPLOY RELEASE_NO_DEPLOYMENT_INPUTS` and `ax:record` found nothing to record. The ship and end-state outcomes are prose below, not gate rows, because `pnpm run ship` is not a sanctioned static-check marker and there is no run id to cite.
 
 ## Blockers
 
 - None.
 
+## Notes
+
+- `5e7c9d149` touches no build input (no `app/**`, `backend/**`, `data/**`, `rulebooks/**`, `scripts/deploy/**` or workflow file), so the watcher correctly ended `SHIP-WATCH_NOTHING_TO_DEPLOY RELEASE_NO_DEPLOYMENT_INPUTS` with exit 0. No image was built and production is byte-for-byte unchanged; `ax:record` found no Actions runs, which is the expected result.
+- Ship end state observed after the push: `SHIP_VISIBILITY_PRIVATE`, `gh repo view` reports PRIVATE, `PUBLIC_WINDOW_HOLDERS` is `[]`, and `node scripts/ship/ship.mjs --may-flip-private` exits 0.
+- The verify-then-fail path in `maybeFlipPrivate()` was exercised positively (the flip succeeded and re-read as PRIVATE) but not negatively. Not tested - owner QA.
+
 ## Next action
 
-1. Commit the eight owned paths by explicit path (never `git add -A`).
-2. Run `pnpm run ship` with `GH_TOKEN` and `GITHUB_TOKEN` unset so the admin `gh` login drives the visibility flip.
-3. Confirm the watcher ends green and prints `SHIP_VISIBILITY_PRIVATE`, then record the run ids with `pnpm run ax:record` and close AC-6.
+1. Nothing outstanding in this run; the ledger is closed by this run's ledger commit.
+2. Next substantive owner ask: triage the two OET Reviewer reports with Jev, fix at most one round, then `pnpm run ship`.
