@@ -523,6 +523,19 @@ worklist and the expert console surfaces that consume it are now built and live.
 | Register | F-123 moved MISSING -> EXISTS; counts now 138 EXISTS / 17 PARTIAL / 18 MISSING / 11 DEFERRED_BY_SOURCE = 184. |
 | Evidence | Compiled in Build images only. **Not tested - owner QA.** |
 
+## Support handoffs open a trackable support case, slice D3 (14 Oct 2026) - LIVE, owner QA pending
+
+F-107 had the support infrastructure but no contextual case creation: a learner's
+support request reached the handoff queue and stopped. Now it opens the real case.
+
+| Item | State |
+| --- | --- |
+| Scope | `CompanionHandoffService.CreateAsync` opens the `CustomerSupportCase` for a SUPPORT-route handoff in the same save: deterministic ticket `companion-{handoffId}`, subject from the learner's issue (capped at the entity's 256), `OpenedByAdminId = "companion"`, `ExpiresAt = now + SupportCaseWindowDays (14)`, audited as `support.case.created`. Idempotent by construction: the (ExternalTicketId, CandidateUserId) unique index plus the existence check mean the lifecycle opens once. The learner's `GET /v1/companion/handoffs` carries the ticket, status and window per support handoff; `CompanionHandoffsPanel` on the companion page shows them read-only (en/ar key+placeholder parity). The handoff tool returns the ticket id and points the learner at the panel. |
+| Confirm gate | Read-only tracking: the learner sees the case status the support team maintains; no learner write path was added. |
+| Release | Code in `02a7c841f`; live inside `31855b17b` (Build images 38491321941, Deploy production 38491791291). web + API ready, API live 200, serving-image proof OK, blue slot. My own deploy attempt (38490699395) raced the sibling session's rollout and timed out on the EF migrations lock - an infra transient, not re-run, because the sibling's later release carries the same code. |
+| Register | F-107 moved PARTIAL -> EXISTS; counts now 139 EXISTS / 16 PARTIAL / 18 MISSING / 11 DEFERRED_BY_SOURCE = 184. |
+| Evidence | Compiled in Build images only. **Not tested - owner QA.** |
+
 ## Harness (local only, gitignored, never committed)
 
 `.tools-state/` — **outside the git repo**, local-only, never committed. Current

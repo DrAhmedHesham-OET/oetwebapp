@@ -1921,10 +1921,10 @@
    "estimate_days": "TO VERIFY - developer after repository audit",
    "phase": "Stage 1-2",
    "dependencies": "Platform route map + permission-safe action APIs",
-   "implementation_status": "PARTIAL",
+   "implementation_status": "EXISTS",
    "notes": "",
-   "repo_evidence": "`CustomerSupportCaseService`, `app/support`.",
-   "repo_gap": "No contextual case creation carrying the conversation.",
+   "repo_evidence": "`CustomerSupportCaseService`, `app/support`. | 2026-10-14 (D3, live 31855b17b, Deploy production 38491791291): a support-route companion handoff opens the `CustomerSupportCase` in the same save with the deterministic ticket `companion-{{handoffId}}` (the unique (ExternalTicketId, CandidateUserId) index plus an existence check make the lifecycle once; audited as `support.case.created`), and the learner's `GET /v1/companion/handoffs` carries the ticket, status and window per support handoff, shown read-only in `CompanionHandoffsPanel` on the companion page (en/ar in parity); the handoff tool tells the learner the ticket it was given.",
+   "repo_gap": "Owner manual QA pending (not tested): the 14-day support-case access window is a platform constant pending an owner-confirmed SLA.",
    "repo_stage": "Stage 2",
    "risk": "Low"
   },
