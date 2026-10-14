@@ -1,11 +1,10 @@
 ---
 name: "security-review"
-description: "Run a security and AI-grounding review."
-agent: "OET Security Reviewer"
-argument-hint: "Security-sensitive area or diff"
-tools: ["read", "search", "web"]
+description: "Security and AI-grounding review of a diff, PR or area. Findings only, no edits."
+agent: "OET Orchestrator"
+argument-hint: "Diff, commit range, PR or area to review"
 ---
 
-Security-review: `${input:target:current security-sensitive work}`.
+security-review: ${input:target:current changes}
 
-Focus on auth, authorization, secrets, uploads, AI grounding, prompt injection, runtime settings, billing, admin access, and auditability. Do not edit.
+Review only. Call the Reviewer with `focus=security` on this target. Cover auth and authorization, secrets and runtime settings, uploads and storage, AI grounding and prompt injection, provider routing, billing and entitlements, admin access, and auditability. Report findings by severity with file:line and a suggested fix. Do not edit.

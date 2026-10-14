@@ -597,6 +597,10 @@ instructions load by `applyTo` glob. Repo rules beat generic skill/agent/plugin 
 - `PROGRESS.md` — compact durable checkpoint ledger. `docs/PROGRESS-ARCHIVE-2026.md` is frozen history.
 - `scripts/agent/README.md` — the `ax:*` ledger commands and the compute-locality rule for that script.
 - `.github/instructions/agentic-workflow.instructions.md` — continuity protocol, default loop, agents.
+- `.github/agents/` — one entry agent, `oet-orchestrator.agent.md` (the only agent in the picker), and the four hidden
+  specialists it calls as subagents: `oet-explorer`, `oet-planner`, `oet-implementer`, `oet-reviewer`. No agent narrows
+  its tools. `.github/prompts/` routes `/ultrawork`, `/ralph-loop`, `/hyperplan`, `/start-work`, `/handoff`, `/scout`,
+  `/code-review`, `/security-review` and `/build-fix` through the Orchestrator. Add an agent only on an owner request.
 - `.github/instructions/frontend.instructions.md` — Next.js/React/TS/Tailwind/motion UI rules.
 - `.github/instructions/backend.instructions.md` — ASP.NET Core / EF Core / services / DTOs.
 - `.github/instructions/security-ai.instructions.md` — canonical security, AI grounding, scoring,

@@ -5,11 +5,10 @@ description: Clean up dead code, reduce duplication, and simplify structure with
 
 # Refactor & Cleanup
 
-Improve the internal structure of the selected code without changing its observable behavior. All tests must pass before and after.
+Improve the internal structure of the selected code without changing its observable behavior. This repo has no tests (owner directive), so preserve behavior by reading every caller of what you change.
 
 ## Before Starting
-- [ ] Confirm the test suite is passing.
-- [ ] Note the current coverage baseline.
+- [ ] Grep every caller of the code in scope and note what each one relies on.
 - [ ] Identify the scope: single function, file, or module?
 
 ## Refactoring Targets
@@ -39,7 +38,7 @@ Improve the internal structure of the selected code without changing its observa
 ## Constraints
 - **No behavior changes** — refactoring is purely structural.
 - **One concern at a time** — do not mix refactoring with feature work or bug fixes.
-- **Keep tests green** — run the suite after each meaningful change.
+- **No tests** — never add one or run anything locally; the change compiles in Build images and the owner QAs it by hand.
 - **Don't add abstractions preemptively** — extract only what has already proven to be duplicated (rule of three).
 
 ## Output
@@ -47,4 +46,4 @@ After refactoring, summarize:
 - What was removed (dead code, duplication)
 - What was extracted (new utilities, constants)
 - What was renamed and why
-- Coverage before / after (should not decrease)
+- Callers checked, and "not tested - owner QA"

@@ -1,11 +1,10 @@
 ---
 name: "scout"
-description: "Run read-only exploration and return the file map, patterns, risks, and validation path."
-agent: "OET Explorer"
+description: "Read-only map of an area: files, ownership, patterns, risks, and how a change there is verified."
+agent: "OET Orchestrator"
 argument-hint: "What to find or map"
-tools: ["read", "search"]
 ---
 
-Scout this area read-only: `${input:target:Describe what to find}`.
+scout: ${input:target:Describe what to find}
 
-Return relevant files, ownership boundaries, existing patterns, risks, and a recommended validation path. Do not edit.
+Investigate only. Call the Explorer with `mode=map`. Return the relevant files with line references, ownership boundaries, existing patterns to reuse, risks, and how a change there is verified. Do not edit.

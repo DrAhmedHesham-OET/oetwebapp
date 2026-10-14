@@ -1,6 +1,6 @@
 ---
-name: "Copilot / OmO Task"
-about: "Give GitHub Copilot or Oh My OpenAgent a scoped implementation task"
+name: "Copilot Task"
+about: "Give GitHub Copilot (OET Orchestrator) a scoped implementation task"
 title: "[copilot] "
 labels: ["copilot"]
 assignees: []
@@ -23,10 +23,10 @@ assignees: []
 
 ## Suggested Agent Mode
 
-- [ ] Atlas Prime Planner / ultrawork
-- [ ] OET Planner / planning
-- [ ] OET Implementer / implementation
-- [ ] OET Reviewer / review
+- [ ] OET Orchestrator / ultrawork (full loop: plan, build, review, ship)
+- [ ] OET Orchestrator / start-work (plan only)
+- [ ] OET Orchestrator / code-review or security-review (review only)
+- [ ] OET Orchestrator / build-fix (failed Actions run)
 
 ## Validation Evidence Required
 

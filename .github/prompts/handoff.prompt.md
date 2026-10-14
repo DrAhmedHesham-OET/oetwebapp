@@ -1,11 +1,16 @@
 ---
 name: "handoff"
-description: "Create a concise continuation handoff for the current work."
-agent: "Atlas Prime Planner"
+description: "Record the current state so another session can continue: evidence, ledger and next step. No code changes, commit or ship."
+agent: "OET Orchestrator"
 argument-hint: "Current task or area"
-tools: ["read", "search"]
 ---
 
-Create a handoff for: `${input:task:current work}`.
+handoff: ${input:task:current work}
 
-Read `SESSION_STATE.md`, `TASKS.json` and `PROGRESS.md`. Record any newly finished GitHub Actions runs with `pnpm run ax:record` first, so every validation claim carries a real run id. Include current goal, relevant files, completed work, open risks, validation evidence, blockers, and the next concrete step. Keep it concise, then update `SESSION_STATE.md` and `TASKS.json` with the same compact state and make `pnpm run ax:check` pass.
+Run only the Record phase:
+
+1. Run `pnpm run ax:record` so finished Actions runs carry real run ids.
+2. Update the ledger following Ledger ownership: goal, touched files, gates with evidence, blockers and the next concrete step.
+3. Make `pnpm run ax:check` pass.
+
+Do not change product code, commit or ship. Reply in about 10 lines: goal, done, in progress, evidence, risks, blockers and the next step.

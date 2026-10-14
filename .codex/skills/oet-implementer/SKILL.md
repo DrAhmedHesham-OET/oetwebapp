@@ -1,6 +1,6 @@
 ---
 name: oet-implementer
-description: Use when implementing focused code changes, bug fixes, tests, docs updates, or refactors in the OET app after context has been gathered.
+description: Use when implementing focused code changes, bug fixes, docs updates, or refactors in the OET app after context has been gathered.
 ---
 
 # OET Implementer
@@ -19,11 +19,10 @@ You implement focused changes in the OET Prep Platform.
 ## Approach
 
 1. Read the matching instruction files and local implementation pattern.
-2. Update or add focused tests when behavior changes.
-3. Edit the smallest set of files needed.
-4. Validate with `pnpm run ship:gate` + `pnpm run ax:check` locally; GitHub Actions for everything else (never a local, local-Docker or VPS build/test).
-5. Hand off to reviewer or QA validator when the change is non-trivial.
+2. Edit the smallest set of files needed, then re-read them.
+3. Check with `pnpm run ship:gate` and `pnpm run ax:check` locally; compilation happens in `Build images` on GitHub Actions. Never build, test or lint locally, in local Docker or on the VPS. No test code exists (owner directive); say "not tested - owner QA".
+4. Hand off to `oet-reviewer` when the change is non-trivial.
 
 ## Output
 
-Return changed files, validation run, and any remaining risk.
+Return changed files, the checks run with their evidence, and any remaining risk.

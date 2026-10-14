@@ -48,8 +48,7 @@ Externalized working memory. Three layers, exclusive ownership — no file has t
 - Classify the task area, inspect existing patterns, identify invariants before designing behavior.
 - Use a visible todo list for multi-step work.
 - Make minimal edits that fit existing boundaries; preserve unrelated user changes.
-- Prefer focused tests for behavior changes and bug fixes.
-- Review the diff for OET contracts, security, tests, and regressions.
+- Review the diff for OET contracts, security, and regressions.
 - Validate with the lightest credible GitHub Actions run (`validation.instructions.md`) before reporting done.
 - Ship with `pnpm run ship`: it owns the lock, the rebase, `ship:gate`, the visibility lease (public before push, private only when nobody else is mid-ship), the push retry, and the supersede-aware watch of `Deploy production`. Failure logs are the agent's job to fix and re-push. Do not stop at "deploy initiated" and do not wait for the owner to notice.
 - Once live health is green, `pnpm run ax:record` then `pnpm run ax:verify` so `VERIFICATION.md` carries this SHA's real evidence.
@@ -62,9 +61,11 @@ Externalized working memory. Three layers, exclusive ownership — no file has t
   agents, or global `awesome-copilot` assets without an explicit user request.
 - Prefer targeted searches and local reads over Repomix or broad scans.
 
-## Specialist agents (optional)
+## Agents
 
-Use Superpowers as the general-purpose primary. For repo-specific lanes, the workspace OET agents are
-available: Atlas Prime Planner, OET Explorer (discovery), OET Planner (sequencing), OET Implementer (edits),
-OET Security Reviewer, OET Reviewer, OET OmO Explorer, and OET OmO Oracle.
-Use specialist workflows when they fit; do not over-orchestrate simple tasks.
+The repo has one entry agent, **OET Orchestrator** (`.github/agents/oet-orchestrator.agent.md`). It triages each
+task, makes trivial edits itself and calls four hidden specialists as subagents: OET Explorer (read-only mapping,
+research, diagnosis, CI logs), OET Planner (plans, architecture, UX, PRDs, plan critique), OET Implementer (every
+edit, one slice per call) and OET Reviewer (findings-first review with `focus=correctness` or `focus=security`).
+Every prompt in `.github/prompts/` that names an agent runs through the Orchestrator. Add an agent only on an owner
+request; otherwise extend the Orchestrator or a specialist. Do not over-orchestrate simple tasks.

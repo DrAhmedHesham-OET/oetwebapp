@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-08T00:00:00Z",
+  "updated": "2026-10-14T00:00:00Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -356,6 +356,18 @@
         "Exact ten-step message traced to configured ReAct iteration exhaustion branch",
         "65742ee15 committed. Mandatory ship rejected live shared lock pid28032; preceding deploy37699935412 success but watcher still running. Not deployed/compiled yet; owner functional QA not tested.",
         "Live0482ca9bfe86ee57dbe5c97a2e1bb0bee5ef73d8 blue contains65742ee15 andfc9bd8268. Build37703188463 andDeploy37703776299 success; serving-image and HTTP200 web/API health verified. Functional QA not tested-owner QA."
+      ]
+    },
+    {
+      "id": "AGT-01",
+      "title": "Consolidate agents to OET Orchestrator + 4 hidden specialists",
+      "status": "in_progress",
+      "owner": "agent-consolidation",
+      "blockedBy": [],
+      "verify": "ship:gate; ship ends SHIP-WATCH_NOTHING_TO_DEPLOY (no build input touched); owner QA in a new session",
+      "evidence": [
+        "Five agents in .github/agents: OET Orchestrator (user-invocable) plus hidden Explorer, Planner, Implementer, Reviewer; no tools key. Jev chose the set (0.95).",
+        "Deleted 4 repo agents, all 20 user-level agents (backup in the session folder), the oet-security-reviewer Codex skill and the tdd prompt; references repointed. Not tested - owner QA."
       ]
     }
   ]

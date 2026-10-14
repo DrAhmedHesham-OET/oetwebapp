@@ -1,11 +1,10 @@
 ---
 name: "build-fix"
-description: "Triage and fix build, lint, type-check, or test failures with validation on GitHub Actions."
-agent: "OET Implementer"
-argument-hint: "Paste the failure or describe the broken check"
-tools: ["read", "search", "edit", "execute", "todo"]
+description: "Diagnose and fix a failed GitHub Actions run (compile, typecheck, lint or guard failure) and ship until it is green."
+agent: "OET Orchestrator"
+argument-hint: "Run URL or id, or paste the failure"
 ---
 
-Fix this failure: `${input:failure:Paste or describe the failure}`.
+build-fix: ${input:failure:Run URL or id, or paste the failure}
 
-Find the root cause, make focused edits, and fix and ship with `pnpm run ship` (the build compiles in `Build images`; there is no automated QA - owner directive 2026-10-06, the owner tests manually and reports bugs; `pnpm run ship:gate` and `pnpm run ax:check` are the only local checks, per AGENTS.md). Do not run local or VPS builds/tests. Record the finished build/deploy runs with `pnpm run ax:record` and update `SESSION_STATE.md` — never mark a gate PASS without a run id.
+Call the Explorer with `mode=ci` to find the root cause in the run logs. Fix it through the normal phases for its tier, then ship with `pnpm run ship`. Never build, test or lint on this machine or the VPS; compilation happens in `Build images`. If the run fails again, repeat. Stop after 3 rounds and report exactly what still fails.

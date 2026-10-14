@@ -14,11 +14,11 @@ Before writing any code for this feature/task, produce a structured plan.
 3. **Identify dependencies** — list external packages, APIs, environment variables, or database changes needed.
 4. **Break into phases** — structure work as ordered phases, each independently shippable:
    - Phase 1: Core data model / schema changes
-   - Phase 2: Business logic + unit tests
-   - Phase 3: API / integration layer + integration tests
-   - Phase 4: UI / consumer layer + E2E tests
+   - Phase 2: Business logic
+   - Phase 3: API / integration layer
+   - Phase 4: UI / consumer layer
 5. **Identify risks** — note anything that could block progress or cause regressions.
-6. **Define done** — list the exact acceptance criteria (tests passing, coverage ≥ 80%, no lint errors, docs updated).
+6. **Define done** — list the exact acceptance criteria the owner can check by hand on the live product, plus: compiles in Build images, live health green after Deploy production, docs updated. This repo has no tests (owner directive): never plan one, and write "not tested - owner QA".
 
 ## Output Format
 
@@ -44,9 +44,10 @@ Before writing any code for this feature/task, produce a structured plan.
 - [Risk and mitigation]
 
 ## Definition of Done
-- [ ] All tests pass (≥80% coverage)
-- [ ] No new lint errors
+- [ ] Compiles in Build images; live health green after Deploy production
+- [ ] Owner-checkable acceptance criteria listed; report says "not tested - owner QA"
+- [ ] Typecheck and lint clean in the CI `language-checks` job (never run locally)
 - [ ] Docs updated if public API changed
 ```
 
-Apply ECC coding standards throughout: immutable patterns, small focused files, explicit error handling.
+Follow `AGENTS.md` and the matching `.github/instructions/` files throughout; reuse existing helpers and patterns.

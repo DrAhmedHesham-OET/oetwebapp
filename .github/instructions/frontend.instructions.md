@@ -1,7 +1,7 @@
 ---
 name: "Frontend"
 description: "Use when editing Next.js, React, TypeScript, Tailwind, motion, frontend routes, components, hooks, contexts, shared UI, or frontend API calls in the OET app."
-applyTo: "app/**/*.ts,app/**/*.tsx,components/**/*.ts,components/**/*.tsx,contexts/**/*.ts,contexts/**/*.tsx,hooks/**/*.ts,hooks/**/*.tsx,lib/**/*.ts,lib/**/*.tsx,pages/**/*.ts,pages/**/*.tsx,middleware.ts,next.config.ts"
+applyTo: "app/**/*.ts,app/**/*.tsx,components/**/*.ts,components/**/*.tsx,contexts/**/*.ts,contexts/**/*.tsx,hooks/**/*.ts,hooks/**/*.tsx,lib/**/*.ts,lib/**/*.tsx,pages/**/*.ts,pages/**/*.tsx,proxy.ts,middleware.ts,next.config.ts"
 ---
 
 # Frontend Rules

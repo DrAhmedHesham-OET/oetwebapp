@@ -1,11 +1,10 @@
 ---
 name: "start-work"
-description: "Create an execution-ready plan before implementation."
-agent: "OET Planner"
+description: "Turn a goal into an execution-ready plan and TASKS.json rows. Plans only, no implementation."
+agent: "OET Orchestrator"
 argument-hint: "Goal or rough feature idea"
-tools: ["read", "search", "web", "todo"]
 ---
 
-Create a decision-complete plan for: `${input:goal:Describe the goal}`.
+start-work: ${input:goal:Describe the goal}
 
-Read `AGENTS.md`, `SESSION_STATE.md`, `TASKS.json` and `PROGRESS.md`, run `pnpm run ax:next` to see the ready task, then inspect only the relevant docs, existing code, tests, and useful web documentation before planning. Ask only blocking questions. Include evidence gathered, scope, assumptions, likely files/contracts, implementation sequence, validation matrix, risks, rejected approaches, and any required user decision. Update `SESSION_STATE.md` and `TASKS.json` with the planned next step. Do not implement in this prompt.
+Plan only. Run `pnpm run ax:next` to see what is already queued, then apply Ledger ownership. Call the Explorer first if open questions remain, then the Planner with `mode=plan`. Add one `TASKS.json` row per slice (owner = your session slug, with `files` and `verify` filled in) and set the next action in `SESSION_STATE.md` if you own it. Make `pnpm run ax:check` pass. Do not implement.

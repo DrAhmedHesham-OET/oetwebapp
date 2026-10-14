@@ -1,11 +1,16 @@
 ---
 name: "ralph-loop"
-description: "Run a Ralph-style PRD.md / PROGRESS.md autonomous loop for this OET workspace."
-agent: "Atlas Prime Planner"
-argument-hint: "Start, continue, resume, or describe the PRD task"
-tools: ["agent", "read", "search", "edit", "execute", "web", "todo"]
+description: "Work the ready TASKS.json rows (or a named PRD) one at a time through build, review, ship and record until every task is done or blocked."
+agent: "OET Orchestrator"
+argument-hint: "Continue, or name the PRD or task ids to work"
 ---
 
-Run the Ralph loop for: `${input:goal:continue the current PRD}`.
+ralph-loop: ${input:goal:continue the ready tasks}
 
-Read `AGENTS.md`, `SESSION_STATE.md`, `TASKS.json`, compact `PROGRESS.md`, and then only the relevant `PRD.md` sections. Treat `AGENTS.md` as higher priority for compute-locality rules. Run `pnpm run ax:next` and execute one coherent task slice at a time, review it, move `TASKS.json` statuses as you go, and update `SESSION_STATE.md` with validation evidence (real run ids via `pnpm run ax:record`) and the next concrete step. Continue until complete or blocked.
+Run `pnpm run ax:next` and take the ready task. For each task:
+
+1. Set its `TASKS.json` status to `in_progress`.
+2. Triage it and route it by tier: build, review, then ship with `pnpm run ship`.
+3. Set the status to `done` with the run id as evidence, or to `blocked` with the reason.
+
+If a PRD is named (for example `PRD.md`), read only the sections for the current task. Continue with the next ready task until every task is done or blocked, then report.

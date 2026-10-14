@@ -1,70 +1,79 @@
 # SESSION STATE
 
-Session: ai-pipeline-guide-and-cost-breakdown
-Goal: Admin can run the AI pipelines without a developer and sees Writing/Speaking cost by stage, with Speaking grading on Opus 5.5 high
-Mode: verify
-Updated: 2026-10-10T09:10:00Z
+Session: agent-consolidation
+Goal: The repo has one OET Orchestrator agent plus four hidden specialists with full tool access, every other agent is deleted, and every reference points at the five.
+Mode: execute
+Updated: 2026-10-14T20:05:26Z
 Branch: main
-HEAD: 36caf0151
+HEAD: a4afb72fe
 
 <!--
-The current run's working memory. Layer 2 of three: AGENTS.md (rules), this file + TASKS.json (run),
-VERIFICATION.md / git / Actions runs (objective truth).
+The current run's working memory. This is layer 2 of three:
+  1. AGENTS.md / .github/instructions/**  permanent rules
+  2. SESSION_STATE.md + TASKS.json         this run        <- you are here
+  3. VERIFICATION.md / git / Actions runs  objective truth
+
+Rules
+- Header keys are required, and `Mode` must be plan | execute | verify | blocked | done.
+- The seven H2 sections below are required and the order is load-bearing
+  (`pnpm run ax:check` enforces it).
+- Never tick a gate without evidence. A `PASS` row needs a run id, a workflow
+  file, or `local:<command>`. Record real runs with `pnpm run ax:record`.
+- Keep it short. It is working memory, not a history file.
+- Two sessions writing this at once? Take the newer `Updated:` block wholesale —
+  do not hand-merge. The durable, merge-safe ledger is PROGRESS.md.
 -->
 
 ## Objective
 
-Owner request 2026-10-10: permanent in-page guide for /admin/ai-pipelines (flowcharts, tooltips, PDF),
-Speaking Claude API grading must be Opus 5.5 High (not Sonnet), and Usage & Cost must split Writing
-(grading + reviewer) and Speaking (live voice + grading + reviewer) with honest subscription/credit labels.
+The owner said the 28 custom agents (8 repo, 20 user-level) perform "very very average" and asked for one
+orchestrator that calls specialists when needed, then for a handful of agents with the rest deleted. This run
+keeps five repo agents: OET Orchestrator (the only one in the picker) and hidden OET Explorer, Planner,
+Implementer and Reviewer. None has a `tools` key, so each gets every tool. It also fixes stale test guidance.
 
 ## Acceptance criteria
 
-- [x] In-page guide with live flowcharts, worked priority example, glossary, (i) tooltips, print-to-PDF.
-- [x] Speaking paid-API hop runs Opus 5.5 at effort high; blank anthropic model resolves to claude-opus-5-5.
-- [x] Cost by stage: Writing grading/reviewer/total/avg per letter; Speaking live voice/grading/reviewer/total/avg per card and full mock; Today/7d/30d/all.
-- [x] Subscription routes labelled "Subscription - $0 incremental API cost"; credits shown as gross/consumed/remaining/out-of-pocket.
-- [x] Live voice priced from provider-reported tokens (owner token rates, known-meaning reports) else connected minutes x owner rate; an unset rate is a labelled assumption, never $0; erased-provider sessions are "Not priced" and flag the total partial.
-- [x] Writing paid-API hop runs Opus 5.5 effort high (built-in hop limit 300 s).
-- [x] On-demand reconciliation check (admin, read-only) and an annotated screen tour in the guide.
-- [ ] Functional acceptance on live data: not tested - owner QA (production data and admin login are not reachable from this workstation).
+- [x] AC-1 `.github/agents/` holds exactly five agents and only OET Orchestrator has `user-invocable: true`.
+- [x] AC-2 The four retired repo agents, all 20 user-level agents (backup in the session folder), the `oet-security-reviewer` Codex skill and the `tdd` prompt are deleted.
+- [x] AC-3 Prompts, the issue template, the agentic-workflow "Agents" section, the Codex skills and the `AGENTS.md` map point only at the five agents.
+- [x] AC-4 Stale test guidance is fixed per the Jev scope call: the workflow loop, the `plan` and `refactor` prompts, and `proxy.ts` in two applyTo lists.
+- [ ] AC-5 In a new session the Orchestrator loads and delegates to the specialists: not tested - owner QA.
 
 ## Decisions (do not revisit)
 
-- D-1 Cost is re-priced at report time from tokens x model list price incl. cache buckets; the per-call stored estimate and budget enforcement are untouched - changing them could trip budget caps on candidates.
-- D-2 Live voice media goes browser to provider, so the browser forwards the provider-reported usage once at stop (bounded 2.5 s, failure ignored, content-free live_usage row); minutes x rate stays the fallback. Gemini per-message metadata is shown but never priced (cumulative vs per-turn is unverified).
-- D-3 Owner ordered the open items done: Speaking max -> high and Writing (no effort -> high) on the paid API; the built-in Writing API hop limit is 300 s, a saved order keeps its own number.
-- D-4 Keys & providers and Self-check sections were dropped by f98a28f0f; restored here.
+- D-1 Five agents: OET Orchestrator plus hidden Explorer, Planner, Implementer and Reviewer (Jev 0.95). Reversing this means restoring from the session backup.
+- D-2 No agent has a `tools` key, so each gets every tool, as the owner asked. Approval prompts are a host setting that no agent file controls.
+- D-3 The Orchestrator re-goals `SESSION_STATE.md` unless a run is active (Jev 0.76); specialists leave the ledger to their caller (Jev 0.89).
+- D-4 Scope (Jev): fix the workflow-loop test line (0.98); rewrite `plan` and `refactor` and delete `tdd` (0.97); add `proxy.ts` to applyTo (0.80); only report `.claude/commands/new-migration.md` (0.83). The test lines in `.github/copilot-instructions.md` stay unchanged for the owner to decide, because Jev was uncertain (0.38).
 
 ## Touched files
 
 | Path | Change |
 | --- | --- |
-| backend/src/OetLearner.Api/Services/AiPipeline/AiUsageLedger.cs | new: model rate card + repricing ledger |
-| backend/src/OetLearner.Api/Services/AiPipeline/AiCostBreakdownService.cs | new: cost breakdown, live voice minutes, promo accounting, runs |
-| backend/src/OetLearner.Api/Services/AiPipeline/AiCreditGuard.cs | edit: spend via ledger |
-| backend/src/OetLearner.Api/Services/AiPipeline/AiPipelineOverviewService.cs | edit: provider usage and credits via ledger |
-| backend/src/OetLearner.Api/Services/AiPipeline/AiPipelineStore.cs | edit: blank anthropic model resolves to approved model |
-| backend/src/OetLearner.Api/Services/Rulebook/AiGatewayService.cs | edit: Speaking effort high |
-| backend/src/OetLearner.Api/Endpoints/AiPipelineAdminEndpoints.cs | edit: cost-breakdown, live-voice-rates, model check data |
-| app/admin/ai-pipelines/page.tsx, lib/api/ai-pipelines.ts, components/domain/admin/ai-pipelines/* | edit/new: guide, panel, model check, benchmarks, restored sections |
-| backend/src/OetLearner.Api/Services/Speaking/LiveVoiceService.cs, Contracts/LiveVoiceContracts.cs, Endpoints/LiveVoiceEndpoints.cs, SpeakingAudioRetentionWorker.cs | edit: usage report endpoint, kept provider:model on the mint row |
-| hooks/useSpeakingRealtimeVoice.ts, lib/api/speaking-live-voice.ts | edit: forward provider-reported usage at stop |
-| docs/ops/AI-PIPELINE-COST-BREAKDOWN.md | new |
+| .github/agents/oet-orchestrator.agent.md | new |
+| .github/agents/oet-explorer, oet-planner, oet-implementer, oet-reviewer (.agent.md) | rewrite |
+| .github/agents/atlas-prime-planner, oet-omo-explorer, oet-omo-oracle, oet-security-reviewer (.agent.md) | delete |
+| .github/prompts/ (11 prompts) | edit: 9 bound to OET Orchestrator, plan and refactor rewritten |
+| .github/prompts/tdd.prompt.md | delete |
+| .github/instructions/agentic-workflow.instructions.md | edit |
+| .github/instructions/frontend.instructions.md, security-ai.instructions.md | edit (applyTo proxy.ts) |
+| .github/ISSUE_TEMPLATE/copilot-task.md | edit |
+| .codex/skills/oet-agent-references, oet-explorer, oet-implementer, oet-planner, oet-reviewer (SKILL.md) | edit |
+| .codex/skills/oet-security-reviewer/SKILL.md | delete |
+| AGENTS.md | edit (agents map entry) |
+| SESSION_STATE.md, TASKS.json, PROGRESS.md | ledger |
 
 ## Verification gates
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
 | ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| compilation | build-images.yml | 38041241678 | PASS |
-| deploy | production-deploy.yml | 38041488615 | PASS |
-| functional acceptance | Owner manual QA | open /admin/ai-pipelines, Model check, Cost by stage, Live voice rate | NOT TESTED |
+| deploy | production-deploy.yml | NOT RUN | NOT RUN |
 
 ## Blockers
 
-- None. Live 36caf0151 on green (includes 3862b10d6; 3edaa1394 of another session needed four compile fixes) (web + API serving-image proof, ready/live HTTP 200). Functional acceptance and production reconciliation remain owner QA (no admin login on this workstation).
+- None.
 
 ## Next action
 
-1. Owner QA on /admin/ai-pipelines: Model check on both grading stages, Cost by stage, Run reconciliation, Live voice rate (set per-minute and token rates), open the guide and Download PDF; then watch whether Writing API grades hit the 150 s hop limit of a saved order.
+1. Run `pnpm run ship:gate` and `pnpm run ax:check`, commit the explicit paths, then `pnpm run ship` (expect `SHIP-WATCH_NOTHING_TO_DEPLOY`).

@@ -259,3 +259,8 @@ Older still: `git log -- PROGRESS.md`.
 ### 2026-10-14 - Forced re-embed for the other embedding stores
 - Owner asked for the same repair on the remaining embedding callers. Codebase index, Writing scenario exemplars and live-class recording chunks now store only semantic vectors labelled `sem:{model}` (new `AiCodebaseChunks.EmbeddingModelId`); a bounded background pass plus a Re-embed now button on Matching re-embeds the rest, and the codebase retriever compares only current-model vectors.
 - Release: `d1545916a` failed to compile (staging slip); fix `c50060c3f` is live: Build images 38479741717, Deploy production 38480311416, health and serving-image proof passed. Not tested - owner QA.
+
+### 2026-10-14 - Agents consolidated to OET Orchestrator plus four specialists
+- Owner asked for one orchestrator and a handful of agents, with the rest deleted. `.github/agents/` now holds OET Orchestrator (the only agent in the picker) and hidden OET Explorer, Planner, Implementer and Reviewer. None has a `tools` key, so each gets every tool.
+- Deleted 4 repo agents, all 20 user-level agents (backup in the session folder), the `oet-security-reviewer` Codex skill and the `tdd` prompt. Nine prompts now run on OET Orchestrator, `plan` and `refactor` follow the no-tests contract, and `proxy.ts` is in the security and frontend applyTo lists.
+- Open for the owner: the test lines in `.github/copilot-instructions.md` (Jev uncertain, left unchanged) and `.claude/commands/new-migration.md`, which targets nonexistent `OetWebApp.*` projects. Not tested - owner QA.
