@@ -5,7 +5,7 @@
 bank"), deployed 2026-10-13T05:16Z, health `ok`, `migrations: ok`.
 **Register of record:** `traceability/FEATURE_TRACEABILITY_MATRIX.md` →
 **137 EXISTS / 17 PARTIAL / 19 MISSING / 11 DEFERRED_BY_SOURCE = 184** (F-021 was
-corrected to EXISTS in the same commit as this fix; the count above is the corrected one. D1 (13 Oct 2026, live `c50060c3f`) then moved F-007/F-008/F-044/F-090 PARTIAL -> EXISTS, so the running counts are 137/17/19/11).
+corrected to EXISTS in the same commit as this fix; the count above is the corrected one. D1 (13 Oct 2026, live `c50060c3f`) then moved F-007/F-008/F-044/F-090 PARTIAL -> EXISTS, so the running counts are 137/17/19/11; D2 (13 Oct 2026, live `3c88691dd`) then moved F-123 MISSING -> EXISTS, so the running counts are 138/17/18/11).
 **Planning doc of record:** `REMAINING-WORK-AUDIT-AND-COMPLETION-PLAN-2026-10-12.md`
 (P01–P13, G01–G08).
 
@@ -64,7 +64,7 @@ These cannot be closed by an agent; each needs an owner decision or a physical/h
 
 ### Bucket C — register rows the plan dispositioned, not as "unbuilt" — §2 below
 
-17 PARTIAL and 19 MISSING rows remain (F-021 was corrected to EXISTS on 2026-10-14 — its code
+17 PARTIAL and 18 MISSING rows remain (F-021 was corrected to EXISTS on 2026-10-14 — its code
 path was already complete; F-007/F-008/F-044/F-090 moved to EXISTS on 2026-10-13 with the D1 learner score-evidence surfaces). **Most are NOT engineering backlog.** They fall into:
 (a) **Policy/Superseded** — the old requirement conflicts with a recorded owner decision,
 so the row needs a *documented disposition*, not code; (b) **Gate** — blocked on an owner
@@ -135,7 +135,7 @@ gate, or expansion. Each is bounded and lives on the current design.
 | F-044 Error DNA | ~~Remaining work~~ — moved to EXISTS on 2026-10-13 (D1, live `c50060c3f`, Deploy production 38480311416): occurrence-level (mark-impact) provenance is surfaced on the companion page (occurrenceCount plus the 5 newest occurrences per weakness with sourceKind/sourceId/subtestCode/occurredAt). Owner manual QA pending. | P04 |
 | F-090 Score report extraction | ~~Remaining work~~ — moved to EXISTS on 2026-10-13 (D1, live `c50060c3f`, Deploy production 38480311416): same-report correction/confirmation on the companion page (verbatim server-held preview, one-click confirm through the shared confirmation service, typed corrections before save). Real-input acceptance stays owner QA (G07). | P03/P10 |
 | F-107 Support request | Integrate a real `CustomerSupportCase` lifecycle once; expose tracking to the learner. | P07 |
-| F-123 Tutor pre-session brief | API exists (staff policy + assigned-expert check) but is **unconsumed by any client** — do not assume deployed/accepted. Missing client consumption + complete trend/adherence/focus. | P07 |
+| F-123 Tutor pre-session brief | ~~API exists (staff policy + assigned-expert check) but is **unconsumed by any client** — do not assume deployed/accepted. Missing client consumption + complete trend/adherence/focus.~~ — moved to EXISTS on 2026-10-13 (D2, live `3c88691dd`, Deploy production 38486907334): the worklist endpoint and the expert-console surfaces under `app/expert/sessions/**` (state-filtered cards open the brief: recommended focus, top weaknesses, recent scores, adherence, open questions, active plan). Owner manual QA pending. | P07 |
 | F-132 Revenue vs cost | Unified contribution reporting incl. payment fees, refunds, support cost. **Unknown costs must stay labelled incomplete** — never fabricate totals. | P12 |
 | F-160 Accessibility | (also 2b) The remediation remainder beyond G07. | P13 |
 

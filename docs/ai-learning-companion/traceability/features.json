@@ -2209,10 +2209,10 @@
    "estimate_days": "TO VERIFY - developer after repository audit",
    "phase": "Stage 2-3",
    "dependencies": "Admin roles + analytics + audit log",
-   "implementation_status": "MISSING",
+   "implementation_status": "EXISTS",
    "notes": "",
-   "repo_evidence": "Expert console surfaces exist under `app/expert/**`. | `Endpoints/CompanionTutorBriefEndpoints.cs` serves `GET /v1/tutor/companion/sessions/{sessionId}/brief` (TeachingStaffOnly; admin sees all, a tutor sees assigned learners) over the shared `CompanionEvidenceProjection` (trend, weaknesses with evidence counts, recommended focus, adherence 7/28-day, open questions, open handoffs).",
-   "repo_gap": "Endpoint exists but is unconsumed by any client, and no tutor-scoped sessions list exists.",
+   "repo_evidence": "Expert console surfaces exist under `app/expert/**`. | `Endpoints/CompanionTutorBriefEndpoints.cs` serves `GET /v1/tutor/companion/sessions/{sessionId}/brief` (TeachingStaffOnly; admin sees all, a tutor sees assigned learners) over the shared `CompanionEvidenceProjection` (trend, weaknesses with evidence counts, recommended focus, adherence 7/28-day, open questions, open handoffs). | 2026-10-13 (D2, live 3c88691dd, Deploy production 38486907334): the tutor sessions worklist exists - `GET /v1/tutor/companion/sessions` (admin sees all sessions, a tutor sees assigned only; live states soonest-first, past states most-recent-first; 400 on an unknown state) - and the expert console consumes it and the brief under `app/expert/sessions/**`: state-filtered session cards open the pre-session brief (recommended focus, top weaknesses with evidence counts, recent scores, plan adherence, open questions, active plan, learner notes, session logistics).",
+   "repo_gap": "Owner manual QA pending (not tested).",
    "repo_stage": "Stage 2",
    "risk": "Medium"
   },

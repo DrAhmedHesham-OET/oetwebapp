@@ -510,6 +510,19 @@ weakness.
 | Register | F-007, F-008, F-044, F-090 moved PARTIAL -> EXISTS; counts now 137 EXISTS / 17 PARTIAL / 19 MISSING / 11 DEFERRED_BY_SOURCE = 184. |
 | Evidence | Compiled in Build images only. **Not tested - owner QA.** |
 
+## Tutor sessions worklist + pre-session brief surfaces, slice D2 (13 Oct 2026) - LIVE, owner QA pending
+
+F-123's brief endpoint existed but nothing listed the sessions to open it from. The tutor sessions
+worklist and the expert console surfaces that consume it are now built and live.
+
+| Item | State |
+| --- | --- |
+| Scope | `GET /v1/tutor/companion/sessions` (`Endpoints/CompanionTutorBriefEndpoints.cs`, group `/v1/tutor/companion`, `RequireAuthorization("TeachingStaffOnly")` + `PerUser` rate limit): admin sees every session, a tutor sees assigned only (the same assigned-expert check as the brief); live states (booked/confirmed/in_progress) soonest-first, an explicit past-state filter (completed/cancelled/no_show, comma-separated) flips to most-recent-first; unknown state is a 400 `invalid_state`; `take` clamped 1..100. Learner/expert display names and the latest goal (profession, exam date) ride along in the same round of lookups. UI: `app/expert/sessions/**` - state-filtered session cards open the pre-session brief (recommended focus, top weaknesses with evidence counts, recent scores, plan adherence, open questions, active plan, learner notes, session logistics); nav entry + page title in `app/expert/layout.tsx`. |
+| Confirm gate | Read-only by design: the list and the brief only GET. Outcomes are still recorded through the review queue and the F-124 post-session note. |
+| Release | Code in `3c88691dd` (Build images 38486363182, Deploy production 38486907334). web + API ready, API live 200, serving-image proof OK, green slot, push-to-verified-live 13.4s. |
+| Register | F-123 moved MISSING -> EXISTS; counts now 138 EXISTS / 17 PARTIAL / 18 MISSING / 11 DEFERRED_BY_SOURCE = 184. |
+| Evidence | Compiled in Build images only. **Not tested - owner QA.** |
+
 ## Harness (local only, gitignored, never committed)
 
 `.tools-state/` — **outside the git repo**, local-only, never committed. Current
