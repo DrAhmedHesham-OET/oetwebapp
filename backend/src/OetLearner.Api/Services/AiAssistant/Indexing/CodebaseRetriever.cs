@@ -92,7 +92,7 @@ public sealed class CodebaseRetriever : ICodebaseRetriever
         var label = CompanionIndexWriter.SemanticLabel(await _embeddingService.TryGetSemanticModelAsync(ct));
         if (label is null) return new List<RetrievalResult>();
 
-        var embedded = await _embeddingService.TryEmbedSemanticBatchAsync(new[] { query }, ct);
+        var embedded = await _embeddingService.TryEmbedSemanticBatchAsync(new[] { query }, ct, isQuery: true);
         if (embedded is null || embedded.Count != 1 || embedded[0].Length == 0) return new List<RetrievalResult>();
         var queryEmbedding = embedded[0];
         var embeddingStr = "[" + string.Join(",", queryEmbedding) + "]";
