@@ -12,7 +12,7 @@ How agents operate in this repo. Repo rules win over generic skill/agent/plugin 
 1. `AGENTS.md` (always on) and `.github/copilot-instructions.md` (always on).
 2. Matching `.github/instructions/*.instructions.md` for the files you touch.
 3. Domain docs referenced by `AGENTS.md` and `docs/`.
-4. Nearby code and tests.
+4. Nearby code.
 
 `AGENTS.md` carries the authoritative map of all AI-direction files.
 Its **Mandatory accelerated baseline** applies to every role and subagent:

@@ -37,6 +37,7 @@ const HEARTBEAT_MS = 60 * 1000;
 const BASE_BRANCH = 'main';
 const HOLDERS_VARIABLE = 'PUBLIC_WINDOW_HOLDERS';
 const SESSION = process.env.AX_SHIP_SESSION || `${hostname()}#${process.pid}`;
+const ADMIN_LOGIN_HINT = 'Visibility changes need an admin gh login: a GH_TOKEN environment variable overrides the stored login, and a non-admin token gets HTTP 404.';
 
 // ------------------------------------------------------------------ helpers
 
@@ -176,6 +177,16 @@ export function lockIsActive(lock, { host = hostname(), alive = processIsAlive, 
   return lock.host === host ? alive(Number(lock.pid)) : leaseIsActive(lock, now);
 }
 
+export function deadLocalHolders(holders, { host = hostname(), alive = processIsAlive, self = SESSION } = {}) {
+  // ponytail: a WSL distro shares the Windows hostname but has its own pid namespace,
+  // so its live ship would look dead here; give WSL ships a distinct AX_SHIP_SESSION if that is ever used.
+  return holders.filter((holder) => {
+    if (holder === self) return false;
+    const match = /^(.+)#(\d{1,10})$/.exec(holder);
+    return Boolean(match) && match[1] === host && Number(match[2]) > 0 && !alive(Number(match[2]));
+  });
+}
+
 export function acquireLock(paths) {
   const existing = readJson(paths.lock);
   // Synchronous git/watch commands can delay the heartbeat; a live local owner
@@ -246,7 +257,11 @@ function acquireLease(paths) {
     remoteHolder: SESSION,
   });
   const holders = readRemoteHolders();
-  if (!holders.includes(SESSION)) writeRemoteHolders([...holders, SESSION]);
+  const dead = deadLocalHolders(holders);
+  const next = holders.filter((holder) => !dead.includes(holder));
+  if (!next.includes(SESSION)) next.push(SESSION);
+  if (dead.length || !holders.includes(SESSION)) writeRemoteHolders(next);
+  if (dead.length) console.log(`SHIP_REMOTE_HOLDER_PRUNED ${dead.join(',')}`);
   console.log('SHIP_REMOTE_HOLDER_REGISTERED');
   return { ok: true, holder: null };
 }
@@ -467,21 +482,21 @@ async function sleep(ms) {
   await new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
 }
 
-/** Flip private only when nobody else can be affected (see module header). */
+/** Flip private only when nobody else can be affected (see module header). Returns false only when a private flip was attempted and did not stick. */
 async function maybeFlipPrivate(paths) {
   const otherLease = readLease(paths);
   if (otherLease && otherLease.session !== SESSION) {
     console.log(`SHIP_VISIBILITY_KEPT_PUBLIC other lease: ${otherLease.session} (expires ${otherLease.expiresAt})`);
-    return false;
+    return true;
   }
   if (readRemoteHolders().length) {
     console.log('SHIP_VISIBILITY_KEPT_PUBLIC another workstation/console native holder exists');
-    return false;
+    return true;
   }
   const runs = activeRuns();
   if (runs.length) {
     console.log(`SHIP_VISIBILITY_KEPT_PUBLIC ${runs.length} Actions run(s) queued/in progress`);
-    return false;
+    return true;
   }
   // Re-check after a short settle: another session may have acquired the lease
   // between the two calls (its ship flips public again before pushing, but a
@@ -490,18 +505,27 @@ async function maybeFlipPrivate(paths) {
   const late = readLease(paths);
   if (late && late.session !== SESSION) {
     console.log(`SHIP_VISIBILITY_KEPT_PUBLIC lease appeared: ${late.session}`);
-    return false;
+    return true;
   }
   if (readRemoteHolders().length) {
     console.log('SHIP_VISIBILITY_KEPT_PUBLIC a native holder appeared during the settle window');
-    return false;
+    return true;
   }
   if (activeRuns().length) {
     console.log('SHIP_VISIBILITY_KEPT_PUBLIC a run appeared during the settle window');
-    return false;
+    return true;
   }
-  console.log('SHIP_VISIBILITY_PRIVATE');
-  return setVisibility('private');
+  const edited = setVisibility('private');
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    if (repoVisibility() === 'PRIVATE') {
+      console.log('SHIP_VISIBILITY_PRIVATE');
+      return true;
+    }
+    if (!edited || attempt === 3) break;
+    await sleep(2000);
+  }
+  console.error(`SHIP_VISIBILITY_FLIP_FAILED the repo is not verified private; the push and watch results above stand. ${ADMIN_LOGIN_HINT} Recover: confirm \`node scripts/ship/ship.mjs --may-flip-private\` exits 0, then run \`gh repo edit --visibility private --accept-visibility-change-consequences\` with an admin login. Re-running the flip is safe.`);
+  return false;
 }
 
 // ------------------------------------------------------------------- cli
@@ -651,7 +675,7 @@ export async function main(argv) {
       // private is refused by hosted runners.
       console.log('SHIP_VISIBILITY_PUBLIC');
       if (!setVisibility('public')) {
-        console.error('ship: could not make the repo public - hosted Actions runs will be refused');
+        console.error(`ship: could not make the repo public - hosted Actions runs will be refused. ${ADMIN_LOGIN_HINT} Unset GH_TOKEN or log in as an admin, then re-run.`);
         return 1;
       }
       if (requireKnownVisibility(repoVisibility()) !== 'PUBLIC') {
@@ -688,9 +712,10 @@ export async function main(argv) {
     // several sessions sharing a public window the last ship out must close it,
     // and maybeFlipPrivate() refuses while another lease or any run is live.
     releaseLease(paths);
-    await maybeFlipPrivate(paths);
+    const flipped = await maybeFlipPrivate(paths);
     releaseLock(paths);
     releaseLease(paths);
+    if (!flipped && watchStatus === 0) watchStatus = 1;
     return watchStatus;
   } finally {
     stopHeartbeat();

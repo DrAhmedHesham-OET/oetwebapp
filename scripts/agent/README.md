@@ -174,6 +174,14 @@ launcher is silent anywhere there is no ledger.
    flipped private again only when no local or native holder and no Actions run is
    queued/in progress. `--may-flip-private` is the read-only guarded verdict.
    The internal watcher never flips visibility itself.
+   Each ship prunes native holders that a dead process left on this host (`host#pid`
+   whose pid is not running) and prints `SHIP_REMOTE_HOLDER_PRUNED`; other hosts,
+   `agent-console:*` entries, ids not shaped `host#pid` and its own entry are kept
+   and still need verified owner recovery. Visibility flips need an admin `gh` login:
+   a `GH_TOKEN` environment variable overrides the stored login, and a non-admin
+   token gets HTTP 404. The private flip is re-read before `SHIP_VISIBILITY_PRIVATE`
+   prints; otherwise the ship prints `SHIP_VISIBILITY_FLIP_FAILED` with recovery
+   steps and exits non-zero (the push and watch results stand).
 5. **Push** — `git push origin HEAD:main` (never `--force`) with fetch/rebase/gate retry.
 6. **Watch** — `watch-deploy.ps1 -SkipPublic -SkipPrivateFlip`, supersede-aware: when a newer push
    replaced this SHA before its deploy ran, it adopts the newer run and prints
@@ -187,7 +195,7 @@ launcher is silent anywhere there is no ledger.
 Supported diagnostics: `--dry-run` (static gate/report), `--no-push` (rebase/gate,
 no visibility or release), `--status`. Recovery `--sha <sha>` performs a verified
 watch under the same gate/lease/evidence/cleanup rules. `--release-lease` releases
-only this process's lease. `--self-test` ran on Actions in `ax-check.yml` (deleted 2026-10-08).
+only this process's lease. `--self-test` runs by hand only (its Actions workflow `ax-check.yml` was deleted 2026-10-08).
 `--no-watch`, `--no-record`, `--no-visibility`, `--force-release` and alternate
 production-workflow overrides are rejected. Native visibility/queue read failures
 block the action; an unreadable queue is never an empty queue.

@@ -370,6 +370,40 @@
         "Deleted 4 repo agents, all 20 user-level agents (backup in the session folder), the oet-security-reviewer Codex skill and the tdd prompt; references repointed. Not tested - owner QA.",
         "f5bc6335b pushed; ship ended SHIP-WATCH_NOTHING_TO_DEPLOY RELEASE_NO_DEPLOYMENT_INPUTS. Repo kept PUBLIC by stale holder DESKTOP-ISMR85K#5232 (owner to clear). Functional QA not tested - owner QA."
       ]
+    },
+    {
+      "id": "AGT-02",
+      "title": "Ship verifies the private flip, prunes dead same-host holders, explains the GH_TOKEN 404",
+      "status": "in_progress",
+      "owner": "ship-visibility-fix",
+      "blockedBy": [],
+      "verify": "ship:gate; ship ends with SHIP_VISIBILITY_PRIVATE and PUBLIC_WINDOW_HOLDERS []",
+      "evidence": [
+        "Holder DESKTOP-ISMR85K#5232 verified dead and cleared 2026-10-14T21:58:38Z (Jev 0.82/0.97). The private flip then returned HTTP 404 because an injected non-admin GH_TOKEN overrode the admin login.",
+        "ship.mjs now prunes dead same-host host#pid holders, verifies the flip and fails with SHIP_VISIBILITY_FLIP_FAILED plus an admin-login hint. ship:gate OK. Not tested - owner QA."
+      ]
+    },
+    {
+      "id": "AGT-03",
+      "title": "Remove five stale test lines from always-on instructions",
+      "status": "done",
+      "owner": "ship-visibility-fix",
+      "blockedBy": [],
+      "verify": "ship:gate",
+      "evidence": [
+        "AGENTS.md, .github/copilot-instructions.md and agentic-workflow.instructions.md no longer tell agents to read, write or prefer tests (Jev 0.97)."
+      ]
+    },
+    {
+      "id": "AGT-04",
+      "title": "Fix six local .claude/commands files (gitignored, local only)",
+      "status": "done",
+      "owner": "ship-visibility-fix",
+      "blockedBy": [],
+      "verify": "manual read; the folder is gitignored so nothing ships",
+      "evidence": [
+        "new-migration follows ADR 0001, deploy-status uses gh without SSH, start-dev, api-logs, db-shell and prod-logs are marked owner-only with the live container names (Jev 0.83-0.98). Backups are in the session folder."
+      ]
     }
   ]
 }

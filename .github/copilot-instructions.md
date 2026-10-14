@@ -9,7 +9,7 @@ This file is always loaded. Keep startup lean and defer detail until it is actua
 1. `AGENTS.md`
 2. Matching `.github/instructions/*.instructions.md` files
 3. Domain docs referenced by `AGENTS.md`
-4. Nearby code and tests
+4. Nearby code
 
 Repository-specific OET rules win over generic framework, skill, plugin, or agent defaults.
 Every agent, role and delegated worker inherits `AGENTS.md`'s **Mandatory accelerated
@@ -31,9 +31,8 @@ Before product catalogue, checkout, entitlement, dashboard, add-on, Tutor Book, 
 - For non-trivial work, first run `pnpm run ax:status`, then read `SESSION_STATE.md`, `TASKS.json` and `PROGRESS.md`; continue from `SESSION_STATE.md` only when its Goal matches the newest user request.
 - Classify the task area, inspect existing patterns, and identify invariants.
 - Use a todo list for multi-step work.
-- Prefer focused tests for behavior changes and bug fixes.
 - Make minimal edits that fit existing boundaries.
-- Review the diff for OET contracts, security, tests, and regressions.
+- Review the diff for OET contracts, security, and regressions.
 - Verify with the lightest meaningful GitHub Actions run before reporting done (`pnpm run ship:gate` and `pnpm run ax:check` are the only local checks).
 - Never record a gate as PASS without a run id, a workflow file, or `local:<command>`; `pnpm run ax:record` fills `VERIFICATION.md` from real Actions runs.
 - Before handoff, update `SESSION_STATE.md` and `TASKS.json` with goal, changed files, validation, blockers, and the next concrete step, and make `pnpm run ax:check` pass.
