@@ -24,6 +24,8 @@ undocumented chat messages or hidden assumptions." Owner instructions received i
 | Dispositions | F-001, F-014, F-019, F-066, F-136/137/138, F-144 and F-147 recorded as superseded by owner decision (documentation only, nothing built). |
 | Expansion | F-168..F-184 stay out of the controlled beta (a scope decision, not engineering). |
 
+**Study plan is built, not linked (owner, 14 Oct 2026).** A request for "my study plan" (any language) is not a location question and never gets the fixed "could not verify" answer. Sami builds the plan for that learner: it reads what the onboarding saved, asks only the missing items from a fixed set (exam date, target scores, weekly hours, weakest skills, days they cannot study), previews through `companion_preview_study_plan` and creates it after the learner agrees. The page link is offered only once a plan exists. Implemented as a server note in `SamiTurnResolver` (`IsStudyPlanRequest`, `StudyPlanIntakeBlock`); the horizon-specific plan intents keep their own wordings.
+
 Still the owner's by nature, not decidable by an agent: G07 (the seven physical captures,
 accessibility pass and the final register review) and P13 (accept one delivered build).
 

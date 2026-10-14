@@ -440,6 +440,14 @@ public sealed class SamiTurnResolver(
         CompanionTurnContext? context,
         CancellationToken ct)
     {
+        // "Where is my study plan?" is not a location question. The plan is built for this learner from
+        // what they chose at onboarding plus a short fixed set of questions (owner decision, 14 Oct 2026),
+        // so it goes to the model with the intake note, never to the fixed "could not verify" answer.
+        if (!input.HasAttachments && IsStudyPlanRequest(message, words))
+        {
+            return SamiTurnResolution.None(match, languageTag) with { PromptBlock = StudyPlanIntakeBlock };
+        }
+
         var baseline = Unmatched(match, message, words, languageTag, input.HasAttachments);
         if (baseline.Outcome != "unresolved") return baseline;
 
@@ -477,6 +485,58 @@ public sealed class SamiTurnResolver(
 
         return baseline with { Handled = true, Answer = text, PromptBlock = null };
     }
+
+    // A study-plan request names a plan or schedule. These cues mean the "plan" is something else (a
+    // subscription, a price, a login problem), which other intents own.
+    private static readonly HashSet<string> NotAStudyPlanConcepts = new(StringComparer.Ordinal)
+    {
+        "expire", "remain", "package", "credit", "access", "denied", "include", "support", "password",
+        "login", "otp", "device",
+    };
+
+    private static readonly System.Text.RegularExpressions.Regex CommercialCue = new(
+        @"upgrade|downgrade|pric|cost|billing|invoice|refund|renew|cancel|subscri|\bpay|"
+        + "سعر|اسعار|ترقي|دفع|الغاء|تجديد|استرداد|فاتور|so3r|s3r|tagdeed",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(100));
+
+    /// <summary>
+    /// True for a short wording that asks for the learner's study plan in any supported language
+    /// (to see it, make it or change it) and is not about a subscription. It only runs after every
+    /// canonical intent has failed to match, so the horizon-specific plan intents keep their wordings.
+    /// </summary>
+    internal static bool IsStudyPlanRequest(string message, int words)
+    {
+        if (words > MaxLoggedWords || string.IsNullOrWhiteSpace(message)) return false;
+        var concepts = SamiText.Concepts(message);
+        if (!concepts.Contains("plan")) return false;
+        if (concepts.Any(NotAStudyPlanConcepts.Contains)) return false;
+        try
+        {
+            return !CommercialCue.IsMatch(SamiText.Normalize(message));
+        }
+        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
+
+    private const string StudyPlanIntakeBlock =
+        "## Study plan request (server note)\n"
+        + "The learner asked about their study plan (to see it, make it or change it). A study plan is NOT a "
+        + "fixed page and is not the same for everyone: it is built for this learner from what they chose at "
+        + "onboarding plus a short, fixed set of questions. Do not answer with a link alone.\n"
+        + "1. Call companion_get_study_plan and read the learner's saved profile in the context above, to see "
+        + "what already exists and which onboarding choices are saved (exam date, target scores, profession, "
+        + "weekly study hours, weak skills, availability).\n"
+        + "2. Ask ONLY for what is missing, as one short numbered list in the learner's own language and register, "
+        + "from this fixed set, in this order: (a) exam date, (b) target scores or just to pass, (c) study hours "
+        + "per week, (d) which skills feel weakest, (e) days or hours they cannot study (shifts, travel). Never ask "
+        + "for something already saved; never ask more than these five.\n"
+        + "3. When the answers are known, call companion_preview_study_plan with them, describe the result in "
+        + "plain words, and only after the learner agrees in a later message call companion_create_study_plan.\n"
+        + "4. Give the Study plan page link only after a plan exists, and only from a verified lookup.\n"
+        + "Never invent dates, scores or hours, and keep it short.";
 
     private static SamiTurnResolution Unmatched(
         SamiIntentMatchResult match, string message, int words, string languageTag, bool hasAttachments)
