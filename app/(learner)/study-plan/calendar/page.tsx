@@ -13,6 +13,7 @@ import {
 import { Button, Card, TabPanel, Tabs } from '@/components/ui';
 import { EmptyState } from '@/components/ui/empty-error';
 import { LearnerPageHero } from '@/components/domain';
+import { StudyPlanGoogleCalendarCard } from '@/components/domain/study-plan-google-calendar-card';
 import { AsyncStateWrapper } from '@/components/state';
 import { fetchStudyPlan } from '@/lib/api';
 import type { StudyPlanTask, SubTest } from '@/lib/mock-data';
@@ -151,6 +152,8 @@ export default function StudyPlanCalendarPage() {
         icon={CalendarIcon}
         accent="amber"
       />
+
+      <StudyPlanGoogleCalendarCard />
 
       {/* Toolbar */}
       <Card padding="sm" className="flex flex-wrap items-center justify-between gap-2">

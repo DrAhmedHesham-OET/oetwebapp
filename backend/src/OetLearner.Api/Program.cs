@@ -2348,6 +2348,9 @@ builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionJourneySe
     OetLearner.Api.Services.Companion.CompanionJourneyService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionAvailabilityService,
     OetLearner.Api.Services.Companion.CompanionAvailabilityService>();
+// F-117 / G05: learner Google Calendar, busy times only; shrinks (never adds) study capacity.
+builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionCalendarService,
+    OetLearner.Api.Services.Companion.CompanionCalendarService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Planner.INextBestActionService,
     OetLearner.Api.Services.Planner.NextBestActionService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IAiCreditCostService,
@@ -3349,6 +3352,7 @@ app.MapSamiLiveRunEndpoints();
 // read-only aggregates over existing telemetry, no new storage.
 app.MapCompanionAdminDashboardEndpoints();
 app.MapCompanionLearnerEndpoints();
+app.MapCompanionCalendarEndpoints();
 app.MapAiMeEndpoints();
 OetLearner.Api.Endpoints.AiAssistantEndpoints.MapAiAssistantEndpoints(app);
 app.MapAiAssistantProviderTelemetryEndpoints();

@@ -24,6 +24,7 @@ public partial class LearnerDbContext
     public DbSet<ErrorDnaOccurrence> ErrorDnaOccurrences => Set<ErrorDnaOccurrence>();
     public DbSet<CompanionJourney> CompanionJourneys => Set<CompanionJourney>();
     public DbSet<CompanionAvailability> CompanionAvailabilities => Set<CompanionAvailability>();
+    public DbSet<CompanionCalendarConnection> CompanionCalendarConnections => Set<CompanionCalendarConnection>();
     public DbSet<AiCreditCost> AiCreditCosts => Set<AiCreditCost>();
     public DbSet<CompanionHandoff> CompanionHandoffs => Set<CompanionHandoff>();
 
@@ -195,6 +196,11 @@ public partial class LearnerDbContext
         });
 
         modelBuilder.Entity<CompanionAvailability>(e =>
+        {
+            e.HasKey(x => x.UserId);
+        });
+
+        modelBuilder.Entity<CompanionCalendarConnection>(e =>
         {
             e.HasKey(x => x.UserId);
         });

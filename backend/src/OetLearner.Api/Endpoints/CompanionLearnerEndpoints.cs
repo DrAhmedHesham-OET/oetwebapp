@@ -1019,6 +1019,7 @@ public static class CompanionLearnerEndpoints
     private static async Task<IResult> ResetMemoryAsync(
         HttpContext http,
         LearnerDbContext db,
+        OetLearner.Api.Services.Companion.ICompanionCalendarService calendar,
         CancellationToken ct)
     {
         var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -1084,6 +1085,7 @@ public static class CompanionLearnerEndpoints
 
         var journeys = 0;
         var availability = 0;
+        var calendarConnections = 0;
         if (includePlanning)
         {
             journeys = await db.CompanionJourneys
@@ -1092,6 +1094,13 @@ public static class CompanionLearnerEndpoints
 
             availability = await db.CompanionAvailabilities
                 .Where(a => a.UserId == userId)
+                .ExecuteDeleteAsync(ct);
+
+            // A connected Google Calendar is planning data too (F-117): revoke the token at Google
+            // and delete the connection row (which holds the connected e-mail address).
+            await calendar.DisconnectAsync(userId, ct);
+            calendarConnections = await db.CompanionCalendarConnections
+                .Where(c => c.UserId == userId)
                 .ExecuteDeleteAsync(ct);
         }
 
@@ -1106,6 +1115,7 @@ public static class CompanionLearnerEndpoints
             pendingProposalsDeleted = pendingProposals,
             journeysDeleted = journeys,
             availabilityDeleted = availability,
+            calendarConnectionsDeleted = calendarConnections,
             retained = new
             {
                 preferences = "kept — reset separately with DELETE /v1/companion/preferences",

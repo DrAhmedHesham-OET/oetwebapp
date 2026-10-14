@@ -378,3 +378,31 @@ export interface CompanionHandoffSummary {
 export function fetchCompanionHandoffs(): Promise<{ handoffs: CompanionHandoffSummary[] }> {
   return apiRequest<{ handoffs: CompanionHandoffSummary[] }>('/v1/companion/handoffs');
 }
+
+/**
+ * F-117 / owner decision G05 — learner Google Calendar for study planning. Busy times only:
+ * event titles and details are never requested. Server-owned; no token ever reaches the client.
+ */
+export interface CompanionCalendarStatus {
+  /** False when the platform has no Google OAuth client configured. */
+  configured: boolean;
+  connected: boolean;
+  connectedEmail: string | null;
+  connectedAt: string | null;
+  lastCheckedAt: string | null;
+  lastError: string | null;
+}
+
+export function fetchCompanionCalendarStatus(): Promise<CompanionCalendarStatus> {
+  return apiRequest<CompanionCalendarStatus>('/v1/companion/calendar/status');
+}
+
+export function startCompanionCalendarConnect(): Promise<{ authorizationUrl: string; expiresAt: string }> {
+  return apiRequest<{ authorizationUrl: string; expiresAt: string }>('/v1/companion/calendar/google/connect', {
+    method: 'POST',
+  });
+}
+
+export function disconnectCompanionCalendar(): Promise<{ disconnected: boolean }> {
+  return apiRequest<{ disconnected: boolean }>('/v1/companion/calendar/connection', { method: 'DELETE' });
+}

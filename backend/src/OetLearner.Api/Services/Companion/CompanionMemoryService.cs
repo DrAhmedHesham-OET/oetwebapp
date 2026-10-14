@@ -518,7 +518,10 @@ public interface ICompanionAvailabilityService
     Task<int> MinutesAvailableOnAsync(string userId, DateOnly date, CancellationToken ct);
 }
 
-public sealed class CompanionAvailabilityService(LearnerDbContext db, TimeProvider clock) : ICompanionAvailabilityService
+public sealed class CompanionAvailabilityService(
+    LearnerDbContext db,
+    TimeProvider clock,
+    ICompanionCalendarService? calendar = null) : ICompanionAvailabilityService
 {
     public async Task<CompanionAvailability> GetAsync(string userId, CancellationToken ct)
         => await db.CompanionAvailabilities.FindAsync([userId], ct)
@@ -572,6 +575,16 @@ public sealed class CompanionAvailabilityService(LearnerDbContext db, TimeProvid
     }
 
     public async Task<int> MinutesAvailableOnAsync(string userId, DateOnly date, CancellationToken ct)
+    {
+        var declared = await DeclaredMinutesOnAsync(userId, date, ct);
+        if (declared <= 0 || calendar is null) return declared;
+
+        // A connected Google Calendar can only SHRINK the day (F-117): busy time never adds study time.
+        var busy = await calendar.BusyMinutesOnAsync(userId, date, ct);
+        return CompanionCalendarCapacity.Apply(declared, busy);
+    }
+
+    private async Task<int> DeclaredMinutesOnAsync(string userId, DateOnly date, CancellationToken ct)
     {
         var row = await GetAsync(userId, ct);
         var index = ((int)date.DayOfWeek + 6) % 7; // Monday=0

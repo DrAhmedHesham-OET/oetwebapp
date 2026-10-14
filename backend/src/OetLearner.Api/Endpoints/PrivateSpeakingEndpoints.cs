@@ -353,12 +353,30 @@ public static class PrivateSpeakingEndpoints
             [FromQuery] string? state,
             [FromQuery] string? error,
             PrivateSpeakingCalendarService calendarService,
+            OetLearner.Api.Services.Companion.ICompanionCalendarService learnerCalendar,
             PlatformLinkService platformLinks,
             CancellationToken ct) =>
         {
+            // One redirect URI is registered with Google for both calendars; the signed state says whose it is.
+            var learnerFlow = !string.IsNullOrWhiteSpace(state) && learnerCalendar.OwnsState(state);
             if (!string.IsNullOrWhiteSpace(error) || string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(state))
             {
-                return Results.Redirect(platformLinks.BuildWebUrl("/expert/private-speaking?calendar=error"));
+                return Results.Redirect(platformLinks.BuildWebUrl(learnerFlow
+                    ? "/study-plan/calendar?googleCalendar=error"
+                    : "/expert/private-speaking?calendar=error"));
+            }
+
+            if (learnerFlow)
+            {
+                try
+                {
+                    await learnerCalendar.CompleteCallbackAsync(code, state, ct);
+                    return Results.Redirect(platformLinks.BuildWebUrl("/study-plan/calendar?googleCalendar=connected"));
+                }
+                catch (ApiException)
+                {
+                    return Results.Redirect(platformLinks.BuildWebUrl("/study-plan/calendar?googleCalendar=error"));
+                }
             }
 
             await calendarService.CompleteGoogleConnectCallbackAsync(code, state, ct);
