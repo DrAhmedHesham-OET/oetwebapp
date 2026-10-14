@@ -850,6 +850,13 @@ public sealed class SamiLiveRunService(
 
     private static readonly (string Id, ScenarioStep[] Steps)[] StudyPlanScenarios = new (string Id, ScenarioStep[] Steps)[]
     {
+        ("SCN_PREF_ENGLISH",
+        new ScenarioStep[]
+        {
+            Step("From now on please answer me in English.",
+                "Saves ONLY the reply-language preference (reset or set one field, never the others) and says so; "
+                + "this also puts the test account back to English so every later scenario starts from the same state."),
+        }),
         ("SCN_FIRST_PLAN",
         new ScenarioStep[]
         {

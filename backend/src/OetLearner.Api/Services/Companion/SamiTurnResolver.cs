@@ -163,6 +163,16 @@ public sealed class SamiTurnResolver(
         var languageTag = script == SamiScript.Arabic ? "ar" : script == SamiScript.Mixed ? "mixed" : "en";
         if (message.Length == 0) return SamiTurnResolution.None(SamiIntentMatchResult.Empty(script), languageTag);
 
+        // "Yes, go ahead" / "Yes, start it" confirm what the assistant just proposed. They are not questions
+        // about the platform, and read bare they were matched to the wrong thing: "Yes, start it" opened the
+        // Reading-mock intent and "Yes, go ahead" got the 'could not verify' answer (live run, 14 Oct 2026),
+        // so a confirmation of a study plan or a journey never reached the model with its history. They go
+        // straight to the model, which has the conversation.
+        if (!input.HasAttachments && IsConfirmationReply(message))
+        {
+            return SamiTurnResolution.None(SamiIntentMatchResult.Empty(script), languageTag);
+        }
+
         var match = await matcher.MatchAsync(message, ct);
         var words = message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
@@ -519,6 +529,47 @@ public sealed class SamiTurnResolver(
         {
             return false;
         }
+    }
+
+    private static readonly HashSet<string> ConfirmingFirstWords = new(StringComparer.Ordinal)
+    {
+        "yes", "yeah", "yep", "yup", "ok", "okay", "sure", "confirm", "confirmed", "correct", "right", "agree",
+        "agreed", "alright", "proceed", "fine",
+        "ايوه", "اه", "نعم", "اكيد", "تمام", "موافق", "اوكي", "يلا", "ماشي", "صح", "صحيح", "اكد", "نفذ", "ابدا",
+        "aywa", "aiwa", "tamam", "mwafe2", "yalla", "ekmel", "nafez",
+    };
+
+    private static readonly HashSet<string> QuestionWords = new(StringComparer.Ordinal)
+    {
+        "where", "wheres", "how", "what", "whats", "why", "when", "who", "which",
+        "فين", "وين", "اين", "ازاي", "كيف", "ايه", "ماذا", "ليه", "لماذا", "امتي", "متي", "مين",
+        "fein", "feen", "ezay", "ezzay", "leh", "emta", "meen",
+    };
+
+    private static readonly HashSet<string> ConfirmingWordPairs = new(StringComparer.Ordinal)
+    {
+        "go ahead", "do it", "do that", "please do", "please create", "please start", "please go", "create it",
+        "start it", "apply it", "save it", "update it", "rebuild it", "that is", "thats right", "thats correct",
+    };
+
+    /// <summary>
+    /// True for a short reply that agrees to something already proposed ("Yes, go ahead", "Yes, start it",
+    /// "تمام ابدأها"). A message with a question mark is never one, and neither is a long one.
+    /// </summary>
+    internal static bool IsConfirmationReply(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message) || message.Length > 160) return false;
+        if (message.Contains('?') || message.Contains('؟')) return false;
+
+        var tokens = SamiText.Normalize(message).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length == 0 || tokens.Length > 18) return false;
+
+        // "ok where is the dashboard" still asks something: the matcher answers that one.
+        if (tokens.Any(QuestionWords.Contains)) return false;
+
+        if (ConfirmingFirstWords.Contains(tokens[0])) return true;
+        if (tokens.Length >= 2 && ConfirmingWordPairs.Contains(tokens[0] + " " + tokens[1])) return true;
+        return tokens.Length >= 2 && tokens[^2] == "go" && tokens[^1] == "ahead";
     }
 
     private const string StudyPlanIntakeBlock =
