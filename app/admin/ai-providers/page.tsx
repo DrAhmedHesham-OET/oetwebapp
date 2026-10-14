@@ -429,7 +429,11 @@ export default function AiProvidersPage() {
       else await updateAiProvider(editing.id, payload);
       setToast({ variant: 'success', message: creating ? 'Provider registered.' : 'Provider updated.' });
       setEditing(null); setCreating(false); setDiscoveredModels(null); await load();
-    } catch (e) { setToast({ variant: 'error', message: `Save failed: ${(e as Error).message}` }); }
+    } catch (e) {
+      // aiApi throws "HTTP <status>" and keeps the server's reason on `detail`; show the reason.
+      const reason = (e as { detail?: { message?: string } }).detail?.message;
+      setToast({ variant: 'error', message: `Save failed: ${reason ?? (e as Error).message}` });
+    }
   };
 
   const deactivate = async (id: string) => {

@@ -492,10 +492,14 @@ function normalizeProvider(row: AiProviderWireRow): AiProviderRow {
 }
 export const fetchAiProviders = async () =>
   (await aiApi<AiProviderWireRow[]>('/v1/admin/ai/providers')).map(normalizeProvider);
+// The create/update endpoints answer { id, code, apiKeyHint } only, with no dialect or category, so the
+// response must NOT go through normalizeProvider: that threw after the server had already saved the row
+// and showed a red "Save failed" for a save that had succeeded. Callers reload the list instead.
+export type AiProviderSaveResult = { id: string; code: string; apiKeyHint: string };
 export const createAiProvider = (body: Record<string, unknown>) =>
-  aiApi<AiProviderWireRow>('/v1/admin/ai/providers', { method: 'POST', body: JSON.stringify(body) }).then(normalizeProvider);
+  aiApi<AiProviderSaveResult>('/v1/admin/ai/providers', { method: 'POST', body: JSON.stringify(body) });
 export const updateAiProvider = (id: string, body: Record<string, unknown>) =>
-  aiApi<AiProviderWireRow>(`/v1/admin/ai/providers/${id}`, { method: 'PUT', body: JSON.stringify(body) }).then(normalizeProvider);
+  aiApi<AiProviderSaveResult>(`/v1/admin/ai/providers/${id}`, { method: 'PUT', body: JSON.stringify(body) });
 export const deactivateAiProvider = (id: string) =>
   aiApi<void>(`/v1/admin/ai/providers/${id}`, { method: 'DELETE' });
 
