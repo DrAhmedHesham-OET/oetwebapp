@@ -578,6 +578,38 @@ fees have no backing table at all.
 | Admin provider saves | The editor sent enum names the API cannot bind (HTTP 400 on every save) and a save result was run through a row normalizer; fixed in `dcfac7a0d`. |
 | Open for the owner | G07 (seven physical captures, accessibility pass, final register review), P13 acceptance, the refund/support-cost allocation rule (G06), and the Google consent-screen scope for F-117. |
 
+## Confidence-vs-accuracy learner picker, slice D6 (14 Oct 2026) - LIVE, owner QA pending
+
+G03 resolved: the control lives in practice and review only. The timed exam
+player is deliberately unchanged, so exam calibration is never collected
+under time pressure. The confidence column, the optional API field and the
+analysing tool already existed; nothing sent a value, so
+`ReadingAnswer.Confidence` stayed NULL and the signal could never produce
+data.
+
+| Item | State |
+| --- | --- |
+| Scope | A practice-mode picker on the active question (Guessed / Unsure / Fairly sure / Certain), optional by design - an unrated answer stays unrated and is excluded from calibration rather than assumed "unsure" (0 = guessed is a real value, so the client tests for null, not truthiness). The rating rides the answer autosave and persists immediately when the answer is already stored, so the picker alone produces data; ratings are never sent after a section locks. The submitted-attempt review returns each item's confidence plus a `confidenceSummary` (rated/unrated, confident-correct, confident-wrong, unsure-correct, unsure-wrong, per-level correct/total); `/results` renders the summary card and the per-question rating, with confident-but-wrong called out in place. |
+| Confirm gate | The picker is optional and never blocks submission; the exam player is untouched. |
+| Release | Code in `189f2d1c1`; live via Deploy production 38577275642. |
+| Register | F-070 moved PARTIAL -> EXISTS; counts then 144 EXISTS / 2 PARTIAL / 38 DEFERRED_BY_SOURCE. |
+| Evidence | Compiled in Build images only. **Not tested - owner QA.** |
+
+## Companion-surface WCAG 2.2 AA pass, slice D7 (14 Oct 2026) - LIVE, owner QA pending
+
+G07 open. The companion surface had never had its own accessibility pass, and
+the a11y test suites were deleted on 2026-10-08, so nothing was checked at
+all.
+
+| Item | State |
+| --- | --- |
+| Audit | Code-level pass over the companion page, the five panels and the chat. Clean: no clickable non-interactive elements (2.1.1), no `role=button/tab` without keyboard support (4.1.2), no `<img>` without alt (1.1.1), every form control labelled or wrapped in a `<label>` (1.3.1/4.1.2), no `outline-none` without a focus-visible replacement (2.4.7), no sub-24px icon targets (2.5.8), heading order intact (hero h1, panels h2/h3), and every token pair used passes AA contrast (muted #526072 on surface 6.36:1 and on background-light 5.88:1, primary #7c3aed on surface 5.65:1, white on primary 5.70:1). |
+| Fixed (4.1.3 status messages) | Every panel and the page rendered a bare `<Skeleton>` with nothing announced, and no panel handled a failed query: a load failure rendered as the empty state, telling a screen reader "no handoffs" when the truth was "could not load". Loading now renders inside `role="status" aria-busy` with an sr-only label and an aria-hidden skeleton (the Skeleton primitive documents exactly this contract), a failed load renders `role="alert"` with a real message, the empty state is gated on neither loading nor errored, and the preferences panel keeps its heading while loading instead of removing itself. New keys `companion.common.loading` / `companion.common.loadError`, en+ar in parity. |
+| Confirm gate | Presentation and semantics only: no data path, permission or write behaviour changed. |
+| Release | Code in `612c88a51`; live via Deploy production 38578739998. |
+| Register | F-160 moved PARTIAL -> EXISTS; counts now 145 EXISTS / 1 PARTIAL / 38 DEFERRED_BY_SOURCE = 184. |
+| Evidence | Compiled in Build images only. **Manual keyboard, screen-reader, zoom, Arabic RTL and native-shell acceptance remain owner QA (G07); nothing is machine-checked.** |
+
 ## Harness (local only, gitignored, never committed)
 
 `.tools-state/` — **outside the git repo**, local-only, never committed. Current

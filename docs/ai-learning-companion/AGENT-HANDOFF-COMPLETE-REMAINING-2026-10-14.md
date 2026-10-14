@@ -5,7 +5,7 @@
 bank"), deployed 2026-10-13T05:16Z, health `ok`, `migrations: ok`.
 **Register of record:** `traceability/FEATURE_TRACEABILITY_MATRIX.md` →
 **137 EXISTS / 17 PARTIAL / 19 MISSING / 11 DEFERRED_BY_SOURCE = 184** (F-021 was
-corrected to EXISTS in the same commit as this fix; the count above is the corrected one. D1 (13 Oct 2026, live `c50060c3f`) then moved F-007/F-008/F-044/F-090 PARTIAL -> EXISTS, so the running counts are 137/17/19/11; D2 (13 Oct 2026, live `3c88691dd`) then moved F-123 MISSING -> EXISTS, so the running counts are 138/17/18/11; D3 (14 Oct 2026, live `31855b17b`) then moved F-107 PARTIAL -> EXISTS, so the running counts are 139/16/18/11; D4 (14 Oct 2026, live `3e1f791ed`, Deploy production 38496332358) then moved F-028 PARTIAL -> EXISTS, so the running counts are 140/15/18/11; D5 (14 Oct 2026, live `4e72445b4`, Deploy production 38556635999) then moved F-132 PARTIAL -> EXISTS, so the running counts are 141/14/18/11).
+corrected to EXISTS in the same commit as this fix; the count above is the corrected one. D1 (13 Oct 2026, live `c50060c3f`) then moved F-007/F-008/F-044/F-090 PARTIAL -> EXISTS, so the running counts are 137/17/19/11; D2 (13 Oct 2026, live `3c88691dd`) then moved F-123 MISSING -> EXISTS, so the running counts are 138/17/18/11; D3 (14 Oct 2026, live `31855b17b`) then moved F-107 PARTIAL -> EXISTS, so the running counts are 139/16/18/11; D4 (14 Oct 2026, live `3e1f791ed`, Deploy production 38496332358) then moved F-028 PARTIAL -> EXISTS, so the running counts are 140/15/18/11; D5 (14 Oct 2026, live `4e72445b4`, Deploy production 38556635999) then moved F-132 PARTIAL -> EXISTS, so the running counts are 141/14/18/11; the D-014 disposition pass (14 Oct 2026) then re-dispositioned the policy and owner-gate rows, so the running counts are 143 EXISTS / 3 PARTIAL / 38 DEFERRED_BY_SOURCE; D6 (14 Oct 2026, live `189f2d1c1`, Deploy production 38577275642) then moved F-070 PARTIAL -> EXISTS, so the running counts are 144/2/38; D7 (14 Oct 2026, live `612c88a51`, Deploy production 38578739998) then moved F-160 PARTIAL -> EXISTS, so the running counts are 145/1/38).
 **Planning doc of record:** `REMAINING-WORK-AUDIT-AND-COMPLETION-PLAN-2026-10-12.md`
 (P01–P13, G01–G08).
 
@@ -64,7 +64,7 @@ These cannot be closed by an agent; each needs an owner decision or a physical/h
 
 ### Bucket C — register rows the plan dispositioned, not as "unbuilt" — §2 below
 
-14 PARTIAL and 18 MISSING rows remain (F-021 was corrected to EXISTS on 2026-10-14 — its code
+1 PARTIAL row remains after D6/D7 closed F-070 and F-160; the D-014 disposition pass moved the policy and owner-gate rows to DEFERRED_BY_SOURCE (F-021 was corrected to EXISTS on 2026-10-14 — its code
 path was already complete; F-007/F-008/F-044/F-090 moved to EXISTS on 2026-10-13 with the D1 learner score-evidence surfaces). **Most are NOT engineering backlog.** They fall into:
 (a) **Policy/Superseded** — the old requirement conflicts with a recorded owner decision,
 so the row needs a *documented disposition*, not code; (b) **Gate** — blocked on an owner
@@ -101,11 +101,11 @@ DEFERRED or EXISTS-as-superseded. **Do not build them.**
 | --- | --- | --- |
 | F-001 anonymous scope | G01 | Does package-only supersede F-001? |
 | F-076 Final 24-hours mode | G04 | Is it an entry point to the existing exam-eve template, or a distinct capability? Do **not** invent another planner. |
-| F-070 Confidence vs accuracy | G03 | Where does the learner answer control live — practice/review only, or optional timed-exam? Field + client integration are ready; timed-exam UX stays unchanged until chosen. |
+| F-070 Confidence vs accuracy | G03 | ~~Where does the learner answer control live — practice/review only, or optional timed-exam? Field + client integration are ready; timed-exam UX stays unchanged until chosen.~~ — **resolved 2026-10-14 (D6, live `189f2d1c1`)**: practice/review only; the picker ships on the practice player and the timed exam is unchanged. |
 | F-088 Audio analysis | G02 | Pronunciation inference must route to the existing Speaking/pronunciation service; never from ASR text. Await G02 scope confirmation. |
 | F-117 Calendar integration | G05 | Needs approved provider, OAuth scope, learner consent rules. Minimal busy intervals; existing shift/leave controls stay. |
 | F-150 Regional currency display | G06 | Needs an approved live pricebook; never guessed PPP bands. |
-| F-160 Accessibility WCAG 2.2 AA | G07 / P13 | Manual keyboard, screen-reader, zoom, RTL and native-shell acceptance remain. |
+| F-160 Accessibility WCAG 2.2 AA | G07 / P13 | ~~Manual keyboard, screen-reader, zoom, RTL and native-shell acceptance remain.~~ — **code-level pass done 2026-10-14 (D7, live `612c88a51`)**: the audit found the mechanical criteria clean and fixed the status-message defects (loading announced, failed loads no longer render as the empty state); the manual keyboard/screen-reader/zoom/RTL/native acceptance remains owner QA. |
 
 ### 2c. EXPANSION — excluded from controlled beta; needs product inputs (F-168…F-184)
 
@@ -137,7 +137,7 @@ gate, or expansion. Each is bounded and lives on the current design.
 | F-107 Support request | ~~Integrate a real `CustomerSupportCase` lifecycle once; expose tracking to the learner.~~ — moved to EXISTS on 2026-10-14 (D3, live `31855b17b`, Deploy production 38491791291): a support handoff opens the case in the same save with the deterministic ticket `companion-{handoffId}` (lifecycle once, audited) and the learner tracks it on the companion page; the 14-day access window stays a platform constant pending the owner. | P07 |
 | F-123 Tutor pre-session brief | ~~API exists (staff policy + assigned-expert check) but is **unconsumed by any client** — do not assume deployed/accepted. Missing client consumption + complete trend/adherence/focus.~~ — moved to EXISTS on 2026-10-13 (D2, live `3c88691dd`, Deploy production 38486907334): the worklist endpoint and the expert-console surfaces under `app/expert/sessions/**` (state-filtered cards open the brief: recommended focus, top weaknesses, recent scores, adherence, open questions, active plan). Owner manual QA pending. | P07 |
 | F-132 Revenue vs cost | ~~Unified contribution reporting incl. payment fees, refunds, support cost. **Unknown costs must stay labelled incomplete** — never fabricate totals.~~ — moved to EXISTS on 2026-10-14 (D5, live `4e72445b4`, Deploy production 38556635999): `GET /v1/admin/billing/contribution` reports the cash-basis window with FX-converted revenue USD minus platform-keyed AI cost; payment fees, support cost and refund fees stay null with reasons (never zero) and the page labels contribution an overstatement of margin by those untracked costs. | P12 |
-| F-160 Accessibility | (also 2b) The remediation remainder beyond G07. | P13 |
+| F-160 Accessibility | ~~(also 2b) The remediation remainder beyond G07.~~ — moved to EXISTS on 2026-10-14 (D7, live `612c88a51`, Deploy production 38578739998): the companion-surface WCAG 2.2 AA pass found the mechanical criteria clean (keyboard, roles, labels, alt, focus-visible, 24px targets, heading order, token contrast) and fixed the status-message defects (4.1.3); manual keyboard/screen-reader/zoom/RTL/native acceptance stays owner QA. | P13 |
 
 **Deeper depth follow-ups already noted as open but not register rows:** adherence *history*
 beyond the 7/28-day windows; deeper relevance matching at package/plan level; checkout-return
