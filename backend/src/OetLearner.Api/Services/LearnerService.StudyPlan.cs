@@ -30,6 +30,10 @@ public partial class LearnerService
         var plan = await GetActiveStudyPlanEntityAsync(userId, cancellationToken);
         var items = await db.StudyPlanItems.Where(x => x.StudyPlanId == plan.Id).OrderBy(x => x.DueDate).ToListAsync(cancellationToken);
         var latestJob = await GetLatestStudyPlanRegenerationJobAsync(plan.Id, cancellationToken);
+        // F-076 (G04) — the final-24-hours mode: countdown to the learner's CONFIRMED
+        // exam date plus a last-minute pack drawn from their own evidenced errors. A
+        // placeholder goal date yields no countdown, with the reason stated.
+        var finalDay = finalDayService is null ? null : await finalDayService.GetAsync(userId, cancellationToken);
 
         return new
         {
@@ -43,7 +47,8 @@ public partial class LearnerService
             statusReasonCode = latestJob?.StatusReasonCode,
             statusMessage = latestJob?.StatusMessage,
             retryAfterMs = latestJob?.RetryAfterMs,
-            lastTransitionAt = latestJob?.LastTransitionAt
+            lastTransitionAt = latestJob?.LastTransitionAt,
+            finalDay
         };
     }
 

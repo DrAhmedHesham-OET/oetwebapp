@@ -47,6 +47,7 @@ public partial class LearnerService(
     IInvoicePdfService? invoicePdfService = null,
     IPlanContentAvailabilityService? planContentAvailability = null,
     IManualPaymentService? manualPaymentService = null,
+    OetLearner.Api.Services.Planner.IFinalDayService? finalDayService = null,
     IPasswordHasher<ApplicationUserAccount>? passwordHasher = null,
     ILogger<LearnerService>? logger = null,
     IAssessmentScoreConversionService? scoreConversionService = null,

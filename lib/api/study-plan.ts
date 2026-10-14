@@ -9,7 +9,50 @@ import { type StudyPlanTask } from '../mock-data';
  */
 export async function fetchStudyPlan(): Promise<StudyPlanTask[]> {
   const plan = await apiRequest<ApiRecord>('/v1/study-plan');
-  return (plan.items ?? []).map((item: ApiRecord) => ({
+  return (plan.items ?? []).map(toStudyPlanTask);
+}
+
+/**
+ * F-076 (G04) — the final-24-hours mode. `examDate` is null unless the learner's
+ * date is CONFIRMED (a placeholder written at onboarding is refused, so the
+ * countdown never invents a deadline); `daysRemaining` is then null too.
+ */
+export interface StudyPlanFinalDayDrill {
+  pattern: string;
+  category: string;
+  subtest: string;
+  evidenceCount: number;
+  masteryScore: number;
+  dueForReview: boolean;
+  route: string;
+}
+
+export interface StudyPlanFinalDay {
+  examDate: string | null;
+  daysRemaining: number | null;
+  examDateConfirmed: boolean;
+  examDateSource: string;
+  isFinalDay: boolean;
+  isFinalWeek: boolean;
+  drills: StudyPlanFinalDayDrill[];
+  note: string;
+}
+
+/**
+ * One request for both the plan and the final-day block: the countdown and the
+ * last-minute drills come from the same payload, so the page never renders a
+ * plan without its countdown.
+ */
+export async function fetchStudyPlanSnapshot(): Promise<{ tasks: StudyPlanTask[]; finalDay: StudyPlanFinalDay | null }> {
+  const plan = await apiRequest<ApiRecord>('/v1/study-plan');
+  return {
+    tasks: (plan.items ?? []).map(toStudyPlanTask),
+    finalDay: (plan.finalDay as StudyPlanFinalDay | null) ?? null,
+  };
+}
+
+function toStudyPlanTask(item: ApiRecord): StudyPlanTask {
+  return {
     id: item.itemId,
     title: item.title,
     subTest: toSubTest(item.subtest),
@@ -21,7 +64,7 @@ export async function fetchStudyPlan(): Promise<StudyPlanTask[]> {
     contentId: item.contentId ?? undefined,
     type: item.itemType ?? undefined,
     route: typeof item.route === 'string' ? normalizeAppRoute(item.route) : undefined,
-  }));
+  };
 }
 
 export interface StudyPlanTaskUpdate extends Partial<StudyPlanTask> {

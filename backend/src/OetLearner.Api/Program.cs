@@ -1671,6 +1671,9 @@ builder.Services.AddScoped<SpacedRepetitionService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Planner.IStudyPlanEntitlementResolver,
     OetLearner.Api.Services.Planner.StudyPlanEntitlementResolver>();
 builder.Services.AddScoped<OetLearner.Api.Services.Planner.StudyPlanTemplateSelector>();
+// F-076 (G04) — the final-24-hours mode: countdown to a CONFIRMED exam date plus a
+// last-minute drill pack from the learner's own evidenced errors.
+builder.Services.AddScoped<OetLearner.Api.Services.Planner.IFinalDayService, OetLearner.Api.Services.Planner.FinalDayService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Planner.ContentPicker>();
 builder.Services.AddScoped<OetLearner.Api.Services.Planner.ReviewItemInjector>();
 builder.Services.AddScoped<OetLearner.Api.Services.Planner.IStudyPlanGenerator,

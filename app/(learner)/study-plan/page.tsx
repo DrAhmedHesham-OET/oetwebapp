@@ -25,7 +25,7 @@ import { EmptyState } from '@/components/ui/empty-error';
 import { MotionCollapse, MotionItem } from '@/components/ui/motion-primitives';
 import { AsyncStateWrapper } from '@/components/state';
 import { useAnalytics } from '@/hooks/use-analytics';
-import { fetchStudyPlan, updateStudyPlanTask } from '@/lib/api';
+import { fetchStudyPlanSnapshot, updateStudyPlanTask, type StudyPlanFinalDay } from '@/lib/api';
 import type { StudyPlanTask, SubTest } from '@/lib/mock-data';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { LearnerSkeleton } from '@/components/domain/learner-skeletons';
@@ -58,6 +58,7 @@ export default function StudyPlanPage() {
   const router = useRouter();
   const { track } = useAnalytics();
   const [tasks, setTasks] = useState<StudyPlanTask[]>([]);
+  const [finalDay, setFinalDay] = useState<StudyPlanFinalDay | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedRationale, setExpandedRationale] = useState<string | null>(null);
@@ -66,8 +67,9 @@ export default function StudyPlanPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchStudyPlan();
-      setTasks(data);
+      const snapshot = await fetchStudyPlanSnapshot();
+      setTasks(snapshot.tasks);
+      setFinalDay(snapshot.finalDay);
     } catch (e: unknown) {
       const err = e as { userMessage?: string; message?: string };
       setError(err.userMessage ?? err.message ?? 'Failed to load study plan.');
@@ -218,6 +220,88 @@ export default function StudyPlanPage() {
           </Link>
         )}
       />
+
+      {/* F-076 (G04) — the final-24-hours mode. A countdown only exists when the
+          exam date is CONFIRMED; otherwise the reason is stated rather than a
+          fabricated deadline. The drills are the learner's own evidenced errors. */}
+      {finalDay ? (
+        <section className="mb-6 space-y-3" data-testid="study-plan-final-day">
+          {finalDay.examDate && finalDay.daysRemaining !== null ? (
+            <div
+              className={`flex flex-wrap items-center gap-4 rounded-card border p-4 ${
+                finalDay.isFinalDay
+                  ? 'border-danger/30 bg-danger/5'
+                  : finalDay.isFinalWeek
+                    ? 'border-warning/30 bg-warning/5'
+                    : 'border-border bg-surface'
+              }`}
+            >
+              <span className="text-3xl font-black tabular-nums text-navy">
+                {finalDay.daysRemaining}
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-navy">
+                  {finalDay.daysRemaining === 0
+                    ? 'Exam today'
+                    : finalDay.daysRemaining === 1
+                      ? 'Exam tomorrow'
+                      : `Exam in ${finalDay.daysRemaining} days`}
+                </p>
+                <p className="mt-0.5 text-xs text-muted">
+                  {finalDay.examDate}
+                  {' · '}
+                  {finalDay.examDateSource === 'exam_booking' ? 'your booked sitting' : 'your exam date'}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-muted" data-testid="study-plan-final-day-note">{finalDay.note}</p>
+          )}
+
+          {finalDay.isFinalDay ? (
+            <div>
+              <LearnerSurfaceSectionHeader
+                title="Final 24 hours"
+                description="No new content today. These are your own evidenced weak spots, weakest first — rehearse them and stop."
+                icon={Clock}
+                className="mb-3"
+              />
+              {finalDay.drills.length > 0 ? (
+                <ul className="space-y-2" data-testid="study-plan-final-day-drills">
+                  {finalDay.drills.map((drill) => (
+                    <li key={`${drill.subtest}:${drill.pattern}`} className="rounded-card border border-border bg-surface p-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <p className="min-w-0 text-sm font-semibold text-navy">{drill.pattern}</p>
+                        <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold text-muted">
+                          {drill.subtest}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-muted">
+                        {drill.category}
+                        {' · '}
+                        seen {drill.evidenceCount}×
+                        {' · '}
+                        mastery {drill.masteryScore}%
+                        {drill.dueForReview ? ' · due for review' : ''}
+                      </p>
+                      <Link
+                        href={drill.route}
+                        prefetch={false}
+                        className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      >
+                        Rehearse this now
+                        <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden="true" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-muted">{finalDay.note}</p>
+              )}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       <AsyncStateWrapper
         status={asyncStatus}

@@ -286,8 +286,9 @@ export {
 } from './api/learner-home';
 // Study plan
 export {
-  fetchStudyPlan, updateStudyPlanTask, fetchStudyPlanSwapCandidates, applyStudyPlanSwap,
+  fetchStudyPlan, fetchStudyPlanSnapshot, updateStudyPlanTask, fetchStudyPlanSwapCandidates, applyStudyPlanSwap,
   type StudyPlanTaskUpdate, type StudyPlanSwapCandidate,
+  type StudyPlanFinalDay, type StudyPlanFinalDayDrill,
 } from './api/study-plan';
 // Writing practice
 export {
