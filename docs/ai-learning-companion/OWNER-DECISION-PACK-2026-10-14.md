@@ -82,14 +82,14 @@ any code and are not beta blockers. Reconciliation is a scope decision, not engi
 
 ## F. Decision checklist
 
-- [ ] G01 supersession recorded (or exception specified)
-- [ ] G02 dedicated-service boundary confirmed
-- [ ] G03 confidence placement chosen
-- [ ] G04 final-24-hours equivalence confirmed
-- [ ] G05 calendar scope decided (defer recommended)
-- [ ] G06 pricebook approved; refund/support-cost allocation stated; support-case window confirmed
+- [x] G01 supersession recorded (owner, 2026-10-14: package-only, no anonymous demo)
+- [x] G02 dedicated-service boundary confirmed (owner, 2026-10-14)
+- [x] G03 confidence placement chosen (owner, 2026-10-14: practice and review only)
+- [x] G04 final-24-hours equivalence confirmed (owner, 2026-10-14)
+- [x] G05 calendar scope decided (owner, 2026-10-14: Google Calendar now, busy times only; built as F-117)
+- [x] G06 pricebook approved as-is (owner, 2026-10-14); support-case window 14 days. Refund/support-cost allocation rule still to be stated by the owner (revenue-vs-AI-cost view keeps it labelled incomplete)
 - [ ] G07 seven captures + accessibility + final register review complete
-- [ ] G08 handover items confirmed; support owner named
+- [x] G08 support owner named: Dr Faisal Maqsood Anwar (owner, 2026-10-14). Handover items (runbooks) exist in this folder
 - [ ] P13 acceptance signature on one delivered build
 
 _All other remaining rows are owner-manual-QA or the expansion track; the agent-executable

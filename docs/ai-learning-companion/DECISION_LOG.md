@@ -8,6 +8,34 @@ undocumented chat messages or hidden assumptions." Owner instructions received i
 
 ---
 
+## D-014 · 2026-10-14 · Owner decision pack answered (G01-G08), dispositions and the calendar build
+
+**Decision.** The owner answered the decision pack in the session popups:
+
+| Gate | Decision |
+| --- | --- |
+| G01 | **Package-only; no anonymous demo.** The package-only policy supersedes F-001. No anonymous Sami grant or message cap is ever built. |
+| G02 | **Boundary confirmed.** Pronunciation and difficulty stay in the dedicated Speaking service; Sami does navigation plus real context from it, never live role-play or pronunciation from text. |
+| G03 | **Practice and review only.** The confidence-vs-accuracy control never appears in a timed exam. |
+| G04 | **Same as exam-eve.** Final-24-hours mode is the existing `sami-exam-eve` template; no distinct behaviour. |
+| G05 | **Google Calendar now, busy times only.** Read-only free/busy; no event writing; no Outlook. Built the same day (F-117). |
+| G06 | **Live pricebook approved as-is.** No regional/PPP bands (F-150 not built); the revenue-vs-AI-cost view keeps payment fees and support cost labelled incomplete. |
+| G08 | **14-day support-case access window; named support owner: Dr Faisal Maqsood Anwar.** |
+| Dispositions | F-001, F-014, F-019, F-066, F-136/137/138, F-144 and F-147 recorded as superseded by owner decision (documentation only, nothing built). |
+| Expansion | F-168..F-184 stay out of the controlled beta (a scope decision, not engineering). |
+
+Still the owner's by nature, not decidable by an agent: G07 (the seven physical captures,
+accessibility pass and the final register review) and P13 (accept one delivered build).
+
+**Calendar design (F-117).** Scope `calendar.freebusy` only, so event titles and details are
+never requested. Busy time only shrinks a day's study capacity: 10h+ busy in the learner's
+06:00-22:00 local window closes the day, 7h+ halves the declared minutes, and study time never
+exceeds the waking time left. The learner flow reuses the redirect URI the tutor calendar
+already registered with Google, so connecting needs no new Google configuration; it needs the
+platform Google OAuth client (already used for tutors) with the freebusy scope on its consent
+screen. The refresh token is encrypted at rest, revoked at Google and deleted on disconnect and
+on a full companion-data reset.
+
 ## D-013 · 2026-10-12 · Round 4: per-audience fallback model, staff Claude on the Max subscription, speech hint
 
 **Decision.** Owner round 4 (12 Oct 2026; recorded in

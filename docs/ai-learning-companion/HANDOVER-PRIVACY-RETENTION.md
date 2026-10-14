@@ -57,6 +57,7 @@ surfaces them in the companion panels:
 | Reset memory | `DELETE /v1/companion/memory` | Full reset, learner-initiated |
 | Teaching preferences | `GET`/`PUT /v1/companion/preferences` | Style, depth, English-only, worked examples |
 | Handoff history | `GET /v1/companion/handoffs` | Tutor/support escalations the learner raised |
+| Google Calendar (busy times only) | `GET /v1/companion/calendar/status`, `POST /v1/companion/calendar/google/connect`, `DELETE /v1/companion/calendar/connection` | Owner decision G05. The learner consents once on Google's own screen to `calendar.freebusy` only, so event titles, descriptions and attendees are never requested or stored. Only an encrypted refresh token and the connected e-mail are kept; busy intervals live in a 10-minute in-memory cache, not in the database. Disconnect (or a full `DELETE /v1/companion/memory?scope=all`) revokes the token at Google and deletes the row. A calendar can only shrink a day's study capacity, and a read failure never blocks planning |
 
 **Scoped vs full deletion is a real product guarantee**, not just an API shape: deleting one
 preference or entry must not remove scores, exam date, study history or errors (SAMI §3.2 and

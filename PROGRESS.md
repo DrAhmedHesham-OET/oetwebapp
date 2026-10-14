@@ -251,6 +251,11 @@ Older still: `git log -- PROGRESS.md`.
 - Owner approved: repair the companion embedding path (the legacy operation key overflowed varchar(64), so embeddings were hash vectors and vector retrieval ranked on noise), answer unsettled location questions in fixed wording after a server registry search, and add a Try a question admin probe. Vector search is now limited to chunks labelled with the semantic model; a bounded background pass re-embeds the rest; no hash vector is stored or compared.
 - Live in release 7fe8f8adf8d75339b6dc7eddff4634b9a765a42a (contains 87003015c): Build images 38465949317 and Deploy production 38467116505 succeeded; web, API ready and API live 200, serving-image proof passed. All 74 registry routes exist in the live route manifest. Not tested - owner QA; read Matching > Knowledge index vectors to watch the re-embed.
 
+### 2026-10-14 - Owner decisions, learner Google Calendar, Voyage voyage-4-large
+- Owner answered the Sami decision pack (D-014): package-only, boundary confirmed, practice/review-only confidence, exam-eve equivalence, Google Calendar busy times only, pricebook as-is, 14-day window, named support owner. Register now 143 EXISTS / 38 DEFERRED_BY_SOURCE / 3 PARTIAL.
+- F-117 shipped in `a639ec9cd` (Build images 38573884884, Deploy production 38574668072): learner Google Calendar via the tutor calendar's redirect URI, `calendar.freebusy` only, busy time shrinks study capacity. Not tested - owner QA.
+- Voyage defaults to `voyage-4-large` (`c329a185f`); provider-save HTTP 400 fixed (`dcfac7a0d`); matcher index rebuilt and calibrated. Not tested - owner QA.
+
 ### 2026-10-14 - Forced re-embed for the other embedding stores
 - Owner asked for the same repair on the remaining embedding callers. Codebase index, Writing scenario exemplars and live-class recording chunks now store only semantic vectors labelled `sem:{model}` (new `AiCodebaseChunks.EmbeddingModelId`); a bounded background pass plus a Re-embed now button on Matching re-embeds the rest, and the codebase retriever compares only current-model vectors.
 - Release: `d1545916a` failed to compile (staging slip); fix `c50060c3f` is live: Build images 38479741717, Deploy production 38480311416, health and serving-image proof passed. Not tested - owner QA.

@@ -567,6 +567,17 @@ fees have no backing table at all.
 | Register | F-132 moved PARTIAL -> EXISTS; counts now 141 EXISTS / 14 PARTIAL / 18 MISSING / 11 DEFERRED_BY_SOURCE = 184. |
 | Evidence | Compiled in Build images only. **Not tested - owner QA.** |
 
+## Owner decisions, calendar build and Voyage rollout (14 Oct 2026) - LIVE, owner QA pending
+
+| Item | State |
+| --- | --- |
+| Decisions | The owner answered the decision pack (D-014 in `DECISION_LOG.md`): G01 package-only, G02 boundary confirmed, G03 practice/review only, G04 exam-eve equivalence, G05 Google Calendar now (busy times only), G06 pricebook as-is, G08 14-day window and named support owner. Nine superseded rows and the 17 expansion rows are dispositioned in the register. |
+| Register | 143 EXISTS / 38 DEFERRED_BY_SOURCE / 3 PARTIAL (F-070 picker in flight in another session, F-088 and F-160 owner QA) = 184. F-117 and F-076 moved to EXISTS; F-150 not built by design. |
+| Google Calendar (F-117) | `a639ec9cd`: Build images 38573884884 and Deploy production 38574668072 succeeded; serving-image proof OK. Busy-times-only connect card on `/study-plan/calendar`; reuses the tutor calendar's registered redirect URI. **Not tested - owner QA** (needs the platform Google OAuth client with the freebusy scope on its consent screen). |
+| Voyage | Row `voyage` moved to `voyage-4-large` (`c329a185f`); a payment method on the Voyage account lifted the rate limit; the matcher index is Ready (1,620 wordings, 200 intents, 0 missing). Calibrate: coverage 73.3% / precision 98.7% from 0.50 to 0.70, so 0.72 stays. Knowledge and codebase vectors fill in on the 10-minute repair pass. |
+| Admin provider saves | The editor sent enum names the API cannot bind (HTTP 400 on every save) and a save result was run through a row normalizer; fixed in `dcfac7a0d`. |
+| Open for the owner | G07 (seven physical captures, accessibility pass, final register review), P13 acceptance, the refund/support-cost allocation rule (G06), and the Google consent-screen scope for F-117. |
+
 ## Harness (local only, gitignored, never committed)
 
 `.tools-state/` — **outside the git repo**, local-only, never committed. Current
