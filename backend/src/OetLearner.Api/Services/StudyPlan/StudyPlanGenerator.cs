@@ -81,6 +81,10 @@ public class StudyPlanGenerator(
         if (existingPlan is not null
             && trigger != StudyPlanGenerationTrigger.Manual
             && trigger != StudyPlanGenerationTrigger.AdminForce
+            // The Sami create tool runs only after the learner confirmed a previewed rebuild in a later message
+            // (and "I missed three days, rebuild it" changes none of the saved inputs), so an unchanged-inputs
+            // dedupe would answer "created" with 0 items and leave the old plan: a confirmed rebuild is explicit.
+            && trigger != StudyPlanGenerationTrigger.Companion
             && string.Equals(existingPlan.GenerationInputsHash, inputsHash, StringComparison.OrdinalIgnoreCase))
         {
             return new StudyPlanGenerationResult(existingPlan.Id, existingPlan.Version, 0, 0, inputsHash, true, selection.Template.Id);
