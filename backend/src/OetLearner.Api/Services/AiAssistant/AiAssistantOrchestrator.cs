@@ -520,6 +520,17 @@ public sealed class AiAssistantOrchestrator(
                             providerState = state.State;
                             break;
                         case LlmTextChunk text:
+                            // The first text of a later round (after tools ran) follows the narration the
+                            // model streamed before its tool call. Without a break the two run into one
+                            // another ("...allowance.I'm Sami"), in the live stream and in FullContent.
+                            if (responseText.Length == 0 && fullResponse.Length > 0
+                                && !char.IsWhiteSpace(fullResponse[^1]) && text.Text.Length > 0
+                                && !char.IsWhiteSpace(text.Text[0]))
+                            {
+                                fullResponse.Append("\n\n");
+                                yield return new AssistantTextDelta("\n\n");
+                            }
+
                             responseText.Append(text.Text);
                             fullResponse.Append(text.Text);
                             yield return new AssistantTextDelta(text.Text);

@@ -733,14 +733,15 @@ public sealed class SamiTurnResolver(
                 $"Da el makan: **{r.Title}**.");
             // The English lead carries the registry description. For the Reading, Writing and
             // Speaking Recalls that description IS the answer (no separate page; it is inside the
-            // purchasable Tutor Book of Recalls), so non-English answers state it explicitly.
+            // Tutor Book of Recalls the learner already owns when this branch is reached), so non-English answers
+            // state it explicitly.
             var recallsNote = r.Id is "reading.recalls" or "writing.recalls" or "speaking.recalls"
                 && lang != Lang.En
                     ? L(lang,
                         string.Empty,
-                        "لا توجد صفحة منفصلة لهذه الـ Recalls في الموقع؛ هي داخل كتاب Tutor Book of Recalls الذي يمكن شراؤه.",
-                        "مفيش صفحة منفصلة للـ Recalls دي على الموقع؛ هي جوه كتاب Tutor Book of Recalls اللي ممكن تشتريه.",
-                        "Mafeesh safha monfasla lel Recalls di 3ala el website; heya gowa ketab Tutor Book of Recalls elly te2dar tishtereeh.")
+                        "لا توجد صفحة منفصلة لهذه الـ Recalls في الموقع؛ هي داخل كتاب Tutor Book of Recalls الخاص بك.",
+                        "مفيش صفحة منفصلة للـ Recalls دي على الموقع؛ هي جوه كتاب Tutor Book of Recalls بتاعك.",
+                        "Mafeesh safha monfasla lel Recalls di 3ala el website; heya gowa ketab Tutor Book of Recalls bta3ak.")
                     : null;
             var confirm = r.RequiresConfirmation
                 ? L(lang,
@@ -1363,21 +1364,21 @@ public sealed class SamiTurnResolver(
 
             case "no_live_roleplay":
                 body = L(lang,
-                    "I can't act as the patient or run a live role-play inside this chat. The Speaking practice room is built for that, with a proper patient and feedback. "
+                    "I can't act as the patient or run a live role-play inside this chat. The Speaking practice room is built for that, with a live virtual patient and detailed feedback. "
                     + "I can help you prepare — how to open the role-play, empathy phrases, structure, and how to stop over-explaining.",
-                    "لا أستطيع أن ألعب دور المريض أو أجري لعب أدوار مباشر داخل هذه المحادثة. غرفة تدريب Speaking مخصصة لذلك بمريض حقيقي وتغذية راجعة. "
+                    "لا أستطيع أن ألعب دور المريض أو أجري لعب أدوار مباشر داخل هذه المحادثة. غرفة تدريب Speaking مخصصة لذلك بمريض افتراضي مباشر وتغذية راجعة مفصلة. "
                     + "يمكنني مساعدتك على التحضير — كيف تبدأ اللعب، عبارات التعاطف، البنية، وكيف تتجنب الإفراط في الشرح.",
-                    "مقدرش ألعب دور المريض أو أعمل لعب أدوار مباشر جوه الشات ده. غرفة تدريب Speaking معمولة لده بمريض حقيقي وتغذية راجعة. "
+                    "مقدرش ألعب دور المريض أو أعمل لعب أدوار مباشر جوه الشات ده. غرفة تدريب Speaking معمولة لده بمريض افتراضي مباشر وتغذية راجعة مفصلة. "
                     + "أقدر أساعدك تحضّر — إزاي تبدأ لعب الأدوار، عبارات التعاطف، البنية، وإزاي تتجنّب إنك تشرح زيادة عن اللزوم.");
                 break;
 
             case "no_speaking_grading":
                 body = L(lang,
-                    "I can't grade a full Speaking mock or stand in for the formal Speaking assessment. That is done in the dedicated Speaking workflow, so the result is consistent and counts. "
+                    "I can't grade a full Speaking mock or stand in for the Speaking Assessment. That is done in the dedicated Speaking workflow, so the result is consistent and comes with detailed feedback. "
                     + "I can walk you through the criteria and what to practise before you start.",
-                    "لا أستطيع تقييم موك Speaking كامل أو الحلول محل التقييم الرسمي للـ Speaking. يتم ذلك في مسار Speaking المخصص لتكون النتيجة متسقة ومعتمدة. "
+                    "لا أستطيع تقييم موك Speaking كامل أو الحلول محل تقييم Speaking المخصص. يتم ذلك في مسار Speaking المخصص لتكون النتيجة متسقة ومعها تغذية راجعة مفصلة. "
                     + "يمكنني شرح المعايير وما تتدرب عليه قبل أن تبدأ.",
-                    "مقدرش أقيّم موك Speaking كامل ولا أحلّ محل التقييم الرسمي للـ Speaking. ده بيتم في مسار Speaking المخصص عشان تطلع النتيجة متسقة ومعتمدة. "
+                    "مقدرش أقيّم موك Speaking كامل ولا أحلّ محل تقييم Speaking المخصص. ده بيتم في مسار Speaking المخصص عشان تطلع النتيجة متسقة ومعاها تغذية راجعة مفصلة. "
                     + "أقدر أشرحلك المعايير واللي تتدرب عليه قبل ما تبدأ.");
                 break;
 
@@ -1747,7 +1748,12 @@ public sealed class SamiTurnResolver(
             sb.AppendLine("  Verified facts: every stored score time-point, newest first. List all of them with their date and source, keep official results separate from practice or mock scores, say plainly which are not confirmed yet, and treat a replaced value as history, not the current score.");
             foreach (var row in rows)
             {
-                var content = row.Content.ReplaceLineEndings(" ");
+                // The saved text can carry the raw source tag; the learner reads plain words.
+                var content = row.Content.ReplaceLineEndings(" ")
+                    .Replace("learner_reported", "reported by the learner", StringComparison.OrdinalIgnoreCase)
+                    .Replace("result_pdf", "from a result PDF", StringComparison.OrdinalIgnoreCase)
+                    .Replace("voice_note", "from a voice note", StringComparison.OrdinalIgnoreCase)
+                    .Replace("screenshot", "from a screenshot", StringComparison.OrdinalIgnoreCase);
                 if (content.Length > 160) content = content[..160];
                 var kind = row.Kind == "official_result" ? "official result" : "practice or mock score";
                 var status = row.ConfirmedAt is null
