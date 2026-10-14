@@ -496,10 +496,23 @@ export const fetchAiProviders = async () =>
 // response must NOT go through normalizeProvider: that threw after the server had already saved the row
 // and showed a red "Save failed" for a save that had succeeded. Callers reload the list instead.
 export type AiProviderSaveResult = { id: string; code: string; apiKeyHint: string };
+// The API binds `dialect` and `category` as numbers: those two enums carry no JsonStringEnumConverter and
+// there is no global one, so a name such as "OpenAiCompatible" is rejected with HTTP 400 before the
+// handler runs. The editor holds the names (see normalizeProvider), so convert back at the boundary.
+const wireCode = (names: Record<number, string>, value: unknown) => {
+  if (typeof value !== 'string') return value;
+  const hit = Object.entries(names).find(([, name]) => name === value);
+  return hit ? Number(hit[0]) : value;
+};
+const toWireProviderBody = (body: Record<string, unknown>): Record<string, unknown> => ({
+  ...body,
+  dialect: wireCode(providerDialects, body.dialect),
+  category: wireCode(providerCategories, body.category),
+});
 export const createAiProvider = (body: Record<string, unknown>) =>
-  aiApi<AiProviderSaveResult>('/v1/admin/ai/providers', { method: 'POST', body: JSON.stringify(body) });
+  aiApi<AiProviderSaveResult>('/v1/admin/ai/providers', { method: 'POST', body: JSON.stringify(toWireProviderBody(body)) });
 export const updateAiProvider = (id: string, body: Record<string, unknown>) =>
-  aiApi<AiProviderSaveResult>(`/v1/admin/ai/providers/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+  aiApi<AiProviderSaveResult>(`/v1/admin/ai/providers/${id}`, { method: 'PUT', body: JSON.stringify(toWireProviderBody(body)) });
 export const deactivateAiProvider = (id: string) =>
   aiApi<void>(`/v1/admin/ai/providers/${id}`, { method: 'DELETE' });
 

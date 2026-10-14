@@ -228,7 +228,9 @@ export function AiProviderCapabilityPanel() {
     if (!selectedRow) return;
     setSavingEffort(model);
     try {
-      await updateAiProvider(selectedRow.id, { reasoningEffort: effort });
+      // The endpoint replaces the whole row, so send the whole row: a body with only reasoningEffort
+      // would reset dialect, price and the Active flag to their defaults.
+      await updateAiProvider(selectedRow.id, { ...selectedRow, reasoningEffort: effort });
       setProviders(prev => prev.map(p => (p.code === selectedRow.code ? { ...p, reasoningEffort: effort } : p)));
       setToast({ variant: 'success', message: `Reasoning effort for ${selectedRow.code} is now "${effort}".` });
     } catch (e) {
