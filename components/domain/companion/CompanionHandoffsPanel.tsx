@@ -66,9 +66,17 @@ export function CompanionHandoffsPanel() {
       <h2 className="text-sm font-semibold text-navy">{t('companion.handoffs.title')}</h2>
       <p className="mt-1 text-xs text-muted">{t('companion.handoffs.description')}</p>
 
-      {handoffs.isLoading && <Skeleton className="mt-3 h-16 w-full rounded-xl" />}
+      {handoffs.isLoading && (
+        <div role="status" aria-busy="true" className="mt-3">
+          <span className="sr-only">{t('companion.common.loading')}</span>
+          <Skeleton aria-hidden="true" className="h-16 w-full rounded-xl" />
+        </div>
+      )}
+      {handoffs.isError && (
+        <p role="alert" className="mt-3 text-xs text-danger-strong">{t('companion.common.loadError')}</p>
+      )}
 
-      {!handoffs.isLoading && rows.length === 0 && (
+      {!handoffs.isLoading && !handoffs.isError && rows.length === 0 && (
         <p className="mt-3 text-xs text-muted">{t('companion.handoffs.empty')}</p>
       )}
 

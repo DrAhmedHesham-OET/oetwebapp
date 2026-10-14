@@ -45,7 +45,7 @@ export function CompanionMemoryPanel() {
 
   const noteCount = memory.data?.notes.length ?? 0;
   const bookmarkCount = memory.data?.bookmarks.length ?? 0;
-  const isEmpty = !memory.isLoading && noteCount === 0 && bookmarkCount === 0;
+  const isEmpty = !memory.isLoading && !memory.isError && noteCount === 0 && bookmarkCount === 0;
 
   return (
     <Card padding="md">
@@ -78,7 +78,15 @@ export function CompanionMemoryPanel() {
 
       <p className="mt-1 text-xs text-muted">{t('companion.memory.description')}</p>
 
-      {memory.isLoading && <Skeleton className="mt-3 h-16 w-full rounded-xl" />}
+      {memory.isLoading && (
+        <div role="status" aria-busy="true" className="mt-3">
+          <span className="sr-only">{t('companion.common.loading')}</span>
+          <Skeleton aria-hidden="true" className="h-16 w-full rounded-xl" />
+        </div>
+      )}
+      {memory.isError && (
+        <p role="alert" className="mt-3 text-xs text-danger-strong">{t('companion.common.loadError')}</p>
+      )}
 
       {isEmpty && <p className="mt-3 text-xs text-muted">{t('companion.memory.empty')}</p>}
 

@@ -126,5 +126,7 @@
   "companion.handoffs.case.open": "Support case {ticket} — open until {date}",
   "companion.handoffs.case.closed": "Support case {ticket} — closed",
   "companion.handoffs.case.expired": "Support case {ticket} — access window ended {date}",
-  "companion.handoffs.footnote": "Statuses are updated by the support team. Quote the ticket id when you email support."
+  "companion.handoffs.footnote": "Statuses are updated by the support team. Quote the ticket id when you email support.",
+  "companion.common.loading": "Loading…",
+  "companion.common.loadError": "This section could not be loaded. Try again in a moment."
 }

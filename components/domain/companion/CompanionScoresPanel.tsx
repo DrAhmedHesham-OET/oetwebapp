@@ -163,9 +163,17 @@ export function CompanionScoresPanel() {
         />
       )}
 
-      {scores.isLoading && <Skeleton className="mt-3 h-24 w-full rounded-xl" />}
+      {scores.isLoading && (
+        <div role="status" aria-busy="true" className="mt-3">
+          <span className="sr-only">{t('companion.common.loading')}</span>
+          <Skeleton aria-hidden="true" className="h-24 w-full rounded-xl" />
+        </div>
+      )}
+      {scores.isError && (
+        <p role="alert" className="mt-3 text-xs text-danger-strong">{t('companion.common.loadError')}</p>
+      )}
 
-      {!scores.isLoading && !hasRecorded && !proposal && (
+      {!scores.isLoading && !scores.isError && !hasRecorded && !proposal && (
         <p className="mt-3 text-xs text-muted">{t('companion.scores.empty')}</p>
       )}
 

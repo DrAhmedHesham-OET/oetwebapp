@@ -63,9 +63,17 @@ export function CompanionMistakesPanel() {
       <h2 className="text-sm font-semibold text-navy">{t('companion.mistakes.title')}</h2>
       <p className="mt-1 text-xs text-muted">{t('companion.mistakes.description')}</p>
 
-      {mistakes.isLoading && <Skeleton className="mt-3 h-16 w-full rounded-xl" />}
+      {mistakes.isLoading && (
+        <div role="status" aria-busy="true" className="mt-3">
+          <span className="sr-only">{t('companion.common.loading')}</span>
+          <Skeleton aria-hidden="true" className="h-16 w-full rounded-xl" />
+        </div>
+      )}
+      {mistakes.isError && (
+        <p role="alert" className="mt-3 text-xs text-danger-strong">{t('companion.common.loadError')}</p>
+      )}
 
-      {!mistakes.isLoading && rows.length === 0 && (
+      {!mistakes.isLoading && !mistakes.isError && rows.length === 0 && (
         <p className="mt-3 text-xs text-muted">{t('companion.mistakes.empty')}</p>
       )}
 

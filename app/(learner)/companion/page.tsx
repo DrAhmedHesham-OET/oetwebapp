@@ -114,7 +114,13 @@ export default function CompanionPage() {
       : t('companion.status.offline');
 
   if (session.isLoading) {
-    return <Skeleton className="h-64 w-full rounded-2xl" />;
+    // F-160 — announce the load instead of showing a silent skeleton.
+    return (
+      <div role="status" aria-busy="true">
+        <span className="sr-only">{t('companion.common.loading')}</span>
+        <Skeleton aria-hidden="true" className="h-64 w-full rounded-2xl" />
+      </div>
+    );
   }
 
   // Fail closed: an unreadable session is treated exactly like a disabled one.

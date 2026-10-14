@@ -126,5 +126,7 @@
   "companion.handoffs.case.open": "قضية الدعم {ticket} — مفتوحة حتى {date}",
   "companion.handoffs.case.closed": "قضية الدعم {ticket} — مغلقة",
   "companion.handoffs.case.expired": "قضية الدعم {ticket} — انتهت فترة الوصول في {date}",
-  "companion.handoffs.footnote": "يحدّث فريق الدعم هذه الحالات. اذكر رقم القضية عند مراسلة الدعم."
+  "companion.handoffs.footnote": "يحدّث فريق الدعم هذه الحالات. اذكر رقم القضية عند مراسلة الدعم.",
+  "companion.common.loading": "جارٍ التحميل…",
+  "companion.common.loadError": "تعذّر تحميل هذا القسم. حاول مرة أخرى بعد قليل."
 }

@@ -64,15 +64,24 @@ export function CompanionPreferencesPanel() {
     });
   };
 
-  if (preferences.isLoading) {
+  if (!current) {
+    // Keep the heading and announce the state instead of removing the panel:
+    // a panel that vanishes is silent to a screen reader and reads as "no
+    // preferences exist" when the load actually failed.
     return (
       <Card padding="md">
-        <Skeleton className="h-24 w-full" />
+        <h2 className="text-sm font-semibold text-navy">{t('companion.style.title')}</h2>
+        {preferences.isLoading ? (
+          <div role="status" aria-busy="true" className="mt-3">
+            <span className="sr-only">{t('companion.common.loading')}</span>
+            <Skeleton aria-hidden="true" className="h-24 w-full" />
+          </div>
+        ) : preferences.isError ? (
+          <p role="alert" className="mt-3 text-xs text-danger-strong">{t('companion.common.loadError')}</p>
+        ) : null}
       </Card>
     );
   }
-
-  if (!current) return null;
 
   return (
     <Card padding="md">
