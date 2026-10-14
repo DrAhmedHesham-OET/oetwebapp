@@ -138,16 +138,23 @@ public sealed class CompanionPronunciationEvidenceTool(
         }
 
         // Real labels from real drill content: the phoneme code alone (an IPA
-        // symbol) is not something to read back to a learner.
+        // symbol) is not something to read back to a learner. An ACTIVE drill is
+        // preferred when a phoneme has more than one, because the dedicated
+        // service's own browse list shows only active drills — a deep link
+        // should not send the learner somewhere its own service would not list.
         var codes = measured.Select(m => m.PhonemeCode).ToList();
         var drillRows = await db.PronunciationDrills
             .AsNoTracking()
             .Where(d => codes.Contains(d.TargetPhoneme))
-            .Select(d => new { d.Id, d.TargetPhoneme, d.Label, d.Focus })
+            .Select(d => new { d.Id, d.TargetPhoneme, d.Label, d.Focus, d.Status })
             .ToListAsync(ct);
         var drillByPhoneme = drillRows
             .GroupBy(d => d.TargetPhoneme)
-            .ToDictionary(g => g.Key, g => g.OrderBy(d => d.Id, StringComparer.Ordinal).First());
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(d => d.Status == "active")
+                    .ThenBy(d => d.Id, StringComparer.Ordinal)
+                    .First());
 
         object PhonemeRow(string code, double score, int attempts, DateTimeOffset lastPracticed, DateTimeOffset? nextDue, int intervalDays)
         {
