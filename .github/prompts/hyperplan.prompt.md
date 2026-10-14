@@ -1,7 +1,7 @@
 ---
 name: "hyperplan"
 description: "Create an adversarial multi-perspective plan before risky work."
-agent: "OET OmO Orchestrator"
+agent: "Atlas Prime Planner"
 argument-hint: "Risky goal or architecture problem"
 tools: ["agent", "read", "search", "web", "todo"]
 ---

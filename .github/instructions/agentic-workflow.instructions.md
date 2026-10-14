@@ -65,6 +65,6 @@ Externalized working memory. Three layers, exclusive ownership — no file has t
 ## Specialist agents (optional)
 
 Use Superpowers as the general-purpose primary. For repo-specific lanes, the workspace OET agents are
-available: Explorer (discovery), Planner (sequencing), Implementer (edits), Security Reviewer,
-QA Validator, Reviewer. OmO/Ralph agents add PRD/PROGRESS loop memory for long autonomous runs.
+available: Atlas Prime Planner, OET Explorer (discovery), OET Planner (sequencing), OET Implementer (edits),
+OET Security Reviewer, OET Reviewer, OET OmO Explorer, and OET OmO Oracle.
 Use specialist workflows when they fit; do not over-orchestrate simple tasks.

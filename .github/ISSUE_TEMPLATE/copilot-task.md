@@ -23,11 +23,10 @@ assignees: []
 
 ## Suggested Agent Mode
 
-- [ ] OET OmO Orchestrator / ultrawork
+- [ ] Atlas Prime Planner / ultrawork
 - [ ] OET Planner / planning
 - [ ] OET Implementer / implementation
 - [ ] OET Reviewer / review
-- [ ] RalphCopilot / PRD loop
 
 ## Validation Evidence Required
 

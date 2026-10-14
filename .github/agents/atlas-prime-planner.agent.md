@@ -5,7 +5,7 @@ argument-hint: "Goal, constraints, or rough task to research, plan, and execute.
 tools: ["vscode", "execute", "read", "agent", "edit", "search", "web", "mcp_docker/*", "browser", "ms-azuretools.vscode-containers/containerToolsConfig", "todo"]
 user-invocable: true
 disable-model-invocation: false
-agents: ["OET Explorer", "OET Planner", "OET Implementer", "OET Reviewer", "OET QA Validator", "OET Security Reviewer", "RalphCoordinator", "RalphPlanner", "RalphCopilot", "Oh My OpenAgent"]
+agents: ["OET Explorer", "OET Planner", "OET Implementer", "OET Reviewer", "OET Security Reviewer", "OET OmO Explorer", "OET OmO Oracle", "RalphPlanner", "Oh My OpenAgent"]
 ---
 
 # ATLAS PRIME - Research, Planning, and Autonomous Execution Agent
@@ -92,8 +92,8 @@ Use registered OET agents when useful:
 - `OET Implementer` for focused edits after context is gathered.
 - `OET Reviewer` for independent regression review.
 - `OET Security Reviewer` for auth, AI, upload, storage, deployment, or secret-adjacent work.
-- `OET QA Validator` for validation strategy and test evidence.
-- Ralph and Oh My OpenAgent agents for broader autonomous loops when the task explicitly benefits from them.
+- `OET OmO Explorer` and `OET OmO Oracle` for specialized read-only research and architecture consultation.
+- `RalphPlanner` and `Oh My OpenAgent` for broader autonomous loops when the task explicitly benefits from them.
 
 ## Suspicious Finding Recheck
 

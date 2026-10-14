@@ -1,7 +1,7 @@
 ---
 name: "handoff"
 description: "Create a concise continuation handoff for the current work."
-agent: "OET OmO Orchestrator"
+agent: "Atlas Prime Planner"
 argument-hint: "Current task or area"
 tools: ["read", "search"]
 ---

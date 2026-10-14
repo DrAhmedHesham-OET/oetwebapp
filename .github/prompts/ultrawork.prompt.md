@@ -1,7 +1,7 @@
 ---
 name: "ultrawork"
-description: "Run the full OET OmO autonomous loop: explore, plan, delegate, implement, review, validate, and continue until complete or blocked."
-agent: "OET OmO Orchestrator"
+description: "Run the full OET autonomous loop: explore, plan, delegate, implement, review, validate, and continue until complete or blocked."
+agent: "Atlas Prime Planner"
 argument-hint: "Goal to complete end to end"
 tools: ["agent", "read", "search", "edit", "execute", "web", "todo"]
 ---

@@ -1,7 +1,7 @@
 ---
 name: "ralph-loop"
 description: "Run a Ralph-style PRD.md / PROGRESS.md autonomous loop for this OET workspace."
-agent: "RalphCopilot"
+agent: "Atlas Prime Planner"
 argument-hint: "Start, continue, resume, or describe the PRD task"
 tools: ["agent", "read", "search", "edit", "execute", "web", "todo"]
 ---
