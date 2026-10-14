@@ -2,10 +2,10 @@
 
 Session: agent-consolidation
 Goal: The repo has one OET Orchestrator agent plus four hidden specialists with full tool access, every other agent is deleted, and every reference points at the five.
-Mode: execute
-Updated: 2026-10-14T20:05:26Z
+Mode: done
+Updated: 2026-10-14T20:18:00Z
 Branch: main
-HEAD: a4afb72fe
+HEAD: f5bc6335b
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -68,12 +68,14 @@ Implementer and Reviewer. None has a `tools` key, so each gets every tool. It al
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
 | ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| deploy | production-deploy.yml | NOT RUN | NOT RUN |
+| deploy | production-deploy.yml | SHIP-WATCH_NOTHING_TO_DEPLOY RELEASE_NO_DEPLOYMENT_INPUTS f5bc6335b | SKIPPED |
 
 ## Blockers
 
-- None.
+- The repo stays PUBLIC because `PUBLIC_WINDOW_HOLDERS` holds a stale entry, `DESKTOP-ISMR85K#5232`. That PID is not running on this host, and no lease file, lock or session log identifies its owner. It has blocked every ship's private flip since at least 2026-10-12 22:35Z. The owner must clear it; agents may not drop another holder.
 
 ## Next action
 
-1. Run `pnpm run ship:gate` and `pnpm run ax:check`, commit the explicit paths, then `pnpm run ship` (expect `SHIP-WATCH_NOTHING_TO_DEPLOY`).
+1. Owner: confirm no ship is running, then run `gh variable set PUBLIC_WINDOW_HOLDERS --repo jerryboganda/oetwebapp --body '[]'`, `node scripts/ship/ship.mjs --may-flip-private` (must exit 0), then flip the repo private.
+2. Owner QA: open a new session, pick OET Orchestrator, and confirm it delegates to the four specialists.
+3. Owner decides the stale test lines in `.github/copilot-instructions.md` and the wrong project names in `.claude/commands/new-migration.md`.

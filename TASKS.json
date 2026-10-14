@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-14T00:00:00Z",
+  "updated": "2026-10-14T20:18:00Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -361,13 +361,14 @@
     {
       "id": "AGT-01",
       "title": "Consolidate agents to OET Orchestrator + 4 hidden specialists",
-      "status": "in_progress",
+      "status": "done",
       "owner": "agent-consolidation",
       "blockedBy": [],
       "verify": "ship:gate; ship ends SHIP-WATCH_NOTHING_TO_DEPLOY (no build input touched); owner QA in a new session",
       "evidence": [
         "Five agents in .github/agents: OET Orchestrator (user-invocable) plus hidden Explorer, Planner, Implementer, Reviewer; no tools key. Jev chose the set (0.95).",
-        "Deleted 4 repo agents, all 20 user-level agents (backup in the session folder), the oet-security-reviewer Codex skill and the tdd prompt; references repointed. Not tested - owner QA."
+        "Deleted 4 repo agents, all 20 user-level agents (backup in the session folder), the oet-security-reviewer Codex skill and the tdd prompt; references repointed. Not tested - owner QA.",
+        "f5bc6335b pushed; ship ended SHIP-WATCH_NOTHING_TO_DEPLOY RELEASE_NO_DEPLOYMENT_INPUTS. Repo kept PUBLIC by stale holder DESKTOP-ISMR85K#5232 (owner to clear). Functional QA not tested - owner QA."
       ]
     }
   ]
