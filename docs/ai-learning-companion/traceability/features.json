@@ -2371,10 +2371,10 @@
    "estimate_days": "TO VERIFY - developer after repository audit",
    "phase": "Stage 2-3",
    "dependencies": "Admin roles + analytics + audit log",
-   "implementation_status": "PARTIAL",
+   "implementation_status": "EXISTS",
    "notes": "",
-   "repo_evidence": "`AiBudgetService`, `AiBudgetAlertService`, `AiBudgetOverrideService`, `AiPricingResolver`, `AiLedgerReconciliationService`, admin billing pages.",
-   "repo_gap": "No unified revenue-versus-AI-cost contribution view including support and refund cost.",
+   "repo_evidence": "`AiBudgetService`, `AiBudgetAlertService`, `AiBudgetOverrideService`, `AiPricingResolver`, `AiLedgerReconciliationService`, admin billing pages. | 2026-10-14 (D5, live 4e72445b4, Deploy production 38556635999): the unified contribution view exists - `GET /v1/admin/billing/contribution` reports one cash-basis window (gross = payments completed; refunds = OrderRefund succeeded|pending, the only place a partial refund's amount lives), converts revenue to USD at the latest stored FX rate per currency (unresolved currency withholds the rollup with a named blocker), and subtracts platform-keyed AI cost (COALESCE(CalculatedCostUsd, CostEstimateUsd), BYOK excluded, fallback row count reported); payment fees, support cost and refund fees are null with explicit incomplete markers and the page labels contribution an overstatement of margin by those untracked costs; `/admin/billing/contribution` renders it with a per-currency FX table.",
+   "repo_gap": "Owner manual QA pending (not tested): payment fees, support cost and refund fees have no backing table and stay labelled incomplete (null, never zero); revenue converts at the latest stored FX rate per currency, not the window-start rate.",
    "repo_stage": "Stage 2",
    "risk": "Medium"
   },

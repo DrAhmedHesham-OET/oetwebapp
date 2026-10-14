@@ -552,6 +552,21 @@ one reason and implies it was the only one.
 | Register | F-028 moved PARTIAL -> EXISTS; counts now 140 EXISTS / 15 PARTIAL / 18 MISSING / 11 DEFERRED_BY_SOURCE = 184. |
 | Evidence | Compiled in Build images only. **Not tested - owner QA.** |
 
+## Unified revenue-versus-AI-cost contribution view, slice D5 (14 Oct 2026) - LIVE, owner QA pending
+
+F-132 had revenue, MRR, churn and AI-cost aggregations, but none could be
+subtracted from each other: revenue is stored per-row in mixed currencies
+while AI cost is natively USD, and payment fees, support cost and refund
+fees have no backing table at all.
+
+| Item | State |
+| --- | --- |
+| Scope | `BillingContributionService` (IBillingContributionService) + `GET /v1/admin/billing/contribution` (read-only, AdminBillingRead): one cash-basis window - gross = payments completed in the window; refunds = `OrderRefund` rows with money actually out (succeeded\|pending), the only place a partial refund's amount lives (reading a full refund's amount off the payment row as well double-counts it, which is what /revenue does). Revenue converts to USD at the latest stored FX rate per currency (refreshed on demand; labelled, not a window-start rate); an unresolvable currency withholds the USD rollup with a named blocker rather than dropping rows or guessing. AI cost covers platform-keyed calls only (BYOK spends the learner's key), prefers `CalculatedCostUsd`, falls back to `CostEstimateUsd` with the fallback row count reported. payment_fees / support_cost / refund_fees are null with explicit incomplete markers - a zero would read as "processing is free". `/admin/billing/contribution` (nav "Contribution (F-132)") renders the window KPIs, "Not tracked" cards for the missing legs, the per-currency FX table and the overstatement warning. |
+| Confirm gate | Read-only: no new write path; the view computes from existing evidence only. |
+| Release | Code in `09cfdc957`; live via `4e72445b4` / Deploy production 38556635999 (Build images 38556143228 SUCCESS). My own attempt for the code commit died in the web build on a runner OOM (`ResourceExhausted: cannot allocate memory`); the sibling session's later build carried the same code. |
+| Register | F-132 moved PARTIAL -> EXISTS; counts now 141 EXISTS / 14 PARTIAL / 18 MISSING / 11 DEFERRED_BY_SOURCE = 184. |
+| Evidence | Compiled in Build images only. **Not tested - owner QA.** |
+
 ## Harness (local only, gitignored, never committed)
 
 `.tools-state/` — **outside the git repo**, local-only, never committed. Current
