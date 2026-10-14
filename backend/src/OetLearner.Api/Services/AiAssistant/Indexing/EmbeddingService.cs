@@ -126,7 +126,7 @@ public sealed class EmbeddingService : IEmbeddingService
     }
 
     public async Task<List<float[]>?> TryEmbedSemanticBatchAsync(
-        IReadOnlyList<string> texts, CancellationToken ct, bool isQuery = false)
+        IReadOnlyList<string> texts, CancellationToken ct, bool isQuery = false, bool plain = false)
     {
         if (texts == null || texts.Count == 0)
             return new List<float[]>();
@@ -164,7 +164,7 @@ public sealed class EmbeddingService : IEmbeddingService
             ct.ThrowIfCancellationRequested();
             var batch = texts.Skip(i).Take(BatchSize).ToList();
             var vectors = await CallEmbeddingApiAsync(
-                batch, baseUrl, apiKey, model, ct, uniqueOperation: true, voyage: voyage, isQuery: isQuery);
+                batch, baseUrl, apiKey, model, ct, uniqueOperation: true, voyage: voyage, isQuery: isQuery, plain: plain);
             if (vectors.Count != batch.Count)
                 throw new InvalidOperationException("The embedding provider returned an unexpected number of vectors.");
             all.AddRange(vectors);
@@ -283,7 +283,7 @@ public sealed class EmbeddingService : IEmbeddingService
     /// </param>
     private async Task<List<float[]>> CallEmbeddingApiAsync(
         List<string> texts, string baseUrl, string apiKey, string model, CancellationToken ct,
-        bool uniqueOperation = false, VoyageTarget? voyage = null, bool isQuery = false)
+        bool uniqueOperation = false, VoyageTarget? voyage = null, bool isQuery = false, bool plain = false)
     {
         // Same guard every registry row obeys (https, no loopback / IP literal / private address),
         // run immediately before provider traffic.
@@ -310,7 +310,7 @@ public sealed class EmbeddingService : IEmbeddingService
                 input = texts,
                 dimensions = DefaultDimension
             }
-            : VoyageProviderDefaults.BuildEmbeddingsPayload(model, texts, isQuery);
+            : VoyageProviderDefaults.BuildEmbeddingsPayload(model, texts, isQuery, plain);
 
         var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
         {

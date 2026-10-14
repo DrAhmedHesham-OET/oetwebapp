@@ -366,8 +366,14 @@ public static class SamiText
             + "دول طيب يعني بس كده كدا تاني ايضا كمان جدا اوي قوي خالص "
             + "تماما فعلا بقي بقى بقا ازيك اهلين ما و ب ل ك ال";
 
+        const string franco =
+            "el al 3ayez 3ayzah 3ayza 3ayz 3ayeza 3ayzeen ana enta enti ehna da di dah dih dy dol dool "
+            + "bta3 bta3a bta3ty bta3ti bta3et beta3 beta3a beta3ty beta3ti beta3et beta3at bta3at "
+            + "3and 3andy ma3aya keda kda tany awy awi khalas ya3ny yani tayeb men fi fe 3la 3ala ela ma3 aw bs bas";
+
         var set = new HashSet<string>(StringComparer.Ordinal);
         foreach (var word in english.Split(' ', StringSplitOptions.RemoveEmptyEntries)) set.Add(word);
+        foreach (var word in franco.Split(' ', StringSplitOptions.RemoveEmptyEntries)) set.Add(word);
         foreach (var word in arabic.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             set.Add(StripArabicArticle(Normalize(word)));
@@ -386,15 +392,16 @@ public static class SamiText
             ("nav", "where wheres find finding locate location located open opens opening show take go launch link links url click navigate direct reach "
                 + "فين وين اين مكان افتح افتحلي فتح وديني خدني وصلني ورني "
                 + "اعرض اعرضلي اروح روح لاقي الاقي الاقيه الاقيها اجد ابحث رابط لينك "
-                + "لينكه الدخول اوصل نفتح تفتح يفتح هنفتح"),
-            ("how", "how hows ازاي ازى كيف كيفيه"),
-            ("what", "what which ايه ماذا شو ايش اي اى انهي ايهما"),
-            ("why", "why ليه ليش لماذا لما ليه علشان"),
-            ("when", "when امتي متي امتى"),
-            ("who", "who مين"),
+                + "لينكه الدخول اوصل نفتح تفتح يفتح هنفتح "
+                + "fein feen fen fin wein warini warrini wareeni efta7 efta7li ofta7 wadini waddini khodni khdni"),
+            ("how", "how hows ازاي ازى كيف كيفيه ezay ezzay izay ezai izzay"),
+            ("what", "what which ايه ماذا شو ايش اي اى انهي ايهما eh eih ayh"),
+            ("why", "why ليه ليش لماذا لما ليه علشان leh leih lih"),
+            ("when", "when امتي متي امتى emta imta"),
+            ("who", "who مين meen"),
             ("not", "not no never cant cannot cant couldnt wont dont doesnt didnt isnt arent wasnt unable without "
-                + "مش مو لا لن لم بدون ماشي"),
-            ("start", "start starting begin beginning kick launch ابدا ابدأ بدايه هابدا نبدا ابدي ابداء"),
+                + "مش مو لا لن لم بدون ماشي mesh mish msh mosh"),
+            ("start", "start starting begin beginning kick launch ابدا ابدأ بدايه هابدا نبدا ابدي ابداء ebda ebda2 abda abda2 hebda2"),
             ("continue", "continue resume carry proceed كمل كملني اكمل نكمل تابع استئناف نكمل"),
             ("next", "next following بعده التالي التاليه بعدين بعد"),
             ("back", "back return home رجعني ارجع رجوع الرئيسيه الرئيسية"),
@@ -403,18 +410,18 @@ public static class SamiText
             ("sami", "sami samy sammy companion chatbot chat bot assistant سامي سامى ساميه مساعد المساعد شات شاتبوت بوت"),
             ("dashboard", "dashboard homepage داشبورد الرئيسيه"),
             ("notification", "notification notifications notify alert alerts bell اشعار اشعارات الاشعارات اشعاراتي نوتيفيكيشن نوتفكيشن"),
-            ("profile", "profile account settings setting preferences بروفايل البروفايل حسابي حساب اعدادات الاعدادات اعداداتي الملف بياناتي"),
+            ("profile", "profile account settings setting preferences بروفايل البروفايل حسابي حساب اعدادات الاعدادات اعداداتي الملف بياناتي hesaby 7esaby hesab 7esab"),
             ("profession", "profession career specialty specialisation specialization field التخصص تخصصي مهنه مهنتي المهنه"),
             ("goal", "goal goals target aim objective هدف اهداف هدفي المستهدف المستهدفه"),
             ("examdate", "examdate"),
             ("targetscore", "targetscore"),
-            ("exam", "exam exams test tests oet examination امتحان الامتحان امتحانات اختبار الاختبار اوايتي او اي تي"),
+            ("exam", "exam exams test tests oet examination امتحان الامتحان امتحانات اختبار الاختبار اوايتي او اي تي emtehan emte7an emt7an imtihan emtihan"),
             ("realexam", "realexam official actual real genuine live حقيقي حقيقى فعلي رسمي الحقيقي"),
-            ("now", "now immediately right currently الان دلوقتي حالا دلوقت حاليا دلوقتى"),
+            ("now", "now immediately right currently الان دلوقتي حالا دلوقت حاليا دلوقتى delwa2ty delwa2ti dilwa2ty delwaty dilwati"),
             // "اليوم" (today) is folded by the phrase table; once the article is stripped it would
             // be indistinguishable from "يوم" (a day), which is a different question.
-            ("today", "today النهارده انهارده النهاردة انهاردة"),
-            ("tomorrow", "tomorrow tmrw غدا بكره بكرا بكرة بكره غداً"),
+            ("today", "today النهارده انهارده النهاردة انهاردة naharda elnaharda enaharda"),
+            ("tomorrow", "tomorrow tmrw غدا بكره بكرا بكرة بكره غداً bokra bukra bokrah"),
             ("tonight", "tonight night evening الليله الليلة بالليل ليل"),
             ("yesterday", "yesterday امبارح امس"),
             ("day", "day days daily يوم ايام يوميا يومي"),
@@ -462,13 +469,13 @@ public static class SamiText
             ("drhesham", "drhesham hesham ahmed هشام احمد الدكتور"),
             ("mock", "mock mocks simulation simulator موك موكات ماك سيميوليشن"),
             ("practice", "practice practise practices practising practicing drill drills exercise exercises train training trainer "
-                + "تدريب تدريبات ممارسه تمارين تمرين دربني درب اتدرب براكتيس"),
+                + "تدريب تدريبات ممارسه تمارين تمرين دربني درب اتدرب براكتيس tamreen tamarin tadreb tadrib"),
             ("paper", "paper papers بيبر ورقه ورق"),
             ("dictation", "dictation dictate املاء املائي ديكتيشن"),
-            ("history", "history submissions submission previous past old earlier archive سجل السجل سابق سابقه السابقه السابق قديم القديمه سابقات الماضي"),
+            ("history", "history submissions submission previous past old earlier archive سجل السجل سابق سابقه السابقه السابق قديم القديمه سابقات الماضي adima adim"),
             ("last", "last latest recent recently اخر آخر الاخير الاخيره اخره اخره"),
-            ("result", "result results outcome outcomes report reports نتيجه نتايج نتائج النتيجه النتايج تقرير تقارير"),
-            ("score", "score scores scoring mark marks band bands درجه درجات سكور سكورات الدرجه الدرجات السكور باند"),
+            ("result", "result results outcome outcomes report reports نتيجه نتايج نتائج النتيجه النتايج تقرير تقارير natiga natigt nateg nata2eg"),
+            ("score", "score scores scoring mark marks band bands درجه درجات سكور سكورات الدرجه الدرجات السكور باند daraga daragat"),
             ("scoretoken", "scoretoken"),
             ("progress", "progress improvement improvements improved improve improving better growth trend تقدم التقدم تحسن تحسين اتحسن احسن تطور"),
             ("weak", "weak weakness weaknesses weakest struggle struggling poor ضعف ضعيف ضعيفه الضعف ضعيفة"),
@@ -481,17 +488,17 @@ public static class SamiText
             ("register", "register registration signup enrol enroll enrolment تسجيلجديد رجستر ريجستر اسجل اسجله اشتراكجديد"),
             ("logout", "logout signout خروج لوجاوت"),
             ("forgot", "forgot forget forgotten forgetting lost نسيت نسينا ضاع ضيعت نسى"),
-            ("password", "password passwords passcode باسورد باسوورد باسوردي الباسورد باسوردى"),
+            ("password", "password passwords passcode باسورد باسوورد باسوردي الباسورد باسوردى bassword basword"),
             ("otp", "otp code codes verification verify verified email اوتيبي كود الكود كودات رمز الرمز تحقق التحقق ايميل الايميل تفعيل التفعيل"),
             ("receive", "receive receiving received arrive arrives arrived getting delivered وصل يوصل بيوصل جاني استلم استلام بيجي بيجيني هيوصل استقبل"),
             ("device", "device devices laptop computer pc browser جهاز اجهزه الاجهزه لابتوب كمبيوتر متصفح الجهاز اجهزتي"),
             ("phone", "phone phones mobile smartphone iphone android ios tablet موبايل تليفون هاتف جوال ايفون اندرويد فون الموبايل الهاتف تابلت"),
             ("app", "app apps application تطبيق التطبيق ابليكيشن اب"),
             ("web", "web website site webapp موقع الموقع ويب"),
-            ("support", "support contact helpdesk ticket staff team admin دعم الدعم تواصل اتواصل خدمه مساعده المساعده الاداره مسؤول المسؤول اكلم"),
+            ("support", "support contact helpdesk ticket staff team admin دعم الدعم تواصل اتواصل خدمه مساعده المساعده الاداره مسؤول المسؤول اكلم da3m mosa3da mosa3ada"),
             ("package", "package packages subscription subscriptions subscribed plan_billing bundle bundles product products باقه باقات الباقه الباقات باكدج باكج اشتراك اشتراكي الاشتراك باقتي منتج"),
-            ("plan", "plan plans planning planner schedule timetable roadmap خطه خطتي الخطه جدول جدولي الجدول خطط"),
-            ("study", "study studying studied studies revise revision review prepare preparing preparation مذاكره اذاكر ذاكر دراسه ادرس مراجعه اذاكره تحضير اتحضر مذاكرتي"),
+            ("plan", "plan plans planning planner schedule timetable roadmap خطه خطتي الخطه جدول جدولي الجدول خطط khetta khetty khetetty 5etta 5etty khatta gadwal gadwaly"),
+            ("study", "study studying studied studies revise revision review prepare preparing preparation مذاكره اذاكر ذاكر دراسه ادرس مراجعه اذاكره تحضير اتحضر مذاكرتي mozakra mozakrah muzakra mazakra azaker azakr zaker mozakrety mozakrty"),
             ("expire", "expire expires expired expiry expiration expiring end ends ended valid validity until lapse lapses "
                 + "ينتهي تنتهي انتهاء انتهت يخلص تخلص هتخلص هيخلص صلاحيه صلاحيته ينتهى تنتهى انتهاءه الصلاحيه"),
             ("remain", "remain remaining remains left leftover balance باقي فاضل فضل متبقي المتبقي باقيه رصيد رصيدي"),

@@ -36,5 +36,5 @@ public interface IEmbeddingService
     /// </para>
     /// </summary>
     Task<List<float[]>?> TryEmbedSemanticBatchAsync(
-        IReadOnlyList<string> texts, CancellationToken ct, bool isQuery = false);
+        IReadOnlyList<string> texts, CancellationToken ct, bool isQuery = false, bool plain = false);
 }

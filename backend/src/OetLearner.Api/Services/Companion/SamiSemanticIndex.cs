@@ -158,6 +158,15 @@ public sealed class SamiSemanticIndex(
     private const int MaxQueryChars = 300;
     private const int EmbedChunk = 100;
 
+    /// <summary>
+    /// The Sami wording index stores QUESTION-to-QUESTION vectors made without Voyage's query/document
+    /// distinction (a learner's wording against stored wordings is not retrieval of a document), so its
+    /// rows carry this suffix and are never mixed with vectors made the other way.
+    /// </summary>
+    private const string PlainSuffix = "+q2q";
+
+    private static string IndexTag(string model) => model + PlainSuffix;
+
     private readonly SemaphoreSlim _buildLock = new(1, 1);
     private readonly SemaphoreSlim _loadLock = new(1, 1);
     private readonly ConcurrentDictionary<string, QueryVector> _queries = new(StringComparer.Ordinal);
@@ -181,19 +190,20 @@ public sealed class SamiSemanticIndex(
             var model = await embeddings.TryGetSemanticModelAsync(ct);
             if (model is null) return SamiSemanticSearch.Unavailable("no_provider");
 
-            var snapshot = await EnsureLoadedAsync(scope.ServiceProvider, model, ct);
+            var tag = IndexTag(model);
+            var snapshot = await EnsureLoadedAsync(scope.ServiceProvider, tag, ct);
             if (snapshot.Entries.Length == 0) return SamiSemanticSearch.Unavailable("index_empty");
 
             // Keyed by model too: a cached vector from the previous provider must never be ranked
             // against an index built under another one (switching to Voyage changes the tag).
-            var cacheKey = model + "\u001f" + normalised;
+            var cacheKey = tag + "\u001f" + normalised;
             if (!TryGetQuery(cacheKey, out var vector))
             {
                 // The batch method, with one text: it gives every call its own operation
                 // identity, so a repeated wording is never refused as a duplicate. It is a
                 // learner/admin query (the stored wordings are documents), which Voyage embeds
                 // differently.
-                var embedded = await embeddings.TryEmbedSemanticBatchAsync(new[] { normalised }, ct, isQuery: true);
+                var embedded = await embeddings.TryEmbedSemanticBatchAsync(new[] { normalised }, ct, plain: true);
                 if (embedded is null || embedded.Count != 1 || embedded[0].Length == 0)
                 {
                     return SamiSemanticSearch.Unavailable("no_provider");
@@ -275,7 +285,7 @@ public sealed class SamiSemanticIndex(
                     "No semantic embedding provider is configured. " + VoyageProviderDefaults.AdminHint);
             }
 
-            var snapshot = await EnsureLoadedAsync(scope.ServiceProvider, model, ct);
+            var snapshot = await EnsureLoadedAsync(scope.ServiceProvider, IndexTag(model), ct);
             var mappings = scope.ServiceProvider.GetRequiredService<ISamiMappingOverrides>();
             var desired = await ComputeDesiredAsync(mappings, ct);
             var have = new HashSet<string>(snapshot.Entries.Select(e => Key(e.IntentId, e.Hash)), StringComparer.Ordinal);
@@ -317,14 +327,15 @@ public sealed class SamiSemanticIndex(
             }
 
             var desired = await ComputeDesiredAsync(mappings, ct);
+            var tag = IndexTag(model);
 
             if (full)
             {
-                await db.SamiIntentEmbeddings.Where(e => e.ModelId == model).ExecuteDeleteAsync(ct);
+                await db.SamiIntentEmbeddings.Where(e => e.ModelId == tag).ExecuteDeleteAsync(ct);
             }
 
             var existing = await db.SamiIntentEmbeddings.AsNoTracking()
-                .Where(e => e.ModelId == model)
+                .Where(e => e.ModelId == tag)
                 .Select(e => new { e.IntentId, e.TextHash })
                 .ToListAsync(ct);
             var have = new HashSet<string>(existing.Select(e => Key(e.IntentId, e.TextHash)), StringComparer.Ordinal);
@@ -340,7 +351,7 @@ public sealed class SamiSemanticIndex(
                 List<float[]>? vectors;
                 try
                 {
-                    vectors = await embeddings.TryEmbedSemanticBatchAsync(texts, ct);
+                    vectors = await embeddings.TryEmbedSemanticBatchAsync(texts, ct, plain: true);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -378,7 +389,7 @@ public sealed class SamiSemanticIndex(
                         TextHash = wording.Hash,
                         Text = wording.Text.Length <= 400 ? wording.Text : wording.Text[..400],
                         Source = wording.Source,
-                        ModelId = model,
+                        ModelId = tag,
                         Dimension = vector.Length,
                         Vector = ToBytes(vector),
                         CreatedAt = now,
@@ -401,7 +412,7 @@ public sealed class SamiSemanticIndex(
             await _loadLock.WaitAsync(ct);
             try
             {
-                snapshot = await LoadAsync(sp, model, ct, error);
+                snapshot = await LoadAsync(sp, tag, ct, error);
             }
             finally
             {
@@ -440,7 +451,7 @@ public sealed class SamiSemanticIndex(
             var embeddings = scope.ServiceProvider.GetRequiredService<IEmbeddingService>();
             var model = await embeddings.TryGetSemanticModelAsync(ct);
             if (model is null) return null;
-            snapshot = await EnsureLoadedAsync(scope.ServiceProvider, model, ct);
+            snapshot = await EnsureLoadedAsync(scope.ServiceProvider, IndexTag(model), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

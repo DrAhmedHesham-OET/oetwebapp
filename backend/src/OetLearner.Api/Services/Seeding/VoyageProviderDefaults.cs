@@ -111,15 +111,19 @@ public static class VoyageProviderDefaults
     /// keys are exact whatever naming policy the serializer carries.
     /// </summary>
     public static Dictionary<string, object?> BuildEmbeddingsPayload(
-        string model, IReadOnlyList<string> input, bool isQuery)
+        string model, IReadOnlyList<string> input, bool isQuery, bool plain = false)
     {
         var payload = new Dictionary<string, object?>
         {
             ["model"] = model,
             ["input"] = input,
-            ["input_type"] = isQuery ? "query" : "document",
             ["truncation"] = true,
         };
+
+        // `plain` omits input_type: both sides of a comparison are the same kind of short text (a
+        // learner's question against stored questions), so Voyage's query/document prompts would only
+        // push every similarity down. Embeddings made with and without input_type are compatible.
+        if (!plain) payload["input_type"] = isQuery ? "query" : "document";
         if (SupportsOutputDimension(model)) payload["output_dimension"] = OutputDimension;
         return payload;
     }
