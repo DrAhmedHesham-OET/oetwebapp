@@ -28,10 +28,13 @@ not route a chat feature or a pipeline hop at it.
 ## Behaviour
 
 - Endpoint `POST {BaseUrl}/embeddings`, base URL `https://api.voyageai.com/v1`, `Authorization: Bearer`.
-- Default model `voyage-3.5`; `output_dimension` 1024 (sent only for models documented to support it).
+- Default model `voyage-4-large` (Voyage's flagship general-purpose multilingual model, 32K context; the
+  Voyage 4 models share one embedding space). A row still on the first seeded model `voyage-3.5` is moved to it
+  once at startup; a model an owner picked is never touched. `output_dimension` 1024 (sent only for models
+  documented to support it; 2048 would not fit the `vector(1536)` column and could not be indexed).
   The `vector(1536)` column takes the vector **zero-padded to 1536**, which preserves cosine similarity.
   A vector wider than 1536 is refused (never silently truncated).
-- Stored-vector tag: `voyage:<model>:<dimension>` (for example `voyage:voyage-3.5:1024`). Changing the
+- Stored-vector tag: `voyage:<model>:<dimension>` (for example `voyage:voyage-4-large:1024`). Changing the
   row's default model changes the tag, so Sami re-embeds under the new one.
 - `input_type`: stored text (knowledge chunks, canonical wordings) is `document`; a learner/admin query
   (matcher, companion retriever) is `query`.
@@ -47,12 +50,12 @@ not route a chat feature or a pipeline hop at it.
 - Voyage is embeddings-only: the capability gate refuses every chat feature for it, it is never a default
   chat provider, and it is not offered as an AI pipeline hop.
 
-## Cost (TO VERIFY)
+## Cost
 
-The row's `PricePer1kPromptTokens` is seeded at 0.00006 USD per 1K tokens (about $0.06 per 1M for
-`voyage-3.5`). TO VERIFY (vendor price, checked 2026-10-14): recalled from Voyage's public price list, not
-re-read from the vendor page, and Voyage's free-token allowance is not modelled. Correct the row on
-`/admin/ai-providers`; cost estimates follow it. Also check the account's rate limits on the Voyage
+The row's `PricePer1kPromptTokens` is seeded at 0.00012 USD per 1K tokens ($0.12 per 1M for
+`voyage-4-large`; read from docs.voyageai.com/docs/pricing on 2026-10-14). Voyage gives the first 200M
+tokens per account free on the Voyage 4 models; that allowance is not modelled, so estimates run high until
+it is used up. Correct the row on `/admin/ai-providers`; cost estimates follow it. Also check the account's rate limits on the Voyage
 dashboard before a full Sami rebuild: a low-limit account answers 429, the build stops with the error
 shown, and **Build missing** resumes where it stopped.
 

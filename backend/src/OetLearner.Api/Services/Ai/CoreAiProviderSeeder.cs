@@ -139,6 +139,22 @@ public sealed class CoreAiProviderSeeder(
                     inserted++;
                 }
             }
+            // Voyage embeddings: a row still on the model it was first seeded with was never chosen by an
+            // owner, so it moves to the current flagship (and its price) once. The key, the Active flag and
+            // any model the owner picked are left alone. The vector tag changes with the model, so the
+            // repair passes re-embed every store under it.
+            var voyage = await db.AiProviders.FirstOrDefaultAsync(
+                p => p.Code == VoyageProviderDefaults.ProviderCode, cancellationToken);
+            if (voyage is not null
+                && string.Equals(voyage.DefaultModel?.Trim(), VoyageProviderDefaults.PreviousSeededModel, StringComparison.OrdinalIgnoreCase))
+            {
+                voyage.DefaultModel = VoyageProviderDefaults.DefaultModel;
+                if (voyage.PricePer1kPromptTokens == VoyageProviderDefaults.PreviousSeededPricePer1kTokens)
+                    voyage.PricePer1kPromptTokens = VoyageProviderDefaults.DefaultPricePer1kTokens;
+                voyage.UpdatedAt = DateTimeOffset.UtcNow;
+                inserted++;
+            }
+
             foreach (var (oldModel, newModel) in upgrades)
             {
                 await db.AiAssistantThreads.Where(t => t.ModelOverride == oldModel)

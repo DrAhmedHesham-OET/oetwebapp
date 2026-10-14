@@ -32,9 +32,17 @@ public static class VoyageProviderDefaults
     /// <summary>Embeddings are served at <c>POST {BaseUrl}/embeddings</c>.</summary>
     public const string BaseUrl = "https://api.voyageai.com/v1";
 
-    /// <summary>Multilingual general-purpose model (Arabic + English). Editable per row from
-    /// <c>/admin/ai-providers</c>; changing it changes the stored-vector tag, so Sami re-embeds.</summary>
-    public const string DefaultModel = "voyage-3.5";
+    /// <summary>
+    /// Voyage's flagship general-purpose, multilingual (Arabic + English) retrieval model, the best quality
+    /// of the Voyage 4 series (docs.voyageai.com/docs/embeddings, checked 2026-10-14; 32K context, 1024
+    /// default dimension). Editable per row from <c>/admin/ai-providers</c>; changing it changes the
+    /// stored-vector tag, so Sami re-embeds. All Voyage 4 models share one embedding space.
+    /// </summary>
+    public const string DefaultModel = "voyage-4-large";
+
+    /// <summary>The model this row was first seeded with. A row still on it was never chosen by an owner,
+    /// so <c>CoreAiProviderSeeder</c> moves it to <see cref="DefaultModel"/>; any other value is kept.</summary>
+    public const string PreviousSeededModel = "voyage-3.5";
 
     /// <summary>
     /// Requested output dimension. The stored column is <c>vector(1536)</c>; a 1024-dimension vector is
@@ -47,12 +55,16 @@ public static class VoyageProviderDefaults
 
     /// <summary>
     /// Seed value of the row's <c>PricePer1kPromptTokens</c> (USD per 1K tokens; embeddings have no
-    /// completion tokens). TO VERIFY (vendor price, checked 2026-10-14): $0.06 per 1M tokens for
-    /// <c>voyage-3.5</c> is recalled from Voyage's public price list and was not re-read from the vendor
-    /// page when this was written, and the vendor's free-token allowance is not modelled. The row is the
-    /// admin-overridable source of truth for cost estimates; correct it on <c>/admin/ai-providers</c>.
+    /// completion tokens): $0.12 per 1M tokens for <c>voyage-4-large</c>, read from
+    /// docs.voyageai.com/docs/pricing on 2026-10-14. The vendor's free allowance (first 200M tokens per
+    /// account for the Voyage 4 models) is not modelled, so cost estimates run high until it is used up.
+    /// The row is the admin-overridable source of truth for cost estimates.
     /// </summary>
-    public const decimal DefaultPricePer1kTokens = 0.00006m;
+    public const decimal DefaultPricePer1kTokens = 0.00012m;
+
+    /// <summary>The price the row was first seeded with (<see cref="PreviousSeededModel"/>); a row still
+    /// carrying it is moved to <see cref="DefaultPricePer1kTokens"/> together with the model.</summary>
+    public const decimal PreviousSeededPricePer1kTokens = 0.00006m;
 
     /// <summary>Appended to every "no semantic provider" message so an admin knows the one fix.</summary>
     public const string AdminHint =
@@ -64,7 +76,7 @@ public static class VoyageProviderDefaults
     /// anything up to 1536 is zero-padded, anything larger is refused by the capability probe.
     /// </summary>
     private static readonly string[] OutputDimensionModelPrefixes =
-        ["voyage-3.5", "voyage-3-large", "voyage-code-3"];
+        ["voyage-4", "voyage-3.5", "voyage-3-large", "voyage-code-4", "voyage-code-3"];
 
     public static bool SupportsOutputDimension(string? model)
     {
@@ -79,7 +91,7 @@ public static class VoyageProviderDefaults
     }
 
     /// <summary>
-    /// The tag stored beside every vector this provider produced (<c>voyage:voyage-3.5:1024</c>): the
+    /// The tag stored beside every vector this provider produced (<c>voyage:voyage-4-large:1024</c>): the
     /// provider, the model and the output dimension, so vectors from another provider, model or
     /// dimension are never compared with these. Capped to fit the 64-character model-id columns once the
     /// companion's <c>sem:</c> prefix is added.
