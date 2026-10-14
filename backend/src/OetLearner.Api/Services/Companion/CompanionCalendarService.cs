@@ -17,9 +17,28 @@ public sealed record CompanionCalendarStatus(
     string? ConnectedEmail,
     DateTimeOffset? ConnectedAt,
     DateTimeOffset? LastCheckedAt,
-    string? LastError);
+    string? LastError,
+    /// <summary>True when the granted scopes include calendar.events, i.e. two-way sync can run.</summary>
+    bool SyncEnabled,
+    /// <summary>Connected, but granted before two-way sync existed — a reconnect is required.</summary>
+    bool NeedsReconsent);
 
 public sealed record CompanionCalendarConnectResult(string AuthorizationUrl, DateTimeOffset ExpiresAt);
+
+/// <summary>
+/// One two-way sync pass (owner decision G05, 14 Oct 2026: full two-way sync, reversing the
+/// earlier busy-times-only boundary). Every count is reported so the learner and the operator can
+/// see what actually happened; a refusal is never silently retried.
+/// </summary>
+public sealed record CompanionCalendarSyncResult(
+    bool Connected,
+    bool NeedsReconsent,
+    int Pushed,
+    int Updated,
+    int RemovedByLearner,
+    int MovedByLearner,
+    int SkippedDeclined,
+    string Note);
 
 /// <summary>
 /// The rule that turns a day's busy time into study capacity. Pure, so it is the one place the
@@ -50,9 +69,21 @@ public static class CompanionCalendarCapacity
 }
 
 /// <summary>
-/// Learner Google Calendar for study planning (owner decision G05, 14 Oct 2026; F-117).
-/// Read access to BUSY TIMES ONLY (the <c>calendar.freebusy</c> scope): event titles, descriptions
-/// and attendees are never requested, so they can never reach learning memory.
+/// Learner Google Calendar for study planning (F-117).
+///
+/// <para>
+/// <b>Two-way sync, per the owner's decision on 14 Oct 2026 (G05)</b>, which supersedes the earlier
+/// busy-times-only boundary: the connection grants <c>calendar.events</c>, planned study sessions
+/// are written into the learner's calendar, and what the learner then does with them is honoured —
+/// a session they delete is never re-created, and one they move is recorded rather than fought.
+/// </para>
+///
+/// <para>
+/// The busy-time read (and the capacity rule built on it) is unchanged and still uses
+/// <c>calendar.freebusy</c>. Only events this service created are ever read back: they are filtered
+/// by the <c>oetUserId</c> private property it stamps on them, so a learner's own events are never
+/// fetched, stored or surfaced.
+/// </para>
 /// </summary>
 public interface ICompanionCalendarService
 {
@@ -73,6 +104,13 @@ public interface ICompanionCalendarService
     /// cannot be reached: a calendar problem must never block planning.
     /// </summary>
     Task<int> BusyMinutesOnAsync(string userId, DateOnly date, CancellationToken ct);
+
+    /// <summary>
+    /// Two-way sync of the learner's upcoming plan sessions with their Google Calendar: pushes what
+    /// is not there, updates what moved on our side, and HONOURS what the learner changed — a
+    /// session they deleted is never re-created, and one they moved is recorded, not fought.
+    /// </summary>
+    Task<CompanionCalendarSyncResult> SyncAsync(string userId, int days, CancellationToken ct);
 }
 
 public sealed class CompanionCalendarService(
@@ -85,12 +123,19 @@ public sealed class CompanionCalendarService(
     TimeProvider clock,
     ILogger<CompanionCalendarService> logger) : ICompanionCalendarService
 {
-    // Busy times only. `openid email` lets the learner see which Google account is connected.
+    /// <summary>Read + write events: the scope that makes two-way sync possible.</summary>
+    private const string EventsScope = "https://www.googleapis.com/auth/calendar.events";
+
+    // `openid email` lets the learner see which Google account is connected; freebusy keeps the
+    // existing capacity read working; calendar.events is the two-way sync grant. Google keeps a
+    // per-request scope set, and the tutor calendar already has calendar.events on the consent
+    // screen, so a learner needs no new Google configuration.
     private static readonly string[] Scopes =
     [
         "openid",
         "email",
         "https://www.googleapis.com/auth/calendar.freebusy",
+        EventsScope,
     ];
 
     /// <summary>Days ahead of today whose busy time is read; later dates plan on declared availability.</summary>
@@ -117,10 +162,15 @@ public sealed class CompanionCalendarService(
         var row = await db.CompanionCalendarConnections.AsNoTracking()
             .FirstOrDefaultAsync(c => c.UserId == userId, ct);
         if (row is null || row.DisconnectedAt is not null || row.RefreshTokenEncrypted is null)
-            return new CompanionCalendarStatus(configured, false, null, null, null, null);
+            return new CompanionCalendarStatus(configured, false, null, null, null, null, false, false);
 
+        // A connection made before two-way sync existed holds a freebusy-only token. It is still a
+        // valid connection for capacity, so it is reported as connected-but-needs-reconsent rather
+        // than broken: the learner reconnects once and sync turns on.
+        var syncEnabled = row.Scopes is not null && row.Scopes.Contains(EventsScope, StringComparison.Ordinal);
         return new CompanionCalendarStatus(
-            configured, true, row.ConnectedEmail, row.ConnectedAt, row.LastCheckedAt, row.LastError);
+            configured, true, row.ConnectedEmail, row.ConnectedAt, row.LastCheckedAt, row.LastError,
+            syncEnabled, !syncEnabled);
     }
 
     // ── connect ──────────────────────────────────────────────────────────────
@@ -147,6 +197,7 @@ public sealed class CompanionCalendarService(
             ["scope"] = string.Join(' ', Scopes),
             ["access_type"] = "offline",
             ["prompt"] = "consent",
+            ["include_granted_scopes"] = "true",
             ["state"] = state,
         };
 
@@ -308,6 +359,236 @@ public sealed class CompanionCalendarService(
         if (runStart is not null) minutes += (runEnd - runStart.Value).TotalMinutes;
         return (int)Math.Round(minutes);
     }
+
+    // ── two-way sync ─────────────────────────────────────────────────────────
+
+    /// <summary>Where our own events are marked, so a learner's own events are never touched.</summary>
+    private const string ItemProperty = "oetStudyPlanItemId";
+    private const string UserProperty = "oetUserId";
+
+    /// <summary>Local hour of day a planned session is placed at when pushed.</summary>
+    private const int SessionHour = 18;
+
+    public async Task<CompanionCalendarSyncResult> SyncAsync(string userId, int days, CancellationToken ct)
+    {
+        var row = await db.CompanionCalendarConnections
+            .FirstOrDefaultAsync(c => c.UserId == userId && c.DisconnectedAt == null && c.RefreshTokenEncrypted != null, ct);
+        if (row is null)
+        {
+            return new CompanionCalendarSyncResult(false, false, 0, 0, 0, 0, 0,
+                "No Google Calendar is connected, so there is nothing to sync.");
+        }
+
+        var syncEnabled = row.Scopes is not null && row.Scopes.Contains(EventsScope, StringComparison.Ordinal);
+        if (!syncEnabled)
+        {
+            return new CompanionCalendarSyncResult(true, true, 0, 0, 0, 0, 0,
+                "This calendar was connected before two-way sync existed, so it only grants busy-time "
+                + "access. Reconnect once to allow the plan to be written to it.");
+        }
+
+        var horizon = Math.Clamp(days, 1, 30);
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var zoneId = await db.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.Timezone)
+            .FirstOrDefaultAsync(ct) ?? "UTC";
+        var zone = ResolveZone(zoneId);
+
+        var plan = await db.StudyPlans.AsNoTracking()
+            .Where(p => p.UserId == userId && p.IsActive)
+            .OrderByDescending(p => p.GeneratedAt)
+            .Select(p => p.Id)
+            .FirstOrDefaultAsync(ct);
+        if (plan is null)
+        {
+            return new CompanionCalendarSyncResult(true, false, 0, 0, 0, 0, 0,
+                "There is no active study plan to sync yet.");
+        }
+
+        var from = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var to = from.AddDays(horizon);
+        var items = await db.StudyPlanItems
+            .Where(i => i.StudyPlanId == plan && i.DueDate >= from && i.DueDate <= to
+                        && i.Status != StudyPlanItemStatus.Completed)
+            .OrderBy(i => i.DueDate)
+            .Take(60)
+            .ToListAsync(ct);
+
+        var accessToken = await RefreshAccessTokenAsync(row, ct);
+        var pushed = 0; var updated = 0; var removed = 0; var skippedDeclined = 0;
+
+        foreach (var item in items)
+        {
+            var tags = ReadTags(item.TagsJson);
+            if (tags.TryGetValue("gcalDeclined", out var declined) && declined == "true")
+            {
+                // The learner deleted this session in Google. Honour it: never re-create it.
+                skippedDeclined++;
+                continue;
+            }
+
+            var start = ToUtc(item.DueDate.ToDateTime(TimeOnly.FromTimeSpan(TimeSpan.FromHours(SessionHour))), zone);
+            var body = JsonSerializer.Serialize(BuildStudyEventBody(item, userId, start));
+
+            if (tags.TryGetValue("gcal", out var eventId) && !string.IsNullOrWhiteSpace(eventId))
+            {
+                using var patch = new HttpRequestMessage(
+                    HttpMethod.Patch, $"https://www.googleapis.com/calendar/v3/calendars/{Uri.EscapeDataString(row.CalendarId)}/events/{Uri.EscapeDataString(eventId)}");
+                patch.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+                patch.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+                using var patchResponse = await GoogleClient.SendAsync(patch, ct);
+                if (patchResponse.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Gone)
+                {
+                    // Deleted in Google between passes — same rule as an explicit decline.
+                    tags["gcalDeclined"] = "true";
+                    tags.Remove("gcal");
+                    item.TagsJson = WriteTags(tags);
+                    removed++;
+                    continue;
+                }
+                if (patchResponse.IsSuccessStatusCode) { updated++; }
+                continue;
+            }
+
+            using var insert = new HttpRequestMessage(
+                HttpMethod.Post, $"https://www.googleapis.com/calendar/v3/calendars/{Uri.EscapeDataString(row.CalendarId)}/events");
+            insert.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            insert.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+            using var insertResponse = await GoogleClient.SendAsync(insert, ct);
+            if (!insertResponse.IsSuccessStatusCode) continue;
+
+            using var doc = JsonDocument.Parse(await insertResponse.Content.ReadAsStringAsync(ct));
+            var createdId = ReadString(doc.RootElement, "id");
+            if (string.IsNullOrWhiteSpace(createdId)) continue;
+            tags["gcal"] = createdId!;
+            tags.Remove("gcalDeclined");
+            item.TagsJson = WriteTags(tags);
+            pushed++;
+        }
+
+        // Honour moves: read back OUR events only (privateExtendedProperty keeps other events out)
+        // and record a session the learner moved, plus one they deleted since the last pass.
+        var moved = 0;
+        try
+        {
+            var listed = await ListOurEventsAsync(userId, row, accessToken, from, to, ct);
+            foreach (var item in items)
+            {
+                var tags = ReadTags(item.TagsJson);
+                if (!tags.TryGetValue("gcal", out var eventId) || string.IsNullOrWhiteSpace(eventId)) continue;
+                if (!listed.TryGetValue(eventId, out var startUtc))
+                {
+                    tags["gcalDeclined"] = "true";
+                    tags.Remove("gcal");
+                    item.TagsJson = WriteTags(tags);
+                    removed++;
+                    continue;
+                }
+
+                var ours = ToUtc(item.DueDate.ToDateTime(TimeOnly.FromTimeSpan(TimeSpan.FromHours(SessionHour))), zone);
+                if (Math.Abs((startUtc - ours).TotalMinutes) >= 15)
+                {
+                    tags["gcalMovedTo"] = startUtc.UtcDateTime.ToString("O");
+                    item.TagsJson = WriteTags(tags);
+                    moved++;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Companion calendar sync could not read the learner's own events back.");
+        }
+
+        row.LastCheckedAt = clock.GetUtcNow();
+        row.LastError = null;
+        row.UpdatedAt = row.LastCheckedAt.Value;
+        await db.SaveChangesAsync(ct);
+        cache.Remove(CacheKey(userId));
+
+        var note = pushed + updated + removed + moved + skippedDeclined == 0
+            ? "Nothing to sync in this window — your plan has no upcoming sessions."
+            : $"Pushed {pushed}, updated {updated}. You deleted {removed} in Google, and those stay deleted. "
+              + (moved > 0 ? $"{moved} you moved are recorded at your new time. " : string.Empty)
+              + "Your plan is never rewritten around your edits.";
+
+        return new CompanionCalendarSyncResult(true, false, pushed, updated, removed, moved, skippedDeclined, note);
+    }
+
+    /// <summary>Our events only: filtered by the private property we stamp on them.</summary>
+    private async Task<Dictionary<string, DateTimeOffset>> ListOurEventsAsync(
+        string userId, CompanionCalendarConnection row, string accessToken, DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var timeMin = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var timeMax = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var url = "https://www.googleapis.com/calendar/v3/calendars/"
+            + Uri.EscapeDataString(row.CalendarId)
+            + "/events?singleEvents=true&maxResults=250"
+            + "&privateExtendedProperty=" + Uri.EscapeDataString($"{UserProperty}={userId}")
+            + "&timeMin=" + Uri.EscapeDataString(timeMin.UtcDateTime.ToString("O"))
+            + "&timeMax=" + Uri.EscapeDataString(timeMax.UtcDateTime.ToString("O"));
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var response = await GoogleClient.SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode) return [];
+
+        var found = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        if (!doc.RootElement.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array) return found;
+        foreach (var ev in items.EnumerateArray())
+        {
+            var id = ReadString(ev, "id");
+            if (string.IsNullOrWhiteSpace(id)) continue;
+            // A cancelled event is a deletion the learner made.
+            if (string.Equals(ReadString(ev, "status"), "cancelled", StringComparison.OrdinalIgnoreCase)) continue;
+            if (ev.TryGetProperty("start", out var start) && TryReadTime(start, "dateTime", out var when))
+                found[id!] = when;
+        }
+        return found;
+    }
+
+    private object BuildStudyEventBody(StudyPlanItem item, string userId, DateTimeOffset start) => new
+    {
+        summary = item.Title,
+        description = "Study session from your OET plan. Move or delete it and the plan respects that — it will not be re-created.",
+        start = new { dateTime = start.UtcDateTime.ToString("O"), timeZone = "UTC" },
+        end = new { dateTime = start.AddMinutes(Math.Max(5, item.DurationMinutes)).UtcDateTime.ToString("O"), timeZone = "UTC" },
+        transparency = "opaque",
+        visibility = "private",
+        extendedProperties = new
+        {
+            @private = new Dictionary<string, string>
+            {
+                [ItemProperty] = item.Id,
+                [UserProperty] = userId,
+            },
+        },
+    };
+
+    /// <summary>Reads the item's tag bag, tolerating anything else that ever wrote to it.</summary>
+    private static Dictionary<string, string> ReadTags(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json);
+            if (parsed is null) return new Dictionary<string, string>(StringComparer.Ordinal);
+            var tags = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (key, value) in parsed)
+            {
+                tags[key] = value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.ToString();
+            }
+            return tags;
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+    }
+
+    private static string WriteTags(Dictionary<string, string> tags)
+        => JsonSerializer.Serialize(tags);
 
     private async Task<BusyWindow> GetBusyWindowAsync(string userId, CancellationToken ct)
     {

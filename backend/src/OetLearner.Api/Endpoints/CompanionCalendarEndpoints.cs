@@ -38,6 +38,20 @@ public static class CompanionCalendarEndpoints
             return Results.Ok(await calendar.BuildConnectUrlAsync(userId, ct));
         });
 
+        // Two-way sync (owner decision G05, 14 Oct 2026). Explicitly learner-triggered: the learner
+        // decides when their plan is written to their calendar, and the pass reports exactly what it
+        // did — including what it refused to touch.
+        group.MapPost("/sync", async (
+            HttpContext http,
+            ICompanionCalendarService calendar,
+            CancellationToken ct,
+            int? days) =>
+        {
+            var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+            return Results.Ok(await calendar.SyncAsync(userId, days ?? 14, ct));
+        });
+
         group.MapDelete("/connection", async (
             HttpContext http,
             ICompanionCalendarService calendar,

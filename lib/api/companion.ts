@@ -391,6 +391,33 @@ export interface CompanionCalendarStatus {
   connectedAt: string | null;
   lastCheckedAt: string | null;
   lastError: string | null;
+  /** True when the granted scopes allow two-way sync (calendar.events). */
+  syncEnabled: boolean;
+  /** Connected before two-way sync existed: one reconnect turns sync on. */
+  needsReconsent: boolean;
+}
+
+/** What one two-way sync pass actually did. Every count is the server's, never optimistic. */
+export interface CompanionCalendarSyncResult {
+  connected: boolean;
+  needsReconsent: boolean;
+  pushed: number;
+  updated: number;
+  removedByLearner: number;
+  movedByLearner: number;
+  skippedDeclined: number;
+  note: string;
+}
+
+/**
+ * Two-way sync (owner decision G05, 14 Oct 2026): pushes upcoming plan sessions into the learner's
+ * Google Calendar and honours what they then do with them — a session they delete is never
+ * re-created, one they move is recorded at their time.
+ */
+export function syncCompanionCalendar(days = 14): Promise<CompanionCalendarSyncResult> {
+  return apiRequest<CompanionCalendarSyncResult>(`/v1/companion/calendar/sync?days=${encodeURIComponent(String(days))}`, {
+    method: 'POST',
+  });
 }
 
 export function fetchCompanionCalendarStatus(): Promise<CompanionCalendarStatus> {
