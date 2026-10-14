@@ -355,3 +355,26 @@ export interface CompanionMistake {
 export function fetchCompanionMistakes(): Promise<{ errors: CompanionMistake[] }> {
   return apiRequest<{ errors: CompanionMistake[] }>('/v1/companion/memory/errors');
 }
+
+/** F-107 — the learner's tutor/support handoffs with the support-case ticket a
+ * SUPPORT handoff opened (companion-{handoffId}), so the learner can track the
+ * same case the support team works. Tutor handoffs report a null case. */
+export interface CompanionHandoffSupportCase {
+  ticketId: string;
+  status: string;
+  expiresAt: string;
+  closedAt: string | null;
+}
+
+export interface CompanionHandoffSummary {
+  id: string;
+  route: string;
+  status: string;
+  issue: string;
+  createdAt: string;
+  supportCase: CompanionHandoffSupportCase | null;
+}
+
+export function fetchCompanionHandoffs(): Promise<{ handoffs: CompanionHandoffSummary[] }> {
+  return apiRequest<{ handoffs: CompanionHandoffSummary[] }>('/v1/companion/handoffs');
+}

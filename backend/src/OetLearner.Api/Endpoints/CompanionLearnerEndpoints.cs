@@ -63,21 +63,50 @@ public static class CompanionLearnerEndpoints
         group.MapPost("/scores", SaveScoresAsync);
         group.MapPost("/scores/confirm", ConfirmPendingScoresAsync);
         group.MapGet("/handoffs", async (HttpContext http,
+            LearnerDbContext db,
             OetLearner.Api.Services.Companion.ICompanionHandoffService handoffs,
             CancellationToken ct) =>
         {
             var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
             var rows = await handoffs.ListForUserAsync(userId, 20, ct);
+
+            // F-107 — tracking: a SUPPORT handoff carries its deterministic
+            // support-case ticket (companion-{handoffId}), so the learner can
+            // follow the same case the support team works. Tutor handoffs have
+            // no case and report null.
+            var ticketIds = rows
+                .Where(h => h.Route == "support")
+                .Select(h => $"companion-{h.Id}")
+                .ToList();
+            var cases = ticketIds.Count == 0
+                ? new Dictionary<string, OetLearner.Api.Domain.CustomerSupportCase>()
+                : await db.CustomerSupportCases.AsNoTracking()
+                    .Where(c => ticketIds.Contains(c.ExternalTicketId) && c.CandidateUserId == userId)
+                    .ToDictionaryAsync(c => c.ExternalTicketId, ct);
+
             return Results.Ok(new
             {
-                handoffs = rows.Select(h => new
+                handoffs = rows.Select(h =>
                 {
-                    id = h.Id,
-                    route = h.Route,
-                    status = h.Status,
-                    issue = h.Issue,
-                    createdAt = h.CreatedAt,
+                    cases.TryGetValue($"companion-{h.Id}", out var supportCase);
+                    return new
+                    {
+                        id = h.Id,
+                        route = h.Route,
+                        status = h.Status,
+                        issue = h.Issue,
+                        createdAt = h.CreatedAt,
+                        supportCase = supportCase is null
+                            ? null
+                            : new
+                            {
+                                ticketId = supportCase.ExternalTicketId,
+                                status = supportCase.Status,
+                                expiresAt = supportCase.ExpiresAt,
+                                closedAt = supportCase.ClosedAt,
+                            },
+                    };
                 }),
             });
         });

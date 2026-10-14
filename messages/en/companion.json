@@ -112,5 +112,19 @@
   "companion.mistakes.source.listeningAttempt": "Listening attempt",
   "companion.mistakes.source.speakingAssessment": "Speaking assessment",
   "companion.mistakes.source.unknown": "Graded work",
-  "companion.mistakes.footnote": "Each pattern comes from your own graded results — the companion never guesses what you struggle with."
+  "companion.mistakes.footnote": "Each pattern comes from your own graded results — the companion never guesses what you struggle with.",
+  "companion.handoffs.title": "Your help requests",
+  "companion.handoffs.description": "Requests you asked the companion to send to a tutor or support, with the case status where one exists.",
+  "companion.handoffs.empty": "No requests yet. Ask the companion to connect you with a tutor or support and it will appear here.",
+  "companion.handoffs.route.tutor": "Tutor request",
+  "companion.handoffs.route.support": "Support request",
+  "companion.handoffs.route.unknown": "Request",
+  "companion.handoffs.status.open": "Open",
+  "companion.handoffs.status.claimed": "In progress",
+  "companion.handoffs.status.resolved": "Resolved",
+  "companion.handoffs.status.unknown": "Open",
+  "companion.handoffs.case.open": "Support case {ticket} — open until {date}",
+  "companion.handoffs.case.closed": "Support case {ticket} — closed",
+  "companion.handoffs.case.expired": "Support case {ticket} — access window ended {date}",
+  "companion.handoffs.footnote": "Statuses are updated by the support team. Quote the ticket id when you email support."
 }

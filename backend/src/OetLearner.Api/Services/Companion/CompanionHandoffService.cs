@@ -27,6 +27,16 @@ public sealed class CompanionHandoffService(
     ICompanionEvidenceProjection evidence,
     TimeProvider clock) : ICompanionHandoffService
 {
+    /// <summary>
+    /// F-107 — the access window on a support case the companion opens. A
+    /// platform default pending an owner-confirmed SLA, not a promise to the
+    /// learner; the UI states the date, never a guarantee.
+    /// </summary>
+    public const int SupportCaseWindowDays = 14;
+
+    private const string SupportCaseActorId = "companion";
+    private const string SupportCaseActorName = "Sami (companion)";
+
     public async Task<CompanionHandoff> CreateAsync(string userId, string threadId, string route, string issue, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
@@ -103,8 +113,67 @@ public sealed class CompanionHandoffService(
             UpdatedAt = now,
         };
         db.CompanionHandoffs.Add(handoff);
+
+        // F-107 — a SUPPORT handoff also opens the customer-support case the
+        // route needs: one deterministic ticket per handoff, so the case
+        // lifecycle exists exactly once and support can find it by that id.
+        // Saved in the same.SaveChangesAsync below, so a handoff without its
+        // case cannot exist.
+        if (route == "support")
+            await OpenSupportCaseAsync(handoff, now, ct);
+
         await db.SaveChangesAsync(ct);
         return handoff;
+    }
+
+    /// <summary>
+    /// F-107 — the support case for a support-route handoff. The ticket id is
+    /// deterministic (<c>companion-{handoffId}</c>), so the (ExternalTicketId,
+    /// CandidateUserId) unique index plus the existence check make this
+    /// idempotent: the lifecycle opens once even if a caller retries.
+    /// </summary>
+    private async Task OpenSupportCaseAsync(CompanionHandoff handoff, DateTimeOffset now, CancellationToken ct)
+    {
+        var ticketId = $"companion-{handoff.Id}";
+        if (await db.CustomerSupportCases.AnyAsync(
+                c => c.ExternalTicketId == ticketId && c.CandidateUserId == handoff.UserId, ct))
+        {
+            return;
+        }
+
+        var supportCase = new CustomerSupportCase
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            ExternalTicketId = ticketId,
+            CandidateUserId = handoff.UserId,
+            // The entity caps the subject at 256; the handoff keeps the full issue.
+            Subject = handoff.Issue.Length > 256 ? handoff.Issue[..256] : handoff.Issue,
+            Status = CustomerSupportCaseStatuses.Open,
+            OpenedByAdminId = SupportCaseActorId,
+            OpenedByAdminName = SupportCaseActorName,
+            ExpiresAt = now.AddDays(SupportCaseWindowDays),
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        db.CustomerSupportCases.Add(supportCase);
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            OccurredAt = now,
+            ActorId = SupportCaseActorId,
+            ActorAuthAccountId = SupportCaseActorId,
+            ActorName = SupportCaseActorName,
+            Action = "support.case.created",
+            ResourceType = "CustomerSupportCase",
+            ResourceId = supportCase.Id,
+            Details = JsonSerializer.Serialize(new
+            {
+                supportCase.ExternalTicketId,
+                supportCase.CandidateUserId,
+                handoffId = handoff.Id,
+                supportCase.ExpiresAt,
+            }),
+        });
     }
 
     public async Task<IReadOnlyList<CompanionHandoff>> ListForUserAsync(string userId, int take, CancellationToken ct)

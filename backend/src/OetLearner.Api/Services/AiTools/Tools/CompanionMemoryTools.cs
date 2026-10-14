@@ -553,14 +553,21 @@ public sealed class CompanionRequestHandoffTool(
         var destinationId = route == "support" ? "support" : "escalations";
         var destination = await destinations.ResolveAsync(destinationId, context, ct);
 
+        // F-107 — a support handoff also opened the deterministic support case
+        // (companion-{handoffId}); the learner can track that ticket.
+        var supportTicket = route == "support" ? $"companion-{handoff.Id}" : null;
+
         return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
         {
             handoff_id = handoff.Id,
             route = handoff.Route,
             status = handoff.Status,
+            support_ticket = supportTicket,
             summary = handoff.Summary,
             track_url = destination.Url,
-            instruction = "Show the learner the summary (it is built from their real scores and errors), tell them which route it went to, and point them to the tracking page.",
+            instruction = supportTicket is null
+                ? "Show the learner the summary (it is built from their real scores and errors), tell them which route it went to, and point them to the tracking page."
+                : "Show the learner the summary (it is built from their real scores and errors), tell them it went to support with that ticket, and point them to the companion page aside where the case status is shown.",
         }));
     }
 }

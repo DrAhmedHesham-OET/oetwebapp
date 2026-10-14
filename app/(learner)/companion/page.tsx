@@ -9,6 +9,7 @@ import { LearnerPageHero } from '@/components/domain';
 import { AiAssistantInput, AiAssistantMessages } from '@/components/domain/ai-assistant';
 import { CompanionMemoryPanel } from '@/components/domain/companion/CompanionMemoryPanel';
 import { CompanionMistakesPanel } from '@/components/domain/companion/CompanionMistakesPanel';
+import { CompanionHandoffsPanel } from '@/components/domain/companion/CompanionHandoffsPanel';
 import { CompanionPreferencesPanel } from '@/components/domain/companion/CompanionPreferencesPanel';
 import { CompanionScoresPanel } from '@/components/domain/companion/CompanionScoresPanel';
 import { Button } from '@/components/ui/button';
@@ -337,6 +338,11 @@ export default function CompanionPage() {
           <CompanionScoresPanel />
 
           <CompanionMistakesPanel />
+
+          {/* Support tracking (F-107): a support handoff opens a real support
+              case with a deterministic ticket; the learner follows the same case
+              the support team works. */}
+          <CompanionHandoffsPanel />
 
           {canChat && <CompanionPreferencesPanel />}
 

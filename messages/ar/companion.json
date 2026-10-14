@@ -112,5 +112,19 @@
   "companion.mistakes.source.listeningAttempt": "محاولة استماع",
   "companion.mistakes.source.speakingAssessment": "تقييم تحدث",
   "companion.mistakes.source.unknown": "عمل مُصحّح",
-  "companion.mistakes.footnote": "كل نمط يأتي من نتائجك المُصحّحة الخاصة — ولا يخمّن المرشد ما تواجهه من صعوبات."
+  "companion.mistakes.footnote": "كل نمط يأتي من نتائجك المُصحّحة الخاصة — ولا يخمّن المرشد ما تواجهه من صعوبات.",
+  "companion.handoffs.title": "طلبات المساعدة الخاصة بك",
+  "companion.handoffs.description": "الطلبات التي طلبت من المرشد إرسالها إلى مدرّس أو فريق الدعم، مع حالة القضية إن وُجدت.",
+  "companion.handoffs.empty": "لا توجد طلبات بعد. اطلب من المرشد توصيلك بمدرّس أو فريق الدعم وستظهر هنا.",
+  "companion.handoffs.route.tutor": "طلب مدرّس",
+  "companion.handoffs.route.support": "طلب دعم",
+  "companion.handoffs.route.unknown": "طلب",
+  "companion.handoffs.status.open": "مفتوح",
+  "companion.handoffs.status.claimed": "قيد المعالجة",
+  "companion.handoffs.status.resolved": "مكتمل",
+  "companion.handoffs.status.unknown": "مفتوح",
+  "companion.handoffs.case.open": "قضية الدعم {ticket} — مفتوحة حتى {date}",
+  "companion.handoffs.case.closed": "قضية الدعم {ticket} — مغلقة",
+  "companion.handoffs.case.expired": "قضية الدعم {ticket} — انتهت فترة الوصول في {date}",
+  "companion.handoffs.footnote": "يحدّث فريق الدعم هذه الحالات. اذكر رقم القضية عند مراسلة الدعم."
 }
