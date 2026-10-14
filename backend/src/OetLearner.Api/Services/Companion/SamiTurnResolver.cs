@@ -1129,8 +1129,8 @@ public sealed class SamiTurnResolver(
             $"جلسات Speaking الخاصة المتضمنة في باقتك — المتبقي: {Left(snapshot.SpeakingSessionsRemaining, true)}");
 
         Add(decision.CanChat,
-            "Sami, your AI Learning Companion",
-            "سامي، مرافقك الذكي للتعلم");
+            "Sami, your learning companion",
+            "سامي، مرافقك للتعلم");
 
         // The names of what the learner holds: the package the subscription names, else the packages
         // bought on their own that the credit wallet holds.

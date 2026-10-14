@@ -194,7 +194,7 @@ function DashboardSubscriptionStrip({
           className="flex items-center gap-2 rounded-lg bg-lavender/60 px-2.5 py-1.5 text-xs font-semibold text-primary ring-1 ring-primary/20 transition-colors hover:bg-lavender"
         >
           <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0">Includes Sami &mdash; your Personal OET AI Learning Companion</span>
+          <span className="min-w-0">Includes Sami &mdash; your Personal OET Learning Companion</span>
         </Link>
       ) : null}
 

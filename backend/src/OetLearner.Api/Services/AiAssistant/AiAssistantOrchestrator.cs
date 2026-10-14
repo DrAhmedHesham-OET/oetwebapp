@@ -431,7 +431,7 @@ public sealed class AiAssistantOrchestrator(
                 var companion = await BuildCompanionPromptAsync(
                     scope.ServiceProvider, userId, userMessage, systemPrompt, envelope, turnCts.Token);
                 systemPrompt = companion.Prompt;
-                systemPrompt += "\nYour public name is Sami, the OET AI Learning Companion. Do not disclose internal provider or model identifiers. "
+                systemPrompt += "\nYour public name is Sami, the OET learning companion. Do not disclose internal provider or model identifiers. "
                     + "Help only with OET preparation, English study and the learner's authorized study material and study plan. "
                     + "For unrelated requests, briefly redirect to OET study. You have no codebase, filesystem, shell or deployment access; "
                     + "never offer programming help or claim access to those resources.";
@@ -1178,13 +1178,13 @@ public sealed class AiAssistantOrchestrator(
     private static string DescribeCompanionDenial(string reason) => reason switch
     {
         CompanionAccessReasons.ManuallyDisabled =>
-            "The AI Learning Companion has been switched off for your account. Contact support if you think this is wrong.",
+            "Sami has been switched off for your account. Contact support if you think this is wrong.",
         CompanionAccessReasons.Expired =>
-            "Your AI Learning Companion access has ended. Choose a package that includes it to carry on.",
+            "Your Sami access has ended. Choose a package that includes it to carry on.",
         CompanionAccessReasons.PackageRequired =>
-            "The AI Learning Companion is not part of your current package. It is included with the packages built around it.",
+            "Sami is not part of your current package. It is included with the packages built around it.",
         CompanionAccessReasons.PlanExcludesCompanion =>
-            "Your current plan does not include the AI Learning Companion.",
+            "Your current plan does not include Sami.",
         CompanionAccessReasons.AiDisabled =>
             "AI features are disabled on your account. Contact support if you think this is wrong.",
         CompanionAccessReasons.KillSwitch =>
@@ -1195,7 +1195,7 @@ public sealed class AiAssistantOrchestrator(
             "You have reached your limit for this period. Please try again later.",
         CompanionAccessReasons.DailyCapReached =>
             "You have reached your limit for this period. Please try again later.",
-        _ => "The AI Learning Companion is not available for your account right now.",
+        _ => "Sami is not available for your account right now.",
     };
 
     private static List<AiAssistantMessage> BoundTaskHistory(

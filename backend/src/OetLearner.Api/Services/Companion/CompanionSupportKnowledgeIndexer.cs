@@ -157,7 +157,7 @@ public sealed class CompanionSupportKnowledgeIndexer(
             "Course are separate content sets, and material from one is not shown inside the other.");
         packages.AppendLine(
             "Some parts of the product are separate modules that a package may or may not include — mock exams, the vocabulary " +
-            "Recalls sets, the materials library, the video library, and the AI Learning Companion itself.");
+            "Recalls sets, the materials library, the video library, and Sami, the learning companion, itself.");
         packages.AppendLine(
             "Course content is also profession-specific. A learner registered for medicine is taught with medicine material; " +
             "another profession's material is a different product and is not shown to them.");

@@ -6,7 +6,7 @@
 // tables identical.
 
 /** The mandatory headline every eligible package carries (owner decision 3, 11 Oct 2026). */
-export const SAMI_PACKAGE_FEATURE = 'Full access to Sami — your Personal OET AI Learning Companion';
+export const SAMI_PACKAGE_FEATURE = 'Full access to Sami — your Personal OET Learning Companion';
 
 /**
  * Supporting lines, in the owner's own wording. Only what Sami does today: no letter grading or
@@ -20,7 +20,10 @@ export const SAMI_SUPPORTING_FEATURES = [
 ] as const;
 
 // Earlier wordings an overlay may still carry; they are replaced, never shown twice.
-const LEGACY_SAMI_FEATURES = ['Full access to Sami AI Chatbot'];
+const LEGACY_SAMI_FEATURES = [
+  'Full access to Sami AI Chatbot',
+  'Full access to Sami — your Personal OET AI Learning Companion',
+];
 
 const ELIGIBLE_CATEGORIES = new Set([
   'full_course',

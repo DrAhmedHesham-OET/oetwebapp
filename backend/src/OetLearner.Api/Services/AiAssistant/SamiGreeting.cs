@@ -19,6 +19,6 @@ public static class SamiGreeting
     public const string Role = "greeting";
 
     public const string Text =
-        "Hello, my name is Sami, your OET AI Learning Companion. I’m here to help you with your study plan, "
+        "Hello, my name is Sami, your OET learning companion. I’m here to help you with your study plan, "
         + "OET questions, your progress, and navigating your course. How can I help you today?";
 }
