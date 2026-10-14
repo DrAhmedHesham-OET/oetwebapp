@@ -1116,12 +1116,17 @@ public sealed class SamiTurnResolver(
         // Bundled with the package itself, separate from the credit wallet: the Writing assessments and
         // private Speaking sessions it came with (these are how a Nursing 06/07 owner sees their private
         // Speaking session).
+        // A bundled count at or above 100,000 is an administrator's unlimited grant, never a real
+        // remaining figure, so it reads "Unlimited" instead of printing the sentinel.
+        static string Left(int n, bool ar) => n >= 100_000 ? (ar ? "غير محدود" : "Unlimited") : n.ToString();
         Add(live && snapshot.WritingAssessmentsRemaining > 0,
-            $"Writing assessments included with your package: {snapshot.WritingAssessmentsRemaining} remaining",
-            $"تقييمات Writing المتضمنة في باقتك — المتبقي: {snapshot.WritingAssessmentsRemaining}");
+            $"Writing assessments included with your package: {Left(snapshot.WritingAssessmentsRemaining, false)}"
+                + (snapshot.WritingAssessmentsRemaining >= 100_000 ? "" : " remaining"),
+            $"تقييمات Writing المتضمنة في باقتك — المتبقي: {Left(snapshot.WritingAssessmentsRemaining, true)}");
         Add(live && snapshot.SpeakingSessionsRemaining > 0,
-            $"Private Speaking sessions included with your package: {snapshot.SpeakingSessionsRemaining} remaining",
-            $"جلسات Speaking الخاصة المتضمنة في باقتك — المتبقي: {snapshot.SpeakingSessionsRemaining}");
+            $"Private Speaking sessions included with your package: {Left(snapshot.SpeakingSessionsRemaining, false)}"
+                + (snapshot.SpeakingSessionsRemaining >= 100_000 ? "" : " remaining"),
+            $"جلسات Speaking الخاصة المتضمنة في باقتك — المتبقي: {Left(snapshot.SpeakingSessionsRemaining, true)}");
 
         Add(decision.CanChat,
             "Sami, your AI Learning Companion",

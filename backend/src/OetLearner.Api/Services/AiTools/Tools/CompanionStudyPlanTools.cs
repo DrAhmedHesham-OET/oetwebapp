@@ -255,7 +255,8 @@ public sealed class CompanionPreviewStudyPlanTool(
             today = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd"),
             total_weeks = preview.TotalWeeks,
             minutes_per_day = preview.MinutesPerDay,
-            minutes_per_day_basis = "Taken from the learner's saved study hours per week, not from a time mentioned only in chat.",
+            minutes_per_day_basis = "Taken from your saved study hours per week, not from a time mentioned only in chat.",
+            plan_length_basis = "The length and shape of the plan follow the exam date, the saved weekly hours and the weak subjects. A plan of another length (for example 7 days) or for one skill only cannot be produced by this preview.",
             plan_level = preview.Tier,
             plan_shape = PlainPlanShape(preview.TemplateSlug),
             pending_items = preview.PendingItemCount,
@@ -265,9 +266,9 @@ public sealed class CompanionPreviewStudyPlanTool(
                 ? "Only items already completed or in progress stay in the plan."
                 : "There is no saved plan with items yet, so nothing existing is affected.",
             regeneration_replaces = planExists
-                ? "Every other item is replaced, including items the learner added themselves."
+                ? "Every other item is replaced, including items you added yourself."
                 : "Nothing.",
-            instruction = "Describe this in plain sentences: how many weeks, how many minutes a day, the shape of the plan, and what regeneration keeps and replaces, exactly as stated here. If the learner gave a different daily time, say that this preview uses minutes_per_day and offer to save their stated availability first. Never print field names, codes or the plan level.",
+            instruction = "Describe this in plain sentences, in the learner's own language and register (do not copy these English sentences into an Arabic or mixed answer): how many weeks, how many minutes a day, the shape of the plan, and what regeneration keeps and replaces. State the weeks once; do not also quote the plan shape as a different number of days. If the learner asked for a different length, a single skill, or a different daily time, say plainly that this preview follows plan_length_basis and minutes_per_day_basis, never present it as the plan they asked for, and offer to save their weekly hours or weak subjects first. Never print field names, codes or the plan level.",
         }));
     }
 
@@ -278,7 +279,7 @@ public sealed class CompanionPreviewStudyPlanTool(
         "sami-final-3d" => "a final 3-day revision plan",
         "sami-emergency-7d" => "a 7-day emergency plan",
         "sami-intensive-14d" => "a 14-day intensive plan",
-        "sami-single-subtest" => "a single-subtest resit recovery plan",
+        "sami-single-subtest" => "a plan focused on one skill",
         "sami-20min" => "a 20-minutes-a-day plan",
         "sami-30day" => "a 30-day plan",
         "sami-60day" => "a 60-day plan",

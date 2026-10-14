@@ -40,6 +40,10 @@ public static class SamiArabicStyleDetector
         "ده", "دي", "دا", "دول", "مش", "بتاع", "بتاعه", "بتاعتي", "بتاعتك", "بتاعتنا", "عشان", "لسه", "ليه",
         "امتي", "كام", "مفيش", "وديني", "هفتح", "هتفتح", "بقي", "اوي", "احنا", "انتو", "حاجه", "اللي", "علشان",
         "ممكن", "طب", "اهو", "يلا", "معلش", "تمام",
+        // Dialect imperatives with the "for me" clitic, and "mine / with me": the commonest ways an
+        // Egyptian learner asks Sami to do something, none of which Modern Standard Arabic uses.
+        "بتاعي", "معايا", "معايه", "ينفع", "رجعني", "ورني", "وريني", "افتحلي", "صححلي", "اديني", "قيملي",
+        "اعملي", "انسخلي", "اكتبلي", "ابعتلي", "هاتلي", "اختبرني", "قولي", "فتحلي",
     };
 
     private static readonly HashSet<string> Msa = new(StringComparer.Ordinal)
