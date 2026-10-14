@@ -626,6 +626,51 @@ was the last PARTIAL row in the register.
 | Register | F-088 moved PARTIAL -> EXISTS; counts now 146 EXISTS / 0 PARTIAL / 38 DEFERRED_BY_SOURCE = 184 - every PARTIAL row is closed. |
 | Evidence | Compiled in Build images only. **The owner's physical capture (T11) and the dedicated service's own acoustic acceptance remain the proof - owner QA.** |
 
+## Final-24-hours mode: countdown + last-minute drills, slice D9 (14 Oct 2026) - LIVE, owner QA pending
+
+Owner decision G04, reversed by the owner on 14 Oct 2026: a DISTINCT
+final-24-hours capability, not just the exam-eve template. It lives on the
+EXISTING planner - no second planner is invented.
+
+| Item | State |
+| --- | --- |
+| Scope | `FinalDayService` (Services/StudyPlan/FinalDayService.cs) adds two things the exam-eve template never had. (1) A countdown to a CONFIRMED exam date: a learner-chosen `LearnerGoal.TargetExamDate`, or a booked sitting (`ExamBooking`) as stronger evidence; the onboarding "+3 months" placeholder is REFUSED (`TargetExamDateSetByUser == false`), a past date yields no countdown, and the reason is stated - never a zero, never an invented "exam is today". (2) A last-minute drill pack from Error DNA: the learner's own evidenced recurring errors, weakest first, with evidence count, mastery, due-for-review and a real route into the surface that owns the sub-test. No evidenced errors gives an empty pack and the reason, never generic advice dressed as personalisation. The study-plan payload carries the block as `finalDay`; `/study-plan` renders the countdown tile (danger inside the final day, warning in the final week) and the Final 24 hours section. |
+| Confirm gate | Read-only and additive: no plan is generated here, no new planner, and the existing planner engine is untouched. |
+| Release | Code in `6f65e2d5e`; live via `6f65e2d5e` / Deploy production 38625360318. |
+| Register | F-076 stays EXISTS; its recorded gap was corrected because the old one said "no distinct behaviour is required", which this build makes false. |
+| Evidence | Compiled in Build images only. **Not tested - owner QA** (step 8 of the G07 checklist). |
+
+## Two-way Google Calendar sync, slice D10 (14 Oct 2026) - LIVE, owner QA pending
+
+Owner decision G05, reversed by the owner on 14 Oct 2026: FULL two-way sync,
+superseding the busy-times-only boundary whose own record said event titles and
+details were never requested or stored.
+
+| Item | State |
+| --- | --- |
+| Scope | The learner side stays one click: the same Connect button now requests `calendar.events` alongside `calendar.freebusy` with `include_granted_scopes` (Google already has that scope on the consent screen via the tutor calendar, so no new Google configuration). `POST /v1/companion/calendar/sync` pushes upcoming plan sessions as private events stamped with the `oetStudyPlanItemId` / `oetUserId` private properties, updates the ones that moved on our side, marks a session the learner DELETED as declined and never re-creates it, records one they MOVED at their new time, and reads back ONLY our own events (filtered by the private property, so a learner's own events are never fetched, stored or surfaced). A connection granted before the change reports `needsReconsent` with a one-click reconnect rather than silently failing. The busy-time capacity read and its 10h/7h rules are unchanged, and the sync still fails open - a Google outage cannot block planning. |
+| Confirm gate | Sync is explicitly learner-triggered; nothing is written until they press Sync, and a refusal is honoured permanently for that session. |
+| Release | Code in `6f65e2d5e`; live via `6f65e2d5e` / Deploy production 38625360318. |
+| Register | F-117 stays EXISTS; its recorded gap was corrected because the old one said event content was never requested or stored, which this build makes false. |
+| Evidence | Compiled in Build images only. **Not tested - owner QA** (step 9 of the G07 checklist). |
+
+## Owner manual acceptance checklist (G07) - the owner runs this personally
+
+Owner decision 2026-10-14: the owner runs this pass themselves. Nothing here
+needs a tool, a script or a second machine beyond what a step names.
+
+1. **Keyboard only** - put the mouse aside. Tab through the companion chat, the study plan, a reading paper and the admin billing contribution page. Every control must be reachable, and a visible focus ring must appear on each. Anything reachable only by mouse is a defect.
+2. **Screen reader** - turn on VoiceOver (Mac) or Narrator (Windows). Load the companion page: it must announce that it is loading, then read the sections. Send a message: the reply must be announced. Force an error: it must be announced, not merely shown.
+3. **Zoom to 200%** - browser zoom at 200% on the study plan and the companion. Nothing may overlap, clip or vanish, and a normal page must not scroll sideways.
+4. **Arabic RTL** - switch the language to Arabic and open the companion and the study plan. The layout must mirror (sidebar right, arrows left) with no clipped text.
+5. **Phone** - open the site on a phone. The companion chat and the plan must be usable one-handed, and nothing tappable may be smaller than about 24px.
+6. **Two devices** - start an attempt on one device, open the same account on a second. The attempt must not corrupt or duplicate.
+7. **Voice note** - send Sami a voice note and ask "is my pronunciation good?". It must refuse the pronunciation verdict, teach from the transcript, and point you to pronunciation practice. It must never claim to have heard you.
+8. **Final-24-hours mode** - set your exam date to tomorrow in Goals, then open the study plan. The countdown must read "Exam tomorrow" and the Final 24 hours section must list drills (or state why it cannot).
+9. **Calendar** - connect Google Calendar and press "Sync my plan". Sessions appear in your calendar. Delete one there and press Sync again: it must NOT come back. Move one and press Sync: it must report the move.
+
+Report anything that fails and it is fixed.
+
 ## Harness (local only, gitignored, never committed)
 
 `.tools-state/` — **outside the git repo**, local-only, never committed. Current
