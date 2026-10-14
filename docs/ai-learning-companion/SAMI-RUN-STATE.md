@@ -536,6 +536,22 @@ support request reached the handoff queue and stopped. Now it opens the real cas
 | Register | F-107 moved PARTIAL -> EXISTS; counts now 139 EXISTS / 16 PARTIAL / 18 MISSING / 11 DEFERRED_BY_SOURCE = 184. |
 | Evidence | Compiled in Build images only. **Not tested - owner QA.** |
 
+## Effective-dated override audit view, slice D4 (14 Oct 2026) - LIVE, owner QA pending
+
+F-028 had the per-source approve/retire reasons (P02d) but no way to see the
+timeline: which version was live in which effective window, why each act was
+taken, and who took it. The source row alone cannot answer that - a
+re-approval overwrites the approver and the reason, so the row shows exactly
+one reason and implies it was the only one.
+
+| Item | State |
+| --- | --- |
+| Scope | `GetSourceHistoryAsync` projects every version row of one source key - state, authority, effective window, live-now (approved + not superseded + inside the window), approval/retirement reasons with who/when, verifier, and the supersede link resolved to `sourceKey@version` - and joins the governance audit events (`CompanionSource` approve/retire acts: actor, actor name, time, verbatim Details). `GET /v1/admin/companion/knowledge/sources/{sourceKey}/history` serves it (404 `unknown_source` otherwise; act limit clamped 1..200, default 50). The asset register now carries effectiveFrom/effectiveTo/effectiveNow (additive fields; same live-now rule as the corpus status endpoint). `/admin/companion/sources` (nav "Knowledge Sources") renders the register with state/authority badges, filters (live / pending / retired / superseded / AdminOverride), key+title search and the per-source history drill-down (version timeline + act trail); the deliberately-not-ingested list stays visible with its reasons. |
+| Confirm gate | Read-only: the view adds no new write path; approve/retire remain the only acts and keep writing their audit events. |
+| Release | Code in `3e1f791ed`; live via Deploy production 38496332358. |
+| Register | F-028 moved PARTIAL -> EXISTS; counts now 140 EXISTS / 15 PARTIAL / 18 MISSING / 11 DEFERRED_BY_SOURCE = 184. |
+| Evidence | Compiled in Build images only. **Not tested - owner QA.** |
+
 ## Harness (local only, gitignored, never committed)
 
 `.tools-state/` — **outside the git repo**, local-only, never committed. Current

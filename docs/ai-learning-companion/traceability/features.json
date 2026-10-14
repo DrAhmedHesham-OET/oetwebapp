@@ -499,10 +499,10 @@
    "estimate_days": "TO VERIFY - developer after repository audit",
    "phase": "Stage 1-2",
    "dependencies": "Asset register + entitlements + approved sources",
-   "implementation_status": "PARTIAL",
+   "implementation_status": "EXISTS",
    "notes": "Stage 1 uses a limited approved corpus; Stage 2 expands full grounding.",
-   "repo_evidence": "`Services/Rulebooks/RulebookAdminService.cs` supports admin edit/approve/publish with audit. | 2026-10-12 (P02d, live 5a3b68555, Deploy production 38260685496): ApprovalReason/RetirementReason on CompanionSources, each act clearing the opposite so a reason always describes the current state; surfaced in the asset register; audit events carry the reason.",
-   "repo_gap": "An effective-dated override audit view (AdminOverride history by effective window) is not built; owner manual QA pending.",
+   "repo_evidence": "`Services/Rulebooks/RulebookAdminService.cs` supports admin edit/approve/publish with audit. | 2026-10-12 (P02d, live 5a3b68555, Deploy production 38260685496): ApprovalReason/RetirementReason on CompanionSources, each act clearing the opposite so a reason always describes the current state; surfaced in the asset register; audit events carry the reason. | 2026-10-14 (D4, live 3e1f791ed, Deploy production 38496332358): the effective-dated override audit view exists - `GET /v1/admin/companion/knowledge/sources/{{sourceKey}}/history` joins every version row (state, authority, effective window, live-now projection, approval/retirement reasons with who/when, verifier, supersede link resolved to `sourceKey@version`) to the CompanionSource approve/retire audit events (actor, time, verbatim details) for one source key; the asset register carries effectiveFrom/effectiveTo/effectiveNow so it shows when each version is authoritative; `/admin/companion/sources` shows the register with filters plus the per-source history drill-down.",
+   "repo_gap": "Owner manual QA pending (not tested): the act trail reads the audit Details string verbatim (version/affected/reason as key=value), so the reason is not yet a first-class queryable column.",
    "repo_stage": "Stage 2",
    "risk": "Medium"
   },

@@ -5,7 +5,7 @@
 bank"), deployed 2026-10-13T05:16Z, health `ok`, `migrations: ok`.
 **Register of record:** `traceability/FEATURE_TRACEABILITY_MATRIX.md` →
 **137 EXISTS / 17 PARTIAL / 19 MISSING / 11 DEFERRED_BY_SOURCE = 184** (F-021 was
-corrected to EXISTS in the same commit as this fix; the count above is the corrected one. D1 (13 Oct 2026, live `c50060c3f`) then moved F-007/F-008/F-044/F-090 PARTIAL -> EXISTS, so the running counts are 137/17/19/11; D2 (13 Oct 2026, live `3c88691dd`) then moved F-123 MISSING -> EXISTS, so the running counts are 138/17/18/11; D3 (14 Oct 2026, live `31855b17b`) then moved F-107 PARTIAL -> EXISTS, so the running counts are 139/16/18/11).
+corrected to EXISTS in the same commit as this fix; the count above is the corrected one. D1 (13 Oct 2026, live `c50060c3f`) then moved F-007/F-008/F-044/F-090 PARTIAL -> EXISTS, so the running counts are 137/17/19/11; D2 (13 Oct 2026, live `3c88691dd`) then moved F-123 MISSING -> EXISTS, so the running counts are 138/17/18/11; D3 (14 Oct 2026, live `31855b17b`) then moved F-107 PARTIAL -> EXISTS, so the running counts are 139/16/18/11; D4 (14 Oct 2026, live `3e1f791ed`, Deploy production 38496332358) then moved F-028 PARTIAL -> EXISTS, so the running counts are 140/15/18/11).
 **Planning doc of record:** `REMAINING-WORK-AUDIT-AND-COMPLETION-PLAN-2026-10-12.md`
 (P01–P13, G01–G08).
 
@@ -64,7 +64,7 @@ These cannot be closed by an agent; each needs an owner decision or a physical/h
 
 ### Bucket C — register rows the plan dispositioned, not as "unbuilt" — §2 below
 
-16 PARTIAL and 18 MISSING rows remain (F-021 was corrected to EXISTS on 2026-10-14 — its code
+15 PARTIAL and 18 MISSING rows remain (F-021 was corrected to EXISTS on 2026-10-14 — its code
 path was already complete; F-007/F-008/F-044/F-090 moved to EXISTS on 2026-10-13 with the D1 learner score-evidence surfaces). **Most are NOT engineering backlog.** They fall into:
 (a) **Policy/Superseded** — the old requirement conflicts with a recorded owner decision,
 so the row needs a *documented disposition*, not code; (b) **Gate** — blocked on an owner
@@ -131,7 +131,7 @@ gate, or expansion. Each is bounded and lives on the current design.
 | F-007 Previous scores | ~~Remaining work~~ — moved to EXISTS on 2026-10-13 (D1, live `c50060c3f`, Deploy production 38480311416): CompanionScoresPanel on the companion page shows current score with official badge, the learner’s own target, recordedOn, a 6-entry history and the personal best per sub-test; typed entry and server-held-proposal confirmation share the one save path with the chat tool. Owner manual QA pending. | P03 |
 | F-008 Screenshot import | ~~Remaining work~~ — moved to EXISTS on 2026-10-13 (D1, live `c50060c3f`, Deploy production 38480311416): the durable proposal (P03) is previewed verbatim on the companion page and applied by one confirm click; the typed form beside it is the editable prefill. Real-screenshot acceptance stays owner QA (G07). | P03/P10 |
 | F-021 Recalls/practice banks | ~~Remaining work~~ — corrected to EXISTS on 2026-10-14: `search_recall_set` is allow-listed/granted/registered and recall content is indexed as entitlement-scoped sources. Only entitled discovery/citation acceptance remains, and that is P13. | P01/P13 |
-| F-028 Teacher override | Per-source approve/retire reasons shipped in P02d (live `5a3b68555`); remaining = the effective-dated override audit view. Extend governance; no new rule service. | P02 |
+| F-028 Teacher override | ~~Per-source approve/retire reasons shipped in P02d (live `5a3b68555`); remaining = the effective-dated override audit view. Extend governance; no new rule service.~~ — moved to EXISTS on 2026-10-14 (D4, live `3e1f791ed`, Deploy production 38496332358): the audit view joins version rows (effective windows, reasons, live-now) to the governance act trail at `GET /v1/admin/companion/knowledge/sources/{key}/history`, surfaced in `/admin/companion/sources`; the Details string stays verbatim pending owner QA. | P02 |
 | F-044 Error DNA | ~~Remaining work~~ — moved to EXISTS on 2026-10-13 (D1, live `c50060c3f`, Deploy production 38480311416): occurrence-level (mark-impact) provenance is surfaced on the companion page (occurrenceCount plus the 5 newest occurrences per weakness with sourceKind/sourceId/subtestCode/occurredAt). Owner manual QA pending. | P04 |
 | F-090 Score report extraction | ~~Remaining work~~ — moved to EXISTS on 2026-10-13 (D1, live `c50060c3f`, Deploy production 38480311416): same-report correction/confirmation on the companion page (verbatim server-held preview, one-click confirm through the shared confirmation service, typed corrections before save). Real-input acceptance stays owner QA (G07). | P03/P10 |
 | F-107 Support request | ~~Integrate a real `CustomerSupportCase` lifecycle once; expose tracking to the learner.~~ — moved to EXISTS on 2026-10-14 (D3, live `31855b17b`, Deploy production 38491791291): a support handoff opens the case in the same save with the deterministic ticket `companion-{handoffId}` (lifecycle once, audited) and the learner tracks it on the companion page; the 14-day access window stays a platform constant pending the owner. | P07 |
