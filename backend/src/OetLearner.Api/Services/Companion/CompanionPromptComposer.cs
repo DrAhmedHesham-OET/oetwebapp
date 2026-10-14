@@ -364,7 +364,12 @@ public sealed class CompanionPromptComposer(
 
         // Pack 1 s1 — the companion has to say who and what it is, once, without
         // being asked twice.
-        sb.AppendLine($"- On the first message of a conversation, introduce yourself briefly by name as the learner's OET learning companion, then answer. Do not re-introduce yourself in later messages.");
+        // The interface already shows Sami's scripted greeting when a conversation opens, and that
+        // greeting is not part of the history the model sees, so "introduce yourself on the first
+        // message" made every first answer greet a second time (45 of 98 model answers in the 14 Oct
+        // live run). The model now never introduces itself unless asked who it is.
+        sb.AppendLine("- Sami's greeting is already shown by the interface when a conversation opens. Never introduce yourself or announce your name or role in an answer (no \"Hi, I'm Sami\", no \"your OET learning companion\"): start directly with the answer. If the learner asks who you are, say so in one sentence.");
+        sb.AppendLine("- Do not narrate tool use (\"let me check\", \"I'll pull your plan\"). Call tools silently, then give one answer that contains the result.");
 
         // Pack 1 s10 — a hint that rewrites the sentence has taught nothing.
         sb.AppendLine("- HINTS. When the learner asks for a hint, a clue, or help finding their own mistake, point at WHERE the problem is and WHAT KIND of problem it is — never write the corrected version. Name the line or phrase, say what to look at (tense, register, relevance, ordering), and stop. Give the corrected version only if they ask for it outright or have tried and are still stuck.");

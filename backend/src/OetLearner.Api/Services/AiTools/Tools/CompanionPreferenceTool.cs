@@ -35,7 +35,9 @@ public sealed class CompanionSetPreferenceTool(
         "Save or reset the learner's DURABLE teaching preferences: reply language (mixed, english, arabic) and explanation depth "
         + "(brief, standard, deep). Call ONLY when the learner explicitly asks you to remember a preference or to forget one. "
         + "A request limited to today or this chat is not durable: follow it in the conversation and do not call this tool. "
-        + "A reset clears these two preferences only, never scores, plans, errors or history.";
+        + "To forget ONE saved preference pass reset_field (language_mode or depth): only that field returns to its default. "
+        + "reset=true clears BOTH and needs confirm_all=true, which you set only when the learner asked to forget all of their "
+        + "saved teaching preferences. Never touches scores, plans, errors or history.";
 
     public AiToolCategory Category => AiToolCategory.Write;
 
@@ -45,7 +47,9 @@ public sealed class CompanionSetPreferenceTool(
       "properties":{
         "language_mode":{"type":"string","enum":["mixed","english","arabic"]},
         "depth":{"type":"string","enum":["brief","standard","deep"]},
-        "reset":{"type":"boolean"}
+        "reset":{"type":"boolean"},
+        "reset_field":{"type":"string","enum":["language_mode","depth"]},
+        "confirm_all":{"type":"boolean"}
       },
       "additionalProperties":false
     }
@@ -59,6 +63,28 @@ public sealed class CompanionSetPreferenceTool(
         if (!context.ActionsEnabled) return CompanionToolGuards.ActionsOff();
 
         var reset = args.TryGetProperty("reset", out var resetElement) && resetElement.ValueKind == JsonValueKind.True;
+        string? resetField = null;
+        if (args.TryGetProperty("reset_field", out var resetFieldElement) && resetFieldElement.ValueKind == JsonValueKind.String)
+        {
+            resetField = resetFieldElement.GetString();
+            if (resetField is not ("language_mode" or "depth"))
+            {
+                return new AiToolExecutionResult(AiToolOutcome.ArgsInvalid, null, "unknown_reset_field",
+                    "reset_field must be language_mode or depth.");
+            }
+        }
+
+        // Forgetting one preference must never wipe the other (owner, 14 Oct 2026): a bare reset needs
+        // an explicit confirm_all, so a model that meant "this one" cannot clear everything by accident.
+        var confirmAll = args.TryGetProperty("confirm_all", out var confirmAllElement)
+            && confirmAllElement.ValueKind == JsonValueKind.True;
+        if (reset && resetField is null && !confirmAll)
+        {
+            return new AiToolExecutionResult(AiToolOutcome.ArgsInvalid, null, "reset_needs_field_or_confirm_all",
+                "Pass reset_field (language_mode or depth) to forget one saved preference. Use reset=true with "
+                + "confirm_all=true only when the learner asked to forget all saved teaching preferences. A request "
+                + "limited to today or this chat saves nothing: stop applying it and do not call this tool.");
+        }
 
         CompanionLanguageMode? language = null;
         if (args.TryGetProperty("language_mode", out var languageElement)
@@ -85,7 +111,7 @@ public sealed class CompanionSetPreferenceTool(
             depth = parsed;
         }
 
-        if (!reset && language is null && depth is null)
+        if (!reset && resetField is null && language is null && depth is null)
         {
             return new AiToolExecutionResult(AiToolOutcome.ArgsInvalid, null, "nothing_to_save",
                 "Provide language_mode, depth or reset.");
@@ -98,7 +124,16 @@ public sealed class CompanionSetPreferenceTool(
             db.CompanionPreferences.Add(row);
         }
 
-        if (reset)
+        if (resetField == "language_mode")
+        {
+            row.LanguageMode = CompanionLanguageMode.Mixed;
+            row.EnglishOnly = false;
+        }
+        else if (resetField == "depth")
+        {
+            row.Depth = CompanionExplanationDepth.Standard;
+        }
+        else if (reset)
         {
             row.LanguageMode = CompanionLanguageMode.Mixed;
             row.EnglishOnly = false;
@@ -121,7 +156,7 @@ public sealed class CompanionSetPreferenceTool(
 
         return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
         {
-            status = reset ? "reset" : "saved",
+            status = resetField is not null ? "reset_" + resetField : reset ? "reset" : "saved",
             language_mode = row.LanguageMode.ToString().ToLowerInvariant(),
             depth = row.Depth.ToString().ToLowerInvariant(),
         }));

@@ -571,7 +571,7 @@ public static partial class SamiIntentCatalog
         yield return Assist(172, "PLN_NEW_RESIT_JOURNEY", false, SamiIntentKind.Planning,
             null, "companion_start_journey",
             "Start a new resit journey but keep my old history.",
-            "Create a new active journey while preserving prior journey data.",
+            "Preserve prior journey data. Starting a journey changes the learner's profile, so FIRST call companion_start_journey to preview, say plainly what would change and ask them to confirm; only after they agree in a LATER message call it again with confirm=true. Never say it is started or done before that.",
             "I'm resitting, start a fresh journey and keep my past history", "New resit plan from scratch, but don't delete my history", "begin a new journey for my retake, keep the old data",
             "هدخل الامتحان مره تانيه، ابدأ رحله جديده وسيب السجل القديم زي ما هو", "سوف اعيد الاختبار، ابدا رحله جديده مع الاحتفاظ بالسجل القديم",
             "ابدأ new resit journey وخلي old history زي ما هي", "عايز journey جديده لـ resit مع الاحتفاظ بـ history القديم");
@@ -579,7 +579,7 @@ public static partial class SamiIntentCatalog
         yield return Assist(173, "MEM_FORGET_TEMP_PREFERENCE", false, SamiIntentKind.Memory,
             null, "companion_set_preference",
             "Forget this temporary preference.",
-            "Remove/stop using the requested preference without deleting unrelated academic history.",
+            "A TEMPORARY preference (today, this chat) is not saved anywhere: stop applying it in this conversation, call no tool and say the saved preferences are unchanged. Only when the learner names a SAVED preference (reply language or explanation depth) call companion_set_preference with reset_field for that one; never reset both unless they asked to forget all of them. Never touch scores, plans, weaknesses or history.",
             "Clear this temporary preference", "Please stop using this temporary preference", "forget the temporary style I asked for",
             "انسى التفضيل المؤقت ده", "امسح هذا التفضيل المؤقت",
             "انسى temporary preference دي", "امسح temporary preference اللي طلبتها النهارده");

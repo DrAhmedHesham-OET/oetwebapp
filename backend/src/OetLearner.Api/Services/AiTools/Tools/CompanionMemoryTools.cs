@@ -447,7 +447,8 @@ public sealed class CompanionStartJourneyTool(
     LearnerDbContext db) : IAiToolExecutor
 {
     public string Code => "companion_start_journey";
-    public string Description => "Start a new exam-preparation journey (for example a Writing-only resit) while keeping all previous journeys and history readable for comparison.";
+    public string Description => "Start a new exam-preparation journey (for example a Writing-only resit) while keeping all previous journeys and history readable for comparison. "
+        + "Two steps: call without confirm to PREVIEW (nothing changes) and ask the learner to confirm; only after they agree in a later message call again with confirm=true.";
     public AiToolCategory Category => AiToolCategory.Write;
     public string JsonSchemaArgs => """
     {
@@ -455,12 +456,15 @@ public sealed class CompanionStartJourneyTool(
       "properties":{
         "label":{"type":"string","minLength":1,"maxLength":128},
         "exam_date":{"type":"string","maxLength":10},
-        "focus_subtests":{"type":"array","items":{"type":"string","enum":["reading","writing","listening","speaking"]},"maxItems":4}
+        "focus_subtests":{"type":"array","items":{"type":"string","enum":["reading","writing","listening","speaking"]},"maxItems":4},
+        "confirm":{"type":"boolean"}
       },
       "required":["label"],
       "additionalProperties":false
     }
     """;
+
+    private const string ProposalKind = "journey";
 
     public async Task<AiToolExecutionResult> ExecuteAsync(JsonElement args, AiToolContext ctx, CancellationToken ct)
     {
@@ -477,12 +481,106 @@ public sealed class CompanionStartJourneyTool(
                 .Select(x => x.GetString()!).ToList()
             : null;
 
+        // A journey changes the learner's profile and becomes the active one, so it follows the same
+        // two-step rule as a study plan or a score import (owner, 14 Oct 2026): a preview first, then
+        // the change only when the learner has agreed in a LATER message. The proposal is held
+        // server-side, so the model cannot confirm in the turn that proposed it.
+        var confirm = args.TryGetProperty("confirm", out var confirmEl) && confirmEl.ValueKind == JsonValueKind.True;
+        var vetted = false;
+        if (string.IsNullOrEmpty(ctx.ThreadId))
+            return new AiToolExecutionResult(AiToolOutcome.RbacDenied, null, "no_thread", "thread id required");
+
+        var pending = await db.CompanionPendingProposals
+            .Where(p => p.UserId == ctx.UserId && p.ThreadId == ctx.ThreadId && p.Kind == ProposalKind)
+            .OrderByDescending(p => p.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        if (pending is not null && DateTimeOffset.UtcNow - pending.CreatedAt > TimeSpan.FromHours(2))
+        {
+            db.CompanionPendingProposals.Remove(pending);
+            await db.SaveChangesAsync(ct);
+            pending = null;
+        }
+
+        if (!confirm)
+        {
+            // The exam-date rule (a date is high-impact) is applied when the journey is PROPOSED, against
+            // what the learner typed in this turn, so the confirming turn does not have to repeat the date.
+            if (examDate is { } proposedDateToVet && context.ExamDate != proposedDateToVet)
+            {
+                var typedNow = await db.AiAssistantMessages
+                    .AsNoTracking()
+                    .Where(m => m.Id == ctx.TurnId && m.ThreadId == ctx.ThreadId && m.Role == "user")
+                    .Select(m => m.Content)
+                    .FirstOrDefaultAsync(ct);
+                if (!SamiConfirmation.MessageStatesDate(typedNow, proposedDateToVet)) examDate = null;
+            }
+
+            var stale = await db.CompanionPendingProposals
+                .Where(p => p.UserId == ctx.UserId && p.ThreadId == ctx.ThreadId && p.Kind == ProposalKind)
+                .ToListAsync(ct);
+            db.CompanionPendingProposals.RemoveRange(stale);
+            db.CompanionPendingProposals.Add(new CompanionPendingProposal
+            {
+                Id = Guid.NewGuid(),
+                UserId = ctx.UserId!,
+                ThreadId = ctx.ThreadId!,
+                Kind = ProposalKind,
+                PayloadJson = JsonSerializer.Serialize(new JourneyProposal(label, examDate?.ToString("yyyy-MM-dd"), focus)),
+                PreviewTurnId = ctx.TurnId ?? string.Empty,
+                CreatedAt = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync(ct);
+
+            return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
+            {
+                status = "needs_confirmation",
+                started = false,
+                proposed = new { label, exam_date = examDate?.ToString("yyyy-MM-dd"), focus_subtests = focus },
+                instruction = "NOTHING has changed yet. Say in plain words what would happen (a new journey becomes active; previous "
+                    + "journeys, scores and history stay readable) and ask the learner to confirm. Do not say it is started, done or "
+                    + "active. Only after they agree in a later message call this tool again with confirm=true.",
+            }));
+        }
+
+        if (pending is null)
+        {
+            return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
+            {
+                status = "no_proposal",
+                started = false,
+                instruction = "There is no previewed journey to confirm. Call this tool without confirm first, describe the change and ask the learner to confirm.",
+            }));
+        }
+
+        if (string.Equals(pending.PreviewTurnId, ctx.TurnId, StringComparison.Ordinal))
+        {
+            return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
+            {
+                status = "needs_later_turn",
+                started = false,
+                instruction = "The learner has not yet had a chance to confirm. Ask them and wait for their reply; do not say it is started.",
+            }));
+        }
+
+        // Apply exactly what was previewed, never what the model now passes.
+        var proposed = JsonSerializer.Deserialize<JourneyProposal>(pending.PayloadJson);
+        if (proposed is not null)
+        {
+            label = proposed.Label;
+            examDate = DateOnly.TryParse(proposed.ExamDate, out var proposedDate) ? proposedDate : null;
+            focus = proposed.Focus;
+            vetted = true;
+        }
+
+        db.CompanionPendingProposals.Remove(pending);
+        await db.SaveChangesAsync(ct);
+
         // An exam date is a high-impact fact (SAMI query bank section 6). It is applied here
         // only when it is the date already on file or the learner typed it themselves in this
         // turn; a date the model read from a file or a voice note is NOT applied, and the
         // journey still starts so the learner is never blocked.
         string? examDateNote = null;
-        if (examDate is { } requestedDate && context.ExamDate != requestedDate)
+        if (!vetted && examDate is { } requestedDate && context.ExamDate != requestedDate)
         {
             var typed = await db.AiAssistantMessages
                 .AsNoTracking()
@@ -514,6 +612,8 @@ public sealed class CompanionStartJourneyTool(
         }));
     }
 }
+
+internal sealed record JourneyProposal(string Label, string? ExamDate, List<string>? Focus);
 
 public sealed class CompanionRequestHandoffTool(
     ICompanionContextResolver contexts,
