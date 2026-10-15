@@ -3,7 +3,7 @@
   "kind": "writing",
   "profession": "other-allied-health",
   "publishedAt": "2026-10-16T00:00:00Z",
-  "authoritySource": "OET AI Rules Master — Canonical Registry v1.4-cross-model-audit (2026-09-17: v1.1-rev8 + owner clarifications OA-01..OA-15, OA2-01..OA2-20, OA3-01..OA3-05, OA4-01..OA4-03 and the Senior Assessor Release Audit OA5-01..OA5-38 and the cross-model audit OA6-01..OA6-02), sha256:49ccef510da49da4b76edfd201c9e617b597e5cebbd9fe53d3fabb2cfc2a3f72 | Modified Allied Health: the 346 profession-neutral shared families (OW, DH-W, G-W, OWN-W, OA..OA6) ported by id from the Medicine book on 2026-10-16 (identical in the Medicine, Nursing and Physiotherapy books); the legacy R01-R16 block is retained; the allied-specific block is pending the owner.",
+  "authoritySource": "OET AI Rules Master — Canonical Registry v1.4-cross-model-audit (2026-09-17: v1.1-rev8 + owner clarifications OA-01..OA-15, OA2-01..OA2-20, OA3-01..OA3-05, OA4-01..OA4-03 and the Senior Assessor Release Audit OA5-01..OA5-38 and the cross-model audit OA6-01..OA6-02), sha256:49ccef510da49da4b76edfd201c9e617b597e5cebbd9fe53d3fabb2cfc2a3f72 | Modified Allied Health: the 346 profession-neutral shared families (OW, DH-W, G-W, OWN-W, OA..OA6) ported by id from the Medicine book on 2026-10-16 (identical in the Medicine, Nursing and Physiotherapy books); the legacy R01-R16 block was reconciled on 2026-10-16 (82 redundant or conflicting rules removed, R11.5 kept, 89 unique prose rules retained pending classification); the allied-specific block is pending approved Allied source material.",
   "sections": [
     {
       "id": "official-assessment",
@@ -7800,26 +7800,6 @@
       }
     },
     {
-      "id": "R01.5",
-      "section": "01",
-      "severity": "critical",
-      "title": "Suspected cancer: preserve urgency as supported",
-      "body": "Suspected cancer does not automatically define task type independently of the task/context; preserve urgency exactly as supported.",
-      "appliesTo": "all",
-      "params": {
-        "cancerMarkers": [
-          "suspected cancer",
-          "suspicious lesion",
-          "?malignancy",
-          "query malignancy",
-          "rule out malignancy",
-          "abnormal mass",
-          "biopsy suspicious"
-        ]
-      },
-      "checkId": "cancer_suspected_flagged_urgent"
-    },
-    {
       "id": "R01.6",
       "section": "01",
       "severity": "info",
@@ -7945,21 +7925,6 @@
       "appliesTo": "all"
     },
     {
-      "id": "R03.4",
-      "section": "03",
-      "severity": "critical",
-      "title": "Smoking and drinking included when relevant",
-      "body": "Smoking/alcohol are not universal always-include facts; relevance and reader needs control content.",
-      "appliesTo": "all",
-      "checkId": "content_requires_smoking_drinking",
-      "params": {
-        "excludeRecipientSpecialties": [
-          "occupational therapist",
-          "OT"
-        ]
-      }
-    },
-    {
       "id": "R03.5",
       "section": "03",
       "severity": "major",
@@ -7967,24 +7932,6 @@
       "body": "Divorce, living situation, number of children: include only if directly relevant to the specialty.",
       "appliesTo": "all",
       "enforcement": "ai-grounded"
-    },
-    {
-      "id": "R03.6",
-      "section": "03",
-      "severity": "critical",
-      "title": "Allergy inclusion is relevance/safety driven",
-      "body": "Allergy inclusion is relevance/safety driven; the atopic-condition rule is a heuristic, not an official absolute.",
-      "appliesTo": "all",
-      "checkId": "content_requires_allergy_for_atopic",
-      "params": {
-        "atopicMarkers": [
-          "asthma",
-          "eczema",
-          "hay fever",
-          "atopic",
-          "allergic rhinitis"
-        ]
-      }
     },
     {
       "id": "R03.7",
@@ -7996,50 +7943,6 @@
       "enforcement": "ai-grounded"
     },
     {
-      "id": "R03.8",
-      "section": "03",
-      "severity": "major",
-      "title": "Letter length guide 180-200 words",
-      "body": "Letter length guide: 180-200 words (body only). Too long = semi-relevant data included. Too short = relevant data missing.",
-      "appliesTo": "all",
-      "checkId": "letter_body_length",
-      "params": {
-        "min": 180,
-        "max": 200
-      }
-    },
-    {
-      "id": "R03.9",
-      "section": "03",
-      "severity": "major",
-      "title": "Max 4 body paragraphs",
-      "body": "Maximum 4 body paragraphs. Typical: 2-3 body paragraphs. Paper-based: fills to approx two-thirds of second page.",
-      "appliesTo": "all",
-      "checkId": "letter_paragraph_count",
-      "params": {
-        "min": 2,
-        "max": 4
-      }
-    },
-    {
-      "id": "R04.1",
-      "section": "04",
-      "severity": "major",
-      "title": "Letter structure order",
-      "body": "Letter structure order: Address -> [blank] -> Date -> [blank] -> Salutation -> Re: line -> Introduction -> [blank] -> Body paragraphs (each separated by blank line) -> [blank] -> Closure -> [blank] -> Yours sincerely/faithfully -> [1-2 blank lines] -> professional designation only, e.g. Doctor (owner Rev8, OWN-W-026).",
-      "appliesTo": "all",
-      "checkId": "letter_structure_order"
-    },
-    {
-      "id": "R04.2",
-      "section": "04",
-      "severity": "critical",
-      "title": "No blank line between Salutation and Re: line",
-      "body": "NO blank line between the Salutation and the Re: line. They are on consecutive lines. Salutation and Re: line are the ONLY two consecutive lines with no blank line between them.",
-      "appliesTo": "all",
-      "checkId": "salutation_re_adjacent"
-    },
-    {
       "id": "R04.3",
       "section": "04",
       "severity": "info",
@@ -8048,30 +7951,12 @@
       "appliesTo": "all"
     },
     {
-      "id": "R04.4",
-      "section": "04",
-      "severity": "major",
-      "title": "One blank line between body paragraphs",
-      "body": "Each body paragraph is separated from the next by exactly one blank line.",
-      "appliesTo": "all",
-      "checkId": "blank_line_between_paragraphs"
-    },
-    {
       "id": "R05.1",
       "section": "05",
       "severity": "info",
       "title": "Address components",
       "body": "Address components: recipient name, specialty, clinic name, street, city/town. Number of lines varies; not always five.",
       "appliesTo": "all"
-    },
-    {
-      "id": "R05.2",
-      "section": "05",
-      "severity": "critical",
-      "title": "Address capitalisation and punctuation",
-      "body": "Address: first letter of each component = CAPITAL. No commas or full stops. Use Enter (not comma) between components.",
-      "appliesTo": "all",
-      "checkId": "address_punctuation"
     },
     {
       "id": "R05.3",
@@ -8090,24 +7975,6 @@
       "appliesTo": "all"
     },
     {
-      "id": "R05.5",
-      "section": "05",
-      "severity": "major",
-      "title": "Date format consistency",
-      "body": "Date format must be consistent throughout the letter. Acceptable formats: DD/MM/YYYY, 1 January 2024, 01/01/2024, 1st January 2024.",
-      "appliesTo": "all",
-      "checkId": "date_format_consistent"
-    },
-    {
-      "id": "R05.6",
-      "section": "05",
-      "severity": "major",
-      "title": "Never abbreviate the year",
-      "body": "Never abbreviate the year (write 2024, not '24).",
-      "appliesTo": "all",
-      "checkId": "year_not_abbreviated"
-    },
-    {
       "id": "R05.7",
       "section": "05",
       "severity": "minor",
@@ -8116,51 +7983,12 @@
       "appliesTo": "all"
     },
     {
-      "id": "R05.8",
-      "section": "05",
-      "severity": "critical",
-      "title": "No 'Date:' prefix",
-      "body": "Do NOT write the word 'Date:' before the date.",
-      "appliesTo": "all",
-      "checkId": "no_date_prefix",
-      "forbiddenPatterns": [
-        "^\\s*Date\\s*:"
-      ]
-    },
-    {
-      "id": "R05.9",
-      "section": "05",
-      "severity": "major",
-      "title": "One blank line above and below date",
-      "body": "The date has exactly ONE blank line above it and ONE blank line below it.",
-      "appliesTo": "all",
-      "checkId": "date_blank_line_sandwich"
-    },
-    {
-      "id": "R06.1",
-      "section": "06",
-      "severity": "critical",
-      "title": "Standard salutation form",
-      "body": "Standard: Dear Dr. [Last Name], - capital D, lowercase r. Always use LAST name, never first name.",
-      "appliesTo": "all",
-      "checkId": "salutation_last_name_only"
-    },
-    {
       "id": "R06.2",
       "section": "06",
       "severity": "info",
       "title": "Optional comma / dot",
       "body": "Comma after salutation: optional. Dot after Dr/Mr/Ms: optional.",
       "appliesTo": "all"
-    },
-    {
-      "id": "R06.3",
-      "section": "06",
-      "severity": "critical",
-      "title": "No blank line between salutation and Re:",
-      "body": "No blank line between salutation and Re: line.",
-      "appliesTo": "all",
-      "checkId": "salutation_re_adjacent"
     },
     {
       "id": "R06.4",
@@ -8191,77 +8019,12 @@
       "appliesTo": "all"
     },
     {
-      "id": "R06.7",
-      "section": "06",
-      "severity": "critical",
-      "title": "Re: line full name; body last name only",
-      "body": "Re: line = full name (first + last). In body: LAST NAME + TITLE only (e.g., Ms Miller); children: first name only. Never repeat the full name after the Re: line, the introduction included (owner Rev8, OWN-W-011).",
-      "appliesTo": "all",
-      "checkId": "body_uses_last_name_only"
-    },
-    {
-      "id": "R06.8",
-      "section": "06",
-      "severity": "major",
-      "title": "Age / DOB handling in Re: line",
-      "body": "When only DOB is given -> write DOB in Re: line. When only age is given -> write 'aged [X]' (lowercase, no colon) after the full name. Do NOT write the age again in the introduction. When both are given -> use DOB in Re: line; age is optional in the introduction.",
-      "appliesTo": "all",
-      "checkId": "re_line_age_dob"
-    },
-    {
       "id": "R06.9",
       "section": "06",
       "severity": "minor",
       "title": "Age forms in running text",
       "body": "Age in running text (three acceptable forms): 'Age: 25' / '25 years old' / '25 years of age'.",
       "appliesTo": "all"
-    },
-    {
-      "id": "R06.10",
-      "section": "06",
-      "severity": "critical",
-      "title": "Children: no title; first name in body",
-      "body": "Children (Day 1 of life up to and including 17 years old): NO title in Re: line - write full name only. In the body: use FIRST NAME only. At 18 years old the patient becomes an adult and receives a title (Mr/Ms/Miss). Never write 'Master' for boys.",
-      "appliesTo": "all",
-      "checkId": "minor_naming_convention"
-    },
-    {
-      "id": "R06.11",
-      "section": "06",
-      "severity": "critical",
-      "title": "Yours sincerely vs faithfully",
-      "body": "'Yours sincerely' when recipient name is known. 'Yours faithfully' when no name (Dear Sir/Madam, Dear Doctor).",
-      "appliesTo": "all",
-      "checkId": "yours_sincerely_vs_faithfully"
-    },
-    {
-      "id": "R06.12",
-      "section": "06",
-      "severity": "minor",
-      "title": "Yours sincerely capitalisation",
-      "body": "Capitalisation: Yours (capital Y), sincerely (lowercase s). Spelling: S-I-N-C-E-R-E-L-Y.",
-      "appliesTo": "all",
-      "checkId": "yours_sincerely_capitalisation"
-    },
-    {
-      "id": "R06.13",
-      "section": "06",
-      "severity": "minor",
-      "title": "Signature: professional designation only",
-      "body": "Write the professional designation only (the writer's profession, e.g. Doctor, Dietitian, Optometrist) below the closing phrase, unless the task supplies the exact writer name; never add a hospital, department, address, phone or email beneath it. Allow 1-2 blank lines between the closing phrase and the designation (owner Rev8, OWN-W-026).",
-      "appliesTo": "all"
-    },
-    {
-      "id": "R07.1",
-      "section": "07",
-      "severity": "major",
-      "title": "Introduction concise",
-      "body": "Introduction must be concise: 2-3 sentences maximum, fewest words possible.",
-      "appliesTo": "all",
-      "checkId": "intro_sentence_count",
-      "params": {
-        "maxSentences": 3
-      }
     },
     {
       "id": "R07.2",
@@ -8271,15 +8034,6 @@
       "body": "Introduction must contain: (a) Unique Identity of the patient, and (b) Purpose / Request.",
       "appliesTo": "all",
       "enforcement": "ai-grounded"
-    },
-    {
-      "id": "R07.3",
-      "section": "07",
-      "severity": "critical",
-      "title": "Purpose/Request mandatory",
-      "body": "Purpose/Request = MOST IMPORTANT element. Never omit it.",
-      "appliesTo": "all",
-      "checkId": "intro_contains_purpose"
     },
     {
       "id": "R07.4",
@@ -8303,28 +8057,6 @@
       ]
     },
     {
-      "id": "R07.6",
-      "section": "07",
-      "severity": "critical",
-      "title": "Urgent intro must contain 'urgent'",
-      "body": "Urgent referral: MUST contain the word 'urgent' - 'I am writing to urgently refer...' / 'I am writing to request urgent assessment of...'",
-      "appliesTo": [
-        "urgent_referral"
-      ],
-      "checkId": "urgent_intro_contains_urgent"
-    },
-    {
-      "id": "R07.7",
-      "section": "07",
-      "severity": "critical",
-      "title": "Discharge: no patient identity in intro",
-      "body": "Discharge letter to GP: Do NOT describe patient identity in introduction - GP knows the patient.",
-      "appliesTo": [
-        "discharge"
-      ],
-      "checkId": "discharge_intro_no_identity"
-    },
-    {
       "id": "R07.8",
       "section": "07",
       "severity": "info",
@@ -8346,36 +8078,6 @@
       "appliesTo": "all"
     },
     {
-      "id": "R08.1",
-      "section": "08",
-      "severity": "critical",
-      "title": "Minimum 2 body paragraphs",
-      "body": "Minimum 2 body paragraphs. NEVER write the entire letter in one paragraph.",
-      "appliesTo": "all",
-      "checkId": "min_body_paragraphs",
-      "params": {
-        "min": 2
-      }
-    },
-    {
-      "id": "R08.2",
-      "section": "08",
-      "severity": "major",
-      "title": "Today's visit has its own paragraph",
-      "body": "Today's visit must always have its own paragraph. In an urgent referral it is body paragraph 1 and stays its own paragraph even when today's visit contains very little information (owner Rev8, OWN-W-017). Other letter types only: a single item of information today may be combined with the adjacent visit.",
-      "appliesTo": "all",
-      "enforcement": "ai-grounded"
-    },
-    {
-      "id": "R08.3",
-      "section": "08",
-      "severity": "critical",
-      "title": "Previous visits combined or summarised",
-      "body": "Previous visits may be combined or summarised. Do NOT give every visit its own paragraph.",
-      "appliesTo": "all",
-      "checkId": "visit_paragraphization_check"
-    },
-    {
       "id": "R08.4",
       "section": "08",
       "severity": "info",
@@ -8384,56 +8086,12 @@
       "appliesTo": "all"
     },
     {
-      "id": "R08.5",
-      "section": "08",
-      "severity": "critical",
-      "title": "Urgent referral: body starts with today's visit",
-      "body": "Urgent referral: ALWAYS begin body with TODAY'S VISIT (most acute presentation), then background chronologically.",
-      "appliesTo": [
-        "urgent_referral"
-      ],
-      "checkId": "urgent_body_starts_today"
-    },
-    {
       "id": "R08.6",
       "section": "08",
       "severity": "minor",
       "title": "Prefer elapsed time over exact dates",
       "body": "Visit referencing: prefer elapsed time over exact dates - '3 months ago' preferred over the exact date.",
       "appliesTo": "all"
-    },
-    {
-      "id": "R08.7",
-      "section": "08",
-      "severity": "critical",
-      "title": "'Next visit' is acceptable English",
-      "body": "Next visit is standard English; following visit may be stylistically preferable in some narratives but is not mandatory.",
-      "appliesTo": "all",
-      "checkId": "body_forbidden_phrase_next_visit",
-      "forbiddenPatterns": [
-        "\\bnext visit\\b"
-      ]
-    },
-    {
-      "id": "R08.8",
-      "section": "08",
-      "severity": "critical",
-      "title": "Never write today's date in body",
-      "body": "NEVER write today's date in the body. Use 'On today's visit' or 'On today's presentation' instead.",
-      "appliesTo": "all",
-      "checkId": "body_no_todays_date"
-    },
-    {
-      "id": "R08.9",
-      "section": "08",
-      "severity": "major",
-      "title": "No 'Yesterday'",
-      "body": "'Yesterday' never used in a medical letter. Write 'one day prior' or 'one day ago' instead.",
-      "appliesTo": "all",
-      "checkId": "body_forbidden_phrase_yesterday",
-      "forbiddenPatterns": [
-        "\\byesterday\\b"
-      ]
     },
     {
       "id": "R08.10",
@@ -8469,79 +8127,6 @@
       "appliesTo": "all"
     },
     {
-      "id": "R08.14",
-      "section": "08",
-      "severity": "critical",
-      "title": "Never 'the patient' as the person reference",
-      "body": "Never use 'the patient' (or 'a patient at this practice') as a substitute for the person in the letter; use the name form (adults: title + last name, e.g. Ms Miller; children: first name) or a pronoun. Never repeat the full name after the Re: line (owner Rev8, OWN-W-009, OWN-W-011).",
-      "appliesTo": "all",
-      "checkId": "body_forbidden_phrase_the_patient",
-      "forbiddenPatterns": [
-        "\\bthe patient\\b"
-      ]
-    },
-    {
-      "id": "R08.15",
-      "section": "08",
-      "severity": "major",
-      "title": "Name vs pronoun pattern",
-      "body": "Name vs. Pronoun within paragraphs: Use the patient's name (title + last name for adults; first name for children) at the FIRST mention in each paragraph. For ALL subsequent mentions within the SAME paragraph, use a pronoun. At the start of EVERY new paragraph, use the name again.",
-      "appliesTo": "all",
-      "enforcement": "ai-grounded"
-    },
-    {
-      "id": "R09.1",
-      "section": "09",
-      "severity": "info",
-      "title": "Closure ends with a contact offer",
-      "body": "Every Model Answer closure, in every letter type, ends with a professional offer of further contact, e.g. 'Should there be any queries, kindly do not hesitate to contact me.' or 'Please do not hesitate to contact me should you require further information.'; 'I trust this information will be of use.' may precede it (owner Rev8, OWN-W-014). Candidates: the same meaning anywhere in the closure, in any professional wording.",
-      "appliesTo": "all",
-      "exemplarPhrases": [
-        "I trust this information will be of use.",
-        "Please do not hesitate to contact me should you require further information."
-      ]
-    },
-    {
-      "id": "R09.2",
-      "section": "09",
-      "severity": "critical",
-      "title": "Urgent closure: 'at your earliest convenience'",
-      "body": "Urgent closure MUST include 'at your earliest convenience.' Spelling: C-O-N-V-E-N-I-E-N-C-E.",
-      "appliesTo": [
-        "urgent_referral"
-      ],
-      "checkId": "urgent_closure_phrase"
-    },
-    {
-      "id": "R09.3",
-      "section": "09",
-      "severity": "major",
-      "title": "Use 'urgent' once",
-      "body": "Use 'urgent' once in introduction only; use 'at your earliest convenience' in closure to imply urgency - do not repeat 'urgent' throughout.",
-      "appliesTo": [
-        "urgent_referral"
-      ],
-      "checkId": "urgent_token_not_repeated"
-    },
-    {
-      "id": "R09.4",
-      "section": "09",
-      "severity": "critical",
-      "title": "Follow-up / review date must appear",
-      "body": "Follow-up / review date stated in case notes -> ALWAYS mention in closure.",
-      "appliesTo": "all",
-      "checkId": "closure_mentions_review_if_required"
-    },
-    {
-      "id": "R09.5",
-      "section": "09",
-      "severity": "critical",
-      "title": "Enclosed results instead of dumping values",
-      "body": "Copy of results/imaging stated as enclosed -> write 'Please find enclosed a copy of Mr [Name]'s pathology/imaging results.' Do NOT also list the values in the letter.",
-      "appliesTo": "all",
-      "checkId": "enclosure_results_phrase"
-    },
-    {
       "id": "R09.6",
       "section": "09",
       "severity": "major",
@@ -8551,48 +8136,12 @@
       "enforcement": "ai-grounded"
     },
     {
-      "id": "R09.7",
-      "section": "09",
-      "severity": "major",
-      "title": "Patient-initiated referral",
-      "body": "Patient-initiated referral -> 'upon his/her request' or 'at Mr Jones' request' in introduction or closure.",
-      "appliesTo": "all",
-      "checkId": "closure_mentions_patient_request_if_flagged"
-    },
-    {
-      "id": "R09.8",
-      "section": "09",
-      "severity": "major",
-      "title": "Consent statement",
-      "body": "Consent in case notes -> 'Please note that Mr Jones has been fully informed of his diagnosis and management.'",
-      "appliesTo": "all",
-      "checkId": "closure_mentions_consent_if_flagged"
-    },
-    {
-      "id": "R09.9",
-      "section": "09",
-      "severity": "major",
-      "title": "Blank line before closing phrase",
-      "body": "Always leave ONE blank line before 'Yours sincerely,' / 'Yours faithfully,'. The last body paragraph and the closing phrase must be separated by a blank line.",
-      "appliesTo": "all",
-      "checkId": "blank_before_closing_phrase"
-    },
-    {
       "id": "R10.1",
       "section": "10",
       "severity": "info",
       "title": "Intro tense options",
       "body": "Introduction: present simple or present perfect (both acceptable).",
       "appliesTo": "all"
-    },
-    {
-      "id": "R10.2",
-      "section": "10",
-      "severity": "critical",
-      "title": "Visits = past simple",
-      "body": "All visits (today and previous): PAST SIMPLE. Safest choice; never wrong for visit content.",
-      "appliesTo": "all",
-      "checkId": "visit_content_tense_basic_check"
     },
     {
       "id": "R10.3",
@@ -8613,24 +8162,6 @@
       "enforcement": "ai-grounded"
     },
     {
-      "id": "R10.5",
-      "section": "10",
-      "severity": "critical",
-      "title": "'Since' + starting point = present perfect",
-      "body": "'Since' + starting point -> present perfect: 'She has had hypertension since 2010.'",
-      "appliesTo": "all",
-      "checkId": "since_requires_present_perfect"
-    },
-    {
-      "id": "R10.6",
-      "section": "10",
-      "severity": "critical",
-      "title": "'For' + duration = present perfect",
-      "body": "'For' + duration -> present perfect: 'She has had hypertension for 5 years.'",
-      "appliesTo": "all",
-      "checkId": "for_duration_requires_present_perfect"
-    },
-    {
       "id": "R10.7",
       "section": "10",
       "severity": "major",
@@ -8640,30 +8171,12 @@
       "enforcement": "ai-grounded"
     },
     {
-      "id": "R10.8",
-      "section": "10",
-      "severity": "critical",
-      "title": "Procedures: past simple or present perfect by time reference",
-      "body": "Present perfect is valid with procedures when current relevance/no finished time supports it (has undergone).",
-      "appliesTo": "all",
-      "checkId": "surgery_past_simple"
-    },
-    {
       "id": "R10.9",
       "section": "10",
       "severity": "minor",
       "title": "'Over the last X' first sentence = present perfect",
       "body": "'Over the last [X]': first sentence -> present perfect; remaining sentences in same paragraph -> past simple acceptable.",
       "appliesTo": "all"
-    },
-    {
-      "id": "R10.10",
-      "section": "10",
-      "severity": "critical",
-      "title": "'X ago' = past simple",
-      "body": "'[X] ago' -> always past simple. 'She has presented 3 weeks ago' = WRONG. 'She presented 3 weeks ago' = CORRECT.",
-      "appliesTo": "all",
-      "checkId": "ago_requires_past_simple"
     },
     {
       "id": "R10.11",
@@ -8683,60 +8196,11 @@
       "enforcement": "ai-grounded"
     },
     {
-      "id": "R10.13",
-      "section": "10",
-      "severity": "major",
-      "title": "Reported speech: that-clause, ING or noun",
-      "body": "That-clauses are grammatically valid after report/state/mention; gerund/noun forms are alternatives, not the only forms.",
-      "appliesTo": "all",
-      "enforcement": "ai-grounded"
-    },
-    {
-      "id": "R10.14",
-      "section": "10",
-      "severity": "critical",
-      "title": "'Next visit' -> 'on the following visit'",
-      "body": "'Next visit' in past narrative -> 'on the following visit.' Never use 'next.'",
-      "appliesTo": "all",
-      "checkId": "body_forbidden_phrase_next_visit"
-    },
-    {
-      "id": "R11.1",
-      "section": "11",
-      "severity": "critical",
-      "title": "Translate Latin abbreviations",
-      "body": "Latin abbreviations MUST be translated: od/om -> once a day; bd/bid -> twice a day; tds/tid -> three times a day; qds/qid -> four times a day; stat -> immediately; prn -> as needed.",
-      "appliesTo": "all",
-      "checkId": "latin_abbreviations_translated",
-      "params": {
-        "map": {
-          "od": "once a day",
-          "om": "once a day",
-          "bd": "twice a day",
-          "bid": "twice a day",
-          "tds": "three times a day",
-          "tid": "three times a day",
-          "qds": "four times a day",
-          "qid": "four times a day",
-          "stat": "immediately",
-          "prn": "as needed"
-        }
-      }
-    },
-    {
       "id": "R11.2",
       "section": "11",
       "severity": "minor",
       "title": "Single medication format",
       "body": "Single medication: Drug, dose. Example: 'Panadol, 500 mg.'",
-      "appliesTo": "all"
-    },
-    {
-      "id": "R11.3",
-      "section": "11",
-      "severity": "minor",
-      "title": "Multiple medications format",
-      "body": "Multiple medications: Drug, dose; Drug, dose; and Drug, dose. (comma: drug-dose; semicolon: between pairs; 'and' before last drug.)",
       "appliesTo": "all"
     },
     {
@@ -8775,15 +8239,6 @@
       "appliesTo": "all"
     },
     {
-      "id": "R11.8",
-      "section": "11",
-      "severity": "critical",
-      "title": "Relevant numerical values keep their units",
-      "body": "Do not always include every numerical value; include values that are relevant to purpose/reader and preserve units accurately.",
-      "appliesTo": "all",
-      "checkId": "numerical_values_have_units"
-    },
-    {
       "id": "R11.9",
       "section": "11",
       "severity": "minor",
@@ -8808,52 +8263,6 @@
       "appliesTo": "all"
     },
     {
-      "id": "R12.1",
-      "section": "12",
-      "severity": "critical",
-      "title": "No contractions",
-      "body": "NO contractions: 'do not' not 'don't'; 'I am' not 'I'm'; 'cannot' not 'can't'.",
-      "appliesTo": "all",
-      "checkId": "no_contractions"
-    },
-    {
-      "id": "R12.2",
-      "section": "12",
-      "severity": "critical",
-      "title": "Never 'the patient' in body",
-      "body": "Never use 'the patient' as the person reference in the letter; use the name form or a pronoun (owner Rev8, OWN-W-009, which supersedes the earlier 'patient is not forbidden' wording).",
-      "appliesTo": "all",
-      "checkId": "body_forbidden_phrase_the_patient"
-    },
-    {
-      "id": "R12.3",
-      "section": "12",
-      "severity": "major",
-      "title": "No 'smoker/drinker' labels",
-      "body": "Never use 'smoker/drinker' as labels. Write 'she smokes' / 'she drinks alcohol.'",
-      "appliesTo": "all",
-      "forbiddenPatterns": [
-        "\\b(smoker|drinker)\\b"
-      ]
-    },
-    {
-      "id": "R12.4",
-      "section": "12",
-      "severity": "minor",
-      "title": "Replace colloquial terms",
-      "body": "Use supported clinical wording rather than weak, colloquial or redundant phrasing: fatigue not tired/sluggish; MRI not MRI imaging; felt a popping sensation not felt something pop; does not currently have a GP not with no GP. Mandatory in Model Answers; advisory for candidates (owner Rev8, OWN-W-033).",
-      "appliesTo": "all"
-    },
-    {
-      "id": "R12.5",
-      "section": "12",
-      "severity": "critical",
-      "title": "Conditions lowercase",
-      "body": "Medical conditions: LOWERCASE. bronchial asthma, myocardial infarction, hypertension, gastroenteritis. Capitalising these is an error.",
-      "appliesTo": "all",
-      "checkId": "conditions_lowercase"
-    },
-    {
       "id": "R12.6",
       "section": "12",
       "severity": "minor",
@@ -8868,41 +8277,6 @@
       "title": "Trade names and abbreviations",
       "body": "Trade medication names: capitalise. Bacteria: first word capital, second lowercase (Staphylococcus aureus). Abbreviations: all capitals (MRI, CT, ECG, A&E).",
       "appliesTo": "all"
-    },
-    {
-      "id": "R12.8",
-      "section": "12",
-      "severity": "minor",
-      "title": "Descriptive numbers as words",
-      "body": "Write descriptive/general numbers as words ('every six hours for four days', 'two weeks ago', 'three children'). Use digits only for age, dates, vital signs, investigation/lab values, medication doses and clinical measurements ('500 mg'). Owner Rev8 override OWN-W-006; replaces the old 1-9 words / 10+ numerals rule.",
-      "appliesTo": "all"
-    },
-    {
-      "id": "R12.9",
-      "section": "12",
-      "severity": "critical",
-      "title": "'However' punctuation",
-      "body": "Sentence start: 'However,' (capital + comma). Joining two complete independent clauses: '...; however, ...' (semicolon before, lowercase, comma after). Do not apply the pattern mechanically when the grammar does not contain two complete clauses; adverbial use is not flagged for candidates (owner Rev8, OWN-W-022).",
-      "appliesTo": "all",
-      "checkId": "linker_however_punctuation"
-    },
-    {
-      "id": "R12.10",
-      "section": "12",
-      "severity": "major",
-      "title": "'Therefore' / 'Thus' punctuation",
-      "body": "Sentence start: 'Therefore,' / 'Thus,' (capital + comma). Joining two complete independent clauses: '...; therefore, ...' (semicolon before, lowercase, comma after). Adverbial use inside a clause (e.g. 'was therefore referred') is not flagged for candidates (owner Rev8, OWN-W-022).",
-      "appliesTo": "all",
-      "checkId": "linker_therefore_punctuation"
-    },
-    {
-      "id": "R12.11",
-      "section": "12",
-      "severity": "major",
-      "title": "'In addition' punctuation",
-      "body": "Sentence start: 'In addition,' / 'Additionally,' (capital + comma). Joining two complete independent clauses: '...; in addition, ...'. 'In addition to' + noun/ING takes no punctuation (R12.12) (owner Rev8, OWN-W-022).",
-      "appliesTo": "all",
-      "checkId": "linker_in_addition_punctuation"
     },
     {
       "id": "R12.12",
@@ -8937,14 +8311,6 @@
       "appliesTo": "all"
     },
     {
-      "id": "R12.16",
-      "section": "12",
-      "severity": "minor",
-      "title": "'As' (because) comma",
-      "body": "A comma before causal as is context-dependent, not universal.",
-      "appliesTo": "all"
-    },
-    {
       "id": "R12.17",
       "section": "12",
       "severity": "minor",
@@ -8961,48 +8327,12 @@
       "appliesTo": "all"
     },
     {
-      "id": "R12.19",
-      "section": "12",
-      "severity": "major",
-      "title": "Sentence length 15-25 words",
-      "body": "Sentence length: 15-25 words target. Do not chain 3+ clauses. No comma splices.",
-      "appliesTo": "all",
-      "checkId": "sentence_length_guard",
-      "params": {
-        "minWords": 8,
-        "maxWords": 30
-      }
-    },
-    {
-      "id": "R12.20",
-      "section": "12",
-      "severity": "major",
-      "title": "Max 1-2 linkers per paragraph",
-      "body": "Max 1-2 linkers per paragraph. Excessive linkers reduce Conciseness and Clarity score.",
-      "appliesTo": "all",
-      "checkId": "linker_density",
-      "params": {
-        "maxPerParagraph": 2
-      }
-    },
-    {
       "id": "R12.21",
       "section": "12",
       "severity": "minor",
       "title": "Appositive commas",
       "body": "Gentleman/lady is not required; use neutral professional identifiers.",
       "appliesTo": "all"
-    },
-    {
-      "id": "R12.22",
-      "section": "12",
-      "severity": "major",
-      "title": "No patient labels",
-      "body": "Never label patients: 'anxious', 'non-compliant.' Write: 'she expressed concern about...' / 'he reported difficulty adhering to...'",
-      "appliesTo": "all",
-      "forbiddenPatterns": [
-        "\\b(non-compliant|noncompliant)\\b"
-      ]
     },
     {
       "id": "R13.1",
@@ -9015,55 +8345,11 @@
       ]
     },
     {
-      "id": "R13.2",
-      "section": "13",
-      "severity": "critical",
-      "title": "Urgent intro must contain 'urgent'",
-      "body": "Introduction MUST contain 'urgent'.",
-      "appliesTo": [
-        "urgent_referral"
-      ],
-      "checkId": "urgent_intro_contains_urgent"
-    },
-    {
-      "id": "R13.3",
-      "section": "13",
-      "severity": "critical",
-      "title": "Urgent closure phrase",
-      "body": "Closure MUST include 'at your earliest convenience.' Do not repeat 'urgent' after the introduction.",
-      "appliesTo": [
-        "urgent_referral"
-      ],
-      "checkId": "urgent_closure_phrase"
-    },
-    {
-      "id": "R13.4",
-      "section": "13",
-      "severity": "critical",
-      "title": "Urgent body starts today",
-      "body": "Body: ALWAYS start with TODAY'S VISIT (acute presentation), then background chronologically.",
-      "appliesTo": [
-        "urgent_referral"
-      ],
-      "checkId": "urgent_body_starts_today"
-    },
-    {
       "id": "R13.5",
       "section": "13",
       "severity": "major",
       "title": "Urgent structure",
       "body": "Structure: P1 = today's emergency. P2+ = background history. Final paragraph = active medical conditions + current medications.",
-      "appliesTo": [
-        "urgent_referral"
-      ],
-      "enforcement": "ai-grounded"
-    },
-    {
-      "id": "R13.6",
-      "section": "13",
-      "severity": "critical",
-      "title": "Ongoing conditions on active meds must be mentioned",
-      "body": "Hospital urgent referral: mention every ongoing medical condition for which the person takes active medication, with the relevant current medication and dose, using only facts from the case notes (owner Rev8, OWN-W-019). Fully resolved conditions with no current medication stay excluded (R13.7).",
       "appliesTo": [
         "urgent_referral"
       ],
@@ -9102,18 +8388,6 @@
       ]
     },
     {
-      "id": "R13.10",
-      "section": "13",
-      "severity": "critical",
-      "title": "'ASAP' -> 'at your earliest convenience'",
-      "body": "'ASAP' in case notes -> write 'at your earliest convenience' in the letter. Never write 'ASAP.'",
-      "appliesTo": "all",
-      "checkId": "no_asap_in_letter",
-      "forbiddenPatterns": [
-        "\\bASAP\\b"
-      ]
-    },
-    {
       "id": "R13.11",
       "section": "13",
       "severity": "minor",
@@ -9132,39 +8406,6 @@
       ]
     },
     {
-      "id": "R14.2",
-      "section": "14",
-      "severity": "critical",
-      "title": "Discharge intro template",
-      "body": "Introduction: 'I am writing to update you regarding Mr Jones, who underwent [procedure] at [hospital] and is now ready for discharge, for whom I am requesting your ongoing care.' NEVER use routine referral language.",
-      "appliesTo": [
-        "discharge"
-      ],
-      "checkId": "discharge_intro_template"
-    },
-    {
-      "id": "R14.3",
-      "section": "14",
-      "severity": "critical",
-      "title": "Discharge: no identity in intro",
-      "body": "Do NOT describe patient identity in introduction - GP knows the patient.",
-      "appliesTo": [
-        "discharge"
-      ],
-      "checkId": "discharge_intro_no_identity"
-    },
-    {
-      "id": "R14.4",
-      "section": "14",
-      "severity": "critical",
-      "title": "Discharge: known history only if changed or relevant",
-      "body": "Social/family/past history can be relevant to discharge if it changed or affects ongoing care; do not exclude categorically.",
-      "appliesTo": [
-        "discharge"
-      ],
-      "checkId": "discharge_omits_knownto_gp"
-    },
-    {
       "id": "R14.5",
       "section": "14",
       "severity": "major",
@@ -9174,63 +8415,6 @@
         "discharge"
       ],
       "enforcement": "ai-grounded"
-    },
-    {
-      "id": "R14.6",
-      "section": "14",
-      "severity": "critical",
-      "title": "Admission phrasing",
-      "body": "Admission: 'Mr Jones was admitted to [hospital] with [symptoms/condition].' Past simple. NEVER 'was presented' (incorrect passive).",
-      "appliesTo": [
-        "discharge"
-      ],
-      "checkId": "discharge_admitted_with_past_simple",
-      "forbiddenPatterns": [
-        "\\bwas presented\\b"
-      ]
-    },
-    {
-      "id": "R14.7",
-      "section": "14",
-      "severity": "critical",
-      "title": "Discharge plan is most important",
-      "body": "Discharge plan paragraph = most important. Must include: discharge medications with doses + post-discharge instructions.",
-      "appliesTo": [
-        "discharge"
-      ],
-      "checkId": "discharge_plan_present"
-    },
-    {
-      "id": "R14.8",
-      "section": "14",
-      "severity": "minor",
-      "title": "Discharge meds format",
-      "body": "Discharge medications use the R11.2-R11.3 format (owner Rev8, OWN-W-023): 'Drug, dose' for one item, 'Drug, dose and Drug, dose' for two, and 'Drug, dose; Drug, dose; and Drug, dose' for three or more.",
-      "appliesTo": [
-        "discharge"
-      ]
-    },
-    {
-      "id": "R14.9",
-      "section": "14",
-      "severity": "critical",
-      "title": "Select the admission investigations the reader needs",
-      "body": "Do not list all investigations including all normal results; select what the reader needs.",
-      "appliesTo": [
-        "discharge"
-      ],
-      "checkId": "discharge_all_investigations_listed"
-    },
-    {
-      "id": "R14.10",
-      "section": "14",
-      "severity": "critical",
-      "title": "Follow-up dates mandatory in discharge",
-      "body": "Follow-up / review dates: ALWAYS include if stated in case notes.",
-      "appliesTo": [
-        "discharge"
-      ],
-      "checkId": "closure_mentions_review_if_required"
     },
     {
       "id": "R14.11",
@@ -9244,18 +8428,6 @@
       "enforcement": "ai-grounded"
     },
     {
-      "id": "R14.12",
-      "section": "14",
-      "severity": "critical",
-      "title": "Treatment FOR, not FROM",
-      "body": "'Treatment FOR' not 'Treatment FROM.' Always: treated for, admitted for, referred for, managed for.",
-      "appliesTo": "all",
-      "checkId": "treatment_for_not_from",
-      "forbiddenPatterns": [
-        "\\b(treated|admitted|referred|managed) from\\b"
-      ]
-    },
-    {
       "id": "R14.13",
       "section": "14",
       "severity": "major",
@@ -9267,17 +8439,6 @@
       "enforcement": "ai-grounded"
     },
     {
-      "id": "R14.14",
-      "section": "14",
-      "severity": "major",
-      "title": "Enclose results reference",
-      "body": "Copy of results stated as enclosed -> 'Please find enclosed a copy of Mr [Name]'s pathology results.' Do not list values.",
-      "appliesTo": [
-        "discharge"
-      ],
-      "checkId": "enclosure_results_phrase"
-    },
-    {
       "id": "R15.1",
       "section": "15",
       "severity": "info",
@@ -9286,17 +8447,6 @@
       "appliesTo": [
         "non_medical_referral"
       ]
-    },
-    {
-      "id": "R15.2",
-      "section": "15",
-      "severity": "critical",
-      "title": "Match technicality to the recipient",
-      "body": "Technicality should match the recipient. Allied-health professionals may understand clinical terminology; explain/simplify for the actual reader.",
-      "appliesTo": [
-        "non_medical_referral"
-      ],
-      "checkId": "non_medical_no_jargon"
     },
     {
       "id": "R15.3",
@@ -9359,14 +8509,6 @@
         "non_medical_referral"
       ],
       "enforcement": "ai-grounded"
-    },
-    {
-      "id": "R16.1",
-      "section": "16",
-      "severity": "info",
-      "title": "Six marking criteria",
-      "body": "Six marking criteria: (1) Purpose - max 3 marks; (2) Content - max 7; (3) Conciseness & Clarity - max 7; (4) Genre & Style - max 7; (5) Organisation & Layout - max 7; (6) Language - max 7.",
-      "appliesTo": "all"
     },
     {
       "id": "R16.2",

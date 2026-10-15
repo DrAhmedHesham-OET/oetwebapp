@@ -288,3 +288,5 @@ Older still: `git log -- PROGRESS.md`.
 - New read-only admin report `/admin/ultimate-readiness` (PASS/WARN/FAIL per profession). Open: Modified Allied Health Writing rulebook has 210 rules, no allied-specific block and lacks the shared G-W/DH-W/OW/OWN-W/OA families (owner decision; nothing copied). Not tested - owner QA.
 
 - 2026-10-16 follow-up: ported the 346 shared Writing rule families into `rulebooks/writing/other-allied-health` (518 rules, tables aligned, legacy R-block kept). Allied-specific block still owed by the owner. Not tested - owner QA.
+
+- 2026-10-16 follow-up 2: Allied rulebook R01-R16 reconciled: 82 redundant/conflicting rules removed, R11.5 kept, 89 prose rules retained and classified (A53/B24/C5/D7, none re-severitied); final 436 rules, 0 check-id wirings. Not tested - owner QA.

@@ -124,7 +124,7 @@ Known content gaps (owner decision, nothing was copied from Medicine):
 - **Modified Allied Health Writing rulebook** (owner order 2026-10-16): the 346 profession-neutral shared families
   (`OW` 35, `DH-W` 50, `G-W` 140, `OWN-W` 38, `OA`..`OA6` 83, byte-identical in the Medicine, Nursing and Physiotherapy
   books) were ported by id; the older `OWN-W` copies were replaced by the canonical form, the 172 legacy `R01`-`R16`
-  rules were kept, and the tables now match the other books. The book is 518 rules. **Still open: the allied-specific
+  rules were kept at that time, and the tables now match the other books. After the R01-R16 reconciliation (see `docs/ULTIMATE-ALLIED-RULEBOOK-RECONCILIATION.md`) the book is 436 rules: 346 shared, R11.5 and 89 retained legacy prose rules awaiting classification approval. **Still open: the allied-specific
   block** (Medicine 5, Nursing 12, Pharmacy 15, Physiotherapy 15, Allied 0), which the owner will supply. A published
   database version of this book must be re-imported from the file to pick this up.
 - Run **Admin > Ultimate readiness** (`/admin/ultimate-readiness`) for the live PASS / WARN / FAIL per profession: plan,

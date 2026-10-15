@@ -1,4 +1,4 @@
-# Allied Writing rulebook: R01-R16 reconciliation (16 Oct 2026)
+# Allied Writing rulebook: R01-R16 reconciliation (before cleanup) (16 Oct 2026)
 
 Status: **analysis only, nothing removed.** The 172 legacy rules (R01-R16) are still in `rulebooks/writing/other-allied-health/rulebook.v1.json` next to the 346 shared rules. This report supports the owner decision on what to remove.
 
@@ -215,3 +215,157 @@ Also noted (not contradictions): R12.9, R12.10, R12.11 allow "; however," which 
 | R16.6 | info | No universal regulator pass threshold |  | OW-028 (0.17) |
 | R16.7 | critical | Real-clinic test |  | G-W-123 (0.08) |
 | R16.8 | info | Assessment is holistic |  | G-W-120 (0.06) |
+
+---
+
+# Allied Writing rulebook: classification of the 89 retained legacy rules (16 Oct 2026)
+
+Status: **classification only. No severity was changed and none of the 89 was deleted.** They carry no check id and no forbidden pattern, so they cannot raise a deterministic finding; they reach grading only as rulebook text given to the AI grader.
+
+## Cleanup applied
+
+- Removed 82 rules: 67 deterministic wirings (the engine runs the same detectors for every profession), 3 conflicts (R11.3, R14.8, R08.7), 10 duplicates of the shared rules, and R12.3 / R12.22 (covered by the judgemental-label detector).
+- Kept R11.5 (`oral` in full, never `PO`) as a standalone forbidden-pattern rule.
+- The 3 severity differences (`body_uses_last_name_only`, `body_forbidden_phrase_the_patient`, `enclosure_results_phrase`) vanish with the wirings: Allied now uses the engine defaults like the other professions.
+
+## Counts
+
+- A Universal / shared guidance: 53 (critical 6, major 5, minor 21, info 21)
+- B Context-specific, apply only when the situation occurs: 24 (critical 1, major 13, minor 5, info 5)
+- C Profession-specific or doubtful for Modified Allied Health: 5 (critical 0, major 1, minor 0, info 4)
+- D Conflicts with newer shared rules or the engine: 7 (critical 0, major 3, minor 3, info 1)
+
+## Proposed handling (not applied)
+
+- A: keep as guidance; no penalty beyond what the shared rule for the same topic already gives; critical/major prose in R16 and R03.2 becomes info-level guidance.
+- B: keep, and scope `appliesTo` to the letter type or situation (several are `all` today: R03.5, R03.7, R06.4, R09.6, R10.7, R15.7).
+- C: keep as reference text; do not feed to the grader as a requirement until the owner approves the Allied source material.
+- D: retire or rewrite once you approve; until then do not treat as penalties.
+
+## D - conflicts
+
+| Rule | Severity | Applies to | Title | Why |
+|---|---|---|---|---|
+| R05.7 | minor | "all" | Leading zero for single-digit dates | leading-zero date rule conflicts with the shared written-out date form ("1 January 1980", OA3-03) |
+| R06.4 | major | "all" | Special salutations | "No name given -> Dear Doctor" conflicts with OA2-17 / OA5-38: a named role gets that exact role salutation, never "Dear Doctor" |
+| R06.6 | info | "all" | Re: line format | "D.O.B:" format conflicts with OWN-W-004 ("DOB:", never "D.O.B") |
+| R10.3 | major | "all" | Present perfect only if symptom persists | stricter than G-W-015 / G-W-019 and DH-W-030, which keep present perfect flexible |
+| R11.10 | minor | "all" | Numerals with units | example "38.5deg C" conflicts with OA2-08 spacing ("37.8 degrees C") |
+| R11.11 | minor | "all" | Clinic scheduling fractions | no actionable content ("legacy fraction conversions are unsafe"); no shared or engine counterpart |
+| R13.5 | major | ["urgent_referral"] | Urgent structure | fixed urgent paragraph order conflicts with OA5-23 (one dedicated background paragraph before the closure) |
+
+## C - profession-specific or doubtful
+
+| Rule | Severity | Applies to | Title | Why |
+|---|---|---|---|---|
+| R01.7 | info | ["non_medical_referral"] | Non-medical professional list | non-medical list is written from a doctor's view; for allied writers these are peers, not "non-medical" recipients |
+| R08.4 | info | "all" | Subjective + Objective + Management | Subjective/Objective/Management is a medical visit frame; allied notes may not follow it |
+| R13.8 | major | ["urgent_referral"] | Penicillin allergy conditional | antibiotic / penicillin-specific, medicine-oriented |
+| R14.1 | info | ["discharge"] | Hospital doctor -> GP | assumes the writer is a hospital doctor |
+| R15.1 | info | ["non_medical_referral"] | Non-medical list | same list as R01.7 |
+
+## B - context-specific
+
+| Rule | Severity | Applies to | Title |
+|---|---|---|---|
+| R01.6 | info | ["discharge"] | Discharge letter identifiers |
+| R01.8 | major | ["routine_referral","urgent_referral"] | Cancer screening vs suspected cancer |
+| R03.5 | major | "all" | Divorce / living situation - conditional |
+| R03.7 | major | "all" | Family history - conditional |
+| R06.5 | major | ["non_medical_referral"] | Non-medical salutation rules |
+| R07.5 | info | ["routine_referral"] | Routine referral intro template |
+| R07.8 | info | ["discharge"] | Discharge intro template |
+| R08.10 | minor | "all" | 'Over the last X' starts a paragraph |
+| R09.6 | major | "all" | Medication list attachment |
+| R10.7 | major | "all" | Smoking/drinking tense |
+| R10.9 | minor | "all" | 'Over the last X' first sentence = present perfect |
+| R10.11 | minor | "all" | Medical records present simple |
+| R13.1 | info | ["urgent_referral"] | Three elements change for urgent |
+| R13.7 | major | ["urgent_referral"] | Exclude resolved conditions |
+| R13.9 | info | ["urgent_referral"] | Omit empty PMH paragraph |
+| R14.5 | major | ["discharge"] | Discharge allergy exception |
+| R14.11 | major | ["discharge"] | Discharge consent |
+| R14.13 | major | ["discharge"] | Discharge tense follows time reference |
+| R15.3 | major | ["non_medical_referral"] | Non-medical salutation |
+| R15.4 | major | ["non_medical_referral"] | Non-medical content |
+| R15.5 | minor | ["non_medical_referral"] | Exclude out-of-scope details |
+| R15.6 | minor | ["non_medical_referral"] | Family dentist = specialist-style |
+| R15.7 | critical | "all" | Imperative plan items = for GP |
+| R15.8 | major | ["non_medical_referral"] | Mental health referral conventions |
+
+## A - universal / shared guidance
+
+| Rule | Severity | Applies to | Title |
+|---|---|---|---|
+| R01.1 | info | "all" | Six OET letter types |
+| R01.2 | info | "all" | Default is Routine Referral |
+| R01.3 | info | "all" | Assessment / management requests are routine |
+| R01.4 | info | "all" | Urgent identifiers |
+| R02.1 | info | "all" | Total exam time 45 minutes |
+| R02.2 | critical | "all" | Five-minute reading-only window |
+| R02.3 | info | "all" | Target 30 minutes writing + 10 minutes review |
+| R02.4 | info | "all" | Paper layout |
+| R02.5 | info | "all" | Written task elements |
+| R02.6 | info | "all" | Diagnosis location fallback |
+| R02.7 | info | "all" | Today's date = letter date |
+| R02.8 | info | "all" | Diagnosis types treated identically |
+| R03.1 | info | "all" | Three data categories |
+| R03.2 | critical | "all" | Marks for inclusion AND exclusion |
+| R03.3 | info | "all" | Recipient specialty drives relevance |
+| R04.3 | info | "all" | Computer-based Enter convention |
+| R05.1 | info | "all" | Address components |
+| R05.3 | info | "all" | Address copied from case notes |
+| R05.4 | info | "all" | Date = today's visit date |
+| R06.2 | info | "all" | Optional comma / dot |
+| R06.9 | minor | "all" | Age forms in running text |
+| R07.2 | major | "all" | Intro must contain identity + purpose |
+| R07.4 | minor | "all" | Unique identity elements |
+| R07.9 | minor | "all" | Avoid gentleman/lady appositives |
+| R08.6 | minor | "all" | Prefer elapsed time over exact dates |
+| R08.11 | major | "all" | Duration adjective hyphenation |
+| R08.12 | minor | "all" | Condition change vocabulary |
+| R08.13 | minor | "all" | Advice vocabulary |
+| R10.1 | info | "all" | Intro tense options |
+| R10.4 | major | "all" | Ongoing facts = present simple |
+| R10.12 | major | "all" | Past perfect is valid for earlier-past chronology |
+| R11.2 | minor | "all" | Single medication format |
+| R11.4 | minor | "all" | Trade vs generic capitalisation |
+| R11.6 | minor | "all" | Elevated / reduced phrasing |
+| R11.7 | minor | "all" | Level article rules |
+| R11.9 | minor | "all" | 'an MRI' / 'an X-ray' |
+| R12.6 | minor | "all" | Eponymous diseases capitalised |
+| R12.7 | minor | "all" | Trade names and abbreviations |
+| R12.12 | minor | "all" | 'In addition to' takes noun/ING |
+| R12.13 | minor | "all" | Proximity rule |
+| R12.14 | minor | "all" | Reverse rule |
+| R12.15 | minor | "all" | Despite vs although |
+| R12.17 | minor | "all" | 'For which' comma |
+| R12.18 | minor | "all" | Coordinating adjectives |
+| R12.21 | minor | "all" | Appositive commas |
+| R13.11 | minor | "all" | A&E and ED capitalised |
+| R16.2 | critical | "all" | Purpose 0-3 scale only |
+| R16.3 | critical | "all" | No single criterion weighting decides pass/fail |
+| R16.4 | major | "all" | Genre and Style significant |
+| R16.5 | critical | "all" | Language does not need to be perfect |
+| R16.6 | info | "all" | No universal regulator pass threshold |
+| R16.7 | critical | "all" | Real-clinic test |
+| R16.8 | info | "all" | Assessment is holistic |
+
+
+---
+
+## Static checks after the cleanup (data and source reading; not engine tests)
+
+| Check | Result |
+|---|---|
+| Final Allied rule count | 436 (346 shared + R11.5 + 89 retained legacy prose); Medicine 351, Physiotherapy 361 |
+| Shared rules identical to Medicine and to the Physiotherapy shared set | 346 / 346 each; tables identical |
+| Rules wired to a check id | 0 (like every other profession); all 130 supported detectors run once each through the engine's always-on baseline, so nothing is flagged twice |
+| Forbidden-pattern rules | 1: R11.5 `\bPO\b` (kept) |
+| Semicolon contradiction | R11.3 and R14.8 removed; no remaining R rule prescribes "; and"; the shared rules OA2-16 / OWN-W-023 / G-W-131 are the only medication-list rule |
+| Duplicate ids, rules without a section entry, unused sections | 0, 0, 0 |
+| Severity alignment | no rule carries a severity override on a detector; Allied uses the engine defaults |
+| Active deterministic grading rules in the book | 1 (R11.5); AI-grounded rules 374; `appliesTo` all 408, restricted to a letter type 28 |
+| Profession-specific block | 0 (pending approved Allied source material) |
+
+Not run: the engine's own regression pack. Run **Admin > Writing > Validator self-check** on the live site for the engine side, and re-validate Allied Model Answers (the rule-pack fingerprint changed, so their verified flag is stale until then).
