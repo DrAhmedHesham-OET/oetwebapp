@@ -1,4 +1,5 @@
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Entitlements;
 
 namespace OetLearner.Api.Services.Billing;
 
@@ -28,8 +29,8 @@ public static class SubscriptionBundleInitializer
         subscription.AiCreditsRemaining = plan.BundledAiCredits;
         subscription.TutorBookUnlocked = plan.BundledTutorBook;
         subscription.BasicEnglishUnlocked = plan.BundledBasicEnglish;
-        subscription.AccessDurationDays = ResolveAccessDurationDays(plan.AccessDurationDays);
-        subscription.ExpiresAt = ResolveExpiry(subscription, now, plan.AccessDurationDays);
+        subscription.AccessDurationDays = ResolveAccessDurationDays(plan.AccessDurationDays, plan.Code);
+        subscription.ExpiresAt = ResolveExpiry(subscription, now, plan.AccessDurationDays, plan.Code);
     }
 
     /// <summary>Same as <see cref="ApplyBundle(Subscription, BillingPlan, DateTimeOffset)"/>
@@ -43,8 +44,8 @@ public static class SubscriptionBundleInitializer
         subscription.AiCreditsRemaining = version.BundledAiCredits;
         subscription.TutorBookUnlocked = version.BundledTutorBook;
         subscription.BasicEnglishUnlocked = version.BundledBasicEnglish;
-        subscription.AccessDurationDays = ResolveAccessDurationDays(version.AccessDurationDays);
-        subscription.ExpiresAt = ResolveExpiry(subscription, now, version.AccessDurationDays);
+        subscription.AccessDurationDays = ResolveAccessDurationDays(version.AccessDurationDays, version.Code);
+        subscription.ExpiresAt = ResolveExpiry(subscription, now, version.AccessDurationDays, version.Code);
     }
 
     /// <summary>
@@ -69,8 +70,8 @@ public static class SubscriptionBundleInitializer
         subscription.SpeakingSessionsRemaining = plan.BundledSpeakingSessions;
         subscription.TutorBookUnlocked = plan.BundledTutorBook;
         subscription.BasicEnglishUnlocked = plan.BundledBasicEnglish;
-        subscription.AccessDurationDays = ResolveAccessDurationDays(plan.AccessDurationDays);
-        subscription.ExpiresAt = ResolveExpiry(subscription, now, plan.AccessDurationDays);
+        subscription.AccessDurationDays = ResolveAccessDurationDays(plan.AccessDurationDays, plan.Code);
+        subscription.ExpiresAt = ResolveExpiry(subscription, now, plan.AccessDurationDays, plan.Code);
     }
 
     /// <summary>Immutable-snapshot flavour of
@@ -85,8 +86,8 @@ public static class SubscriptionBundleInitializer
         subscription.SpeakingSessionsRemaining = version.BundledSpeakingSessions;
         subscription.TutorBookUnlocked = version.BundledTutorBook;
         subscription.BasicEnglishUnlocked = version.BundledBasicEnglish;
-        subscription.AccessDurationDays = ResolveAccessDurationDays(version.AccessDurationDays);
-        subscription.ExpiresAt = ResolveExpiry(subscription, now, version.AccessDurationDays);
+        subscription.AccessDurationDays = ResolveAccessDurationDays(version.AccessDurationDays, version.Code);
+        subscription.ExpiresAt = ResolveExpiry(subscription, now, version.AccessDurationDays, version.Code);
     }
 
     /// <summary>
@@ -204,13 +205,19 @@ public static class SubscriptionBundleInitializer
     /// more) is silently clamped down to this ceiling rather than honoured.
     /// Owner directive, 2026-08-31: "Automatic Access on website after clicking Mark
     /// Fulfilled must be only for 6 months not more than that ... for any profession
-    /// or for any package."</summary>
+    /// or for any package." The single exception, by plan code, is the Ultimate OET Course
+    /// (owner brief 15 Oct 2026): 12 calendar months, see <see cref="UltimateCoursePolicy"/>.</summary>
     internal const int MaxAccessDurationDays = 180;
 
-    private static int ResolveAccessDurationDays(int accessDurationDays)
-        => accessDurationDays <= 0 ? MaxAccessDurationDays : Math.Min(accessDurationDays, MaxAccessDurationDays);
+    // Owner brief 15 Oct 2026 (Ultimate OET Course): the ONE package family allowed past the 180-day ceiling,
+    // by plan code, for 12 calendar months. Every other package keeps the ceiling exactly as before.
+    private static int ResolveAccessDurationDays(int accessDurationDays, string? planCode = null)
+        => UltimateCoursePolicy.IsUltimatePlanCode(planCode)
+            ? UltimateCoursePolicy.AccessDays
+            : accessDurationDays <= 0 ? MaxAccessDurationDays : Math.Min(accessDurationDays, MaxAccessDurationDays);
 
-    private static DateTimeOffset? ResolveExpiry(Subscription subscription, DateTimeOffset now, int accessDurationDays)
+    private static DateTimeOffset? ResolveExpiry(
+        Subscription subscription, DateTimeOffset now, int accessDurationDays, string? planCode = null)
     {
         // Idempotent initial-grant expiry: anchor on StartedAt (the purchase
         // instant), NOT on the current ExpiresAt. The previous anchor-on-future
@@ -220,11 +227,14 @@ public static class SubscriptionBundleInitializer
         // (≈360 days observed 02/09/2026 → 28/08/2027). Anchoring on StartedAt
         // makes repeats converge on the same cutoff. Genuine extensions must use
         // the explicit ExtendSubscription path, never re-applying the bundle.
-        var cappedDays = ResolveAccessDurationDays(accessDurationDays);
+        var cappedDays = ResolveAccessDurationDays(accessDurationDays, planCode);
         var anchor = subscription.StartedAt == default ? now : subscription.StartedAt;
         // If StartedAt lies in the future (pre-provisioned), anchor on now so
         // access still starts when the grant runs rather than in the future.
         if (anchor > now) anchor = now;
-        return anchor.AddDays(cappedDays);
+        // "Activate 12 calendar months from purchase" (Ultimate brief): calendar months, not 365 days.
+        return UltimateCoursePolicy.IsUltimatePlanCode(planCode)
+            ? anchor.AddMonths(UltimateCoursePolicy.AccessMonths)
+            : anchor.AddDays(cappedDays);
     }
 }

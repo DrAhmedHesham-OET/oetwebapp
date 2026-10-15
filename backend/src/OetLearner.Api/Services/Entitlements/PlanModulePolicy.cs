@@ -26,7 +26,8 @@ public static class PlanModulePolicy
     };
 
     public static bool AllowsRecalls(string? planCode)
-        => !string.IsNullOrWhiteSpace(planCode) && RecallPlanCodes.Contains(planCode);
+        => !string.IsNullOrWhiteSpace(planCode)
+           && (RecallPlanCodes.Contains(planCode) || UltimateCoursePolicy.IsUltimatePlanCode(planCode));
 
     public static string NormalizeDashboardModulesJson(string? planCode, string? raw)
     {

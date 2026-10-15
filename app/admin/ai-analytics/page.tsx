@@ -121,6 +121,8 @@ export default function AdminAiAnalyticsPage() {
     { key: 'calls', header: 'Calls', render: (r) => r.calls.toLocaleString() },
     { key: 'tokens', header: 'Tokens', render: (r) => r.totalTokens.toLocaleString() },
     { key: 'cost', header: 'Cost USD', render: (r) => `$${r.costUsd.toFixed(2)}` },
+    { key: 'api', header: 'API cost USD', render: (r) => `$${(r.apiCostUsd ?? r.costUsd).toFixed(2)}` },
+    { key: 'sub', header: 'Subscription-funded USD', render: (r) => `$${(r.subscriptionCostUsd ?? 0).toFixed(2)}` },
   ];
 
   const churnColumns: Column<ChurnRiskSnapshotDto>[] = [

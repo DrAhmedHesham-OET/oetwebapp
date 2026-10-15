@@ -755,13 +755,15 @@ public sealed partial class AiPackageCreditService
         int usedCredits,
         string kind,
         bool unlimitedGrading,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        bool listeningUnlimited = false,
+        bool readingUnlimited = false)
     {
         var unlimited = kind switch
         {
             "writing" or "speaking" or "flexible" => unlimitedGrading || liveLots.Any(lot => lot.UnlimitedGrading),
-            "listening" => liveLots.Any(lot => IsRealLot(lot) && lot.UnlimitedListening),
-            "reading" => liveLots.Any(lot => IsRealLot(lot) && lot.UnlimitedReading),
+            "listening" => listeningUnlimited || liveLots.Any(lot => IsRealLot(lot) && lot.UnlimitedListening),
+            "reading" => readingUnlimited || liveLots.Any(lot => IsRealLot(lot) && lot.UnlimitedReading),
             _ => false,
         };
         int Remaining(AiPackageCreditLot lot) => kind switch

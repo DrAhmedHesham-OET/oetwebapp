@@ -10,7 +10,7 @@ import { Input, Select, Textarea, Checkbox } from '@/components/ui/form-controls
 import { InlineAlert } from '@/components/ui/alert';
 import { Modal } from '@/components/ui/modal';
 import { BillingConfirmDialog } from './confirm-dialog';
-import { resolveWebsitePackageByCode } from '@/lib/catalog-website-packages';
+import { isUltimatePackageCode, resolveWebsitePackageByCode } from '@/lib/catalog-website-packages';
 import {
   createAdminBillingPlan,
   deleteAdminBillingPlan,
@@ -115,6 +115,8 @@ const RECALLS_PLAN_CODES = new Set([
   'crash-5letters',
   'listening-recalls',
 ]);
+// Mirrors backend PlanModulePolicy.AllowsRecalls: the Ultimate OET Course family carries Recalls (TutorBook of Recalls).
+const allowsRecalls = (code: string) => RECALLS_PLAN_CODES.has(code) || isUltimatePackageCode(code);
 const MODULE_STATUS_OPTIONS = [
   { value: 'enabled', label: 'Enabled' },
   { value: 'disabled', label: 'Disabled' },
@@ -405,7 +407,7 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
   // (subtests, TutorBook, etc.), so saving never drops modules the dropdowns don't manage.
   const setModuleEnabled = useCallback((key: string, enabled: boolean) => {
     setForm((prev) => {
-      if (key === 'Recalls' && !RECALLS_PLAN_CODES.has(prev.code.toLowerCase())) {
+      if (key === 'Recalls' && !allowsRecalls(prev.code.toLowerCase())) {
         return { ...prev, modules: prev.modules.filter((m) => m.toLowerCase() !== 'recalls') };
       }
       const without = prev.modules.filter((m) => m.toLowerCase() !== key.toLowerCase());
@@ -485,7 +487,7 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
       dashboardModulesJson: JSON.stringify(
         form.modules.filter((module) => {
           if (module.toLowerCase() === 'mocks') return false;
-          if (module.toLowerCase() === 'recalls') return RECALLS_PLAN_CODES.has(form.code.toLowerCase());
+          if (module.toLowerCase() === 'recalls') return allowsRecalls(form.code.toLowerCase());
           return true;
         }),
       ),
@@ -772,13 +774,13 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
                   key={module.key}
                   label={module.label}
                   value={
-                    module.key === 'Recalls' && !RECALLS_PLAN_CODES.has(form.code.toLowerCase())
+                    module.key === 'Recalls' && !allowsRecalls(form.code.toLowerCase())
                       ? 'disabled'
                       : planHasModule(form.modules, module.key) ? 'enabled' : 'disabled'
                   }
                   onChange={(e) => setModuleEnabled(module.key, e.target.value === 'enabled')}
                   options={MODULE_STATUS_OPTIONS}
-                  disabled={!canWrite || (module.key === 'Recalls' && !RECALLS_PLAN_CODES.has(form.code.toLowerCase()))}
+                  disabled={!canWrite || (module.key === 'Recalls' && !allowsRecalls(form.code.toLowerCase()))}
                 />
               ))}
               <Select

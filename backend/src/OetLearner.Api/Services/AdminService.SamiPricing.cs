@@ -41,6 +41,11 @@ public partial class AdminService
         {
             ["full-nursing-assessment"] = 75m,
             ["full-nursing-premium"] = 100m,
+            // Ultimate OET Course (brief 15 Oct 2026): GBP 220 is the launch price and already includes Sami.
+            ["ultimate-medicine"] = 220m,
+            ["ultimate-nursing"] = 220m,
+            ["ultimate-physiotherapy"] = 220m,
+            ["ultimate-allied-health"] = 220m,
         };
 
     public async Task<AdminSamiPricingResponse> GetSamiPricingAsync(CancellationToken ct)

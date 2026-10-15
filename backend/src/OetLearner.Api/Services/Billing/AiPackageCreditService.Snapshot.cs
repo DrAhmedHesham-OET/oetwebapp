@@ -68,16 +68,17 @@ public sealed partial class AiPackageCreditService
         var sharedGranted = Math.Max(0, grantRows.Sum(row => row.SharedCreditsDelta));
         var sharedUsed = usage.Shared;
         var creditsRemaining = account.SharedCredits + account.FlexibleCredits + account.WritingOnlyCredits + account.SpeakingOnlyCredits;
-        var unlimitedGrading = await HasActiveUnlimitedGradingAsync(userId, DateTimeOffset.UtcNow, ct);
         var now = DateTimeOffset.UtcNow;
+        var ultimate = await HasActiveUltimateAsync(userId, now, ct);
+        var unlimitedGrading = ultimate || await HasActiveUnlimitedGradingAsync(userId, now, ct);
         var lots = await db.AiPackageCreditLots.AsNoTracking()
             .Where(lot => lot.UserId == userId)
             .ToListAsync(ct);
         var liveLots = lots.Where(lot => IsLive(lot, now)).ToList();
         // Same exclusion the gates use (HasLiveRealUnlimited): the synthetic legacy lot
         // only mirrors a pre-lot balance, so it never makes the card say Unlimited.
-        var listeningUnlimited = liveLots.Any(lot => IsRealLot(lot) && lot.UnlimitedListening);
-        var readingUnlimited = liveLots.Any(lot => IsRealLot(lot) && lot.UnlimitedReading);
+        var listeningUnlimited = ultimate || liveLots.Any(lot => IsRealLot(lot) && lot.UnlimitedListening);
+        var readingUnlimited = ultimate || liveLots.Any(lot => IsRealLot(lot) && lot.UnlimitedReading);
         var activities = debitRows
             .OrderByDescending(row => row.CreatedAt)
             .Take(20)
@@ -120,8 +121,8 @@ public sealed partial class AiPackageCreditService
             BuildBucket(liveLots, usage.Flexible, "flexible", unlimitedGrading, now),
             BuildBucket(liveLots, usage.Writing, "writing", unlimitedGrading, now),
             BuildBucket(liveLots, usage.Speaking, "speaking", unlimitedGrading, now),
-            BuildBucket(liveLots, usage.Listening, "listening", unlimitedGrading, now),
-            BuildBucket(liveLots, usage.Reading, "reading", unlimitedGrading, now),
+            BuildBucket(liveLots, usage.Listening, "listening", unlimitedGrading, now, listeningUnlimited, readingUnlimited),
+            BuildBucket(liveLots, usage.Reading, "reading", unlimitedGrading, now, listeningUnlimited, readingUnlimited),
             BuildBucket(liveLots, usage.Mocks, "mocks", unlimitedGrading, now),
             activities);
     }

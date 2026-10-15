@@ -33,6 +33,10 @@ export interface TopUserUsageDto {
   calls: number;
   totalTokens: number;
   costUsd: number;
+  /** Estimate for calls billed per call (API providers). */
+  apiCostUsd?: number;
+  /** Estimate for calls served by a provider subscription route (Claude Max / Codex accounts). */
+  subscriptionCostUsd?: number;
 }
 
 export interface LearnerUsageSummaryDto {

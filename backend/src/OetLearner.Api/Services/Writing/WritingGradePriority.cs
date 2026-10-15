@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Entitlements;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -34,7 +35,8 @@ public static class WritingGradePriority
     /// <summary>FeatureFlags key. Enabled = false switches the priority lane off; an absent row means on.</summary>
     public const string FlagKey = "writing_priority_queue";
 
-    /// <summary>Why a run is in the priority lane (audit details).</summary>
+    /// <summary>Why a run is in the priority lane (audit details). Also used for an Ultimate OET Course owner: the lane
+    /// decision is one verified-ownership fact, not a per-package label.</summary>
     public const string MasteryReason = "oet_mastery";
 
     /// <summary>AuditEvent identity of a lane decision. The action is deliberately NOT prefixed <c>writing.</c>, so the
@@ -135,6 +137,11 @@ public static class WritingGradePriority
     /// subscription (Active, Trial or FreezeRequested; started; not expired) with an active, started
     /// <c>pkg_oet_mastery</c> item whose end is null or in the future (that last check runs in memory, because EF InMemory
     /// does not reliably translate <c>EndsAt == null || EndsAt &gt; now</c>). Fail-safe: any error = nobody is an owner.
+    /// <para>
+    /// Also in the lane: a live Ultimate OET Course subscription (owner brief 15 Oct 2026, "priority support"). Same
+    /// status/expiry window, read from the subscription row itself, so it is verified ownership like Mastery and is
+    /// still never a request field. The kill switch and the 15-minute release hold apply to it exactly the same way.
+    /// </para>
     /// </summary>
     public static async Task<IReadOnlySet<string>> MasteryOwnersAsync(
         LearnerDbContext db, IEnumerable<string> userIds, DateTimeOffset now, CancellationToken ct)
@@ -162,10 +169,28 @@ public static class WritingGradePriority
                       && item.StartsAt <= now
                 select new { subscription.UserId, item.EndsAt }).ToListAsync(ct);
 
-            return rows
+            var owners = rows
                 .Where(r => r.EndsAt is null || r.EndsAt > now)
                 .Select(r => r.UserId)
                 .ToHashSet(StringComparer.Ordinal);
+
+            var codePrefix = UltimateCoursePolicy.CodePrefix;
+            var idPrefix = "plan_" + codePrefix;
+            var ultimateRows = await db.Subscriptions.AsNoTracking()
+                .Where(subscription => ids.Contains(subscription.UserId)
+                      && (subscription.Status == SubscriptionStatus.Active
+                          || subscription.Status == SubscriptionStatus.Trial
+                          || subscription.Status == SubscriptionStatus.FreezeRequested)
+                      && subscription.StartedAt <= now
+                      && (subscription.PlanId.StartsWith(codePrefix) || subscription.PlanId.StartsWith(idPrefix)))
+                .Select(subscription => new { subscription.UserId, subscription.ExpiresAt })
+                .ToListAsync(ct);
+            foreach (var ultimate in ultimateRows)
+            {
+                if (ultimate.ExpiresAt is null || ultimate.ExpiresAt > now) owners.Add(ultimate.UserId);
+            }
+
+            return owners;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

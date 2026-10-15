@@ -16,7 +16,8 @@ import {
   formatAccessDuration,
   formatPrice,
 } from '@/lib/catalog-presentation';
-import { resolveWebsitePackageByCode, type WebsitePackage } from '@/lib/catalog-website-packages';
+import { isUltimatePackageCode, resolveWebsitePackageByCode, type WebsitePackage } from '@/lib/catalog-website-packages';
+import { UltimateDisclaimerChip, UltimateFeatureList, UltimateStamp } from './ultimate-package';
 
 export const CATALOG_ACCENT_TILE: Record<string, string> = {
   primary: 'bg-primary/10 text-primary',
@@ -58,7 +59,10 @@ export function CatalogPlanCard({
   const packageFeatures = websitePackage && !(isCustom && websitePackage.features.length === 0) ? websitePackage.features : undefined;
   const metaChips = websitePackage && !(isCustom && websitePackage.metaChips.length === 0) ? websitePackage.metaChips : undefined;
   const packageDescription = websitePackage && !(isCustom && !websitePackage.description) ? websitePackage.description : undefined;
-  const bullets = (packageFeatures ?? planFeatureBullets(plan, presentation)).slice(0, 3);
+  // Ultimate OET Course shows every line (the three unlimited lines are the headline), never the 3-bullet teaser.
+  const ultimate = isUltimatePackageCode(plan.code);
+  const allBullets = packageFeatures ?? planFeatureBullets(plan, presentation);
+  const bullets = ultimate ? allBullets : allBullets.slice(0, 3);
   const flags = addOnEnabledFlags(plan);
   const tagline = packageDescription ?? presentation.tagline ?? plan.description ?? '';
   const hasDiscount = plan.originalPrice != null && plan.originalPrice > plan.price;
@@ -69,18 +73,26 @@ export function CatalogPlanCard({
     <Card
       hoverable
       padding="none"
-      className={cn('flex h-full flex-col overflow-hidden', featured && 'ring-2 ring-primary/40 shadow-clinical')}
+      className={cn(
+        'flex h-full flex-col overflow-hidden',
+        featured && 'ring-2 ring-primary/40 shadow-clinical',
+        ultimate && 'border-gold/70 ring-1 ring-gold/30',
+      )}
     >
       {featured ? (
         <div className="flex items-center justify-center gap-1.5 bg-primary px-3 py-1.5 eyebrow text-white">
           <Sparkles className="h-3.5 w-3.5" /> {featuredLabel}
         </div>
       ) : null}
-      <div className="flex h-full flex-col gap-4 p-5">
+      <div className="flex h-full min-w-0 flex-col gap-4 p-5">
         <div className="flex items-start justify-between gap-3">
-          <div className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl', tile)}>
-            <Icon className="h-5 w-5" />
-          </div>
+          {ultimate ? (
+            <UltimateStamp />
+          ) : (
+            <div className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl', tile)}>
+              <Icon className="h-5 w-5" />
+            </div>
+          )}
           <div className="text-right">
             <div className="text-2xl font-bold text-navy">{formatPrice(plan.price, plan.currency)}</div>
             {hasDiscount ? (
@@ -106,9 +118,16 @@ export function CatalogPlanCard({
               <span className="font-semibold text-navy">Category:</span> {websitePackage.category}
             </p>
           ) : null}
-          {tagline ? <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-muted line-clamp-3">{tagline}</p> : null}
+          {ultimate ? <UltimateDisclaimerChip className="mt-3" /> : null}
+          {tagline ? (
+            <p className={cn('mt-3 whitespace-pre-line text-sm leading-relaxed text-muted', !ultimate && 'line-clamp-3')}>
+              {tagline}
+            </p>
+          ) : null}
         </div>
-        {bullets.length > 0 ? (
+        {ultimate && bullets.length > 0 ? (
+          <UltimateFeatureList features={bullets} />
+        ) : bullets.length > 0 ? (
           <ul className="space-y-1.5 text-sm text-navy">
             {bullets.map((bullet, bulletIndex) => (
               <li key={`${bulletIndex}-${bullet}`} className="flex items-start gap-2">

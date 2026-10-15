@@ -759,6 +759,34 @@ public sealed partial class AiPackageCreditService
         return false;
     }
 
+    /// <summary>
+    /// True while the learner holds a live Ultimate OET Course subscription (owner brief 15 Oct 2026): Listening,
+    /// Reading, Writing and Speaking practice never deduct a credit. The plan itself is the entitlement, read
+    /// from the subscription row with the same status and expiry window as the unlimited add-on items, so a
+    /// suspended, cancelled, refunded or expired Ultimate stops being unlimited with no ledger to repair.
+    /// </summary>
+    private async Task<bool> HasActiveUltimateAsync(string userId, DateTimeOffset now, CancellationToken ct)
+    {
+        var codePrefix = OetLearner.Api.Services.Entitlements.UltimateCoursePolicy.CodePrefix;
+        var idPrefix = "plan_" + codePrefix;
+        var windows = await db.Subscriptions.AsNoTracking()
+            .Where(subscription => subscription.UserId == userId
+                  && (subscription.Status == SubscriptionStatus.Active
+                      || subscription.Status == SubscriptionStatus.Trial
+                      || subscription.Status == SubscriptionStatus.FreezeRequested)
+                  && subscription.StartedAt <= now
+                  && (subscription.PlanId.StartsWith(codePrefix) || subscription.PlanId.StartsWith(idPrefix)))
+            .Select(subscription => subscription.ExpiresAt)
+            .ToListAsync(ct);
+
+        // Evaluated in memory for the same reason as HasActiveUnlimitedGradingAsync below.
+        return windows.Any(expiresAt => expiresAt is null || expiresAt > now);
+    }
+
+    /// <summary>Unlimited Writing/Speaking: an Ultimate plan OR an active OET Mastery item. One answer for the debit, the check and the card.</summary>
+    private async Task<bool> HasUnlimitedGradingEntitlementAsync(string userId, DateTimeOffset now, CancellationToken ct)
+        => await HasActiveUltimateAsync(userId, now, ct) || await HasActiveUnlimitedGradingAsync(userId, now, ct);
+
     private async Task<bool> HasActiveUnlimitedGradingAsync(string userId, DateTimeOffset now, CancellationToken ct)
     {
         var endsAtValues = await (

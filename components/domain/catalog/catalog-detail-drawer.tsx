@@ -19,8 +19,13 @@ import {
   formatAccessDuration,
   formatPrice,
 } from '@/lib/catalog-presentation';
-import { resolveWebsitePackageWithOverlay, type WebsitePackage } from '@/lib/catalog-website-packages';
+import {
+  isUltimatePackageCode,
+  resolveWebsitePackageWithOverlay,
+  type WebsitePackage,
+} from '@/lib/catalog-website-packages';
 import { CATALOG_ACCENT_TILE } from './catalog-plan-card';
+import { UltimateDetails, UltimateDisclaimerChip, UltimateFeatureList, UltimateStamp } from './ultimate-package';
 
 export interface CatalogPlanDetailDrawerProps {
   plan: PublicCatalogPlanRow | null;
@@ -111,6 +116,13 @@ export function CatalogPlanDetailDrawer({
             </div>
           </div>
 
+          {isUltimatePackageCode(plan.code) ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <UltimateStamp />
+              <UltimateDisclaimerChip />
+            </div>
+          ) : null}
+
           {description ? (
             <p className="whitespace-pre-line text-sm leading-relaxed text-muted">{description}</p>
           ) : null}
@@ -129,16 +141,22 @@ export function CatalogPlanDetailDrawer({
           {bullets.length > 0 ? (
             <div>
               <p className="mb-2 eyebrow text-muted">What you get</p>
-              <ul className="space-y-2 text-sm text-navy">
-                {bullets.map((bullet, bulletIndex) => (
-                  <li key={`${bulletIndex}-${bullet}`} className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-success-strong" />
-                    <span>{bullet}</span>
-                  </li>
-                ))}
-              </ul>
+              {isUltimatePackageCode(plan.code) ? (
+                <UltimateFeatureList features={bullets} />
+              ) : (
+                <ul className="space-y-2 text-sm text-navy">
+                  {bullets.map((bullet, bulletIndex) => (
+                    <li key={`${bulletIndex}-${bullet}`} className="flex items-start gap-2">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-success-strong" />
+                      <span>{bullet}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           ) : null}
+
+          {isUltimatePackageCode(plan.code) ? <UltimateDetails profession={packageProfession} /> : null}
 
           {websitePackage && (websitePackage.formatLine || websitePackage.bestFor) ? (
             <div className="space-y-3 rounded-xl border border-border bg-background-light px-4 py-3 text-sm">

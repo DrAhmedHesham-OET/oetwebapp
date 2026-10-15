@@ -17,6 +17,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useRevalidateOnResume } from '@/hooks/use-revalidate-on-resume';
 import type { CatalogPresentation } from '@/lib/catalog-presentation';
 import {
+  UltimateDetails,
+  UltimateDisclaimerChip,
+  UltimateStamp,
+  isUltimatePriorityLine,
+} from '@/components/domain/catalog/ultimate-package';
+import {
+  isUltimatePackageCode,
   resolveWebsitePackageByCode,
   resolveWebsitePackageBySlug,
   resolveWebsitePackageWithOverlay,
@@ -151,6 +158,7 @@ export default function PackageDetailPage() {
   }
 
   const packageNo = websitePackage ? websitePackageNumber(websitePackage) : null;
+  const isUltimate = isUltimatePackageCode(plan.code);
   const hasBonuses = plan.bundledWritingAssessments > 0
     || plan.bundledSpeakingSessions > 0
     || plan.bundledAiCredits > 0
@@ -171,6 +179,12 @@ export default function PackageDetailPage() {
                 : plan.productCategory.replace(/_/g, ' ')}
             </p>
             <h1 className="mt-2 text-balance text-2xl font-bold sm:text-4xl">{websitePackage?.name ?? plan.name}</h1>
+            {isUltimate ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <UltimateStamp className="text-gold" />
+                <UltimateDisclaimerChip />
+              </div>
+            ) : null}
             {(websitePackage?.description ?? plan.description) ? (
               <p className="mt-3 max-w-2xl whitespace-pre-line text-sm text-white/80">
                 {websitePackage?.description ?? plan.description}
@@ -229,10 +243,11 @@ export default function PackageDetailPage() {
             {(websitePackage?.features ?? plan.dashboardModules.map(prettyModule)).map((feature, featureIndex) => (
               <li key={`${featureIndex}-${feature}`} className="flex items-start gap-2 text-sm text-navy">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-success-strong" aria-hidden="true" />
-                <span>{feature}</span>
+                <span className={isUltimate && isUltimatePriorityLine(feature) ? 'font-bold' : undefined}>{feature}</span>
               </li>
             ))}
           </ul>
+          {isUltimate ? <UltimateDetails profession={websitePackage?.profession} className="mt-6" /> : null}
           {websitePackage ? (
             <p className="mt-6 whitespace-pre-line rounded-xl bg-background-light p-4 text-sm text-navy">
               <span className="font-bold">Best for:</span> {websitePackage.bestFor}

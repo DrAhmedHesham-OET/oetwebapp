@@ -1,0 +1,49 @@
+namespace OetLearner.Api.Services.Entitlements;
+
+/// <summary>
+/// The Ultimate OET Course (owner developer brief, 15 Oct 2026): one flagship package in four profession
+/// SKUs (<c>ultimate-medicine</c>, <c>ultimate-nursing</c>, <c>ultimate-physiotherapy</c>,
+/// <c>ultimate-allied-health</c>), GBP 220 once, 12 calendar months.
+///
+/// <para>
+/// It is a normal <c>full_course</c> plan (Full Course content, profession scope, Sami by package, TutorBook,
+/// 3 personal Writing reviews and 1 private Speaking session as finite subscription counters). What makes it
+/// "Ultimate" is that Listening, Reading, Writing and Speaking practice carry NO credit deduction while the
+/// subscription is live. That is decided here, from the plan code of an active subscription, so there is no
+/// concealed numeric quota and nothing to top up: the same unlimited answer feeds the debit, the check, the
+/// dashboard card and the Writing priority lane.
+/// </para>
+///
+/// <para>
+/// Mirrored by <c>lib/catalog-website-packages.ts</c> (<c>isUltimatePackageCode</c>). Change both together.
+/// </para>
+/// </summary>
+public static class UltimateCoursePolicy
+{
+    /// <summary>Every Ultimate plan code starts with this prefix; plan Ids are <c>plan_</c> + the code.</summary>
+    public const string CodePrefix = "ultimate-";
+
+    /// <summary>Calendar months of access from purchase (the 180-day automatic-access ceiling does not apply).</summary>
+    public const int AccessMonths = 12;
+
+    /// <summary>Access days stored on the plan row (informational; the expiry is AccessMonths calendar months).</summary>
+    public const int AccessDays = 365;
+
+    /// <summary>The four profession SKUs the brief approves.</summary>
+    public static readonly IReadOnlyList<string> PlanCodes =
+    [
+        "ultimate-medicine",
+        "ultimate-nursing",
+        "ultimate-physiotherapy",
+        "ultimate-allied-health",
+    ];
+
+    /// <summary>True for an Ultimate plan code or its <c>plan_</c> row Id (case-insensitive, trimmed).</summary>
+    public static bool IsUltimatePlanCode(string? planCodeOrId)
+    {
+        if (string.IsNullOrWhiteSpace(planCodeOrId)) return false;
+        var value = planCodeOrId.Trim();
+        if (value.StartsWith("plan_", StringComparison.OrdinalIgnoreCase)) value = value[5..];
+        return value.StartsWith(CodePrefix, StringComparison.OrdinalIgnoreCase);
+    }
+}

@@ -466,7 +466,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
             // only via WritingEntitlementService.AuthorizeStartAsync — never
             // directly — precisely so it stays in lockstep with the reservation
             // service and the dashboard's free-tier fallback.
-            if (await HasActiveUnlimitedGradingAsync(userId, now, ct))
+            if (await HasUnlimitedGradingEntitlementAsync(userId, now, ct))
             {
                 return new(true, null, null, referenceId, BalanceSource: "unlimited");
             }
@@ -555,7 +555,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
         // Same reorder as DeductGradingCreditAsync above — keep the two in
         // lockstep so a check-only call and the debit it precedes never
         // disagree.
-        if (await HasActiveUnlimitedGradingAsync(userId, now, ct))
+        if (await HasUnlimitedGradingEntitlementAsync(userId, now, ct))
         {
             return new(true, null, null, null, BalanceSource: "unlimited");
         }
@@ -591,6 +591,16 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
             if (await ShouldBypassObjectiveDebitForLegacyAccountAsync(account, ct))
             {
                 return new(true, null, null, referenceId, Bypassed: true);
+            }
+
+            // Ultimate OET Course: unlimited Listening and Reading. Decided BEFORE the account-level expiry gate,
+            // like unlimited grading, so an old lapsed package on the same account can never block a live Ultimate.
+            if (await HasActiveUltimateAsync(userId, DateTimeOffset.UtcNow, ct))
+            {
+                return new(true, null, null, referenceId, BalanceSource: normalized,
+                    FeedbackMessage: normalized == "listening"
+                        ? "Unlimited Listening practice — no credits consumed."
+                        : "Unlimited Reading practice — no credits consumed.");
             }
 
             if (await TransactionExistsAsync(userId, referenceId, AiPackageCreditReason.ObjectivePracticeDeduct, ct))
@@ -697,6 +707,9 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
     {
         var normalized = NormalizeSubtest(subtest);
         if (normalized is not ("listening" or "reading")) return false;
+
+        // An Ultimate holder may have no credit account at all: the plan is the allowance.
+        if (await HasActiveUltimateAsync(userId, DateTimeOffset.UtcNow, ct)) return true;
 
         var account = await db.AiPackageCreditAccounts.FirstOrDefaultAsync(row => row.UserId == userId, ct);
         if (account is null) return false;

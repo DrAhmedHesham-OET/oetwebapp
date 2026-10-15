@@ -11,6 +11,7 @@ import { EmptyState, ErrorState } from '@/components/ui/empty-error';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CatalogEntitlementSummary } from './catalog-sections';
+import { UltimatePackageCard } from './ultimate-package';
 import { PromoHeroSlider } from './promo-hero-slider';
 import { AppDownloadPromo } from '@/components/marketing/app-download-promo';
 import { useAuth } from '@/contexts/auth-context';
@@ -25,6 +26,7 @@ import {
   SEPARATE_AI_PACKAGES_GROUP,
   resolveWebsitePackageBySlug,
   resolveWebsitePackageByCode,
+  isUltimatePackageCode,
   applyWebsitePackageOverlay,
   overlayForPackage,
   resolveWebsiteSections,
@@ -133,6 +135,20 @@ function SubscriptionPackageCard({
       currency,
     });
   };
+
+  // Ultimate OET Course: the brief's premium card (gold border, crown stamp, bold unlimited lines).
+  if (isUltimatePackageCode(pkg.code)) {
+    return (
+      <UltimatePackageCard
+        pkg={pkg}
+        price={price}
+        currency={currency}
+        owned={owned}
+        highlighted={highlighted}
+        onAddToCart={onAddToCart}
+      />
+    );
+  }
 
   return (
     <article

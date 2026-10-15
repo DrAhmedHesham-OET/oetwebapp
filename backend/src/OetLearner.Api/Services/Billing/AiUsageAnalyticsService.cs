@@ -48,7 +48,19 @@ public sealed record AdminUsageSummary(
     IReadOnlyList<DailyBucket> Daily,
     IReadOnlyList<TopUserUsage> TopUsers);
 
-public sealed record TopUserUsage(string UserId, int Calls, long TotalTokens, decimal CostUsd);
+/// <summary>
+/// One learner's usage. <paramref name="SubscriptionCostUsd"/> is the estimate for calls served by a provider
+/// subscription route (provider id contains <c>-sub</c>: the Claude Max and Codex accounts, which are paid as flat
+/// subscriptions); <paramref name="ApiCostUsd"/> is everything else, billed per call. Ultimate OET Course brief
+/// (15 Oct 2026): per-candidate API cost and subscription-funded usage are reported separately.
+/// </summary>
+public sealed record TopUserUsage(
+    string UserId,
+    int Calls,
+    long TotalTokens,
+    decimal CostUsd,
+    decimal ApiCostUsd = 0m,
+    decimal SubscriptionCostUsd = 0m);
 
 public sealed class AiUsageAnalyticsService : IAiUsageAnalyticsService
 {
@@ -242,12 +254,15 @@ public sealed class AiUsageAnalyticsService : IAiUsageAnalyticsService
                 Calls = g.Count(),
                 Tokens = g.Sum(x => (long)(x.PromptTokens + x.CompletionTokens)),
                 Cost = g.Sum(x => x.CostEstimateUsd),
+                SubscriptionCost = g.Sum(x => x.ProviderId != null && x.ProviderId.Contains("-sub")
+                    ? x.CostEstimateUsd
+                    : 0m),
             })
             .OrderByDescending(u => u.Calls)
             .Take(25)
             .ToListAsync(ct);
         var topUsers = topUsersRaw
-            .Select(u => new TopUserUsage(u.UserId, u.Calls, u.Tokens, u.Cost))
+            .Select(u => new TopUserUsage(u.UserId, u.Calls, u.Tokens, u.Cost, u.Cost - u.SubscriptionCost, u.SubscriptionCost))
             .ToList();
 
         return new AdminUsageSummary(
