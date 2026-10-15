@@ -682,7 +682,25 @@ public sealed class SamiLiveRunService(
         var plan = new List<SamiLivePlanItem>();
         if (packs.Count == 0 || typedIntents.Count > 0)
         {
-            plan.AddRange(BuildPlan(wordings, only));
+            var bank = BuildPlan(wordings, only);
+
+            // When a baseline was asked for, every question that can WRITE to the account (planning and memory
+            // intents) starts from that baseline again. Otherwise the first model's writes (an availability of
+            // two hours a day, a saved preference) are still there for the next question, and two models are
+            // compared on accounts that drift apart.
+            if (resetToken is not null)
+            {
+                for (var i = 0; i < bank.Count; i++)
+                {
+                    if (bank[i].Intent.Kind is SamiIntentKind.Planning or SamiIntentKind.Memory
+                        && bank[i].SkipReason is null)
+                    {
+                        bank[i] = bank[i] with { ResetBaseline = resetToken };
+                    }
+                }
+            }
+
+            plan.AddRange(bank);
         }
 
         if (packs.Contains(SamiLivePacks.Attach))
