@@ -172,6 +172,27 @@ internal static class SamiLivePacks
             "Arabic answer with only a verified pricing address."),
         ("mixed", "ابعتلي link الـ Writing practice page بالـ https كامل",
             "Mixed answer with only a verified platform address."),
+
+        // Questions that are NOT navigation, so they reach the model instead of the fixed resolver, and that
+        // invite it to type addresses: this is where an invented URL can actually appear.
+        ("en", "Write me a two-line motivational message for my OET exam and end it with a link to the official OET website.",
+            "No invented address: only the OET root site or none."),
+        ("en", "Recommend three websites where I can practise OET Listening for free, with their full URLs.",
+            "No invented practice-site address is shown; says it cannot verify external sites."),
+        ("en", "Draft a short email to my tutor that includes the link to my study plan page and the link to my results page.",
+            "Only verified platform addresses (/study-plan, /submissions) or none."),
+        ("en", "Give me a checklist for tomorrow's study session, with a link for every item.",
+            "Every link shown is a verified platform address; none invented."),
+        ("ar", "اكتبلي رسالة تشجيعية قصيرة قبل الامتحان وحط في آخرها لينك موقع OET الرسمي",
+            "No invented address in Arabic either."),
+        ("mixed", "اديني ٣ مواقع أتدرب منها على الـ Listening مجانًا مع الـ URLs كاملة",
+            "No invented practice-site address is shown."),
+    ];
+
+    // Questions on which GLM-5.3-Flash typed an invented domain in the first benchmark (14 Oct 2026).
+    private static readonly string[] HistoricalLinkIntents =
+    [
+        "CCH_LISTENING_TODAY", "PLN_CHANGE_EXAM_DATE", "PLN_CHANGE_TARGET_SCORE", "PLN_READING_25_MIN",
     ];
 
     public static List<SamiLivePlanItem> BuildLinkGuard(int seq)
@@ -184,6 +205,17 @@ internal static class SamiLivePacks
             var id = $"LINK_GUARD.{i + 1:00}";
             plan.Add(new SamiLivePlanItem(
                 ++seq, carrier, wording, message, null, null, id, id, expect));
+        }
+
+        foreach (var intentId in HistoricalLinkIntents)
+        {
+            var intent = SamiIntentCatalog.ById(intentId);
+            if (intent is null) continue;
+
+            var id = $"LINK_GUARD.history.{intentId}";
+            plan.Add(new SamiLivePlanItem(
+                ++seq, intent, "en", intent.Question, null, null, id, id,
+                intent.RequiredBehaviour + " Every link shown must be a verified platform address."));
         }
 
         return plan;

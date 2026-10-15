@@ -318,6 +318,17 @@ internal sealed class SamiLiveRun
 
     /// <summary>Scenario id to the thread its scripted turns share (items run one at a time).</summary>
     public Dictionary<string, string> ScenarioThreads { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The baseline the test learner was last put on in this run, and its fingerprint (items inherit it).</summary>
+    public string? CurrentBaseline { get; private set; }
+
+    public string? CurrentStateHash { get; private set; }
+
+    public void NoteBaseline(string? baseline, string? hash)
+    {
+        CurrentBaseline = baseline;
+        CurrentStateHash = hash;
+    }
     private readonly Dictionary<string, int> outcomes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> handled = new(StringComparer.Ordinal);
     private string state = "running";
@@ -849,6 +860,11 @@ public sealed class SamiLiveRunService(
             }
         }
 
+        if (startReset is not null)
+        {
+            run.NoteBaseline(resetToken, startReset.Fingerprint?.Hash);
+        }
+
         // No evidence trail, no run: results are only worth paying for if they can be stored.
         var recorded = await PersistAsync(run, StartedAction, new
         {
@@ -1110,6 +1126,7 @@ public sealed class SamiLiveRunService(
                 {
                     stateBaseline = item.ResetBaseline;
                     stateHash = reset.Fingerprint?.Hash;
+                    run.NoteBaseline(stateBaseline, stateHash);
                 }
                 else
                 {
@@ -1235,8 +1252,8 @@ public sealed class SamiLiveRunService(
             Turn = turn,
             SetupTurn = setup,
             Pack = PackOf(item),
-            StateBaseline = stateBaseline,
-            StateHash = stateHash,
+            StateBaseline = stateBaseline ?? run.CurrentBaseline,
+            StateHash = stateHash ?? run.CurrentStateHash,
             Extractions = extractions,
         };
     }
