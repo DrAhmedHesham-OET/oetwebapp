@@ -4,6 +4,12 @@ import { cn } from '@/lib/utils';
 export interface MarkdownContentProps {
   markdown: string;
   className?: string;
+  /**
+   * When true, Sami normal mode: inline backticks and fenced code blocks render as
+   * ordinary words/text, so technical "mini boxes" never appear in normal answers.
+   * Explicit technical answers can still be given as plain text.
+   */
+  plain?: boolean;
 }
 
 type TableAlignment = 'left' | 'center' | 'right';
@@ -16,8 +22,9 @@ type MarkdownBlock =
   | { type: 'code'; text: string }
   | { type: 'table'; header: string[]; alignments: TableAlignment[]; rows: string[][] };
 
-export function MarkdownContent({ markdown, className }: MarkdownContentProps) {
-  const blocks = parseMarkdownBlocks(markdown ?? '');
+export function MarkdownContent({ markdown, className, plain }: MarkdownContentProps) {
+  const source = plain ? normalizePlainMarkdown(markdown ?? '') : (markdown ?? '');
+  const blocks = parseMarkdownBlocks(source);
   if (blocks.length === 0) return null;
 
   return <div className={cn('space-y-3', className)}>{blocks.map((block, index) => renderBlock(block, index))}</div>;
@@ -430,6 +437,17 @@ function parseLink(text: string): { label: string; href: string; length: number 
     href: match[2],
     length: match[0].length,
   };
+}
+
+/**
+ * Remove code fences and inline code styling from Sami normal answers so no
+ * technical mini-boxes appear. Real code/paths are only rendered when the user
+ * explicitly asks for technical detail (use MarkdownContent without `plain`).
+ */
+function normalizePlainMarkdown(markdown: string): string {
+  return markdown
+    .replace(/```[^\n]*\n?([\s\S]*?)```/g, (_match, inner: string) => inner.trim())
+    .replace(/`([^`]+)`/g, '$1');
 }
 
 function sanitizeHref(href: string): string | null {

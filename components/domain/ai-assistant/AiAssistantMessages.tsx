@@ -131,7 +131,7 @@ export function AiAssistantMessages({
             <WaitingForAnswer />
           ) : (
             <>
-              <MarkdownContent markdown={streamingContent} className="prose prose-sm max-w-none" />
+              <MarkdownContent markdown={streamingContent} className="prose prose-sm max-w-none" plain />
               <span className="inline-block h-4 w-1 animate-pulse bg-primary" data-testid="streaming-cursor" />
             </>
           )}
@@ -284,7 +284,7 @@ function MessageBubble({
       {isUser ? (
         <div className="whitespace-pre-wrap text-sm">{message.content}</div>
       ) : (
-        <MarkdownContent markdown={body} className="prose prose-sm max-w-none" />
+        <MarkdownContent markdown={body} className="prose prose-sm max-w-none" plain />
       )}
       {actions.length > 0 && (
         <MessageActions

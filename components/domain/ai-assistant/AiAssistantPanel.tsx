@@ -408,7 +408,7 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
           streamingContent={isStreaming ? streamingContent : undefined}
           streamingCitations={isStreaming ? citations : undefined}
           streamingStatus={isStreaming ? streamingStatus : undefined}
-          activeToolCalls={isStreaming ? activeToolCalls : undefined}
+          activeToolCalls={undefined}
           onRetryMessage={handleRetry}
           emptyLabel={isLearner ? 'Say hello to Sami' : undefined}
           hideToolActivity={isLearner}
