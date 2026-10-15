@@ -40,7 +40,6 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
     isStreaming,
     streamingContent,
     streamingStatus,
-    activeToolCalls,
     citations,
     isConnected,
     connectionState,

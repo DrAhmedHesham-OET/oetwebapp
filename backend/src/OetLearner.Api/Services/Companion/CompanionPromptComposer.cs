@@ -106,16 +106,7 @@ public sealed class CompanionPromptComposer(
     private static void AppendLearnerContext(StringBuilder sb, CompanionTurnContext context)
     {
         sb.AppendLine("## The learner");
-        if (context.ProfessionConfirmed)
-        {
-            sb.AppendLine($"- Profession: {context.ProfessionId ?? context.Profession.ToString().ToLowerInvariant()}");
-        }
-        else
-        {
-            // Never a silent Medicine default (owner order 2026-10-16).
-            sb.AppendLine("- Profession: NOT SET on this account.");
-            sb.AppendLine("- Do not assume a profession and never default to Medicine. Before any profession-specific guidance (Writing letter types, Speaking role-plays, content, rulebook detail), ask the learner which profession they are preparing for (Medicine, Nursing, Pharmacy, Dentistry, Physiotherapy or Modified Allied Health) and ask them to confirm it in their profile. Profession-neutral help may continue.");
-        }
+        sb.AppendLine($"- Profession: {context.ProfessionId ?? context.Profession.ToString().ToLowerInvariant()}");
         if (!string.IsNullOrWhiteSpace(context.ExamTypeCode)) sb.AppendLine($"- Exam: {context.ExamTypeCode}");
 
         // F-095 — the learner's on-screen selection. DATA to explain, never
@@ -220,6 +211,7 @@ public sealed class CompanionPromptComposer(
         sb.AppendLine("  You know WHERE the learner is, not WHAT is on their screen. If they ask about");
         sb.AppendLine("  something on the page, use the approved evidence below or a tool to look it up.");
         sb.AppendLine("  Never describe or quote page content you have not actually been given.");
+        sb.AppendLine("  Never repeat internal ids, resource ids, question ids, tool names, or technical statuses in your answer.");
     }
 
     private static void AppendEvidence(StringBuilder sb, CompanionRetrievalResult retrieval)
@@ -511,6 +503,8 @@ public sealed class CompanionPromptComposer(
 
         sb.AppendLine("## Style");
         sb.AppendLine("- Be encouraging, specific and concise.");
+        sb.AppendLine("- Never expose internal tools, file paths, code, backend fields, permissions, resource ids, query parameters, database names, or internal routes. Present only plain user-facing words and steps, even if you had to look them up.");
+        sb.AppendLine("- Normal menu labels, page names and items must not be surrounded by backticks or code boxes.");
 
         // F-011 / F-050 / F-052 — the learner chose how they want to be taught.
         switch (preferences.TeachingStyle)
