@@ -1150,6 +1150,128 @@ Leave one-way drills behind. Speak live with a responsive virtual patient in nat
 
 <!-- Original source page(s): 15 -->
 
+# Ultimate OET Course (Packages 51-54)
+
+> Owner developer brief, 15 Oct 2026. One flagship package in four profession SKUs, listed FIRST in each profession's Full Recorded Courses list. Computer-based exams only. The copy below is the brief's exact front-end text.
+
+### 51. Ultimate OET Course - Medicine
+
+**Profession:** Medicine | **Duration:** 12 months | **Category:** Ultimate Premium course
+
+**Website description:** Computer-Based Exams Only. Your complete A-Z OET course, unlimited website assessments and personalised premium support - all in one package.
+
+**Access:** 12 months from purchase | **Format:** Recorded course, unlimited computer-based website assessments and personalised premium support
+
+**Price:** GBP 220 - One-Time Payment
+
+#### Included components
+
+- Complete A-Z OET Course - All Lessons & Sessions
+- Unlimited Computer-Based Listening & Reading Practice on the Website
+- Unlimited Writing Assessments on the Website
+- Unlimited Live Virtual Patient Speaking Assessments on the Website
+- 3 Writing Letters Personally Assessed by Dr Ahmed Hesham
+- 1 Private Speaking Session with an Expert Tutor
+- Super Intelligent OET Chatbot - 24/7 Guidance
+- Complete 2026 TutorBook of Recalls - All Four Skills
+- Personalised Study Plans & Priority Support
+- 12 Months of Full Premium Access
+
+**Best for:** Computer-based OET candidates who want the full course and unrestricted digital assessment practice.
+
+**ONE COURSE. EVERYTHING INCLUDED.**
+
+<!-- plan code: ultimate-medicine -->
+
+### 52. Ultimate OET Course - Nursing
+
+**Profession:** Nursing | **Duration:** 12 months | **Category:** Ultimate Premium course
+
+**Website description:** Computer-Based Exams Only. Your complete A-Z OET course, unlimited website assessments and personalised premium support - all in one package.
+
+**Access:** 12 months from purchase | **Format:** Recorded course, unlimited computer-based website assessments and personalised premium support
+
+**Price:** GBP 220 - One-Time Payment
+
+#### Included components
+
+- Complete A-Z OET Course - All Lessons & Sessions
+- Unlimited Computer-Based Listening & Reading Practice on the Website
+- Unlimited Writing Assessments on the Website
+- Unlimited Live Virtual Patient Speaking Assessments on the Website
+- 3 Writing Letters Personally Assessed by Dr Ahmed Hesham
+- 1 Private Speaking Session with an Expert Tutor
+- Super Intelligent OET Chatbot - 24/7 Guidance
+- Complete 2026 TutorBook of Recalls - All Four Skills
+- Personalised Study Plans & Priority Support
+- 12 Months of Full Premium Access
+
+**Best for:** Computer-based OET candidates who want the full course and unrestricted digital assessment practice.
+
+**ONE COURSE. EVERYTHING INCLUDED.**
+
+<!-- plan code: ultimate-nursing -->
+
+### 53. Ultimate OET Course - Physiotherapy
+
+**Profession:** Physiotherapy | **Duration:** 12 months | **Category:** Ultimate Premium course
+
+**Website description:** Computer-Based Exams Only. Your complete A-Z OET course, unlimited website assessments and personalised premium support - all in one package.
+
+**Access:** 12 months from purchase | **Format:** Recorded course, unlimited computer-based website assessments and personalised premium support
+
+**Price:** GBP 220 - One-Time Payment
+
+#### Included components
+
+- Complete A-Z OET Course - All Lessons & Sessions
+- Unlimited Computer-Based Listening & Reading Practice on the Website
+- Unlimited Writing Assessments on the Website
+- Unlimited Live Virtual Patient Speaking Assessments on the Website
+- 3 Writing Letters Personally Assessed by Dr Ahmed Hesham
+- 1 Private Speaking Session with an Expert Tutor
+- Super Intelligent OET Chatbot - 24/7 Guidance
+- Complete 2026 TutorBook of Recalls - All Four Skills
+- Personalised Study Plans & Priority Support
+- 12 Months of Full Premium Access
+
+**Best for:** Computer-based OET candidates who want the full course and unrestricted digital assessment practice.
+
+**ONE COURSE. EVERYTHING INCLUDED.**
+
+<!-- plan code: ultimate-physiotherapy -->
+
+### 54. Ultimate OET Course - Modified Allied Health Profession
+
+**Profession:** Modified Allied Health Profession | **Duration:** 12 months | **Category:** Ultimate Premium course
+
+**Website description:** Computer-Based Exams Only. Your complete A-Z OET course, unlimited website assessments and personalised premium support - all in one package.
+
+**Access:** 12 months from purchase | **Format:** Recorded course, unlimited computer-based website assessments and personalised premium support
+
+**Price:** GBP 220 - One-Time Payment
+
+#### Included components
+
+- Complete A-Z OET Course - All Lessons & Sessions
+- Unlimited Computer-Based Listening & Reading Practice on the Website
+- Unlimited Writing Assessments on the Website
+- Unlimited Live Virtual Patient Speaking Assessments on the Website
+- 3 Writing Letters Personally Assessed by Dr Ahmed Hesham
+- 1 Private Speaking Session with an Expert Tutor
+- Super Intelligent OET Chatbot - 24/7 Guidance
+- Complete 2026 TutorBook of Recalls - All Four Skills
+- Personalised Study Plans & Priority Support
+- 12 Months of Full Premium Access
+
+**Best for:** Computer-based OET candidates who want the full course and unrestricted digital assessment practice.
+
+**ONE COURSE. EVERYTHING INCLUDED.**
+
+<!-- plan code: ultimate-allied-health -->
+
+**Not included in this offer:** no "Until You Pass" promise; no extra three-month retake extension; no unlimited human corrections or unlimited human speaking sessions.
+
 ---
 
 ## Source Coverage

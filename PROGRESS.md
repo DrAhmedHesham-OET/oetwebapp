@@ -11,6 +11,12 @@ Last updated: 2026-10-15
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
 
+## Active checkpoint - Ultimate OET Course implemented, seeded hidden (2026-10-15)
+
+- Owner brief "Ultimate OET Course Premium Package" (15 Oct 2026): four plans `ultimate-medicine|nursing|physiotherapy|allied-health`, GBP 220 once, 12 calendar months, `full_course` category, 3 personal Writing reviews + 1 private Speaking session as the normal counters, TutorBook bundled, no gifted credits. Code `0937914de`; docs/go-live/UAT in `docs/ULTIMATE-OET-COURSE.md`.
+- Unlimited L/R/W/S is a plan property (`UltimateCoursePolicy`, `AiPackageCreditService.HasActiveUltimateAsync`): no debit, no quota, revokes with the subscription. The 12 months are the ONE exception to the 180-day automatic-access ceiling (by plan code). Priority = the Writing priority lane. Admin AI analytics splits per-candidate API vs subscription-funded cost.
+- Rows are inserted HIDDEN (`IsVisible = false`) by migration `20270202090000_SeedUltimateOetCourse`: the brief forbids publishing before the owner's UAT. Going live = visible + Active per plan in Admin > Billing > Pricing. Not tested - owner QA.
+
 ## Active checkpoint - Ship visibility fix CLOSED (2026-10-15)
 
 - `5e7c9d149`: the repo stayed PUBLIC after ships because the dead holder `DESKTOP-ISMR85K#5232` blocked the close and an injected non-admin `GH_TOKEN` made the flip fail silently with HTTP 404.

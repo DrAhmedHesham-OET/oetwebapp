@@ -1657,6 +1657,58 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 
 **Best for:** Candidates seeking intensive, exam-style Speaking immersion with 15 live virtual-patient role-plays and detailed feedback.
 
+### Products 51-54 - Ultimate OET Course (owner developer brief, 15 Oct 2026)
+
+One flagship package in four profession SKUs. GBP 220 paid once, access 12 calendar months from purchase, computer-based exams only. Placement: Package #1 at the top of each profession's pricing list; every other package stays underneath.
+
+| # | Product | Plan code | Profession |
+| --- | --- | --- | --- |
+| 51 | Ultimate OET Course - Medicine | `ultimate-medicine` | Medicine |
+| 52 | Ultimate OET Course - Nursing | `ultimate-nursing` | Nursing |
+| 53 | Ultimate OET Course - Physiotherapy | `ultimate-physiotherapy` | Physiotherapy |
+| 54 | Ultimate OET Course - Modified Allied Health Profession | `ultimate-allied-health` | Modified Allied Health Profession |
+
+**Website description:** Computer-Based Exams Only. Your complete A-Z OET course, unlimited website assessments and personalised premium support - all in one package.
+
+#### Included components
+
+- Complete A-Z OET Course - All Lessons & Sessions
+- Unlimited Computer-Based Listening & Reading Practice on the Website
+- Unlimited Writing Assessments on the Website
+- Unlimited Live Virtual Patient Speaking Assessments on the Website
+- 3 Writing Letters Personally Assessed by Dr Ahmed Hesham
+- 1 Private Speaking Session with an Expert Tutor
+- Super Intelligent OET Chatbot - 24/7 Guidance
+- Complete 2026 TutorBook of Recalls - All Four Skills
+- Personalised Study Plans & Priority Support
+- 12 Months of Full Premium Access
+
+**Best for:** Computer-based OET candidates who want the full course and unrestricted digital assessment practice.
+
+#### Entitlement rules (all four SKUs share them)
+
+| Entitlement | Behaviour |
+| --- | --- |
+| Full A-Z OET Course | Every existing Full Course lesson, recorded video, session and structured material for the purchased profession (ProductCategory `full_course`, profession-isolated scope). |
+| Listening and Reading, unlimited | No credit deduction on any eligible computer-based practice while the subscription is live. |
+| Writing, unlimited digital | Unlimited computer-based Writing submissions and permitted revisions, no credits. |
+| Speaking, unlimited digital | Unlimited Live Virtual Patient role-plays and full digital assessments, no credits. |
+| 3 personal Writing reviews | Separate counter (`WritingAssessmentsRemaining`): three letters personally assessed by Dr Ahmed Hesham, independent of digital Writing. |
+| 1 private Speaking session | Separate counter (`SpeakingSessionsRemaining`): one expert-tutor booking. |
+| Chatbot | Sami, by package (category `full_course`). There are no chatbot tiers (owner directive 12 Oct 2026); the card line is the brief's wording. |
+| 2026 TutorBook of Recalls | `BundledTutorBook` + Recalls module, profession-appropriate. |
+| Study plans + priority | `StudyPlan` module; Writing grading uses the priority lane (`WritingGradePriority`), never shortening the 15-minute release hold. |
+
+**Unlimited means no credit deductions.** There is no concealed numeric quota and no gifted credits (`BundledAiCredits = 0`). Security and anti-abuse controls (bots, credential sharing, abnormal activity) are the only limits. The three personal Writing reviews and the one private Speaking session are finite human services and are tracked separately.
+
+**Access length.** 12 calendar months from purchase (`UltimateCoursePolicy`): the one package family exempt from the 180-day automatic-access ceiling. Every other package keeps the ceiling.
+
+**Checkout.** Regular plan flow (Flow A): payment parks the order at Pending Verification until an admin approves; the 12 months are anchored on the purchase instant.
+
+**Launch requirement.** Do not publish the cards as live until the advertised Super Chatbot features and priority handling are functional and a full candidate UAT pass is complete. The four plans are seeded hidden (`IsVisible = false`); going live is one switch per plan in Admin > Billing > Pricing.
+
+**Not included in this offer:** no "Until You Pass" promise; no extra three-month retake extension; no unlimited human corrections or unlimited human speaking sessions.
+
 ## 10. Source documents consolidated
 
 ### Duplicate handling

@@ -77,7 +77,7 @@ export function CatalogCompareMatrix({ plans, config, presentation }: CatalogCom
                     <div className="eyebrow text-muted">{professionLabel(config, plan.profession)}</div>
                   </td>
                   <td className="px-4 py-3 text-muted">{categoryLabel(config, plan.productCategory)}</td>
-                  <td className="px-4 py-3 text-muted">{formatAccessDuration(plan.accessDurationDays)}</td>
+                  <td className="px-4 py-3 text-muted">{formatAccessDuration(plan.accessDurationDays, plan.code)}</td>
                   <td className="px-4 py-3 text-center"><FlagDot enabled={plan.writingAddonsEnabled} /></td>
                   <td className="px-4 py-3 text-center"><FlagDot enabled={plan.speakingAddonsEnabled} /></td>
                   <td className="px-4 py-3 text-center"><FlagDot enabled={plan.tutorBookDiscountEnabled} /></td>

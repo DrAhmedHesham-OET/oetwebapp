@@ -109,7 +109,7 @@ export function CatalogPlanCard({
               <>
                 <span>{professionLabel(config, plan.profession)}</span>
                 <span aria-hidden="true">·</span>
-                <span>{formatAccessDuration(plan.accessDurationDays)}</span>
+                <span>{formatAccessDuration(plan.accessDurationDays, plan.code)}</span>
               </>
             )}
           </div>

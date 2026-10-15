@@ -394,3 +394,23 @@ No second price is ever stored; codes and IDs are never changed by this workflow
 **Permissions**: reading the presentation requires `billing:read`; all three PUTs require `billing:catalog_write` or `billing:write` (plus the per-user write limiter).
 
 **Package Copy Overhaul (12 Oct 2026, owner guide "OET Package Implementation Guide - Illustrated V2")**: public wording of Packages 30-44 and of the `ai`, `listening`, `reading`, `writing-ai`, `speaking-ai` section headings plus the parent group (now "Assessment & Exam Prep Packages" / "Individual Skill Packages") changed. Codes, prices, counts, validity and entitlements did not. The static defaults, `oet-2026-catalog.json`, the two catalogue docs and migration `20270126090000_PackageCopyOverhaul` (merges only the copy fields into the overlay and mirrors Description / AiFeaturesJson / ComparisonFeaturesJson onto the live rows) carry the same text; edit later in the admin editor, not in code. A second pass (migration `20270127090000_PackageCopyOverhaulCoursesAndMocks`) replaced the remaining "AI practice credits" / "AI-graded" phrases on Packages 1-12 and the three mocks with fixed-phrase replacements across the overlay and the live rows.
+
+**Ultimate OET Course (15 Oct 2026, owner developer brief "Ultimate OET Course Premium Package")**: four profession plans
+(`ultimate-medicine`, `ultimate-nursing`, `ultimate-physiotherapy`, `ultimate-allied-health`), GBP 220 once, 12 calendar
+months, `ProductCategory = full_course`, 3 personal Writing reviews (`BundledWritingAssessments`), 1 private Speaking
+session (`BundledSpeakingSessions`), TutorBook bundled, `BundledAiCredits = 0`. Static copy:
+`lib/catalog-website-packages.ts` (packages 51-54, always sorted first); rows: migration `20270202090000_SeedUltimateOetCourse`
+(hidden, `IsVisible = false`, until the owner's UAT pass); dev/test parity: `oet-2026-catalog.json`.
+Rules, all keyed on the plan code via `Services/Entitlements/UltimateCoursePolicy.cs` (never a name):
+
+- **Unlimited is a plan property, not a quota.** `AiPackageCreditService.HasActiveUltimateAsync` (live Active/Trial/FreezeRequested
+  subscription whose plan code starts `ultimate-`, not expired) makes Writing, Speaking, Listening and Reading debit nothing; the
+  snapshot, gates and dashboard card read the same answer. Pending, suspended, cancelled, refunded or expired = not unlimited.
+- **12 months is the one exception to the 180-day automatic-access ceiling** (`SubscriptionBundleInitializer`): expiry is
+  `StartedAt + 12 calendar months` for Ultimate codes only. Every other package keeps the ceiling.
+- **Priority** = the existing Writing priority lane (`WritingGradePriority.MasteryOwnersAsync` also accepts a live Ultimate
+  subscription). Ordering only; the 15-minute release hold and the kill switch are unchanged.
+- **Chatbot** = Sami by package (category `full_course`); there are no chatbot tiers (owner directive 12 Oct 2026).
+- **Cost reporting**: `/v1/admin/ai/usage/summary` `topUsers[]` carries `apiCostUsd` and `subscriptionCostUsd` per candidate
+  (provider ids containing `-sub` are the Claude Max / Codex subscription routes).
+- Go-live: Admin > Billing > Pricing, set each plan visible + Active. See `docs/ULTIMATE-OET-COURSE.md` for the UAT checklist.

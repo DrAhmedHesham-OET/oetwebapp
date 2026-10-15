@@ -1,11 +1,11 @@
 # SESSION STATE
 
-Session: ship-visibility-fix
-Goal: The ship verifies its private flip and fails loudly with a GH_TOKEN hint, prunes dead same-host holders, the stale test lines are gone, the local .claude commands follow the repo rules, and the repo ends PRIVATE with holders [].
-Mode: done
-Updated: 2026-10-15T00:10:00Z
+Session: ultimate-oet-course
+Goal: The Ultimate OET Course (four profession plans, GBP 220, 12 calendar months, unlimited L/R/W/S by plan) is implemented end to end and seeded hidden, with go-live and UAT documented for the owner.
+Mode: verify
+Updated: 2026-10-15T15:45:00Z
 Branch: main
-HEAD: 5e7c9d149
+HEAD: 0937914de
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -20,42 +20,49 @@ Rules
 - Never tick a gate without evidence. A `PASS` row needs a run id, a workflow
   file, or `local:<command>`. Record real runs with `pnpm run ax:record`.
 - Keep it short. It is working memory, not a history file.
-- Two sessions writing this at once? Take the newer `Updated:` block wholesale —
+- Two sessions writing this at once? Take the newer `Updated:` block wholesale -
   do not hand-merge. The durable, merge-safe ledger is PROGRESS.md.
 -->
 
 ## Objective
 
-The owner said "fix all issues you found" after the agent consolidation. Three issues remained. The repo stayed
-PUBLIC after ships: a dead holder, `DESKTOP-ISMR85K#5232` (cleared 2026-10-14T21:58:38Z), blocked the flip, and an
-injected non-admin `GH_TOKEN` made the private flip fail silently with HTTP 404. Five stale "tests" lines sat in the
-always-on instructions. Six local `.claude/commands` files broke repo rules.
+The owner's developer brief "Ultimate OET Course Premium Package" (15 Oct 2026) asked for one flagship package in four
+profession SKUs: GBP 220 once, 12 months, computer-based exams only, unlimited Listening/Reading/Writing/Speaking on the
+website, 3 personal Writing reviews, 1 private Speaking session, Super Chatbot, TutorBook, study plans and priority
+support, placed first in each profession's list, with exact copy. The brief forbids publishing it live before UAT.
 
 ## Acceptance criteria
 
-- [x] AC-1 `pnpm run ship` verifies the private flip; on failure it prints `SHIP_VISIBILITY_FLIP_FAILED` with the admin-login hint and exits non-zero.
-- [x] AC-2 `acquireLease` prunes only dead same-host `host#pid` holders and prints `SHIP_REMOTE_HOLDER_PRUNED`; other hosts and other holder shapes are never touched.
-- [x] AC-3 The public-flip error and `scripts/agent/README.md` explain the `GH_TOKEN` 404 and the prune.
-- [x] AC-4 The five stale test lines in `AGENTS.md`, `.github/copilot-instructions.md` and the agentic-workflow instructions are removed.
-- [x] AC-5 The six `.claude/commands` files follow the repo rules (local only: that folder is gitignored).
-- [x] AC-6 After the ship the repo is PRIVATE and `PUBLIC_WINDOW_HOLDERS` is `[]`.
+- [x] AC-1 Four plans exist hidden (`ultimate-*`, GBP 220, 12 months) with the entitlement counters and Recalls module.
+- [x] AC-2 Unlimited L/R/W/S is decided from the live subscription's plan code: no debit, no gifted credits, no quota.
+- [x] AC-3 Expiry is 12 calendar months for the Ultimate family only; every other package keeps the 180-day ceiling.
+- [x] AC-4 The premium card (exact copy) is first in every profession list on /subscriptions, /catalog, drawer and detail page.
+- [x] AC-5 Per-candidate API vs subscription-funded cost is shown in admin AI analytics.
+- [x] AC-6 Go-live and UAT steps are written for the owner (`docs/ULTIMATE-OET-COURSE.md`).
+- [ ] AC-7 The code commit's `Build images` and `Deploy production` are green (run ids in VERIFICATION.md).
 
 ## Decisions (do not revisit)
 
-- D-1 Holder `#5232` was verified inactive (Jev 0.82) and cleared (0.97); the root-cause fix is a same-host dead-PID prune (0.91).
-- D-2 Remove all five stale test lines (Jev 0.97). This supersedes D-4 of the agent-consolidation run.
-- D-3 `.claude/commands`: rewrite `new-migration` per ADR 0001 (0.98) and `deploy-status` without SSH (0.97); mark `start-dev`, `api-logs`, `db-shell` and `prod-logs` owner-only (0.83-0.95).
-- D-4 Unset `GH_TOKEN` only in the shell that runs the ship, never inside `ship.mjs` (Jev 0.97); verify the flip and fail loudly (0.98).
-- D-5 A `--self-test` case for the prune is paused for the owner (Jev 0.58).
+- D-1 Seeded hidden (`IsVisible = false`): the brief's launch requirement forbids selling before UAT. One switch per plan.
+- D-2 12 months is the single exception to the 31 Aug 2026 six-month ceiling, keyed on the plan code, not price or label.
+- D-3 Unlimited is a plan property read from the subscription row (no hidden add-on item, no lot to repair, revokes with the subscription).
+- D-4 No chatbot tier: owner directive 12 Oct 2026 (entitlement is the package). The card carries the brief's chatbot line; the generic Sami block is not appended.
+- D-5 Priority = the existing Writing priority lane (verified ownership, ordering only, release hold untouched).
+- D-6 Codes use the `ultimate-` prefix and category `full_course`, so every Full Course gate (content scope, Sami, TutorBook) applies unchanged.
 
 ## Touched files
 
 | Path | Change |
 | --- | --- |
-| scripts/ship/ship.mjs | edit: flip verification, dead same-host holder prune, admin-login hint |
-| scripts/agent/README.md | edit: prune, GH_TOKEN 404, self-test note |
-| AGENTS.md, .github/copilot-instructions.md, .github/instructions/agentic-workflow.instructions.md | edit: stale test lines removed |
-| .claude/commands/ (6 files) | rewrite, local only (gitignored) |
+| backend/src/OetLearner.Api/Services/Entitlements/UltimateCoursePolicy.cs | new |
+| backend/src/OetLearner.Api/Services/Billing/SubscriptionBundleInitializer.cs | edit: 12-month exception |
+| backend/src/OetLearner.Api/Services/Billing/AiPackageCreditService*.cs (4 files) | edit: unlimited by plan |
+| backend/src/OetLearner.Api/Services/Writing/WritingGradePriority.cs | edit: priority lane owner |
+| backend/src/OetLearner.Api/Services/Billing/AiUsageAnalyticsService.cs, app/admin/ai-analytics/page.tsx, lib/api/ai-analytics.ts | edit: cost split |
+| backend/src/OetLearner.Api/Data/Migrations/20270202090000_SeedUltimateOetCourse.cs | new |
+| backend/src/OetLearner.Api/Data/Seeds/oet-2026-catalog.json | edit: four plans |
+| lib/catalog-website-packages.ts, components/domain/catalog/*, marketplace detail page | new card and wiring |
+| docs/*, AGENTS.md | catalogue, billing, go-live and UAT |
 | SESSION_STATE.md, TASKS.json, PROGRESS.md | ledger |
 
 ## Verification gates
@@ -63,21 +70,16 @@ always-on instructions. Six local `.claude/commands` files broke repo rules.
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
 | ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| ax-check | pnpm run ax:check | local:ax:check | PASS |
+| deploy | production-deploy.yml | NOT RUN | NOT RUN |
 
-No Actions run exists for `5e7c9d149`: the diff touches no build input, so the watcher correctly ended `SHIP-WATCH_NOTHING_TO_DEPLOY RELEASE_NO_DEPLOYMENT_INPUTS` and `ax:record` found nothing to record. The ship and end-state outcomes are prose below, not gate rows, because `pnpm run ship` is not a sanctioned static-check marker and there is no run id to cite.
+The code (`0937914de`) was committed and pushed by another session; its `Build images` run `38760484966` was in progress
+when this was written. Fill the gate with the real run ids via `pnpm run ax:record` once the deploy is green.
 
 ## Blockers
 
 - None.
 
-## Notes
-
-- `5e7c9d149` touches no build input (no `app/**`, `backend/**`, `data/**`, `rulebooks/**`, `scripts/deploy/**` or workflow file), so the watcher correctly ended `SHIP-WATCH_NOTHING_TO_DEPLOY RELEASE_NO_DEPLOYMENT_INPUTS` with exit 0. No image was built and production is byte-for-byte unchanged; `ax:record` found no Actions runs, which is the expected result.
-- Ship end state observed after the push: `SHIP_VISIBILITY_PRIVATE`, `gh repo view` reports PRIVATE, `PUBLIC_WINDOW_HOLDERS` is `[]`, and `node scripts/ship/ship.mjs --may-flip-private` exits 0.
-- The verify-then-fail path in `maybeFlipPrivate()` was exercised positively (the flip succeeded and re-read as PRIVATE) but not negatively. Not tested - owner QA.
-
 ## Next action
 
-1. Nothing outstanding in this run; the ledger is closed by this run's ledger commit.
-2. Next substantive owner ask: triage the two OET Reviewer reports with Jev, fix at most one round, then `pnpm run ship`.
+1. Wait for `Deploy production` of `0937914de` (or its descendant) to finish, `pnpm run ax:record`, then set Mode to done.
+2. Owner: run the UAT checklist in `docs/ULTIMATE-OET-COURSE.md`, then switch each `ultimate-*` plan visible + Active in Admin > Billing > Pricing.

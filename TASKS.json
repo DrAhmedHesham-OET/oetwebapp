@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-15T00:10:00Z",
+  "updated": "2026-10-15T15:45:00Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -404,6 +404,102 @@
       "verify": "manual read; the folder is gitignored so nothing ships",
       "evidence": [
         "new-migration follows ADR 0001, deploy-status uses gh without SSH, start-dev, api-logs, db-shell and prod-logs are marked owner-only with the live container names (Jev 0.83-0.98). Backups are in the session folder."
+      ]
+    },
+    {
+      "id": "ULT-01",
+      "title": "Map the brief to the catalogue, ledger, access-cap, Sami and storefront code (read-only)",
+      "status": "done",
+      "owner": "ultimate-oet-course",
+      "blockedBy": [],
+      "verify": "read-only mapping; see docs/ULTIMATE-OET-COURSE.md",
+      "evidence": [
+        "Unlimited is derived from the live subscription's plan code; 180-day cap is one choke point; no chatbot tiers exist (12 Oct directive)"
+      ],
+      "files": []
+    },
+    {
+      "id": "ULT-02",
+      "title": "Backend: UltimateCoursePolicy, 12-month expiry exception, unlimited L/R/W/S by plan, priority lane, cost split, Recalls module",
+      "status": "done",
+      "owner": "ultimate-oet-course",
+      "blockedBy": [
+        "ULT-01"
+      ],
+      "verify": "static review only; compiled by Build images",
+      "evidence": [
+        "Not compiled locally (owner directive 2026-10-06); shipped in 0937914de"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Services/Entitlements/UltimateCoursePolicy.cs",
+        "backend/src/OetLearner.Api/Services/Billing/SubscriptionBundleInitializer.cs",
+        "backend/src/OetLearner.Api/Services/Billing/AiPackageCreditService.Ledger.cs",
+        "backend/src/OetLearner.Api/Services/Billing/AiPackageCreditService.cs",
+        "backend/src/OetLearner.Api/Services/Billing/AiPackageCreditService.Snapshot.cs",
+        "backend/src/OetLearner.Api/Services/Billing/AiPackageCreditService.Lots.cs",
+        "backend/src/OetLearner.Api/Services/Writing/WritingGradePriority.cs",
+        "backend/src/OetLearner.Api/Services/Billing/AiUsageAnalyticsService.cs"
+      ]
+    },
+    {
+      "id": "ULT-03",
+      "title": "Data: four hidden plans + v1 snapshots (migration 20270202090000) and seed manifest parity",
+      "status": "done",
+      "owner": "ultimate-oet-course",
+      "blockedBy": [
+        "ULT-01"
+      ],
+      "verify": "static review only; EF migration applied by the deploy",
+      "evidence": [
+        "IsVisible=false, Status Active, idempotent WHERE NOT EXISTS; no schema change"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Data/Migrations/20270202090000_SeedUltimateOetCourse.cs",
+        "backend/src/OetLearner.Api/Data/Seeds/oet-2026-catalog.json"
+      ]
+    },
+    {
+      "id": "ULT-04",
+      "title": "Frontend: packages 51-54 first in the list, premium card, drawer, public catalog card, detail page, admin cost columns",
+      "status": "done",
+      "owner": "ultimate-oet-course",
+      "blockedBy": [
+        "ULT-01"
+      ],
+      "verify": "static review only; next build in Build images",
+      "evidence": [
+        "Not tested - owner QA"
+      ],
+      "files": [
+        "lib/catalog-website-packages.ts",
+        "components/domain/catalog/ultimate-package.tsx",
+        "components/domain/catalog/subscriptions-catalog.tsx",
+        "components/domain/catalog/catalog-plan-card.tsx",
+        "components/domain/catalog/catalog-detail-drawer.tsx",
+        "components/admin/billing/plan-catalog-editor.tsx",
+        "app/admin/ai-analytics/page.tsx"
+      ]
+    },
+    {
+      "id": "ULT-05",
+      "title": "Docs: both catalogue docs, BILLING.md section 11, AGENTS.md note, docs/ULTIMATE-OET-COURSE.md go-live + UAT",
+      "status": "done",
+      "owner": "ultimate-oet-course",
+      "blockedBy": [
+        "ULT-02",
+        "ULT-03",
+        "ULT-04"
+      ],
+      "verify": "ax:check",
+      "evidence": [
+        "Docs-only commit: no build input, expected SHIP-WATCH_NOTHING_TO_DEPLOY"
+      ],
+      "files": [
+        "docs/ULTIMATE-OET-COURSE.md",
+        "docs/BILLING.md",
+        "docs/OET_2026_MASTER_CATALOGUE_AI_CREDITS_ACCESS.md",
+        "docs/OET_2026_Complete_Website_Course_and_Package_Descriptions.md",
+        "AGENTS.md"
       ]
     }
   ]

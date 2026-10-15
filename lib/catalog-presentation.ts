@@ -387,7 +387,10 @@ export function categoryLabel(config: CatalogStorefrontConfig, key: string): str
   return config.categories.find((c) => c.key === key)?.label ?? key.replace(/_/g, ' ');
 }
 
-export function formatAccessDuration(days: number): string {
+export function formatAccessDuration(days: number, planCode?: string | null): string {
+  // The one exception: the Ultimate OET Course (owner brief, 15 Oct 2026) is released for 12 calendar months
+  // (backend UltimateCoursePolicy). Keyed on the plan code, so a misconfigured other plan is still clamped.
+  if ((planCode ?? '').trim().toLowerCase().startsWith('ultimate-') && days >= 365) return '12 months access';
   // No package grants automatic access beyond 6 months (owner directive,
   // 2026-08-31) — clamp display the same way the backend clamps the grant, so
   // a stale/misconfigured catalog value can never advertise more than what is

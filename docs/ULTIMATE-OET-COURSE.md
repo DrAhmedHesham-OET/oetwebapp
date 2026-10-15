@@ -1,0 +1,79 @@
+# Ultimate OET Course
+
+Source: owner developer brief "Ultimate OET Course Premium Package" (15 Oct 2026, 7 pages). This file maps every
+requirement of the brief to the code, lists what is deliberately not automatic, and gives the owner the go-live and UAT
+checklist the brief demands. The commercial source of truth stays `docs/OET_2026_MASTER_CATALOGUE_AI_CREDITS_ACCESS.md`
+(Products 51-54); the billing mechanics are in `docs/BILLING.md` section 11.
+
+## What it is
+
+One flagship package, four profession plans, GBP 220 paid once, 12 calendar months, computer-based exams only.
+
+| Plan code | Name | Profession value |
+| --- | --- | --- |
+| `ultimate-medicine` | Ultimate OET Course - Medicine | `medicine` |
+| `ultimate-nursing` | Ultimate OET Course - Nursing | `nursing` |
+| `ultimate-physiotherapy` | Ultimate OET Course - Physiotherapy | `physiotherapy` |
+| `ultimate-allied-health` | Ultimate OET Course - Modified Allied Health Profession | `allied_health` |
+
+## Requirement to code
+
+| Brief | Implementation |
+| --- | --- |
+| Pages 2-5 card, exact copy | `lib/catalog-website-packages.ts` (packages 51-54) + `components/domain/catalog/ultimate-package.tsx` (gold border, crown stamp, bold unlimited lines, left-aligned ticks, Add to cart, details accordion). Used by `/subscriptions`, `/catalog`, the detail drawer and `/marketplace/packages/[slug]`. |
+| Placement: Package #1 at the top of each profession's list | The static list sorts Ultimate first; it lives in the `full-recorded` section, so the discipline filter shows that profession's Ultimate first. |
+| "Computer-Based Exams Only" beside the name AND at the start of the description | Disclaimer chip under the title; the description string starts with the sentence and the card bolds it. |
+| Unlimited Listening / Reading / Writing / Speaking, no credit deductions, no concealed quota | `UltimateCoursePolicy` + `AiPackageCreditService.HasActiveUltimateAsync` (debit, check, allowance, snapshot, dashboard card). `BundledAiCredits = 0`. |
+| 3 personal Writing reviews, separate counter | `BundledWritingAssessments = 3` -> `Subscription.WritingAssessmentsRemaining` (independent of digital Writing). |
+| 1 private Speaking session, booked / completed / remaining | `BundledSpeakingSessions = 1` -> `Subscription.SpeakingSessionsRemaining` (existing booking flow). |
+| Super chatbot, full tier | Sami by package (`full_course`). The platform has no chatbot tiers by owner directive (12 Oct 2026), so "tier differentiation" is the package itself. |
+| 2026 TutorBook of Recalls, profession-appropriate | `BundledTutorBook = true`, `RecallUpdatesEnabled`, Recalls module (`PlanModulePolicy` accepts the `ultimate-` family). |
+| Personalised study plans + priority support | `StudyPlan` module; Writing grading uses the priority lane (`WritingGradePriority`). Human Q&A response times are operational and are NOT promised in the copy. |
+| GBP 220 once, 12 calendar months from purchase, real expiry shown | `SubscriptionBundleInitializer` (the only exception to the 180-day ceiling, by plan code). Admin subscription views already show `ExpiresAt`. |
+| Profession security | `ProductCategory = full_course` + `Profession` -> `PackageScopePolicy` / `CourseFamilyPolicy`, the same isolation every Full Course uses. |
+| Platform parity | One web app: the Capacitor (Android, iOS) and Tauri (Windows, macOS) shells load it, so pricing, names and copy are the same everywhere. |
+| UAT + telemetry, per-candidate usage and cost | Existing `AiUsageRecord` + `/admin/ai-analytics`: top users now show API cost and subscription-funded cost separately. |
+| Not in the offer: Until You Pass, extra 3-month retake extension, unlimited human corrections or sessions | In the details accordion; `ExtensionAllowed = false` so no extension add-on is offered on these plans. |
+
+## Deliberate decisions (owner can reverse any of them)
+
+1. **Seeded hidden.** The brief says not to publish the card until the Super Chatbot and priority handling are functional
+   and a full candidate UAT pass is done. The four plans are inserted with `IsVisible = false`; quotes for them are
+   refused. Going live is one switch per plan.
+2. **12 months overrides the 31 Aug 2026 six-month rule for this package only.** Enforced by plan code, never by price or label.
+3. **No Sami block appended to the card.** The brief's chatbot line is the benefit statement; the generic five-line Sami block
+   is not added (the code prefix `ultimate-` is deliberately not `full-`).
+4. **Priority = the Writing priority lane.** It is the only machine-enforced priority in the product. It orders work that is
+   already due and never shortens the 15-minute minimum release hold.
+5. **Normal plan checkout (verification flow).** Payment parks at Pending Verification until an admin approves, exactly like
+   Products 1-29; the 12 months are anchored on the purchase instant. Say so if the owner wants instant activation.
+6. **Add-ons stay available** (extra Writing letter assessments and Speaking sessions are paid human services);
+   the TutorBook add-on is hidden because the package already includes it.
+
+## Go-live (owner, in order)
+
+1. UAT with a test learner per profession (below).
+2. Admin > Billing > Pricing: open each `ultimate-*` plan, set it visible and Active, save. Nothing else is needed.
+3. Confirm `/subscriptions` shows the four cards first, `Add to cart` works, and the checkout summary reads GBP 220.
+
+## UAT checklist (brief acceptance 01-08)
+
+- [ ] Four cards appear first for All disciplines; with a profession chip, that profession's card is first and the rest stay underneath.
+- [ ] Card: gold border, crown stamp, white rounded card, purple Add to cart, green ticks on the left; the long Allied Health title wraps at 320, 360, 390 and 430 px with no horizontal scroll.
+- [ ] "Computer-Based Exams Only" shows under the name and starts the description.
+- [ ] The three unlimited lines are bold at every width.
+- [ ] Buy once (GBP 220); after approval the subscription expires 12 calendar months after purchase in account and admin views.
+- [ ] Open 3+ Listening and Reading papers, submit 3+ Writing letters and run 3+ live Speaking cards: no credit balance moves; ledger shows no deductions.
+- [ ] The three personal Writing reviews and the one private Speaking session decrement only their own counters; a 4th review / 2nd session is refused.
+- [ ] Only the purchased profession's content, role-plays and grading routes unlock (check all four).
+- [ ] Sami answers and the TutorBook of Recalls are available; study plans work.
+- [ ] A suspended or expired Ultimate stops being unlimited immediately.
+- [ ] Admin > AI analytics shows the candidate's usage with API and subscription-funded cost in separate columns.
+
+## Not automatic / open
+
+- Human Q&A priority and response times are an operating process; the product only guarantees the Writing priority lane.
+- The marketplace "Content Packages" list shows ContentPackages rows; the four plans have none (like the Physiotherapy and
+  Allied Health full courses seeded the same way). They are listed on `/subscriptions` and `/catalog` and have a detail page.
+- Nothing was run: no compile, test or browser check happened locally (repo rules). Verification is the `Build images`
+  compile and the owner's manual UAT.

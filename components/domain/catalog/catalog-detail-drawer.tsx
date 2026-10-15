@@ -55,7 +55,7 @@ function bundledStats(plan: PublicCatalogPlanRow, websitePackage?: WebsitePackag
     ? websitePackage.access
     : undefined;
   const stats: BundledStat[] = [
-    { label: 'Access', value: packageAccess ?? formatAccessDuration(plan.accessDurationDays) },
+    { label: 'Access', value: packageAccess ?? formatAccessDuration(plan.accessDurationDays, plan.code) },
   ];
   if (websitePackage?.duration) stats.push({ label: 'Duration', value: websitePackage.duration });
   if (plan.bundledWritingAssessments > 0) stats.push({ label: 'Writing assessments', value: String(plan.bundledWritingAssessments) });
@@ -156,7 +156,9 @@ export function CatalogPlanDetailDrawer({
             </div>
           ) : null}
 
-          {isUltimatePackageCode(plan.code) ? <UltimateDetails profession={packageProfession} /> : null}
+          {isUltimatePackageCode(plan.code) ? (
+            <UltimateDetails profession={packageProfession} priceLabel={formatPrice(plan.price, plan.currency)} />
+          ) : null}
 
           {websitePackage && (websitePackage.formatLine || websitePackage.bestFor) ? (
             <div className="space-y-3 rounded-xl border border-border bg-background-light px-4 py-3 text-sm">
@@ -206,7 +208,7 @@ export function CatalogPlanDetailDrawer({
             )}
             <p className="mt-2 text-center text-xs text-muted">
               <Clock className="mr-1 inline h-3 w-3" />
-              Secure checkout · {formatAccessDuration(plan.accessDurationDays)}
+              Secure checkout · {formatAccessDuration(plan.accessDurationDays, plan.code)}
             </p>
           </div>
         </div>

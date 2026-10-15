@@ -92,7 +92,16 @@ export function UltimateFeatureList({ features }: { features: readonly string[] 
  * "Detail view / accordion" (brief page 7): full inclusions, digital vs human distinction, year-long access terms,
  * supported professions, service conditions and what is NOT in the offer, before checkout.
  */
-export function UltimateDetails({ profession, className }: { profession?: string; className?: string }) {
+export function UltimateDetails({
+  profession,
+  priceLabel,
+  className,
+}: {
+  profession?: string;
+  /** The live, formatted price (for example "£220"): never hard-coded, so an admin price change shows here too. */
+  priceLabel?: string;
+  className?: string;
+}) {
   return (
     <details className={cn('group rounded-xl border border-border bg-background-light px-3 py-2 text-sm text-navy', className)}>
       <summary className="min-h-11 cursor-pointer select-none py-2 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
@@ -126,7 +135,8 @@ export function UltimateDetails({ profession, className }: { profession?: string
         <section>
           <h4 className="font-bold text-navy">Access and professions</h4>
           <p>
-            {ULTIMATE_PRICE_CAPTION}: {'£'}220. {ULTIMATE_TERM}, from the date of purchase.
+            {ULTIMATE_PRICE_CAPTION}
+            {priceLabel ? `: ${priceLabel}` : ''}. {ULTIMATE_TERM}, from the date of purchase.
             {profession ? ` This package serves ${profession} candidates` : ' Four professions are supported'}
             {profession
               ? ' with profession-specific course materials, role-plays and grading routes.'
@@ -212,7 +222,7 @@ export function UltimatePackageCard({ pkg, price, currency, owned, highlighted, 
 
         <p className="text-center text-sm font-extrabold uppercase tracking-wide text-primary">{ULTIMATE_TAGLINE}</p>
 
-        <UltimateDetails profession={professionChip} />
+        <UltimateDetails profession={professionChip} priceLabel={formatPrice(price, currency)} />
 
         <div className="mt-auto pt-1">
           {owned ? (

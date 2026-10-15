@@ -247,7 +247,13 @@ export default function PackageDetailPage() {
               </li>
             ))}
           </ul>
-          {isUltimate ? <UltimateDetails profession={websitePackage?.profession} className="mt-6" /> : null}
+          {isUltimate ? (
+            <UltimateDetails
+              profession={websitePackage?.profession}
+              priceLabel={`£${plan.price.toFixed(0)}`}
+              className="mt-6"
+            />
+          ) : null}
           {websitePackage ? (
             <p className="mt-6 whitespace-pre-line rounded-xl bg-background-light p-4 text-sm text-navy">
               <span className="font-bold">Best for:</span> {websitePackage.bestFor}
