@@ -15,7 +15,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
 import { AuthScreenShell } from '@/components/auth/auth-screen-shell';
 import styles from '@/components/auth/auth-screen-shell.module.scss';
-import { AUTH_ROUTES } from '@/lib/auth/routes';
+import { AUTH_ROUTES, normalizeAuthNextPath } from '@/lib/auth/routes';
 import {
   buildSupportMailto,
   buildSupportWhatsAppLink,
@@ -31,7 +31,7 @@ export function RegisterSuccessPageContent() {
   const profession = searchParams?.get('profession') ?? 'Profession';
   const country = searchParams?.get('country') ?? 'Not selected';
   const registrationStamp = searchParams?.get('stamp') ?? 'just now';
-  const nextPath = searchParams?.get('next');
+  const nextPath = normalizeAuthNextPath(searchParams?.get('next'));
   const signInHref = nextPath
     ? `${AUTH_ROUTES.signIn}?email=${encodeURIComponent(email)}&next=${encodeURIComponent(nextPath)}`
     : `${AUTH_ROUTES.signIn}?email=${encodeURIComponent(email)}`;

@@ -7,7 +7,7 @@ import { resetPassword } from '@/lib/auth-client';
 import { PasswordField } from '@/components/auth/password-field';
 import { AuthScreenShell } from '@/components/auth/auth-screen-shell';
 import styles from '@/components/auth/auth-screen-shell.module.scss';
-import { AUTH_ROUTES, getAuthFlowLinks } from '@/lib/auth/routes';
+import { AUTH_ROUTES, getAuthFlowLinks, normalizeAuthNextPath } from '@/lib/auth/routes';
 import { readErrorMessage } from '@/lib/read-error-message';
 
 const errorCopy: Record<string, string> = {
@@ -52,7 +52,7 @@ export function ResetPasswordPageContent() {
       });
 
       const params = new URLSearchParams({ email: normalizedEmail });
-      const nextPath = searchParams?.get('next');
+      const nextPath = normalizeAuthNextPath(searchParams?.get('next'));
       if (nextPath) {
         params.set('next', nextPath);
       }

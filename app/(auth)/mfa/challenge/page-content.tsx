@@ -4,12 +4,14 @@ import { useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { MfaChallengeForm } from '@/components/auth/mfa-challenge-form';
 import { useAuth } from '@/contexts/auth-context';
+import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/routes';
 
 export function MfaChallengePageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { loading, pendingMfaChallenge, isAuthenticated, user } = useAuth();
-  const nextHref = searchParams?.get('next') ?? null;
+  // Flatten + cap: a `next` chain must never grow another level on this hop.
+  const nextHref = normalizeAuthNextPath(searchParams?.get('next'));
 
   useEffect(() => {
     if (loading) {
@@ -22,8 +24,7 @@ export function MfaChallengePageContent() {
     }
 
     if (!pendingMfaChallenge) {
-      const nextQuery = nextHref ? `?next=${encodeURIComponent(nextHref)}` : '';
-      router.replace(`/sign-in${nextQuery}`);
+      router.replace(`/sign-in${authNextQuery(nextHref)}`);
     }
   }, [isAuthenticated, loading, nextHref, pendingMfaChallenge, router, user]);
 

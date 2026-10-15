@@ -4,6 +4,7 @@ import { type ReactNode, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
 import { resolveAuthenticatedDestination } from '@/lib/auth-routes';
+import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/routes';
 
 interface AuthPageGateProps {
   children: ReactNode;
@@ -14,6 +15,10 @@ interface AuthPageGateProps {
 export function AuthPageGate({ children, nextHref, mfaNextHref }: AuthPageGateProps) {
   const router = useRouter();
   const { loading, isAuthenticated, user, pendingMfaChallenge, pendingDeviceChallenge } = useAuth();
+  // Flatten + cap once: every branch below must never re-encode a nested
+  // `next` into another level (the unbounded URL growth fixed in
+  // lib/auth/routes.ts).
+  const nextValue = normalizeAuthNextPath(mfaNextHref ?? nextHref);
 
   useEffect(() => {
     if (loading) {
@@ -21,23 +26,19 @@ export function AuthPageGate({ children, nextHref, mfaNextHref }: AuthPageGatePr
     }
 
     if (pendingMfaChallenge) {
-      const nextValue = mfaNextHref ?? nextHref;
-      const nextQuery = nextValue ? `?next=${encodeURIComponent(nextValue)}` : '';
-      router.replace(`/mfa/challenge${nextQuery}`);
+      router.replace(`/mfa/challenge${authNextQuery(nextValue)}`);
       return;
     }
 
     if (pendingDeviceChallenge) {
-      const nextValue = mfaNextHref ?? nextHref;
-      const nextQuery = nextValue ? `?next=${encodeURIComponent(nextValue)}` : '';
-      router.replace(`/device/verify${nextQuery}`);
+      router.replace(`/device/verify${authNextQuery(nextValue)}`);
       return;
     }
 
     if (isAuthenticated && user) {
-      router.replace(resolveAuthenticatedDestination(user, nextHref));
+      router.replace(resolveAuthenticatedDestination(user, nextValue));
     }
-  }, [isAuthenticated, loading, mfaNextHref, nextHref, pendingMfaChallenge, pendingDeviceChallenge, router, user]);
+  }, [isAuthenticated, loading, nextValue, pendingMfaChallenge, pendingDeviceChallenge, router, user]);
 
   return <>{children}</>;
 }

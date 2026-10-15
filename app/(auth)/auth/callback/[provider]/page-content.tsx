@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { exchangeExternalAuth } from '@/lib/auth-client';
 import { resolveAuthenticatedDestination } from '@/lib/auth-routes';
+import { normalizeAuthNextPath } from '@/lib/auth/routes';
 import { AuthScreenShell } from '@/components/auth/auth-screen-shell';
 import styles from '@/components/auth/auth-screen-shell.module.scss';
 import type { ExternalAuthProvider } from '@/lib/types/auth';
@@ -27,7 +28,8 @@ export function ExternalAuthCallbackPageContent() {
   const provider = readProvider(params?.provider);
   const [token, setToken] = useState<string | null>(null);
   const [tokenReady, setTokenReady] = useState(false);
-  const nextHref = searchParams?.get('next') ?? null;
+  // Flatten + cap: a `next` chain must never grow another level from here.
+  const nextHref = normalizeAuthNextPath(searchParams?.get('next'));
   const [error, setError] = useState<string | null>(null);
 
   // Security (H11): read the exchange token from the URL fragment (#token=...) rather than

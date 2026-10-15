@@ -11,7 +11,7 @@ import styles from '@/components/auth/auth-screen-shell.module.scss';
 import { PasswordField } from '@/components/auth/password-field';
 import { registerLearner } from '@/lib/auth-client';
 import { captureAttribution, readAttribution } from '@/lib/attribution';
-import { appendAuthNextParam, AUTH_ROUTES } from '@/lib/auth/routes';
+import { appendAuthNextParam, AUTH_ROUTES, normalizeAuthNextPath } from '@/lib/auth/routes';
 import {
   placementSignupPayloadSchema,
   type PlacementSignupPayloadFormValues,
@@ -34,7 +34,7 @@ export function RegisterPlacementForm() {
   const [selectedCountryCode, setSelectedCountryCode] = useState('pk');
   const [mobileLocalNumber, setMobileLocalNumber] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const nextPath = searchParams?.get('next') ?? null;
+  const nextPath = normalizeAuthNextPath(searchParams?.get('next'));
   const signInHref = appendAuthNextParam(AUTH_ROUTES.signIn, nextPath);
 
   const form = useForm<PlacementSignupPayloadFormValues>({

@@ -19,7 +19,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { buildExternalAuthStartHref } from '@/lib/auth-client';
 import { useSignupCatalog } from '@/lib/hooks/use-signup-catalog';
 import { resolveAuthenticatedDestination } from '@/lib/auth-routes';
-import { appendAuthNextParam, AUTH_ROUTES, getAuthFlowLinks } from '@/lib/auth/routes';
+import { appendAuthNextParam, authNextQuery, AUTH_ROUTES, getAuthFlowLinks, normalizeAuthNextPath } from '@/lib/auth/routes';
 import styles from '@/components/auth/auth-screen-shell.module.scss';
 
 interface SignInFormProps {
@@ -150,14 +150,12 @@ export function SignInForm({ nextHref, initialEmail, externalError, reason }: Si
       const result = await signIn(email.trim(), password, rememberMe);
 
       if (result.status === 'mfa_required') {
-        const nextQuery = nextHref ? `?next=${encodeURIComponent(nextHref)}` : '';
-        router.replace(`/mfa/challenge${nextQuery}`);
+        router.replace(`/mfa/challenge${authNextQuery(nextHref)}`);
         return;
       }
 
       if (result.status === 'device_verification_required') {
-        const nextQuery = nextHref ? `?next=${encodeURIComponent(nextHref)}` : '';
-        router.replace(`/device/verify${nextQuery}`);
+        router.replace(`/device/verify${authNextQuery(nextHref)}`);
         return;
       }
 
@@ -165,8 +163,9 @@ export function SignInForm({ nextHref, initialEmail, externalError, reason }: Si
     } catch (authError) {
       if (readErrorCode(authError) === 'email_verification_required') {
         const query = new URLSearchParams({ email: email.trim() });
-        if (nextHref) {
-          query.set('next', nextHref);
+        const normalizedNext = normalizeAuthNextPath(nextHref);
+        if (normalizedNext) {
+          query.set('next', normalizedNext);
         }
 
         router.replace(`/verify-email?${query.toString()}`);

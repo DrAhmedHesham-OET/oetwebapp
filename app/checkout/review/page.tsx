@@ -25,6 +25,7 @@ import {
   type PaymentMethodOption,
 } from '@/lib/api';
 import type { BillingProductType, BillingQuote } from '@/lib/billing-types';
+import { normalizeAuthNextPath } from '@/lib/auth/routes';
 import { buildPaymentReturnHref, saveCheckoutReturnRef } from '@/lib/billing/checkout-return-ref';
 import { formatMoney } from '@/lib/money';
 import { openCheckoutUrl } from '@/lib/mobile/web-checkout';
@@ -141,7 +142,9 @@ function CheckoutReviewContent() {
 
   const nextHref = useMemo(() => {
     const query = searchParams?.toString();
-    return `/checkout/review${query ? `?${query}` : ''}`;
+    // Normalized so a crafted ?next= on this URL can never be nested again
+    // (the unbounded-growth loop fixed in lib/auth/routes.ts).
+    return normalizeAuthNextPath(`/checkout/review${query ? `?${query}` : ''}`) ?? '/checkout/review';
   }, [searchParams]);
 
   const courseLabel = quote?.items?.[0]?.name ?? '';

@@ -11,7 +11,7 @@ import { AuthScreenShell } from '@/components/auth/auth-screen-shell';
 import { OtpCodeInput } from '@/components/auth/otp-code-input';
 import styles from '@/components/auth/auth-screen-shell.module.scss';
 import { useAuth } from '@/contexts/auth-context';
-import { AUTH_ROUTES } from '@/lib/auth/routes';
+import { AUTH_ROUTES, normalizeAuthNextPath } from '@/lib/auth/routes';
 import { loadStoredSession } from '@/lib/auth-storage';
 import { readErrorMessage } from '@/lib/read-error-message';
 import type { OtpChallenge } from '@/lib/types/auth';
@@ -116,7 +116,7 @@ function VerifyEmailContent() {
   const { user, loading, verifyEmailOtp, refreshSession } = useAuth();
   const email =
     user?.email ?? searchParams?.get('email') ?? loadStoredSession()?.currentUser?.email ?? '';
-  const nextHref = searchParams?.get('next') ?? null;
+  const nextHref = normalizeAuthNextPath(searchParams?.get('next'));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [otp, setOtp] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { buildOwnerAgentConsoleCsp } from '@/lib/owner-agent/csp';
 import { isOwnerAgentConsolePath } from '@/lib/owner-agent/route-scope';
+import { normalizeAuthNextPath } from '@/lib/auth/routes';
 
 // Cookie name must match AUTH_INDICATOR_COOKIE in lib/auth-storage.ts
 // Duplicated here because Edge runtime cannot import browser-only modules
@@ -295,7 +296,11 @@ export function proxy(request: NextRequest) {
   const authCookie = request.cookies.get(AUTH_COOKIE);
 
   if (!authCookie) {
-    const nextPath = `${pathname}${request.nextUrl.search}`;
+    // Normalize the destination so a URL that already carries a `next` can
+    // never nest it again (the unbounded-growth loop that produced
+    // `414 Request-URI Too Large` in the mobile app - see lib/auth/routes.ts).
+    // Falls back to the bare pathname when the URL is not a trusted shape.
+    const nextPath = normalizeAuthNextPath(`${pathname}${request.nextUrl.search}`) ?? pathname;
     // Placement entry: unauthenticated visitors get the MINIMAL placement
     // signup (identity + consent only) instead of the standard sign-in wall;
     // existing accounts follow the sign-in link on that screen. Mirrors the

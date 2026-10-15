@@ -5,12 +5,14 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { MfaSetupCard } from '@/components/auth/mfa-setup-card';
 import { useAuth } from '@/contexts/auth-context';
 import { resolvePostAuthDestination } from '@/lib/auth-routes';
+import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/routes';
 
 export function MfaSetupPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { loading, user, isAuthenticated } = useAuth();
-  const nextHref = searchParams?.get('next') ?? null;
+  // Flatten + cap: a `next` chain must never grow another level on this hop.
+  const nextHref = normalizeAuthNextPath(searchParams?.get('next'));
 
   useEffect(() => {
     if (loading) {
@@ -18,8 +20,7 @@ export function MfaSetupPageContent() {
     }
 
     if (!isAuthenticated || !user) {
-      const nextQuery = nextHref ? `?next=${encodeURIComponent(nextHref)}` : '';
-      router.replace(`/sign-in${nextQuery}`);
+      router.replace(`/sign-in${authNextQuery(nextHref)}`);
       return;
     }
 

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ArrowRight, KeyRound, ShieldCheck, Smartphone } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 import { resolvePostAuthDestination } from '@/lib/auth-routes';
+import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/routes';
 import { AuthScreenShell } from './auth-screen-shell';
 import { OtpCodeInput } from './otp-code-input';
 import styles from './auth-screen-shell.module.scss';
@@ -18,6 +19,8 @@ interface MfaChallengeFormProps {
 
 export function MfaChallengeForm({ nextHref }: MfaChallengeFormProps) {
   const router = useRouter();
+  // Flatten + cap the destination once so every redirect below stays flat.
+  const safeNextHref = normalizeAuthNextPath(nextHref);
   const { pendingMfaChallenge, completeMfaChallenge, completeRecoveryChallenge } = useAuth();
   const [code, setCode] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
@@ -41,11 +44,11 @@ export function MfaChallengeForm({ nextHref }: MfaChallengeFormProps) {
       const result = await completeMfaChallenge(normalizedCode);
 
       if (result.status === 'device_verification_required') {
-        router.replace(`/device/verify${nextHref ? `?next=${encodeURIComponent(nextHref)}` : ''}`);
+        router.replace(`/device/verify${authNextQuery(safeNextHref)}`);
         return;
       }
 
-      router.replace(resolvePostAuthDestination(result.session.currentUser, nextHref));
+      router.replace(resolvePostAuthDestination(result.session.currentUser, safeNextHref));
     } catch (submitError) {
       setError(readErrorMessage(submitError, 'Unable to verify the MFA challenge.'));
     } finally {
@@ -62,11 +65,11 @@ export function MfaChallengeForm({ nextHref }: MfaChallengeFormProps) {
       const result = await completeRecoveryChallenge(recoveryCode.trim());
 
       if (result.status === 'device_verification_required') {
-        router.replace(`/device/verify${nextHref ? `?next=${encodeURIComponent(nextHref)}` : ''}`);
+        router.replace(`/device/verify${authNextQuery(safeNextHref)}`);
         return;
       }
 
-      router.replace(resolvePostAuthDestination(result.session.currentUser, nextHref));
+      router.replace(resolvePostAuthDestination(result.session.currentUser, safeNextHref));
     } catch (submitError) {
       setError(readErrorMessage(submitError, 'Unable to verify the MFA challenge.'));
     } finally {
@@ -125,7 +128,7 @@ export function MfaChallengeForm({ nextHref }: MfaChallengeFormProps) {
           <p className={styles.fieldHint} style={{ textAlign: 'center', marginTop: '0.75rem' }}>
             Lost your authenticator?{' '}
             <Link
-              href={`/mfa/recovery${nextHref ? `?next=${encodeURIComponent(nextHref)}` : ''}`}
+              href={`/mfa/recovery${authNextQuery(safeNextHref)}`}
               className={styles.link}
             >
               Use a recovery code

@@ -4,10 +4,12 @@ import { useSearchParams } from 'next/navigation';
 import { AuthPageGate } from '@/components/auth/auth-page-gate';
 import { SignInForm } from '@/components/auth/sign-in-form';
 import { resolveWebsitePackageBySlug, resolveWebsitePackageByCode } from '@/lib/catalog-website-packages';
+import { normalizeAuthNextPath } from '@/lib/auth/routes';
 
 export function SignInPageContent() {
   const searchParams = useSearchParams();
-  const rawNext = searchParams?.get('next') ?? null;
+  // Flatten + cap: a `next` chain must never grow another level from here.
+  const rawNext = normalizeAuthNextPath(searchParams?.get('next'));
   const initialEmail = searchParams?.get('email') ?? null;
   const externalError = searchParams?.get('externalError') ?? null;
   const reason = searchParams?.get('reason') ?? null;
