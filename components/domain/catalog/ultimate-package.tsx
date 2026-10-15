@@ -137,10 +137,10 @@ export function UltimateDetails({
           <p>
             {ULTIMATE_PRICE_CAPTION}
             {priceLabel ? `: ${priceLabel}` : ''}. {ULTIMATE_TERM}, from the date of purchase.
-            {profession ? ` This package serves ${profession} candidates` : ' Four professions are supported'}
+            {profession ? ` This package serves ${profession} candidates` : ' Five professions are supported'}
             {profession
               ? ' with profession-specific course materials, role-plays and grading routes.'
-              : ': Medicine, Nursing, Physiotherapy and Modified Allied Health Profession, each with its own materials, role-plays and grading routes.'}
+              : ': Medicine, Nursing, Pharmacy, Physiotherapy and Modified Allied Health Profession, each with its own materials, role-plays and grading routes.'}
           </p>
         </section>
         <section className="rounded-lg border-s-4 border-gold bg-gold/10 px-3 py-2">

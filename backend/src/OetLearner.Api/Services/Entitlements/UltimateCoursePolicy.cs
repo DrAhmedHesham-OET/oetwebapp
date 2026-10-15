@@ -29,13 +29,15 @@ public static class UltimateCoursePolicy
     /// <summary>Access days stored on the plan row (informational; the expiry is AccessMonths calendar months).</summary>
     public const int AccessDays = 365;
 
-    /// <summary>The four profession SKUs the brief approves.</summary>
+    /// <summary>The five profession SKUs the brief and its Appendix A approve.</summary>
     public static readonly IReadOnlyList<string> PlanCodes =
     [
         "ultimate-medicine",
         "ultimate-nursing",
         "ultimate-physiotherapy",
         "ultimate-allied-health",
+        // Appendix A (15 Oct 2026): Pharmacy joins the family; Full Pharmacy OET Course content.
+        "ultimate-pharmacy",
     ];
 
     /// <summary>True for an Ultimate plan code or its <c>plan_</c> row Id (case-insensitive, trimmed).</summary>

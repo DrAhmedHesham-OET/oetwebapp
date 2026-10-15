@@ -7,7 +7,7 @@ checklist the brief demands. The commercial source of truth stays `docs/OET_2026
 
 ## What it is
 
-One flagship package, four profession plans, GBP 220 paid once, 12 calendar months, computer-based exams only.
+One flagship package, five profession plans (Pharmacy added by Appendix A, 15 Oct 2026), GBP 220 paid once, 12 calendar months, computer-based exams only.
 
 | Plan code | Name | Profession value |
 | --- | --- | --- |
@@ -15,6 +15,7 @@ One flagship package, four profession plans, GBP 220 paid once, 12 calendar mont
 | `ultimate-nursing` | Ultimate OET Course - Nursing | `nursing` |
 | `ultimate-physiotherapy` | Ultimate OET Course - Physiotherapy | `physiotherapy` |
 | `ultimate-allied-health` | Ultimate OET Course - Modified Allied Health Profession | `allied_health` |
+| `ultimate-pharmacy` | Ultimate OET Course - Pharmacy (Appendix A) | `pharmacy` |
 
 ## Requirement to code
 
@@ -34,6 +35,12 @@ One flagship package, four profession plans, GBP 220 paid once, 12 calendar mont
 | Platform parity | One web app: the Capacitor (Android, iOS) and Tauri (Windows, macOS) shells load it, so pricing, names and copy are the same everywhere. |
 | UAT + telemetry, per-candidate usage and cost | Existing `AiUsageRecord` + `/admin/ai-analytics`: top users now show API cost and subscription-funded cost separately. |
 | Not in the offer: Until You Pass, extra 3-month retake extension, unlimited human corrections or sessions | In the details accordion; `ExtensionAllowed = false` so no extension add-on is offered on these plans. |
+
+## Appendix A (Pharmacy + profession-matched access)
+
+- `ultimate-pharmacy` has its own approved copy and is inserted **visible** by migration `20270203090000_SeedUltimatePharmacy` (the family is already activated). The four existing plans were not changed.
+- Profession -> course: Medicine -> Full Medicine, Nursing -> Full Nursing, Pharmacy -> Full Pharmacy, via `full_course` + profession in `PackageScopePolicy`. Physiotherapy and Modified Allied Health resolve to the shared FullMedicine video scope exactly like the existing Full Physiotherapy / Full Allied Health plans (no dedicated scope exists); separate scopes would be new content infrastructure.
+- Test all five professions with separate accounts (UAT list below): correct course, content and scoring, no cross-access.
 
 ## Deliberate decisions (owner can reverse any of them)
 

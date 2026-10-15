@@ -46,6 +46,7 @@ public partial class AdminService
             ["ultimate-nursing"] = 220m,
             ["ultimate-physiotherapy"] = 220m,
             ["ultimate-allied-health"] = 220m,
+            ["ultimate-pharmacy"] = 220m,
         };
 
     public async Task<AdminSamiPricingResponse> GetSamiPricingAsync(CancellationToken ct)
