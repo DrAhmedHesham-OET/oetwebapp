@@ -699,3 +699,17 @@ bug, placeholder build string) is superseded by `run-pack.mjs`.
 4. Build the UAT-backed missing features: F-123 tutor brief, F-127/128/129 admin dashboards,
    F-089 handwriting, F-099 exact timestamp, F-106 workshop, F-112 resume-after-purchase.
 5. Register reconciliation, legacy-persona sweep, §15 handover documents.
+
+## Live-run scoring report (score_live_run.py) — 15 Oct 2026 — shipped, owner QA pending
+
+The owner runs the production live response run personally (decided 15 Oct 2026), so the one missing
+engineering piece was the report that scores a finished run. `scripts/ai-learning-companion/score_live_run.py`
+is built, proven on a labelled SAMPLE export, and documented in `SAMI-LIVE-RUN.md` §11.
+
+| Item | State |
+| --- | --- |
+| Scope | Offline Python (stdlib only), mirrors `consolidate_uat.py` conventions. Reads the admin page's Download JSON export (`{run, results[]}`, or a results-endpoint dump) and writes `docs/ai-learning-companion/uat/results/live-run/LIVE-RUN-REGISTER-<runId>.md` (§17.2 mandatory-record format, one section per row, verbatim prompt/response, evidence packet) plus `LIVE-RUN-SUMMARY-<runId>.json`. Ten mechanical verdicts: PASS-M, FAIL-M, EXTRACTION-PASS, EXTRACTION-FAILED, NOT-RUNNABLE, REFUSED-REVIEW, UNVERIFIED-REVIEW, REVIEW, BLOCKED-ASSET, NO-WORDING; `MAY-DIFFER-FROM-PROD` tags classifier-budget rows. |
+| Confirm gate | The tool NEVER assigns a §17.1 status — the reviewer owns PASS/PARTIAL/FAIL. `BLOCKED-ASSET` rows (handwriting, noisy voice) are never failures. Deterministic `navOutcome=unverified` is judged as the correct honest refusal, not a broken route. |
+| Proof | Dry run against `uat/results/samples/live-run-export-SAMPLE.json` (synthetic, labelled, 15 rows): all ten verdict branches emitted, input untouched, error paths exit 2 with a clean message. Sample output committed as the worked example. No production run was executed by this slice. |
+| Register | No feature rows touched: 146 EXISTS / 0 PARTIAL / 38 DEFERRED_BY_SOURCE = 184 unchanged. |
+| Evidence | Script compiled (`py_compile`) and executed locally on the SAMPLE only; no app build, no production access. Not tested - owner QA (the owner runs the live run and the reviewer judges it). |

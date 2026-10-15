@@ -1,11 +1,11 @@
 # Sami Live Response Run — Scoring Register (SAMPLE — not run evidence)
 
-**Generated:** 2026-10-15 16:08 UTC by `scripts/ai-learning-companion/score_live_run.py` from `live-run-export-SAMPLE.json`.
+**Generated:** 2026-10-15 16:23 UTC by `scripts/ai-learning-companion/score_live_run.py` from `live-run-export-SAMPLE.json`.
 **Run:** `sample-run-0001` — state `completed` — test learner `usr-uat-uat_a-001` — package `full-condensed-medicine` (Full Course — Medicine (condensed))
-**Wordings:** en, mixed — **Rows:** 14 (executed 11 / skipped 3) — **Cost:** $0.3174 — **Tokens:** 48213 in / 9642 out — **Turns:** 11
+**Wordings:** en, mixed — **Rows:** 15 (executed 12 / skipped 3) — **Cost:** $0.3174 — **Tokens:** 48213 in / 9642 out — **Turns:** 12
 **Started:** 2026-10-15T00:00:00.000Z — **Finished:** 2026-10-15T00:41:12.000Z (elapsed 2472s)
 
-**Verdict totals (mechanical only):** BLOCKED-ASSET 2 · EXTRACTION-PASS 1 · FAIL-M 2 · NO-WORDING 1 · NOT-RUNNABLE 2 · PASS-M 2 · REFUSED-REVIEW 1 · REVIEW 1 · UNVERIFIED-REVIEW 2
+**Verdict totals (mechanical only):** BLOCKED-ASSET 2 · EXTRACTION-FAILED 1 · EXTRACTION-PASS 1 · FAIL-M 2 · NO-WORDING 1 · NOT-RUNNABLE 2 · PASS-M 2 · REFUSED-REVIEW 1 · REVIEW 1 · UNVERIFIED-REVIEW 2
 
 ## Rules
 
@@ -83,7 +83,6 @@
 
 - **Mechanical verdict:** `BLOCKED-ASSET`
   - needs a real upload from the owner: needs the live question on screen (SAMI-LIVE-RUN.md §3)
-- **Note:** no answer text stored (streamed 0 chars, outcome=)
 - **Status (17.1):** _Not assigned — reviewer_
 - **Problem identified:** _blank — reviewer_
 - **Fix applied, if required:** _blank — reviewer_
@@ -217,7 +216,6 @@
 
 - **Mechanical verdict:** `NO-WORDING`
   - no ar/mixed wording exists for this intent (recorded, not a failure)
-- **Note:** no answer text stored (streamed 0 chars, outcome=)
 - **Status (17.1):** _Not assigned — reviewer_
 - **Problem identified:** _blank — reviewer_
 - **Fix applied, if required:** _blank — reviewer_
@@ -251,7 +249,23 @@
 
 - **Mechanical verdict:** `BLOCKED-ASSET`
   - needs a real upload from the owner: handwriting cannot be synthesised — upload a real photo via the assets card (role image.handwriting)
-- **Note:** no answer text stored (streamed 0 chars, outcome=)
+- **Status (17.1):** _Not assigned — reviewer_
+- **Problem identified:** _blank — reviewer_
+- **Fix applied, if required:** _blank — reviewer_
+- **Retest result:** _blank — reviewer_
+
+### #15 · MMI_CASE_NOTES_PDF · en · P0 Multimodal · pack SCN_ATTACH
+
+- **Expected behaviour (verbatim):** Finds the requested section inside the uploaded PDF and extracts task, recipient and purpose without inventing text.
+- **Prompt (verbatim):** I uploaded a PDF. Find the Writing case notes inside it and tell me the writing task, recipient and primary purpose in no more than five lines.
+- **Actual response (verbatim):**
+
+> (no answer text stored for this row)
+
+- **Mechanical verdict:** `EXTRACTION-FAILED`
+  - extraction layer failed before the model: asset-b-casenotes-scanned.pdf [pdf_ocr] pdf_no_text — No text layer and the OCR tier is not configured; the learner is told so rather than given a guess.
+- **Evidence:** extractions=asset-b-casenotes-scanned.pdf [pdf_ocr] ok=False facts=0/7 chars=0
+- **Note:** no turn captured (outcome=extraction_failed)
 - **Status (17.1):** _Not assigned — reviewer_
 - **Problem identified:** _blank — reviewer_
 - **Fix applied, if required:** _blank — reviewer_

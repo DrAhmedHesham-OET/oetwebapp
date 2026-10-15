@@ -329,7 +329,10 @@ scenarios and gates G01–G08 + P13 remain the owner's.
 3. Build the §17.2 register view from the new records
    (`docs/ai-learning-companion/uat/results/UAT-REGISTER.md` is the historical, pre-P01–P11
    snapshot — regenerate or clearly mark it superseded). Assign **no** status; that stays with the
-   reviewer.
+   reviewer. For the **live response run** the view is generated, not hand-built:
+   `scripts/ai-learning-companion/score_live_run.py` scores a finished run's Download JSON export into
+   `uat/results/live-run/LIVE-RUN-REGISTER-<runId>.md` (SAMI-LIVE-RUN.md §11; worked example under
+   `uat/results/samples/`).
 4. Present the owner the consolidated outcome + the seven physical scenarios + G01–G08 (§4).
 5. **Do not** start any 2a/2b/2c row — those are policy/gate/expansion, not backlog. The only
    genuine feature work is §2d, and none of it is a beta blocker.

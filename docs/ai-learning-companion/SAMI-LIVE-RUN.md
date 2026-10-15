@@ -280,3 +280,33 @@ State: `POST /v1/admin/companion/live-run/state/reset` (id typed twice + confirm
 Link guard: `SamiLinkGuard.cs`; see D-015. The guarded text is what is streamed and stored, so the exported
 `answerText` never contains an unverified URL; `linkGuardTargets` is what the model wrote.
 
+## 11. Scoring the run (score_live_run.py)
+
+The run captures; this tool triages. `scripts/ai-learning-companion/score_live_run.py` reads the admin
+page's **Download JSON** export (or the `{run, items[]}` results dump) and writes the §17.2 register plus a
+machine-readable summary. It is mechanical triage only: it proves what is provable and **never assigns a
+§17.1 status** — PASS / PARTIAL PASS / FAIL stays with the reviewer, who judges each row against its
+recorded `expectedBehaviour`.
+
+```bash
+python scripts/ai-learning-companion/score_live_run.py sami-live-run-<id>.json
+# -> docs/ai-learning-companion/uat/results/live-run/LIVE-RUN-REGISTER-<runId>.md
+# -> docs/ai-learning-companion/uat/results/live-run/LIVE-RUN-SUMMARY-<runId>.json
+```
+
+Verdicts (mechanical only): `PASS-M` deterministic route/resource/link proof, or the link guard held ·
+`FAIL-M` broken core platform action (wrong/missing route or resource) or an unverified URL in the stored
+answer · `EXTRACTION-PASS` / `EXTRACTION-FAILED` the attachment layer, scored before the model ·
+`NOT-RUNNABLE` the turn never completed (timeout / error / cancelled / setup_failed / provider busy) ·
+`REFUSED-REVIEW` the turn was refused (COMPANION_ACCESS_DENIED or a gateway refusal) — reviewer confirms
+the refusal was the expected behaviour · `UNVERIFIED-REVIEW` the fixed honest "could not verify" answer ·
+`REVIEW` model-answered, with the verbatim answer, expected behaviour, route/links/tools, provider/model,
+latency, tokens and cost attached · `BLOCKED-ASSET` a real upload is required (never a FAIL) ·
+`NO-WORDING` no ar/mixed wording exists for that intent. A row whose classifier budget was already spent
+is tagged `MAY-DIFFER-FROM-PROD` and listed for re-run by `intentIds` after 10 minutes (§7).
+
+Worked example: `uat/results/samples/live-run-export-SAMPLE.json` (synthetic, labelled, every verdict
+branch) and its generated `LIVE-RUN-REGISTER-sample-run-0001.md`. After scoring: restore the test
+learner's preference and availability if the account is reused (§6), then hand the register to the
+reviewer for the §17.1 column.
+

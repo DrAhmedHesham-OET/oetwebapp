@@ -332,7 +332,7 @@ def render_register(run, rows, scored, source, sample):
             lines.append(f"- **Evidence:** {'; '.join(str(b) for b in bits)}")
         if not turn and s(row, "status") == "executed":
             lines.append(f"- **Note:** no turn captured (outcome={s(row, 'outcome')})")
-        elif not s(turn, "answerText"):
+        elif turn is not None and not s(turn, "answerText"):
             lines.append(f"- **Note:** no answer text stored (streamed {i(turn, 'streamedChars')} chars, "
                          f"outcome={s(turn, 'outcome')})")
         lines += [

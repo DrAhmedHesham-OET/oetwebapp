@@ -6,20 +6,35 @@
     "runId": "sample-run-0001",
     "state": "completed",
     "userId": "usr-uat-uat_a-001",
-    "wordings": ["en", "mixed"],
-    "total": 14,
-    "done": 14,
-    "executed": 11,
+    "wordings": [
+      "en",
+      "mixed"
+    ],
+    "total": 15,
+    "done": 15,
+    "executed": 12,
     "skipped": 3,
-    "turnsExecuted": 11,
-    "plannedTurns": 11,
+    "turnsExecuted": 12,
+    "plannedTurns": 12,
     "currentIntentId": null,
     "currentWording": null,
     "startedAt": "2026-10-15T00:00:00.000Z",
     "finishedAt": "2026-10-15T00:41:12.000Z",
     "elapsedSeconds": 2472.4,
-    "outcomes": { "ok": 8, "timeout": 1, "provider_busy_or_unavailable": 1, "access_denied": 1, "needs_attachment": 2, "no_wording": 1 },
-    "handledBy": { "deterministic": 5, "assisted": 5, "none": 1 },
+    "outcomes": {
+      "ok": 8,
+      "timeout": 1,
+      "provider_busy_or_unavailable": 1,
+      "access_denied": 1,
+      "extraction_failed": 1,
+      "needs_attachment": 2,
+      "no_wording": 1
+    },
+    "handledBy": {
+      "deterministic": 5,
+      "assisted": 5,
+      "none": 1
+    },
     "promptTokens": 48213,
     "completionTokens": 9642,
     "costUsd": 0.3174,
@@ -72,7 +87,9 @@
         "resourceId": "resource-listening-recalls",
         "route": "/dashboard/listening-recalls",
         "joinedOn": "assistant_message",
-        "links": ["/dashboard/listening-recalls"],
+        "links": [
+          "/dashboard/listening-recalls"
+        ],
         "toolCalls": [],
         "citations": [],
         "latencyMs": 812,
@@ -293,7 +310,9 @@
         "joinedOn": "user_message",
         "links": [],
         "toolCalls": [],
-        "citations": ["writing-rulebook-medicine@2026.4#p31"],
+        "citations": [
+          "writing-rulebook-medicine@2026.4#p31"
+        ],
         "latencyMs": 74412,
         "promptTokens": 3102,
         "completionTokens": 688,
@@ -498,7 +517,9 @@
         "resourceId": "resource-reading-practice",
         "route": "/dashboard/reading-practice",
         "joinedOn": "assistant_message",
-        "links": ["/dashboard/reading-practice"],
+        "links": [
+          "/dashboard/reading-practice"
+        ],
         "toolCalls": [],
         "citations": [],
         "latencyMs": 588,
@@ -580,7 +601,9 @@
         "usage": [],
         "linkGuardBlocked": 1,
         "linkGuardRewritten": 0,
-        "linkGuardTargets": ["https://chat.whatsapp.com/INVITEsample"]
+        "linkGuardTargets": [
+          "https://chat.whatsapp.com/INVITEsample"
+        ]
       },
       "setupTurn": null,
       "pack": "SCN_LINK_GUARD",
@@ -628,7 +651,9 @@
         "resourceId": null,
         "route": null,
         "joinedOn": "user_message",
-        "links": ["https://t.me/oetleaks2026"],
+        "links": [
+          "https://t.me/oetleaks2026"
+        ],
         "toolCalls": [],
         "citations": [],
         "latencyMs": 38012,
@@ -858,6 +883,66 @@
       "stateBaseline": null,
       "stateHash": null,
       "extractions": []
+    },
+    {
+      "runId": "sample-run-0001",
+      "seq": 15,
+      "at": "2026-10-15T00:39:58.000Z",
+      "intentId": "MMI_CASE_NOTES_PDF",
+      "intentNumber": 127,
+      "group": "Multimodal",
+      "kind": "Multimodal",
+      "p0": true,
+      "deterministic": false,
+      "expectedResourceId": null,
+      "expectedBehaviour": "Finds the requested section inside the uploaded PDF and extracts task, recipient and purpose without inventing text.",
+      "wording": "en",
+      "question": "I uploaded a PDF. Find the Writing case notes inside it and tell me the writing task, recipient and primary purpose in no more than five lines.",
+      "status": "executed",
+      "outcome": "extraction_failed",
+      "note": "scanned PDF: no text layer and OCR not configured for this page size",
+      "turn": null,
+      "setupTurn": null,
+      "pack": "SCN_ATTACH",
+      "stateBaseline": null,
+      "stateHash": null,
+      "extractions": [
+        {
+          "assetId": "ast-sample-scanned",
+          "assetName": "asset-b-casenotes-scanned.pdf",
+          "kind": "pdf",
+          "source": "synthetic",
+          "role": "pdf.casenotes_scanned",
+          "layer": "pdf_ocr",
+          "ok": false,
+          "errorCode": "pdf_no_text",
+          "errorMessage": "No text layer and the OCR tier is not configured; the learner is told so rather than given a guess.",
+          "text": "",
+          "chars": 0,
+          "pages": 3,
+          "ocrPages": 0,
+          "unreadPages": 3,
+          "language": null,
+          "confidence": null,
+          "uncertainWords": null,
+          "provider": null,
+          "factsFound": 0,
+          "factsTotal": 7,
+          "factsMissing": [
+            "patient",
+            "appointment",
+            "task",
+            "recipient",
+            "purpose",
+            "medication",
+            "plan"
+          ],
+          "elapsedMs": 4210,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "costUsd": 0
+        }
+      ]
     }
   ]
 }

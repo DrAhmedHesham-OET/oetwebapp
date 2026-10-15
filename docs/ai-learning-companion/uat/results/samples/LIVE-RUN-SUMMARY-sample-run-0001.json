@@ -1,6 +1,6 @@
 {
   "sample": true,
-  "generatedAt": "2026-10-15T16:08:45.420043+00:00",
+  "generatedAt": "2026-10-15T16:23:14.167812+00:00",
   "source": "live-run-export-SAMPLE.json",
   "runId": "sample-run-0001",
   "state": "completed",
@@ -10,7 +10,7 @@
     "en",
     "mixed"
   ],
-  "rows": 14,
+  "rows": 15,
   "verdicts": {
     "PASS-M": 2,
     "UNVERIFIED-REVIEW": 2,
@@ -20,7 +20,8 @@
     "NOT-RUNNABLE": 2,
     "REFUSED-REVIEW": 1,
     "EXTRACTION-PASS": 1,
-    "NO-WORDING": 1
+    "NO-WORDING": 1,
+    "EXTRACTION-FAILED": 1
   },
   "outcomes": {
     "ok": 8,
@@ -28,7 +29,8 @@
     "timeout": 1,
     "access_denied": 1,
     "no_wording": 1,
-    "provider_busy_or_unavailable": 1
+    "provider_busy_or_unavailable": 1,
+    "extraction_failed": 1
   },
   "byGroup": {
     "Navigation": 3,
@@ -36,11 +38,11 @@
     "Memory": 1,
     "Boundary": 1,
     "Trust": 3,
-    "Multimodal": 2,
+    "Multimodal": 3,
     "Planning": 1
   },
   "byWording": {
-    "en": 10,
+    "en": 11,
     "mixed": 3,
     "ar": 1
   },
@@ -48,7 +50,7 @@
     "bank": 9,
     "SCN_SURFACE": 1,
     "SCN_LINK_GUARD": 2,
-    "SCN_ATTACH": 2
+    "SCN_ATTACH": 3
   },
   "tokens": {
     "prompt": 48213,
