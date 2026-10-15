@@ -2,10 +2,10 @@
 
 Session: ai-pipeline-costs-report
 Goal: AI pipeline costs, subscription usage and daily email reporting: the permanent grading order is the paid Anthropic API then the Claude Max pool then Gemini, the admin dashboard separates API Costs (USD) from Subscription Usage (%), and an automated Daily AI Cost & Usage Report reaches both owner addresses at 09:00 Cairo. Shipped and verified live.
-Mode: execute
+Mode: done
 Updated: 2026-10-15T18:50:00Z
 Branch: main
-HEAD: 1542f0ca4
+HEAD: caa1bfe2b
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -40,7 +40,7 @@ Acceptance bar: the code is live on the VPS, the deploy for this SHA is green, a
 - [x] AC-4 Reviewer performance (unique submissions, Codex success/failure %, fallback reasons, fallback spend, avg/P95, score before/after) is persisted and shown.
 - [x] AC-5 The daily report exists with Sections A-D, PDF + CSV attachments, both recipients, history and per-recipient delivery logs.
 - [x] AC-6 The admin page shows exactly two categories: API Costs (USD) and Subscription Usage (%).
-- [ ] AC-7 `Deploy production` is green for this SHA and live health is ok (owner manual QA still required).
+- [x] AC-7 `Build images` 38794769498 SUCCESS and `Deploy production` 38795500045 SUCCESS; live web+api carry the fix (superseded-by-live, live 2026-10-15).
 
 ## Decisions (do not revisit)
 
@@ -80,8 +80,8 @@ Acceptance bar: the code is live on the VPS, the deploy for this SHA is green, a
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
 | ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| build | build-images.yml | NOT RUN | NOT RUN |
-| deploy | production-deploy.yml | NOT RUN | NOT RUN |
+| build | build-images.yml | 38794769498 | SUCCESS |
+| deploy | production-deploy.yml | 38795500045 | SUCCESS |
 
 ## Blockers
 
@@ -89,4 +89,4 @@ Acceptance bar: the code is live on the VPS, the deploy for this SHA is green, a
 
 ## Next action
 
-1. Run `pnpm run ship:gate`, then `pnpm run ship` (it owns the visibility lease, the push, the Deploy production watch and `ax:record`).
+1. Nothing outstanding. Owner QA: enter the $200 monthly API credit renewal date and the $250 Cloud Session Credits grant, then press "Check availability" on the entitlements panel.
