@@ -2,10 +2,10 @@
 
 Session: ultimate-oet-course
 Goal: The Ultimate OET Course (four profession plans, GBP 220, 12 calendar months, unlimited L/R/W/S by plan) is implemented end to end and seeded hidden, with go-live and UAT documented for the owner.
-Mode: verify
-Updated: 2026-10-15T15:45:00Z
+Mode: done
+Updated: 2026-10-15T15:58:00Z
 Branch: main
-HEAD: 0937914de
+HEAD: d226ce733
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -39,7 +39,7 @@ support, placed first in each profession's list, with exact copy. The brief forb
 - [x] AC-4 The premium card (exact copy) is first in every profession list on /subscriptions, /catalog, drawer and detail page.
 - [x] AC-5 Per-candidate API vs subscription-funded cost is shown in admin AI analytics.
 - [x] AC-6 Go-live and UAT steps are written for the owner (`docs/ULTIMATE-OET-COURSE.md`).
-- [ ] AC-7 The code commit's `Build images` and `Deploy production` are green (run ids in VERIFICATION.md).
+- [x] AC-7 `Build images` and `Deploy production` are green for the code (`0937914de`) and the follow-up (`cb2f3e4c9`); live health ok, migrations ok, the four plans are not in the public catalogue.
 
 ## Decisions (do not revisit)
 
@@ -70,10 +70,14 @@ support, placed first in each profession's list, with exact copy. The brief forb
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
 | ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| deploy | production-deploy.yml | NOT RUN | NOT RUN |
+| build-images (code 0937914de) | build-images.yml | 38760484966 | PASS |
+| deploy (code 0937914de) | production-deploy.yml | 38761293631 | PASS |
+| build-images (follow-up cb2f3e4c9) | build-images.yml | 38761949387 | PASS |
+| deploy (follow-up cb2f3e4c9) | production-deploy.yml | 38762492795 | PASS |
 
-The code (`0937914de`) was committed and pushed by another session; its `Build images` run `38760484966` was in progress
-when this was written. Fill the gate with the real run ids via `pnpm run ax:record` once the deploy is green.
+Another Codex session committed and shipped both commits from the shared checkout (the first one carried this run's
+uncommitted code); this run only authored them. Live probes after the deploy: web `/api/health` ok, API
+`/health/ready` ok (database, migrations, stuck_jobs, storage), `/v1/catalog/pricing` lists 25 plans and none is `ultimate-*`.
 
 ## Blockers
 
@@ -81,5 +85,5 @@ when this was written. Fill the gate with the real run ids via `pnpm run ax:reco
 
 ## Next action
 
-1. Wait for `Deploy production` of `0937914de` (or its descendant) to finish, `pnpm run ax:record`, then set Mode to done.
+1. Nothing outstanding in this run; the ledger is closed.
 2. Owner: run the UAT checklist in `docs/ULTIMATE-OET-COURSE.md`, then switch each `ultimate-*` plan visible + Active in Admin > Billing > Pricing.
