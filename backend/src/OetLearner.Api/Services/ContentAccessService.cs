@@ -134,17 +134,26 @@ public class ContentAccessService(LearnerDbContext db, ContentHierarchyService h
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
         var offset = (int)Math.Min((long)(page - 1) * pageSize, int.MaxValue);
 
-        var userPackageIds = await db.ContentPackages
-            .AsNoTracking()
-            .Where(package => package.Status == ContentStatus.Published
-                              && package.BillingPlanId != null
-                              && db.Subscriptions.Any(subscription =>
-                                  subscription.UserId == userId
-                                  && subscription.Status == SubscriptionStatus.Active
-                                  && subscription.PlanId == package.BillingPlanId))
-            .Select(package => package.Id)
-            .Distinct()
-            .ToListAsync(ct);
+        // The learner's active plans, plus the Full Course(s) an Ultimate plan includes.
+        var activePlanIds = await ContentHierarchyService.WithIncludedFullCoursePlanIdsAsync(
+            db,
+            await db.Subscriptions.AsNoTracking()
+                .Where(subscription => subscription.UserId == userId
+                                       && subscription.Status == SubscriptionStatus.Active)
+                .Select(subscription => subscription.PlanId)
+                .Distinct()
+                .ToListAsync(ct),
+            ct);
+        var userPackageIds = activePlanIds.Count == 0
+            ? []
+            : await db.ContentPackages
+                .AsNoTracking()
+                .Where(package => package.Status == ContentStatus.Published
+                                  && package.BillingPlanId != null
+                                  && activePlanIds.Contains(package.BillingPlanId))
+                .Select(package => package.Id)
+                .Distinct()
+                .ToListAsync(ct);
 
         var query = db.ContentPrograms
             .AsNoTracking()

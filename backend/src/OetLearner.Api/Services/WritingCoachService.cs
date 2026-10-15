@@ -98,7 +98,24 @@ public class WritingCoachService(
         var letterType = string.IsNullOrWhiteSpace(request.LetterType)
             ? "routine_referral"
             : request.LetterType.Trim().ToLowerInvariant();
-        var profession = ParseProfession(request.Profession);
+        // The request's profession first, then the learner's own registered profession. With neither, no
+        // coaching is produced: a missing profession is never silently treated as Medicine.
+        var rawProfession = request.Profession;
+        if (string.IsNullOrWhiteSpace(rawProfession) || !RulebookProfessionParser.TryParse(rawProfession.Trim(), out _))
+        {
+            rawProfession = await db.Users.AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => u.ActiveProfessionId)
+                .FirstOrDefaultAsync(ct);
+        }
+        ExamProfession profession = default;
+        var professionKnown = !string.IsNullOrWhiteSpace(rawProfession)
+            && RulebookProfessionParser.TryParse(rawProfession.Trim(), out profession);
+        if (!professionKnown)
+        {
+            await db.SaveChangesAsync(ct);
+            return BuildResponse(session, Array.Empty<WritingCoachSuggestion>());
+        }
         var country = string.IsNullOrWhiteSpace(request.CandidateCountry) ? null : request.CandidateCountry.Trim();
         var caseNotesMarkers = await DeriveCaseNotesMarkersAsync(userId, attemptId, ct);
 
@@ -385,14 +402,6 @@ public class WritingCoachService(
 
         var text = parts.Count == 0 ? "Please review this wording." : string.Join(" ", parts);
         return text.Length <= 512 ? text : text[..512];
-    }
-
-    private static ExamProfession ParseProfession(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return ExamProfession.Medicine;
-        return RulebookProfessionParser.TryParse(raw.Trim(), out var parsed)
-            ? parsed
-            : ExamProfession.Medicine;
     }
 
     // ------------------------------------------------------------------

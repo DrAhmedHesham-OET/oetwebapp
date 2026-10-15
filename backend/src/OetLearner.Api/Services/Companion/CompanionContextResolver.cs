@@ -74,7 +74,7 @@ public sealed class CompanionContextResolver(
             ?? new CompanionPreference { UserId = userId };
 
         var professionId = goal?.ProfessionId ?? user?.ActiveProfessionId;
-        var profession = ParseProfession(professionId);
+        var professionConfirmed = TryParseProfession(professionId, out var profession);
 
         var examDate = goal?.TargetExamDate;
         int? daysUntilExam = examDate is null
@@ -122,6 +122,7 @@ public sealed class CompanionContextResolver(
             UserId = userId,
             Profession = profession,
             ProfessionId = professionId,
+            ProfessionConfirmed = professionConfirmed,
             ExamTypeCode = goal?.ExamTypeCode ?? user?.ActiveExamTypeCode,
             ExamDate = examDate,
             DaysUntilExam = daysUntilExam,
@@ -272,14 +273,15 @@ public sealed class CompanionContextResolver(
     /// </summary>
     private static readonly TimeSpan MaxLiveAttemptAge = TimeSpan.FromHours(8);
 
-    private static ExamProfession ParseProfession(string? professionId)
+    /// <summary>False for a blank or unrecognised profession: the placeholder Medicine is then never used as the
+    /// learner's profession (<see cref="CompanionTurnContext.ProfessionConfirmed"/>).</summary>
+    private static bool TryParseProfession(string? professionId, out ExamProfession profession)
     {
-        if (string.IsNullOrWhiteSpace(professionId)) return ExamProfession.Medicine;
+        profession = ExamProfession.Medicine;
+        if (string.IsNullOrWhiteSpace(professionId)) return false;
 
         var normalised = professionId.Replace("-", string.Empty).Replace("_", string.Empty).Trim();
-        return Enum.TryParse<ExamProfession>(normalised, ignoreCase: true, out var parsed)
-            ? parsed
-            : ExamProfession.Medicine;
+        return Enum.TryParse(normalised, ignoreCase: true, out profession);
     }
 
     // OET has no "B+" grade; a free-text goal that is exactly "B+" / "Grade B+" is read as "B".

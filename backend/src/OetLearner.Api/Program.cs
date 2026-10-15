@@ -3323,6 +3323,7 @@ app.MapBillingExpansionV3Endpoints();
 app.MapStripeAccountAdminEndpoints();
 app.MapOet2026CatalogEndpoints();
 app.MapBillingCatalogEndpoints();
+app.MapUltimateReadinessAdminEndpoints();
 app.MapBillingCartEndpoints();
 app.MapBillingCheckoutEndpoints();
 app.MapBillingSubscriptionEndpoints();

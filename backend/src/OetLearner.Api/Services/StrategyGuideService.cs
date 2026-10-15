@@ -569,11 +569,14 @@ public sealed class StrategyGuideService(LearnerDbContext db)
 
     private async Task<AccessScope> LoadAccessScopeAsync(string userId, CancellationToken ct)
     {
-        var activePlanIds = await db.Subscriptions.AsNoTracking()
-            .Where(subscription => subscription.UserId == userId
-                && (subscription.Status == SubscriptionStatus.Active || subscription.Status == SubscriptionStatus.Trial))
-            .Select(subscription => subscription.PlanId)
-            .ToListAsync(ct);
+        var activePlanIds = await ContentHierarchyService.WithIncludedFullCoursePlanIdsAsync(
+            db,
+            await db.Subscriptions.AsNoTracking()
+                .Where(subscription => subscription.UserId == userId
+                    && (subscription.Status == SubscriptionStatus.Active || subscription.Status == SubscriptionStatus.Trial))
+                .Select(subscription => subscription.PlanId)
+                .ToListAsync(ct),
+            ct);
 
         var packageIds = activePlanIds.Count == 0
             ? []

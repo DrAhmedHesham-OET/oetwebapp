@@ -84,3 +84,48 @@ One flagship package, five profession plans (Pharmacy added by Appendix A, 15 Oc
   Allied Health full courses seeded the same way). They are listed on `/subscriptions` and `/catalog` and have a detail page.
 - Nothing was run: no compile, test or browser check happened locally (repo rules). Verification is the `Build images`
   compile and the owner's manual UAT.
+
+## Access and profession mapping (owner review, 16 Oct 2026)
+
+Each Ultimate is a `full_course` plan with its own `Profession`. Course content comes from the matching Full Course.
+
+| Ultimate plan | Plan profession | Includes Full Course | Video scope | Writing / Speaking / Sami profession |
+| --- | --- | --- | --- | --- |
+| `ultimate-medicine` | `medicine` | `full-condensed-medicine`, `-tbook` | FULL_MEDICINE | the candidate's own (`ActiveProfessionId`) |
+| `ultimate-nursing` | `nursing` | `full-nursing`, `-assessment`, `-premium` | FULL_NURSING | the candidate's own |
+| `ultimate-pharmacy` | `pharmacy` | `full-pharmacy` | FULL_PHARMACY | the candidate's own |
+| `ultimate-physiotherapy` | `physiotherapy` | `full-physiotherapy` | FULL_MEDICINE (agreed shared library) | the candidate's own |
+| `ultimate-allied-health` | `other-allied-health` | `full-allied-health` | FULL_MEDICINE (agreed shared library) | the candidate's own |
+
+How "complete access to the Full Course" is enforced (`UltimateCoursePolicy.IncludedFullCourseCodes`, one list):
+
+- Package content rules (programs, modules, lessons, strategy guides): an Ultimate subscription also resolves the
+  included Full Course plan(s) (`ContentHierarchyService.WithIncludedFullCoursePlanIdsAsync`, used by
+  `ContentAccessService` and `StrategyGuideService`).
+- Materials library folders restricted to a Full Course plan are visible to its Ultimate (`MaterialAccessService`).
+- Per-plan video and folder overrides are copied from the Full Course onto the Ultimate by migration
+  `20270205090000_AlignUltimateContentOverridesWithFullCourse` (only where the Ultimate has none).
+- Video scope, Sami, TutorBook and Recalls already follow the plan category / code (`PackageScopePolicy`,
+  `CompanionPackagePolicy`, `PlanModulePolicy`).
+
+Profession-specific behaviour (no silent Medicine):
+
+- Private Speaking has separate **Physiotherapy** and **Modified Allied Health** tracks; the learner form pre-selects the
+  candidate's own profession, the tutor sees the track on every session, and the live-tutor exam draws that
+  profession's cards (`PrivateSpeakingService.ProfessionIdForTrack`). A blank or "Other" track uses the candidate's own
+  registered profession and refuses when there is none.
+- Sami with no valid profession on the account asks the candidate to confirm it (`CompanionTurnContext.ProfessionConfirmed`),
+  and profession-restricted destinations answer `profession_required`, never Medicine.
+- The Writing coach no longer falls back to Medicine rules: no profession, no coaching.
+- Writing grading already fails closed on an unresolvable profession.
+
+Known content gaps (owner decision, nothing was copied from Medicine):
+
+- **Modified Allied Health Writing rulebook** has 210 rules against 351 (Medicine) and 361 (Physiotherapy) and **no
+  allied-specific block**. Medicine has 5 profession-specific rules (`MED-W`), Nursing 12 (`NUR-W`), Pharmacy 15, Physiotherapy
+  15 (`PHY-W`); Allied has none. It also lacks the shared families the other five books carry: `G-W` grammar (140),
+  `DH-W` (50), `OW` (35), `OWN-W` (38) and the owner addenda `OA`..`OA6`. The shared families are profession-neutral and
+  can be ported by id after review; the allied-specific block needs the owner's profession resource.
+- Run **Admin > Ultimate readiness** (`/admin/ultimate-readiness`) for the live PASS / WARN / FAIL per profession: plan,
+  Full Course link, video scope and counts, papers, Writing task bank and approved grading pack, role-play cards,
+  rulebook coverage, TutorBook and Sami. It is read-only and never runs on a schedule or in CI.

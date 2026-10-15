@@ -57,7 +57,7 @@ public sealed class MaterialAccessService(
             .OrderBy(f => f.SortOrder)
             .ToListAsync(ct);
 
-        var (planId, planCode, planDatabaseId, cohortIds, sponsorIds) = await ResolveMembershipsAsync(entitlement, userId, ct);
+        var (planId, planCode, planDatabaseId, cohortIds, sponsorIds, includedPlanKeys) = await ResolveMembershipsAsync(entitlement, userId, ct);
 
         var folderDict = allFolders.ToDictionary(f => f.Id);
         var visibleFolderIds = new HashSet<string>();
@@ -117,7 +117,7 @@ public sealed class MaterialAccessService(
 
         foreach (var folder in allFolders)
         {
-            if (IsFolderVisible(folder, folderDict, planId, planCode, planDatabaseId, cohortIds, sponsorIds)
+            if (IsFolderVisible(folder, folderDict, planId, planCode, planDatabaseId, cohortIds, sponsorIds, includedPlanKeys)
                 && IsContentScopeVisible(folder, folderDict, scopeEntitlement, disciplineUniverse, learnerDisciplines, basicEnglishScope)
                 && (navigableFolderScope is null || navigableFolderScope.Contains(folder.Id)))
                 visibleFolderIds.Add(folder.Id);
@@ -228,7 +228,7 @@ public sealed class MaterialAccessService(
             .ToListAsync(ct);
 
         var folderDict = allFolders.ToDictionary(f => f.Id);
-        var (planId, planCode, planDatabaseId, cohortIds, sponsorIds) = await ResolveMembershipsAsync(entitlement, userId, ct);
+        var (planId, planCode, planDatabaseId, cohortIds, sponsorIds, includedPlanKeys) = await ResolveMembershipsAsync(entitlement, userId, ct);
         // Mirror the tree's discipline gate so a learner cannot download another discipline's
         // file by guessing its mediaAssetId (defence in depth alongside GetVisibleTreeAsync).
         var (disciplineUniverse, learnerDisciplines) = isAdmin
@@ -245,7 +245,7 @@ public sealed class MaterialAccessService(
         // same folder that grants it.
         return files.Any(file =>
             folderDict.TryGetValue(file.FolderId!, out var folder)
-            && IsFolderVisible(folder, folderDict, planId, planCode, planDatabaseId, cohortIds, sponsorIds)
+            && IsFolderVisible(folder, folderDict, planId, planCode, planDatabaseId, cohortIds, sponsorIds, includedPlanKeys)
             && IsContentScopeVisible(folder, folderDict, scopeEntitlement, disciplineUniverse, learnerDisciplines, basicEnglishScope)
             && IsMaterialFileSubtestInScope(file, folderDict, scopeEntitlement)
             && (contentFolderScope is null || contentFolderScope.Contains(folder.Id)));
@@ -261,7 +261,8 @@ public sealed class MaterialAccessService(
         string? planCode,
         string? planDatabaseId,
         HashSet<string> cohortIds,
-        HashSet<string> sponsorIds)
+        HashSet<string> sponsorIds,
+        IReadOnlyCollection<string>? includedPlanKeys = null)
     {
         // Verify every ancestor is also published
         var current = folder;
@@ -279,7 +280,7 @@ public sealed class MaterialAccessService(
         return effectiveMode switch
         {
             MaterialAudienceMode.Everyone => true,
-            MaterialAudienceMode.Restricted => MatchesAudience(effectiveAudiences, planId, planCode, planDatabaseId, cohortIds, sponsorIds),
+            MaterialAudienceMode.Restricted => MatchesAudience(effectiveAudiences, planId, planCode, planDatabaseId, cohortIds, sponsorIds, includedPlanKeys),
             _ => false, // Inherit with no explicit ancestor → hidden (safe default)
         };
     }
@@ -307,7 +308,8 @@ public sealed class MaterialAccessService(
         string? planCode,
         string? planDatabaseId,
         HashSet<string> cohortIds,
-        HashSet<string> sponsorIds)
+        HashSet<string> sponsorIds,
+        IReadOnlyCollection<string>? includedPlanKeys = null)
     {
         foreach (var row in audiences)
         {
@@ -323,6 +325,9 @@ public sealed class MaterialAccessService(
                         || (!string.IsNullOrWhiteSpace(planCode) && row.TargetId == planCode)
                         || (!string.IsNullOrWhiteSpace(planDatabaseId) && row.TargetId == planDatabaseId))
                         return true;
+                    // An Ultimate plan also holds the audience of the Full Course(s) it includes (code or id).
+                    if (includedPlanKeys is { Count: > 0 } && includedPlanKeys.Contains(row.TargetId))
+                        return true;
                     break;
                 case "cohort":
                     if (cohortIds.Contains(row.TargetId))
@@ -337,7 +342,7 @@ public sealed class MaterialAccessService(
         return false;
     }
 
-    private async Task<(string? planId, string? planCode, string? planDatabaseId, HashSet<string> cohortIds, HashSet<string> sponsorIds)>
+    private async Task<(string? planId, string? planCode, string? planDatabaseId, HashSet<string> cohortIds, HashSet<string> sponsorIds, HashSet<string> includedPlanKeys)>
         ResolveMembershipsAsync(EffectiveEntitlementSnapshot entitlement, string userId, CancellationToken ct)
     {
         // Resolve the BillingPlan.Id for the user's plan.
@@ -368,12 +373,29 @@ public sealed class MaterialAccessService(
             .Select(l => l.SponsorId)
             .ToListAsync(ct);
 
+        // Ultimate: the code and the row id of every Full Course it includes, so a folder restricted to that
+        // Full Course's plan is visible to the Ultimate learner too.
+        var includedPlanKeys = new HashSet<string>(StringComparer.Ordinal);
+        var includedCodes = UltimateCoursePolicy.IncludedFullCourseCodes(entitlement.PlanCode ?? entitlement.PlanId);
+        if (includedCodes.Count > 0)
+        {
+            foreach (var code in includedCodes) includedPlanKeys.Add(code);
+            var includedCodeArray = includedCodes.ToArray();
+            var includedIds = await db.BillingPlans
+                .AsNoTracking()
+                .Where(p => includedCodeArray.Contains(p.Code))
+                .Select(p => p.Id)
+                .ToListAsync(ct);
+            foreach (var id in includedIds) includedPlanKeys.Add(id);
+        }
+
         return (
             entitlement.PlanId,
             entitlement.PlanCode,
             planDatabaseId,
             new HashSet<string>(cohortIds),
-            new HashSet<string>(sponsorIds)
+            new HashSet<string>(sponsorIds),
+            includedPlanKeys
         );
     }
 

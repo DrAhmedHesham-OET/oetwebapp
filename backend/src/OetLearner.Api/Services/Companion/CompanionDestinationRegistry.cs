@@ -384,10 +384,11 @@ public sealed class CompanionDestinationRegistry(
             new(false, destination.Id, destination.Title, null, reason, destination.Kind, scope,
                 Unmapped: destination.Unmapped, Description: destination.Description);
 
-        if (destination.Professions is { Count: > 0 } professions
-            && !professions.Contains(context.Profession))
+        if (destination.Professions is { Count: > 0 } professions)
         {
-            return Refuse("wrong_profession");
+            // No valid profession on file: ask for it instead of testing the Medicine placeholder.
+            if (!context.ProfessionConfirmed) return Refuse("profession_required");
+            if (!professions.Contains(context.Profession)) return Refuse("wrong_profession");
         }
 
         // Expiry, checked before the module gate.

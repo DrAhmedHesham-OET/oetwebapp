@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { MotionSection, MotionItem } from '@/components/ui/motion-primitives';
@@ -88,8 +88,21 @@ type Booking = {
   createdAt: string;
 };
 
-const PROFESSION_TRACKS = ['Medicine', 'Nursing', 'Pharmacy', 'Dentistry', 'Other'] as const;
+const PROFESSION_TRACKS = ['Medicine', 'Nursing', 'Pharmacy', 'Dentistry', 'Physiotherapy', 'Modified Allied Health', 'Other'] as const;
 type ProfessionTrack = (typeof PROFESSION_TRACKS)[number];
+
+/** Pre-selects the candidate's own registered profession; never silently Medicine. */
+function trackForProfession(professionId?: string | null): ProfessionTrack {
+  switch ((professionId ?? '').trim().toLowerCase()) {
+    case 'medicine': return 'Medicine';
+    case 'nursing': return 'Nursing';
+    case 'pharmacy': return 'Pharmacy';
+    case 'dentistry': return 'Dentistry';
+    case 'physiotherapy': return 'Physiotherapy';
+    case 'other-allied-health': return 'Modified Allied Health';
+    default: return 'Other';
+  }
+}
 
 /** Formats a slot's minor-unit price as a localized currency string for the PayPal button. */
 function formatSlotPrice(slot: Slot): string {
@@ -230,7 +243,12 @@ export default function PrivateSpeakingPage() {
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
   const [rescheduleTarget, setRescheduleTarget] = useState<Booking | null>(null);
   const [bookingNotes, setBookingNotes] = useState('');
-  const [professionTrack, setProfessionTrack] = useState<ProfessionTrack>('Medicine');
+  const [professionTrack, setProfessionTrack] = useState<ProfessionTrack>(() => trackForProfession(user?.activeProfessionId));
+  // The profile can arrive after first render: follow it until the candidate picks a track themselves.
+  const trackChosen = useRef(false);
+  useEffect(() => {
+    if (!trackChosen.current) setProfessionTrack(trackForProfession(user?.activeProfessionId));
+  }, [user?.activeProfessionId]);
   // Speaking module rebuild (2026-06-11): book a free practice session or a
   // structured two-card exam (tutor plays the patient; tutor marks it).
   const [bookingFormat, setBookingFormat] = useState<'practice' | 'exam'>('practice');
@@ -892,7 +910,7 @@ export default function PrivateSpeakingPage() {
                 id="profession-track"
                 label="Profession track"
                 value={professionTrack}
-                onChange={e => setProfessionTrack(e.target.value as ProfessionTrack)}
+                onChange={e => { trackChosen.current = true; setProfessionTrack(e.target.value as ProfessionTrack); }}
                 options={PROFESSION_TRACKS.map(track => ({ value: track, label: track }))}
                 className="py-2.5"
               />

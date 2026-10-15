@@ -40,6 +40,29 @@ public static class UltimateCoursePolicy
         "ultimate-pharmacy",
     ];
 
+    /// <summary>
+    /// The existing Full Course plan code(s) an Ultimate plan includes in full (owner order 2026-10-16: each
+    /// Ultimate grants complete access to its corresponding Full Course, all videos, sessions and materials).
+    /// Physiotherapy and Modified Allied Health map to their own Full Course; both of those, like their
+    /// Full Courses, read the shared Medicine video library by profession scope. Nursing and Medicine include every
+    /// Full Course tier of that profession. Empty for anything that is not an Ultimate plan.
+    /// </summary>
+    public static IReadOnlyList<string> IncludedFullCourseCodes(string? planCodeOrId)
+    {
+        if (!IsUltimatePlanCode(planCodeOrId)) return [];
+        var value = planCodeOrId!.Trim().ToLowerInvariant();
+        if (value.StartsWith("plan_", StringComparison.Ordinal)) value = value[5..];
+        return value switch
+        {
+            "ultimate-medicine" => ["full-condensed-medicine", "full-condensed-medicine-tbook"],
+            "ultimate-nursing" => ["full-nursing", "full-nursing-assessment", "full-nursing-premium"],
+            "ultimate-pharmacy" => ["full-pharmacy"],
+            "ultimate-physiotherapy" => ["full-physiotherapy"],
+            "ultimate-allied-health" => ["full-allied-health"],
+            _ => [],
+        };
+    }
+
     /// <summary>True for an Ultimate plan code or its <c>plan_</c> row Id (case-insensitive, trimmed).</summary>
     public static bool IsUltimatePlanCode(string? planCodeOrId)
     {

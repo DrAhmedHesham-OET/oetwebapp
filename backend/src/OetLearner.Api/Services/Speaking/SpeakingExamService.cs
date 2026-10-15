@@ -183,9 +183,10 @@ public sealed class SpeakingExamService(
             }
         }
 
-        var profession = string.IsNullOrWhiteSpace(booking.ProfessionTrack)
-            ? "medicine"
-            : booking.ProfessionTrack!.Trim().ToLowerInvariant();
+        // The booked track picks the card bank. A blank or "Other" track uses the learner's own registered
+        // profession (and refuses when there is none): it is never silently Medicine.
+        var profession = PrivateSpeakingService.ProfessionIdForTrack(booking.ProfessionTrack)
+            ?? await ResolveOwnProfessionAsync(userId, ct);
 
         var (cardA, cardB, resolvedProfession) = await ResolveCardsAsync(userId, mockSetId: null, profession, ct);
 

@@ -145,6 +145,7 @@ The owner tests the live product by hand and reports bugs; the agent fixes them 
   (`max_tokens=32` returns empty content with `finish_reason=length`; `512` returns the answer). The row
   therefore stays **inactive, keyless and auto-select OFF** until the account is funded and the probe has
   been run. Do not enable it before both. Evidence and the ordered enablement steps: `docs/ops/ZAI-PROVIDER.md` §7-§9.
+- **Owner-requested carve-out (2026-10-16, Ultimate readiness report):** the owner's order for a PASS/FAIL check of the five Ultimate OET Course plans per profession is met by an on-demand, admin-only **Ultimate readiness report** (`GET /v1/admin/ultimate-readiness`, `UltimateReadinessCheck`, page `/admin/ultimate-readiness`) that reads production plan, content, task-bank, rulebook and TutorBook data on an admin click. It is read-only, calls no AI provider, creates no account, never runs on a schedule and never in CI. CI still runs no tests of any kind.
 - **Standing product rules still bind** (Max never off, the $0 Writing rule, Writing house style, scoring and rulebook
   invariants, the Speaking Provisional label ...). With no CI test enforcing them, agents follow them by reading the rules.
 

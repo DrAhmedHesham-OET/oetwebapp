@@ -58,6 +58,12 @@ public sealed record CompanionTurnContext
     /// <summary>Raw profession id as stored, for diagnostics and citations.</summary>
     public string? ProfessionId { get; init; }
 
+    /// <summary>
+    /// False when the learner has no valid profession on file. <see cref="Profession"/> then holds a placeholder
+    /// only; nothing may treat it as the learner's profession. Sami asks the learner to confirm theirs.
+    /// </summary>
+    public bool ProfessionConfirmed { get; init; } = true;
+
     public string? ExamTypeCode { get; init; }
 
     public DateOnly? ExamDate { get; init; }

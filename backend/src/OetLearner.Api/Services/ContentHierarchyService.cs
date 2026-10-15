@@ -204,20 +204,56 @@ public class ContentHierarchyService(LearnerDbContext db)
 
     // ── Package Access Resolution ──
 
+    /// <summary>
+    /// The learner's plan ids plus, for an Ultimate plan, the plan id(s) of the Full Course(s) it includes, so an
+    /// Ultimate learner gets every program, module, lesson and material the matching Full Course package grants
+    /// (<see cref="Entitlements.UltimateCoursePolicy.IncludedFullCourseCodes"/>). A plan that is not Ultimate is
+    /// returned unchanged. Static so every package-rule reader (content access, strategy guides) shares one rule.
+    /// </summary>
+    public static async Task<List<string>> WithIncludedFullCoursePlanIdsAsync(
+        LearnerDbContext db, IEnumerable<string> planIds, CancellationToken ct)
+    {
+        var result = planIds.Where(id => !string.IsNullOrEmpty(id)).Distinct(StringComparer.Ordinal).ToList();
+        var codes = result
+            .SelectMany(id => Entitlements.UltimateCoursePolicy.IncludedFullCourseCodes(id))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (codes.Count == 0) return result;
+
+        var included = await db.BillingPlans.AsNoTracking()
+            .Where(plan => codes.Contains(plan.Code))
+            .Select(plan => plan.Id)
+            .ToListAsync(ct);
+        foreach (var id in included)
+        {
+            if (!result.Contains(id, StringComparer.Ordinal)) result.Add(id);
+        }
+        return result;
+    }
+
     public async Task<HashSet<string>> ResolveAccessibleContentIdsAsync(string userId, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
 
-        // Resolve all eligible rules in one command. Joining subscriptions here preserves
-        // the union of every active plan while ensuring only published packages participate.
+        var activePlanIds = await WithIncludedFullCoursePlanIdsAsync(
+            db,
+            await db.Subscriptions.AsNoTracking()
+                .Where(subscription => subscription.UserId == userId
+                                       && subscription.Status == SubscriptionStatus.Active)
+                .Select(subscription => subscription.PlanId)
+                .Distinct()
+                .ToListAsync(ct),
+            ct);
+        if (activePlanIds.Count == 0) return [];
+
+        // Resolve all eligible rules in one command: the union of every active plan (and the Full Course an
+        // Ultimate plan includes), published packages only.
         var rules = await (
                 from rule in db.PackageContentRules.AsNoTracking()
                 join package in db.ContentPackages.AsNoTracking()
                     on rule.PackageId equals package.Id
-                join subscription in db.Subscriptions.AsNoTracking()
-                    on package.BillingPlanId equals subscription.PlanId
-                where subscription.UserId == userId
-                      && subscription.Status == SubscriptionStatus.Active
+                where package.BillingPlanId != null
+                      && activePlanIds.Contains(package.BillingPlanId)
                       && package.Status == ContentStatus.Published
                 select new { rule.PackageId, rule.RuleType, rule.TargetType, rule.TargetId })
             .Distinct()

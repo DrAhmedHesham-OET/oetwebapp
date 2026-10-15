@@ -36,6 +36,8 @@ type ExpertSession = {
   id: string; learnerUserId: string; status: string; sessionStartUtc: string;
   durationMinutes: number;
   learnerRating: number | null; learnerFeedback: string | null;
+  /** Candidate's booked profession track (Medicine, Nursing, Pharmacy, Dentistry, Physiotherapy, Modified Allied Health, Other). */
+  professionTrack?: string | null;
 };
 
 type AvailabilityRule = {
@@ -514,6 +516,7 @@ export default function ExpertPrivateSpeakingPage() {
                       <div>
                         <div className="flex items-center gap-2 mb-1">
                           <StatusBadge status={session.status} />
+                          {session.professionTrack && <Badge variant="default">{session.professionTrack}</Badge>}
                           {isStartingSoon && <span className="text-xs text-warning-strong font-medium animate-pulse">Starting soon</span>}
                         </div>
                         <p className="text-sm font-medium text-navy">
@@ -576,6 +579,7 @@ export default function ExpertPrivateSpeakingPage() {
                       <div>
                         <div className="flex items-center gap-2 mb-1">
                           <StatusBadge status={session.status} />
+                          {session.professionTrack && <Badge variant="default">{session.professionTrack}</Badge>}
                           {session.learnerRating != null && (
                             <span className="text-xs text-amber-500">
                               {'★'.repeat(session.learnerRating)}{'☆'.repeat(5 - session.learnerRating)}

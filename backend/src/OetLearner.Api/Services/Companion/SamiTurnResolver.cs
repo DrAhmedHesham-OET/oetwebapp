@@ -880,6 +880,15 @@ public sealed class SamiTurnResolver(
                         "Enta fe nos mo7awla ma7meya, fa mesh hafta7 nashat tany. Khalles w ab3at el awwal w b3dein es2alny tany."),
                     "locked", r.Id, null, r.Reason);
 
+            case "profession_required":
+                return new Built(
+                    L(lang,
+                        $"**{r.Title}** depends on your profession, and I don't have a valid one on your account. Which profession are you preparing for: Medicine, Nursing, Pharmacy, Dentistry, Physiotherapy or Modified Allied Health? Please confirm it in your profile and I'll open it.",
+                        $"**{r.Title}** تعتمد على مهنتك، وليست لدي مهنة صالحة في حسابك. ما المهنة التي تستعد لها: الطب، التمريض، الصيدلة، طب الأسنان، العلاج الطبيعي أم المهن الصحية المساندة المعدّلة؟ يرجى تأكيدها في ملفك الشخصي وسأفتحها لك.",
+                        $"**{r.Title}** بتعتمد على مهنتك، ومفيش مهنة صالحة على حسابك. بتحضّر لأنهي مهنة: طب، تمريض، صيدلة، أسنان، علاج طبيعي ولا مهن صحية مساندة معدّلة؟ أكّدها من ملفك الشخصي وأنا هفتحها لك.",
+                        $"**{r.Title}** bet3temed 3ala mehnetak, w mafeesh mehna saleha 3ala 7esabak. Betet7aded le anhy mehna: Medicine, Nursing, Pharmacy, Dentistry, Physiotherapy wala Modified Allied Health? Ekkedha men el profile w ana hafta7ha lak."),
+                    "locked", r.Id, null, r.Reason);
+
             case "surface_disabled":
                 return new Built(
                     L(lang,

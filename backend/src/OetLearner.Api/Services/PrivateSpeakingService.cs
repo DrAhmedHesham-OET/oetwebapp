@@ -232,8 +232,24 @@ public sealed partial class PrivateSpeakingService(
         return changed;
     }
 
+    // Physiotherapy and Modified Allied Health are their own tracks (owner order 2026-10-16): a tutor must see the
+    // candidate's real profession, and the exam draws that profession's role-play cards (see ProfessionIdForTrack).
     private static readonly string[] ValidProfessionTracks =
-        ["Medicine", "Nursing", "Pharmacy", "Dentistry", "Other"];
+        ["Medicine", "Nursing", "Pharmacy", "Dentistry", "Physiotherapy", "Modified Allied Health", "Other"];
+
+    /// <summary>Canonical profession id for a stored track, or null for blank / "Other" (the caller then uses the
+    /// learner's own registered profession; it never defaults to Medicine).</summary>
+    internal static string? ProfessionIdForTrack(string? track) =>
+        track?.Trim().ToLowerInvariant() switch
+        {
+            "medicine" => "medicine",
+            "nursing" => "nursing",
+            "pharmacy" => "pharmacy",
+            "dentistry" => "dentistry",
+            "physiotherapy" => "physiotherapy",
+            "modified allied health" => "other-allied-health",
+            _ => null,
+        };
 
     /// <summary>Clamp a candidate-supplied profession track to the five known
     /// values (PDF §3.2.4). Blank → null; any unknown non-blank value → "Other",
