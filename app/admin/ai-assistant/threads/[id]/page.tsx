@@ -9,6 +9,7 @@ import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
+import { MarkdownContent } from '@/components/ui/markdown-content';
 import { Modal } from '@/components/ui/modal';
 import { Toast } from '@/components/ui/alert';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
@@ -52,10 +53,22 @@ interface ThreadDetail {
 
 type PageStatus = 'loading' | 'success' | 'error';
 
-function MessageBubble({ message }: { message: ThreadMessage }) {
+/**
+ * One stored Sami turn.
+ *
+ * A thread is a transcript, not a debugger: the answer is rendered exactly as the
+ * chat renders it (plain, readable markdown — no code mini-boxes), and tool calls,
+ * tool results and tool-role rows stay hidden unless the admin explicitly switches
+ * technical details on. That keeps the "normal answer = normal words, tools are
+ * invisible, technical detail only when asked" contract true on this screen too.
+ */
+function MessageBubble({ message, showTechnical }: { message: ThreadMessage; showTechnical: boolean }) {
   const isUser = message.role === 'user';
   const isTool = message.role === 'tool';
   const isSystem = message.role === 'system';
+
+  // Tool-role rows carry only the internal lookup; never shown in normal mode.
+  if (isTool && !showTechnical) return null;
 
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
@@ -82,9 +95,13 @@ function MessageBubble({ message }: { message: ThreadMessage }) {
           <span className="text-xs text-admin-fg-muted">{new Date(message.createdAt).toLocaleTimeString()}</span>
         </div>
 
-        <div className="whitespace-pre-wrap text-sm leading-relaxed">{message.content}</div>
+        {isUser || isSystem ? (
+          <div className="whitespace-pre-wrap text-sm leading-relaxed">{message.content}</div>
+        ) : (
+          <MarkdownContent markdown={message.content} className="text-sm leading-relaxed" plain />
+        )}
 
-        {message.toolCalls && message.toolCalls.length > 0 && (
+        {showTechnical && message.toolCalls && message.toolCalls.length > 0 && (
           <div className="mt-2 space-y-1">
             {message.toolCalls.map((tc) => (
               <div key={tc.id} className="rounded-admin border border-admin-border bg-admin-bg-surface p-2">
@@ -98,7 +115,7 @@ function MessageBubble({ message }: { message: ThreadMessage }) {
           </div>
         )}
 
-        {message.toolResult && (
+        {showTechnical && message.toolResult && (
           <div className="mt-2 rounded-admin border border-admin-border bg-admin-bg-surface p-2">
             <p className="text-xs font-bold text-[var(--admin-success)]">
               <Wrench className="mr-1 inline-block h-3 w-3" />
@@ -122,6 +139,8 @@ export default function AiAssistantThreadDetailPage() {
   const [messages, setMessages] = useState<ThreadMessage[]>([]);
   const [archiving, setArchiving] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  // Technical detail (raw tool calls / results) is opt-in, never the default view.
+  const [showTechnical, setShowTechnical] = useState(false);
   const [toast, setToast] = useState<ToastState>(null);
 
   const loadThread = useCallback(async () => {
@@ -210,6 +229,16 @@ export default function AiAssistantThreadDetailPage() {
       actions={
         thread ? (
           <>
+            <Button
+              variant={showTechnical ? 'primary' : 'secondary'}
+              size="sm"
+              onClick={() => setShowTechnical((v) => !v)}
+              aria-pressed={showTechnical}
+              title="Show the internal tool calls and results Sami used"
+            >
+              <Wrench className="h-4 w-4" />
+              {showTechnical ? 'Hide technical details' : 'Show technical details'}
+            </Button>
             <Button variant="secondary" size="sm" onClick={handleExport}>
               <Download className="h-4 w-4" />
               Export
@@ -235,7 +264,9 @@ export default function AiAssistantThreadDetailPage() {
                       {messages.length === 0 ? (
                         <p className="py-8 text-center text-sm text-admin-fg-muted">No messages in this thread.</p>
                       ) : (
-                        messages.map((msg) => <MessageBubble key={msg.id} message={msg} />)
+                        messages.map((msg) => (
+                            <MessageBubble key={msg.id} message={msg} showTechnical={showTechnical} />
+                          ))
                       )}
                     </div>
                   </CardContent>
