@@ -620,8 +620,9 @@ export function maxRouteFailures(repoRoot = root) {
     failures.push('appsettings.json: PinnedProviderCode must be writing-claude-sub');
   }
 
-  // Owner-set order (amended rule, 2026-10-09). The saved order has exactly ONE writer, nothing a run observes may reach
-  // it, and the built-in default order starts with Max.
+  // Owner-set order (amended rule, 2026-10-09; permanent order confirmed 2026-10-15). The saved order has exactly
+  // ONE writer, nothing a run observes may reach it, and the built-in default order starts with the paid Anthropic
+  // API while keeping a Claude Max hop present AND enabled (API first, Max never off).
   const orderWriter = /AiPipelineStages\.(Add|Remove|Update)\s*\(|AiPipelineStageRevisions\.(Add|Remove|Update)\s*\(|\.ChainJson\s*=(?!=)/;
   for (const file of listCsFiles(apiRoot)) {
     const relativePath = relative(apiRoot, file).split(sep).join('/');
@@ -633,8 +634,13 @@ export function maxRouteFailures(repoRoot = root) {
   const pipelineModels = join(apiRoot, 'Services', 'AiPipeline', 'AiPipelineModels.cs');
   const modelsText = existsSync(pipelineModels) ? readFileSync(pipelineModels, 'utf8') : '';
   for (const stage of ['WritingGrade', 'SpeakingGrade']) {
-    if (!new RegExp(`AiPipelineStageKeys\\.${stage}\\s*=>\\s*\\[\\s*new\\(MaxProvider`).test(modelsText)) {
-      failures.push(`AiPipelineModels.cs: the built-in ${stage} order must start with Max (MaxProvider)`);
+    if (!new RegExp(`AiPipelineStageKeys\\.${stage}\\s*=>\\s*\\[\\s*new\\(ClaudeApiProvider`).test(modelsText)) {
+      failures.push(`AiPipelineModels.cs: the built-in ${stage} order must start with the Anthropic API (ClaudeApiProvider)`);
+    }
+    const blockMatch = modelsText.match(new RegExp(`AiPipelineStageKeys\\.${stage}\\s*=>\\s*\\[([\\s\\S]*?)\\]`));
+    const block = blockMatch ? blockMatch[1] : '';
+    if (!/new\(MaxProvider,\s*ClaudeModel,\s*true,/.test(block)) {
+      failures.push(`AiPipelineModels.cs: the built-in ${stage} order must keep an enabled Claude Max hop (MaxProvider)`);
     }
   }
   const storeText = existsSync(join(apiRoot, 'Services', 'AiPipeline', 'AiPipelineStore.cs'))

@@ -49,7 +49,10 @@ public sealed partial class SpeakingAiAssessmentService(
     OetLearner.Api.Services.AiPipeline.ISubscriptionAccountStateProvider? accountState = null,
     // Promotional-credit protection (owner directive 2026-10-09): demotes/drops the paid API hop when the
     // credit grant runs low. Optional LAST parameter, absent = the plan runs exactly as resolved.
-    OetLearner.Api.Services.AiPipeline.IAiCreditGuard? creditGuard = null)
+    OetLearner.Api.Services.AiPipeline.IAiCreditGuard? creditGuard = null,
+    // Durable reviewer performance rows for the dashboard and the daily report (owner directive 2026-10-15).
+    // Monitoring only, off the candidate critical path. Optional LAST parameter.
+    OetLearner.Api.Services.Ai.Review.IAiReviewerRunRecorder? reviewerRuns = null)
 {
     // v3 (4 Oct 2026): the system prompt now carries the official OET band descriptors and the
     // "rules guide, never deduct" principles; the model is no longer asked for a readiness band
@@ -566,9 +569,17 @@ Scoring rules:
         }
         else
         {
+            var reviewerStartedAt = DateTimeOffset.UtcNow;
+            var reviewerStopwatch = System.Diagnostics.Stopwatch.StartNew();
             var reviewed = await SpeakingGradeReviewer.ReviewAsync(aiGateway, gradeRequest, aiResult, logger, ct, input.LogKey, plan: reviewPlan);
+            reviewerStopwatch.Stop();
             completion = reviewed.Completion;
             review = reviewed.Trace;
+            if (reviewerRuns is not null)
+            {
+                await RecordSpeakingReviewerRunAsync(
+                    reviewerRuns, input.LogKey, reviewerStartedAt, (int)reviewerStopwatch.ElapsedMilliseconds, review, ct);
+            }
         }
 
         var parsed = ParseAssessment(completion);

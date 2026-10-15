@@ -1989,6 +1989,14 @@ builder.Services.Configure<OetLearner.Api.Services.AiPipeline.AiPipelineCreditGu
     builder.Configuration.GetSection(OetLearner.Api.Services.AiPipeline.AiPipelineCreditGuardOptions.SectionName));
 builder.Services.AddScoped<OetLearner.Api.Services.AiPipeline.IAiCreditGuard,
     OetLearner.Api.Services.AiPipeline.AiCreditGuard>();
+// Anthropic credit probe (owner directive 2026-10-15): a best-effort availability/exhaustion check with the
+// configured key, because Anthropic publishes no credit-balance API. Admin page / daily report only.
+builder.Services.Configure<OetLearner.Api.Services.AiPipeline.AnthropicCreditProbeOptions>(
+    builder.Configuration.GetSection(OetLearner.Api.Services.AiPipeline.AnthropicCreditProbeOptions.SectionName));
+builder.Services.AddHttpClient(OetLearner.Api.Services.AiPipeline.AnthropicCreditProbeOptions.DefaultHttpClientName,
+    client => { client.Timeout = TimeSpan.FromSeconds(30); });
+builder.Services.AddScoped<OetLearner.Api.Services.AiPipeline.IAnthropicCreditProbe,
+    OetLearner.Api.Services.AiPipeline.AnthropicCreditProbe>();
 builder.Services.AddHostedService<OetLearner.Api.Services.AiPipeline.LiveVoiceRoutingRefresher>();
 // Owner-authored scheduled order changes (e.g. "Claude Max first from 25 Oct 2026"): applied automatically when due.
 builder.Services.AddHostedService<OetLearner.Api.Services.AiPipeline.AiPipelineScheduleWorker>();
@@ -2625,6 +2633,18 @@ builder.Services.Configure<OetLearner.Api.Services.Writing.Review.WritingReviewO
     builder.Configuration.GetSection(OetLearner.Api.Services.Writing.Review.WritingReviewOptions.SectionName));
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.Review.IWritingGradeReviewer,
     OetLearner.Api.Services.Writing.Review.WritingGradeReviewer>();
+// Durable reviewer performance rows for the dashboard and the daily report (owner directive 2026-10-15).
+// Best effort and off the candidate critical path: it uses its own DI scope and swallows every failure.
+builder.Services.AddSingleton<OetLearner.Api.Services.Ai.Review.IAiReviewerRunRecorder,
+    OetLearner.Api.Services.Ai.Review.AiReviewerRunRecorder>();
+// Reviewer performance + the automated Daily AI Cost & Usage Report (owner directive 2026-10-15). The report
+// separates API USD costs from subscription usage, never invents a subscription percentage and never presents an
+// estimate as a provider-verified invoice.
+builder.Services.AddSingleton<OetLearner.Api.Services.AiPipeline.IReviewerPerformanceService,
+    OetLearner.Api.Services.AiPipeline.ReviewerPerformanceService>();
+builder.Services.AddScoped<OetLearner.Api.Services.AiReporting.IAiCostReportService,
+    OetLearner.Api.Services.AiReporting.AiCostReportService>();
+builder.Services.AddHostedService<OetLearner.Api.Services.AiReporting.AiCostReportWorker>();
 // Shared secondary-reviewer capacity for Writing AND Speaking (Reviewer:Shared). One bounded FIFO gate + one
 // automatic API fallback, both static singletons so the Writing (DI) reviewer and the static Speaking reviewer use
 // the same limits. CODEX_REVIEWER_MAX_CONCURRENCY is honoured as a flat env override of MaxConcurrency.
@@ -3342,6 +3362,7 @@ app.MapAdminCampaignEndpoints();
 app.MapAdminLaunchReadinessEndpoints();
 app.MapAiUsageAdminEndpoints();
 app.MapAiPipelineAdminEndpoints();
+app.MapAiCostReportAdminEndpoints();
 app.MapAiOperationsAdminEndpoints();
 app.MapAdminOpsSnapshotEndpoints();
 app.MapAiEscalationAdminEndpoints();

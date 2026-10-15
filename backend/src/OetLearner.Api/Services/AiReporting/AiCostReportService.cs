@@ -1,0 +1,961 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Data;
+using OetLearner.Api.Domain;
+using OetLearner.Api.Services.AiPipeline;
+using OetLearner.Api.Services.Speaking;
+using OetLearner.Api.Services.Writing;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
+
+namespace OetLearner.Api.Services.AiReporting;
+
+/// <summary>
+/// Builds and delivers the automated Daily AI Cost &amp; Usage Report (owner directive 2026-10-15). The report
+/// always separates API financial cost (USD) from subscription usage (%), never presents an internal estimate as
+/// a provider-verified invoice, and never invents a subscription percentage — an unmeasurable figure is "Unknown".
+///
+/// <para>
+/// The candidate-facing 15-minute result release is not involved anywhere in this service: reviewer timing is
+/// reported for internal monitoring only and never shortens, bypasses or changes that release.
+/// </para>
+/// </summary>
+public sealed class AiCostReportService(
+    IServiceScopeFactory scopeFactory,
+    IWritingSubscriptionQuotaService claudeQuota,
+    ICodexSubscriptionQuotaService codexQuota,
+    ISubscriptionAccountPool accountPool,
+    ISubscriptionAccountStateProvider accountState,
+    IAnthropicCreditProbe creditProbe,
+    IAiPipelineOverviewService overview,
+    IReviewerPerformanceService reviewerPerformance,
+    IEmailSender emailSender,
+    TimeProvider clock,
+    ILogger<AiCostReportService> logger) : IAiCostReportService
+{
+    // A mock is two cards; the per-mock figure is derived from the per-card average and labelled as such.
+    private const int CardsPerMock = 2;
+
+    public async Task<AiCostReport> BuildAsync(DateTimeOffset periodStart, DateTimeOffset periodEnd, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+
+        var groups = await AiUsageLedger.LoadGroupsAsync(db, periodStart, periodEnd, null, ct);
+        var freshness = await db.AiUsageRecords.AsNoTracking()
+            .Where(r => r.CreatedAt < periodEnd)
+            .OrderByDescending(r => r.CreatedAt)
+            .Select(r => (DateTimeOffset?)r.CreatedAt)
+            .FirstOrDefaultAsync(ct) ?? periodStart;
+
+        var providers = BuildProviders(groups);
+        var gross = providers.Sum(p => p.CostUsd);
+        var subscriptionEquivalent = groups.Where(g => g.IsSubscription && g.FromRateCard).Sum(g => g.PricedUsd);
+
+        var credits = await CreditLinesAsync(db, ct);
+        var promoConsumed = credits.Where(c => c.Kind == AiCreditGrantKinds.ApiCredit).Sum(c => c.ConsumedUsd);
+        var promoRemaining = credits.Where(c => c.Kind == AiCreditGrantKinds.ApiCredit)
+            .Sum(c => c.RemainingUsd ?? 0m);
+        var estimatedPayable = Math.Max(0m, gross - promoConsumed);
+
+        var money = new AiCostReportMoney(
+            GrossApiUsd: Math.Round(gross, 4),
+            PromoCreditsConsumedUsd: Math.Round(promoConsumed, 4),
+            PromoCreditsRemainingUsd: Math.Round(promoRemaining, 4),
+            EstimatedPayableUsd: Math.Round(estimatedPayable, 4),
+            SubscriptionApiEquivalentUsd: Math.Round(subscriptionEquivalent, 4),
+            // Never true today: no provider invoice import exists, so every USD figure is an internal estimate.
+            ProviderVerified: false);
+
+        var unitCosts = BuildUnitCosts(groups);
+        var reviewers = await reviewerPerformance.BuildAsync(periodStart, periodEnd, ct);
+        var liveVoice = await LiveVoiceAsync(db, periodStart, periodEnd, ct);
+        var subscriptions = await SubscriptionLinesAsync(reviewers, ct);
+        var entitlements = await EntitlementLinesAsync(credits, ct);
+        var comparisons = await ComparisonsAsync(db, periodStart, periodEnd, ct);
+
+        var warnings = new List<string>
+        {
+            "Every USD figure is an internally tracked estimate (provider-reported tokens x list price) unless stated otherwise. No provider invoice is imported, so nothing here is provider-verified.",
+            "Subscription usage is never a charge: those calls show $0 incremental API cost. Any API-equivalent value is a hypothetical saving, not expenditure.",
+        };
+
+        var alerts = BuildAlerts(providers, money, subscriptions, reviewers, entitlements, credits);
+        var summary = BuildExecutiveSummary(money, providers, subscriptions, reviewers, alerts);
+
+        return new AiCostReport(
+            PeriodLabel: CairoTime.Label(CairoTime.DayOf(periodStart)),
+            PeriodStart: periodStart,
+            PeriodEnd: periodEnd,
+            TimeZone: CairoTime.Name,
+            GeneratedAt: now,
+            DataFreshnessAt: freshness,
+            Money: money,
+            Providers: providers,
+            UnitCosts: unitCosts,
+            Subscriptions: subscriptions,
+            ReviewerPerformance: reviewers,
+            LiveVoice: liveVoice,
+            Entitlements: entitlements,
+            Comparisons: comparisons,
+            ExecutiveSummary: summary,
+            Alerts: alerts,
+            Warnings: warnings);
+    }
+
+    // ── Section A: API cost by provider ────────────────────────────────────
+    private static List<AiCostReportProviderLine> BuildProviders(List<AiUsageGroup> groups) =>
+        groups
+            .GroupBy(g => g.ProviderId, StringComparer.Ordinal)
+            .Select(g => new AiCostReportProviderLine(
+                ProviderId: g.Key,
+                Calls: g.Sum(x => x.Calls),
+                Successes: g.Sum(x => x.Successes),
+                Failures: g.Sum(x => x.Failures),
+                Retries: g.Sum(x => x.Retries),
+                PromptTokens: g.Sum(x => x.PromptTokens + x.CacheWriteTokens + x.CacheReadTokens),
+                CompletionTokens: g.Sum(x => x.CompletionTokens),
+                CostUsd: Math.Round(g.Sum(x => x.IncrementalApiUsd), 4)))
+            .OrderByDescending(p => p.CostUsd)
+            .ThenByDescending(p => p.Calls)
+            .ToList();
+
+    // ── Section C: average cost per deliverable ────────────────────────────
+    private static List<AiCostReportUnitCost> BuildUnitCosts(List<AiUsageGroup> groups)
+    {
+        static (decimal Cost, long Successes) Bucket(IEnumerable<AiUsageGroup> gs, params string[] buckets)
+            => (gs.Where(g => buckets.Contains(AiUsageStageBuckets.For(g.FeatureCode))).Sum(g => g.IncrementalApiUsd),
+                gs.Where(g => buckets.Contains(AiUsageStageBuckets.For(g.FeatureCode))).Sum(g => g.Successes));
+
+        static AiCostReportUnitCost Line(string label, decimal cost, long count, string note)
+            => new(label, count, Math.Round(cost, 4), count > 0 ? Math.Round(cost / count, 4) : null, note);
+
+        var writing = Bucket(groups, AiUsageStageBuckets.WritingGrade);
+        var speaking = Bucket(groups, AiUsageStageBuckets.SpeakingGrade, AiUsageStageBuckets.SpeakingAudio);
+        var review = Bucket(groups, AiUsageStageBuckets.WritingReview, AiUsageStageBuckets.SpeakingReview);
+
+        var perCard = speaking.Successes > 0 ? speaking.Cost / speaking.Successes : (decimal?)null;
+        return
+        [
+            Line("Average API cost per successful Writing letter", writing.Cost, writing.Successes,
+                "Everything the Writing grading chain spent in the period, over its successes."),
+            Line("Average API cost per Speaking card", speaking.Cost, speaking.Successes,
+                "Text grade plus the acoustic/audio model, over the graded cards."),
+            new AiCostReportUnitCost(
+                "Average API cost per full two-card Speaking Mock",
+                CardsPerMock,
+                perCard is { } pc ? Math.Round(pc * CardsPerMock, 4) : 0m,
+                perCard is { } pc2 ? Math.Round(pc2 * CardsPerMock, 4) : null,
+                "Derived as 2 x the average per card; labelled as an estimate, not a measured mock."),
+            Line("Average API cost per reviewer run", review.Cost, review.Successes,
+                "Writing and Speaking reviews combined."),
+        ];
+    }
+
+    // ── Section C: live voice sessions ─────────────────────────────────────
+    private static async Task<List<AiCostReportLiveVoiceLine>> LiveVoiceAsync(
+        LearnerDbContext db, DateTimeOffset start, DateTimeOffset end, CancellationToken ct)
+    {
+        // Live voice audio never flows through AiUsageRecord, so only the session audit is reported (no USD/tokens).
+        var rows = await db.SpeakingPatientTurns.AsNoTracking()
+            .Where(t => t.Role == LiveVoiceService.LiveVoiceSessionRole && t.CreatedAt >= start && t.CreatedAt < end)
+            .Select(t => new { t.SessionId, t.Text })
+            .ToListAsync(ct);
+
+        return rows
+            .Select(r =>
+            {
+                var sep = r.Text.IndexOf(':');
+                return new { r.SessionId, Provider = sep > 0 ? r.Text[..sep] : r.Text };
+            })
+            .GroupBy(x => x.Provider, StringComparer.Ordinal)
+            .Select(g => new AiCostReportLiveVoiceLine(g.Key, g.Select(x => x.SessionId).Distinct(StringComparer.Ordinal).LongCount()))
+            .OrderByDescending(x => x.Sessions)
+            .ToList();
+    }
+
+    // ── Section B: subscription usage (never a charge) ─────────────────────
+    private async Task<List<AiCostReportSubscriptionLine>> SubscriptionLinesAsync(
+        IReadOnlyList<ReviewerPerformance> reviewers, CancellationToken ct)
+    {
+        var lines = new List<AiCostReportSubscriptionLine>();
+
+        // Claude Max: the sidecar's own counters; "Unknown" when the sidecar gives nothing.
+        try
+        {
+            var snapshot = await claudeQuota.GetSnapshotAsync(ct);
+            var plan = await ClaudePlanLabelAsync(ct);
+            var writingReviewer = reviewers.FirstOrDefault(r => r.AssessmentType == AiReviewerRunTypes.Writing);
+            lines.Add(new AiCostReportSubscriptionLine(
+                Name: "Claude Max subscription",
+                Plan: plan,
+                Source: snapshot.Source,
+                Requests: 0,
+                Successes: 0,
+                Failures: 0,
+                WindowPct: snapshot.UtilizationPct,
+                RemainingPct: snapshot.UtilizationPct is { } u ? Math.Round(100.0 - u, 1) : null,
+                ResetsAt: snapshot.ResetsAt,
+                ApiFallbacks: 0,
+                ApiFallbackSpendUsd: 0m,
+                Note: snapshot.Source == "unknown"
+                    ? "Usage percentage unavailable (sidecar down). Shown as Unknown rather than invented."
+                    : "Percentage is our own sidecar's counter, not a provider-reported figure."));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Claude Max snapshot unavailable for the report.");
+        }
+
+        // ChatGPT/Codex: the reviewer subscription; requests/success/failure and fallbacks come from reviewer rows.
+        try
+        {
+            var snapshot = await codexQuota.GetSnapshotAsync(ct);
+            var codex = reviewers.FirstOrDefault(r => r.AssessmentType == AiReviewerRunTypes.Writing);
+            var speaking = reviewers.FirstOrDefault(r => r.AssessmentType == AiReviewerRunTypes.Speaking);
+            var fallbacks = (codex?.ApiFallbacks ?? 0) + (speaking?.ApiFallbacks ?? 0);
+            var fallbackSpend = (codex?.ApiFallbackSpendUsd ?? 0m) + (speaking?.ApiFallbackSpendUsd ?? 0m);
+            lines.Add(new AiCostReportSubscriptionLine(
+                Name: "ChatGPT/Codex subscription",
+                Plan: "Codex (reviewer subscription)",
+                Source: snapshot.Source,
+                Requests: (codex?.CodexRuns ?? 0) + (speaking?.CodexRuns ?? 0),
+                Successes: (codex?.CodexSuccess ?? 0) + (speaking?.CodexSuccess ?? 0),
+                Failures: (codex?.CodexFailure ?? 0) + (speaking?.CodexFailure ?? 0),
+                WindowPct: snapshot.UtilizationPct,
+                RemainingPct: snapshot.UtilizationPct is { } cu ? Math.Round(100.0 - cu, 1) : null,
+                ResetsAt: snapshot.WeekStartedAt,
+                ApiFallbacks: fallbacks,
+                ApiFallbackSpendUsd: Math.Round(fallbackSpend, 4),
+                Note: snapshot.Source == "unknown"
+                    ? "Usage percentage unavailable (sidecar down). Shown as Unknown rather than invented."
+                    : "Percentage is our own sidecar's counter, not a provider-reported figure."));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Codex snapshot unavailable for the report.");
+        }
+
+        return lines;
+    }
+
+    /// <summary>The Max plan label (5x / 20x) read from the seeded account name; "Unknown" when it cannot be read.</summary>
+    private async Task<string> ClaudePlanLabelAsync(CancellationToken ct)
+    {
+        try
+        {
+            await accountPool.RefreshAsync(accountState, ct);
+            var name = accountPool.Accounts
+                .Where(a => a.Group == SubscriptionAccountGroups.ClaudeMax)
+                .Select(a => a.Name)
+                .FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
+            if (string.IsNullOrWhiteSpace(name)) return "Unknown";
+            if (name.Contains("20x", StringComparison.OrdinalIgnoreCase)) return "Max 20x";
+            if (name.Contains("5x", StringComparison.OrdinalIgnoreCase)) return "Max 5x";
+            return "Unknown";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Max plan label could not be read.");
+            return "Unknown";
+        }
+    }
+
+    // ── Section D: credits & entitlements ──────────────────────────────────
+    private async Task<List<AiCostReportEntitlementLine>> CreditLinesAsync(LearnerDbContext db, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var grants = await db.AiCreditGrants.AsNoTracking().OrderByDescending(g => g.StartsAt).ToListAsync(ct);
+        var lines = new List<AiCostReportEntitlementLine>();
+
+        foreach (var kind in new[] { AiCreditGrantKinds.ApiCredit, AiCreditGrantKinds.SessionCredit })
+        {
+            var all = grants.Where(g => g.Kind == kind).ToList();
+            var active = all.Where(g => g.ExpiresAt is null || g.ExpiresAt > now).ToList();
+            var allocated = active.Sum(g => g.GrantUsd);
+            var consumed = 0m;
+            foreach (var grant in active.Where(g => g.Kind == AiCreditGrantKinds.ApiCredit))
+            {
+                consumed += await AiUsageLedger.SpendUsdAsync(db, grant.ProviderCode, grant.StartsAt, null, ct);
+            }
+
+            var next = active.Where(g => g.ExpiresAt is not null).Select(g => g.ExpiresAt!.Value)
+                .OrderBy(x => x).Cast<DateTimeOffset?>().FirstOrDefault();
+            var renewal = active.Where(g => g.RenewalMonths is not null).Select(g => g.RenewalMonths!.Value)
+                .DefaultIfEmpty(0).Max();
+
+            lines.Add(new AiCostReportEntitlementLine(
+                Kind: kind,
+                Label: kind == AiCreditGrantKinds.ApiCredit ? "API credits" : "Cloud Session Credits",
+                AllocatedUsd: Math.Round(allocated, 2),
+                ConsumedUsd: Math.Round(consumed, 4),
+                RemainingUsd: active.Count == 0 ? null : Math.Round(allocated - consumed, 4),
+                NextRenewalOrExpiryAt: next,
+                RenewalMonths: renewal == 0 ? null : renewal,
+                VerificationNote: kind == AiCreditGrantKinds.ApiCredit
+                    ? "Operator-entered allocation minus tracked spend. Not provider-verified: Anthropic exposes no balance API. A renewal/expiry date is an expectation, never a confirmed issue."
+                    : "Kept separate from API credits and never summed with them. Not reduced by API spend."));
+        }
+
+        return lines;
+    }
+
+    private async Task<List<AiCostReportEntitlementLine>> EntitlementLinesAsync(
+        IReadOnlyList<AiCostReportEntitlementLine> credits, CancellationToken ct)
+    {
+        // The probe result is attached as an extra line so the email states the live availability, not just the ledger.
+        var lines = credits.ToList();
+        try
+        {
+            var probe = await creditProbe.ProbeAsync(force: false, ct);
+            lines.Add(new AiCostReportEntitlementLine(
+                Kind: "probe",
+                Label: "Anthropic credit probe",
+                AllocatedUsd: 0m,
+                ConsumedUsd: 0m,
+                RemainingUsd: null,
+                NextRenewalOrExpiryAt: null,
+                RenewalMonths: null,
+                VerificationNote: probe.Status switch
+                {
+                    AnthropicCreditStatus.Available => "A minimal request was accepted: the account has usable credit. Availability only — not a balance.",
+                    AnthropicCreditStatus.Exhausted => "Anthropic reported the credit balance is too low.",
+                    AnthropicCreditStatus.KeyInvalid => "The stored Anthropic key was rejected.",
+                    AnthropicCreditStatus.KeyMissing => "No Anthropic key is configured.",
+                    AnthropicCreditStatus.RateLimited => "Throttled; credit state unknown.",
+                    AnthropicCreditStatus.Unreachable => "The probe could not reach Anthropic; credit state unknown.",
+                    _ => "Not probed.",
+                }));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Credit probe unavailable for the report.");
+        }
+
+        return lines;
+    }
+
+    // ── Comparisons: the period vs the trailing 7 and 30 days ──────────────
+    private static async Task<List<AiCostReportComparison>> ComparisonsAsync(
+        LearnerDbContext db, DateTimeOffset periodStart, DateTimeOffset periodEnd, CancellationToken ct)
+    {
+        var result = new List<AiCostReportComparison>();
+        foreach (var (label, days) in new[] { ("Last 7 days", 7), ("Last 30 days", 30) })
+        {
+            var from = periodEnd.AddDays(-days);
+            var groups = await AiUsageLedger.LoadGroupsAsync(db, from, periodEnd, null, ct);
+            result.Add(new AiCostReportComparison(
+                label,
+                Math.Round(groups.Sum(g => g.IncrementalApiUsd), 4),
+                groups.Sum(g => g.Calls),
+                groups.Sum(g => g.Failures)));
+        }
+
+        return result;
+    }
+
+    // ── Alerts ─────────────────────────────────────────────────────────────
+    private static List<string> BuildAlerts(
+        IReadOnlyList<AiCostReportProviderLine> providers,
+        AiCostReportMoney money,
+        IReadOnlyList<AiCostReportSubscriptionLine> subscriptions,
+        IReadOnlyList<ReviewerPerformance> reviewers,
+        IReadOnlyList<AiCostReportEntitlementLine> entitlements,
+        IReadOnlyList<AiCostReportEntitlementLine> credits)
+    {
+        var alerts = new List<string>();
+
+        foreach (var provider in providers.Where(p => p.Calls >= 10 && p.Failures * 100.0 / p.Calls >= 20.0))
+        {
+            alerts.Add($"High failure rate on {provider.ProviderId}: {provider.Failures}/{provider.Calls} calls failed ({provider.Failures * 100.0 / provider.Calls:0.#}%).");
+        }
+
+        var api = credits.FirstOrDefault(c => c.Kind == AiCreditGrantKinds.ApiCredit);
+        if (api is null || api.AllocatedUsd <= 0)
+        {
+            alerts.Add("No API credit allocation is recorded, so the paid Anthropic API credit cannot be verified. The runtime guard demotes the paid API behind Claude Max until a grant is entered.");
+        }
+        else if (api.RemainingUsd is { } remaining && remaining <= 20m)
+        {
+            alerts.Add($"Anthropic API credit is low: ${remaining:0.00} remaining of ${api.AllocatedUsd:0.00}. The guard demotes the paid API behind Claude Max at or below $20 and drops it at or below $5.");
+        }
+
+        if (api?.NextRenewalOrExpiryAt is { } expiry && expiry <= DateTimeOffset.UtcNow)
+        {
+            alerts.Add($"The expected API-credit renewal/expiry date ({expiry:yyyy-MM-dd}) has passed. Confirm the new allocation in Anthropic Console and record it; the balance is unconfirmed until then.");
+        }
+
+        var probeLine = entitlements.FirstOrDefault(e => e.Kind == "probe");
+        if (probeLine is not null && probeLine.VerificationNote.Contains("too low", StringComparison.OrdinalIgnoreCase))
+        {
+            alerts.Add("The Anthropic credit probe reports the credit balance is too low: paid API calls will fail over to Claude Max and then Gemini.");
+        }
+
+        foreach (var subscription in subscriptions.Where(s => s.ApiFallbacks > 0))
+        {
+            alerts.Add($"{subscription.Name}: {subscription.ApiFallbacks} review(s) fell back to the paid API (${subscription.ApiFallbackSpendUsd:0.0000} of paid fallback spend).");
+        }
+
+        foreach (var reviewer in reviewers.Where(r => r.CodexFailurePct is >= 25.0))
+        {
+            alerts.Add($"Codex reviewer failures are high for {reviewer.AssessmentType}: {reviewer.CodexFailure}/{reviewer.CodexRuns} ({reviewer.CodexFailurePct:0.#}%). Check the recorded fallback reasons.");
+        }
+
+        if (money.EstimatedPayableUsd > 0m && money.PromoCreditsRemainingUsd <= 0m)
+        {
+            alerts.Add($"Estimated out-of-pocket API expenditure of ${money.EstimatedPayableUsd:0.00} with no remaining API credit. Spending is now pay-as-you-go.");
+        }
+
+        return alerts;
+    }
+
+    private static List<string> BuildExecutiveSummary(
+        AiCostReportMoney money,
+        IReadOnlyList<AiCostReportProviderLine> providers,
+        IReadOnlyList<AiCostReportSubscriptionLine> subscriptions,
+        IReadOnlyList<ReviewerPerformance> reviewers,
+        IReadOnlyList<string> alerts)
+    {
+        var summary = new List<string>
+        {
+            $"Gross API cost for the period: ${money.GrossApiUsd:0.0000} (estimated, not provider-verified).",
+            $"Promotional/API credits consumed: ${money.PromoCreditsConsumedUsd:0.0000}; remaining: ${money.PromoCreditsRemainingUsd:0.0000}.",
+            $"Estimated net out-of-pocket expenditure: ${money.EstimatedPayableUsd:0.0000}.",
+            $"Subscription API-equivalent value (a hypothetical saving, not expenditure): ${money.SubscriptionApiEquivalentUsd:0.0000}.",
+        };
+
+        if (providers.Count > 0)
+        {
+            var top = providers[0];
+            summary.Add($"Largest provider: {top.ProviderId} at ${top.CostUsd:0.0000} across {top.Calls} calls.");
+        }
+        else
+        {
+            summary.Add("No paid API calls were recorded in the period.");
+        }
+
+        foreach (var subscription in subscriptions)
+        {
+            var pct = subscription.WindowPct is { } p ? $"{p:0.#}%" : "Unknown";
+            summary.Add($"{subscription.Name}: {pct} of its measurable window used (source: {subscription.Source}).");
+        }
+
+        foreach (var reviewer in reviewers)
+        {
+            summary.Add($"{reviewer.AssessmentType} reviewer: {reviewer.TotalRuns} run(s), {reviewer.SuccessPct?.ToString("0.#") ?? "Unknown"}% success, average adjustment {reviewer.AvgAdjustment?.ToString("0.00") ?? "Unknown"}.");
+        }
+
+        summary.Add(alerts.Count == 0 ? "No cost, quota, failure or fallback alerts." : $"{alerts.Count} alert(s) require attention.");
+        return summary;
+    }
+
+    // ── Settings ───────────────────────────────────────────────────────────
+    public async Task<AiCostReportSettings> GetSettingsAsync(CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+        var row = await db.AiCostReportSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == "default", ct);
+        if (row is not null) return row;
+
+        // First read: return the defaults without writing (the writer creates the row on first save).
+        return new AiCostReportSettings
+        {
+            Id = "default",
+            Enabled = true,
+            SendHourCairo = AiCostReportDefaults.SendHourCairo,
+            RecipientsJson = AiCostReportDefaults.RecipientsJson(),
+            UpdatedAt = clock.GetUtcNow(),
+        };
+    }
+
+    public async Task<AiCostReportSettings> SaveSettingsAsync(
+        bool enabled, int sendHourCairo, IReadOnlyList<string> recipients, string? adminId, CancellationToken ct)
+    {
+        if (sendHourCairo is < 0 or > 23)
+            throw new ArgumentOutOfRangeException(nameof(sendHourCairo), "The send hour must be between 0 and 23 (Africa/Cairo).");
+        var clean = CleanRecipients(recipients);
+        if (clean.Count == 0)
+            throw new ArgumentException("At least one recipient is required.", nameof(recipients));
+
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+        var row = await db.AiCostReportSettings.FirstOrDefaultAsync(s => s.Id == "default", ct);
+        if (row is null)
+        {
+            row = new AiCostReportSettings { Id = "default" };
+            db.AiCostReportSettings.Add(row);
+        }
+
+        row.Enabled = enabled;
+        row.SendHourCairo = sendHourCairo;
+        row.RecipientsJson = JsonSerializer.Serialize(clean);
+        row.UpdatedAt = clock.GetUtcNow();
+        row.UpdatedByAdminId = adminId;
+        await db.SaveChangesAsync(ct);
+        return row;
+    }
+
+    public IReadOnlyList<string> RecipientsOf(AiCostReportSettings settings)
+    {
+        var parsed = ParseRecipients(settings.RecipientsJson);
+        return parsed.Count > 0 ? parsed : AiCostReportDefaults.Recipients;
+    }
+
+    private static List<string> ParseRecipients(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try { return CleanRecipients(JsonSerializer.Deserialize<List<string>>(json) ?? []); }
+        catch (JsonException) { return []; }
+    }
+
+    private static List<string> CleanRecipients(IReadOnlyList<string> recipients) =>
+        recipients
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Select(r => r.Trim())
+            .Where(r => r.Contains('@', StringComparison.Ordinal))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    // ── Generate / send ────────────────────────────────────────────────────
+    public async Task<AiCostReportRun> GenerateAsync(string trigger, string? requestedByAdminId, CancellationToken ct)
+    {
+        // The period is always the previous COMPLETED Cairo calendar day.
+        var today = CairoTime.DayOf(clock.GetUtcNow());
+        var (start, end) = CairoTime.DayBoundsUtc(today.AddDays(-1));
+        return await GenerateForPeriodAsync(start, end, trigger, requestedByAdminId, ct);
+    }
+
+    private async Task<AiCostReportRun> GenerateForPeriodAsync(
+        DateTimeOffset start, DateTimeOffset end, string trigger, string? requestedByAdminId, CancellationToken ct)
+    {
+        var report = await BuildAsync(start, end, ct);
+        var run = new AiCostReportRun
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            PeriodStart = report.PeriodStart,
+            PeriodEnd = report.PeriodEnd,
+            PeriodLabel = report.PeriodLabel,
+            GeneratedAt = report.GeneratedAt,
+            DataFreshnessAt = report.DataFreshnessAt,
+            Status = AiCostReportStatuses.Succeeded,
+            Trigger = trigger,
+            RequestedByAdminId = requestedByAdminId,
+            SummaryJson = JsonSerializer.Serialize(report, AiCostReportJson.Options),
+            AlertsJson = JsonSerializer.Serialize(report.Alerts),
+            Pdf = TryRender(() => RenderPdf(report), "PDF"),
+            Csv = TryRender(() => RenderCsv(report), "CSV"),
+        };
+
+        if (run.Pdf is null || run.Csv is null)
+        {
+            run.Status = AiCostReportStatuses.Partial;
+            run.Error = "One or more attachments could not be rendered.";
+        }
+
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+        db.AiCostReportRuns.Add(run);
+        await db.SaveChangesAsync(ct);
+        return run;
+    }
+
+    private byte[]? TryRender(Func<byte[]> render, string what)
+    {
+        try { return render(); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "The AI cost report {What} could not be rendered.", what);
+            return null;
+        }
+    }
+
+    public async Task<IReadOnlyList<AiCostReportDelivery>> SendAsync(
+        string reportRunId, IReadOnlyList<string> recipients, CancellationToken ct)
+    {
+        var clean = CleanRecipients(recipients);
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+        var run = await db.AiCostReportRuns.FirstOrDefaultAsync(r => r.Id == reportRunId, ct)
+                  ?? throw new InvalidOperationException($"Report run '{reportRunId}' does not exist.");
+
+        var report = DeserializeSummary(run) ?? await BuildAsync(run.PeriodStart, run.PeriodEnd, ct);
+        var html = RenderEmailHtml(report);
+        var subject = $"Daily AI Cost & Usage Report - {report.PeriodLabel}";
+        var text = string.Join(Environment.NewLine, report.ExecutiveSummary.Concat(report.Alerts.Select(a => $"ALERT: {a}")));
+
+        var attachments = new List<EmailAttachment>();
+        if (run.Pdf is { Length: > 0 }) attachments.Add(new EmailAttachment($"ai-cost-report-{report.PeriodLabel.Split(' ')[0]}.pdf", "application/pdf", run.Pdf));
+        if (run.Csv is { Length: > 0 }) attachments.Add(new EmailAttachment($"ai-cost-report-{report.PeriodLabel.Split(' ')[0]}.csv", "text/csv", run.Csv));
+
+        var deliveries = new List<AiCostReportDelivery>();
+        foreach (var recipient in clean)
+        {
+            var delivery = new AiCostReportDelivery
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                ReportRunId = run.Id,
+                Recipient = recipient,
+                Status = AiCostReportDeliveryStatuses.Failed,
+                Provider = "smtp/brevo",
+                AttemptedAt = clock.GetUtcNow(),
+            };
+
+            try
+            {
+                // Each recipient is sent independently: one failure never stops the other.
+                await emailSender.SendAsync(new EmailMessage(
+                    To: recipient,
+                    Subject: subject,
+                    TextBody: text,
+                    HtmlBody: html,
+                    Attachments: attachments.Count > 0 ? attachments : null,
+                    Category: "ai_cost_report",
+                    EventKey: $"ai_cost_report:{run.PeriodLabel}"), ct);
+                delivery.Status = AiCostReportDeliveryStatuses.Sent;
+                delivery.CompletedAt = clock.GetUtcNow();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                delivery.ErrorCode = ex.GetType().Name;
+                delivery.ErrorMessage = Truncate(ex.Message, 512);
+                delivery.CompletedAt = clock.GetUtcNow();
+                logger.LogWarning(ex, "Daily AI cost report delivery to {Recipient} failed.", recipient);
+            }
+
+            deliveries.Add(delivery);
+        }
+
+        db.AiCostReportDeliveries.AddRange(deliveries);
+        if (deliveries.All(d => d.Status == AiCostReportDeliveryStatuses.Failed))
+        {
+            run.Status = AiCostReportStatuses.Failed;
+            run.Error = "Every recipient delivery failed.";
+        }
+
+        await db.SaveChangesAsync(ct);
+        return deliveries;
+    }
+
+    public async Task<AiCostReportRun> GenerateAndSendAsync(
+        string trigger, string? requestedByAdminId, IReadOnlyList<string>? recipients, CancellationToken ct)
+    {
+        var run = await GenerateAsync(trigger, requestedByAdminId, ct);
+        var settings = await GetSettingsAsync(ct);
+        var targets = recipients is { Count: > 0 } ? recipients : RecipientsOf(settings);
+        await SendAsync(run.Id, targets, ct);
+        return run;
+    }
+
+    private static AiCostReport? DeserializeSummary(AiCostReportRun run)
+    {
+        if (string.IsNullOrWhiteSpace(run.SummaryJson)) return null;
+        // Any read failure falls back to rebuilding the report, so a stored payload written by an older shape can
+        // never stop a resend.
+        try { return JsonSerializer.Deserialize<AiCostReport>(run.SummaryJson, AiCostReportJson.Options); }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException) { return null; }
+    }
+
+    private static string Truncate(string value, int max)
+        => value.Length <= max ? value : value[..max];
+
+    // ── Rendering ──────────────────────────────────────────────────────────
+    public string RenderEmailHtml(AiCostReport report)
+    {
+        var sb = new StringBuilder();
+        sb.Append("<div style=\"font-family:Arial,Helvetica,sans-serif;color:#1f2937;font-size:14px;line-height:1.5\">");
+        sb.Append($"<h2 style=\"color:#5b21b6;margin:0 0 4px\">Daily AI Cost &amp; Usage Report</h2>");
+        sb.Append($"<p style=\"margin:0 0 12px;color:#6b7280;font-size:12px\">Period <strong>{Esc(report.PeriodLabel)}</strong> &middot; timezone {Esc(report.TimeZone)} &middot; generated {report.GeneratedAt:yyyy-MM-dd HH:mm} UTC &middot; data as of {report.DataFreshnessAt:yyyy-MM-dd HH:mm} UTC</p>");
+
+        if (report.Alerts.Count > 0)
+        {
+            sb.Append("<div style=\"border:1px solid #f59e0b;background:#fffbeb;border-radius:8px;padding:10px 12px;margin-bottom:12px\">");
+            sb.Append("<strong style=\"color:#b45309\">Alerts</strong><ul style=\"margin:6px 0 0 18px;padding:0\">");
+            foreach (var alert in report.Alerts) sb.Append($"<li>{Esc(alert)}</li>");
+            sb.Append("</ul></div>");
+        }
+
+        sb.Append("<h3 style=\"color:#5b21b6\">Executive summary</h3><ul style=\"margin:0 0 12px 18px;padding:0\">");
+        foreach (var line in report.ExecutiveSummary) sb.Append($"<li>{Esc(line)}</li>");
+        sb.Append("</ul>");
+
+        sb.Append("<h3 style=\"color:#5b21b6\">Section A - API financial report (USD)</h3>");
+        sb.Append(Table(
+            ["Provider", "Calls", "Success", "Failed", "Retries", "Cost (USD)"],
+            report.Providers.Select(p => new[]
+            {
+                p.ProviderId, p.Calls.ToString(CultureInfo.InvariantCulture), p.Successes.ToString(CultureInfo.InvariantCulture),
+                p.Failures.ToString(CultureInfo.InvariantCulture), p.Retries.ToString(CultureInfo.InvariantCulture),
+                p.CostUsd.ToString("0.0000", CultureInfo.InvariantCulture),
+            }).ToList()));
+        sb.Append($"<p style=\"font-size:12px\">Gross <strong>${report.Money.GrossApiUsd:0.0000}</strong> &middot; credits consumed <strong>${report.Money.PromoCreditsConsumedUsd:0.0000}</strong> &middot; credits remaining <strong>${report.Money.PromoCreditsRemainingUsd:0.0000}</strong> &middot; estimated payable <strong>${report.Money.EstimatedPayableUsd:0.0000}</strong> &middot; provider-verified: <strong>No</strong></p>");
+
+        sb.Append("<h3 style=\"color:#5b21b6\">Section B - Subscription usage (%)</h3>");
+        sb.Append(Table(
+            ["Subscription", "Plan", "Requests", "Success", "Failed", "Window %", "Remaining %", "Fallbacks", "Fallback cost (USD)"],
+            report.Subscriptions.Select(s => new[]
+            {
+                s.Name, s.Plan, s.Requests.ToString(CultureInfo.InvariantCulture), s.Successes.ToString(CultureInfo.InvariantCulture),
+                s.Failures.ToString(CultureInfo.InvariantCulture), s.WindowPct?.ToString("0.#") ?? "Unknown",
+                s.RemainingPct?.ToString("0.#") ?? "Unknown", s.ApiFallbacks.ToString(CultureInfo.InvariantCulture),
+                s.ApiFallbackSpendUsd.ToString("0.0000", CultureInfo.InvariantCulture),
+            }).ToList()));
+
+        sb.Append("<h3 style=\"color:#5b21b6\">Section C - Pipeline performance</h3>");
+        sb.Append(Table(
+            ["Metric", "Count", "Total (USD)", "Average (USD)", "Note"],
+            report.UnitCosts.Select(u => new[]
+            {
+                u.Label, u.Count.ToString(CultureInfo.InvariantCulture), u.TotalUsd.ToString("0.0000", CultureInfo.InvariantCulture),
+                u.AvgUsd?.ToString("0.0000") ?? "Unknown", u.Note,
+            }).ToList()));
+        if (report.ReviewerPerformance.Count > 0)
+        {
+            sb.Append(Table(
+                ["Reviewer", "Unique", "Runs", "Success %", "Codex success %", "Fallback %", "Avg ms", "P95 ms", "Avg adjustment"],
+                report.ReviewerPerformance.Select(r => new[]
+                {
+                    r.AssessmentType, r.UniqueSubmissions.ToString(CultureInfo.InvariantCulture), r.TotalRuns.ToString(CultureInfo.InvariantCulture),
+                    r.SuccessPct?.ToString("0.#") ?? "Unknown", r.CodexSuccessPct?.ToString("0.#") ?? "Unknown",
+                    r.ApiFallbackPct?.ToString("0.#") ?? "Unknown", r.AvgDurationMs?.ToString(CultureInfo.InvariantCulture) ?? "Unknown",
+                    r.P95DurationMs?.ToString(CultureInfo.InvariantCulture) ?? "Unknown", r.AvgAdjustment?.ToString("0.00") ?? "Unknown",
+                }).ToList()));
+        }
+
+        if (report.LiveVoice.Count > 0)
+        {
+            sb.Append(Table(
+                ["Live voice provider", "Sessions"],
+                report.LiveVoice.Select(l => new[] { l.Provider, l.Sessions.ToString(CultureInfo.InvariantCulture) }).ToList()));
+        }
+
+        sb.Append("<h3 style=\"color:#5b21b6\">Section D - Credit balances &amp; forecasting</h3>");
+        sb.Append(Table(
+            ["Bucket", "Allocated (USD)", "Consumed (USD)", "Remaining (USD)", "Next renewal/expiry", "Verification"],
+            report.Entitlements.Select(e => new[]
+            {
+                e.Label, e.AllocatedUsd.ToString("0.00", CultureInfo.InvariantCulture), e.ConsumedUsd.ToString("0.0000", CultureInfo.InvariantCulture),
+                e.RemainingUsd?.ToString("0.0000") ?? "Unknown", e.NextRenewalOrExpiryAt?.ToString("yyyy-MM-dd") ?? "Unknown", e.VerificationNote,
+            }).ToList()));
+        sb.Append(Table(
+            ["Comparison window", "Gross (USD)", "Calls", "Failures"],
+            report.Comparisons.Select(c => new[]
+            {
+                c.Window, c.GrossApiUsd.ToString("0.0000", CultureInfo.InvariantCulture),
+                c.Calls.ToString(CultureInfo.InvariantCulture), c.Failures.ToString(CultureInfo.InvariantCulture),
+            }).ToList()));
+
+        sb.Append("<h3 style=\"color:#5b21b6\">How to read this report</h3><ul style=\"margin:0 0 12px 18px;padding:0;font-size:12px;color:#4b5563\">");
+        foreach (var warning in report.Warnings) sb.Append($"<li>{Esc(warning)}</li>");
+        sb.Append("</ul>");
+
+        sb.Append("<p style=\"font-size:11px;color:#9ca3af\">The full PDF report and the detailed CSV are attached. Reviewer timing is internal monitoring only; the 15-minute candidate result release is unchanged.</p>");
+        sb.Append("</div>");
+        return sb.ToString();
+    }
+
+    private static string Table(IReadOnlyList<string> headers, IReadOnlyList<string[]> rows)
+    {
+        var sb = new StringBuilder();
+        sb.Append("<table style=\"border-collapse:collapse;width:100%;font-size:12px;margin:0 0 12px\"><thead><tr>");
+        foreach (var header in headers)
+            sb.Append($"<th style=\"text-align:left;border-bottom:1px solid #e5e7eb;padding:4px 6px;color:#6b7280\">{Esc(header)}</th>");
+        sb.Append("</tr></thead><tbody>");
+        if (rows.Count == 0)
+        {
+            sb.Append($"<tr><td colspan=\"{headers.Count}\" style=\"padding:6px;color:#9ca3af\">No data for this period.</td></tr>");
+        }
+        else
+        {
+            foreach (var row in rows)
+            {
+                sb.Append("<tr>");
+                foreach (var cell in row)
+                    sb.Append($"<td style=\"border-bottom:1px solid #f3f4f6;padding:4px 6px;vertical-align:top\">{Esc(cell)}</td>");
+                sb.Append("</tr>");
+            }
+        }
+
+        sb.Append("</tbody></table>");
+        return sb.ToString();
+    }
+
+    private static string Esc(string? value) =>
+        (value ?? string.Empty)
+            .Replace("&", "&amp;", StringComparison.Ordinal)
+            .Replace("<", "&lt;", StringComparison.Ordinal)
+            .Replace(">", "&gt;", StringComparison.Ordinal);
+
+    public byte[] RenderCsv(AiCostReport report)
+    {
+        var sb = new StringBuilder();
+        Row("section", "item", "detail", "value");
+        Row("header", "period", report.PeriodLabel, "");
+        Row("header", "timezone", report.TimeZone, "");
+        Row("header", "generatedAtUtc", report.GeneratedAt.ToString("o"), "");
+        Row("header", "dataFreshnessUtc", report.DataFreshnessAt.ToString("o"), "");
+
+        Row("A", "grossApiUsd", "estimated, not provider-verified", report.Money.GrossApiUsd.ToString(CultureInfo.InvariantCulture));
+        Row("A", "promoCreditsConsumedUsd", "", report.Money.PromoCreditsConsumedUsd.ToString(CultureInfo.InvariantCulture));
+        Row("A", "promoCreditsRemainingUsd", "", report.Money.PromoCreditsRemainingUsd.ToString(CultureInfo.InvariantCulture));
+        Row("A", "estimatedPayableUsd", "", report.Money.EstimatedPayableUsd.ToString(CultureInfo.InvariantCulture));
+        Row("A", "subscriptionApiEquivalentUsd", "hypothetical saving, not expenditure", report.Money.SubscriptionApiEquivalentUsd.ToString(CultureInfo.InvariantCulture));
+        foreach (var p in report.Providers)
+            Row("A", $"provider:{p.ProviderId}", $"{p.Calls} calls / {p.Successes} ok / {p.Failures} failed / {p.Retries} retries", p.CostUsd.ToString(CultureInfo.InvariantCulture));
+
+        foreach (var s in report.Subscriptions)
+            Row("B", $"subscription:{s.Name}", $"plan={s.Plan}; source={s.Source}; window%={(s.WindowPct?.ToString("0.#") ?? "Unknown")}; remaining%={(s.RemainingPct?.ToString("0.#") ?? "Unknown")}; requests={s.Requests}; ok={s.Successes}; failed={s.Failures}; fallbacks={s.ApiFallbacks}; fallbackSpendUsd={s.ApiFallbackSpendUsd}", "0");
+
+        foreach (var u in report.UnitCosts)
+            Row("C", $"unit:{u.Label}", $"count={u.Count}", u.AvgUsd?.ToString(CultureInfo.InvariantCulture) ?? "Unknown");
+        foreach (var r in report.ReviewerPerformance)
+            Row("C", $"reviewer:{r.AssessmentType}", $"unique={r.UniqueSubmissions}; runs={r.TotalRuns}; success%={(r.SuccessPct?.ToString("0.#") ?? "Unknown")}; codexFail%={(r.CodexFailurePct?.ToString("0.#") ?? "Unknown")}; fallback%={(r.ApiFallbackPct?.ToString("0.#") ?? "Unknown")}; p95ms={(r.P95DurationMs?.ToString(CultureInfo.InvariantCulture) ?? "Unknown")}; avgAdjustment={(r.AvgAdjustment?.ToString("0.00") ?? "Unknown")}", r.ApiFallbackSpendUsd.ToString(CultureInfo.InvariantCulture));
+        foreach (var l in report.LiveVoice)
+            Row("C", $"liveVoice:{l.Provider}", $"{l.Sessions} sessions", "0");
+
+        foreach (var e in report.Entitlements)
+            Row("D", $"credit:{e.Label}", $"allocated={e.AllocatedUsd}; consumed={e.ConsumedUsd}; remaining={(e.RemainingUsd?.ToString("0.0000") ?? "Unknown")}; next={(e.NextRenewalOrExpiryAt?.ToString("yyyy-MM-dd") ?? "Unknown")}; {e.VerificationNote}", "");
+        foreach (var c in report.Comparisons)
+            Row("D", $"comparison:{c.Window}", $"{c.Calls} calls / {c.Failures} failed", c.GrossApiUsd.ToString(CultureInfo.InvariantCulture));
+
+        foreach (var alert in report.Alerts) Row("alerts", "alert", alert, "");
+        foreach (var warning in report.Warnings) Row("notes", "note", warning, "");
+
+        // A UTF-8 BOM keeps Excel from mangling the en-dashes and any non-ASCII text.
+        return Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
+
+        void Row(params string[] cells) =>
+            sb.Append(string.Join(',', cells.Select(EscapeCsv))).Append("\r\n");
+    }
+
+    private static string EscapeCsv(string? value)
+    {
+        var text = value ?? string.Empty;
+        return text.Contains(',', StringComparison.Ordinal) || text.Contains('"', StringComparison.Ordinal) || text.Contains('\n', StringComparison.Ordinal)
+            ? $"\"{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\""
+            : text;
+    }
+
+    public byte[] RenderPdf(AiCostReport report)
+    {
+        QuestPDF.Settings.License = LicenseType.Community;
+        return Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(28);
+                page.DefaultTextStyle(t => t.FontSize(9));
+
+                page.Header().Column(col =>
+                {
+                    col.Item().Text("Daily AI Cost & Usage Report").FontSize(16).SemiBold().FontColor("#5B21B6");
+                    col.Item().Text($"Period {report.PeriodLabel}  |  timezone {report.TimeZone}  |  generated {report.GeneratedAt:yyyy-MM-dd HH:mm} UTC  |  data as of {report.DataFreshnessAt:yyyy-MM-dd HH:mm} UTC")
+                        .FontSize(8).FontColor("#6B7280");
+                });
+
+                page.Content().PaddingVertical(8).Column(col =>
+                {
+                    col.Spacing(8);
+
+                    Section(col, "Alerts", report.Alerts.Count == 0 ? ["None."] : report.Alerts);
+                    Section(col, "Executive summary", report.ExecutiveSummary);
+
+                    Table(col, "Section A - API financial report (USD)",
+                        ["Provider", "Calls", "OK", "Failed", "Retries", "Cost USD"],
+                        report.Providers.Select(p => new[] { p.ProviderId, N(p.Calls), N(p.Successes), N(p.Failures), N(p.Retries), p.CostUsd.ToString("0.0000") }).ToList());
+                    col.Item().Text($"Gross ${report.Money.GrossApiUsd:0.0000} | credits consumed ${report.Money.PromoCreditsConsumedUsd:0.0000} | credits remaining ${report.Money.PromoCreditsRemainingUsd:0.0000} | estimated payable ${report.Money.EstimatedPayableUsd:0.0000} | provider-verified: No").FontSize(8);
+
+                    Table(col, "Section B - Subscription usage (%)",
+                        ["Subscription", "Plan", "Requests", "OK", "Failed", "Window %", "Remaining %", "Fallbacks"],
+                        report.Subscriptions.Select(s => new[]
+                        {
+                            s.Name, s.Plan, N(s.Requests), N(s.Successes), N(s.Failures),
+                            s.WindowPct?.ToString("0.#") ?? "Unknown", s.RemainingPct?.ToString("0.#") ?? "Unknown", N(s.ApiFallbacks),
+                        }).ToList());
+
+                    Table(col, "Section C - Pipeline performance",
+                        ["Metric", "Count", "Total USD", "Average USD"],
+                        report.UnitCosts.Select(u => new[] { u.Label, N(u.Count), u.TotalUsd.ToString("0.0000"), u.AvgUsd?.ToString("0.0000") ?? "Unknown" }).ToList());
+                    if (report.ReviewerPerformance.Count > 0)
+                    {
+                        Table(col, "Reviewer performance",
+                            ["Reviewer", "Unique", "Runs", "Success %", "Codex fail %", "Fallback %", "Avg ms", "P95 ms", "Avg adj."],
+                            report.ReviewerPerformance.Select(r => new[]
+                            {
+                                r.AssessmentType, N(r.UniqueSubmissions), N(r.TotalRuns),
+                                r.SuccessPct?.ToString("0.#") ?? "Unknown", r.CodexFailurePct?.ToString("0.#") ?? "Unknown",
+                                r.ApiFallbackPct?.ToString("0.#") ?? "Unknown",
+                                r.AvgDurationMs?.ToString() ?? "Unknown", r.P95DurationMs?.ToString() ?? "Unknown",
+                                r.AvgAdjustment?.ToString("0.00") ?? "Unknown",
+                            }).ToList());
+                    }
+
+                    Table(col, "Section D - Credit balances & forecasting",
+                        ["Bucket", "Allocated USD", "Consumed USD", "Remaining USD", "Next renewal/expiry"],
+                        report.Entitlements.Select(e => new[]
+                        {
+                            e.Label, e.AllocatedUsd.ToString("0.00"), e.ConsumedUsd.ToString("0.0000"),
+                            e.RemainingUsd?.ToString("0.0000") ?? "Unknown", e.NextRenewalOrExpiryAt?.ToString("yyyy-MM-dd") ?? "Unknown",
+                        }).ToList());
+
+                    Section(col, "How to read this report", report.Warnings);
+                });
+
+                page.Footer()
+                    .AlignCenter()
+                    .DefaultTextStyle(t => t.FontSize(8).FontColor("#9CA3AF"))
+                    .Text(t =>
+                    {
+                        t.Span("OET with Dr Hesham - internal monitoring. Reviewer timing never changes the 15-minute candidate release. Page ");
+                        t.CurrentPageNumber();
+                        t.Span(" of ");
+                        t.TotalPages();
+                    });
+            });
+        }).GeneratePdf();
+    }
+
+    private static string N(long value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static void Section(QuestPDF.Fluent.ColumnDescriptor col, string title, IReadOnlyList<string> lines)
+    {
+        col.Item().Text(title).FontSize(11).SemiBold().FontColor("#5B21B6");
+        foreach (var line in lines) col.Item().Text($"- {line}").FontSize(8);
+    }
+
+    private static void Table(
+        QuestPDF.Fluent.ColumnDescriptor col, string title, IReadOnlyList<string> headers, IReadOnlyList<string[]> rows)
+    {
+        col.Item().Text(title).FontSize(11).SemiBold().FontColor("#5B21B6");
+        col.Item().Table(table =>
+        {
+            table.ColumnsDefinition(columns =>
+            {
+                for (var i = 0; i < headers.Count; i++) columns.RelativeColumn();
+            });
+            foreach (var header in headers)
+                table.Cell().Background("#F3EFFD").Padding(2).Text(header).FontSize(7).SemiBold();
+            if (rows.Count == 0)
+            {
+                table.Cell().ColumnSpan((uint)headers.Count).Padding(2).Text("No data for this period.").FontSize(7).FontColor("#9CA3AF");
+                return;
+            }
+
+            foreach (var row in rows)
+            {
+                foreach (var cell in row)
+                    table.Cell().Padding(2).Text(cell).FontSize(7);
+            }
+        });
+    }
+}
+
+/// <summary>Serializer settings shared by the stored summary JSON and its readers.</summary>
+internal static class AiCostReportJson
+{
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
+}

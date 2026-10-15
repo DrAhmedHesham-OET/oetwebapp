@@ -123,7 +123,10 @@ public static class AiPipelineAdminEndpoints
                     hops,
                     nextRunStartsOn = plan.Hops.FirstOrDefault()?.Provider,
                     lastServed,
-                    maxNotFirst = AiPipelineStageKeys.IsGrading(key) && firstEnabled is not null && firstEnabled.Provider != AiPipelineDefaults.MaxProvider,
+                    // The permanent order (owner directive 2026-10-15) is Anthropic API first, with a Claude Max hop
+                    // present and enabled. apiNotFirst flags a grading stage whose first enabled hop is not the paid
+                    // API; maxDisabled is the hard error (Max must never be off).
+                    apiNotFirst = AiPipelineStageKeys.IsGrading(key) && (firstEnabled is null || firstEnabled.Provider != AiPipelineDefaults.ClaudeApiProvider),
                     maxDisabled = AiPipelineStageKeys.IsGrading(key) && !config.Hops.Any(h => h.Provider == AiPipelineDefaults.MaxProvider && h.Enabled),
                     lastChange = latest is null ? null : new { latest.Version, latest.Kind, latest.ChangedBy, latest.Reason, latest.At },
                 });
@@ -620,6 +623,12 @@ public static class AiPipelineAdminEndpoints
                 return new ApiErrorResult(400, "ai_credit_provider_required", "Provider is required.");
             if (dto.GrantUsd <= 0)
                 return new ApiErrorResult(400, "ai_credit_amount_invalid", "The credit amount must be positive.");
+            if (dto.Kind is not null && !AiCreditGrantKinds.IsKnown(dto.Kind))
+                return new ApiErrorResult(400, "ai_credit_kind_invalid", "Credit kind must be 'api_credit' or 'session_credit'.");
+            if (dto.RenewalMonths is <= 0)
+                return new ApiErrorResult(400, "ai_credit_renewal_invalid", "The renewal cadence must be a positive number of months.");
+            if (dto.ExpiresAt is { } exp && dto.StartsAt is { } start && exp <= start)
+                return new ApiErrorResult(400, "ai_credit_expiry_invalid", "The expiry date must be after the start date.");
 
             var providerCode = dto.ProviderCode.Trim().ToLowerInvariant();
             if (!await db.AiProviders.AsNoTracking().AnyAsync(p => p.Code == providerCode, ct))
@@ -631,8 +640,11 @@ public static class AiPipelineAdminEndpoints
             {
                 Id = Guid.NewGuid().ToString("N"),
                 ProviderCode = providerCode,
+                Kind = dto.Kind ?? AiCreditGrantKinds.ApiCredit,
                 GrantUsd = dto.GrantUsd,
                 StartsAt = dto.StartsAt ?? now,
+                ExpiresAt = dto.ExpiresAt,
+                RenewalMonths = dto.RenewalMonths,
                 Note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note!.Trim()[..Math.Min(512, dto.Note!.Trim().Length)],
                 CreatedByAdminId = actor.Id,
                 CreatedByAdminName = actor.Name,
@@ -651,8 +663,11 @@ public static class AiPipelineAdminEndpoints
                 Details = System.Text.Json.JsonSerializer.Serialize(new
                 {
                     provider = grant.ProviderCode,
+                    kind = grant.Kind,
                     grantUsd = grant.GrantUsd,
                     startsAt = grant.StartsAt,
+                    expiresAt = grant.ExpiresAt,
+                    renewalMonths = grant.RenewalMonths,
                     note = grant.Note,
                 }, AiPipelineJson.Options),
             });
@@ -662,7 +677,7 @@ public static class AiPipelineAdminEndpoints
             overview.InvalidateCache();
             costBreakdown.InvalidateCache();
             AiCreditGuard.InvalidateCache();
-            return Results.Ok(new { grant.Id, grant.ProviderCode, grant.GrantUsd, grant.StartsAt });
+            return Results.Ok(new { grant.Id, grant.ProviderCode, grant.Kind, grant.GrantUsd, grant.StartsAt, grant.ExpiresAt, grant.RenewalMonths });
         }).RequireRateLimiting("PerUserWrite");
 
         group.MapDelete("/credit-grants/{id}", async (
@@ -701,6 +716,26 @@ public static class AiPipelineAdminEndpoints
             return Results.NoContent();
         }).RequireRateLimiting("PerUserWrite");
 
+        // Best-effort Anthropic credit availability check (owner directive 2026-10-15). Anthropic publishes no
+        // balance API, so this can only report available / exhausted / unknown — never an amount, and never as
+        // provider-verified. Pass ?force=true to bypass the cache. Dashboard-only, never the run path.
+        group.MapPost("/credit-probe", async (
+            bool? force,
+            IAnthropicCreditProbe probe,
+            CancellationToken ct) =>
+        {
+            var result = await probe.ProbeAsync(force ?? false, ct);
+            return Results.Ok(new
+            {
+                status = result.Status.ToString().ToLowerInvariant(),
+                creditAvailable = result.CreditAvailable,
+                httpStatus = result.HttpStatus,
+                detail = result.Detail,
+                checkedAt = result.CheckedAt,
+                model = result.Model,
+            });
+        }).RequireRateLimiting("PerUserWrite");
+
         return app;
     }
 
@@ -727,6 +762,8 @@ public static class AiPipelineAdminEndpoints
             s.ReserveUsd,
             s.FloorUsd,
             s.GrantStartsAt,
+            grantExpiresAt = s.GrantExpiresAt,
+            renewalMonths = s.RenewalMonths,
             s.CheckedAt,
         };
     }
@@ -757,7 +794,15 @@ public static class AiPipelineAdminEndpoints
 
     public sealed record RestoreDto(int ExpectedVersion, string? Reason);
 
-    public sealed record CreditGrantDto(string ProviderCode, decimal GrantUsd, DateTimeOffset? StartsAt, string? Note);
+    // Kind: api_credit (default) | session_credit — never mixed in the dashboard or the guard.
+    public sealed record CreditGrantDto(
+        string ProviderCode,
+        decimal GrantUsd,
+        DateTimeOffset? StartsAt,
+        string? Note,
+        string? Kind = null,
+        DateTimeOffset? ExpiresAt = null,
+        int? RenewalMonths = null);
 
     public sealed record DrainAccountDto(string ProviderCode, bool Drain, string? Reason);
 

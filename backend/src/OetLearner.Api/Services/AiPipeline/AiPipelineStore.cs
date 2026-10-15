@@ -320,6 +320,21 @@ public sealed class AiPipelineStore(
     {
         try
         {
+            // Cancel the retired 2026-10-25 "max-first" reversal wherever it still exists and is still pending
+            // (owner directive 2026-10-15: the permanent order is Anthropic API first). The seed is gone from
+            // AiPipelineOwnerSchedules, but the row may already exist — seeds are insert-only by fixed id, so
+            // removing the seed alone would leave it to flip the permanent order on 25 Oct 2026.
+            var retired = AiPipelineOwnerSchedules.RetiredIds;
+            if (retired.Count > 0)
+            {
+                await db.AiPipelineScheduledChanges
+                    .Where(c => retired.Contains(c.Id) && c.Status == AiPipelineScheduleStatus.Pending)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(c => c.Status, AiPipelineScheduleStatus.Cancelled)
+                        .SetProperty(c => c.Outcome, "Cancelled by owner directive 2026-10-15: the permanent order is Anthropic API first, then the Claude Max pool, then Gemini."),
+                        ct);
+            }
+
             var wanted = AiPipelineOwnerSchedules.All;
             var ids = wanted.Select(w => w.Id).ToList();
             var have = await db.AiPipelineScheduledChanges.AsNoTracking()
@@ -341,7 +356,7 @@ public sealed class AiPipelineStore(
                     Title = seed.Title,
                     Reason = seed.Reason,
                     CreatedByAdminId = "system",
-                    CreatedByName = "Owner order 2026-10-11",
+                    CreatedByName = "Owner order 2026-10-15",
                     CreatedAt = now,
                 });
                 added = true;

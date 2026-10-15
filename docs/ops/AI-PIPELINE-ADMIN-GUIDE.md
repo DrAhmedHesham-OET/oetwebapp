@@ -1,8 +1,9 @@
 # AI pipelines — flowchart, admin control guide and report
 
-Owner order of **11 October 2026**: Gemini replaces Codex as the final grading fallback; the grading order is
-"Anthropic promo credit first" until 24 October 2026 and "Claude Max first" from 25 October 2026, switched
-automatically. Everything below is managed from **`/admin/ai-pipelines`** (no code change, no deploy).
+Owner order of **11 October 2026**, confirmed **FINAL and PERMANENT on 15 October 2026**: Gemini is the final
+grading fallback and the grading order is the **paid Anthropic API first, then the Claude Max pool, then Gemini**.
+The previously planned automatic reversal to "Claude Max first" on 25 October 2026 is **cancelled**. Everything
+below is managed from **`/admin/ai-pipelines`** (no code change, no deploy).
 
 > Honesty rule of the page: every USD figure is an internally tracked estimate (provider-reported tokens × list
 > price), and every subscription figure comes from our own sidecar counters. Neither Anthropic nor OpenAI exposes a
@@ -16,8 +17,8 @@ automatically. Everything below is managed from **`/admin/ai-pipelines`** (no co
 
 | Period | 1st | 2nd | 3rd (final fallback) | Switched off (still listed) |
 | --- | --- | --- | --- | --- |
-| **Now → 24 Oct 2026 (23:59 UTC)** | Anthropic API (promo credit) | Claude Max pool | **Google Gemini API** | Codex, Z.AI |
-| **From 25 Oct 2026 00:00 UTC** (automatic) | Claude Max pool | Anthropic API | **Google Gemini API** | Codex, Z.AI |
+| **Permanent (now and from 25 Oct 2026)** | Anthropic API (paid, spends the monthly credit) | Claude Max pool | **Google Gemini API** | Codex, Z.AI |
+| ~~From 25 Oct 2026 00:00 UTC~~ | ~~Claude Max pool~~ | ~~Anthropic API~~ | ~~Google Gemini API~~ | ~~Codex, Z.AI~~ — **CANCELLED** |
 
 * "Claude Max pool" = the Claude Max subscription accounts (`writing-claude-sub`, `writing-claude-sub-2`). The
   account with the most quota left is tried first inside the pool; an account that is not activated is skipped.
@@ -51,7 +52,7 @@ platform already calls for pronunciation scoring). Change a model in the step's 
 flowchart TD
     A([Candidate submits a letter / finishes a role-play]) --> B[Submission and transcript saved first<br/>nothing can be lost]
     B --> C[Read the SAVED order of the stage<br/>one uncached read per run]
-    C --> D{Credit guard<br/>promo credit low and API ahead of Max?}
+    C --> D{Credit guard<br/>credit low and API ahead of Max?}
     D -- "balance above reserve ($20)" --> E
     D -- "at/below reserve" --> D1[API moved behind the Claude Max pool<br/>for this run only]
     D -- "at/below floor ($5)" --> D2[API left out of this run only]
@@ -86,28 +87,30 @@ Rules the flow keeps (all enforced in code):
   shown with the reason.
 * A control-plane refusal (candidate has no credits, feature policy, ungrounded prompt) is never failed over.
 
-### Flowchart — how the 25 October switch happens
+### How a scheduled change is applied (and why the 25 October reversal is cancelled)
 
 ```mermaid
 sequenceDiagram
-    participant Owner as Owner (11 Oct)
+    participant Owner as Owner (11 Oct / 15 Oct)
     participant Table as AiPipelineScheduledChanges
     participant Worker as Schedule worker (every API slot and the worker, 30 s)
     participant Store as AiPipelineStore (the only writer)
     participant Stage as Saved order (versioned)
 
-    Owner->>Table: two changes per grading stage (created once at deploy)
-    Note over Table: "Promo first" due now<br/>"Max first" due 2026-10-25 00:00 UTC
+    Owner->>Table: one permanent change per grading stage (created once at deploy)
+    Note over Table: "API first" due now<br/>the 25 Oct "Max first" reversal is retired and cancelled
     Worker->>Table: due and pending?
-    Table-->>Worker: promo-first (now)
+    Table-->>Worker: api-first (now)
     Worker->>Store: claim atomically, then apply
     Store->>Stage: new version, kind "scheduled", audited
-    Note over Worker,Stage: ... 11 → 24 Oct: API, Max pool, Gemini ...
+    Note over Worker,Stage: ... API, Max pool, Gemini ... — this order is permanent
     Worker->>Table: due and pending? (25 Oct 00:00 UTC)
-    Table-->>Worker: max-first
-    Worker->>Store: claim atomically, then apply
-    Store->>Stage: new version "scheduled": Max pool, API, Gemini
+    Table-->>Worker: nothing due — the reversal row was cancelled on boot
 ```
+
+On startup `AiPipelineStore.SeedOwnerSchedulesAsync` cancels any row whose fixed id is listed in
+`AiPipelineOwnerSchedules.RetiredIds` (the two `owner-20261025-max-first-*` rows) while it is still **pending**, so
+the permanent order can never be flipped on 25 Oct 2026. A row that is already applied is left as history.
 
 ---
 
@@ -145,12 +148,13 @@ sequenceDiagram
 * Apply happens in every process every 30 seconds, and also when the page is opened; each change is claimed
   atomically so exactly one process applies it.
 
-### The promotional-credit guard (unchanged rule, one clarification)
+### The credit guard (permanent-order clarification)
 
-The guard protects the last of the promotional credit **while the API stands ahead of the Claude Max pool**: at or
-below the reserve ($20) the API is moved behind Max for new runs, at or below the floor ($5) it is left out.
-From 25 October the Max pool already stands ahead of the API, so the guard is idle and the API stays the
-paid second step. The page says so under *Credits & grants*. Reserve and floor are `AiPipeline:CreditGuard:ReserveUsd`
+The permanent order puts the paid Anthropic API **first**, so the guard is active by design: it protects the
+monthly credit by moving the API **behind the Claude Max pool** at or below the reserve ($20), and by leaving it
+out entirely at or below the floor ($5). The saved order is never changed — this is a runtime layer only. The
+guard stands down when a Max hop already precedes the API hop (its own earlier demotion, or a deliberate admin
+reorder). The page says so under *Credits & grants*. Reserve and floor are `AiPipeline:CreditGuard:ReserveUsd`
 and `FloorUsd`; the grant and its spend are on *Credits & grants*.
 
 ---
@@ -173,18 +177,18 @@ and `FloorUsd`; the grant and its spend are on *Credits & grants*.
 
 ## 5. How to verify it live (10 minutes)
 
-1. `/admin/ai-pipelines` → **Scheduled changes**: today's promo-first change shows **Applied** (one per grading stage)
-   and the 25 Oct change shows **Scheduled**.
+1. `/admin/ai-pipelines` → **Scheduled changes**: the API-first change shows **Applied** (one per grading stage)
+   and the 25 Oct "Max first" reversal shows **Cancelled** (never Scheduled/Applied).
 2. Writing grading and Speaking grading cards: version moved up by one, rows read **Claude API → Claude Max →
    (Max account 2) → Google Gemini API**, with Codex and Z.AI **Off**. "Next run starts on" = Claude API.
 3. **Keys & providers**: *Google Gemini API* shows a key (or add one) and **Test** answers *ok*.
 4. **Pipeline self-check → Run with live probe**: every enabled step answers; `plan_follows_saved_order` passes;
-   `scheduled_changes` shows the 25 Oct entry as next.
-5. After the next real submission: **Last served by** names Claude API (until 24 Oct) and the exact model.
+   `scheduled_changes` shows no pending 25 Oct entry (it is cancelled).
+5. After the next real submission: **Last served by** names Claude API and the exact model.
    Optional fallback proof: switch the first two steps off for one Writing run you submit yourself, confirm
    **Last served by** names Google Gemini API, and switch them back on.
-6. On/after 25 Oct 00:00 UTC: both grading cards moved up one version, the table shows **Applied** for the 25 Oct
-   change, and the order reads Claude Max → Claude API → Gemini.
+6. The order never flips: nothing is scheduled on or after 25 Oct 00:00 UTC; the grading order stays
+   Claude API → Claude Max → Gemini.
 
 ---
 

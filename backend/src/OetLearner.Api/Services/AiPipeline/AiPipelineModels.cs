@@ -123,11 +123,12 @@ public static class AiPipelineDefaults
     ///
     /// <para>
     /// <b>Placement is not negotiable and is mechanically enforced.</b> It is always AFTER
-    /// <see cref="MaxProvider"/>, so Max still serves every run and GLM is reached only once Max, the
-    /// Anthropic API and Codex have all failed on that submission. Putting it first makes
-    /// <c>verify-pipeline-contract.mjs:633-639</c> fail the build: that guard requires the built-in
-    /// <c>WritingGrade</c> and <c>SpeakingGrade</c> order to start with Max, which is the static
-    /// expression of the "Max never off" rule.
+    /// <see cref="ClaudeApiProvider"/> and <see cref="MaxProvider"/>, so GLM is reached only once the
+    /// Anthropic API, Max and Codex have all failed on that submission. Putting it before the API makes
+    /// <c>verify-pipeline-contract.mjs</c> fail the build: that guard requires the built-in
+    /// <c>WritingGrade</c> and <c>SpeakingGrade</c> order to start with the Anthropic API and to keep a
+    /// Claude Max hop present and enabled, which is the static expression of the "API first, Max never off"
+    /// rule.
     /// </para>
     ///
     /// <para>
@@ -149,25 +150,28 @@ public static class AiPipelineDefaults
 
     public static IReadOnlyList<AiPipelineHop> For(string stageKey) => stageKey switch
     {
-        // Grading (owner directive 2026-10-11): Claude Max pool -> paid Anthropic API -> Gemini API, Gemini final.
-        // This is the PERMANENT order (used for first setup and "Restore built-in order"). The temporary
-        // promotional-credit period (API first until 24 Oct 2026) is a scheduled change, see AiPipelineOwnerSchedules.
+        // Grading (owner directive 2026-10-15, FINAL and PERMANENT): paid Anthropic API first (burning the
+        // monthly API credit associated with the Claude Max subscription), then the Claude Max subscription
+        // pool, then the Gemini API as the final fallback.
+        //
+        // This is the PERMANENT order, used for first setup and by "Restore built-in order". The runtime
+        // credit guard (AiCreditGuard) demotes the API hop behind Max and finally drops it once the credit
+        // runs low, so an exhausted or unverifiable credit can never cause unexpected paid spending.
+        //
+        // The API hop budget is 300 s because it runs extended thinking at the approved HIGH effort
+        // (owner directive 2026-10-10). The API hop is the approved claude-opus-5-5, never sonnet-5.
         AiPipelineStageKeys.WritingGrade =>
         [
+            new(ClaudeApiProvider, ClaudeModel, true, 1, 300),
             new(MaxProvider, ClaudeModel, true, 2, 420),
             new(MaxProvider2, ClaudeModel, true, 2, 420),
-            // 300 s (was 150): the paid-API hop now runs extended thinking at the approved HIGH effort
-            // (owner directive 2026-10-10), which takes longer than Claude's default depth.
-            new(ClaudeApiProvider, ClaudeModel, true, 1, 300),
             new(GeminiProvider, GeminiModel, true, 2, 240),
         ],
         AiPipelineStageKeys.SpeakingGrade =>
         [
+            new(ClaudeApiProvider, ClaudeModel, true, 1, 900),
             new(MaxProvider, ClaudeModel, true, 1, 900),
             new(MaxProvider2, ClaudeModel, true, 1, 900),
-            // Owner correction 9 Oct 2026: the API hop is the approved claude-opus-5-5, never sonnet-5
-            // (the initial seed predated the pipeline API-first flip).
-            new(ClaudeApiProvider, ClaudeModel, true, 1, 900),
             new(GeminiProvider, GeminiModel, true, 1, 300),
         ],
         AiPipelineStageKeys.WritingReview or AiPipelineStageKeys.SpeakingReview =>

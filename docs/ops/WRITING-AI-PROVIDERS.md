@@ -11,12 +11,12 @@ backend pool (`Services/AiPipeline/SubscriptionAccountPool.cs`) puts the account
 left first **inside its engine group** for each run: an account at the switch threshold (default 95 %
 of a capped window) or in cooldown after a real 429/401 is parked at the back of its group until its
 reset time, and every ordering decision is logged. The pool never writes the saved order
-(`AiPipelineStages`) and never removes a hop, so the class order of the saved plan — Max first, paid
-API and Codex behind it — survives untouched and a Claude Max subscription is always the first thing a
-run tries. Max and Codex figures remain our own estimates (`source: estimated`): neither vendor
-publishes a remaining-quota API for consumer subscriptions.
+(`AiPipelineStages`) and never removes a hop, so the class order of the saved plan survives untouched:
+the permanent order (owner directive 2026-10-15) is the paid Anthropic API first, then the Claude Max
+pool, then Gemini, with a Claude Max hop always present and enabled. Max and Codex figures remain our own
+estimates (`source: estimated`): neither vendor publishes a remaining-quota API for consumer subscriptions.
 
-**Owner rule MAX-ALWAYS-ON (2 Oct 2026, supersedes the 29 Sep chain):** every Writing grading run starts on **a Claude Max subscription** running Opus 5.5 (high). Nothing persisted or computed (a mode, a utilisation threshold, a quota marker, a circuit, a readiness probe) can switch the Claude Max CLASS off or skip it. Only inside one run, after a Max account actually returned an error, does grading fail over to another Max account (owner directive 2026-10-10) and then the Anthropic API and then a Codex account. Nothing carries over to the next run except which accounts are parked in a cooldown.
+**Owner rule MAX-ALWAYS-ON (2 Oct 2026, amended 15 Oct 2026):** every Writing grading run keeps **a Claude Max subscription** in the chain and never lets anything persisted or computed (a mode, a utilisation threshold, a quota marker, a circuit, a readiness probe) switch the Claude Max CLASS off or skip it. Since 15 Oct 2026 the permanent order runs the paid Anthropic API first (spending the monthly credit), then the Claude Max pool, then Gemini; the runtime credit guard demotes the API behind Max and finally drops it once the credit runs low, so a spent credit can never cause unexpected paid spending. Inside one run, after a Max account actually returns an error, grading fails over to another Max account (owner directive 2026-10-10), then Gemini. Nothing carries over to the next run except which accounts are parked in a cooldown.
 **Owner directive 2026-09-30:** Speaking grading (`speaking.grade`) now also runs on the Claude sidecar, with the previous route as automatic fallback — see [§9](#9-speaking-grading-on-the-same-sidecar). Writing and Speaking share **one serial lane** on this sidecar.
 
 ---

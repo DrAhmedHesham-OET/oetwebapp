@@ -91,13 +91,42 @@ public sealed record SubscriptionPoolPolicyView(
 public sealed record PipelineCreditGrantView(
     string Id,
     string ProviderCode,
+    string Kind,
     decimal GrantUsd,
     DateTimeOffset StartsAt,
+    DateTimeOffset? ExpiresAt,
+    int? RenewalMonths,
     string? Note,
     decimal SpentSinceStartUsd,
     decimal? RemainingUsd,
     string CreatedByAdminName,
     DateTimeOffset CreatedAt);
+
+/// <summary>
+/// One credit entitlement bucket. API credits and Cloud Session Credits are reported SEPARATELY and never
+/// summed (owner directive 2026-10-15). Every figure is computed internally (grant minus tracked spend);
+/// <see cref="ProviderVerified"/> is always false — neither vendor exposes a balance API.
+/// </summary>
+public sealed record PipelineCreditEntitlement(
+    string Kind,
+    string Label,
+    string ProviderCode,
+    decimal AllocatedUsd,
+    decimal ConsumedUsd,
+    decimal? RemainingUsd,
+    DateTimeOffset? NextRenewalOrExpiryAt,
+    int? RenewalMonths,
+    int ActiveGrants,
+    bool ProviderVerified);
+
+/// <summary>The credit picture split by kind, plus the runtime guard and whether any API credit is recorded.</summary>
+public sealed record PipelineEntitlements(
+    IReadOnlyList<PipelineCreditEntitlement> ApiCredits,
+    IReadOnlyList<PipelineCreditEntitlement> SessionCredits,
+    AiCreditGuardState? Guard,
+    bool AnyApiCreditRecorded,
+    string Note,
+    AnthropicCreditProbeResult? CreditProbe = null);
 
 /// <summary>
 /// Everything the AI Pipeline Control Center usage dashboard needs for ONE window, in one payload.
@@ -120,7 +149,9 @@ public sealed record PipelineOverview(
     IReadOnlyList<PipelineCreditGrantView> Credits,
     IReadOnlyList<PipelineSubscriptionAccountView> SubscriptionAccounts,
     SubscriptionPoolPolicyView SubscriptionPool,
-    AiCreditGuardState? CreditGuard = null);
+    AiCreditGuardState? CreditGuard = null,
+    PipelineEntitlements? Entitlements = null,
+    IReadOnlyList<ReviewerPerformance>? ReviewerPerformance = null);
 
 public interface IAiPipelineOverviewService
 {
@@ -141,6 +172,7 @@ public sealed class AiPipelineOverviewService(
     IWritingSubscriptionQuotaService claudeQuota,
     ICodexSubscriptionQuotaService codexQuota,
     ISubscriptionAccountPool accountPool,
+    IReviewerPerformanceService reviewerPerformance,
     TimeProvider clock,
     ILogger<AiPipelineOverviewService> logger) : IAiPipelineOverviewService
 {
@@ -198,6 +230,8 @@ public sealed class AiPipelineOverviewService(
             (int)accountPool.Policy.CooldownFloor.TotalMinutes,
             (int)accountPool.Policy.RefreshTtl.TotalSeconds);
         var creditGuard = await CreditGuardAsync(ct);
+        var entitlements = Entitlements(credits, creditGuard, CreditProbeSnapshot(), now);
+        var reviewers = await reviewerPerformance.BuildAsync(start, null, ct);
 
         logger.LogDebug(
             "AI pipeline overview built (window={Window}): {Providers} providers, {Calls} calls, ${Cost}.",
@@ -218,7 +252,67 @@ public sealed class AiPipelineOverviewService(
             Credits: credits,
             SubscriptionAccounts: accounts,
             SubscriptionPool: policy,
-            CreditGuard: creditGuard);
+            CreditGuard: creditGuard,
+            Entitlements: entitlements,
+            ReviewerPerformance: reviewers);
+    }
+
+    /// <summary>
+    /// The last Anthropic credit probe this process took, if any. The overview never triggers a probe (that would
+    /// be an unexpected API call on every dashboard load); it only surfaces the cached result, which the admin
+    /// button or the daily report refreshes.
+    /// </summary>
+    private AnthropicCreditProbeResult? CreditProbeSnapshot()
+    {
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            return scope.ServiceProvider.GetService<IAnthropicCreditProbe>()?.LastResult;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Credit-probe snapshot unavailable; the dashboard omits it.");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Splits the grants into API credits and Cloud Session Credits (never summed) and attaches the runtime
+    /// guard. Pure projection over <paramref name="credits"/> — no extra query. Only <b>active</b> grants
+    /// (no expiry, or expiry in the future) count towards the allocation, so a monthly renewal shows the
+    /// current period's amount rather than the sum of every historical month.
+    /// </summary>
+    private static PipelineEntitlements Entitlements(
+        IReadOnlyList<PipelineCreditGrantView> credits, AiCreditGuardState? guard, AnthropicCreditProbeResult? probe,
+        DateTimeOffset now)
+    {
+        static PipelineCreditEntitlement Bucket(
+            string kind, string label, IEnumerable<PipelineCreditGrantView> grants, DateTimeOffset now)
+        {
+            var all = grants.ToList();
+            var active = all.Where(g => g.ExpiresAt is null || g.ExpiresAt > now).ToList();
+            var allocated = active.Sum(g => g.GrantUsd);
+            var consumed = active.Sum(g => g.SpentSinceStartUsd);
+            var remaining = active.Count == 0 ? (decimal?)null : allocated - consumed;
+            var next = active.Where(g => g.ExpiresAt is not null).Select(g => g.ExpiresAt!.Value)
+                .OrderBy(x => x).Cast<DateTimeOffset?>().FirstOrDefault();
+            var renewal = active.Where(g => g.RenewalMonths is not null).Select(g => g.RenewalMonths!.Value)
+                .DefaultIfEmpty(0).Max();
+            return new PipelineCreditEntitlement(
+                kind, label, active.FirstOrDefault()?.ProviderCode ?? all.FirstOrDefault()?.ProviderCode ?? string.Empty,
+                allocated, Math.Round(consumed, 4), remaining, next,
+                renewal == 0 ? null : renewal, active.Count, ProviderVerified: false);
+        }
+
+        var api = Bucket(AiCreditGrantKinds.ApiCredit, "API credits", credits.Where(c => c.Kind == AiCreditGrantKinds.ApiCredit), now);
+        var session = Bucket(AiCreditGrantKinds.SessionCredit, "Cloud Session Credits", credits.Where(c => c.Kind == AiCreditGrantKinds.SessionCredit), now);
+        return new PipelineEntitlements(
+            [api],
+            [session],
+            guard,
+            AnyApiCreditRecorded: api.ActiveGrants > 0,
+            Note: "Computed internally from operator-entered grants minus tracked spend. Not provider-verified: neither Anthropic nor OpenAI exposes a balance API, so a renewal/expiry date is the operator's expectation, never a confirmed issue. Cloud Session Credits are kept separate from API credits.",
+            CreditProbe: probe);
     }
 
     /// <summary>The promotional-credit guard snapshot; null when it cannot be read (monitoring only).</summary>
@@ -464,13 +558,20 @@ public sealed class AiPipelineOverviewService(
         foreach (var grant in grants)
         {
             // One indexed sum per grant; grants are operator-entered and stay in the dozens at most.
-            var spent = await AiUsageLedger.SpendUsdAsync(db, grant.ProviderCode, grant.StartsAt, null, ct);
+            // Only API credits are consumed by tracked API spend: Cloud Session Credits are a separate balance
+            // and must never be reduced by API usage rows (owner directive 2026-10-15).
+            var spent = grant.Kind == AiCreditGrantKinds.ApiCredit
+                ? await AiUsageLedger.SpendUsdAsync(db, grant.ProviderCode, grant.StartsAt, null, ct)
+                : 0m;
             var remaining = grant.GrantUsd - spent;
             views.Add(new PipelineCreditGrantView(
                 grant.Id,
                 grant.ProviderCode,
+                grant.Kind,
                 grant.GrantUsd,
                 grant.StartsAt,
+                grant.ExpiresAt,
+                grant.RenewalMonths,
                 grant.Note,
                 Math.Round(spent, 4),
                 remaining,

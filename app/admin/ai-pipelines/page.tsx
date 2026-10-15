@@ -36,6 +36,10 @@ import {
 import { CostBreakdownPanel } from '@/components/domain/admin/ai-pipelines/cost-breakdown-panel';
 import { InfoTip } from '@/components/domain/admin/ai-pipelines/info-tip';
 import { PipelineGuide } from '@/components/domain/admin/ai-pipelines/pipeline-guide';
+import { CategoryHeading } from '@/components/domain/admin/ai-pipelines/category-heading';
+import { SubscriptionUsagePanel } from '@/components/domain/admin/ai-pipelines/subscription-usage-panel';
+import { CreditEntitlementsPanel } from '@/components/domain/admin/ai-pipelines/credit-entitlements-panel';
+import { DailyReportPanel } from '@/components/domain/admin/ai-pipelines/daily-report-panel';
 import {
   cancelPipelineSchedule,
   createCreditGrant,
@@ -69,6 +73,8 @@ import {
 
 const BREADCRUMBS = [{ label: 'Admin', href: '/admin' }, { label: 'AI Pipelines' }];
 const MAX_CODE = 'writing-claude-sub';
+/** The paid Anthropic API route: the FIRST step of the permanent grading order (owner directive 2026-10-15). */
+const API_CODE = 'anthropic';
 const LIVE_PROVIDERS = [
   { code: 'openai', name: 'OpenAI GPT Live' },
   { code: 'gemini', name: 'Gemini Live' },
@@ -161,7 +167,14 @@ export default function AiPipelinesPage() {
   const [keyDraft, setKeyDraft] = useState<{ id: string; apiKey: string; model: string; isActive: boolean } | null>(null);
   const [discoveredModels, setDiscoveredModels] = useState<Record<string, string[]>>({});
   const [rowBusy, setRowBusy] = useState<string | null>(null);
-  const [grantForm, setGrantForm] = useState<{ providerCode: string; amount: string; note: string }>({ providerCode: '', amount: '', note: '' });
+  const [grantForm, setGrantForm] = useState<{
+    providerCode: string;
+    amount: string;
+    note: string;
+    kind: 'api_credit' | 'session_credit';
+    expiresAt: string;
+    renewalMonths: string;
+  }>({ providerCode: '', amount: '', note: '', kind: 'api_credit', expiresAt: '', renewalMonths: '' });
   const [grantBusy, setGrantBusy] = useState(false);
 
   // Subscription-account rotation (owner directive 2026-10-10): one container per account, the runtime
@@ -373,13 +386,24 @@ export default function AiPipelinesPage() {
       toast.error('Choose a provider and a positive USD amount.');
       return;
     }
+    const renewalMonths = grantForm.renewalMonths.trim() ? Number(grantForm.renewalMonths) : undefined;
+    if (renewalMonths !== undefined && (!Number.isFinite(renewalMonths) || renewalMonths <= 0)) {
+      toast.error('The renewal cadence must be a positive number of months.');
+      return;
+    }
     setGrantBusy(true);
     try {
-      const input: CreditGrantInput = { providerCode: grantForm.providerCode, grantUsd: amount };
+      const input: CreditGrantInput = {
+        providerCode: grantForm.providerCode,
+        grantUsd: amount,
+        kind: grantForm.kind,
+      };
       if (grantForm.note.trim()) input.note = grantForm.note.trim();
+      if (grantForm.expiresAt) input.expiresAt = new Date(`${grantForm.expiresAt}T00:00:00Z`).toISOString();
+      if (renewalMonths !== undefined) input.renewalMonths = renewalMonths;
       await createCreditGrant(input);
       toast.success('Credit grant recorded. Remaining updates as grading spend accrues.');
-      setGrantForm({ providerCode: '', amount: '', note: '' });
+      setGrantForm({ providerCode: '', amount: '', note: '', kind: 'api_credit', expiresAt: '', renewalMonths: '' });
       await loadOverview(overviewWindow);
     } catch (err) {
       toast.error(errorText(err));
@@ -492,11 +516,13 @@ export default function AiPipelinesPage() {
     );
   }
 
-  const maxBanners = data.stages.filter((s) => s.maxNotFirst || s.maxDisabled);
+  const orderBanners = data.stages.filter((s) => s.apiNotFirst || s.maxDisabled);
 
-  // The promotional-credit guard only acts while the paid API stands AHEAD of the Claude Max pool (it protects "credit
-  // first"). In the permanent order (Max first) the API is an ordinary fallback and the guard is idle.
-  const guardProvider = overview?.creditGuard?.providerCode ?? 'anthropic';
+  // The permanent order is the paid Anthropic API FIRST, then the Claude Max pool, then Gemini (owner directive
+  // 2026-10-15). The promotional-credit guard therefore ACTS on the grading stages by design: it demotes the API
+  // hop behind Max and finally drops it once the monthly credit runs low, so an exhausted credit can never cause
+  // unexpected paid spending. It is idle only once a Max hop already stands ahead of the API hop.
+  const guardProvider = overview?.creditGuard?.providerCode ?? API_CODE;
   const guardActsOnAGradingStage = data.stages.some((s) => {
     if (s.kind !== 'grading') return false;
     let seenMax = false;
@@ -510,25 +536,25 @@ export default function AiPipelinesPage() {
 
   return (
     <AdminSettingsLayout {...layoutProps}>
-      {maxBanners.length > 0 && (
+      {orderBanners.length > 0 && (
         <Card surface="tinted-danger">
           <CardContent className="space-y-1 p-4 text-sm" role="status">
             <p className="flex items-center gap-2 font-semibold text-admin-danger">
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              Claude Max is not first in every grading stage
+              The permanent grading order is not in force
             </p>
-            {maxBanners.map((s) => {
-              // A pending scheduled change that puts Claude Max first again is the planned end of this state.
-              const maxFirstAgain = (data.schedules ?? [])
-                .filter((c) => c.stageKey === s.stageKey && c.status === 'pending' && c.hops.find((h) => h.enabled)?.provider === MAX_CODE)
+            {orderBanners.map((s) => {
+              // A pending scheduled change that puts the paid API first again is the planned end of this state.
+              const apiFirstAgain = (data.schedules ?? [])
+                .filter((c) => c.stageKey === s.stageKey && c.status === 'pending' && c.hops.find((h) => h.enabled)?.provider === API_CODE)
                 .sort((a, b) => new Date(a.effectiveAt).getTime() - new Date(b.effectiveAt).getTime())[0];
               return (
                 <p key={s.stageKey} className="text-admin-fg-default">
-                  {s.label}: {s.maxDisabled ? 'Claude Max is switched off' : 'Claude Max is not the first step'}
+                  {s.label}: {s.maxDisabled ? 'Claude Max is switched off' : 'the paid Anthropic API is not the first step'}
                   {s.lastChange ? ` (version ${s.lastChange.version} by ${s.lastChange.changedBy ?? 'unknown'}, ${new Date(s.lastChange.at).toLocaleString()})` : ''}.
-                  {maxFirstAgain
-                    ? ` A scheduled change puts Claude Max first again on ${new Date(maxFirstAgain.effectiveAt).toLocaleString()}.`
-                    : ' Use “Restore built-in order” to put it back first.'}
+                  {apiFirstAgain
+                    ? ` A scheduled change puts the Anthropic API first again on ${new Date(apiFirstAgain.effectiveAt).toLocaleString()}.`
+                    : ' Use “Restore built-in order” to put the Anthropic API first and Claude Max back in the chain.'}
                 </p>
               );
             })}
@@ -842,6 +868,13 @@ export default function AiPipelinesPage() {
         );
       })}
 
+      <CategoryHeading
+        index={1}
+        tone="api"
+        title="API Costs (USD)"
+        description="The monetary cost of every paid API request, by provider and pipeline stage. Every figure is an internally tracked estimate from provider-reported tokens at list prices — nothing here is a provider-verified invoice, and a subscription route shows $0 because it adds no per-request API charge."
+      />
+
       <CostBreakdownPanel />
 
       <SettingsSection
@@ -922,6 +955,20 @@ export default function AiPipelinesPage() {
           </div>
         )}
       </SettingsSection>
+
+      <CategoryHeading
+        index={2}
+        tone="subscription"
+        title="Subscription Usage (%)"
+        description="How much of each subscription we are consuming, so we know when to switch accounts or fall back to the paid API. Subscription calls are never a charge: they show $0 incremental API cost, and any API-equivalent value is a hypothetical saving, not expenditure. A percentage that cannot be measured is shown as Unknown rather than invented."
+      />
+
+      <SubscriptionUsagePanel
+        claudeMax={overview?.claudeMax}
+        codex={overview?.codexReviewer}
+        accounts={overview?.subscriptionAccounts}
+        reviewerPerformance={overview?.reviewerPerformance}
+      />
 
       <SettingsSection
         id="subscriptions"
@@ -1072,6 +1119,15 @@ export default function AiPipelinesPage() {
               options={(providerRows.length > 0 ? providerRows.map((p) => ({ value: p.code, label: p.name })) : (data?.providers ?? []).map((p) => ({ value: p.code, label: p.name })))}
               onChange={(e) => setGrantForm((f) => ({ ...f, providerCode: e.target.value }))}
             />
+            <NativeSelect
+              label="Kind"
+              value={grantForm.kind}
+              options={[
+                { value: 'api_credit', label: 'API credit (drives the paid-API guard)' },
+                { value: 'session_credit', label: 'Cloud Session Credits (kept separate)' },
+              ]}
+              onChange={(e) => setGrantForm((f) => ({ ...f, kind: e.target.value as 'api_credit' | 'session_credit' }))}
+            />
             <Input
               label="Amount (USD)"
               type="number"
@@ -1081,9 +1137,24 @@ export default function AiPipelinesPage() {
               onChange={(e) => setGrantForm((f) => ({ ...f, amount: e.target.value }))}
             />
             <Input
+              label="Expires (optional)"
+              type="date"
+              value={grantForm.expiresAt}
+              onChange={(e) => setGrantForm((f) => ({ ...f, expiresAt: e.target.value }))}
+            />
+            <Input
+              label="Renew every (months)"
+              type="number"
+              min={1}
+              step="1"
+              placeholder="e.g. 1"
+              value={grantForm.renewalMonths}
+              onChange={(e) => setGrantForm((f) => ({ ...f, renewalMonths: e.target.value }))}
+            />
+            <Input
               label="Note"
               value={grantForm.note}
-              placeholder="e.g. promotional credits"
+              placeholder="e.g. Max 20x monthly API credit"
               onChange={(e) => setGrantForm((f) => ({ ...f, note: e.target.value }))}
             />
             <Button size="sm" disabled={grantBusy || !grantForm.providerCode} onClick={() => void addGrant()}>
@@ -1103,10 +1174,12 @@ export default function AiPipelinesPage() {
               <thead>
                 <tr className="text-start text-2xs uppercase tracking-wider text-admin-fg-muted">
                   <th className="px-3 py-2 text-start">Provider</th>
+                  <th className="px-3 py-2 text-start">Kind</th>
                   <th className="px-3 py-2 text-start">Grant</th>
                   <th className="px-3 py-2 text-start">Spent since start</th>
                   <th className="px-3 py-2 text-start">Remaining</th>
                   <th className="px-3 py-2 text-start">Since</th>
+                  <th className="px-3 py-2 text-start">Renewal / expiry</th>
                   <th className="px-3 py-2 text-start">Note</th>
                   <th className="px-3 py-2 text-start"><span className="sr-only">Actions</span></th>
                 </tr>
@@ -1117,12 +1190,24 @@ export default function AiPipelinesPage() {
                   return (
                     <tr key={c.id} className="border-t border-admin-border">
                       <td className="px-3 py-2">{providerByCode.get(c.providerCode)?.name ?? c.providerCode}</td>
+                      <td className="px-3 py-2">
+                        <Badge variant={c.kind === 'session_credit' ? 'muted' : 'info'}>
+                          {c.kind === 'session_credit' ? 'Cloud Session Credits' : 'API credit'}
+                        </Badge>
+                      </td>
                       <td className="px-3 py-2 tabular-nums">{fmtUsd(c.grantUsd)}</td>
                       <td className="px-3 py-2 tabular-nums">{fmtUsd(c.spentSinceStartUsd)}</td>
                       <td className="px-3 py-2 tabular-nums">
                         {exhausted ? <Badge variant="warning">Exhausted</Badge> : <span>{fmtUsd(c.remainingUsd ?? 0)}</span>}
                       </td>
                       <td className="px-3 py-2">{new Date(c.startsAt).toLocaleDateString()}</td>
+                      <td className="px-3 py-2">
+                        {c.expiresAt
+                          ? `${new Date(c.expiresAt).toLocaleDateString()}${c.renewalMonths ? ` · every ${c.renewalMonths} mo` : ''}`
+                          : c.renewalMonths
+                            ? `every ${c.renewalMonths} mo`
+                            : '—'}
+                      </td>
                       <td className="px-3 py-2 text-admin-fg-muted">{c.note ?? '—'}</td>
                       <td className="px-3 py-2">
                         <Button variant="ghost" size="sm" aria-label={`Remove ${c.providerCode} grant`} disabled={grantBusy} onClick={() => void removeGrant(c.id)}>
@@ -1138,27 +1223,51 @@ export default function AiPipelinesPage() {
         )}
         {overview?.creditGuard?.active && !guardActsOnAGradingStage ? (
           <p className="mt-3 rounded-md border border-admin-border bg-admin-bg-subtle px-3 py-2 text-sm text-admin-fg-default" role="status">
-            <strong className="font-semibold">Credit guard idle</strong> — the Claude Max pool already stands ahead of
-            the {overview.creditGuard.providerCode} step in the saved order, so the API is an ordinary paid fallback and
-            the promotional balance ({fmtUsd(overview.creditGuard.remainingUsd)} of {fmtUsd(overview.creditGuard.grantUsd)})
-            does not remove it.
+            <strong className="font-semibold">Credit guard standing down</strong> — a Claude Max hop already stands ahead
+            of the {overview.creditGuard.providerCode} step in the saved order, so the API is an ordinary paid fallback
+            there and the guard does not reorder it. Balance: {fmtUsd(overview.creditGuard.remainingUsd)} of{' '}
+            {fmtUsd(overview.creditGuard.grantUsd)}.
           </p>
         ) : null}
         {overview?.creditGuard?.active && guardActsOnAGradingStage ? (
           <p className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-admin-fg" role="status">
             <strong className="font-semibold">Credit guard {overview.creditGuard.mode}</strong>{' '}
-            — promotional balance {fmtUsd(overview.creditGuard.remainingUsd)} remaining of{' '}
-            {fmtUsd(overview.creditGuard.grantUsd)} is at or below the{' '}
-            {overview.creditGuard.mode === 'skipped'
-              ? `floor (${fmtUsd(overview.creditGuard.floorUsd)})`
-              : `reserve (${fmtUsd(overview.creditGuard.reserveUsd)})`}, so the{' '}
-            {overview.creditGuard.providerCode} grading hop{' '}
-            {overview.creditGuard.mode === 'skipped'
-              ? 'is left out of the plan and'
-              : 'runs after the Claude Max subscription instead of first, and'}{' '}
-            Claude Max is effectively primary. The saved order is unchanged.
+            {overview.creditGuard.mode === 'unverified' ? (
+              <>
+                — no verifiable API-credit grant is recorded, so the {overview.creditGuard.providerCode} grading hop runs
+                after the Claude Max subscription instead of first. An unverifiable balance is never treated as free
+                credit. Enter the confirmed allocation under Credits &amp; entitlements.
+              </>
+            ) : (
+              <>
+                — API credit {fmtUsd(overview.creditGuard.remainingUsd)} remaining of{' '}
+                {fmtUsd(overview.creditGuard.grantUsd)} is at or below the{' '}
+                {overview.creditGuard.mode === 'skipped'
+                  ? `floor (${fmtUsd(overview.creditGuard.floorUsd)})`
+                  : `reserve (${fmtUsd(overview.creditGuard.reserveUsd)})`}
+                {overview.creditGuard.grantExpiresAt && new Date(overview.creditGuard.grantExpiresAt) <= new Date()
+                  ? ' or the grant has expired'
+                  : ''}
+                , so the {overview.creditGuard.providerCode} grading hop{' '}
+                {overview.creditGuard.mode === 'skipped'
+                  ? 'is left out of the plan and'
+                  : 'runs after the Claude Max subscription instead of first, and'}{' '}
+                Claude Max is effectively primary. The saved order is unchanged.
+              </>
+            )}
           </p>
         ) : null}
+      </SettingsSection>
+
+      <SettingsSection
+        id="entitlements"
+        title="Credits & entitlements"
+        description="API credits and Cloud Session Credits are reported separately and never summed. Every figure is computed internally from the grants you enter minus tracked spend; no provider exposes a balance API, so nothing here is provider-verified and a renewal or expiry date is an expectation, not a confirmed issue."
+      >
+        <CreditEntitlementsPanel
+          entitlements={overview?.entitlements}
+          onProbed={() => void loadOverview(overviewWindow)}
+        />
       </SettingsSection>
 
       <SettingsSection
@@ -1226,6 +1335,14 @@ export default function AiPipelinesPage() {
             </tbody>
           </table>
         </div>
+      </SettingsSection>
+
+      <SettingsSection
+        id="daily-report"
+        title="Daily AI Cost & Usage Report"
+        description="The automated report that reaches both owner addresses every day at the configured Cairo hour, covering the previous completed Cairo day with 7-day and 30-day comparisons. Each email carries the executive summary in the body plus the full PDF and the detailed CSV as attachments. Both recipients are sent independently and every attempt is logged."
+      >
+        <DailyReportPanel />
       </SettingsSection>
 
       <BenchmarkSection

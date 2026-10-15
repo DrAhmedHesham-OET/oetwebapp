@@ -889,7 +889,11 @@ public sealed class AiCostBreakdownService(
             .Where(g => g.IsSubscription && g.FromRateCard)
             .Sum(g => g.PricedUsd);
 
-        var grants = await db.AiCreditGrants.AsNoTracking().OrderByDescending(g => g.StartsAt).ToListAsync(ct);
+        // Only API credits offset API spend: Cloud Session Credits are a separate balance (owner directive 2026-10-15).
+        var grants = await db.AiCreditGrants.AsNoTracking()
+            .Where(g => g.Kind == AiCreditGrantKinds.ApiCredit)
+            .OrderByDescending(g => g.StartsAt)
+            .ToListAsync(ct);
         var views = new List<PromoGrantCost>(grants.Count);
         foreach (var grant in grants)
         {

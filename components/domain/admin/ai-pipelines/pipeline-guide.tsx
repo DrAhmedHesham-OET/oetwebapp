@@ -361,12 +361,12 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
             <div className="space-y-6">
               <div className="space-y-2">
                 <p className="font-semibold text-admin-fg-strong">Pipeline 1 — Writing grading</p>
-                <p className="text-sm text-admin-fg-default">Grades every submitted letter. It cannot be switched off as a whole. The approved model is Claude Opus 5.5 at HIGH effort on every Claude route (subscription and paid API). The Google Gemini API is the final fallback; it answers only when every step before it has failed.</p>
+                <p className="text-sm text-admin-fg-default">Grades every submitted letter. It cannot be switched off as a whole. The permanent order is the paid Anthropic API first (spending the monthly credit), then the Claude Max subscription pool, then the Google Gemini API as the final fallback. The approved model is Claude Opus 5.5 at HIGH effort on every Claude route (subscription and paid API).</p>
                 <Flow
                   label="Writing grading flow"
                   nodes={stageFlow(
                     stage('writing.grade'),
-                    [{ provider: 'writing-claude-sub' }, { provider: 'writing-claude-sub-2' }, { provider: 'anthropic' }, { provider: 'gemini-text' }],
+                    [{ provider: 'anthropic' }, { provider: 'writing-claude-sub' }, { provider: 'writing-claude-sub-2' }, { provider: 'gemini-text' }],
                     { title: 'Letter submitted', tone: 'start' },
                     { title: 'Grade saved and shown', tone: 'result' },
                     { title: 'Letter stays saved and can be retried', detail: 'The candidate is not charged twice.', tone: 'warn' },
@@ -396,12 +396,12 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
 
               <div className="space-y-2">
                 <p className="font-semibold text-admin-fg-strong">Pipeline 3 — Speaking grading</p>
-                <p className="text-sm text-admin-fg-default">Grades the saved transcript of a role-play (one card) or a full two-card mock. The approved model is Claude Opus 5.5 at HIGH effort on every Claude route.</p>
+                <p className="text-sm text-admin-fg-default">Grades the saved transcript of a role-play (one card) or a full two-card mock. The permanent order is the paid Anthropic API first, then the Claude Max subscription pool, then Gemini. The approved model is Claude Opus 5.5 at HIGH effort on every Claude route.</p>
                 <Flow
                   label="Speaking grading flow"
                   nodes={stageFlow(
                     stage('speaking.grade'),
-                    [{ provider: 'writing-claude-sub' }, { provider: 'writing-claude-sub-2' }, { provider: 'anthropic' }, { provider: 'gemini-text' }],
+                    [{ provider: 'anthropic' }, { provider: 'writing-claude-sub' }, { provider: 'writing-claude-sub-2' }, { provider: 'gemini-text' }],
                     { title: 'Transcript saved', tone: 'start' },
                     { title: 'Provisional band shown', detail: 'Labelled "Provisional — calibration in progress".', tone: 'result' },
                     { title: 'Retryable; nothing is lost', tone: 'warn' },
@@ -466,7 +466,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
                 <p>The reviewer sections have a top switch. Off means grades are published on the first grader alone. Grading stages cannot be switched off: at least one working step must always stay on.</p>
               </Callout>
               <Callout title="Claude Max has an extra guard" tone="warn">
-                <p>Turning Claude Max off in a grading stage asks you to type <strong>DISABLE CLAUDE MAX</strong>. A banner at the top then reminds everyone that Max is not first or is off, and who changed it. &ldquo;Restore built-in order&rdquo; puts it back first.</p>
+                <p>Turning Claude Max off in a grading stage asks you to type <strong>DISABLE CLAUDE MAX</strong>. A banner at the top then reminds everyone that Claude Max is off — or that the paid Anthropic API is no longer the first step — and who changed it. &ldquo;Restore built-in order&rdquo; puts the paid Anthropic API first and Claude Max back in the chain.</p>
               </Callout>
             </div>
             <p className="font-semibold text-admin-fg-strong">What happens to a skipped provider</p>
@@ -484,40 +484,40 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
 
           {/* C — priorities */}
           <Section id="priorities" title="5. Changing priorities — worked example (Claude API first, Claude Max second)">
-            <p className="text-sm text-admin-fg-default">Goal: while the promotional credit lasts, answer Speaking grading with the paid Claude API first, keep the Claude Max subscription as the second step, and keep an approved model as the third.</p>
+            <p className="text-sm text-admin-fg-default">The built-in permanent order answers grading with the paid Claude API first (spending the monthly API credit), keeps the Claude Max subscription as the second step, and keeps Gemini as the final fallback. This example shows how to reorder a stage — here, to spend subscription usage before paid credit by moving Claude Max to row 1.</p>
             <div className="grid gap-3 md:grid-cols-2">
-              <Mock caption="Before: Claude Max is first.">
-                <div className="space-y-1.5">
-                  <MockRow n={1} name="Claude Max subscription" status="Ready" />
-                  <MockRow n={2} name="Claude API (Anthropic)" status="Ready" />
-                  <MockRow n={3} name="Google Gemini API" status="Ready" />
-                </div>
-              </Mock>
-              <Mock caption="After: Claude API first, Max second, third unchanged.">
+              <Mock caption="Before: the built-in order — Claude API first.">
                 <div className="space-y-1.5">
                   <MockRow n={1} name="Claude API (Anthropic)" status="Ready" hot />
                   <MockRow n={2} name="Claude Max subscription" status="Ready" hot />
                   <MockRow n={3} name="Google Gemini API" status="Ready" />
                 </div>
               </Mock>
+              <Mock caption="After: Claude Max first, Claude API second, third unchanged.">
+                <div className="space-y-1.5">
+                  <MockRow n={1} name="Claude Max subscription" status="Ready" hot />
+                  <MockRow n={2} name="Claude API (Anthropic)" status="Ready" hot />
+                  <MockRow n={3} name="Google Gemini API" status="Ready" />
+                </div>
+              </Mock>
             </div>
             <Steps
               items={[
-                <>Find the <strong>Speaking grading</strong> card. Click the up arrow (or drag the grip) on <strong>Claude API</strong> until it is row 1.</>,
-                <>Check <strong>Claude Max subscription</strong> is row 2. Use the arrows if it is not.</>,
+                <>Find the <strong>Speaking grading</strong> card. Click the up arrow (or drag the grip) on <strong>Claude Max subscription</strong> until it is row 1.</>,
+                <>Check <strong>Claude API (Anthropic)</strong> is row 2. Use the arrows if it is not.</>,
                 <>Leave the third row (the approved fallback) as it is. A model that leaves Claude must have a passing benchmark run before it can be enabled: see section 6.</>,
                 <>Check the model of the Claude API row says <strong>claude-opus-5-5</strong>. The &ldquo;Model check&rdquo; strip under the card must be green.</>,
-                <>Type a short reason (for example &ldquo;Use promo credit first&rdquo;) and press <strong>Save order</strong>. The header shows the new version.</>,
-                <><strong>Verify:</strong> &ldquo;Next run starts on&rdquo; shows Claude API. After the next candidate submission, &ldquo;Last served by&rdquo; shows <strong>Claude API · claude-opus-5-5</strong>.</>,
+                <>Type a short reason (for example &ldquo;Save the API credit — Max first&rdquo;) and press <strong>Save order</strong>. The header shows the new version.</>,
+                <><strong>Verify:</strong> &ldquo;Next run starts on&rdquo; shows Claude Max. After the next candidate submission, &ldquo;Last served by&rdquo; shows <strong>Claude Max · claude-opus-5-5</strong>.</>,
               ]}
             />
             <Callout title="Go back, three ways">
               <p><strong>History → Restore this</strong> on any older row brings that exact order back as a new version (nothing is deleted).</p>
-              <p><strong>Restore built-in order</strong> resets the stage to the factory order, which starts with Claude Max. It is also saved as a new version you can undo.</p>
+              <p><strong>Restore built-in order</strong> resets the stage to the factory order, which starts with the paid Claude API and keeps Claude Max second. It is also saved as a new version you can undo.</p>
               <p><strong>Discard</strong> abandons edits you have not saved yet.</p>
             </Callout>
-            <Callout title="Automatic protection while promotional credit runs low" tone="warn">
-              <p>When the remaining promotional balance falls to the reserve (default $20) the Claude API step is run <em>after</em> Claude Max for new runs; at the floor (default $5) it is left out. Your saved order is not changed, and a banner under Credits &amp; grants says so.</p>
+            <Callout title="Automatic protection while the API credit runs low" tone="warn">
+              <p>The permanent order spends the paid Anthropic API first. When the remaining monthly credit falls to the reserve (default $20) the Claude API step is run <em>after</em> Claude Max for new runs; at the floor (default $5) it is left out. Your saved order is not changed, and a banner under Credits &amp; grants says so.</p>
             </Callout>
           </Section>
 
@@ -551,7 +551,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
                     ['no credential', 'The provider has no key saved.', 'Add the key, then Test.'],
                     ['Test: auth', 'The key was rejected.', 'Paste a fresh key and Save.'],
                     ['Test: rate_limited', 'The provider is throttling or the account is out of quota or credit.', 'Wait, or fund the account; the pipeline fails over meanwhile.'],
-                    ['Claude Max not first banner', 'Max has been moved or switched off.', 'Fine if you did it on purpose; Restore built-in order puts it back first.'],
+                    ['Permanent order banner', 'The paid Anthropic API is no longer the first step, or Claude Max has been switched off.', 'Fine if you did it on purpose; Restore built-in order puts the paid API first and Claude Max back in the chain.'],
                   ].map(([a, b, c]) => (
                     <tr key={a} className="border-t border-admin-border align-top">
                       <td className="px-3 py-2 font-medium text-admin-fg-strong">{a}</td>
@@ -616,30 +616,19 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
               submission; the next submission starts at the top again.
             </p>
             <Flow
-              label="Grading fallback sequence until 24 October 2026"
+              label="Grading fallback sequence (permanent)"
               nodes={[
                 { title: 'Submission arrives', detail: 'Saved first, so nothing is lost.', tone: 'start' },
-                { title: '1. Claude API (promotional credit)', detail: 'Burns the Anthropic promo credit first.', tone: 'step', arrow: 'starts here' },
+                { title: '1. Claude API (Anthropic)', detail: 'Paid per token, spending the monthly API credit first.', tone: 'step', arrow: 'starts here' },
                 { title: '2. Claude Max pool', detail: 'Your Max subscription accounts; the one with the most quota left goes first.', tone: 'backup', arrow: 'API failed' },
                 { title: '3. Google Gemini API', detail: 'Final fallback. Codex and Z.AI are switched off in grading.', tone: 'backup', arrow: 'Max failed' },
                 { title: 'Grade saved', tone: 'result', arrow: 'a step succeeds' },
                 { title: 'Retryable; nothing is lost', tone: 'warn', arrow: 'every step fails' },
               ]}
             />
-            <Flow
-              label="Grading fallback sequence from 25 October 2026"
-              nodes={[
-                { title: 'Submission arrives', tone: 'start' },
-                { title: '1. Claude Max pool', detail: 'Your Max subscription accounts.', tone: 'step', arrow: 'starts here' },
-                { title: '2. Claude API', detail: 'Paid per token.', tone: 'backup', arrow: 'Max failed' },
-                { title: '3. Google Gemini API', detail: 'Final fallback.', tone: 'backup', arrow: 'API failed' },
-                { title: 'Grade saved', tone: 'result', arrow: 'a step succeeds' },
-                { title: 'Retryable; nothing is lost', tone: 'warn', arrow: 'every step fails' },
-              ]}
-            />
-            <Callout title="How the switch on 25 October happens" tone="ok">
-              <p>It is a <strong>scheduled change</strong> (the Scheduled changes panel at the top of this page). At the chosen time the server saves the new order as a normal new version for Writing grading and for Speaking grading. You do nothing, and nothing needs a deploy.</p>
-              <p>The new version appears in <strong>History</strong> as kind &ldquo;scheduled&rdquo;, so <strong>Restore this</strong> brings back any earlier order at any time.</p>
+            <Callout title="This order is permanent" tone="ok">
+              <p>This is the built-in permanent order (owner directive 2026-10-15): the paid Anthropic API first, then the Claude Max subscription pool, then Gemini. The earlier plan to reverse it to Claude Max first on 25 October 2026 has been <strong>cancelled</strong>, so no scheduled change will flip it.</p>
+              <p>The credit guard still protects the last of the credit: near the reserve the API step runs after Claude Max for new runs, and near the floor it is left out. That is shown under Credits &amp; grants.</p>
             </Callout>
             <Steps
               items={[

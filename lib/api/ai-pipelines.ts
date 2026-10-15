@@ -44,7 +44,8 @@ export interface PipelineStage {
   hops: PipelineHopView[];
   nextRunStartsOn: string | null;
   lastServed: { providerId: string | null; model: string | null; createdAt: string } | null;
-  maxNotFirst: boolean;
+  /** True when a grading stage's first enabled step is not the paid Anthropic API (permanent order, 2026-10-15). */
+  apiNotFirst: boolean;
   maxDisabled: boolean;
   lastChange: { version: number; kind: string; changedBy: string | null; reason: string | null; at: string } | null;
   /** The approved Claude model for the paid-API route (claude-opus-5-5). */
@@ -264,17 +265,96 @@ export interface PipelineCodexReviewerSnapshot {
   queue: PipelineReviewerQueueItem[];
 }
 
+export type CreditGrantKind = 'api_credit' | 'session_credit';
+
 export interface PipelineCreditGrantView {
   id: string;
   providerCode: string;
+  /** api_credit (drives the guard) | session_credit (kept separate, never mixed). */
+  kind: CreditGrantKind;
   grantUsd: number;
   startsAt: string;
+  /** Operator-entered expected expiry; null = unknown. Never provider-verified. */
+  expiresAt: string | null;
+  /** Months between renewals for a recurring allocation; null = one-off. */
+  renewalMonths: number | null;
   note: string | null;
   spentSinceStartUsd: number;
   /** null when spend already exceeds the grant (shown as exhausted, not negative). */
   remainingUsd: number | null;
   createdByAdminName: string;
   createdAt: string;
+}
+
+/** One credit bucket (API credits or Cloud Session Credits) — never summed together. */
+export interface PipelineCreditEntitlement {
+  kind: CreditGrantKind;
+  label: string;
+  providerCode: string;
+  allocatedUsd: number;
+  consumedUsd: number;
+  remainingUsd: number | null;
+  nextRenewalOrExpiryAt: string | null;
+  renewalMonths: number | null;
+  activeGrants: number;
+  /** Always false: neither vendor exposes a balance API. */
+  providerVerified: boolean;
+}
+
+/** Best-effort Anthropic credit probe result — availability only, never a balance. */
+export interface AnthropicCreditProbe {
+  status: 'unknown' | 'available' | 'exhausted' | 'keyinvalid' | 'keymissing' | 'ratelimited' | 'unreachable';
+  creditAvailable: boolean | null;
+  httpStatus: number | null;
+  detail: string | null;
+  checkedAt: string;
+  model: string | null;
+}
+
+export interface PipelineEntitlements {
+  apiCredits: PipelineCreditEntitlement[];
+  sessionCredits: PipelineCreditEntitlement[];
+  guard: CreditGuardState | null;
+  anyApiCreditRecorded: boolean;
+  note: string;
+  creditProbe: AnthropicCreditProbe | null;
+}
+
+/** One fallback reason and how many reviews used it. */
+export interface ReviewerFallbackReasonCount {
+  reason: string;
+  count: number;
+}
+
+/**
+ * Reviewer performance over the selected window, from the durable reviewer-run rows (survives restarts and can be
+ * grouped by submission, unlike the in-process counters). Every percentage is null when it cannot be computed —
+ * render it as "Unknown", never as 0.
+ */
+export interface ReviewerPerformance {
+  assessmentType: string;
+  uniqueSubmissions: number;
+  totalRuns: number;
+  succeeded: number;
+  failed: number;
+  successPct: number | null;
+  codexRuns: number;
+  codexSuccess: number;
+  codexFailure: number;
+  codexSuccessPct: number | null;
+  codexFailurePct: number | null;
+  apiFallbacks: number;
+  apiFallbackPct: number | null;
+  fallbackReasons: ReviewerFallbackReasonCount[];
+  apiFallbackSpendUsd: number;
+  avgDurationMs: number | null;
+  p95DurationMs: number | null;
+  avgScoreBefore: number | null;
+  avgScoreAfter: number | null;
+  avgAdjustment: number | null;
+  significantChanges: number;
+  significantChangePct: number | null;
+  significantChangeDefinition: string;
 }
 
 /** One usage window of one subscription account: 5h rolling or weekly (owner directive 2026-10-10). */
@@ -328,12 +408,17 @@ export interface PipelineOverview {
   subscriptionAccounts: PipelineSubscriptionAccountView[];
   subscriptionPool: SubscriptionPoolPolicyView;
   creditGuard?: CreditGuardState | null;
+  /** API credits vs Cloud Session Credits, kept separate, plus the guard and the credit probe. */
+  entitlements?: PipelineEntitlements | null;
+  /** Durable reviewer performance for the window (unique submissions, P95, score adjustment). */
+  reviewerPerformance?: ReviewerPerformance[] | null;
 }
 
-/** The runtime promotional-credit guard snapshot (owner directive 2026-10-09). */
+/** The runtime credit-guard snapshot (owner directive 2026-10-09; permanent-order clarification 2026-10-15). */
 export interface CreditGuardState {
   active: boolean;
-  mode: 'none' | 'demoted' | 'skipped';
+  /** unverified = no grant recorded, so the API hop is demoted behind Max (never assume the API is free). */
+  mode: 'none' | 'demoted' | 'skipped' | 'unverified';
   providerCode: string;
   grantId: string | null;
   grantUsd: number;
@@ -342,6 +427,8 @@ export interface CreditGuardState {
   reserveUsd: number;
   floorUsd: number;
   grantStartsAt: string | null;
+  grantExpiresAt: string | null;
+  renewalMonths: number | null;
   checkedAt: string;
 }
 
@@ -387,6 +474,11 @@ export interface CreditGrantInput {
   grantUsd: number;
   startsAt?: string;
   note?: string;
+  /** api_credit (default) | session_credit — never mixed in the dashboard or the guard. */
+  kind?: CreditGrantKind;
+  expiresAt?: string;
+  /** Months between renewals for a recurring allocation (e.g. the monthly Max 20x API credit). */
+  renewalMonths?: number;
 }
 
 export function createCreditGrant(input: CreditGrantInput): Promise<{ id: string }> {
@@ -395,6 +487,15 @@ export function createCreditGrant(input: CreditGrantInput): Promise<{ id: string
 
 export function deleteCreditGrant(id: string): Promise<void> {
   return apiClient.delete<void>(`${base}/credit-grants/${encodeURIComponent(id)}`);
+}
+
+/**
+ * Best-effort Anthropic credit availability check (owner directive 2026-10-15). Anthropic publishes no
+ * balance API, so the result can only be available / exhausted / unknown — never an amount.
+ * Pass force to bypass the cached result.
+ */
+export function probeAnthropicCredit(force = false): Promise<AnthropicCreditProbe> {
+  return apiClient.post<AnthropicCreditProbe>(`${base}/credit-probe?force=${force ? 'true' : 'false'}`, {});
 }
 
 // ── Cost breakdown (owner directive 2026-10-10) ──────────────────────────

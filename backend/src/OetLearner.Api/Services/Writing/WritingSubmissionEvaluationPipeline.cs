@@ -134,7 +134,10 @@ public sealed class WritingSubmissionEvaluationPipeline(
     OetLearner.Api.Services.AiPipeline.ISubscriptionAccountStateProvider? accountState = null,
     // Promotional-credit protection (owner directive 2026-10-09): demotes/drops the paid API hop when the
     // credit grant runs low. Optional LAST parameter, absent = the plan runs exactly as resolved.
-    OetLearner.Api.Services.AiPipeline.IAiCreditGuard? creditGuard = null) : IWritingSubmissionEvaluationPipeline
+    OetLearner.Api.Services.AiPipeline.IAiCreditGuard? creditGuard = null,
+    // Durable reviewer performance rows for the dashboard and the daily report (owner directive 2026-10-15).
+    // Monitoring only, off the candidate critical path. Optional LAST parameter.
+    OetLearner.Api.Services.Ai.Review.IAiReviewerRunRecorder? reviewerRuns = null) : IWritingSubmissionEvaluationPipeline
 {
     private readonly WritingGradeChainOptions _chainOptions = gradeChainOptions?.Value ?? new WritingGradeChainOptions();
 
@@ -1287,9 +1290,14 @@ public sealed class WritingSubmissionEvaluationPipeline(
             return CompleteWithoutReview(submission, request);
         }
 
+        var reviewerStartedAt = DateTimeOffset.UtcNow;
+        var reviewerStopwatch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            return await gradeReviewer!.ReviewAsync(request, ct);
+            var reviewed = await gradeReviewer!.ReviewAsync(request, ct);
+            reviewerStopwatch.Stop();
+            await RecordWritingReviewerRunAsync(request, reviewed, reviewerStartedAt, (int)reviewerStopwatch.ElapsedMilliseconds, ct);
+            return reviewed;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -1299,14 +1307,20 @@ public sealed class WritingSubmissionEvaluationPipeline(
                                         && hold.ErrorCode == WritingReviewHold.UnavailableCode
                                         && ReviewHoldExhausted(submission))
         {
+            reviewerStopwatch.Stop();
+            await RecordWritingReviewerFailureAsync(request, reviewerStartedAt, (int)reviewerStopwatch.ElapsedMilliseconds, "hold_exhausted", ct);
             return CompleteWithoutReview(submission, request);
         }
         catch (ApiException)
         {
+            reviewerStopwatch.Stop();
+            await RecordWritingReviewerFailureAsync(request, reviewerStartedAt, (int)reviewerStopwatch.ElapsedMilliseconds, "api_error", ct);
             throw;
         }
         catch (Exception ex)
         {
+            reviewerStopwatch.Stop();
+            await RecordWritingReviewerFailureAsync(request, reviewerStartedAt, (int)reviewerStopwatch.ElapsedMilliseconds, ex.GetType().Name, ct);
             logger.LogWarning(
                 ex,
                 "Writing secondary review failed for submission {SubmissionId} (mode {Mode}).",
@@ -1316,6 +1330,63 @@ public sealed class WritingSubmissionEvaluationPipeline(
             throw WritingReviewHold.Unavailable();
         }
     }
+
+    /// <summary>
+    /// Persists one reviewer performance row (owner directive 2026-10-15) for the dashboard and the daily report.
+    /// Best effort: <see cref="OetLearner.Api.Services.Ai.Review.IAiReviewerRunRecorder"/> swallows its own
+    /// failures, so this never blocks, delays or changes a candidate result. The fixed 15-minute candidate
+    /// release is untouched — this is internal monitoring only.
+    /// </summary>
+    private async Task RecordWritingReviewerRunAsync(
+        WritingReviewRequest request,
+        WritingReviewOutcome outcome,
+        DateTimeOffset startedAt,
+        int durationMs,
+        CancellationToken ct)
+    {
+        if (reviewerRuns is null) return;
+        var notes = outcome.Notes;
+        var usedFallback = notes.Flags.Contains("codex_api_fallback")
+            || string.Equals(notes.Provider, OetLearner.Api.Services.Writing.WritingSubscriptionProviders.ClaudeApi, StringComparison.OrdinalIgnoreCase);
+        var status = outcome.Status == WritingReviewStatus.Shadowed ? "shadowed"
+            : outcome.Status == WritingReviewStatus.Skipped ? "skipped"
+            : "reviewed";
+        await reviewerRuns.RecordAsync(new OetLearner.Api.Services.Ai.Review.AiReviewerRunRecord(
+            AssessmentType: OetLearner.Api.Domain.AiReviewerRunTypes.Writing,
+            SubmissionId: request.SubmissionId.ToString("N"),
+            AssessmentId: null,
+            ReviewerProvider: notes.Provider,
+            UsedApiFallback: usedFallback,
+            FallbackReason: usedFallback ? "codex_api_fallback" : null,
+            StartedAt: startedAt,
+            CompletedAt: DateTimeOffset.UtcNow,
+            DurationMs: durationMs,
+            ScoreBefore: request.Primary.ScaledScore,
+            ScoreAfter: outcome.Scores.ScaledScore,
+            Succeeded: status is "reviewed" or "shadowed",
+            Status: status,
+            ErrorClass: null), ct);
+    }
+
+    private Task RecordWritingReviewerFailureAsync(
+        WritingReviewRequest request, DateTimeOffset startedAt, int durationMs, string errorClass, CancellationToken ct)
+        => reviewerRuns is null
+            ? Task.CompletedTask
+            : reviewerRuns.RecordAsync(new OetLearner.Api.Services.Ai.Review.AiReviewerRunRecord(
+                AssessmentType: OetLearner.Api.Domain.AiReviewerRunTypes.Writing,
+                SubmissionId: request.SubmissionId.ToString("N"),
+                AssessmentId: null,
+                ReviewerProvider: null,
+                UsedApiFallback: false,
+                FallbackReason: null,
+                StartedAt: startedAt,
+                CompletedAt: DateTimeOffset.UtcNow,
+                DurationMs: durationMs,
+                ScoreBefore: request.Primary.ScaledScore,
+                ScoreAfter: null,
+                Succeeded: false,
+                Status: "failed",
+                ErrorClass: errorClass), ct);
 
     /// <summary>
     /// A reviewer outage holds (re-queues) a letter only while this returns false: at most

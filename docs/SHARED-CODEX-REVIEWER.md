@@ -106,9 +106,10 @@ missing/inactive the Writing reviewer reports `Off` (grading runs unreviewed, ne
 
 ## Owner rules that still bind
 
-- **Max is never turned off.** This pipeline only chooses the REVIEWER route. The Writing grade chain
-  still starts every run on Claude Max and only fails over after Max actually fails; the Speaking chain
-  still pins Claude Max first.
+- **Max is never turned off.** This pipeline only chooses the REVIEWER route. The grading chains keep a
+  Claude Max hop present and enabled in every run (owner directive 2026-10-15): the permanent order is the
+  paid Anthropic API first, then the Claude Max pool, then Gemini, and grading fails over only after the
+  earlier step actually failed.
 - The reviewer is not a paid route in normal operation (Codex subscription). The API fallback exists so an
   assessment completes when Codex capacity is gone; it reuses the existing `anthropic` provider row and
   costs the same as the existing L2 grading hop.
