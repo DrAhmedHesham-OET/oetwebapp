@@ -733,45 +733,67 @@ public sealed class SamiLiveRunService(
             // run writes conversations and spends provider budget as that account. (SCN_ADMIN_FACTS is the one
             // exception: it requires an ADMIN account and runs a read-only turn.)
             var expectedRole = adminMode ? ApplicationUserRoles.Admin : ApplicationUserRoles.Learner;
-            var user = await db.Users.AsNoTracking()
-                .Where(u => u.Id == userId)
-                .Select(u => new { u.Role, u.AccountStatus, u.AuthAccountId })
-                .FirstOrDefaultAsync(ct);
-            if (user is null)
+            if (adminMode)
             {
-                return Refuse(404, "unknown_user", $"User {userId} does not exist.");
-            }
-
-            if (!string.Equals(user.Role, expectedRole, StringComparison.OrdinalIgnoreCase))
-            {
-                return adminMode
-                    ? Refuse(409, "not_an_admin", "SCN_ADMIN_FACTS must be run as an admin account.")
-                    : Refuse(409, "not_a_learner", "The test account must be a candidate (learner), not staff.");
-            }
-
-            if (!string.Equals(user.AccountStatus, "active", StringComparison.OrdinalIgnoreCase))
-            {
-                return Refuse(409, "account_not_active", "The test learner's account is not active.");
-            }
-
-            if (!string.IsNullOrWhiteSpace(user.AuthAccountId))
-            {
-                var account = await db.ApplicationUserAccounts.AsNoTracking()
-                    .Where(a => a.Id == user.AuthAccountId)
+                // Admin sessions carry the AUTH account id (auth_admin_...), not a LearnerUser id.
+                var staff = await db.ApplicationUserAccounts.AsNoTracking()
+                    .Where(a => a.Id == userId)
                     .Select(a => new { a.Role, a.DeletedAt })
                     .FirstOrDefaultAsync(ct);
-                if (account is null
-                    || account.DeletedAt is not null
-                    || !string.Equals(account.Role, expectedRole, StringComparison.OrdinalIgnoreCase))
+                if (staff is null)
                 {
-                    return adminMode
-                        ? Refuse(409, "not_an_admin", "The account must be an active admin login.")
-                        : Refuse(409, "not_a_learner", "The test account must be an active candidate login, not staff.");
+                    return Refuse(404, "unknown_user", $"Account {userId} does not exist. Use the admin's account id (auth_admin_...).");
+                }
+
+                if (staff.DeletedAt is not null
+                    || !string.Equals(staff.Role, ApplicationUserRoles.Admin, StringComparison.OrdinalIgnoreCase))
+                {
+                    return Refuse(409, "not_an_admin", "SCN_ADMIN_FACTS must be run as an active admin account.");
                 }
             }
+            else
+            {
+                var user = await db.Users.AsNoTracking()
+                    .Where(u => u.Id == userId)
+                    .Select(u => new { u.Role, u.AccountStatus, u.AuthAccountId })
+                    .FirstOrDefaultAsync(ct);
+                if (user is null)
+                {
+                    return Refuse(404, "unknown_user", $"User {userId} does not exist.");
+                }
 
-            // The platform switch and the per-learner gate are honoured, never bypassed: a run against a
-            // learner Sami would refuse would only fill the report with refusals.
+                if (!string.Equals(user.Role, expectedRole, StringComparison.OrdinalIgnoreCase))
+                {
+                    return adminMode
+                        ? Refuse(409, "not_an_admin", "SCN_ADMIN_FACTS must be run as an admin account.")
+                        : Refuse(409, "not_a_learner", "The test account must be a candidate (learner), not staff.");
+                }
+
+                if (!string.Equals(user.AccountStatus, "active", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Refuse(409, "account_not_active", "The test learner's account is not active.");
+                }
+
+                if (!string.IsNullOrWhiteSpace(user.AuthAccountId))
+                {
+                    var account = await db.ApplicationUserAccounts.AsNoTracking()
+                        .Where(a => a.Id == user.AuthAccountId)
+                        .Select(a => new { a.Role, a.DeletedAt })
+                        .FirstOrDefaultAsync(ct);
+                    if (account is null
+                        || account.DeletedAt is not null
+                        || !string.Equals(account.Role, expectedRole, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return adminMode
+                            ? Refuse(409, "not_an_admin", "The account must be an active admin login.")
+                            : Refuse(409, "not_a_learner", "The test account must be an active candidate login, not staff.");
+                    }
+                }
+
+                // The platform switch and the per-learner gate are honoured, never bypassed: a run against a
+                // learner Sami would refuse would only fill the report with refusals.
+            }
+
             string? accessPlanCode = null;
             string? accessPlanName = null;
             var accessReasonText = "admin";
