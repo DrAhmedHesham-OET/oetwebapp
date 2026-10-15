@@ -834,9 +834,15 @@ public sealed class AiCostReportService(
     private static string EscapeCsv(string? value)
     {
         var text = value ?? string.Empty;
-        return text.Contains(',', StringComparison.Ordinal) || text.Contains('"', StringComparison.Ordinal) || text.Contains('\n', StringComparison.Ordinal)
-            ? $"\"{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\""
-            : text;
+        var needsQuotes = text.Contains(',', StringComparison.Ordinal)
+            || text.Contains('"', StringComparison.Ordinal)
+            || text.Contains('\n', StringComparison.Ordinal);
+        if (!needsQuotes) return text;
+
+        // CSV doubles an embedded double-quote. Char literals keep this free of nested string escapes.
+        var quote = '"';
+        var doubled = text.Replace(new string(quote, 2), new string(quote, 4), StringComparison.Ordinal);
+        return quote + doubled + quote;
     }
 
     public byte[] RenderPdf(AiCostReport report)

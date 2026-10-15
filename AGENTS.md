@@ -355,10 +355,13 @@ owner-configured estimate per account — work moves automatically to another ac
 same subscription class** (another Claude Max account for Max work, another ChatGPT Business
 account for Codex work) and back when that window resets.
 
-- **The class rule is unchanged.** Max always on means a Claude Max subscription serves each
-  functionality first, every run. The Anthropic API and Codex stay in-run fallbacks only, reached
-  solely after EVERY Max account has actually errored. No computed state moves a non-Max class
-  ahead of Max, switches Max off, or removes Max from a plan.
+- **The class rule (amended 2026-10-15 by the owner).** Max is never off: a Claude Max hop stays
+  present and enabled in every grading run and no computed state switches it off or removes it from
+  a plan. The owner sets the order, and on 2026-10-15 the owner set the **permanent** grading order to
+  the paid Anthropic API first, then the Claude Max pool, then Gemini — so a Max account no longer
+  necessarily answers first, but it still serves the run whenever the API hop fails. Codex stays an
+  in-run fallback only. No computed state moves a non-Max class ahead of Max, switches Max off, or
+  removes Max from a plan.
 - **What rotation may do:** permute the hop order *within one engine group*
   (`writing-claude-sub*` among themselves, `writing-codex-sub*` among themselves) for one run,
   in memory, from the configured estimate plus the last real quota error. It may park an account
@@ -394,11 +397,13 @@ Before ANY Writing task, Model Answer, or Writing validator work, load
 - **Source precedence: CASE NOTES / SOURCE PDF > MODEL ANSWER (9 Oct 2026, owner; permanent; `docs/WRITING-MODEL-ANSWER-RULES.md` §4A items 8-9):** a candidate is graded against the case notes only; the Model Answer is display-only after grading and is never given to a grader or reviewer, so a wrong answer cannot penalise anyone. An answer that disagrees with the notes on identity/DOB/age, a date, the recipient, a medicine frequency, a completed-vs-planned action or an unplanned request is held for admin review (`model_answer_source_conflict`: refused at approve, held and hidden when a task's case notes change) until repaired and re-imported. The grader and reviewer must search the whole extracted source before any "invented" or "not in the notes" finding (`WritingSourcePresence`; DOB and 90-degree knee flexion are probes of the Validator self-check).
 - Targeted repair only; never regenerate a good letter for one small defect. Do not expand to further professions/cells without explicit owner approval. STOP after the Medicine owner-review pack — Nursing/Track B/224 need owner say-so.
 
-## Claude Max is never switched off AUTOMATICALLY — COMPULSORY (owner directive 2026-10-02; amended 2026-10-09 on the owner's explicit say-so, Choice B; amended 2026-10-10: the promotional-credit runtime guard is owner-approved — see the AiCreditGuard carve-out below; HARD ENFORCED)
+## Claude Max is never switched off AUTOMATICALLY — COMPULSORY (owner directive 2026-10-02; amended 2026-10-09 on the owner's explicit say-so, Choice B; amended 2026-10-10: the promotional-credit runtime guard is owner-approved — see the AiCreditGuard carve-out below; amended 2026-10-15: the owner set the PERMANENT order to the paid Anthropic API first — see below; HARD ENFORCED)
 
-The Claude Max subscription route (provider code `writing-claude-sub`, model `claude-opus-5-5`) is the owner's paid primary for
-Writing and Speaking grading BY DEFAULT. The purpose of the rule is unchanged: no code, config, probe, counter, timer, marker or
-admin side effect may switch Max off, skip it or reorder it ON ITS OWN. Incident: the old pipeline wrote a 7-day
+The Claude Max subscription route (provider code `writing-claude-sub`, model `claude-opus-5-5`) stays in every
+Writing and Speaking grading plan and is never switched off. The purpose of the rule is unchanged: no code, config,
+probe, counter, timer, marker or admin side effect may switch Max off, skip it or reorder it ON ITS OWN. **Which hop
+runs FIRST is the owner's decision, and on 2026-10-15 the owner made the paid Anthropic API first, permanently.**
+Incident: the old pipeline wrote a 7-day
 `WritingAiClaudeQuotaExceededUntil` marker after any two Max failures (a sidecar redeploy blip), so Max was skipped from 30 Sep to
 7 Oct and the paid API served every grade.
 
@@ -418,14 +423,16 @@ voice) on the admin Pipeline page (`/v1/admin/ai/pipelines`). Rules:
   scoring stage must pass the benchmark first (`IAiProviderRouteApprovalService`). The two live voice providers can never both be off.
 - **Max record.** Its circuit never opens (`AiCircuitBreakerStore.IsAlwaysOn`), its marker credential can never be replaced by a real
   key, and no boot task re-activates it. `PUT /writing-provider` stays inert.
-- **Restore.** "Restore built-in order" (Max first) is always available and is itself a new audited version. Every AI admin page
-  shows a banner while Max is not first or is off, naming who changed it and when.
+- **Restore.** "Restore built-in order" restores the **permanent** order (owner directive 2026-10-15: the paid
+  Anthropic API first, then the Claude Max pool, then Gemini) and is itself a new audited version. Every AI admin
+  page shows a banner while the permanent order is not in force — the paid API is not the first step, or Max is off —
+  naming who changed it and when.
 - **Z.AI / GLM (owner directive 2026-10-09).** `z-ai` (`glm-5.3-flash`) is the owner's paid provider: **primary on
   the three AI-assistant surfaces** (admin, learner, expert/tutor — one widget, three feature codes) and a
-  **last-resort hop** in `WritingGrade`, `SpeakingGrade`, `WritingReview` and `SpeakingReview` **after** Max →
-  Anthropic API → Codex. This changes nothing above: Max still serves every run, GLM on grading fires only when
-  every paid route has already failed, and `verify-pipeline-contract.mjs:633-639` fails the build if GLM is ever
-  placed before `MaxProvider`. It is never in `LiveVoice`, and never on OCR/STT/embeddings — the capability gate
+  **last-resort hop** in `WritingGrade`, `SpeakingGrade`, `WritingReview` and `SpeakingReview` **after** the paid
+  Anthropic API and Max → Codex. This changes nothing above: GLM on grading fires only when every paid route has
+  already failed, and `verify-pipeline-contract.mjs` fails the build if GLM is ever placed before the paid API or
+  the Max hop. It is never in `LiveVoice`, and never on OCR/STT/embeddings — the capability gate
   refuses those routes. **The learner chatbot is no longer hardcoded**: a thread's choice wins, then the admin
   default at `/admin/ai-assistant/config`, then `AssistantModelCatalog.LearnerDefaultModel`. The learner's model
   list stays the narrow curated catalog (`IsLearnerSelectable`) — unpinning is about who serves the turn, not
@@ -447,11 +454,19 @@ burn before Claude Max. At or below the reserve ($20) it demotes the API hop beh
 saved order is untouched), the dashboard surfaces the runtime demotion (`creditGuard` on `GET /v1/admin/ai/pipelines`, Pipeline
 self-check `credit_guard` check), alerts reuse the 50/75/90/100% ladder with the `ai_credit_grant` scope, and an actually-exhausted
 account still fails over through the normal typed-error path, so a ledger miss can never block a candidate or cause a charge. Any
-OTHER credit-balance threshold, auto-revert or reorder mechanism remains forbidden. The guard acts only while the API stands
-AHEAD of a Claude Max hop; once Max precedes the API (the permanent order below) it is idle and never drops the API hop.
+OTHER credit-balance threshold, auto-revert or reorder mechanism remains forbidden. **Amended 2026-10-15:** because the
+permanent order now puts the paid API first, this guard is ACTIVE on the grading stages by design — it demotes the API hop
+behind Max at/below the reserve and leaves it out at/below the floor, which is the owner-required safeguard against
+unexpected paid spending once the credit runs out. It stands down only once a Max hop already precedes the API hop (its own
+earlier demotion, or a deliberate admin reorder). It now reads **only `api_credit` grants** (Cloud Session Credits are a
+separate balance and must never make the paid API look funded), treats an **expired** grant as exhausted, and adds an
+**`Unverified`** mode: with no active API-credit grant the API hop is demoted behind Max rather than assumed free
+(`AiPipeline:CreditGuard:GuardUnverifiedCredit`, default true). The `AnthropicCreditProbe` best-effort availability check is
+part of this carve-out; it is admin/scheduled only and never runs on the grading path.
 
-**Gemini final grading fallback and owner-authored scheduled order changes (owner directive 2026-10-11 — do not remove).**
-(1) Grading (`WritingGrade`, `SpeakingGrade`) is Claude Max pool → Anthropic API → **Google Gemini API** (`gemini-text`,
+**Gemini final grading fallback and owner-authored scheduled order changes (owner directive 2026-10-11; permanent order set
+2026-10-15 — do not remove).**
+(1) Grading (`WritingGrade`, `SpeakingGrade`) is the **paid Anthropic API → Claude Max pool → Google Gemini API** (`gemini-text`,
 `gemini-3.5-flash`, OpenAI-compatible endpoint, key shared with live voice unless one is pasted on the row), Gemini final;
 Codex and Z.AI are switched off there (still listed). Reviewers and live voice are untouched. The Gemini hop was added by the
 owner's direct order WITHOUT a benchmark run (decision D2 waived for this one hop); record one from the page when wanted.
@@ -459,14 +474,16 @@ owner's direct order WITHOUT a benchmark run (decision D2 waived for this one ho
 request: when due, `AiPipelineStore` — still the single writer — saves it as an ordinary new version (kind `scheduled`, audited,
 revertible), applied by `AiPipelineScheduleWorker` in every process and when the admin page opens. It changes order and on/off
 only, creation runs the same Max-confirmation and benchmark checks as a manual save, and nothing a run observes can create,
-move or apply one. Seeded for this directive: API first now → **Max pool first from 2026-10-25 00:00 UTC** (automatic). Guide:
-`docs/ops/AI-PIPELINE-ADMIN-GUIDE.md`.
+move or apply one. **The 2026-10-11 plan to reverse to "Max pool first from 2026-10-25 00:00 UTC" was CANCELLED by the owner on
+2026-10-15**: the two `owner-20261025-max-first-*` seeds are retired and `AiPipelineStore.SeedOwnerSchedulesAsync` cancels any
+still-pending retired row by its fixed id on boot (removing the seed alone would not have stopped it). The permanent order is
+API-first and nothing is scheduled to flip it. Guide: `docs/ops/AI-PIPELINE-ADMIN-GUIDE.md`.
 
 - Enforced by the static source scans in `pipeline:check` (`maxRouteFailures` in `scripts/deploy/verify-pipeline-contract.mjs`): the
   retired marker is never written, the Writing selector never routes on utilisation, the Speaking default pin stays on Max, the saved
-  order has exactly one writer, the built-in Writing/Speaking order starts with Max, and the order store reads no usage, circuit,
-  quota or runtime-settings data. Runtime tests were deleted with the test code; production evidence comes from the in-app
-  **Pipeline self-check** (owner-confirmed carve-out, 2026-10-09: on-demand, never CI).
+  order has exactly one writer, the built-in Writing/Speaking order **starts with the paid Anthropic API and keeps an enabled Max hop**,
+  and the order store reads no usage, circuit, quota or runtime-settings data. Runtime tests were deleted with the test code; production
+  evidence comes from the in-app **Pipeline self-check** (owner-confirmed carve-out, 2026-10-09: on-demand, never CI).
 - Not covered on purpose (owner-approved, visible in code review): the global emergency kill switch / per-feature kill list (stop ALL
   AI, an owner-only emergency lever) and the QA-only fault switch (`WritingQaFault`, approved 2 Oct 2026; keyed on one named QA
   learner, off by default, fails closed, expires after 24 h).
