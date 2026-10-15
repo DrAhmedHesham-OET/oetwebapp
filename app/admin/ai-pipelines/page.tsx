@@ -523,6 +523,8 @@ export default function AiPipelinesPage() {
   // hop behind Max and finally drops it once the monthly credit runs low, so an exhausted credit can never cause
   // unexpected paid spending. It is idle only once a Max hop already stands ahead of the API hop.
   const guardProvider = overview?.creditGuard?.providerCode ?? API_CODE;
+  // The server sends the enum name (e.g. "Unverified"); normalise so the copy below can compare plainly.
+  const guardMode = (overview?.creditGuard?.mode ?? '').toLowerCase();
   const guardActsOnAGradingStage = data.stages.some((s) => {
     if (s.kind !== 'grading') return false;
     let seenMax = false;
@@ -1231,8 +1233,8 @@ export default function AiPipelinesPage() {
         ) : null}
         {overview?.creditGuard?.active && guardActsOnAGradingStage ? (
           <p className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-admin-fg" role="status">
-            <strong className="font-semibold">Credit guard {overview.creditGuard.mode}</strong>{' '}
-            {overview.creditGuard.mode === 'unverified' ? (
+            <strong className="font-semibold">Credit guard {guardMode}</strong>{' '}
+            {guardMode === 'unverified' ? (
               <>
                 — no verifiable API-credit grant is recorded, so the {overview.creditGuard.providerCode} grading hop runs
                 after the Claude Max subscription instead of first. An unverifiable balance is never treated as free
@@ -1242,14 +1244,14 @@ export default function AiPipelinesPage() {
               <>
                 — API credit {fmtUsd(overview.creditGuard.remainingUsd)} remaining of{' '}
                 {fmtUsd(overview.creditGuard.grantUsd)} is at or below the{' '}
-                {overview.creditGuard.mode === 'skipped'
+                {guardMode === 'skipped'
                   ? `floor (${fmtUsd(overview.creditGuard.floorUsd)})`
                   : `reserve (${fmtUsd(overview.creditGuard.reserveUsd)})`}
                 {overview.creditGuard.grantExpiresAt && new Date(overview.creditGuard.grantExpiresAt) <= new Date()
                   ? ' or the grant has expired'
                   : ''}
                 , so the {overview.creditGuard.providerCode} grading hop{' '}
-                {overview.creditGuard.mode === 'skipped'
+                {guardMode === 'skipped'
                   ? 'is left out of the plan and'
                   : 'runs after the Claude Max subscription instead of first, and'}{' '}
                 Claude Max is effectively primary. The saved order is unchanged.

@@ -69,7 +69,7 @@ export function CreditEntitlementsPanel({
           </div>
           <p className="text-sm text-admin-fg-default">
             {probeResult
-              ? `${probeLabel(probeResult.status)}${probeResult.detail ? ` — ${probeResult.detail}` : ''} (checked ${new Date(probeResult.checkedAt).toLocaleString()}${probeResult.httpStatus ? `, HTTP ${probeResult.httpStatus}` : ''})`
+              ? `${probeLabel((probeResult.status ?? '').toLowerCase())}${probeResult.detail ? ` — ${probeResult.detail}` : ''} (checked ${new Date(probeResult.checkedAt).toLocaleString()}${probeResult.httpStatus ? `, HTTP ${probeResult.httpStatus}` : ''})`
               : 'Not probed yet. The probe sends one minimal request with the configured Anthropic key.'}
           </p>
           <p className="text-2xs text-admin-fg-muted">

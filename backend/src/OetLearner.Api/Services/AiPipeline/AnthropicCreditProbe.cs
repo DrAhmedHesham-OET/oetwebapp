@@ -5,7 +5,12 @@ using OetLearner.Api.Services.Rulebook;
 
 namespace OetLearner.Api.Services.AiPipeline;
 
-/// <summary>What the Anthropic credit probe could determine. Anthropic exposes no balance endpoint.</summary>
+/// <summary>
+/// What the Anthropic credit probe could determine. Anthropic exposes no balance endpoint.
+/// Serialized as a lowercase string: the dashboard and the report compare it to
+/// 'unknown' | 'available' | 'exhausted' | 'keyinvalid' | 'keymissing' | 'ratelimited' | 'unreachable'.
+/// </summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))]
 public enum AnthropicCreditStatus
 {
     /// <summary>Not probed yet this process, or the last probe could not be classified.</summary>

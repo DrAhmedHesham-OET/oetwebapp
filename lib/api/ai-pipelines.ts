@@ -303,7 +303,11 @@ export interface PipelineCreditEntitlement {
 
 /** Best-effort Anthropic credit probe result — availability only, never a balance. */
 export interface AnthropicCreditProbe {
-  status: 'unknown' | 'available' | 'exhausted' | 'keyinvalid' | 'keymissing' | 'ratelimited' | 'unreachable';
+  /**
+   * The server's enum name (PascalCase), e.g. "Available" | "Exhausted" | "KeyInvalid" | "KeyMissing" |
+   * "RateLimited" | "Unreachable" | "Unknown". Compare case-insensitively.
+   */
+  status: string;
   creditAvailable: boolean | null;
   httpStatus: number | null;
   detail: string | null;
@@ -417,8 +421,12 @@ export interface PipelineOverview {
 /** The runtime credit-guard snapshot (owner directive 2026-10-09; permanent-order clarification 2026-10-15). */
 export interface CreditGuardState {
   active: boolean;
-  /** unverified = no grant recorded, so the API hop is demoted behind Max (never assume the API is free). */
-  mode: 'none' | 'demoted' | 'skipped' | 'unverified';
+  /**
+   * The server's enum name (PascalCase): "None" | "Demoted" | "Skipped" | "Unverified".
+   * "Unverified" = no grant recorded, so the API hop is demoted behind Max (never assume the API is free).
+   * Compare case-insensitively.
+   */
+  mode: string;
   providerCode: string;
   grantId: string | null;
   grantUsd: number;

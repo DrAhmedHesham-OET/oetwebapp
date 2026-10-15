@@ -727,7 +727,8 @@ public static class AiPipelineAdminEndpoints
             var result = await probe.ProbeAsync(force ?? false, ct);
             return Results.Ok(new
             {
-                status = result.Status.ToString().ToLowerInvariant(),
+                // The enum name (e.g. "Available"); the overview serializes the same enum identically.
+                status = result.Status,
                 creditAvailable = result.CreditAvailable,
                 httpStatus = result.HttpStatus,
                 detail = result.Detail,

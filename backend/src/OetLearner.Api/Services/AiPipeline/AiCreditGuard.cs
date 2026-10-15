@@ -5,6 +5,12 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.AiPipeline;
 
+/// <summary>
+/// Serialized as a lowercase string, not its ordinal: the dashboard reads this off <c>PipelineOverview</c> and
+/// compares it to 'none' | 'demoted' | 'skipped' | 'unverified', so a numeric value would silently mislabel the
+/// guard banner.
+/// </summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))]
 public enum AiCreditGuardMode
 {
     /// <summary>No active grant or remaining credit above the reserve: the saved order stands.</summary>
