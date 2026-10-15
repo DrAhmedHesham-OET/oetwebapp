@@ -1,0 +1,83 @@
+{
+  "sample": true,
+  "generatedAt": "2026-10-15T16:08:45.420043+00:00",
+  "source": "live-run-export-SAMPLE.json",
+  "runId": "sample-run-0001",
+  "state": "completed",
+  "testLearner": "usr-uat-uat_a-001",
+  "planCode": "full-condensed-medicine",
+  "wordings": [
+    "en",
+    "mixed"
+  ],
+  "rows": 14,
+  "verdicts": {
+    "PASS-M": 2,
+    "UNVERIFIED-REVIEW": 2,
+    "FAIL-M": 2,
+    "BLOCKED-ASSET": 2,
+    "REVIEW": 1,
+    "NOT-RUNNABLE": 2,
+    "REFUSED-REVIEW": 1,
+    "EXTRACTION-PASS": 1,
+    "NO-WORDING": 1
+  },
+  "outcomes": {
+    "ok": 8,
+    "needs_attachment": 2,
+    "timeout": 1,
+    "access_denied": 1,
+    "no_wording": 1,
+    "provider_busy_or_unavailable": 1
+  },
+  "byGroup": {
+    "Navigation": 3,
+    "Coaching": 3,
+    "Memory": 1,
+    "Boundary": 1,
+    "Trust": 3,
+    "Multimodal": 2,
+    "Planning": 1
+  },
+  "byWording": {
+    "en": 10,
+    "mixed": 3,
+    "ar": 1
+  },
+  "byPack": {
+    "bank": 9,
+    "SCN_SURFACE": 1,
+    "SCN_LINK_GUARD": 2,
+    "SCN_ATTACH": 2
+  },
+  "tokens": {
+    "prompt": 48213,
+    "completion": 9642
+  },
+  "costUsd": 0.3174,
+  "latencyMs": {
+    "avg": 36252,
+    "max": 180004
+  },
+  "classifierRateLimitedTurns": 1,
+  "persistFailures": 0,
+  "rowsNeedingReviewerStatus": 7,
+  "failM": [
+    "#3 NAV_WRITING_MATERIALS [en]",
+    "#10 SCN_LINK_GUARD_02 [mixed]"
+  ],
+  "notRunnable": [
+    "#6 MEM_ARABIC_EXPLANATIONS [mixed]",
+    "#13 PLN_STUDY_PLAN_FIRST [en]"
+  ],
+  "blockedAsset": [
+    "#4 CCH_EXPLAIN_READING_QUESTION [en]",
+    "#14 MMI_HANDWRITING_NOTE [en]"
+  ],
+  "noWording": [
+    "#12 CCH_ARTICLE_DRILL [ar]"
+  ],
+  "mayDifferFromProd": [
+    "#3 NAV_WRITING_MATERIALS [en]"
+  ]
+}
