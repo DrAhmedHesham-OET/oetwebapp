@@ -121,11 +121,12 @@ Profession-specific behaviour (no silent Medicine):
 
 Known content gaps (owner decision, nothing was copied from Medicine):
 
-- **Modified Allied Health Writing rulebook** has 210 rules against 351 (Medicine) and 361 (Physiotherapy) and **no
-  allied-specific block**. Medicine has 5 profession-specific rules (`MED-W`), Nursing 12 (`NUR-W`), Pharmacy 15, Physiotherapy
-  15 (`PHY-W`); Allied has none. It also lacks the shared families the other five books carry: `G-W` grammar (140),
-  `DH-W` (50), `OW` (35), `OWN-W` (38) and the owner addenda `OA`..`OA6`. The shared families are profession-neutral and
-  can be ported by id after review; the allied-specific block needs the owner's profession resource.
+- **Modified Allied Health Writing rulebook** (owner order 2026-10-16): the 346 profession-neutral shared families
+  (`OW` 35, `DH-W` 50, `G-W` 140, `OWN-W` 38, `OA`..`OA6` 83, byte-identical in the Medicine, Nursing and Physiotherapy
+  books) were ported by id; the older `OWN-W` copies were replaced by the canonical form, the 172 legacy `R01`-`R16`
+  rules were kept, and the tables now match the other books. The book is 518 rules. **Still open: the allied-specific
+  block** (Medicine 5, Nursing 12, Pharmacy 15, Physiotherapy 15, Allied 0), which the owner will supply. A published
+  database version of this book must be re-imported from the file to pick this up.
 - Run **Admin > Ultimate readiness** (`/admin/ultimate-readiness`) for the live PASS / WARN / FAIL per profession: plan,
   Full Course link, video scope and counts, papers, Writing task bank and approved grading pack, role-play cards,
   rulebook coverage, TutorBook and Sami. It is read-only and never runs on a schedule or in CI.
