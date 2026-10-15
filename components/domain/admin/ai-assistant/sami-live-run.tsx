@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/admin/ui/checkbox';
 import { Input } from '@/components/admin/ui/input';
 import { isApiError } from '@/lib/api';
+import { SamiLiveRunAssets } from '@/components/domain/admin/ai-assistant/sami-live-run-assets';
 import {
   cancelSamiLiveRun,
   fetchSamiLiveRunResults,
@@ -395,6 +396,8 @@ export function SamiLiveRun() {
 
   return (
     <div className="space-y-4">
+      <SamiLiveRunAssets />
+
       <Card>
         <CardHeader className="flex-col items-start gap-1">
           <CardTitle>Sami live response run</CardTitle>
@@ -456,7 +459,7 @@ export function SamiLiveRun() {
             />
             <Input
               label="Only these intent ids (optional)"
-              hint="Comma separated, for example NAV_SAMI_LOCATION, TRU_EXACT_LINK. Empty runs all 200."
+              hint="Comma separated intent ids (NAV_SAMI_LOCATION, ...), or packs SCN_STUDY_PLAN, SCN_LINK_GUARD, SCN_ATTACH, SCN_SURFACE, SCN_ADMIN_FACTS. RESET_A0 or RESET_A1 first puts the test learner on a clean baseline. Empty runs all 200."
               value={onlyIntents}
               onChange={(e) => setOnlyIntents(e.target.value)}
               disabled={running}

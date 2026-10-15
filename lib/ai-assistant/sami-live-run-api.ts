@@ -192,3 +192,48 @@ export async function fetchSamiLiveRunResults(
   );
   return { total: body.total ?? 0, items: body.items ?? [] };
 }
+
+// ── Assets for the SCN_ATTACH pack (PDFs, scans, screenshots, voice notes) ───────────────────────────
+
+export interface LiveRunAsset {
+  id: string;
+  name: string;
+  kind: 'pdf' | 'image' | 'voice';
+  mimeType: string;
+  bytes: number;
+  source: 'synthetic' | 'uploaded';
+  role: string;
+  description: string | null;
+  expectedFactCount: number;
+  createdAt: string;
+}
+
+export async function fetchLiveRunAssets(): Promise<{ roles: string[]; items: LiveRunAsset[] }> {
+  const body = await apiClient.get<{ roles: string[]; items: LiveRunAsset[] }>(`${BASE}/assets`);
+  return { roles: body.roles ?? [], items: body.items ?? [] };
+}
+
+export async function generateSyntheticLiveRunAssets(): Promise<{
+  added: LiveRunAsset[];
+  notes: string[];
+  total: number;
+}> {
+  return apiClient.post(`${BASE}/assets/synthetic`, {});
+}
+
+export async function uploadLiveRunAsset(input: {
+  name: string;
+  mimeType: string;
+  dataBase64: string;
+  role: string;
+  description?: string;
+  /** Each inner list is one fact's acceptable spellings, for scoring the extraction layer. */
+  expectedFacts?: string[][];
+}): Promise<LiveRunAsset> {
+  const body = await apiClient.post<{ asset: LiveRunAsset }>(`${BASE}/assets`, input);
+  return body.asset;
+}
+
+export async function deleteLiveRunAsset(id: string): Promise<void> {
+  await apiClient.delete(`${BASE}/assets/${encodeURIComponent(id)}`);
+}
