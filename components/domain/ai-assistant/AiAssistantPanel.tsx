@@ -410,7 +410,7 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
           activeToolCalls={undefined}
           onRetryMessage={handleRetry}
           emptyLabel={isLearner ? 'Say hello to Sami' : undefined}
-          hideToolActivity={isLearner}
+          hideToolActivity={true}
           onNavigate={onClose}
           allowWrongLinkReport={isLearner}
         />
