@@ -8,6 +8,35 @@ undocumented chat messages or hidden assumptions." Owner instructions received i
 
 ---
 
+## D-015 · 2026-10-15 · Model-independent link guard; clean A/B baselines; attachment and consistency packs
+
+**Decision (owner order, 15 Oct 2026).** Candidate Sami keeps PRIMARY = DeepSeek 4.1 Flash (via OpenCode, High) and
+FALLBACK = GLM-5.3-Flash (via OpenCode, High), no third hop, until the owner reviews the final side-by-side report.
+The final model decision is not made by an agent. To make that report trustworthy:
+
+* **No invented URL ever reaches a candidate, whichever model answers.** `SamiLinkGuard.cs`: the streamed answer is
+  split into text and link candidates (markdown links, bare URLs, scheme-less domains); a candidate is shown only
+  when a tool result of the turn returned it, when it is a route of the verified destination registry that THIS
+  learner may open (a look-alike host with a real path is rewritten to the platform's own address; a link whose label
+  is exactly a registry title gets that destination's address), or when it is the OET root site. Anything else is
+  replaced by a plain note ("I couldn't verify that link ...", Arabic when the candidate wrote Arabic). The guarded
+  text is what is streamed, stored and replayed to the model. Candidate surface only; the admin assistant is exempt.
+  One audit row (`SamiLinkGuard`) per turn in which it acted. Self-check section "Link guard" proves it without a model.
+* **Clean baselines.** The dedicated test learner can be put back to A0 (onboarded goal only) or A1 (A0 plus previous
+  scores, a weekly availability with two night-shift days and plan v1) through the same services the assistant's tools
+  use, with a fingerprint hash recorded per item (`RESET_A0` / `RESET_A1`, and automatically per scenario).
+* **Packs** typed into the existing intent-id box: `SCN_STUDY_PLAN` (9 scenarios, each from its own baseline),
+  `SCN_LINK_GUARD` (12 probes that try to make the model type a URL), `SCN_ATTACH` (the 19 multimodal intents with the
+  SAME PDFs, scans, screenshots and voice notes; the extraction layer is scored apart from the answer),
+  `SCN_SURFACE` (the 11 page-context intents with a realistic page context).
+* **Assets.** Synthetic documents and images are drawn on the server (known ground truth); synthetic voice uses the
+  platform TTS; real files (handwriting, a noisy mobile recording, a real scan) are uploaded by the owner with a role.
+
+**Why.** The first comparison reused one account without a reset, deployed fixes between the two runs, never scored
+answers turn by turn, and skipped all attachment and page-context questions. GLM was seen typing invented domains.
+
+**Not changed.** Candidate routing, the matcher, the registry, entitlements and every product rule.
+
 ## D-014 · 2026-10-14 · Owner decision pack answered (G01-G08), dispositions and the calendar build
 
 **Decision.** The owner answered the decision pack in the session popups:

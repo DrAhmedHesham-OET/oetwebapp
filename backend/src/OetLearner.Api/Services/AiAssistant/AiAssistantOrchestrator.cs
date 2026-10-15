@@ -418,6 +418,7 @@ public sealed class AiAssistantOrchestrator(
             var systemPrompt = systemPromptProvider.GetSystemPrompt(role, userId);
             IReadOnlyList<AssistantCitation> citations = Array.Empty<AssistantCitation>();
             IReadOnlyList<CompanionEvidence> evidence = Array.Empty<CompanionEvidence>();
+            CompanionTurnContext? companionContext = null;
 
             if (!string.Equals(role, ApplicationUserRoles.Admin, StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(role, ApplicationUserRoles.Expert, StringComparison.OrdinalIgnoreCase))
@@ -450,7 +451,14 @@ public sealed class AiAssistantOrchestrator(
 
                 citations = companion.Citations;
                 evidence = companion.Evidence;
+                companionContext = companion.Context;
             }
+
+            // Link guard (owner order, 15 Oct 2026): a candidate never sees a URL the model typed that the
+            // platform cannot verify. Model-independent; see SamiLinkGuard.cs. Staff surfaces are exempt.
+            SamiLinkVerifier? linkVerifier = isLearnerTurn
+                ? SamiLinkVerifier.Create(scope.ServiceProvider, companionContext, userMessage)
+                : null;
 
             // Emitted before the first token so the surface can show what the
             // answer is grounded in while it is still being written. The client
@@ -462,7 +470,19 @@ public sealed class AiAssistantOrchestrator(
 
             // Get available tools for role
             var featureCode = GetFeatureCode(role);
-            var tools = await toolRegistry.ResolveForFeatureAsync(featureCode, turnCts.Token);
+            IReadOnlyList<AiToolDefinition> tools = await toolRegistry.ResolveForFeatureAsync(featureCode, turnCts.Token);
+
+            // Read-only admin turn. Set only by the server-side Sami live run (inputTags is never taken from a
+            // client): the admin assistant keeps its read tools and loses every tool that can write, run a
+            // command, deploy or reach the network, so a fixed list of fact questions can be asked as an
+            // admin account without being able to change anything.
+            var readOnlyTurn = isAdminTask
+                && !string.IsNullOrWhiteSpace(inputTags)
+                && inputTags.Contains("readonly", StringComparison.OrdinalIgnoreCase);
+            if (readOnlyTurn)
+            {
+                tools = tools.Where(t => t.Category == AiToolCategory.Read).ToList();
+            }
 
             // ReAct loop
             var fullResponse = new StringBuilder();
@@ -508,6 +528,7 @@ public sealed class AiAssistantOrchestrator(
                 string? servedModel = null;
                 string? servedProviderCode = null;
                 string? providerState = null;
+                var linkSplitter = linkVerifier is null ? null : new SamiLinkSplitter();
 
                 await foreach (var chunk in gateway.StreamCompleteWithToolsAsync(
                     featureCode, userId, messages, resultsOnly ? Array.Empty<AiToolDefinition>() : tools, thread.ModelOverride, turnCts.Token,
@@ -520,21 +541,35 @@ public sealed class AiAssistantOrchestrator(
                             providerState = state.State;
                             break;
                         case LlmTextChunk text:
-                            // The first text of a later round (after tools ran) follows the narration the
-                            // model streamed before its tool call. Without a break the two run into one
-                            // another ("...allowance.I'm Sami"), in the live stream and in FullContent.
-                            if (responseText.Length == 0 && fullResponse.Length > 0
-                                && !char.IsWhiteSpace(fullResponse[^1]) && text.Text.Length > 0
-                                && !char.IsWhiteSpace(text.Text[0]))
+                        {
+                            // On the candidate surface every link candidate is verified before it is shown;
+                            // only the few characters that might still grow into a link are held back.
+                            IReadOnlyList<string> segments = linkVerifier is null || linkSplitter is null
+                                ? new[] { text.Text }
+                                : await linkVerifier.RenderAllAsync(linkSplitter.Push(text.Text), turnCts.Token);
+
+                            foreach (var segment in segments)
                             {
-                                fullResponse.Append("\n\n");
-                                yield return new AssistantTextDelta("\n\n");
+                                if (segment.Length == 0) continue;
+
+                                // The first text of a later round (after tools ran) follows the narration the
+                                // model streamed before its tool call. Without a break the two run into one
+                                // another ("...allowance.I'm Sami"), in the live stream and in FullContent.
+                                if (responseText.Length == 0 && fullResponse.Length > 0
+                                    && !char.IsWhiteSpace(fullResponse[^1])
+                                    && !char.IsWhiteSpace(segment[0]))
+                                {
+                                    fullResponse.Append("\n\n");
+                                    yield return new AssistantTextDelta("\n\n");
+                                }
+
+                                responseText.Append(segment);
+                                fullResponse.Append(segment);
+                                yield return new AssistantTextDelta(segment);
                             }
 
-                            responseText.Append(text.Text);
-                            fullResponse.Append(text.Text);
-                            yield return new AssistantTextDelta(text.Text);
                             break;
+                        }
 
                         case LlmServedModel served:
                             servedModel = served.Model;
@@ -544,6 +579,27 @@ public sealed class AiAssistantOrchestrator(
                         case LlmToolCallChunk toolCall:
                             toolCalls.Add(new LlmToolCall(toolCall.Id, toolCall.Name, toolCall.Arguments));
                             break;
+                    }
+                }
+
+                // The end of this round's stream: whatever the link splitter was still holding is released.
+                if (linkVerifier is not null && linkSplitter is not null)
+                {
+                    foreach (var segment in await linkVerifier.RenderAllAsync(linkSplitter.Flush(), turnCts.Token))
+                    {
+                        if (segment.Length == 0) continue;
+
+                        if (responseText.Length == 0 && fullResponse.Length > 0
+                            && !char.IsWhiteSpace(fullResponse[^1])
+                            && !char.IsWhiteSpace(segment[0]))
+                        {
+                            fullResponse.Append("\n\n");
+                            yield return new AssistantTextDelta("\n\n");
+                        }
+
+                        responseText.Append(segment);
+                        fullResponse.Append(segment);
+                        yield return new AssistantTextDelta(segment);
                     }
                 }
 
@@ -649,19 +705,35 @@ public sealed class AiAssistantOrchestrator(
                     var toolCtx = new AiToolContext(featureCode, userId, null, toolCallMsg.Id, iteration,
                         IsAdmin: string.Equals(role, ApplicationUserRoles.Admin, StringComparison.OrdinalIgnoreCase),
                         ThreadId: threadId, TurnId: userMsg.Id);
-                    var result = await toolInvoker.InvokeAsync(
-                        new OetLearner.Api.Services.Rulebook.AiToolCall
-                        {
-                            Id = toolCall.Id,
-                            ToolCode = toolCall.Name,
-                            ArgsJson = string.IsNullOrWhiteSpace(toolCall.Arguments) ? "{}" : toolCall.Arguments,
-                        },
-                        toolCtx, turnCts.Token);
-                    var resultJson = result.ResultJson.HasValue
-                        ? result.ResultJson.Value.GetRawText()
-                        : JsonSerializer.Serialize(new { error = result.ErrorMessage ?? "Tool execution failed" });
 
-                    var isError = result.Outcome != AiToolOutcome.Success;
+                    string resultJson;
+                    bool isError;
+                    if (readOnlyTurn && !tools.Any(t => string.Equals(t.Code, toolCall.Name, StringComparison.Ordinal)))
+                    {
+                        // A tool the model named that this read-only turn was never offered: refused here, so
+                        // a model that ignores the tool list still cannot reach a write tool.
+                        resultJson = JsonSerializer.Serialize(new { error = "This tool is not available in a read-only turn." });
+                        isError = true;
+                    }
+                    else
+                    {
+                        var result = await toolInvoker.InvokeAsync(
+                            new OetLearner.Api.Services.Rulebook.AiToolCall
+                            {
+                                Id = toolCall.Id,
+                                ToolCode = toolCall.Name,
+                                ArgsJson = string.IsNullOrWhiteSpace(toolCall.Arguments) ? "{}" : toolCall.Arguments,
+                            },
+                            toolCtx, turnCts.Token);
+                        resultJson = result.ResultJson.HasValue
+                            ? result.ResultJson.Value.GetRawText()
+                            : JsonSerializer.Serialize(new { error = result.ErrorMessage ?? "Tool execution failed" });
+
+                        isError = result.Outcome != AiToolOutcome.Success;
+                    }
+
+                    // The URLs a tool returned are server-built: they are what the link guard may let through.
+                    linkVerifier?.NoteToolResult(resultJson);
 
                     // Per-turn tool accounting for the grounding guard below. A tool that "succeeded"
                     // while returning an empty result set counts as failed on purpose: the whole point
@@ -739,6 +811,12 @@ public sealed class AiAssistantOrchestrator(
             // conversation history does not keep the leak, and the turn ends as
             // an error rather than a doctored answer.
             var answer = fullResponse.ToString();
+
+            if (linkVerifier is not null && (linkVerifier.Blocked > 0 || linkVerifier.Rewritten > 0))
+            {
+                await TryRecordLinkGuardAsync(db, userId, threadId, finalMessageId, linkVerifier);
+            }
+
             var leak = CompanionLeakDetector.Screen(answer, evidence.Select(e => e.CanaryTag));
             if (!leak.Blocked) leak = CompanionLeakDetector.ScreenVerbatimReuse(answer, evidence);
 
@@ -1006,7 +1084,7 @@ public sealed class AiAssistantOrchestrator(
                     TimestampSeconds: e.TimestampSeconds))
                 .ToList();
 
-            return new CompanionPromptResult(prompt, citations, retrieval.Evidence);
+            return new CompanionPromptResult(prompt, citations, retrieval.Evidence, context);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -1052,6 +1130,46 @@ public sealed class AiAssistantOrchestrator(
         }
     }
 
+    /// <summary>Audit row for a turn in which the link guard removed or rewrote a model-typed link.</summary>
+    private async Task TryRecordLinkGuardAsync(
+        LearnerDbContext db,
+        string userId,
+        string threadId,
+        string? messageId,
+        SamiLinkVerifier verifier)
+    {
+        logger.LogWarning(
+            "Link guard acted for {UserId} on thread {ThreadId}: {Checked} checked, {Blocked} blocked, {Rewritten} rewritten.",
+            userId, threadId, verifier.Checked, verifier.Blocked, verifier.Rewritten);
+
+        try
+        {
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = $"AUD-{Guid.NewGuid():N}",
+                OccurredAt = DateTimeOffset.UtcNow,
+                ActorId = userId,
+                ActorName = "Sami link guard",
+                Action = "SamiLinkGuard",
+                ResourceType = "SamiLinkGuard",
+                ResourceId = threadId,
+                Details = JsonSerializer.Serialize(new
+                {
+                    messageId,
+                    checkedLinks = verifier.Checked,
+                    blocked = verifier.Blocked,
+                    rewritten = verifier.Rewritten,
+                    blockedTargets = verifier.BlockedTargets,
+                }),
+            });
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Link guard audit row skipped for {UserId}.", userId);
+        }
+    }
+
     private async Task TryRecordSamiAsync(
         IServiceProvider scopedProvider,
         SamiTurnResolution resolution,
@@ -1075,7 +1193,8 @@ public sealed class AiAssistantOrchestrator(
     private sealed record CompanionPromptResult(
         string Prompt,
         IReadOnlyList<AssistantCitation> Citations,
-        IReadOnlyList<CompanionEvidence> Evidence);
+        IReadOnlyList<CompanionEvidence> Evidence,
+        CompanionTurnContext? Context = null);
 
     private static string GetFeatureCode(string role) => role switch
     {

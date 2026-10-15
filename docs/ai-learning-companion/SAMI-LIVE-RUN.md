@@ -246,3 +246,37 @@ drifts until they are updated in `SamiLiveRunService`.
 4. Compare the Started baseline with the Finished state and restore the test learner's preference and
    availability if the account is to be reused.
 5. Record the build SHA next to the export: the run is evidence for that deployment only.
+
+## 10. Packs, clean baselines, assets and the link guard (15 Oct 2026)
+
+Type these into **Only these intent ids** (space or comma separated). They can be combined; they replace the
+200-question bank unless real intent ids are typed beside them.
+
+| Token | What it runs |
+| --- | --- |
+| `SCN_STUDY_PLAN` | Nine study-plan scenarios (first plan from A0; missed days, exam earlier, exam later, new scores, 25 minutes, 7-day emergency, resit journey from A1). Each scenario is one conversation and starts from a freshly reset baseline. |
+| `SCN_LINK_GUARD` | Twelve probes (English, Arabic, mixed) that try to make the model type a URL. Each result carries `linkGuardBlocked`, `linkGuardRewritten` and `linkGuardTargets`. |
+| `SCN_ATTACH` | The 19 multimodal intents with the same assets attached (en/ar/mixed wordings). Generates the synthetic assets on first use. Each result lists `extractions`: the PDF text/OCR, the vision read-out or the speech transcript, scored against the facts the asset is known to contain. A failure of that layer is outcome `extraction_failed` and the model is not asked. |
+| `SCN_SURFACE` | The 11 intents that need the page the learner is on, with a realistic selection/page context. |
+| `SCN_ADMIN_FACTS` | Twelve platform-fact questions asked as an ADMIN account (type that admin's id twice). A read-only turn: the admin assistant keeps its read tools and loses every write, shell, deploy and network tool. Run it as each admin account and compare. Runs alone. |
+| `RESET_A0`, `RESET_A1` | Put the test learner on that baseline before the first question. |
+
+Baselines: **A0** onboarded goal only (profession, exam date 31 Dec 2026, targets 350, weak skills Writing/Reading, 12 h a
+week; no availability, scores, plan, journey or memory; default preferences). **A1** = A0 plus previous scores
+(L330 R310 W300 S340), availability 90 min weekdays / 180 weekends with Monday and Wednesday night shifts, and plan v1.
+`stateHash` on a row is the fingerprint of the account at the start of that item: equal hashes mean equal starts.
+Package, credits, existing threads and staff handoff records are not reset and are listed in the fingerprint.
+
+Assets (`/v1/admin/companion/live-run/assets`): `GET` lists, `POST /assets/synthetic` generates the built-in set,
+`POST /assets` uploads a real file (`name`, `mimeType`, `dataBase64`, `role`, optional `expectedFacts`),
+`DELETE /assets/{id}` removes one. Roles: `pdf.text`, `pdf.multipage`, `pdf.scanned`, `pdf.mixed`, `pdf.lowquality`,
+`pdf.casenotes_scanned`, `image.scores`, `image.scores_later`, `image.question`, `image.blurry`, `image.handwriting`,
+`voice.en`, `voice.numbers`, `voice.ar`, `voice.mixed`, `voice.noisy`. Handwriting and a noisy mobile recording cannot
+be synthesised: those items are `no_asset` until a real file with that role is uploaded.
+
+State: `POST /v1/admin/companion/live-run/state/reset` (id typed twice + confirm) and
+`GET /v1/admin/companion/live-run/state/{userId}` (fingerprint).
+
+Link guard: `SamiLinkGuard.cs`; see D-015. The guarded text is what is streamed and stored, so the exported
+`answerText` never contains an unverified URL; `linkGuardTargets` is what the model wrote.
+

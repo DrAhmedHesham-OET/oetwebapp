@@ -2422,6 +2422,10 @@ builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
 // questions against the production candidate chatbot (calls the paid provider; never CI, never scheduled).
 builder.Services.AddSingleton<OetLearner.Api.Services.Companion.ISamiLiveRunService,
     OetLearner.Api.Services.Companion.SamiLiveRunService>();
+// Live-run assets (synthetic and uploaded files) and the clean-state reset for the TEST learner.
+builder.Services.AddSingleton<OetLearner.Api.Services.Companion.SamiLiveAssetStore>();
+builder.Services.AddSingleton<OetLearner.Api.Services.Companion.ISamiTestLearnerState,
+    OetLearner.Api.Services.Companion.SamiTestLearnerState>();
 
 // External-network tool HTTP client — strict timeout, no auto-redirect, no
 // proxy passthrough. The tool itself enforces host allowlist + max-bytes.

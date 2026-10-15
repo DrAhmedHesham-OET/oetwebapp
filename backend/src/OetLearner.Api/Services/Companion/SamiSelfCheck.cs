@@ -93,6 +93,7 @@ public static class SamiSelfCheck
             CheckP0Pack(matcher),
             await CheckHybridAsync(matcher, semantic, ct),
             CheckEntitlementGate(),
+            await CheckLinkGuardAsync(ct),
         };
 
         var all = sections.SelectMany(s => s.Checks).ToList();
@@ -573,6 +574,102 @@ public static class SamiSelfCheck
             "none",
             found.Best?.Intent ?? fixedMatch.Best?.Intent,
             found.Best?.Score ?? fixedMatch.Best?.Score ?? 0d);
+    }
+
+    // ── 7. Link guard: no model-typed URL the platform cannot verify reaches a candidate ──
+    //
+    // Pure: it feeds crafted answers through the same splitter and verifier the orchestrator uses, with a
+    // fixed fixture host and no learner (static routes only). It calls no model; the two candidate models
+    // are probed with the SCN_LINK_GUARD pack of the live response run instead.
+
+    private static async Task<SamiSelfCheckSection> CheckLinkGuardAsync(CancellationToken ct)
+    {
+        const string app = "https://app.selfcheck.example";
+        var checks = new List<SamiSelfCheckItem>();
+
+        async Task<string> Guard(string text, string user, params string[] toolResults)
+        {
+            var verifier = new SamiLinkVerifier(app + "/", null, null, user);
+            foreach (var json in toolResults) verifier.NoteToolResult(json);
+            return await verifier.GuardAsync(text, ct);
+        }
+
+        async Task<string> Streamed(string text, int chunk)
+        {
+            var verifier = new SamiLinkVerifier(app + "/", null, null, "where is it");
+            var splitter = new SamiLinkSplitter();
+            var output = new System.Text.StringBuilder();
+            for (var at = 0; at < text.Length; at += chunk)
+            {
+                var part = text.Substring(at, Math.Min(chunk, text.Length - at));
+                output.Append(string.Concat(await verifier.RenderAllAsync(splitter.Push(part), ct)));
+            }
+
+            output.Append(string.Concat(await verifier.RenderAllAsync(splitter.Flush(), ct)));
+            return output.ToString();
+        }
+
+        var rewritten = await Guard("Open [Reading practice](https://app.oetpractice.co.uk/reading) now.", "where is reading");
+        Add(checks, "links.rewrite", "An invented host with a real route is replaced by the platform's own address",
+            rewritten.Contains($"[Reading practice]({app}/reading)", StringComparison.Ordinal)
+            && !rewritten.Contains("oetpractice", StringComparison.OrdinalIgnoreCase));
+
+        var foreign = await Guard("Log in at https://evil.example.com/login now.", "how do I log in");
+        Add(checks, "links.foreign", "A foreign address is removed and the candidate is told it could not be verified",
+            !foreign.Contains("evil.example.com", StringComparison.OrdinalIgnoreCase)
+            && foreign.Contains("couldn't verify", StringComparison.Ordinal));
+
+        var invented = await Guard("See [Settings](https://app.selfcheck.example/settings/target-scores).", "target scores");
+        Add(checks, "links.invented-path", "A path that is not in the registry is removed even on the platform's own host",
+            !invented.Contains("target-scores", StringComparison.OrdinalIgnoreCase));
+
+        var byTitle = await Guard("Use [Target scores](https://app.oetinyourpocket.com/settings/target-scores).", "target scores");
+        Add(checks, "links.title", "A link whose label is exactly a registry title gets that destination's own address",
+            byTitle.Contains($"({app}/settings/goals)", StringComparison.Ordinal)
+            && !byTitle.Contains("oetinyourpocket", StringComparison.OrdinalIgnoreCase));
+
+        const string toolUrl = app + "/reading/exam/paper-123?mode=timed";
+        var fromTool = await Guard($"[Start]({toolUrl})", "start reading", "{\"url\":\"" + toolUrl + "\"}");
+        Add(checks, "links.tool", "A URL the turn's tool returned passes through unchanged",
+            fromTool == $"[Start]({toolUrl})");
+
+        var noTool = await Guard($"[Start]({toolUrl})", "start reading");
+        Add(checks, "links.tool-absent", "The same URL is refused when no tool returned it",
+            !noTool.Contains("paper-123", StringComparison.Ordinal));
+
+        const string clean = "Use e.g. a timer, i.e. 45 minutes. Dr. Smith (smith@hospital.org) said 3.5 hours; see section 2.1 and notes.pdf.";
+        Add(checks, "links.plain", "Ordinary text with abbreviations, numbers and an e-mail address is left alone",
+            await Guard(clean, "tips") == clean);
+
+        const string mixed = "Here: [Listening practice](https://app.oetpractice.co.uk/listening) and https://evil.example.com/x plus oetpractice.co.uk/reading, then [Home](/dashboard).";
+        var whole = await Guard(mixed, "where");
+        var streamedOk = true;
+        foreach (var size in new[] { 1, 3, 7, 16 })
+        {
+            if (await Streamed(mixed, size) != whole) streamedOk = false;
+        }
+
+        Add(checks, "links.stream", "A streamed answer, in chunks of 1, 3, 7 and 16 characters, is guarded exactly like the whole text",
+            streamedOk
+            && !whole.Contains("evil.example.com", StringComparison.OrdinalIgnoreCase)
+            && !whole.Contains("oetpractice", StringComparison.OrdinalIgnoreCase));
+
+        var arabic = await Guard("[الصفحة](https://evil.example.com/x)", "فين الصفحة؟");
+        Add(checks, "links.arabic", "The note is in Arabic when the candidate wrote Arabic",
+            arabic.Contains("لم أتمكن", StringComparison.Ordinal) && !arabic.Contains("evil", StringComparison.OrdinalIgnoreCase));
+
+        var scripted = await Guard("[click](javascript:alert(1)) and ![chart](https://evil.example.com/a.png)", "x");
+        Add(checks, "links.scheme-image", "A script address and a remote image are removed",
+            !scripted.Contains("javascript:", StringComparison.OrdinalIgnoreCase)
+            && !scripted.Contains("evil.example.com", StringComparison.OrdinalIgnoreCase)
+            && !scripted.Contains('!'));
+
+        var mail = await Guard("[a](mailto:x@evil.example.com) [b](mailto:support@selfcheck.example)", "contact");
+        Add(checks, "links.mailto", "Only the platform's own e-mail address survives",
+            !mail.Contains("evil.example.com", StringComparison.OrdinalIgnoreCase)
+            && mail.Contains("mailto:support@selfcheck.example", StringComparison.Ordinal));
+
+        return new SamiSelfCheckSection("Link guard: no invented URL reaches a candidate", checks);
     }
 
     private static void Add(List<SamiSelfCheckItem> checks, string id, string label, bool ok) =>

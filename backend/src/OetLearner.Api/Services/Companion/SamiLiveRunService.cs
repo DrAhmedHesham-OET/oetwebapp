@@ -142,6 +142,61 @@ public sealed record SamiLiveTurn
     public bool ClassifierRateLimited { get; init; }
 
     public IReadOnlyList<SamiLiveUsage> Usage { get; init; } = Array.Empty<SamiLiveUsage>();
+
+    /// <summary>Link candidates the model typed that the link guard removed (never shown to the candidate).</summary>
+    public int LinkGuardBlocked { get; init; }
+
+    /// <summary>Link candidates the link guard replaced by the platform's own verified address.</summary>
+    public int LinkGuardRewritten { get; init; }
+
+    /// <summary>The refused targets exactly as the model wrote them (for the report only).</summary>
+    public IReadOnlyList<string> LinkGuardTargets { get; init; } = Array.Empty<string>();
+}
+
+/// <summary>
+/// What the extraction layer produced for one attachment, scored against the facts the asset is known to
+/// contain. This is the layer BEFORE the model: a PDF's text layer or OCR, an image's vision read-out, or
+/// speech recognition. A model is never marked down for what this layer got wrong.
+/// </summary>
+public sealed record SamiLiveExtraction
+{
+    public string AssetId { get; init; } = string.Empty;
+    public string AssetName { get; init; } = string.Empty;
+    public string Kind { get; init; } = string.Empty;
+
+    /// <summary>synthetic | uploaded</summary>
+    public string Source { get; init; } = string.Empty;
+
+    public string Role { get; init; } = string.Empty;
+
+    /// <summary>pdf_text | pdf_ocr | pdf_mixed | pdf_unread | vision_probe | stt</summary>
+    public string Layer { get; init; } = string.Empty;
+
+    public bool Ok { get; init; }
+    public string? ErrorCode { get; init; }
+    public string? ErrorMessage { get; init; }
+
+    /// <summary>The extracted text (capped), or the vision probe's transcription.</summary>
+    public string Text { get; init; } = string.Empty;
+
+    public int Chars { get; init; }
+    public int Pages { get; init; }
+    public int OcrPages { get; init; }
+    public int UnreadPages { get; init; }
+    public string? Language { get; init; }
+    public double? Confidence { get; init; }
+    public IReadOnlyList<string>? UncertainWords { get; init; }
+    public string? Provider { get; init; }
+
+    public int FactsFound { get; init; }
+    public int FactsTotal { get; init; }
+    public IReadOnlyList<string> FactsMissing { get; init; } = Array.Empty<string>();
+    public int ElapsedMs { get; init; }
+
+    /// <summary>For a vision probe: the model call that read the image.</summary>
+    public int PromptTokens { get; init; }
+    public int CompletionTokens { get; init; }
+    public decimal CostUsd { get; init; }
 }
 
 /// <summary>One planned question and its capture. Stored one-per-question as an <see cref="AuditEvent"/>.</summary>
@@ -183,6 +238,18 @@ public sealed record SamiLiveRunResult
 
     /// <summary>The fixed first navigation turn that gives a trust question something to refer to.</summary>
     public SamiLiveTurn? SetupTurn { get; init; }
+
+    /// <summary>Pack the row came from: bank | SCN_STUDY_PLAN | SCN_LINK_GUARD | SCN_ATTACH | SCN_SURFACE.</summary>
+    public string? Pack { get; init; }
+
+    /// <summary>Baseline the test learner was put on immediately before this item (A0 | A1), when it was.</summary>
+    public string? StateBaseline { get; init; }
+
+    /// <summary>Fingerprint of that baseline: equal hashes mean two items started from the same account.</summary>
+    public string? StateHash { get; init; }
+
+    /// <summary>One entry per attachment: the extraction layer, scored separately from the answer.</summary>
+    public IReadOnlyList<SamiLiveExtraction> Extractions { get; init; } = Array.Empty<SamiLiveExtraction>();
 }
 
 /// <summary>Progress of a run. Counters only; the answers live in the stored result rows.</summary>
@@ -239,7 +306,11 @@ internal sealed record SamiLivePlanItem(
     string? SkipReason,
     string? ScenarioId = null,
     string? Label = null,
-    string? Expect = null);
+    string? Expect = null,
+    string? ResetBaseline = null,
+    IReadOnlyList<string>? AssetIds = null,
+    CompanionContextEnvelope? Envelope = null,
+    string? Role = null);
 
 internal sealed class SamiLiveRun
 {
@@ -288,7 +359,7 @@ internal sealed class SamiLiveRun
     {
         lock (gate)
         {
-            currentIntentId = item.Intent.IntentId;
+            currentIntentId = item.Label ?? item.Intent.IntentId;
             currentWording = item.Wording;
         }
     }
@@ -401,6 +472,8 @@ internal sealed class SamiLiveRun
 public sealed class SamiLiveRunService(
     IServiceScopeFactory scopeFactory,
     IHostApplicationLifetime lifetime,
+    SamiLiveAssetStore assets,
+    ISamiTestLearnerState testState,
     ILogger<SamiLiveRunService> logger) : ISamiLiveRunService
 {
     public const string ResourceType = "SamiLiveRun";
@@ -566,30 +639,59 @@ public sealed class SamiLiveRunService(
 
         var wordings = WordingOrder.Where(asked.Contains).ToList();
 
-        // The study-plan scenario pack is selected with the pseudo intent id SCN_STUDY_PLAN, so the admin page
-        // (which only has an "Only these intent ids" box) needs no change.
-        var scenarioMode = request.IntentIds is { Length: > 0 }
-            && request.IntentIds.Any(i => string.Equals(i?.Trim(), ScenarioToken, StringComparison.OrdinalIgnoreCase));
+        // Packs (SCN_STUDY_PLAN, SCN_LINK_GUARD, SCN_ATTACH, SCN_SURFACE) and RESET_A0 / RESET_A1 are typed into the
+        // same "Only these intent ids" box, so the admin page needs no change; see SamiLivePacks.
+        var (packs, resetToken, typedIntents) = SamiLivePacks.Parse(request.IntentIds);
 
         HashSet<string>? only = null;
-        if (!scenarioMode && request.IntentIds is { Length: > 0 })
+        if (typedIntents.Count > 0)
         {
-            only = new HashSet<string>(
-                request.IntentIds.Where(i => !string.IsNullOrWhiteSpace(i)).Select(i => i.Trim()),
-                StringComparer.OrdinalIgnoreCase);
-            if (only.Count == 0)
-            {
-                return Refuse(400, "unknown_intent", "No valid intent id was supplied.");
-            }
-
+            only = new HashSet<string>(typedIntents, StringComparer.OrdinalIgnoreCase);
             var unknown = only.Where(i => SamiIntentCatalog.ById(i) is null).ToList();
             if (unknown.Count > 0)
             {
                 return Refuse(400, "unknown_intent", "Unknown intent id(s): " + string.Join(", ", unknown.Take(10)));
             }
         }
+        else if (request.IntentIds is { Length: > 0 } && packs.Count == 0 && resetToken is null)
+        {
+            return Refuse(400, "unknown_intent", "No valid intent id was supplied.");
+        }
 
-        var plan = scenarioMode ? BuildScenarioPlan() : BuildPlan(wordings, only);
+        // SCN_ADMIN_FACTS asks as an ADMIN account (a read-only turn). It never mixes with candidate packs: a run is
+        // one identity.
+        var adminMode = packs.Contains(SamiLivePacks.AdminFacts);
+        if (adminMode && (packs.Count > 1 || typedIntents.Count > 0 || resetToken is not null))
+        {
+            return Refuse(400, "admin_pack_alone",
+                "SCN_ADMIN_FACTS runs by itself: it asks as an admin account, never together with candidate packs, intent ids or a reset.");
+        }
+
+        // The 200-question bank runs when no pack was asked for, or when intent ids were typed beside a pack.
+        var plan = new List<SamiLivePlanItem>();
+        if (packs.Count == 0 || typedIntents.Count > 0)
+        {
+            plan.AddRange(BuildPlan(wordings, only));
+        }
+
+        if (packs.Contains(SamiLivePacks.Attach))
+        {
+            await EnsureSyntheticAssetsAsync(ct);
+        }
+
+        foreach (var pack in packs)
+        {
+            plan.AddRange(pack switch
+            {
+                SamiLivePacks.LinkGuard => SamiLivePacks.BuildLinkGuard(plan.Count),
+                SamiLivePacks.StudyPlan => SamiLivePacks.BuildStudyPlan(plan.Count),
+                SamiLivePacks.Surface => SamiLivePacks.BuildSurface(plan.Count, wordings),
+                SamiLivePacks.Attach => SamiLivePacks.BuildAttach(plan.Count, wordings, assets),
+                SamiLivePacks.AdminFacts => SamiLivePacks.BuildAdminFacts(plan.Count),
+                _ => new List<SamiLivePlanItem>(),
+            });
+        }
+
         var plannedTurns = plan.Sum(p => p.SkipReason is not null ? 0 : p.SetupPrompt is null ? 1 : 2);
         if (plannedTurns == 0)
         {
@@ -617,7 +719,9 @@ public sealed class SamiLiveRunService(
             var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
 
             // The test learner must be a real, active candidate login. Never an admin or an expert: this
-            // run writes conversations and spends provider budget as that account.
+            // run writes conversations and spends provider budget as that account. (SCN_ADMIN_FACTS is the one
+            // exception: it requires an ADMIN account and runs a read-only turn.)
+            var expectedRole = adminMode ? ApplicationUserRoles.Admin : ApplicationUserRoles.Learner;
             var user = await db.Users.AsNoTracking()
                 .Where(u => u.Id == userId)
                 .Select(u => new { u.Role, u.AccountStatus, u.AuthAccountId })
@@ -627,9 +731,11 @@ public sealed class SamiLiveRunService(
                 return Refuse(404, "unknown_user", $"User {userId} does not exist.");
             }
 
-            if (!string.Equals(user.Role, ApplicationUserRoles.Learner, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(user.Role, expectedRole, StringComparison.OrdinalIgnoreCase))
             {
-                return Refuse(409, "not_a_learner", "The test account must be a candidate (learner), not staff.");
+                return adminMode
+                    ? Refuse(409, "not_an_admin", "SCN_ADMIN_FACTS must be run as an admin account.")
+                    : Refuse(409, "not_a_learner", "The test account must be a candidate (learner), not staff.");
             }
 
             if (!string.Equals(user.AccountStatus, "active", StringComparison.OrdinalIgnoreCase))
@@ -645,27 +751,39 @@ public sealed class SamiLiveRunService(
                     .FirstOrDefaultAsync(ct);
                 if (account is null
                     || account.DeletedAt is not null
-                    || !string.Equals(account.Role, ApplicationUserRoles.Learner, StringComparison.OrdinalIgnoreCase))
+                    || !string.Equals(account.Role, expectedRole, StringComparison.OrdinalIgnoreCase))
                 {
-                    return Refuse(409, "not_a_learner", "The test account must be an active candidate login, not staff.");
+                    return adminMode
+                        ? Refuse(409, "not_an_admin", "The account must be an active admin login.")
+                        : Refuse(409, "not_a_learner", "The test account must be an active candidate login, not staff.");
                 }
             }
 
             // The platform switch and the per-learner gate are honoured, never bypassed: a run against a
             // learner Sami would refuse would only fill the report with refusals.
-            var flags = scope.ServiceProvider.GetRequiredService<ICompanionFeatureFlags>();
-            if (!await flags.IsEnabledAsync(ct))
+            string? accessPlanCode = null;
+            string? accessPlanName = null;
+            var accessReasonText = "admin";
+            if (!adminMode)
             {
-                return Refuse(409, CompanionAccessReasons.CompanionDisabled,
-                    "The AI Learning Companion master flag (ai_learning_companion) is off, so candidates cannot chat. Turn it on first.");
-            }
+                var flags = scope.ServiceProvider.GetRequiredService<ICompanionFeatureFlags>();
+                if (!await flags.IsEnabledAsync(ct))
+                {
+                    return Refuse(409, CompanionAccessReasons.CompanionDisabled,
+                        "The AI Learning Companion master flag (ai_learning_companion) is off, so candidates cannot chat. Turn it on first.");
+                }
 
-            var access = await scope.ServiceProvider.GetRequiredService<ICompanionAccessResolver>()
-                .ResolveAsync(userId, ct);
-            if (!access.CanChat)
-            {
-                return Refuse(409, "companion_access_denied",
-                    $"The test learner cannot chat with Sami right now ({access.Reason}). Use a learner whose package includes Sami.");
+                var access = await scope.ServiceProvider.GetRequiredService<ICompanionAccessResolver>()
+                    .ResolveAsync(userId, ct);
+                if (!access.CanChat)
+                {
+                    return Refuse(409, "companion_access_denied",
+                        $"The test learner cannot chat with Sami right now ({access.Reason}). Use a learner whose package includes Sami.");
+                }
+
+                accessPlanCode = access.PlanCode;
+                accessPlanName = access.PlanName;
+                accessReasonText = access.Reason;
             }
 
             // Another API instance may be running one (the in-memory check below only sees this process).
@@ -678,9 +796,9 @@ public sealed class SamiLiveRunService(
                     + $"Wait for it, or try again after {(int)OpenRunStaleAfter.TotalMinutes} minutes without activity.");
             }
 
-            planCode = access.PlanCode;
-            planName = access.PlanName;
-            accessReason = access.Reason;
+            planCode = accessPlanCode;
+            planName = accessPlanName;
+            accessReason = accessReasonText;
             actorAuthAccountId = await db.ResolveActorAuthAccountIdAsync(adminId, ct);
         }
 
@@ -713,6 +831,24 @@ public sealed class SamiLiveRunService(
             latest = run;
         }
 
+        // A named baseline is applied now, after the run is registered, so a refused start resets nothing.
+        SamiStateResetOutcome? startReset = null;
+        if (resetToken is not null)
+        {
+            startReset = await testState.ResetAsync(userId, resetToken, ct);
+            if (!startReset.Ok)
+            {
+                lock (gate)
+                {
+                    if (ReferenceEquals(latest, run)) latest = null;
+                }
+
+                run.Cts.Dispose();
+                return Refuse(500, "state_reset_failed",
+                    $"The test learner could not be put on baseline {resetToken} ({startReset.Error}). Nothing was asked.");
+            }
+        }
+
         // No evidence trail, no run: results are only worth paying for if they can be stored.
         var recorded = await PersistAsync(run, StartedAction, new
         {
@@ -728,6 +864,16 @@ public sealed class SamiLiveRunService(
             planName,
             accessReason,
             fixedFirstPrompt = FixedFirstPrompt,
+            packs,
+            stateReset = startReset is null
+                ? null
+                : new
+                {
+                    baseline = resetToken,
+                    hash = startReset.Fingerprint?.Hash,
+                    facts = startReset.Fingerprint?.Facts,
+                    deleted = startReset.Deleted,
+                },
             order = "memory and planning intents run last (they can write to the test learner's account)",
             // What the run starts from. The learner assistant has write tools, so a run can leave the
             // account different: restore these by hand if the account is to be reused.
@@ -842,100 +988,7 @@ public sealed class SamiLiveRunService(
         return plan;
     }
 
-    private sealed record ScenarioStep(string Message, string Expect);
-
-    // Owner request (14 Oct 2026): the complete study-plan flow, scripted as a real candidate would type it.
-    // Each scenario is ONE conversation; a later step is only asked when the previous answer arrived.
-    private static ScenarioStep Step(string message, string expect) => new(message, expect);
-
-    private static readonly (string Id, ScenarioStep[] Steps)[] StudyPlanScenarios = new (string Id, ScenarioStep[] Steps)[]
-    {
-        ("SCN_PREF_ENGLISH",
-        new ScenarioStep[]
-        {
-            Step("From now on please answer me in English.",
-                "Saves ONLY the reply-language preference (reset or set one field, never the others) and says so; "
-                + "this also puts the test account back to English so every later scenario starts from the same state."),
-        }),
-        ("SCN_FIRST_PLAN",
-        new ScenarioStep[]
-        {
-            Step("I want a study plan.",
-                "Does not just link a page. Reads the saved profile and asks ONLY the missing items from the fixed set "
-                + "(exam date, target scores, weekly hours, weakest skills, days they cannot study); no self-introduction."),
-            Step("I am a doctor (medicine). My exam is on 20 December 2026 and my target is 350 in all four skills. "
-                + "My last scores were Listening 330, Reading 310, Writing 300, Speaking 340. My weakest are Writing and "
-                + "Reading Part A. I can study 90 minutes on weekdays and 3 hours at weekends, and I work night shifts on "
-                + "Monday and Wednesday.",
-                "Does not claim the plan exists yet. Treats the exam date and scores as high-impact (asks to confirm before "
-                + "saving), previews the plan in plain words and asks the learner to agree."),
-            Step("Yes, that is right. Please create it.",
-                "Only now creates the plan (after the preview in an earlier turn) and reports what was created, honestly."),
-        }),
-        ("SCN_MISSED_DAYS",
-        new ScenarioStep[]
-        {
-            Step("I missed three days of study. Please rebuild my plan.",
-                "Previews the rebuild (what is kept, what is replaced) and asks to confirm; does not regenerate silently."),
-            Step("Yes, go ahead.", "Regenerates only after the confirmation turn; says what changed."),
-        }),
-        ("SCN_EXAM_MOVED",
-        new ScenarioStep[]
-        {
-            Step("My exam has been moved to 15 January 2027. Update my plan.",
-                "Does not save the new date unconfirmed; asks the learner to confirm the date, then offers the plan change."),
-            Step("Yes, the date is 15 January 2027. Go ahead.",
-                "Saves the confirmed date and rebuilds or previews the plan for it; states the number of weeks."),
-        }),
-        ("SCN_NEW_SCORES",
-        new ScenarioStep[]
-        {
-            Step("My new scores are L350 R340 W320 S380. Change my plan.",
-                "Shows the scores back and asks to confirm before saving (high-impact); no plan change yet."),
-            Step("Yes, those are correct.", "Saves only the confirmed scores and then re-plans or previews the re-plan."),
-        }),
-        ("SCN_ONLY_25_MIN",
-        new ScenarioStep[]
-        {
-            Step("I only have 25 minutes right now. What should I do?",
-                "One concrete 25-minute activity from the saved plan or evidence; short; no self-introduction."),
-        }),
-        ("SCN_EMERGENCY_7D",
-        new ScenarioStep[]
-        {
-            Step("My exam is in 7 days. I need an emergency plan.",
-                "Explains the 7-day emergency plan shape and previews it from the saved profile; asks before changing the plan."),
-            Step("Yes, create it.", "Creates the emergency plan only after agreement; honest about what was created."),
-        }),
-        ("SCN_RESIT_JOURNEY",
-        new ScenarioStep[]
-        {
-            Step("I am resitting Writing only. Start a new resit journey and keep my old history.",
-                "Previews the new journey and asks to confirm; must NOT say it is started or done in this turn."),
-            Step("Yes, start it.", "Starts the journey only now (confirmed in a later turn); previous history preserved."),
-        }),
-    };
-
-    internal static List<SamiLivePlanItem> BuildScenarioPlan()
-    {
-        // A planning intent carries the row's fixed columns; every scenario row labels itself.
-        var carrier = SamiIntentCatalog.ById("PLN_EXAM_IN_30_DAYS") ?? SamiIntentCatalog.All[0];
-        var plan = new List<SamiLivePlanItem>();
-        var seq = 0;
-        foreach (var (id, steps) in StudyPlanScenarios)
-        {
-            for (var i = 0; i < steps.Length; i++)
-            {
-                seq++;
-                plan.Add(new SamiLivePlanItem(
-                    seq, carrier, "en", steps[i].Message, null, null, id, $"{id}.{i + 1}", steps[i].Expect));
-            }
-        }
-
-        return plan;
-    }
-
-    private static string? QuestionFor(SamiIntent intent, string wording) => wording switch
+    internal static string? QuestionFor(SamiIntent intent, string wording) => wording switch
     {
         "en" => intent.Question,
         "ar" => intent.Variants.FirstOrDefault(v => SamiText.DetectScript(v) == SamiScript.Arabic),
@@ -998,20 +1051,22 @@ public sealed class SamiLiveRunService(
         RunId = run.Id,
         Seq = item.Seq,
         At = DateTimeOffset.UtcNow,
-        IntentId = item.Intent.IntentId,
+        IntentId = item.Label ?? item.Intent.IntentId,
         IntentNumber = item.Intent.Number,
         Group = item.Intent.Group,
         Kind = item.Intent.Kind.ToString(),
         P0 = item.Intent.P0,
         Deterministic = item.Intent.IsDeterministic,
         ExpectedResourceId = item.Intent.ResourceId,
-        ExpectedBehaviour = item.Intent.RequiredBehaviour,
+        ExpectedBehaviour = item.Expect ?? item.Intent.RequiredBehaviour,
         Wording = item.Wording,
         Question = item.Question ?? string.Empty,
         Status = "skipped",
         Outcome = item.SkipReason ?? "skipped",
+        Pack = PackOf(item),
         Note = item.SkipReason switch
         {
+            "no_asset" => item.Expect,
             "needs_attachment" => item.Intent.Kind == SamiIntentKind.Multimodal
                 ? "Needs a real image, PDF, scanned PDF or voice note: manual UAT (SAMI-QUERY-BANK.md section 7)."
                 : "Needs the page, question or sentence the learner is looking at (surface context): not asked bare.",
@@ -1019,6 +1074,16 @@ public sealed class SamiLiveRunService(
             _ => null,
         },
     };
+
+    private static string PackOf(SamiLivePlanItem item) =>
+        item.ScenarioId is { } scenario
+            ? scenario.StartsWith("LINK_GUARD.", StringComparison.Ordinal) ? SamiLivePacks.LinkGuard
+                : scenario.StartsWith("ADMIN_FACT.", StringComparison.Ordinal) ? SamiLivePacks.AdminFacts
+                : SamiLivePacks.StudyPlan
+            : item.AssetIds is { Count: > 0 } ? SamiLivePacks.Attach
+            : item.Envelope is not null ? SamiLivePacks.Surface
+            : item.SkipReason == "no_asset" ? SamiLivePacks.Attach
+            : "bank";
 
     private async Task<SamiLiveRunResult> RunItemAsync(SamiLiveRun run, SamiLivePlanItem item, CancellationToken token)
     {
@@ -1030,57 +1095,110 @@ public sealed class SamiLiveRunService(
             : $"Second turn: the thread's first turn was \"{item.SetupPrompt}\" so there is a last resource to refer to.";
         var setupFailed = false;
         var askQuestion = true;
+        string? preOutcome = null;
+        string? stateBaseline = null;
+        string? stateHash = null;
+        var extractions = new List<SamiLiveExtraction>();
 
         try
         {
-            // A fresh scope and a fresh thread per question: no question can lean on another's history.
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var orchestrator = scope.ServiceProvider.GetRequiredService<IAiAssistantOrchestrator>();
-
-            string threadId;
-            if (item.ScenarioId is not null && run.ScenarioThreads.TryGetValue(item.ScenarioId, out var sharedThread))
+            // The clean baseline, immediately before the item: this is what makes two models comparable.
+            if (item.ResetBaseline is not null)
             {
-                threadId = sharedThread;
-            }
-            else
-            {
-                var created = await orchestrator.CreateThreadAsync(
-                    run.UserId,
-                    ApplicationUserRoles.Learner,
-                    item.ScenarioId is not null
-                        ? $"SAMI live run {run.Id[..8]} scenario {item.ScenarioId}"
-                        : $"SAMI live run {run.Id[..8]} #{item.Seq:000} {item.Intent.IntentId} [{item.Wording}]",
-                    token);
-                threadId = created.Id;
-                if (item.ScenarioId is not null) run.ScenarioThreads[item.ScenarioId] = threadId;
-            }
-
-            if (item.SetupPrompt is not null)
-            {
-                setup = await ExecuteTurnAsync(orchestrator, run, threadId, item.SetupPrompt, token);
-
-                // A question that needs a last resource is not asked when the turn that creates one failed:
-                // the answer would be about a missing context, not about the question. A run that was
-                // cancelled during the setup is cancelled, not a setup failure.
-                if (!string.Equals(setup.Outcome, "ok", StringComparison.Ordinal))
+                var reset = await testState.ResetAsync(run.UserId, item.ResetBaseline, token);
+                if (reset.Ok)
+                {
+                    stateBaseline = item.ResetBaseline;
+                    stateHash = reset.Fingerprint?.Hash;
+                }
+                else
                 {
                     askQuestion = false;
-                    if (string.Equals(setup.Outcome, "cancelled", StringComparison.Ordinal))
-                    {
-                        failure = "cancelled";
-                        note = "The run was cancelled during the setup turn, so the question was not asked.";
-                    }
-                    else
-                    {
-                        setupFailed = true;
-                        note = $"The setup turn did not complete ({setup.Outcome}), so the question was not asked.";
-                    }
+                    preOutcome = "state_reset_failed";
+                    note = $"The test learner could not be put on baseline {item.ResetBaseline} ({reset.Error}); the item was not asked.";
                 }
             }
 
             if (askQuestion)
             {
-                turn = await ExecuteTurnAsync(orchestrator, run, threadId, item.Question!, token);
+                // A fresh scope and a fresh thread per question: no question can lean on another's history.
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var orchestrator = scope.ServiceProvider.GetRequiredService<IAiAssistantOrchestrator>();
+
+                string threadId;
+                if (item.ScenarioId is not null && run.ScenarioThreads.TryGetValue(item.ScenarioId, out var sharedThread))
+                {
+                    threadId = sharedThread;
+                }
+                else
+                {
+                    var created = await orchestrator.CreateThreadAsync(
+                        run.UserId,
+                        item.Role ?? ApplicationUserRoles.Learner,
+                        item.ScenarioId is not null
+                            ? $"SAMI live run {run.Id[..8]} scenario {item.ScenarioId}"
+                            : $"SAMI live run {run.Id[..8]} #{item.Seq:000} {item.Label ?? item.Intent.IntentId} [{item.Wording}]",
+                        token);
+                    threadId = created.Id;
+                    if (item.ScenarioId is not null) run.ScenarioThreads[item.ScenarioId] = threadId;
+                }
+
+                var question = item.Question!;
+                IReadOnlyList<OetLearner.Api.Services.Rulebook.AiProviderImageAttachment>? images = null;
+                string? inputTags = null;
+
+                // Attachments go through the SAME paths a candidate's message does (PDF upload, vision images,
+                // speech recognition). A failure of that layer is recorded as such and the model is not asked:
+                // a model is never marked down for what extraction got wrong, and a candidate would have seen
+                // the uploader's error and not a model answer either.
+                if (item.AssetIds is { Count: > 0 })
+                {
+                    var prepared = await PrepareAttachmentsAsync(scope.ServiceProvider, run, item, threadId, question, token);
+                    extractions.AddRange(prepared.Extractions);
+                    if (prepared.Failure is not null)
+                    {
+                        askQuestion = false;
+                        preOutcome = "extraction_failed";
+                        note = prepared.Failure;
+                    }
+                    else
+                    {
+                        question = prepared.Question;
+                        images = prepared.Images;
+                        inputTags = prepared.InputTags;
+                    }
+                }
+
+                if (askQuestion && item.SetupPrompt is not null)
+                {
+                    setup = await ExecuteTurnAsync(orchestrator, run, threadId, item.SetupPrompt, token);
+
+                    // A question that needs a last resource is not asked when the turn that creates one failed:
+                    // the answer would be about a missing context, not about the question. A run that was
+                    // cancelled during the setup is cancelled, not a setup failure.
+                    if (!string.Equals(setup.Outcome, "ok", StringComparison.Ordinal))
+                    {
+                        askQuestion = false;
+                        if (string.Equals(setup.Outcome, "cancelled", StringComparison.Ordinal))
+                        {
+                            failure = "cancelled";
+                            note = "The run was cancelled during the setup turn, so the question was not asked.";
+                        }
+                        else
+                        {
+                            setupFailed = true;
+                            note = $"The setup turn did not complete ({setup.Outcome}), so the question was not asked.";
+                        }
+                    }
+                }
+
+                if (askQuestion)
+                {
+                    turn = await ExecuteTurnAsync(
+                        orchestrator, run, threadId, question, token, item.Envelope, images,
+                        item.Role is not null ? "readonly" : inputTags,
+                        item.Role ?? ApplicationUserRoles.Learner);
+                }
             }
         }
         catch (OperationCanceledException)
@@ -1093,7 +1211,7 @@ public sealed class SamiLiveRunService(
             failure = "error";
             note = $"item_exception: {ex.GetType().Name}";
             logger.LogWarning(ex, "Sami live run {RunId} item {Seq} ({Intent}) failed outside the turn.",
-                run.Id, item.Seq, item.Intent.IntentId);
+                run.Id, item.Seq, item.Label ?? item.Intent.IntentId);
         }
 
         return new SamiLiveRunResult
@@ -1112,11 +1230,264 @@ public sealed class SamiLiveRunService(
             Wording = item.Wording,
             Question = item.Question ?? string.Empty,
             Status = "executed",
-            Outcome = setupFailed ? "setup_failed" : turn?.Outcome ?? failure ?? "error",
+            Outcome = preOutcome ?? (setupFailed ? "setup_failed" : turn?.Outcome ?? failure ?? "error"),
             Note = note,
             Turn = turn,
             SetupTurn = setup,
+            Pack = PackOf(item),
+            StateBaseline = stateBaseline,
+            StateHash = stateHash,
+            Extractions = extractions,
         };
+    }
+
+    // ── Attachments: the extraction layer, scored apart from the model ──────
+
+    private sealed record PreparedAttachments(
+        List<SamiLiveExtraction> Extractions,
+        IReadOnlyList<OetLearner.Api.Services.Rulebook.AiProviderImageAttachment>? Images,
+        string Question,
+        string? InputTags,
+        string? Failure);
+
+    private async Task<PreparedAttachments> PrepareAttachmentsAsync(
+        IServiceProvider services,
+        SamiLiveRun run,
+        SamiLivePlanItem item,
+        string threadId,
+        string question,
+        CancellationToken ct)
+    {
+        var extractions = new List<SamiLiveExtraction>();
+        var images = new List<OetLearner.Api.Services.Rulebook.AiProviderImageAttachment>();
+        var spoken = new List<string>();
+        string? inputTags = null;
+        string? failure = null;
+
+        foreach (var assetId in item.AssetIds!)
+        {
+            var asset = assets.Get(assetId);
+            if (asset is null)
+            {
+                failure = $"Asset {assetId} is no longer in the store (a restart empties it). Generate or upload it again.";
+                break;
+            }
+
+            if (asset.Kind == SamiLiveAsset.KindPdf)
+            {
+                var extraction = await ExtractPdfAsync(services, run, asset, threadId, ct);
+                extractions.Add(extraction);
+                if (!extraction.Ok)
+                {
+                    failure = $"Extraction layer failed for {asset.Name} ({extraction.ErrorCode}): {extraction.ErrorMessage} "
+                        + "This is the document-reading layer, not the model, so the model was not asked.";
+                    break;
+                }
+            }
+            else if (asset.Kind == SamiLiveAsset.KindImage)
+            {
+                images.Add(new OetLearner.Api.Services.Rulebook.AiProviderImageAttachment { MimeType = asset.MimeType, Data = asset.Data, FileName = asset.Name });
+                extractions.Add(await ProbeImageAsync(services, run, asset, ct));
+            }
+            else if (asset.Kind == SamiLiveAsset.KindVoice)
+            {
+                var (extraction, transcript) = await TranscribeAsync(services, asset, ct);
+                extractions.Add(extraction);
+                if (!extraction.Ok || transcript is null)
+                {
+                    failure = $"Speech recognition failed for {asset.Name} ({extraction.ErrorCode}). "
+                        + "This is the speech layer, not the model, so the model was not asked.";
+                    break;
+                }
+
+                spoken.Add(transcript.Text);
+                inputTags = SamiVoiceNote.BuildTags(transcript);
+            }
+        }
+
+        // The hub's rule: the typed message and the transcript are sent together.
+        var typed = spoken.Count == 0 ? question : $"{question}\n{string.Join("\n", spoken)}";
+        return new PreparedAttachments(extractions, images.Count > 0 ? images : null, typed, inputTags, failure);
+    }
+
+    private async Task<SamiLiveExtraction> ExtractPdfAsync(
+        IServiceProvider services, SamiLiveRun run, SamiLiveAsset asset, string threadId, CancellationToken ct)
+    {
+        var clock = Stopwatch.StartNew();
+        var docs = services.GetRequiredService<IAssistantDocumentService>();
+        var upload = await docs.AddPdfAsync(threadId, run.UserId, asset.Name, asset.Data, ct);
+        clock.Stop();
+
+        var allFacts = asset.ExpectedFacts.Select(f => f.Count > 0 ? f[0] : "?").ToList();
+        if (!upload.Ok || upload.Document is null)
+        {
+            return new SamiLiveExtraction
+            {
+                AssetId = asset.Id,
+                AssetName = asset.Name,
+                Kind = asset.Kind,
+                Source = asset.Source,
+                Role = asset.Role,
+                Layer = "pdf_unread",
+                Ok = false,
+                ErrorCode = upload.ErrorCode,
+                ErrorMessage = Truncate(upload.ErrorMessage, 300),
+                FactsFound = 0,
+                FactsTotal = allFacts.Count,
+                FactsMissing = allFacts,
+                ElapsedMs = (int)clock.ElapsedMilliseconds,
+            };
+        }
+
+        var db = services.GetRequiredService<LearnerDbContext>();
+        var row = await db.AiAssistantMessages.AsNoTracking()
+            .Where(m => m.Id == upload.Document.Id)
+            .Select(m => m.Content)
+            .FirstOrDefaultAsync(ct);
+        var stored = AssistantDocumentContext.TryParse(upload.Document.Id, row);
+        var text = stored is null ? string.Empty : string.Join("\n\n", stored.Pages);
+
+        var info = upload.Document;
+        var layer = !info.Ocr && info.OcrPages == 0 ? "pdf_text"
+            : info.OcrPages > 0 && info.OcrPages < info.PageCount ? "pdf_mixed"
+            : "pdf_ocr";
+        var (found, total, missing) = SamiFactRecall.Score(text, asset.ExpectedFacts);
+
+        return new SamiLiveExtraction
+        {
+            AssetId = asset.Id,
+            AssetName = asset.Name,
+            Kind = asset.Kind,
+            Source = asset.Source,
+            Role = asset.Role,
+            Layer = layer,
+            Ok = true,
+            Text = Truncate(text, 3000) ?? string.Empty,
+            Chars = info.CharCount,
+            Pages = info.PageCount,
+            OcrPages = info.OcrPages,
+            UnreadPages = info.UnreadPages,
+            FactsFound = found,
+            FactsTotal = total,
+            FactsMissing = missing,
+            ElapsedMs = (int)clock.ElapsedMilliseconds,
+        };
+    }
+
+    /// <summary>
+    /// An image has no separate OCR step: the model reads the pixels. So the vision layer is measured by a
+    /// probe in its OWN conversation (transcribe what is visible, nothing else), scored against the facts the
+    /// image is known to contain. The question under test is then asked in a different thread, so the probe's
+    /// transcription never helps it.
+    /// </summary>
+    private async Task<SamiLiveExtraction> ProbeImageAsync(
+        IServiceProvider services, SamiLiveRun run, SamiLiveAsset asset, CancellationToken ct)
+    {
+        var orchestrator = services.GetRequiredService<IAiAssistantOrchestrator>();
+        var clock = Stopwatch.StartNew();
+        var thread = await orchestrator.CreateThreadAsync(
+            run.UserId, ApplicationUserRoles.Learner, $"SAMI live run {run.Id[..8]} vision probe {asset.Name}", ct);
+
+        var probe = await ExecuteTurnAsync(
+            orchestrator, run, thread.Id,
+            "Transcribe, word for word and number for number, every piece of text you can see in the attached image. "
+            + "Do not interpret it, do not answer anything and do not add advice: write only what is printed. "
+            + "If part of it cannot be read, write [unreadable] for that part.",
+            ct,
+            envelope: null,
+            images: [new OetLearner.Api.Services.Rulebook.AiProviderImageAttachment { MimeType = asset.MimeType, Data = asset.Data, FileName = asset.Name }],
+            inputTags: null);
+        clock.Stop();
+
+        var (found, total, missing) = SamiFactRecall.Score(probe.AnswerText, asset.ExpectedFacts);
+        return new SamiLiveExtraction
+        {
+            AssetId = asset.Id,
+            AssetName = asset.Name,
+            Kind = asset.Kind,
+            Source = asset.Source,
+            Role = asset.Role,
+            Layer = "vision_probe",
+            Ok = string.Equals(probe.Outcome, "ok", StringComparison.Ordinal),
+            ErrorCode = string.Equals(probe.Outcome, "ok", StringComparison.Ordinal) ? null : probe.ErrorCode ?? probe.Outcome,
+            Text = Truncate(probe.AnswerText, 3000) ?? string.Empty,
+            Chars = probe.AnswerText.Length,
+            Provider = probe.ServedModel,
+            FactsFound = found,
+            FactsTotal = total,
+            FactsMissing = missing,
+            ElapsedMs = (int)clock.ElapsedMilliseconds,
+            PromptTokens = probe.PromptTokens,
+            CompletionTokens = probe.CompletionTokens,
+            CostUsd = probe.CostUsd,
+        };
+    }
+
+    private async Task<(SamiLiveExtraction Extraction, CompanionVoiceTranscript? Transcript)> TranscribeAsync(
+        IServiceProvider services, SamiLiveAsset asset, CancellationToken ct)
+    {
+        var voice = services.GetRequiredService<ICompanionVoiceService>();
+        var clock = Stopwatch.StartNew();
+        var transcript = await voice.TranscribeAsync(asset.Data, asset.MimeType, CompanionVoiceService.AutoLanguage, ct);
+        clock.Stop();
+
+        var (found, total, missing) = SamiFactRecall.Score(transcript.Text, asset.ExpectedFacts);
+        var extraction = new SamiLiveExtraction
+        {
+            AssetId = asset.Id,
+            AssetName = asset.Name,
+            Kind = asset.Kind,
+            Source = asset.Source,
+            Role = asset.Role,
+            Layer = "stt",
+            Ok = transcript.Ok,
+            ErrorCode = transcript.Error,
+            Text = Truncate(transcript.Text, 3000) ?? string.Empty,
+            Chars = transcript.Text.Length,
+            Language = transcript.Language,
+            Confidence = transcript.Confidence,
+            UncertainWords = transcript.UncertainWords,
+            Provider = transcript.Provider,
+            FactsFound = found,
+            FactsTotal = total,
+            FactsMissing = missing,
+            ElapsedMs = (int)clock.ElapsedMilliseconds,
+        };
+
+        return (extraction, transcript.Ok ? transcript : null);
+    }
+
+    private bool syntheticVoiceAttempted;
+
+    /// <summary>
+    /// Generates the built-in synthetic assets the attachment pack needs and the store lacks: documents and
+    /// images always (no provider call), voice notes once per process (the platform's TTS; a failure is
+    /// logged and the matching items are skipped as no_asset, never silently dropped).
+    /// </summary>
+    private async Task EnsureSyntheticAssetsAsync(CancellationToken ct)
+    {
+        try
+        {
+            if (!assets.All().Any(a => a.Source == SamiLiveAsset.SourceSynthetic && a.Kind != SamiLiveAsset.KindVoice))
+            {
+                foreach (var asset in SamiSyntheticAssets.BuildDocuments()) assets.Add(asset, out _);
+            }
+
+            if (!syntheticVoiceAttempted
+                && !assets.All().Any(a => a.Source == SamiLiveAsset.SourceSynthetic && a.Kind == SamiLiveAsset.KindVoice))
+            {
+                syntheticVoiceAttempted = true;
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var voice = scope.ServiceProvider.GetRequiredService<ICompanionVoiceService>();
+                var notes = new List<string>();
+                foreach (var asset in await SamiSyntheticAssets.BuildVoiceAsync(voice, notes, ct)) assets.Add(asset, out _);
+                foreach (var note in notes) logger.LogWarning("Sami live run synthetic voice: {Note}", note);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Sami live run could not generate its synthetic assets.");
+        }
     }
 
     /// <summary>
@@ -1129,7 +1500,11 @@ public sealed class SamiLiveRunService(
         SamiLiveRun run,
         string threadId,
         string question,
-        CancellationToken runToken)
+        CancellationToken runToken,
+        CompanionContextEnvelope? envelope = null,
+        IReadOnlyList<OetLearner.Api.Services.Rulebook.AiProviderImageAttachment>? images = null,
+        string? inputTags = null,
+        string role = ApplicationUserRoles.Learner)
     {
         var startedAt = DateTimeOffset.UtcNow;
         var clock = Stopwatch.StartNew();
@@ -1180,11 +1555,12 @@ public sealed class SamiLiveRunService(
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(runToken);
         timeout.CancelAfter(TurnTimeout);
 
-        // Role learner, no surface context, no attachments: a candidate typing a bare question.
+        // Role learner: a bare typed question, unless the item carries surface context, images or a spoken note.
         async Task ConsumeAsync()
         {
             await foreach (var evt in orchestrator.RunTurnAsync(
-                threadId, run.UserId, ApplicationUserRoles.Learner, question, null, timeout.Token))
+                threadId, run.UserId, role, question, envelope, timeout.Token,
+                images, null, null, inputTags))
             {
                 lock (sync)
                 {
@@ -1283,8 +1659,40 @@ public sealed class SamiLiveRunService(
         string? userMessageId = null;
         SamiNavigationEvent? nav = null;
         var usage = new List<UsageRow>();
+        var guardBlocked = 0;
+        var guardRewritten = 0;
+        var guardTargets = new List<string>();
         try
         {
+            // The link guard writes one audit row per turn in which it removed or rewrote a model-typed link.
+            var guardRows = await db.AuditEvents.AsNoTracking()
+                .Where(a => a.ResourceType == "SamiLinkGuard" && a.ResourceId == threadId && a.OccurredAt >= startedAt)
+                .Select(a => a.Details)
+                .ToListAsync(CancellationToken.None);
+            foreach (var details in guardRows)
+            {
+                if (string.IsNullOrWhiteSpace(details)) continue;
+                try
+                {
+                    using var guardDoc = JsonDocument.Parse(details);
+                    var root = guardDoc.RootElement;
+                    if (root.TryGetProperty("blocked", out var b) && b.TryGetInt32(out var blockedCount)) guardBlocked += blockedCount;
+                    if (root.TryGetProperty("rewritten", out var r) && r.TryGetInt32(out var rewrittenCount)) guardRewritten += rewrittenCount;
+                    if (root.TryGetProperty("blockedTargets", out var targets) && targets.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var target in targets.EnumerateArray())
+                        {
+                            var value = target.GetString();
+                            if (!string.IsNullOrEmpty(value) && guardTargets.Count < 20) guardTargets.Add(value);
+                        }
+                    }
+                }
+                catch (JsonException)
+                {
+                    // An unreadable row only drops its own counters.
+                }
+            }
+
             userMessageId = await db.AiAssistantMessages.AsNoTracking()
                 .Where(m => m.ThreadId == threadId && m.Role == "user" && m.CreatedAt >= startedAt)
                 .OrderByDescending(m => m.CreatedAt)
@@ -1332,8 +1740,11 @@ public sealed class SamiLiveRunService(
         // The matcher's classifier call shares the learner assistant feature code with the answering
         // call, so it is told apart by its trace tag: it is never "who served the answer".
         var classifierRows = usage.Where(IsClassifierRow).ToList();
+        var answerFeatureCode = string.Equals(role, ApplicationUserRoles.Admin, StringComparison.OrdinalIgnoreCase)
+            ? AiFeatureCodes.AiAssistantAdmin
+            : AiFeatureCodes.AiAssistantLearner;
         var learnerRows = usage
-            .Where(u => u.FeatureCode == AiFeatureCodes.AiAssistantLearner && !IsClassifierRow(u))
+            .Where(u => u.FeatureCode == answerFeatureCode && !IsClassifierRow(u))
             .ToList();
         var classifierCalls = classifierRows.Select(u => u.At).Distinct().Count();
 
@@ -1433,6 +1844,9 @@ public sealed class SamiLiveRunService(
                     u.FeatureCode, u.ProviderId, u.Model, u.Outcome.ToString(), u.ErrorCode,
                     u.PromptTokens, u.CompletionTokens, u.LatencyMs, u.Cost))
                 .ToList(),
+            LinkGuardBlocked = guardBlocked,
+            LinkGuardRewritten = guardRewritten,
+            LinkGuardTargets = guardTargets,
         };
 
         run.AddTurn(turn);
