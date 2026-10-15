@@ -245,7 +245,7 @@
         "originalPrice":  null,
         "accessDays":  365,
         "productCategory":  "full_course",
-        "profession":  "allied_health",
+        "profession":  "other-allied-health",
         "writingAddons":  true,
         "speakingAddons":  true,
         "tutorBookDiscount":  false,

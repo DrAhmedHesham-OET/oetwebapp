@@ -14,7 +14,7 @@ One flagship package, five profession plans (Pharmacy added by Appendix A, 15 Oc
 | `ultimate-medicine` | Ultimate OET Course - Medicine | `medicine` |
 | `ultimate-nursing` | Ultimate OET Course - Nursing | `nursing` |
 | `ultimate-physiotherapy` | Ultimate OET Course - Physiotherapy | `physiotherapy` |
-| `ultimate-allied-health` | Ultimate OET Course - Modified Allied Health Profession | `allied_health` |
+| `ultimate-allied-health` | Ultimate OET Course - Modified Allied Health Profession | `other-allied-health` |
 | `ultimate-pharmacy` | Ultimate OET Course - Pharmacy (Appendix A) | `pharmacy` |
 
 ## Requirement to code
