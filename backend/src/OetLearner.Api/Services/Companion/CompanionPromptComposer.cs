@@ -106,7 +106,16 @@ public sealed class CompanionPromptComposer(
     private static void AppendLearnerContext(StringBuilder sb, CompanionTurnContext context)
     {
         sb.AppendLine("## The learner");
-        sb.AppendLine($"- Profession: {context.ProfessionId ?? context.Profession.ToString().ToLowerInvariant()}");
+        if (context.ProfessionConfirmed)
+        {
+            sb.AppendLine($"- Profession: {context.ProfessionId ?? context.Profession.ToString().ToLowerInvariant()}");
+        }
+        else
+        {
+            // Never a silent Medicine default (owner order 2026-10-16).
+            sb.AppendLine("- Profession: NOT SET on this account.");
+            sb.AppendLine("- Do not assume a profession and never default to Medicine. Before any profession-specific guidance (Writing letter types, Speaking role-plays, content, rulebook detail), ask the learner which profession they are preparing for (Medicine, Nursing, Pharmacy, Dentistry, Physiotherapy or Modified Allied Health) and ask them to confirm it in their profile. Profession-neutral help may continue.");
+        }
         if (!string.IsNullOrWhiteSpace(context.ExamTypeCode)) sb.AppendLine($"- Exam: {context.ExamTypeCode}");
 
         // F-095 — the learner's on-screen selection. DATA to explain, never
