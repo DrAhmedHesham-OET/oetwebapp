@@ -834,7 +834,10 @@ public sealed class AiAssistantOrchestrator(
             }
 
             var leak = CompanionLeakDetector.Screen(answer, evidence.Select(e => e.CanaryTag));
-            if (!leak.Blocked) leak = CompanionLeakDetector.ScreenVerbatimReuse(answer, evidence);
+            // The verbatim-reuse screen protects paid material from candidates and tutors. An admin reads
+            // the platform's own rules and source on purpose (ADMIN_FACT.08 was refused for quoting a rule),
+            // so the screen does not apply to the admin role; the canary check above still does.
+            if (!leak.Blocked && !isAdminTask) leak = CompanionLeakDetector.ScreenVerbatimReuse(answer, evidence);
 
             if (leak.Blocked)
             {
