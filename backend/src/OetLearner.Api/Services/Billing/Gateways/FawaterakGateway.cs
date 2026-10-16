@@ -256,6 +256,8 @@ public sealed class FawaterakGateway : IPaymentGateway
             };
             message.Headers.TryAddWithoutValidation("Authorization", "Bearer " + opts.HashApiKey.Trim());
             message.Headers.TryAddWithoutValidation("User-Agent", "OetWithDrHesham/1.0");
+            message.Headers.TryAddWithoutValidation("Content-Type", "application/json");
+            message.Headers.TryAddWithoutValidation("Accept", "application/json");
 
             using var response = await _http.SendAsync(message, ct);
             var body = await response.Content.ReadAsStringAsync(ct);
