@@ -42,6 +42,15 @@ RUN apt-get update \
         libleptonica-dev \
     && rm -rf /var/lib/apt/lists/*
 
+# The Tesseract 5.2.0 NuGet wrapper loads the native libraries by these exact file names, which the Debian
+# packages do not provide (they ship libtesseract.so.5 / libleptonica.so.6). Without the links every local scan
+# OCR fails with DllNotFoundException and a scanned PDF is refused as "unavailable".
+RUN set -eu; \
+    L="$(dirname "$(ldconfig -p | awk '/libtesseract\.so\.5 /{print $NF; exit}')")"; \
+    ln -sf "$(ls "$L"/libtesseract.so.5* | head -n1)" "$L/libtesseract50.so"; \
+    ln -sf "$(ls "$L"/libleptonica.so.* | head -n1)" "$L/libleptonica-1.82.0.so"; \
+    if [ ! -e "$L/libdl.so" ]; then ln -s "$(ls "$L"/libdl.so.2 | head -n1)" "$L/libdl.so"; fi
+
 WORKDIR /app
 
 RUN groupadd --gid 10001 appgroup \
