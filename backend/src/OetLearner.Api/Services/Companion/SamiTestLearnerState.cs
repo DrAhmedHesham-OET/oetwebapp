@@ -110,7 +110,17 @@ public sealed class SamiTestLearnerState(
             var goal = await db.Goals.FirstOrDefaultAsync(g => g.UserId == userId, ct);
             if (goal is null)
             {
-                return new SamiStateResetOutcome(false, null, "no_goal_row", deleted);
+                // A test learner who never completed onboarding has no goal row: create it from the account's own
+                // profession (never a default), so the baseline below can be applied.
+                var professionId = await db.Users.AsNoTracking().Where(u => u.Id == userId)
+                    .Select(u => u.ActiveProfessionId).FirstOrDefaultAsync(ct);
+                if (string.IsNullOrWhiteSpace(professionId))
+                {
+                    return new SamiStateResetOutcome(false, null, "no_profession", deleted);
+                }
+
+                goal = new LearnerGoal { Id = Guid.NewGuid(), UserId = userId, ProfessionId = professionId };
+                db.Goals.Add(goal);
             }
 
             goal.TargetExamDate = ExamDate;
