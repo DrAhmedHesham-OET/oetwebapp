@@ -128,6 +128,7 @@ public partial class LearnerDbContext
         // history; the triage index serves the admin queue.
         modelBuilder.Entity<CompanionMessageFeedback>(e =>
         {
+            e.ToTable("CompanionMessageFeedbacks");
             e.HasKey(x => x.Id);
             e.HasIndex(x => new { x.UserId, x.CreatedAt });
             e.HasIndex(x => new { x.TriageStatus, x.CreatedAt });

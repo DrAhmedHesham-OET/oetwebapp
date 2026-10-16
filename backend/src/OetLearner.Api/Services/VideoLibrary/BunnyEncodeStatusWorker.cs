@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services;
 
 namespace OetLearner.Api.Services.VideoLibrary;
 
@@ -93,6 +94,17 @@ public sealed class BunnyEncodeStatusWorker(
             {
                 // Dormant — nothing to reconcile until an admin configures Bunny.
                 return;
+            }
+            catch (ApiException ex) when (ex.StatusCode == 404)
+            {
+                // The Bunny video is gone (deleted out-of-band or bad id). Park the
+                // record as Failed so the worker stops retrying it every cycle.
+                var before = video.EncodeStatus;
+                video.EncodeStatus = VideoEncodeStatus.Failed;
+                video.UpdatedAt = now;
+                logger.LogWarning(
+                    "Bunny video {BunnyVideoId} for library video {VideoId} returned 404; marking {Before} → Failed.",
+                    video.BunnyVideoId, video.Id, before);
             }
             catch (Exception ex)
             {
