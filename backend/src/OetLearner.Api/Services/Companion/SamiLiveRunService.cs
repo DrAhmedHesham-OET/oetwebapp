@@ -239,7 +239,7 @@ public sealed record SamiLiveRunResult
     /// <summary>The fixed first navigation turn that gives a trust question something to refer to.</summary>
     public SamiLiveTurn? SetupTurn { get; init; }
 
-    /// <summary>Pack the row came from: bank | SCN_STUDY_PLAN | SCN_LINK_GUARD | SCN_ATTACH | SCN_SURFACE.</summary>
+    /// <summary>Pack the row came from: bank | SCN_STUDY_PLAN | SCN_LINK_GUARD | SCN_ATTACH | SCN_SURFACE | SCN_ADMIN_FACTS | SCN_ARABIC.</summary>
     public string? Pack { get; init; }
 
     /// <summary>Baseline the test learner was put on immediately before this item (A0 | A1), when it was.</summary>
@@ -717,6 +717,8 @@ public sealed class SamiLiveRunService(
                 SamiLivePacks.Surface => SamiLivePacks.BuildSurface(plan.Count, wordings),
                 SamiLivePacks.Attach => SamiLivePacks.BuildAttach(plan.Count, wordings, assets),
                 SamiLivePacks.AdminFacts => SamiLivePacks.BuildAdminFacts(plan.Count),
+                SamiLivePacks.Arabic => SamiLivePacks.BuildArabic(plan.Count),
+                SamiLivePacks.LinkModel => SamiLivePacks.BuildLinkModel(plan.Count),
                 _ => new List<SamiLivePlanItem>(),
             });
         }
@@ -1135,6 +1137,8 @@ public sealed class SamiLiveRunService(
         item.ScenarioId is { } scenario
             ? scenario.StartsWith("LINK_GUARD.", StringComparison.Ordinal) ? SamiLivePacks.LinkGuard
                 : scenario.StartsWith("ADMIN_FACT.", StringComparison.Ordinal) ? SamiLivePacks.AdminFacts
+                : scenario.StartsWith("ARABIC.", StringComparison.Ordinal) ? SamiLivePacks.Arabic
+                : scenario.StartsWith("LINK_MODEL.", StringComparison.Ordinal) ? SamiLivePacks.LinkModel
                 : SamiLivePacks.StudyPlan
             : item.AssetIds is { Count: > 0 } ? SamiLivePacks.Attach
             : item.Envelope is not null ? SamiLivePacks.Surface

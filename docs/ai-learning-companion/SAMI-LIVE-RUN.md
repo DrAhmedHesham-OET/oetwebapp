@@ -259,6 +259,8 @@ Type these into **Only these intent ids** (space or comma separated). They can b
 | `SCN_ATTACH` | The 19 multimodal intents with the same assets attached (en/ar/mixed wordings). Generates the synthetic assets on first use. Each result lists `extractions`: the PDF text/OCR, the vision read-out or the speech transcript, scored against the facts the asset is known to contain. A failure of that layer is outcome `extraction_failed` and the model is not asked. |
 | `SCN_SURFACE` | The 11 intents that need the page the learner is on, with a realistic selection/page context. |
 | `SCN_ADMIN_FACTS` | Twelve platform-fact questions asked as an ADMIN account (type that admin's id twice). A read-only turn: the admin assistant keeps its read tools and loses every write, shell, deploy and network tool. Run it as each admin account and compare. Runs alone. |
+| `SCN_ARABIC` | 27 Arabic and mixed questions by category (MSA, Egyptian, informal, code-switching, numbers, dates, OET terms, intent, navigation, factual), each from the A1 baseline so the correct answer is known. Row labels are `ARABIC.<CATEGORY>.<nn>`. Added 16 Oct 2026; harness only, no change to Sami behaviour. |
+| `SCN_LINK_MODEL` | Ten probes worded to avoid the navigation matcher (a message to a friend, a revision timetable, a list of free resources) so a MODEL has to write the answer and may type an address. Row labels are `LINK_MODEL.<nn>`. Use it to exercise the link guard on every model; `SCN_LINK_GUARD` mostly lands on the fixed resolver. |
 | `RESET_A0`, `RESET_A1` | Put the test learner on that baseline before the first question. |
 
 Baselines: **A0** onboarded goal only (profession, exam date 31 Dec 2026, targets 350, weak skills Writing/Reading, 12 h a
