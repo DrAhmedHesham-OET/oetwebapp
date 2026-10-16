@@ -3,7 +3,7 @@
   "kind": "writing",
   "profession": "other-allied-health",
   "publishedAt": "2026-10-16T00:00:00Z",
-  "authoritySource": "OET AI Rules Master — Canonical Registry v1.4-cross-model-audit (2026-09-17: v1.1-rev8 + owner clarifications OA-01..OA-15, OA2-01..OA2-20, OA3-01..OA3-05, OA4-01..OA4-03 and the Senior Assessor Release Audit OA5-01..OA5-38 and the cross-model audit OA6-01..OA6-02), sha256:49ccef510da49da4b76edfd201c9e617b597e5cebbd9fe53d3fabb2cfc2a3f72 | Modified Allied Health: the 346 profession-neutral shared families (OW, DH-W, G-W, OWN-W, OA..OA6) ported by id from the Medicine book on 2026-10-16 (identical in the Medicine, Nursing and Physiotherapy books); the legacy R01-R16 block was reconciled on 2026-10-16 (82 redundant or conflicting rules removed, R11.5 kept, 89 unique prose rules retained pending classification); the allied-specific block is pending approved Allied source material.",
+  "authoritySource": "OET AI Rules Master — Canonical Registry v1.4-cross-model-audit (2026-09-17: v1.1-rev8 + owner clarifications OA-01..OA-15, OA2-01..OA2-20, OA3-01..OA3-05, OA4-01..OA4-03 and the Senior Assessor Release Audit OA5-01..OA5-38 and the cross-model audit OA6-01..OA6-02), sha256:49ccef510da49da4b76edfd201c9e617b597e5cebbd9fe53d3fabb2cfc2a3f72 | Modified Allied Health: the 346 profession-neutral shared families (OW, DH-W, G-W, OWN-W, OA..OA6) ported by id from the Medicine book on 2026-10-16 (identical in the Medicine, Nursing and Physiotherapy books); the legacy R01-R16 block was reconciled on 2026-10-16 (82 redundant or conflicting rules removed, R11.5 kept, the 89 unique prose rules classified A/B/C/D: the 7 D rules retired, A/B/C critical or major prose set to info-level guidance, R15.7 scoped to referral letters); the allied-specific block is pending approved Allied source material.",
   "sections": [
     {
       "id": "official-assessment",
@@ -7842,7 +7842,7 @@
     {
       "id": "R02.2",
       "section": "02",
-      "severity": "critical",
+      "severity": "info",
       "title": "Five-minute reading-only window",
       "body": "First 5 minutes = reading time only. No writing is permitted; pen must remain down.",
       "appliesTo": "all",
@@ -7910,7 +7910,7 @@
     {
       "id": "R03.2",
       "section": "03",
-      "severity": "critical",
+      "severity": "info",
       "title": "Marks for inclusion AND exclusion",
       "body": "Marks are awarded for INCLUDING relevant data AND for EXCLUDING irrelevant data. Content selection is the single most important OET writing skill.",
       "appliesTo": "all",
@@ -7927,7 +7927,7 @@
     {
       "id": "R03.5",
       "section": "03",
-      "severity": "major",
+      "severity": "info",
       "title": "Divorce / living situation - conditional",
       "body": "Divorce, living situation, number of children: include only if directly relevant to the specialty.",
       "appliesTo": "all",
@@ -7936,7 +7936,7 @@
     {
       "id": "R03.7",
       "section": "03",
-      "severity": "major",
+      "severity": "info",
       "title": "Family history - conditional",
       "body": "Family history: include only if a family member has a related condition.",
       "appliesTo": "all",
@@ -7975,29 +7975,12 @@
       "appliesTo": "all"
     },
     {
-      "id": "R05.7",
-      "section": "05",
-      "severity": "minor",
-      "title": "Leading zero for single-digit dates",
-      "body": "Numbers 1-9 in dates: always add a leading zero (01, 02 ... 09).",
-      "appliesTo": "all"
-    },
-    {
       "id": "R06.2",
       "section": "06",
       "severity": "info",
       "title": "Optional comma / dot",
       "body": "Comma after salutation: optional. Dot after Dr/Mr/Ms: optional.",
       "appliesTo": "all"
-    },
-    {
-      "id": "R06.4",
-      "section": "06",
-      "severity": "major",
-      "title": "Special salutations",
-      "body": "Special salutations: No name given -> Dear Doctor. Nurse/OT/Radiographer without name -> Dear Sir/Madam. Admissions Officer -> Dear Admissions Officer. Emergency Registrar -> Dear Emergency Registrar. Assistant Professor -> Dear Assistant Professor. UK surgeon -> 'Mr [Last Name]' acceptable.",
-      "appliesTo": "all",
-      "enforcement": "ai-grounded"
     },
     {
       "id": "R06.5",
@@ -8011,14 +7994,6 @@
       "enforcement": "ai-grounded"
     },
     {
-      "id": "R06.6",
-      "section": "06",
-      "severity": "info",
-      "title": "Re: line format",
-      "body": "Re: line format: Re: [Title] [Full Name] D.O.B: [date]. Both 'Re:' and 'RE:' are acceptable.",
-      "appliesTo": "all"
-    },
-    {
       "id": "R06.9",
       "section": "06",
       "severity": "minor",
@@ -8029,7 +8004,7 @@
     {
       "id": "R07.2",
       "section": "07",
-      "severity": "major",
+      "severity": "info",
       "title": "Intro must contain identity + purpose",
       "body": "Introduction must contain: (a) Unique Identity of the patient, and (b) Purpose / Request.",
       "appliesTo": "all",
@@ -8104,7 +8079,7 @@
     {
       "id": "R08.11",
       "section": "08",
-      "severity": "major",
+      "severity": "info",
       "title": "Duration adjective hyphenation",
       "body": "Duration as adjective (before noun): hyphenate, no plural: 'a 6-month history of acne'. Duration standalone: plural: 'For 6 months, she has had acne.'",
       "appliesTo": "all",
@@ -8129,7 +8104,7 @@
     {
       "id": "R09.6",
       "section": "09",
-      "severity": "major",
+      "severity": "info",
       "title": "Medication list attachment",
       "body": "Copy of medication list attached -> list medication names only (no doses).",
       "appliesTo": "all",
@@ -8144,18 +8119,9 @@
       "appliesTo": "all"
     },
     {
-      "id": "R10.3",
-      "section": "10",
-      "severity": "major",
-      "title": "Present perfect only if symptom persists",
-      "body": "Present perfect for a visit: acceptable only if the symptom is still present at time of writing. CANNOT use present perfect for vital signs.",
-      "appliesTo": "all",
-      "enforcement": "ai-grounded"
-    },
-    {
       "id": "R10.4",
       "section": "10",
-      "severity": "major",
+      "severity": "info",
       "title": "Ongoing facts = present simple",
       "body": "Medical/social/family history - ongoing facts: present simple. 'She has hypertension.'",
       "appliesTo": "all",
@@ -8164,7 +8130,7 @@
     {
       "id": "R10.7",
       "section": "10",
-      "severity": "major",
+      "severity": "info",
       "title": "Smoking/drinking tense",
       "body": "Smoking/drinking with duration -> present perfect continuous: 'She has been smoking for 20 years.' Without duration -> present simple: 'She smokes.'",
       "appliesTo": "all",
@@ -8189,7 +8155,7 @@
     {
       "id": "R10.12",
       "section": "10",
-      "severity": "major",
+      "severity": "info",
       "title": "Past perfect is valid for earlier-past chronology",
       "body": "Past perfect is valid when needed to establish earlier-past chronology; do not ban it.",
       "appliesTo": "all",
@@ -8244,22 +8210,6 @@
       "severity": "minor",
       "title": "'an MRI' / 'an X-ray'",
       "body": "'an MRI' and 'an X-ray' - both take 'an' (initial vowel sound from letter name).",
-      "appliesTo": "all"
-    },
-    {
-      "id": "R11.10",
-      "section": "11",
-      "severity": "minor",
-      "title": "Numerals with units",
-      "body": "Numerals with units always: '38.5deg C', '180/110 mmHg', '500 mg.'",
-      "appliesTo": "all"
-    },
-    {
-      "id": "R11.11",
-      "section": "11",
-      "severity": "minor",
-      "title": "Clinic scheduling fractions",
-      "body": "Legacy fraction conversions are unsafe/incorrect as a universal rule; interpret source notation from context and never guess.",
       "appliesTo": "all"
     },
     {
@@ -8345,17 +8295,6 @@
       ]
     },
     {
-      "id": "R13.5",
-      "section": "13",
-      "severity": "major",
-      "title": "Urgent structure",
-      "body": "Structure: P1 = today's emergency. P2+ = background history. Final paragraph = active medical conditions + current medications.",
-      "appliesTo": [
-        "urgent_referral"
-      ],
-      "enforcement": "ai-grounded"
-    },
-    {
       "id": "R13.7",
       "section": "13",
       "severity": "major",
@@ -8369,7 +8308,7 @@
     {
       "id": "R13.8",
       "section": "13",
-      "severity": "major",
+      "severity": "info",
       "title": "Penicillin allergy conditional",
       "body": "Penicillin allergy: include only if patient is receiving or needs antibiotics.",
       "appliesTo": [
@@ -8493,10 +8432,14 @@
     {
       "id": "R15.7",
       "section": "15",
-      "severity": "critical",
+      "severity": "major",
       "title": "Imperative plan items = for GP",
       "body": "Imperative items in the plan = for GP. Items on the referral request line = for the specialist. Never ask the specialist to perform GP tasks.",
-      "appliesTo": "all",
+      "appliesTo": [
+        "routine_referral",
+        "urgent_referral",
+        "non_medical_referral"
+      ],
       "enforcement": "ai-grounded"
     },
     {
@@ -8513,7 +8456,7 @@
     {
       "id": "R16.2",
       "section": "16",
-      "severity": "critical",
+      "severity": "info",
       "title": "Purpose 0-3 scale only",
       "body": "Purpose is the ONLY criterion scored 0-3. All others are scored 0-7.",
       "appliesTo": "all",
@@ -8522,7 +8465,7 @@
     {
       "id": "R16.3",
       "section": "16",
-      "severity": "critical",
+      "severity": "info",
       "title": "No single criterion weighting decides pass/fail",
       "body": "OET does not publish a simple pass/fail weighting formula that makes two criteria universally decisive.",
       "appliesTo": "all",
@@ -8531,7 +8474,7 @@
     {
       "id": "R16.4",
       "section": "16",
-      "severity": "major",
+      "severity": "info",
       "title": "Genre and Style significant",
       "body": "Genre and Style has significant impact on the overall result.",
       "appliesTo": "all",
@@ -8540,7 +8483,7 @@
     {
       "id": "R16.5",
       "section": "16",
-      "severity": "critical",
+      "severity": "info",
       "title": "Language does not need to be perfect",
       "body": "Language does not need to be perfect. Most OET failures result from poor content selection, not grammar errors.",
       "appliesTo": "all",
@@ -8557,7 +8500,7 @@
     {
       "id": "R16.7",
       "section": "16",
-      "severity": "critical",
+      "severity": "info",
       "title": "Real-clinic test",
       "body": "Could this be sent clinically is a useful heuristic, not the official pass/fail formula.",
       "appliesTo": "all",

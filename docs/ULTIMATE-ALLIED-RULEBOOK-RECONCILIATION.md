@@ -369,3 +369,18 @@ Status: **classification only. No severity was changed and none of the 89 was de
 | Profession-specific block | 0 (pending approved Allied source material) |
 
 Not run: the engine's own regression pack. Run **Admin > Writing > Validator self-check** on the live site for the engine side, and re-validate Allied Model Answers (the rule-pack fingerprint changed, so their verified flag is stale until then).
+
+---
+
+## Classification applied (16 Oct 2026, owner: "proceed with everything")
+
+- **D retired (7):** R05.7, R06.4, R06.6, R10.3, R11.10, R11.11, R13.5. The role salutations R06.4 carried (Admissions Officer, Emergency Registrar) are covered by OA2-17 / OA5-38.
+- **Lowered to info-level guidance (16):** A: R02.2, R03.2, R07.2, R08.11, R10.4, R10.12, R16.2, R16.3, R16.4, R16.5, R16.7. B: R03.5, R03.7, R09.6, R10.7. C: R13.8 (R14.1, R01.7, R15.1, R08.4 were already info).
+- **Scoped:** R15.7 now applies to routine, urgent and non-medical referrals only, at major severity.
+- The remaining critical/major legacy prose (R01.8, R06.5, R13.7, R14.5, R14.11, R14.13, R15.3, R15.4, R15.8) is already limited to its own letter type.
+- Final Allied rule count: **429** (346 shared + R11.5 + 82 legacy prose). No Writing rulebook version is published in the database for any profession (all drafts or archived), so the embedded file is what runs and no re-import is needed.
+
+## Live readiness run (16 Oct 2026, 3:00 pm)
+
+Medicine, Nursing, Pharmacy and Physiotherapy: all content checks PASS (Writing tasks 55 / 87 / 29 / 12 ready, grading packs approved, role-play cards 128 / 121 / 98 / 21). Warnings: Nursing Speaking rulebook has 20 rules against 62, and every Full Course package carries 0 program rules (content comes from videos, Materials and papers).
+**Modified Allied Health FAILS** on content that does not exist yet: 0 Writing tasks, no approved Writing grading pack, 0 Speaking role-play cards, and no allied-specific Writing rules. Validator self-check: 45 of 45 passed.
