@@ -13,7 +13,6 @@ import {
 } from './auth-storage';
 import { env } from './env';
 import { getDeviceIdForRequest } from './device-id';
-import { normalizeAuthNextPath } from './auth/routes';
 import type {
   AuthenticatorSetup,
   AuthSession,
@@ -299,25 +298,14 @@ function redirectToSignInAfterSessionLoss(reason?: string): void {
   // quote/session in its URL, so deferring the bounce until the user leaves
   // (or the poll resolves) loses nothing.
   if (currentPath.startsWith('/billing/payment-return')) return;
-  // Normalize (flatten + cap) the destination. Wrapping the raw
-  // `pathname + search` here used to embed any existing `next` inside the new
-  // one, and every bounce between the auth screens re-encoded it again until
-  // nginx answered 414 Request-URI Too Large. See lib/auth/routes.ts.
-  const nextPath = normalizeAuthNextPath(`${currentPath}${window.location.search}`);
-  const params = new URLSearchParams();
-  if (nextPath) {
-    params.set('next', nextPath);
-  }
-  if (reason) {
-    params.set('reason', reason);
-  }
-  const query = params.toString();
+  const next = encodeURIComponent(currentPath + window.location.search);
+  const reasonParam = reason ? `&reason=${encodeURIComponent(reason)}` : '';
   // Hard navigation so the Next.js middleware sees the cleared auth cookie and
   // any in-flight React state is discarded. Single-flight (see
   // lib/navigation/auth-redirect.ts): every concurrent API caller funnels
   // through ensureFreshSession, and without this one logical session loss
   // produced one full WebView document load per in-flight request.
-  navigateAuthOnce(query ? `/sign-in?${query}` : '/sign-in', true);
+  navigateAuthOnce(`/sign-in?next=${next}${reasonParam}`, true);
 }
 
 /**
@@ -651,7 +639,7 @@ export function buildExternalAuthStartHref(provider: ExternalAuthProvider, nextP
   }
   return resolveUrl(
     buildPathWithQuery(`/v1/auth/external/${provider}/start`, {
-      next: normalizeAuthNextPath(nextPath) ?? undefined,
+      next: nextPath ?? undefined,
       platform,
     })
   );

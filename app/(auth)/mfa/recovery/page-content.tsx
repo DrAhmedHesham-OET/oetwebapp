@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 import { resolvePostAuthDestination } from '@/lib/auth-routes';
-import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/routes';
+import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { AuthScreenShell } from '@/components/auth/auth-screen-shell';
 import styles from '@/components/auth/auth-screen-shell.module.scss';
 

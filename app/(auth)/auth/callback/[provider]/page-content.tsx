@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { exchangeExternalAuth } from '@/lib/auth-client';
 import { resolveAuthenticatedDestination } from '@/lib/auth-routes';
-import { normalizeAuthNextPath } from '@/lib/auth/routes';
+import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { AuthScreenShell } from '@/components/auth/auth-screen-shell';
 import styles from '@/components/auth/auth-screen-shell.module.scss';
 import type { ExternalAuthProvider } from '@/lib/types/auth';

@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { MfaChallengeForm } from '@/components/auth/mfa-challenge-form';
 import { useAuth } from '@/contexts/auth-context';
-import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/routes';
+import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/next-path';
 
 export function MfaChallengePageContent() {
   const router = useRouter();

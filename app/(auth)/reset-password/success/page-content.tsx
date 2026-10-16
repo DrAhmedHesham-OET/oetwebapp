@@ -6,7 +6,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { AuthScreenShell } from '@/components/auth/auth-screen-shell';
 import styles from '@/components/auth/auth-screen-shell.module.scss';
-import { AUTH_ROUTES, normalizeAuthNextPath } from '@/lib/auth/routes';
+import { AUTH_ROUTES } from '@/lib/auth/routes';
+import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 
 const REDIRECT_SECONDS = 12;
 

@@ -8,7 +8,6 @@
  */
 import { ensureFreshAccessToken } from '../auth-client';
 import { navigateAuthOnce } from '../navigation/auth-redirect';
-import { normalizeAuthNextPath } from '../auth/routes';
 import { loadStoredSession } from '../auth-storage';
 import { env } from '../env';
 import { fetchWithTimeout } from '../network/fetch-with-timeout';
@@ -309,7 +308,7 @@ export async function apiRequest<T = any>(path: string, init?: RequestInit, opti
             if (storedEmail) {
               params.set('email', storedEmail);
             }
-            const nextPath = normalizeAuthNextPath(`${window.location.pathname}${window.location.search}`);
+            const nextPath = `${window.location.pathname}${window.location.search}`;
             if (nextPath && nextPath !== '/verify-email') {
               params.set('next', nextPath);
             }

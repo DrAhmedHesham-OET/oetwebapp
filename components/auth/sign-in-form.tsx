@@ -19,7 +19,8 @@ import { useAuth } from '@/contexts/auth-context';
 import { buildExternalAuthStartHref } from '@/lib/auth-client';
 import { useSignupCatalog } from '@/lib/hooks/use-signup-catalog';
 import { resolveAuthenticatedDestination } from '@/lib/auth-routes';
-import { appendAuthNextParam, authNextQuery, AUTH_ROUTES, getAuthFlowLinks, normalizeAuthNextPath } from '@/lib/auth/routes';
+import { appendAuthNextParam, AUTH_ROUTES, getAuthFlowLinks } from '@/lib/auth/routes';
+import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/next-path';
 import styles from '@/components/auth/auth-screen-shell.module.scss';
 
 interface SignInFormProps {

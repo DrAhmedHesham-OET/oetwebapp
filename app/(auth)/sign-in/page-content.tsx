@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { AuthPageGate } from '@/components/auth/auth-page-gate';
 import { SignInForm } from '@/components/auth/sign-in-form';
 import { resolveWebsitePackageBySlug, resolveWebsitePackageByCode } from '@/lib/catalog-website-packages';
-import { normalizeAuthNextPath } from '@/lib/auth/routes';
+import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 
 export function SignInPageContent() {
   const searchParams = useSearchParams();

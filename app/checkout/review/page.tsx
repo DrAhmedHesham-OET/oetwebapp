@@ -25,7 +25,7 @@ import {
   type PaymentMethodOption,
 } from '@/lib/api';
 import type { BillingProductType, BillingQuote } from '@/lib/billing-types';
-import { normalizeAuthNextPath } from '@/lib/auth/routes';
+import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { buildPaymentReturnHref, saveCheckoutReturnRef } from '@/lib/billing/checkout-return-ref';
 import { formatMoney } from '@/lib/money';
 import { openCheckoutUrl } from '@/lib/mobile/web-checkout';

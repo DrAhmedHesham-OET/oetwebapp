@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { ArrowRight, KeyRound, ShieldCheck, Smartphone } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 import { resolvePostAuthDestination } from '@/lib/auth-routes';
-import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/routes';
+import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { AuthScreenShell } from './auth-screen-shell';
 import { OtpCodeInput } from './otp-code-input';
 import styles from './auth-screen-shell.module.scss';

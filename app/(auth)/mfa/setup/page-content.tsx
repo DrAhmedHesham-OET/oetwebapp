@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { MfaSetupCard } from '@/components/auth/mfa-setup-card';
 import { useAuth } from '@/contexts/auth-context';
 import { resolvePostAuthDestination } from '@/lib/auth-routes';
-import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/routes';
+import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/next-path';
 
 export function MfaSetupPageContent() {
   const router = useRouter();

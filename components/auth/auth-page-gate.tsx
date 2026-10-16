@@ -4,7 +4,7 @@ import { type ReactNode, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
 import { resolveAuthenticatedDestination } from '@/lib/auth-routes';
-import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/routes';
+import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/next-path';
 
 interface AuthPageGateProps {
   children: ReactNode;

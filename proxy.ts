@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { buildOwnerAgentConsoleCsp } from '@/lib/owner-agent/csp';
 import { isOwnerAgentConsolePath } from '@/lib/owner-agent/route-scope';
-import { normalizeAuthNextPath } from '@/lib/auth/routes';
+import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 
 // Cookie name must match AUTH_INDICATOR_COOKIE in lib/auth-storage.ts
 // Duplicated here because Edge runtime cannot import browser-only modules

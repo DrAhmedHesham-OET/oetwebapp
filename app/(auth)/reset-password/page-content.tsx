@@ -7,7 +7,8 @@ import { resetPassword } from '@/lib/auth-client';
 import { PasswordField } from '@/components/auth/password-field';
 import { AuthScreenShell } from '@/components/auth/auth-screen-shell';
 import styles from '@/components/auth/auth-screen-shell.module.scss';
-import { AUTH_ROUTES, getAuthFlowLinks, normalizeAuthNextPath } from '@/lib/auth/routes';
+import { AUTH_ROUTES, getAuthFlowLinks } from '@/lib/auth/routes';
+import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { readErrorMessage } from '@/lib/read-error-message';
 
 const errorCopy: Record<string, string> = {

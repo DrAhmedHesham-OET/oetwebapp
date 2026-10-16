@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { DeviceChallengeForm } from '@/components/auth/device-challenge-form';
 import { useAuth } from '@/contexts/auth-context';
-import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/routes';
+import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/next-path';
 
 export function DeviceVerifyPageContent() {
   const router = useRouter();
