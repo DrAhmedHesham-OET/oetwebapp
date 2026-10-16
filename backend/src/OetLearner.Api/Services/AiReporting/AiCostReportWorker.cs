@@ -93,7 +93,7 @@ public sealed class AiCostReportWorker(
         var scheduledAt = CairoTime.WallTimeUtc(today, settings.SendHourCairo, settings.SendMinuteCairo);
         if (now < scheduledAt) return doneSomething;
 
-        var periodStart = CairoTime.DayBoundsUtc(today).Start;
+        var periodStart = CairoTime.DayBoundsUtc(today).StartUtc;
 
         var existingRun = await db.AiCostReportRuns.AsNoTracking()
             .Where(r => r.Trigger == AiCostReportTriggers.Scheduled && r.PeriodStart == periodStart)
