@@ -27,10 +27,11 @@ public static class AiCostReportAdminEndpoints
             {
                 enabled = settings.Enabled,
                 sendHourCairo = settings.SendHourCairo,
+                sendMinuteCairo = settings.SendMinuteCairo,
                 timeZone = CairoTime.Name,
                 recipients = reports.RecipientsOf(settings),
                 updatedAt = settings.UpdatedAt,
-                defaults = new { recipients = AiCostReportDefaults.Recipients, sendHourCairo = AiCostReportDefaults.SendHourCairo },
+                defaults = new { recipients = AiCostReportDefaults.Recipients, sendHourCairo = AiCostReportDefaults.SendHourCairo, sendMinuteCairo = AiCostReportDefaults.SendMinuteCairo },
             });
         });
 
@@ -45,7 +46,7 @@ public static class AiCostReportAdminEndpoints
             {
                 var actor = Actor(http);
                 var saved = await reports.SaveSettingsAsync(
-                    dto.Enabled, dto.SendHourCairo, dto.Recipients ?? [], actor.Id, ct);
+                    dto.Enabled, dto.SendHourCairo, dto.SendMinuteCairo, dto.Recipients ?? [], actor.Id, ct);
                 db.AuditEvents.Add(new AuditEvent
                 {
                     Id = Guid.NewGuid().ToString("N"),
@@ -59,6 +60,7 @@ public static class AiCostReportAdminEndpoints
                     {
                         enabled = saved.Enabled,
                         sendHourCairo = saved.SendHourCairo,
+                        sendMinuteCairo = saved.SendMinuteCairo,
                         recipients = reports.RecipientsOf(saved),
                     }),
                 });
@@ -67,6 +69,7 @@ public static class AiCostReportAdminEndpoints
                 {
                     enabled = saved.Enabled,
                     sendHourCairo = saved.SendHourCairo,
+                    sendMinuteCairo = saved.SendMinuteCairo,
                     recipients = reports.RecipientsOf(saved),
                 });
             }
@@ -240,7 +243,7 @@ public static class AiCostReportAdminEndpoints
         return (id, http.User.FindFirstValue(ClaimTypes.Name) ?? id);
     }
 
-    public sealed record ReportSettingsDto(bool Enabled, int SendHourCairo, IReadOnlyList<string>? Recipients);
+    public sealed record ReportSettingsDto(bool Enabled, int SendHourCairo, int SendMinuteCairo, IReadOnlyList<string>? Recipients);
 
     public sealed record ReportGenerateDto(bool? Send, IReadOnlyList<string>? Recipients);
 }

@@ -10,10 +10,11 @@ const base = '/v1/admin/ai/reports';
 export interface AiReportSettings {
   enabled: boolean;
   sendHourCairo: number;
+  sendMinuteCairo: number;
   timeZone: string;
   recipients: string[];
   updatedAt: string;
-  defaults: { recipients: string[]; sendHourCairo: number };
+  defaults: { recipients: string[]; sendHourCairo: number; sendMinuteCairo: number };
 }
 
 export interface AiReportDeliveryView {
@@ -53,8 +54,9 @@ export function fetchAiReportSettings(): Promise<AiReportSettings> {
 export function saveAiReportSettings(input: {
   enabled: boolean;
   sendHourCairo: number;
+  sendMinuteCairo: number;
   recipients: string[];
-}): Promise<{ enabled: boolean; sendHourCairo: number; recipients: string[] }> {
+}): Promise<{ enabled: boolean; sendHourCairo: number; sendMinuteCairo: number; recipients: string[] }> {
   return apiClient.put(`${base}/settings`, input);
 }
 

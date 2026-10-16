@@ -5,16 +5,18 @@ using OetLearner.Api.Domain;
 namespace OetLearner.Api.Services.AiReporting;
 
 /// <summary>
-/// Sends the Daily AI Cost &amp; Usage Report automatically at the configured Cairo hour (default 09:00) to the
-/// configured recipients (owner directive 2026-10-15). Idempotent per covered Cairo calendar day, so a restart or
-/// a second instance never double-sends. Disabled entirely by the admin settings switch.
+/// Sends the Daily AI Cost & Usage Report automatically at the configured Cairo time (default 23:59) to the
+/// configured recipients (owner directive 2026-10-15, amended 2026-10-16). Idempotent per covered Cairo
+/// calendar day: a restart, a second instance or a repeated tick never double-sends. Failed recipient
+/// deliveries are retried on subsequent ticks. Disabled entirely by the admin settings switch. Cairo daylight
+/// saving time is respected by <see cref="CairoTime"/> (DST-aware, minute-level).
 /// </summary>
 public sealed class AiCostReportWorker(
     IServiceScopeFactory scopeFactory,
     TimeProvider clock,
     ILogger<AiCostReportWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan Tick = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan Tick = TimeSpan.FromMinutes(1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -42,7 +44,7 @@ public sealed class AiCostReportWorker(
         }
     }
 
-    /// <summary>True when a report was actually generated and sent on this tick.</summary>
+    /// <summary>True when a report was actually generated or a failed delivery was retried on this tick.</summary>
     public async Task<bool> RunOnceAsync(CancellationToken ct)
     {
         using var scope = scopeFactory.CreateScope();
@@ -53,20 +55,68 @@ public sealed class AiCostReportWorker(
         if (!settings.Enabled) return false;
 
         var now = clock.GetUtcNow();
-        if (CairoTime.HourOf(now) < settings.SendHourCairo) return false;
+        var doneSomething = false;
 
-        // Always the previous COMPLETED Cairo calendar day.
-        var targetDay = CairoTime.DayOf(now).AddDays(-1);
-        var (periodStart, _) = CairoTime.DayBoundsUtc(targetDay);
+        // Retry any failed recipient deliveries from recent scheduled runs first.
+        var retryCutoff = now.AddDays(-3);
+        var failedRuns = await db.AiCostReportRuns.AsNoTracking()
+            .Where(r => r.Trigger == AiCostReportTriggers.Scheduled && r.GeneratedAt >= retryCutoff)
+            .OrderByDescending(r => r.GeneratedAt)
+            .ToListAsync(ct);
 
-        var alreadySent = await db.AiCostReportRuns.AsNoTracking()
-            .AnyAsync(r => r.Trigger == AiCostReportTriggers.Scheduled && r.PeriodStart == periodStart, ct);
-        if (alreadySent) return false;
+        foreach (var run in failedRuns)
+        {
+            var failedRecipients = await db.AiCostReportDeliveries.AsNoTracking()
+                .Where(d => d.ReportRunId == run.Id && d.Status == AiCostReportDeliveryStatuses.Failed)
+                .Select(d => d.Recipient)
+                .Distinct()
+                .ToListAsync(ct);
 
-        var recipients = reports.RecipientsOf(settings);
-        await reports.GenerateAndSendAsync(AiCostReportTriggers.Scheduled, null, recipients, ct);
-        logger.LogInformation(
-            "Daily AI cost report generated and sent for {Day} to {Recipients} recipient(s).", targetDay, recipients.Count);
-        return true;
+            if (failedRecipients.Count == 0) continue;
+
+            try
+            {
+                await reports.SendAsync(run.Id, failedRecipients, ct);
+                doneSomething = true;
+                logger.LogInformation(
+                    "Retried {Count} failed daily AI cost report delivery recipient(s) for {Period}.",
+                    failedRecipients.Count, run.PeriodLabel);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Retry of daily AI cost report deliveries failed for {Period}.", run.PeriodLabel);
+            }
+        }
+
+        // Schedule window: only fire once the configured Cairo wall time of the current calendar day has passed.
+        var today = CairoTime.DayOf(now);
+        var scheduledAt = CairoTime.WallTimeUtc(today, settings.SendHourCairo, settings.SendMinuteCairo);
+        if (now < scheduledAt) return doneSomething;
+
+        var periodStart = CairoTime.DayBoundsUtc(today).Start;
+
+        var existingRun = await db.AiCostReportRuns.AsNoTracking()
+            .Where(r => r.Trigger == AiCostReportTriggers.Scheduled && r.PeriodStart == periodStart)
+            .OrderByDescending(r => r.GeneratedAt)
+            .FirstOrDefaultAsync(ct);
+
+        if (existingRun is null)
+        {
+            var recipients = reports.RecipientsOf(settings);
+            try
+            {
+                await reports.GenerateAndSendAsync(AiCostReportTriggers.Scheduled, null, recipients, ct);
+                doneSomething = true;
+                logger.LogInformation(
+                    "Daily AI cost report generated and sent for {Day} to {Recipients} recipient(s).", today, recipients.Count);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Daily AI cost report generation/sending failed for {Day}.", today);
+            }
+            return doneSomething;
+        }
+
+        return doneSomething;
     }
 }

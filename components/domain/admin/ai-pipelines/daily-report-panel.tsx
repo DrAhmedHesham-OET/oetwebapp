@@ -34,7 +34,8 @@ export function DailyReportPanel() {
   const [busy, setBusy] = useState(false);
 
   const [enabled, setEnabled] = useState(true);
-  const [sendHour, setSendHour] = useState(9);
+  const [sendHour, setSendHour] = useState(23);
+  const [sendMinute, setSendMinute] = useState(59);
   const [recipients, setRecipients] = useState<string[]>([]);
   const [newRecipient, setNewRecipient] = useState('');
 
@@ -45,6 +46,7 @@ export function DailyReportPanel() {
       setSettings(s);
       setEnabled(s.enabled);
       setSendHour(s.sendHourCairo);
+      setSendMinute(s.sendMinuteCairo);
       setRecipients(s.recipients);
       setRuns(h.runs);
     } catch (err) {
@@ -59,7 +61,7 @@ export function DailyReportPanel() {
   async function save() {
     setBusy(true);
     try {
-      await saveAiReportSettings({ enabled, sendHourCairo: sendHour, recipients });
+      await saveAiReportSettings({ enabled, sendHourCairo: sendHour, sendMinuteCairo: sendMinute, recipients });
       toast.success('Daily report settings saved.');
       await load();
     } catch (err) {
@@ -123,27 +125,36 @@ export function DailyReportPanel() {
               <div>
                 <p className="text-sm font-medium text-admin-fg-strong">Send the report automatically every day</p>
                 <p className="text-2xs text-admin-fg-muted">
-                  Covers the previous completed Cairo calendar day, with 7-day and 30-day comparisons.
+                  Covers the same Cairo calendar day (00:00 to the reporting cutoff ~23:59), with 7-day and 30-day comparisons.
                 </p>
               </div>
             </div>
             <Badge variant="info">Timezone: {settings.timeZone}</Badge>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <NativeSelect
               label="Send hour (Cairo)"
               value={String(sendHour)}
               onChange={(e) => setSendHour(Number(e.target.value))}
             >
               {Array.from({ length: 24 }, (_, h) => (
-                <option key={h} value={h}>{`${String(h).padStart(2, '0')}:00`}</option>
+                <option key={h} value={h}>{String(h).padStart(2, '0')}</option>
+              ))}
+            </NativeSelect>
+            <NativeSelect
+              label="Send minute (Cairo)"
+              value={String(sendMinute)}
+              onChange={(e) => setSendMinute(Number(e.target.value))}
+            >
+              {Array.from({ length: 60 }, (_, m) => (
+                <option key={m} value={m}>{String(m).padStart(2, '0')}</option>
               ))}
             </NativeSelect>
             <div>
               <p className="text-2xs uppercase tracking-wider text-admin-fg-muted">Default</p>
               <p className="text-sm text-admin-fg-default">
-                {String(settings.defaults.sendHourCairo).padStart(2, '0')}:00 · {settings.defaults.recipients.join(', ')}
+                {String(settings.defaults.sendHourCairo).padStart(2, '0')}:{String(settings.defaults.sendMinuteCairo).padStart(2, '0')} · {settings.defaults.recipients.join(', ')}
               </p>
             </div>
           </div>

@@ -473,10 +473,12 @@ public sealed class AiCostReportService(
     }
 
     public async Task<AiCostReportSettings> SaveSettingsAsync(
-        bool enabled, int sendHourCairo, IReadOnlyList<string> recipients, string? adminId, CancellationToken ct)
+        bool enabled, int sendHourCairo, int sendMinuteCairo, IReadOnlyList<string> recipients, string? adminId, CancellationToken ct)
     {
         if (sendHourCairo is < 0 or > 23)
             throw new ArgumentOutOfRangeException(nameof(sendHourCairo), "The send hour must be between 0 and 23 (Africa/Cairo).");
+        if (sendMinuteCairo is < 0 or > 59)
+            throw new ArgumentOutOfRangeException(nameof(sendMinuteCairo), "The send minute must be between 0 and 59 (Africa/Cairo).");
         var clean = CleanRecipients(recipients);
         if (clean.Count == 0)
             throw new ArgumentException("At least one recipient is required.", nameof(recipients));
@@ -492,6 +494,7 @@ public sealed class AiCostReportService(
 
         row.Enabled = enabled;
         row.SendHourCairo = sendHourCairo;
+        row.SendMinuteCairo = sendMinuteCairo;
         row.RecipientsJson = JsonSerializer.Serialize(clean);
         row.UpdatedAt = clock.GetUtcNow();
         row.UpdatedByAdminId = adminId;
@@ -523,9 +526,10 @@ public sealed class AiCostReportService(
     // ── Generate / send ────────────────────────────────────────────────────
     public async Task<AiCostReportRun> GenerateAsync(string trigger, string? requestedByAdminId, CancellationToken ct)
     {
-        // The period is always the previous COMPLETED Cairo calendar day.
+        // The report covers the SAME Cairo calendar day (00:00 up to the reporting cutoff ~23:59).
+        // Late-arriving rows are picked up by the freshness window of later runs/reports.
         var today = CairoTime.DayOf(clock.GetUtcNow());
-        var (start, end) = CairoTime.DayBoundsUtc(today.AddDays(-1));
+        var (start, end) = CairoTime.DayBoundsUtc(today);
         return await GenerateForPeriodAsync(start, end, trigger, requestedByAdminId, ct);
     }
 

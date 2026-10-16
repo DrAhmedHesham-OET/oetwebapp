@@ -2077,6 +2077,9 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<int>("SendHourCairo")
                         .HasColumnType("integer");
 
+                    b.Property<int>("SendMinuteCairo")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 

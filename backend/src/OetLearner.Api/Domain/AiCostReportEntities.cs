@@ -38,8 +38,11 @@ public class AiCostReportSettings
 
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Local Cairo hour (0-23) at which the previous completed Cairo day is sent.</summary>
-    public int SendHourCairo { get; set; } = 9;
+    /// <summary>Local Cairo hour (0-23) at which the report is sent.</summary>
+    public int SendHourCairo { get; set; } = 23;
+
+    /// <summary>Local Cairo minute (0-59) at which the report is sent.</summary>
+    public int SendMinuteCairo { get; set; } = 59;
 
     /// <summary>JSON array of recipient addresses; defaults to the two owner addresses.</summary>
     [MaxLength(2048)]

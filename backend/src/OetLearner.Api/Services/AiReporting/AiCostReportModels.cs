@@ -38,6 +38,21 @@ public static class CairoTime
     public static int HourOf(DateTimeOffset instant)
         => TimeZoneInfo.ConvertTimeFromUtc(instant.UtcDateTime, Zone).Hour;
 
+    /// <summary>The Cairo local minute of an instant (0-59).</summary>
+    public static int MinuteOf(DateTimeOffset instant)
+        => TimeZoneInfo.ConvertTimeFromUtc(instant.UtcDateTime, Zone).Minute;
+
+    /// <summary>The total minutes since midnight for an instant in Cairo (0-1439).</summary>
+    public static int MinutesOfDay(DateTimeOffset instant)
+        => HourOf(instant) * 60 + MinuteOf(instant);
+
+    /// <summary>The UTC instant of a Cairo wall-clock time on the given calendar day (DST-aware).</summary>
+    public static DateTimeOffset WallTimeUtc(DateOnly day, int hour, int minute)
+    {
+        var local = new DateTime(day.Year, day.Month, day.Day, hour, minute, 0, DateTimeKind.Unspecified);
+        return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, Zone), TimeSpan.Zero);
+    }
+
     /// <summary>The UTC instants bounding one Cairo calendar day: [start, end).</summary>
     public static (DateTimeOffset StartUtc, DateTimeOffset EndUtc) DayBoundsUtc(DateOnly day)
     {
@@ -132,7 +147,10 @@ public static class AiCostReportDefaults
     public static readonly IReadOnlyList<string> Recipients =
         ["drahmedhesham222@gmail.com", "support@oetwithdrhesham.co.uk"];
 
-    public const int SendHourCairo = 9;
+    public const int SendHourCairo = 23;
+
+    /// <summary>Default minute (0-59) of the daily report delivery in Cairo time.</summary>
+    public const int SendMinuteCairo = 59;
 
     public static string RecipientsJson() => JsonSerializer.Serialize(Recipients);
 }
@@ -154,6 +172,6 @@ public interface IAiCostReportService
     Task<AiCostReportRun> GenerateAndSendAsync(string trigger, string? requestedByAdminId, IReadOnlyList<string>? recipients, CancellationToken ct);
 
     Task<AiCostReportSettings> GetSettingsAsync(CancellationToken ct);
-    Task<AiCostReportSettings> SaveSettingsAsync(bool enabled, int sendHourCairo, IReadOnlyList<string> recipients, string? adminId, CancellationToken ct);
+    Task<AiCostReportSettings> SaveSettingsAsync(bool enabled, int sendHourCairo, int sendMinuteCairo, IReadOnlyList<string> recipients, string? adminId, CancellationToken ct);
     IReadOnlyList<string> RecipientsOf(AiCostReportSettings settings);
 }
