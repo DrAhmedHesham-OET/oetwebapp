@@ -328,10 +328,14 @@ export interface LearnerAttemptHistoryItem {
   contentRef?: string | null;
   startedAt: string;
   submittedAt?: string | null;
-  status: 'in_progress' | 'completed';
+  /** `ended`: a Speaking attempt the candidate ended ("Ended by candidate") or that expired; it can never be resumed. */
+  status: 'in_progress' | 'completed' | 'ended';
   balanceSource?: string | null;
   creditsUsed: number;
   route: string;
+  /** Speaking rows still open: which end action applies ("exam" | "practice") and the id to pass it. Null otherwise. */
+  endKind?: 'exam' | 'practice' | null;
+  endId?: string | null;
   /** Server-built display text for Speaking rows: "190/500" once scored, "Marking in progress" while grading, "Grading didn't finish — retry is free" when it failed, otherwise null. */
   resultLabel?: string | null;
   /** Speaking rows: the OET letter (A/B/C+/C/D/E) for the scored number; null until scored. */
@@ -354,10 +358,12 @@ export async function fetchMyAttemptHistory(limit = 100, subtest?: string): Prom
     contentRef: item.contentRef == null ? null : String(item.contentRef),
     startedAt: String(item.startedAt ?? ''),
     submittedAt: item.submittedAt == null ? null : String(item.submittedAt),
-    status: item.status === 'completed' ? 'completed' : 'in_progress',
+    status: item.status === 'completed' || item.status === 'ended' ? item.status : 'in_progress',
     balanceSource: item.balanceSource == null ? null : String(item.balanceSource),
     creditsUsed: Number(item.creditsUsed ?? 0),
     route: String(item.route ?? '/submissions'),
+    endKind: item.endKind === 'exam' || item.endKind === 'practice' ? item.endKind : null,
+    endId: toNullableString(item.endId),
     resultLabel: toNullableString(item.resultLabel),
     grade: toNullableString(item.grade),
   }));

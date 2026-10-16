@@ -30,6 +30,7 @@ import { analytics } from '@/lib/analytics';
 import { InlineAlert } from '@/components/ui/alert';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { WritingMyWorkList } from '@/components/domain/writing/WritingMyWorkList';
+import { EndSpeakingSessionButton } from '@/components/domain/speaking/EndSpeakingSession';
 import { cn } from '@/lib/utils';
 
 // Sub-test identity (DESIGN.md §2 skill tokens), never a status colour.
@@ -114,6 +115,7 @@ function SubmissionHistoryInner() {
   const subtestFilter = writingOnly ? 'writing' : speakingOnly ? 'speaking' : undefined;
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [attempts, setAttempts] = useState<LearnerAttemptHistoryItem[] | null>(null);
+  const [attemptsReloadKey, setAttemptsReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Writing view only: drafts + V2 submissions (my-work). null = not loaded yet or failed.
@@ -133,12 +135,16 @@ function SubmissionHistoryInner() {
     evidence
       .then((data) => { setSubmissions(data); setLoading(false); })
       .catch(() => { setError('Failed to load submissions. Please try again.'); setLoading(false); });
-    // Unified all-four-subtest attempt history (Master Catalogue §2). Best
-    // effort: the review list below still renders if this endpoint fails.
+  }, [speakingOnly, subtestFilter]);
+
+  // Unified all-four-subtest attempt history (Master Catalogue §2). Best
+  // effort: the review list below still renders if this endpoint fails.
+  // Reloaded after the learner ends a Speaking attempt.
+  useEffect(() => {
     fetchMyAttemptHistory(100, subtestFilter)
       .then((items) => setAttempts(items))
       .catch(() => setAttempts([]));
-  }, [speakingOnly, subtestFilter]);
+  }, [subtestFilter, attemptsReloadKey]);
 
   // Defensive only — the server-side subtest filter above is what actually
   // keeps this correct once either list exceeds its page/limit size.
@@ -226,8 +232,8 @@ function SubmissionHistoryInner() {
                           <span className="capitalize">{attempt.subtest}</span>
                           {' · '}started {formatSubmissionAttemptDate(attempt.startedAt)}
                           {' · '}
-                          <span className={attempt.status === 'in_progress' ? 'font-bold text-warning-strong' : 'font-bold text-success-strong'}>
-                            {attempt.status === 'in_progress' ? 'In progress' : 'Completed'}
+                          <span className={attempt.status === 'completed' ? 'font-bold text-success-strong' : attempt.status === 'ended' ? 'font-bold text-muted' : 'font-bold text-warning-strong'}>
+                            {attempt.status === 'in_progress' ? 'In progress' : attempt.status === 'ended' ? 'Ended' : 'Completed'}
                           </span>
                           {attempt.resultLabel ? (
                             <>
@@ -259,12 +265,22 @@ function SubmissionHistoryInner() {
                         </p>
                       </div>
                     </div>
-                    <Button asChild variant="outline" size="sm" className="shrink-0 self-start sm:self-center">
-                      <Link href={attempt.route}>
-                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                        {attempt.status === 'in_progress' ? 'Resume' : 'Review'}
-                      </Link>
-                    </Button>
+                    {attempt.status === 'ended' ? null : (
+                      <div className="flex shrink-0 flex-wrap gap-2 self-start sm:self-center">
+                        <Button asChild variant="outline" size="sm">
+                          <Link href={attempt.route}>
+                            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                            {attempt.status === 'in_progress' ? 'Resume' : 'Review'}
+                          </Link>
+                        </Button>
+                        {attempt.status === 'in_progress' && attempt.endKind && attempt.endId ? (
+                          <EndSpeakingSessionButton
+                            target={{ kind: attempt.endKind, id: attempt.endId }}
+                            onEnded={() => setAttemptsReloadKey((key) => key + 1)}
+                          />
+                        ) : null}
+                      </div>
+                    )}
                   </MotionItem>
                 </li>
               );

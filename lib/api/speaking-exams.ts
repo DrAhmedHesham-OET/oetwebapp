@@ -263,6 +263,17 @@ export function cancelSpeakingExam(examId: string) {
   );
 }
 
+/**
+ * The candidate's own "End session": permanently abandons the exam from any non-terminal state and frees the live
+ * place at once. Cards already revealed stay charged; use `cancelSpeakingExam` only for system failures.
+ */
+export function endSpeakingExamSession(examId: string) {
+  return apiClient.post<SpeakingExamDetail>(
+    `/v1/speaking/exams/${encodeURIComponent(examId)}/end-session`,
+    {},
+  );
+}
+
 export function reportSpeakingExamTechnicalIssue(examId: string, note?: string) {
   return apiClient.post<SpeakingExamDetail>(
     `/v1/speaking/exams/${encodeURIComponent(examId)}/technical-issue`,

@@ -33,6 +33,7 @@ import { ExamConversationPanel } from '@/components/domain/speaking/ExamConversa
 import { SpeakingAdmissionWait } from '@/components/domain/speaking/SpeakingAdmissionWait';
 import { SpeakingConsentBanner } from '@/components/domain/speaking/SpeakingConsentBanner';
 import { SpeakingRulesConsent } from '@/components/domain/speaking/SpeakingRulesConsent';
+import { SpeakingSessionConflict } from '@/components/domain/speaking/EndSpeakingSession';
 import { RECORDING_UPLOAD_FAILED } from '@/hooks/useSpeakingSessionRecorder';
 import { SPEAKING_INTRO_QUESTIONS } from '@/lib/speaking/intro-questions';
 import {
@@ -54,6 +55,7 @@ import {
 } from '@/lib/api/speaking-live-rooms';
 import type { LiveVoiceProvider } from '@/lib/api/speaking-live-voice';
 import {
+  blockingSpeakingSession,
   isAlreadyPastGateConflict,
   isTransientAdmissionFailure,
   isWaitingForAdmission,
@@ -107,6 +109,8 @@ export default function SpeakingExamPage() {
   // That refusal lives in its own state, not in `loadError`: every successful poll clears `loadError`, which wiped the
   // reason about three seconds after it appeared and left the Begin button with no explanation.
   const [admissionError, setAdmissionError] = useState<string | null>(null);
+  // "You already have a Speaking session": names the blocking attempt so it can be resumed or ended right here.
+  const [conflict, setConflict] = useState<{ message: string; blocking: ReturnType<typeof blockingSpeakingSession> } | null>(null);
   const [introConsentAccepted, setIntroConsentAccepted] = useState(false);
   const [requestedVoiceProvider, setRequestedVoiceProvider] = useState<LiveVoiceProvider | undefined>();
   const [liveTutorConsentAccepted, setLiveTutorConsentAccepted] = useState(false);
@@ -341,6 +345,7 @@ export default function SpeakingExamPage() {
     setBusy(true);
     setWaitHalted(false);
     setAdmissionError(null);
+    setConflict(null);
     try {
       // While the live AI session cap is full this answers 200 with the exam still in `intro` and `admission`
       // set (nothing held, nothing timed): the wait panel below takes over and repeats this call.
@@ -350,7 +355,12 @@ export default function SpeakingExamPage() {
     } catch (err) {
       // A refusal at the gate (no credits, another live session, a full line) stays on screen until the learner
       // tries again: a later poll must not wipe it.
-      setAdmissionError(err instanceof ApiError ? err.userMessage : 'Could not start Part 2.');
+      const blocking = err instanceof ApiError ? blockingSpeakingSession(err) : null;
+      if (err instanceof ApiError && blocking) {
+        setConflict({ message: err.userMessage, blocking });
+      } else {
+        setAdmissionError(err instanceof ApiError ? err.userMessage : 'Could not start Part 2.');
+      }
     } finally {
       setBusy(false);
     }
@@ -376,7 +386,12 @@ export default function SpeakingExamPage() {
       // A blip (network, a proxy 5xx, a busy line) keeps the learner waiting: the next retry is already scheduled.
       if (isTransientAdmissionFailure(status)) return;
       // Anything else (no credits, another live session) cannot be cured by waiting: say why, and stop waiting.
-      setAdmissionError(err instanceof ApiError ? err.userMessage : 'Could not start Part 2.');
+      const blocking = err instanceof ApiError ? blockingSpeakingSession(err) : null;
+      if (err instanceof ApiError && blocking) {
+        setConflict({ message: err.userMessage, blocking });
+      } else {
+        setAdmissionError(err instanceof ApiError ? err.userMessage : 'Could not start Part 2.');
+      }
       setWaitHalted(true);
     }
   }, [examId, refresh]);
@@ -512,6 +527,16 @@ export default function SpeakingExamPage() {
             <div className="mt-5 rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">
               <p>{admissionError}</p>
             </div>
+          ) : null}
+          {conflict ? (
+            <SpeakingSessionConflict
+              blocking={conflict.blocking}
+              message={conflict.message}
+              onEnded={() => {
+                setConflict(null);
+                setWaitHalted(false);
+              }}
+            />
           ) : null}
           {exam.consentAccepted || introConsentAccepted ? (
             !waitHalted && isWaitingForAdmission(exam.admission) ? (

@@ -37,7 +37,8 @@ public sealed class SpeakingSessionService(
     SpeakingComplianceService? compliance = null,
     LiveVoiceProviderProbeState? liveVoiceProbe = null,
     IOptions<LiveVoiceOptions>? liveVoiceOptions = null,
-    SpeakingLiveAdmissionService? admission = null)
+    SpeakingLiveAdmissionService? admission = null,
+    ILiveVoiceProviderSessionCloser? providerSessionCloser = null)
 {
     private const string DefaultConsentVersion = "recording.v1";
 
@@ -539,6 +540,65 @@ public sealed class SpeakingSessionService(
             await canonical.EnqueueAsync(session.Id, ct);
         }
 
+        return await GetSessionForLearnerAsync(userId, sessionId, ct);
+    }
+
+    /// <summary>
+    /// The candidate's voluntary "End session" for a standalone AI practice card (owner rule 16 Oct 2026), from
+    /// warm-up, a waiting place, prep or the active role-play. The card becomes Cancelled for good (never
+    /// resumable, never graded), its live place is released at once, and a card already revealed (prep/active) stays
+    /// charged: its hold is committed, not refunded. A card still in warm-up holds nothing and costs nothing.
+    /// Idempotent. Exam cards are ended through their exam.
+    /// </summary>
+    public async Task<SpeakingSessionDetail> AbandonSessionAsync(
+        string userId,
+        string sessionId,
+        CancellationToken ct)
+    {
+        var session = await LoadOwnedSessionAsync(userId, sessionId, ct, tracking: true);
+        RequireStandalone(session);
+        if (session.Mode != SpeakingSessionMode.AiSelfPractice)
+        {
+            throw ApiException.Conflict("speaking_session_not_ai_practice",
+                "A booked live-tutor Speaking session cannot be ended here. Please contact support.");
+        }
+        if (session.State is SpeakingSessionState.Finished or SpeakingSessionState.Cancelled or SpeakingSessionState.Expired)
+        {
+            return await GetSessionForLearnerAsync(userId, sessionId, ct);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var cardRevealed = session.State is SpeakingSessionState.Prep or SpeakingSessionState.Active;
+        session.State = SpeakingSessionState.Cancelled;
+        session.EndedAt ??= now;
+        session.UpdatedAt = now;
+        if (session.RolePlayStartedAt is { } started)
+        {
+            session.ElapsedSeconds = Math.Max(0, (int)(now - started).TotalSeconds);
+        }
+
+        if (!string.IsNullOrWhiteSpace(session.AttemptId))
+        {
+            var attempt = await db.Attempts.FirstOrDefaultAsync(a => a.Id == session.AttemptId, ct);
+            if (attempt is not null && attempt.State is AttemptState.InProgress or AttemptState.NotStarted or AttemptState.Paused)
+            {
+                attempt.State = AttemptState.Abandoned;
+            }
+        }
+        await db.SaveChangesAsync(ct);
+
+        if (admission is not null)
+        {
+            await admission.ReleaseAsync(SpeakingLiveAdmissionKinds.Practice, session.Id, ct);
+        }
+        if (cardRevealed && creditReservations is not null)
+        {
+            await creditReservations.CommitByBusinessReferenceAsync(SpeakingCreditSettlement.PracticeReference(session.Id), ct);
+        }
+        if (providerSessionCloser is not null)
+        {
+            await providerSessionCloser.CloseProviderSessionsAsync(session.Id, ct);
+        }
         return await GetSessionForLearnerAsync(userId, sessionId, ct);
     }
 

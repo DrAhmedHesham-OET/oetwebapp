@@ -85,6 +85,12 @@ public static class SpeakingSessionEndpoints
             .Produces(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status409Conflict);
 
+        learner.MapPost("/{id}/abandon", AbandonAsync)
+            .WithSummary("Candidate-chosen \"End session\" for a standalone AI practice card: permanently abandons it from any non-terminal state, frees the live place at once and keeps an already-revealed card charged.")
+            .Produces<SpeakingSessionDetail>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict);
+
         learner.MapPost("/{id}/submit", SubmitForMarkingAsync)
             .WithSummary("Submit the finished role-play for marking (WS4 two-recording gate, §14.2).")
             .Produces<SpeakingSessionDetail>(StatusCodes.Status200OK)
@@ -235,6 +241,19 @@ public static class SpeakingSessionEndpoints
         var userId = ResolveUserId(http);
         var detail = await sessions.EndSessionAsync(userId, id, ct);
         return Results.Ok(detail);
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // POST /v1/speaking/sessions/{id}/abandon
+    // ─────────────────────────────────────────────────────────────────
+    private static async Task<IResult> AbandonAsync(
+        HttpContext http,
+        string id,
+        SpeakingSessionService sessions,
+        CancellationToken ct)
+    {
+        var userId = ResolveUserId(http);
+        return Results.Ok(await sessions.AbandonSessionAsync(userId, id, ct));
     }
 
     // ─────────────────────────────────────────────────────────────────

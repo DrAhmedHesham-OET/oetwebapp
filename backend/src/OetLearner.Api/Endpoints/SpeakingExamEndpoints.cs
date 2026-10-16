@@ -21,6 +21,7 @@ namespace OetLearner.Api.Endpoints;
 ///   * POST   /{id}/leave-queue        leave the live AI session admission line (releases the waiting place)
 ///   * POST   /{id}/start-card         prep → active for the current card
 ///   * POST   /{id}/cancel             abandon the exam
+///   * POST   /{id}/end-session        candidate "End session" (started cards stay charged)
 ///   * POST   /{id}/technical-issue    flag a technical issue (never affects scoring)
 ///   * GET    /{id}/results            per-card + combined results
 ///   * POST   /{id}/combined-assess    re-queue a failed combined judgement (no charge)
@@ -84,6 +85,12 @@ public static class SpeakingExamEndpoints
             .WithSummary("Abandon the exam.")
             .Produces<SpeakingExamDetail>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status404NotFound);
+
+        learner.MapPost("/{id}/end-session", EndSessionAsync)
+            .WithSummary("Candidate-chosen \"End session\": permanently abandons the exam from any non-terminal state, frees the live place at once and keeps every already-revealed card charged (no refund, no double charge).")
+            .Produces<SpeakingExamDetail>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict);
 
         learner.MapPost("/{id}/technical-issue", TechnicalIssueAsync)
             .WithSummary("Flag a technical issue on the exam (never affects scoring).")
@@ -167,6 +174,13 @@ public static class SpeakingExamEndpoints
     {
         var userId = ResolveUserId(http);
         return Results.Ok(await exams.CancelAsync(userId, id, ct));
+    }
+
+    private static async Task<IResult> EndSessionAsync(
+        HttpContext http, string id, SpeakingExamService exams, CancellationToken ct)
+    {
+        var userId = ResolveUserId(http);
+        return Results.Ok(await exams.EndByCandidateAsync(userId, id, ct));
     }
 
     private static async Task<IResult> TechnicalIssueAsync(

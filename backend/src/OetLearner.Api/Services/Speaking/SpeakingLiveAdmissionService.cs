@@ -44,6 +44,13 @@ public sealed record SpeakingLiveAdmissionResult(
     public bool TookNewPlace => Outcome == SpeakingLiveAdmissionOutcome.Admitted && NewPlace;
 }
 
+/// <summary>The 409 <c>speaking_live_session_active</c> carries one field error: <c>Field</c> = <see cref="BlockingField"/>,
+/// <c>Code</c> = the blocking place's kind ("exam" | "practice"), <c>Message</c> = its subject id.</summary>
+public static class SpeakingLiveSessionActive
+{
+    public const string BlockingField = "blockingSession";
+}
+
 internal readonly record struct EffectiveAdmissionSettings(bool Enabled, int MaxConcurrent, string Source);
 
 /// <summary>
@@ -419,11 +426,14 @@ public sealed class SpeakingLiveAdmissionService(
         // never started) asks for a place again: a fresh ticket, the cap re-checked like anyone else's.
         if (row is null || row.State != SpeakingLiveAdmissionState.Waiting)
         {
-            if (await UserHoldsAnotherPlaceAsync(userId, id, now, ct))
+            if (await FindOtherPlaceOfUserAsync(userId, id, now, ct) is { } other)
             {
+                // Names the blocking attempt (kind in Code, subject id in Message) so the page can offer
+                // "Resume current session" / "End current session" instead of a dead end.
                 throw ApiException.Conflict(
                     "speaking_live_session_active",
-                    "You already have a live Speaking session open or waiting. Finish it, or leave the queue, before starting another.");
+                    "You already have a Speaking session in progress. Resume it, or end it, before starting another.",
+                    [new ApiFieldError(SpeakingLiveSessionActive.BlockingField, other.SubjectKind, other.SubjectId)]);
             }
 
             var waitingNow = await db.SpeakingLiveAdmissions
@@ -485,21 +495,20 @@ public sealed class SpeakingLiveAdmissionService(
             Waiting: BuildView(rank, queueLength, settings.MaxConcurrent));
     }
 
-    /// <summary>True when the learner already has ANOTHER live place: a waiting row with a fresh heartbeat, or an
-    /// admitted row that still holds a slot (see <see cref="HoldingRows"/>). Must run under the admission lock.</summary>
-    private async Task<bool> UserHoldsAnotherPlaceAsync(string userId, string id, DateTimeOffset now, CancellationToken ct)
+    /// <summary>The learner's ANOTHER live place, or null: a waiting row with a fresh heartbeat, or an admitted row
+    /// that still holds a slot (see <see cref="HoldingRows"/>). Must run under the admission lock.</summary>
+    private async Task<SpeakingLiveAdmission?> FindOtherPlaceOfUserAsync(string userId, string id, DateTimeOffset now, CancellationToken ct)
     {
         var heartbeatCutoff = now - options.Value.WaiterHeartbeat();
-        if (await db.SpeakingLiveAdmissions.AsNoTracking()
-                .AnyAsync(a => a.UserId == userId
-                    && a.Id != id
-                    && a.State == SpeakingLiveAdmissionState.Waiting
-                    && a.LastSeenAt >= heartbeatCutoff, ct))
-        {
-            return true;
-        }
-
-        return await HoldingRows(now).AnyAsync(a => a.UserId == userId && a.Id != id, ct);
+        var waiting = await db.SpeakingLiveAdmissions.AsNoTracking()
+            .Where(a => a.UserId == userId
+                && a.Id != id
+                && a.State == SpeakingLiveAdmissionState.Waiting
+                && a.LastSeenAt >= heartbeatCutoff)
+            .OrderBy(a => a.Seq)
+            .FirstOrDefaultAsync(ct);
+        return waiting
+            ?? await HoldingRows(now).Where(a => a.UserId == userId && a.Id != id).OrderBy(a => a.Seq).FirstOrDefaultAsync(ct);
     }
 
     /// <summary>

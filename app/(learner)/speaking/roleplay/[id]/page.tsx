@@ -17,6 +17,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { SpeakingRoleCard } from '@/components/domain/speaking-role-card';
 import { SpeakingAdmissionWait } from '@/components/domain/speaking/SpeakingAdmissionWait';
 import { SpeakingRulesConsent } from '@/components/domain/speaking/SpeakingRulesConsent';
+import { SpeakingSessionConflict } from '@/components/domain/speaking/EndSpeakingSession';
 import { Skeleton } from '@/components/ui/skeleton';
 import { InlineAlert } from '@/components/ui/alert';
 import { ApiError, fetchRoleCard } from '@/lib/api';
@@ -24,6 +25,7 @@ import { analytics } from '@/lib/analytics';
 import { showCreditFeedback } from '@/lib/credit-feedback';
 import { listFreeSamples, type FreeSampleOption } from '@/lib/api/free-samples';
 import {
+  blockingSpeakingSession,
   isAlreadyPastGateConflict,
   isTransientAdmissionFailure,
   isWaitingForAdmission,
@@ -68,6 +70,8 @@ export default function RoleCardPreview() {
   // wait panel repeats finish-warmup until a place is free.
   const [waiting, setWaiting] = useState<{ sessionId: string; admission: SpeakingLiveAdmission } | null>(null);
   const [waitError, setWaitError] = useState<string | null>(null);
+  // "You already have a Speaking session": names the blocking attempt so it can be resumed or ended right here.
+  const [conflict, setConflict] = useState<{ message: string; blocking: ReturnType<typeof blockingSpeakingSession> } | null>(null);
 
   useEffect(() => {
     fetchRoleCard(id, { freeSample: requestedFreeCard })
@@ -125,7 +129,12 @@ export default function RoleCardPreview() {
         enterPrep(sessionId, null);
         return;
       }
-      setWaitError(err instanceof ApiError ? err.userMessage : 'Could not start the Speaking session.');
+      const blocking = err instanceof ApiError ? blockingSpeakingSession(err) : null;
+      if (err instanceof ApiError && blocking) {
+        setConflict({ message: err.userMessage, blocking });
+      } else {
+        setWaitError(err instanceof ApiError ? err.userMessage : 'Could not start the Speaking session.');
+      }
       // A refusal that waiting cannot fix (credits, plan) ends the wait: the consent step is shown again.
       if (!isTransientAdmissionFailure(err instanceof ApiError ? err.status : undefined)) setWaiting(null);
     }
@@ -140,6 +149,7 @@ export default function RoleCardPreview() {
 
   const handleStart = async () => {
     setWaitError(null);
+    setConflict(null);
     try {
       let sessionId = sessionIdRef.current;
       if (!sessionId) {
@@ -165,6 +175,11 @@ export default function RoleCardPreview() {
       }
       enterPrep(sessionId, prep);
     } catch (err) {
+      const blocking = err instanceof ApiError ? blockingSpeakingSession(err) : null;
+      if (err instanceof ApiError && blocking) {
+        setConflict({ message: err.userMessage, blocking });
+        throw new Error('Resume or end your other Speaking session above, then start again.');
+      }
       throw new Error(err instanceof ApiError ? err.userMessage : err instanceof Error ? err.message : 'Could not start the Speaking session.');
     }
   };
@@ -231,6 +246,13 @@ export default function RoleCardPreview() {
             ) : (
               <>
                 {waitError ? <InlineAlert variant="error">{waitError}</InlineAlert> : null}
+                {conflict ? (
+                  <SpeakingSessionConflict
+                    blocking={conflict.blocking}
+                    message={conflict.message}
+                    onEnded={() => setConflict(null)}
+                  />
+                ) : null}
                 <SpeakingRulesConsent freeSample={isFreeCard} onStart={handleStart} />
                 <p className="text-center text-xs font-semibold text-muted" data-testid="speaking-card-credit-cost">
                   {isFreeCard ? 'No credit required for the free sample' : '1 card = 2 credits · charged only when graded'}

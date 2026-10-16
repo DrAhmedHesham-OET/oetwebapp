@@ -19,8 +19,10 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { InlineAlert } from '@/components/ui/alert';
 import { SpeakingAdmissionWait } from '@/components/domain/speaking/SpeakingAdmissionWait';
+import { SpeakingSessionConflict } from '@/components/domain/speaking/EndSpeakingSession';
 import { ApiError } from '@/lib/api';
 import {
+  blockingSpeakingSession,
   isAlreadyPastGateConflict,
   isTransientAdmissionFailure,
   isWaitingForAdmission,
@@ -50,6 +52,8 @@ export default function SpeakingWarmupPage() {
   const [secondsLeft, setSecondsLeft] = useState(WARMUP_SECONDS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The refusal "you already have a Speaking session": names the blocking attempt so it can be resumed or ended.
+  const [conflict, setConflict] = useState<{ message: string; blocking: ReturnType<typeof blockingSpeakingSession> } | null>(null);
   // Set while the live AI session cap is full: warm-up is not finished (nothing held or timed) and the wait
   // panel repeats finish-warmup until a place is free.
   const [waitingAdmission, setWaitingAdmission] = useState<SpeakingLiveAdmission | null>(null);
@@ -120,6 +124,7 @@ export default function SpeakingWarmupPage() {
     if (!sessionId || busy) return;
     setBusy(true);
     setError(null);
+    setConflict(null);
     try {
       const finished = await finishSpeakingWarmup(sessionId);
       if (isWaitingForAdmission(finished.admission)) {
@@ -130,7 +135,12 @@ export default function SpeakingWarmupPage() {
       }
       openPrep(sessionId, finished);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not finish warm-up.');
+      const blocking = err instanceof ApiError ? blockingSpeakingSession(err) : null;
+      if (err instanceof ApiError && blocking) {
+        setConflict({ message: err.userMessage, blocking });
+      } else {
+        setError(err instanceof Error ? err.message : 'Could not finish warm-up.');
+      }
       setBusy(false);
     }
   }
@@ -154,7 +164,12 @@ export default function SpeakingWarmupPage() {
         openPrep(sessionId, null);
         return;
       }
-      setError(err instanceof ApiError ? err.userMessage : 'Could not finish warm-up.');
+      const blocking = err instanceof ApiError ? blockingSpeakingSession(err) : null;
+      if (err instanceof ApiError && blocking) {
+        setConflict({ message: err.userMessage, blocking });
+      } else {
+        setError(err instanceof ApiError ? err.userMessage : 'Could not finish warm-up.');
+      }
       // A refusal that waiting cannot fix (credits, plan) ends the wait: the buttons are shown again.
       if (!isTransientAdmissionFailure(err instanceof ApiError ? err.status : undefined)) setWaitingAdmission(null);
     }
@@ -191,6 +206,13 @@ export default function SpeakingWarmupPage() {
         </header>
 
         {error && <InlineAlert variant="error">{error}</InlineAlert>}
+        {conflict ? (
+          <SpeakingSessionConflict
+            blocking={conflict.blocking}
+            message={conflict.message}
+            onEnded={() => setConflict(null)}
+          />
+        ) : null}
 
         {!session ? (
           <Skeleton className="h-48 w-full rounded-xl" />

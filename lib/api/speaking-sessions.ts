@@ -299,6 +299,14 @@ export async function leaveSpeakingSessionQueue(sessionId: string): Promise<void
   );
 }
 
+/** The candidate's own "End session" for a standalone practice card: abandons it for good and frees the live place. */
+export async function abandonSpeakingSession(sessionId: string): Promise<SpeakingSessionDetail> {
+  return apiClient.post<SpeakingSessionDetail>(
+    `/v1/speaking/sessions/${encodeURIComponent(sessionId)}/abandon`,
+    {},
+  );
+}
+
 export async function endSpeakingSession(sessionId: string): Promise<SpeakingSessionDetail> {
   return apiClient.post<SpeakingSessionDetail>(
     `/v1/speaking/sessions/${encodeURIComponent(sessionId)}/end`,

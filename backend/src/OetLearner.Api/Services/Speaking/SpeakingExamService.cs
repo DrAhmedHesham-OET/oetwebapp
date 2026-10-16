@@ -47,7 +47,8 @@ public sealed class SpeakingExamService(
     SpeakingComplianceService? compliance = null,
     LiveVoiceProviderProbeState? liveVoiceProbe = null,
     IOptions<LiveVoiceOptions>? liveVoiceOptions = null,
-    SpeakingLiveAdmissionService? admission = null)
+    SpeakingLiveAdmissionService? admission = null,
+    ILiveVoiceProviderSessionCloser? providerSessionCloser = null)
 {
     private const int DefaultPrepSeconds = 180;
 
@@ -548,6 +549,95 @@ public sealed class SpeakingExamService(
             await SpeakingCreditSettlement.ReleaseExamAsync(db, creditReservations, exam, ct);
         }
         return await ProjectAsync(exam, now, ct);
+    }
+
+    /// <summary>
+    /// The candidate's voluntary "End session" (owner rule 16 Oct 2026), from any non-terminal state (intro, waiting
+    /// for a live place, either card's prep or discussion). The exam becomes Cancelled for good (never resumable),
+    /// both child cards stop, the live-session place is released at once and no grading is queued.
+    /// CREDITS: a card already revealed stays charged (its hold is committed, not refunded), a card not yet
+    /// revealed has no hold so nothing is charged; committing is idempotent so a repeat never double-charges.
+    /// Overdue phases are rolled forward first, so a card whose reveal time has already passed is charged exactly as
+    /// it would have been. <see cref="CancelAsync"/> (refund of unsettled holds) is unchanged and is the
+    /// technical-failure path.
+    /// </summary>
+    public async Task<SpeakingExamDetail> EndByCandidateAsync(string userId, string examId, CancellationToken ct)
+    {
+        var exam = await LoadOwnedAsync(userId, examId, ct, tracking: true);
+        if (exam.Mode != SpeakingExamMode.Ai)
+        {
+            throw ApiException.Conflict("speaking_exam_live_tutor",
+                "A booked live-tutor Speaking session cannot be ended here. Please contact support.");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if (await AdvanceAsync(exam, now, ct))
+        {
+            exam.UpdatedAt = now;
+            await db.SaveChangesAsync(ct);
+        }
+        if (SpeakingExamStates.IsTerminal(exam.State))
+        {
+            return await ProjectAsync(exam, now, ct);
+        }
+
+        exam.State = SpeakingExamState.Cancelled;
+        exam.CompletedAt = now;
+        exam.UpdatedAt = now;
+        var childIds = new[] { exam.SessionAId, exam.SessionBId };
+        foreach (var childId in childIds)
+        {
+            await AbandonChildIfPresentAsync(childId, now, ct);
+        }
+        await db.SaveChangesAsync(ct);
+
+        // Free the live place (a waiting one, or an admitted one: the exam is Cancelled, so it is not "running").
+        if (admission is not null)
+        {
+            await admission.ReleaseAsync(SpeakingLiveAdmissionKinds.Exam, exam.Id, ct);
+        }
+        if (creditReservations is not null)
+        {
+            await SpeakingCreditSettlement.CommitExamAsync(creditReservations, exam, ct);
+        }
+        // Stop provider-side billing now rather than at the role-play hard stop (never throws).
+        if (providerSessionCloser is not null)
+        {
+            foreach (var childId in childIds.Where(id => !string.IsNullOrWhiteSpace(id)))
+            {
+                await providerSessionCloser.CloseProviderSessionsAsync(childId!, ct);
+            }
+        }
+        return await ProjectAsync(exam, now, ct);
+    }
+
+    /// <summary>Stops a child card without grading it (the candidate ended the exam): the session is Cancelled and its
+    /// legacy attempt Abandoned. Contrast <see cref="EndChildIfPresentAsync"/>, which finishes and queues grading.</summary>
+    private async Task AbandonChildIfPresentAsync(string? sessionId, DateTimeOffset endedAt, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId)) return;
+        var child = await db.SpeakingSessions.FirstOrDefaultAsync(s => s.Id == sessionId, ct);
+        if (child is null
+            || child.State is SpeakingSessionState.Finished or SpeakingSessionState.Cancelled or SpeakingSessionState.Expired)
+        {
+            return;
+        }
+        child.State = SpeakingSessionState.Cancelled;
+        child.EndedAt ??= endedAt;
+        if (child.RolePlayStartedAt is { } started)
+        {
+            child.ElapsedSeconds = Math.Max(0, (int)(endedAt - started).TotalSeconds);
+        }
+        child.UpdatedAt = endedAt;
+
+        if (!string.IsNullOrWhiteSpace(child.AttemptId))
+        {
+            var attempt = await db.Attempts.FirstOrDefaultAsync(a => a.Id == child.AttemptId, ct);
+            if (attempt is not null && attempt.State == AttemptState.InProgress)
+            {
+                attempt.State = AttemptState.Abandoned;
+            }
+        }
     }
 
     /// <summary>

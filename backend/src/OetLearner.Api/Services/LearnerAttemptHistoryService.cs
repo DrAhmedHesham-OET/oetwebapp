@@ -9,6 +9,9 @@ namespace OetLearner.Api.Services;
 /// card or exam is finished but not graded yet, "Grading didn't finish — retry is free" when the grade
 /// failed, otherwise null. Never a raw state token.</param>
 /// <param name="Grade">Speaking only: the OET letter for the scored number (A/B/C+/C/D/E), null until scored.</param>
+/// <param name="EndKind">Speaking only: "exam" or "practice" when the learner may end this still-open attempt for good
+/// ("End session"); null when it cannot be ended (finished, already ended, tutor-led).</param>
+/// <param name="EndId">The id to pass to that end action (the exam id or the practice session id).</param>
 public sealed record LearnerAttemptHistoryItem(
     string AttemptId,
     string Subtest,
@@ -21,7 +24,9 @@ public sealed record LearnerAttemptHistoryItem(
     int CreditsUsed,
     string Route,
     string? ResultLabel = null,
-    string? Grade = null);
+    string? Grade = null,
+    string? EndKind = null,
+    string? EndId = null);
 
 public sealed record LearnerAttemptHistoryResponse(IReadOnlyList<LearnerAttemptHistoryItem> Items);
 
@@ -42,6 +47,10 @@ public sealed class LearnerAttemptHistoryService(LearnerDbContext db) : ILearner
     private const string SpeakingMockTitle = "Full Speaking Mock";
     private const string MarkingInProgress = "Marking in progress";
     private const string GradingFailed = "Grading didn't finish — retry is free";
+    private const string EndedStatus = "ended";
+
+    /// <summary>A Speaking attempt that was ended for good: by the candidate's "End session", or expired unstarted.</summary>
+    private static string EndedLabel(bool expired) => expired ? "Expired" : "Ended by candidate";
 
     public async Task<LearnerAttemptHistoryResponse> GetHistoryAsync(string userId, int limit, string? subtest, CancellationToken ct)
     {
@@ -222,6 +231,9 @@ public sealed class LearnerAttemptHistoryService(LearnerDbContext db) : ILearner
                     || row.SubmittedAt is not null;
                 var cardRoute = $"/speaking/sessions/{Uri.EscapeDataString(card.Id)}";
                 var cardDebit = MatchDebitByReference(debitRefs, speakingRefunds, SpeakingCreditSettlement.PracticeReference(card.Id));
+                var cardEnded = card.State is SpeakingSessionState.Cancelled or SpeakingSessionState.Expired;
+                var cardOpen = card.Mode == SpeakingSessionMode.AiSelfPractice
+                    && card.State is SpeakingSessionState.WarmUp or SpeakingSessionState.Prep or SpeakingSessionState.Active;
                 items.Add(new LearnerAttemptHistoryItem(
                     row.Id,
                     subtestCode,
@@ -229,12 +241,14 @@ public sealed class LearnerAttemptHistoryService(LearnerDbContext db) : ILearner
                     row.ContentId,
                     row.StartedAt,
                     row.SubmittedAt,
-                    MapGenericState(row.State),
+                    cardEnded ? EndedStatus : MapGenericState(row.State),
                     cardDebit?.Source,
                     cardDebit?.Credits ?? 0,
-                    resultsReady ? $"{cardRoute}/results" : cardRoute,
-                    PracticeResultLabel(card, resultsReady, cardScores, failedGrades),
-                    GradeLetter(cardScores.TryGetValue(card.Id, out var cardScore) ? cardScore : null)));
+                    cardEnded ? "/speaking" : resultsReady ? $"{cardRoute}/results" : cardRoute,
+                    cardEnded ? EndedLabel(card.State == SpeakingSessionState.Expired) : PracticeResultLabel(card, resultsReady, cardScores, failedGrades),
+                    GradeLetter(cardScores.TryGetValue(card.Id, out var cardScore) ? cardScore : null),
+                    cardOpen ? SpeakingLiveAdmissionKinds.Practice : null,
+                    cardOpen ? card.Id : null));
                 continue;
             }
 
@@ -254,8 +268,10 @@ public sealed class LearnerAttemptHistoryService(LearnerDbContext db) : ILearner
         foreach (var examRow in exams)
         {
             var finished = SpeakingExamStates.IsTerminal(examRow.State);
+            var examEnded = examRow.State is SpeakingExamState.Cancelled or SpeakingExamState.Expired;
             var examRoute = $"/speaking/exam/{Uri.EscapeDataString(examRow.Id)}";
             var examDebit = MatchDebitByReference(debitRefs, speakingRefunds, $"exam:{examRow.Id}");
+            var examOpen = !finished && examRow.Mode == SpeakingExamMode.Ai;
             items.Add(new LearnerAttemptHistoryItem(
                 examRow.Id,
                 "speaking",
@@ -263,12 +279,14 @@ public sealed class LearnerAttemptHistoryService(LearnerDbContext db) : ILearner
                 examRow.Id,
                 examRow.IntroStartedAt ?? examRow.CreatedAt,
                 examRow.CompletedAt,
-                finished ? "completed" : "in_progress",
+                examEnded ? EndedStatus : finished ? "completed" : "in_progress",
                 examDebit?.Source,
                 examDebit?.Credits ?? 0,
-                finished ? $"{examRoute}/results" : examRoute,
-                ExamResultLabel(examRow, failedGrades),
-                GradeLetter(ExamScaledScore(examRow))));
+                examEnded ? "/speaking" : finished ? $"{examRoute}/results" : examRoute,
+                examEnded ? EndedLabel(examRow.State == SpeakingExamState.Expired) : ExamResultLabel(examRow, failedGrades),
+                GradeLetter(ExamScaledScore(examRow)),
+                examOpen ? SpeakingLiveAdmissionKinds.Exam : null,
+                examOpen ? examRow.Id : null));
         }
 
         foreach (var row in readingAttempts)

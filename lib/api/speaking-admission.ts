@@ -53,6 +53,26 @@ export function isTransientAdmissionFailure(status: number | undefined): boolean
  */
 export const LIVE_SESSION_ACTIVE_CODE = 'speaking_live_session_active';
 
+/** The attempt that blocked a start (the 409's `blockingSession` field error), or null when the error names none. */
+export interface BlockingSpeakingSession {
+  kind: 'exam' | 'practice';
+  id: string;
+}
+
+export function blockingSpeakingSession(
+  err: { code?: string; fieldErrors?: Array<{ field: string; code: string; message: string }> } | null | undefined,
+): BlockingSpeakingSession | null {
+  if (err?.code !== LIVE_SESSION_ACTIVE_CODE) return null;
+  const hit = err.fieldErrors?.find((f) => f.field === 'blockingSession');
+  if (!hit || !hit.message || (hit.code !== 'exam' && hit.code !== 'practice')) return null;
+  return { kind: hit.code, id: hit.message };
+}
+
+/** Where "Resume" goes for an open Speaking attempt. */
+export function speakingResumeRoute(kind: 'exam' | 'practice', id: string): string {
+  return kind === 'exam' ? `/speaking/exam/${encodeURIComponent(id)}` : `/speaking/sessions/${encodeURIComponent(id)}`;
+}
+
 /**
  * A 409 from finish-intro / finish-warmup that means "this exam or card is already past the gate" (admitted by another
  * tab, or the exam ended): the page should re-read the truth instead of showing an error. The one-place-per-learner

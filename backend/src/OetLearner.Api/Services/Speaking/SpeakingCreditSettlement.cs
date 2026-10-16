@@ -117,6 +117,21 @@ public static class SpeakingCreditSettlement
         }
     }
 
+    /// <summary>The learner chose "End session" (owner rule 16 Oct 2026): every card that was already revealed stays
+    /// charged, so its hold is committed instead of refunded (no free retry); a card never revealed has no hold and
+    /// is never charged. Idempotent: committing a settled hold is a no-op. Technical/system failures never come
+    /// through here, they keep <see cref="ReleaseExamAsync"/>.</summary>
+    public static async Task CommitExamAsync(
+        IAiCreditReservationService reservations,
+        SpeakingExamSession exam,
+        CancellationToken ct)
+    {
+        foreach (var reference in ExamReferences(exam))
+        {
+            await reservations.CommitByBusinessReferenceAsync(reference, ct);
+        }
+    }
+
     public static async Task ReleaseAsync(
         LearnerDbContext db,
         IAiCreditReservationService reservations,
