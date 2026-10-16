@@ -261,7 +261,7 @@ public sealed class FawaterakGateway : IPaymentGateway
             var body = await response.Content.ReadAsStringAsync(ct);
             if (!response.IsSuccessStatusCode)
             {
-                _logger?.LogWarning("Fawaterak getInvoiceData failed with HTTP {Status}", (int)response.StatusCode);
+                _logger?.LogWarning("Fawaterak getInvoiceData {InvoiceId} failed with HTTP {Status}: {Body}", invoiceId, (int)response.StatusCode, body);
                 return null;
             }
 

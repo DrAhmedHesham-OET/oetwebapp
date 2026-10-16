@@ -291,7 +291,7 @@ public sealed class AiUsageRecorder(LearnerDbContext db, ILogger<AiUsageRecorder
             await db.SaveChangesAsync(ct);
             return record.Id;
         }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
+        catch (Exception ex)
         {
             // Fail-soft: recorder errors must never break the caller.
             // But make it loud in logs so ops notice.
