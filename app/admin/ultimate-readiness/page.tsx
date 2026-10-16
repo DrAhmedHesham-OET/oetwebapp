@@ -112,6 +112,7 @@ export default function UltimateReadinessPage() {
                           {r.writingPacks} approved pack(s)
                           <span className="block text-xs text-admin-fg-muted">Writing: {r.writingRuleSource}</span>
                           <span className="block text-xs text-admin-fg-muted">Speaking: {r.speakingRuleSource}</span>
+                          <span className="block text-xs text-admin-fg-muted">{r.storedKeys}</span>
                         </td>
                         <td className="py-2 pr-3">{r.speakingCards}</td>
                         <td className="py-2 pr-3">{r.materialFolders} folder(s), {r.materialFiles} file(s)</td>

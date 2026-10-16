@@ -31,6 +31,7 @@ export interface UltimateAlliedRow {
   writingReady: number;
   writingPacks: number;
   writingRuleSource: string;
+  storedKeys: string;
   speakingCards: number;
   speakingRuleSource: string;
   materialFolders: number;

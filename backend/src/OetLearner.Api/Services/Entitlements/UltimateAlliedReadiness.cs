@@ -16,6 +16,7 @@ public sealed record UltimateAlliedRow(
     int WritingReady,
     int WritingPacks,
     string WritingRuleSource,
+    string StoredKeys,
     int SpeakingCards,
     string SpeakingRuleSource,
     int MaterialFolders,
@@ -53,11 +54,14 @@ public static class UltimateAlliedReadiness
                 .Select(x => x.Profession).ToListAsync(ct))
             .Select(key).Where(k => k is not null).GroupBy(k => k!).ToDictionary(g => g.Key, g => g.Count());
 
-        var cards = (await db.RolePlayCards.AsNoTracking()
-                .Where(c => c.Status == ContentStatus.Published
-                    && db.InterlocutorScripts.Any(s => s.RolePlayCardId == c.Id && !s.NeedsOwnerInput))
-                .Select(c => c.ProfessionId).ToListAsync(ct))
+        var cardIds = await db.RolePlayCards.AsNoTracking()
+            .Where(c => c.Status == ContentStatus.Published
+                && db.InterlocutorScripts.Any(s => s.RolePlayCardId == c.Id && !s.NeedsOwnerInput))
+            .Select(c => c.ProfessionId).ToListAsync(ct);
+        var cards = cardIds
             .Select(key).Where(k => k is not null).GroupBy(k => k!).ToDictionary(g => g.Key, g => g.Count());
+        var rawCardKeys = cardIds.Where(id => key(id) is not null).GroupBy(id => key(id)!)
+            .ToDictionary(g => g.Key, g => g.Select(x => x ?? "").Distinct().ToList());
 
         var accounts = (await db.Users.AsNoTracking()
                 .GroupBy(u => u.ActiveProfessionId).Select(g => new { Id = g.Key, N = g.Count() }).ToListAsync(ct))
@@ -111,6 +115,8 @@ public static class UltimateAlliedReadiness
             var folderN = folderCount.GetValueOrDefault(d.Id);
             var fileN = fileCount.GetValueOrDefault(d.Id);
             var isolated = professionRefs.Contains(d.Id);
+            var rawWriting = wr.Select(r => r.Profession).Distinct().ToList();
+            var storedKeys = $"Writing tasks stored as [{string.Join(", ", rawWriting)}]; Speaking cards stored as [{string.Join(", ", rawCardKeys.GetValueOrDefault(d.Id) ?? [])}]";
             var writingSource = RuleSource(rulebooks, RuleKind.Writing, d.Id);
             var speakingSource = RuleSource(rulebooks, RuleKind.Speaking, d.Id);
 
@@ -128,7 +134,7 @@ public static class UltimateAlliedReadiness
             var status = missing.Count > 0 ? "FAIL" : thin.Count > 0 ? "WARN" : "PASS";
             rows.Add(new UltimateAlliedRow(
                 d.Id, d.Label, accounts.GetValueOrDefault(d.Id), signup.Contains(d.Id),
-                wr.Count, ready, packCount, writingSource, cardCount, speakingSource,
+                wr.Count, ready, packCount, writingSource, storedKeys, cardCount, speakingSource,
                 folderN, fileN, isolated, status, [.. missing, .. thin]));
 
             checks.Add(new($"{d.Id}_writing", $"{d.Label} Writing",
