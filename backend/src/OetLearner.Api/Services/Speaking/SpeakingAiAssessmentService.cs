@@ -1480,13 +1480,6 @@ Scoring rules:
 
     private static ExamProfession ParseProfession(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw)) return ExamProfession.Medicine;
-        var normalised = raw
-            .Replace("-", "", StringComparison.Ordinal)
-            .Replace("_", "", StringComparison.Ordinal)
-            .Replace(" ", "", StringComparison.Ordinal);
-        return Enum.TryParse<ExamProfession>(normalised, ignoreCase: true, out var parsed)
-            ? parsed
-            : ExamProfession.Medicine;
+        return OetLearner.Api.Services.Rulebook.RulebookProfessionParser.Require(raw);
     }
 }

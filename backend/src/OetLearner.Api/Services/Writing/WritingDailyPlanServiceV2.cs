@@ -109,8 +109,12 @@ public sealed class WritingDailyPlanServiceV2(
         var focus = profile is null ? new List<string>() : WritingServiceHelpers.DeserializeStringList(profile.LetterTypeFocusJson);
         var weakness = pathway is null ? new Dictionary<string, double>() : DeserializeDoubleMap(pathway.WeaknessVectorJson);
 
+        // The Writing profile may not exist yet; the account's own profession is then the truth, never Medicine.
+        var profession = profile?.Profession
+            ?? await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.ActiveProfessionId).FirstOrDefaultAsync(ct)
+            ?? throw ApiException.Conflict("profession_not_set", "Your profession is not set on your account yet, so a Writing plan cannot be built. Please confirm it in your profile.");
         var picks = await picker.PickAsync(userId, new WritingPracticeSelectionRequest(
-            Profession: profile?.Profession ?? "medicine",
+            Profession: profession,
             LetterTypeFocus: focus,
             WeaknessVector: weakness,
             DesiredItemCount: 3,

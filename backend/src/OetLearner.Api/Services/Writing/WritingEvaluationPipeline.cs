@@ -523,10 +523,7 @@ public sealed class WritingEvaluationPipeline(
 
     private static ExamProfession ParseProfession(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw)) return ExamProfession.Medicine;
-        return RulebookProfessionParser.TryParse(raw, out var parsed)
-            ? parsed
-            : ExamProfession.Medicine;
+        return OetLearner.Api.Services.Rulebook.RulebookProfessionParser.Require(raw);
     }
 
     // -----------------------------------------------------------------

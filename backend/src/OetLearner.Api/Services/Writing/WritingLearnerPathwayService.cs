@@ -167,7 +167,10 @@ public sealed class WritingLearnerPathwayService(LearnerDbContext db, TimeProvid
     {
         var profile = await db.LearnerWritingProfiles.AsNoTracking()
             .FirstOrDefaultAsync(p => p.UserId == userId, ct);
-        var book = LoadWritingRulebook(profile?.Profession);
+        // The Writing profile may not exist yet; the account's own profession is then the truth, never Medicine.
+        var profession = profile?.Profession
+            ?? await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.ActiveProfessionId).FirstOrDefaultAsync(ct);
+        var book = LoadWritingRulebook(profession);
         var sectionTitles = book.Sections.ToDictionary(s => s.Id, s => s.Title, StringComparer.OrdinalIgnoreCase);
         var query = book.Rules.Select(rule => ToCanonRule(rule, sectionTitles, book.Profession));
         if (!string.IsNullOrWhiteSpace(search))
@@ -211,17 +214,8 @@ public sealed class WritingLearnerPathwayService(LearnerDbContext db, TimeProvid
 
     private OetRulebook LoadWritingRulebook(string? profession)
     {
-        if (!RulebookProfessionParser.TryParse(profession ?? "medicine", out var parsed))
-            parsed = ExamProfession.Medicine;
-
-        try
-        {
-            return rulebookLoader.Load(RuleKind.Writing, parsed);
-        }
-        catch (RulebookNotFoundException) when (parsed != ExamProfession.Medicine)
-        {
-            return rulebookLoader.Load(RuleKind.Writing, ExamProfession.Medicine);
-        }
+        // A blank or unrecognised profession stops here; it never silently becomes the Medicine rulebook.
+        return rulebookLoader.Load(RuleKind.Writing, RulebookProfessionParser.Require(profession));
     }
 
     private static WritingCanonRuleResponse ToCanonRule(OetRule rule, IReadOnlyDictionary<string, string> sectionTitles, ExamProfession profession)

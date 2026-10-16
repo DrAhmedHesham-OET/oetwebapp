@@ -757,13 +757,7 @@ public sealed class SpeakingEvaluationPipeline(
 
     private static ExamProfession ParseProfession(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw)) return ExamProfession.Medicine;
-        var normalized = raw.Replace("-", "", StringComparison.Ordinal)
-            .Replace("_", "", StringComparison.Ordinal)
-            .Replace(" ", "", StringComparison.Ordinal);
-        return Enum.TryParse<ExamProfession>(normalized, ignoreCase: true, out var parsed)
-            ? parsed
-            : ExamProfession.Medicine;
+        return OetLearner.Api.Services.Rulebook.RulebookProfessionParser.Require(raw);
     }
 
     private static string? ReadJsonString(JsonElement element, string property)
