@@ -409,42 +409,54 @@ public sealed class EmailOtpService(
             throw ApiException.Validation("invalid_reset_token", "The password reset token is invalid.");
         }
 
-        var challenge = await db.EmailOtpChallenges
+        const string invalidMessage =
+            "The reset code is incorrect, or a newer code was sent. Use the latest code in your email, or go back and request a new one.";
+
+        // The code is only checked at the final step, so a resend (which mints a
+        // new challenge) must not strand someone typing the previous email's code:
+        // accept any of the newest live challenges, newest first.
+        var challenges = await db.EmailOtpChallenges
             .Where(x => x.ApplicationUserAccountId == account.Id
                 && x.Purpose == PasswordResetPurpose
                 && x.VerifiedAt == null)
             .OrderByDescending(x => x.CreatedAt)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (challenge is null)
-        {
-            throw ApiException.Validation("invalid_reset_token", "The password reset token is invalid.");
-        }
+            .Take(3)
+            .ToListAsync(cancellationToken);
 
         var now = timeProvider.GetUtcNow();
-        if (challenge.ExpiresAt <= now)
+        if (challenges.Count == 0)
         {
-            throw ApiException.Validation("expired_reset_token", "The password reset token has expired.");
+            throw ApiException.Validation("invalid_reset_token", invalidMessage);
+        }
+
+        var live = challenges.Where(x => x.ExpiresAt > now).ToList();
+        if (live.Count == 0)
+        {
+            throw ApiException.Validation("expired_reset_token", "The password reset code has expired. Go back and request a new one.");
         }
 
         // H2 (security): cap attempts on password reset tokens identically.
-        if (challenge.AttemptCount >= MaxOtpAttempts)
+        var normalizedCode = VerificationCodeDigits.Normalize(code);
+        var candidates = live.Where(x => x.AttemptCount < MaxOtpAttempts).ToList();
+        foreach (var candidate in candidates)
         {
-            throw ApiException.Validation("invalid_reset_token", "The password reset token is invalid.");
+            if (await MatchesChallengeCodeAsync(candidate, account, normalizedCode, cancellationToken))
+            {
+                // Not saved here: the caller commits VerifiedAt together with the
+                // new password, so a failure in between cannot burn a good code.
+                candidate.VerifiedAt = now;
+                account.UpdatedAt = now;
+                return account;
+            }
         }
 
-        if (!await MatchesChallengeCodeAsync(challenge, account, VerificationCodeDigits.Normalize(code), cancellationToken))
+        if (candidates.Count > 0)
         {
-            challenge.AttemptCount += 1;
+            candidates[0].AttemptCount += 1;
             await db.SaveChangesAsync(cancellationToken);
-            throw ApiException.Validation("invalid_reset_token", "The password reset token is invalid.");
         }
 
-        challenge.VerifiedAt = now;
-        account.UpdatedAt = now;
-        await db.SaveChangesAsync(cancellationToken);
-
-        return account;
+        throw ApiException.Validation("invalid_reset_token", invalidMessage);
     }
 
     /// <summary>Security spec §3.2: challenge for approving sign-in from a new
@@ -605,9 +617,18 @@ public sealed class EmailOtpService(
         // resend wall used by a still-reusable challenge.
         EnforceResendCooldownOrThrow(pendingChallenges, now);
 
-        if (pendingChallenges.Count > 0)
+        // Password reset keeps the newest previously-delivered live email code so
+        // a late-arriving earlier email still works (verify accepts the newest 3).
+        var keep = purpose == PasswordResetPurpose
+            ? pendingChallenges
+                .Where(x => x.SentAt != null && !IsFirebaseSmsChallenge(x) && x.ExpiresAt > now && x.AttemptCount < MaxOtpAttempts)
+                .OrderByDescending(x => x.CreatedAt)
+                .FirstOrDefault()
+            : null;
+        var stale = pendingChallenges.Where(x => x != keep).ToList();
+        if (stale.Count > 0)
         {
-            db.EmailOtpChallenges.RemoveRange(pendingChallenges);
+            db.EmailOtpChallenges.RemoveRange(stale);
         }
 
         var sms = otpDelivery is null
