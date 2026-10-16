@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using OetLearner.Api.Data;
 using OetLearner.Api.Services.Remediation;
 using OetLearner.Api.Services.Rulebook;
 
@@ -25,9 +26,10 @@ public static class RemediationEndpoints
             HttpContext http,
             [FromQuery] string? profession,
             IRemediationApiService svc,
+            LearnerDbContext db,
             CancellationToken ct) =>
         {
-            var prof = ParseProfession(profession);
+            var prof = await RulebookProfessionParser.ResolveForLearnerAsync(profession, ResolveUserId(http), db, ct);
             var plan = await svc.GetActivePlanAsync(ResolveUserId(http), prof, ct);
             return Results.Ok(plan);
         });
@@ -52,23 +54,18 @@ public static class RemediationEndpoints
             }
         });
 
-        rem.MapGet("/rulebook", (
+        rem.MapGet("/rulebook", async (
+            HttpContext http,
             [FromQuery] string? profession,
-            IRemediationApiService svc) =>
+            IRemediationApiService svc,
+            LearnerDbContext db,
+            CancellationToken ct) =>
         {
-            var prof = ParseProfession(profession);
+            var prof = await RulebookProfessionParser.ResolveForLearnerAsync(profession, ResolveUserId(http), db, ct);
             return Results.Ok(svc.GetRulebookContext(prof));
         });
 
         return app;
-    }
-
-    private static ExamProfession ParseProfession(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return ExamProfession.Medicine;
-        var parts = raw.Split('-', StringSplitOptions.RemoveEmptyEntries);
-        var pascal = string.Concat(parts.Select(p => char.ToUpperInvariant(p[0]) + p[1..].ToLowerInvariant()));
-        return Enum.TryParse<ExamProfession>(pascal, ignoreCase: true, out var v) ? v : ExamProfession.Medicine;
     }
 
     /// <summary>

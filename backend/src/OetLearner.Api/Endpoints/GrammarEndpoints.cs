@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
+using OetLearner.Api.Data;
 using OetLearner.Api.Services.Grammar;
 using OetLearner.Api.Services.Rulebook;
 
@@ -19,20 +21,26 @@ public static class GrammarEndpoints
         var v1 = app.MapGroup("/v1").RequireAuthorization("LearnerOnly");
         var grammar = v1.MapGroup("/grammar");
 
-        grammar.MapGet("/topics", (
+        grammar.MapGet("/topics", async (
+            HttpContext http,
             [FromQuery] string? profession,
-            IGrammarRulebookService svc) =>
+            IGrammarRulebookService svc,
+            LearnerDbContext db,
+            CancellationToken ct) =>
         {
-            var prof = ParseProfession(profession);
+            var prof = await RulebookProfessionParser.ResolveForLearnerAsync(profession, UserIdOf(http), db, ct);
             return Results.Ok(svc.GetTopics(prof));
         });
 
-        grammar.MapGet("/topics/{sectionId}/lessons", (
+        grammar.MapGet("/topics/{sectionId}/lessons", async (
+            HttpContext http,
             string sectionId,
             [FromQuery] string? profession,
-            IGrammarRulebookService svc) =>
+            IGrammarRulebookService svc,
+            LearnerDbContext db,
+            CancellationToken ct) =>
         {
-            var prof = ParseProfession(profession);
+            var prof = await RulebookProfessionParser.ResolveForLearnerAsync(profession, UserIdOf(http), db, ct);
             try
             {
                 return Results.Ok(svc.GetLessonsForTopic(prof, sectionId));
@@ -50,11 +58,7 @@ public static class GrammarEndpoints
         return app;
     }
 
-    private static ExamProfession ParseProfession(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return ExamProfession.Medicine;
-        var parts = raw.Split('-', StringSplitOptions.RemoveEmptyEntries);
-        var pascal = string.Concat(parts.Select(p => char.ToUpperInvariant(p[0]) + p[1..].ToLowerInvariant()));
-        return Enum.TryParse<ExamProfession>(pascal, ignoreCase: true, out var v) ? v : ExamProfession.Medicine;
-    }
+    private static string UserIdOf(HttpContext http)
+        => http.User.FindFirstValue(ClaimTypes.NameIdentifier)
+           ?? throw new InvalidOperationException("Authenticated user id is required.");
 }

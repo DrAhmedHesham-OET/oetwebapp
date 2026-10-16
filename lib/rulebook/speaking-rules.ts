@@ -34,7 +34,8 @@ type Detector = (rule: Rule, input: SpeakingAuditInput) => LintFinding[];
 const DETECTORS: Record<string, Detector> = {
   // RULE_06 / 07 / 08 / 09 / 10 — jargon detector
   speaking_jargon_detector(rule, input) {
-    const book = loadRulebook('speaking', input.profession ?? 'medicine');
+    if (!input.profession) return [];
+    const book = loadRulebook('speaking', input.profession);
     const tables = (book.tables ?? {}) as { forbiddenJargonTokens?: string[]; laymanGlossary?: { medical: string; plain: string }[] };
     const tokens = tables.forbiddenJargonTokens ?? [];
     const glossary = tables.laymanGlossary ?? [];
@@ -254,8 +255,14 @@ function runForbiddenPatterns(rule: Rule, input: SpeakingAuditInput): LintFindin
 export const SUPPORTED_SPEAKING_CHECK_IDS = Object.freeze(Object.keys(DETECTORS).sort());
 
 export function auditSpeakingTranscript(input: SpeakingAuditInput): LintFinding[] {
-  const profession = input.profession ?? 'medicine';
-  const book = loadRulebook('speaking', profession);
+  // No profession, no audit: a blank profession is never read as Medicine.
+  if (!input.profession) return [];
+  let book: ReturnType<typeof loadRulebook>;
+  try {
+    book = loadRulebook('speaking', input.profession);
+  } catch {
+    return [];
+  }
   const applicable = rulesApplicableTo(book, input.cardType);
 
   const findings: LintFinding[] = [];

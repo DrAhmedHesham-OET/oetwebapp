@@ -421,10 +421,8 @@ public partial class BackgroundJobProcessor
 
         var orchestrator = services.GetRequiredService<Conversation.IConversationAiOrchestrator>();
 
-        if (!Enum.TryParse<OetLearner.Api.Services.Rulebook.ExamProfession>(
-                (session.Profession ?? "medicine").Replace("-", "").Replace("_", ""),
-                ignoreCase: true, out var profession))
-            profession = OetLearner.Api.Services.Rulebook.ExamProfession.Medicine;
+        // A blank or unrecognised profession fails the job loudly; it never silently becomes Medicine.
+        var profession = OetLearner.Api.Services.Rulebook.RulebookProfessionParser.Require(session.Profession);
 
         var elapsedSeconds = session.StartedAt.HasValue && session.CompletedAt.HasValue
             ? (int)(session.CompletedAt.Value - session.StartedAt.Value).TotalSeconds

@@ -349,7 +349,9 @@ public sealed class WritingCanonEngine(
 
         var letter = request.Letter ?? string.Empty;
         var letterType = request.LetterType ?? "routine_referral";
-        var profession = request.Profession ?? "medicine";
+        var profession = !string.IsNullOrWhiteSpace(request.Profession)
+            ? request.Profession
+            : throw ApiException.Validation("profession_required", "Choose the profession to test this rule against.");
 
         var violations = new List<WritingCanonViolation>();
         var fakeSubmissionId = Guid.Empty;

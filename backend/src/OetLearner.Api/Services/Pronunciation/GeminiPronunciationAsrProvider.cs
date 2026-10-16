@@ -37,7 +37,7 @@ public sealed class GeminiPronunciationAsrProvider(
         var model = registry?.DefaultModel ?? _options.GeminiModel;
         if (string.IsNullOrWhiteSpace(model)) model = "gemini-3.5-flash";
 
-        var profession = ParseProfession(request.RulebookProfession);
+        var profession = RulebookProfessionParser.Require(request.RulebookProfession);
         var prompt = aiGateway.BuildGroundedPrompt(new AiGroundingContext
         {
             Kind = RuleKind.Pronunciation,
@@ -250,15 +250,4 @@ public sealed class GeminiPronunciationAsrProvider(
             ? value.GetString()
             : null;
 
-    private static ExamProfession ParseProfession(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw) || string.Equals(raw, "all", StringComparison.OrdinalIgnoreCase))
-            return ExamProfession.Medicine;
-        var norm = raw!.Replace("-", "_").ToLowerInvariant();
-        foreach (var value in Enum.GetValues<ExamProfession>())
-            if (string.Equals(value.ToString(), norm, StringComparison.OrdinalIgnoreCase)) return value;
-        if (norm.Replace("_", "") == "occupationaltherapy") return ExamProfession.OccupationalTherapy;
-        if (norm.Replace("_", "") == "speechpathology") return ExamProfession.SpeechPathology;
-        return ExamProfession.Medicine;
-    }
 }

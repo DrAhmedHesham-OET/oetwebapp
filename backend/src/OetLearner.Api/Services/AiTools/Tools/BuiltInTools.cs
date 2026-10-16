@@ -47,9 +47,10 @@ public sealed class LookupRulebookRuleTool : IAiToolExecutor
         {
             return Task.FromResult(new AiToolExecutionResult(AiToolOutcome.ArgsInvalid, null, "kind_unknown", "kind not recognised"));
         }
-        var profession = !string.IsNullOrWhiteSpace(prof) && Enum.TryParse<ExamProfession>(prof, ignoreCase: true, out var ep)
-            ? ep
-            : ExamProfession.Medicine;
+        if (!OetLearner.Api.Services.Rulebook.RulebookProfessionParser.TryParse(prof, out var profession))
+        {
+            return Task.FromResult(new AiToolExecutionResult(AiToolOutcome.ArgsInvalid, null, "profession_required", "profession is missing or not recognised"));
+        }
 
         var rule = _loader.FindRule(kind, profession, ruleId);
         if (rule is null)

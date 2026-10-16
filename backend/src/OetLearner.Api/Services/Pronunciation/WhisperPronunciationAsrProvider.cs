@@ -289,7 +289,7 @@ public sealed class WhisperPronunciationAsrProvider(
     {
         try
         {
-            var profession = ParseProfession(request.RulebookProfession);
+            var profession = RulebookProfessionParser.Require(request.RulebookProfession);
             var prompt = aiGateway.BuildGroundedPrompt(new AiGroundingContext
             {
                 Kind = RuleKind.Pronunciation,
@@ -442,17 +442,6 @@ public sealed class WhisperPronunciationAsrProvider(
             ? v.GetString()
             : null;
 
-    private static ExamProfession ParseProfession(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw) || string.Equals(raw, "all", StringComparison.OrdinalIgnoreCase))
-            return ExamProfession.Medicine;
-        var norm = raw!.Replace("-", "_").ToLowerInvariant();
-        foreach (var v in Enum.GetValues<ExamProfession>())
-            if (string.Equals(v.ToString(), norm, StringComparison.OrdinalIgnoreCase)) return v;
-        if (norm.Replace("_", "") == "occupationaltherapy") return ExamProfession.OccupationalTherapy;
-        if (norm.Replace("_", "") == "speechpathology") return ExamProfession.SpeechPathology;
-        return ExamProfession.Medicine;
-    }
 
     private static int CountPauses(List<(string word, double? start, double? end)> words)
     {

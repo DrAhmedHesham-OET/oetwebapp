@@ -818,7 +818,7 @@ public partial class LearnerService
             attemptId = attempt.Id,
             taskId = content.Id,
             taskTitle = content.Title,
-            profession = content.ProfessionId ?? "medicine",
+            profession = content.ProfessionId,
             examFamilyCode,
             examFamilyLabel,
             subtest = evaluation.SubtestCode,

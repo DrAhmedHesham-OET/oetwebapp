@@ -40,6 +40,16 @@ export const DEFAULT_WIZARD_STATE: WritingProfileWizardState = {
   optInDataForTraining: false,
 };
 
+/** True when the learner already chose a profession in this session (back-navigation), so the default is not theirs. */
+export function hasWizardDraft(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.sessionStorage.getItem(STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function readWizardState(): WritingProfileWizardState {
   if (typeof window === 'undefined') return DEFAULT_WIZARD_STATE;
   try {

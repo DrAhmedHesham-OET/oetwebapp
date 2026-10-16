@@ -1,3 +1,6 @@
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Data;
+
 namespace OetLearner.Api.Services.Rulebook;
 
 public static class RulebookProfessionParser
@@ -35,6 +38,8 @@ public static class RulebookProfessionParser
         ["radiographer"] = ExamProfession.Radiography,
         ["speechlanguagepathology"] = ExamProfession.SpeechPathology,
         ["alliedhealth"] = ExamProfession.OtherAlliedHealth,
+        // The Writing profile wizard stores the umbrella "Modified Allied Health Profession" choice as "other".
+        ["other"] = ExamProfession.OtherAlliedHealth,
         ["modifiedalliedhealth"] = ExamProfession.OtherAlliedHealth,
         ["modifiedalliedhealthprofession"] = ExamProfession.OtherAlliedHealth,
     };
@@ -46,6 +51,13 @@ public static class RulebookProfessionParser
             : throw ApiException.Conflict(
                 "profession_not_recognised",
                 "This item has no recognised profession, so it cannot be assessed against a rulebook. Please contact support.");
+
+    /// <summary>The requested profession, or (when none is sent) the signed-in learner's own; never Medicine by default.</summary>
+    public static async Task<ExamProfession> ResolveForLearnerAsync(
+        string? requested, string userId, LearnerDbContext db, CancellationToken ct)
+        => Require(string.IsNullOrWhiteSpace(requested)
+            ? await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.ActiveProfessionId).FirstOrDefaultAsync(ct)
+            : requested);
 
     private static string Normalize(string? value)
         => new((value ?? string.Empty)

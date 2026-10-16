@@ -541,7 +541,7 @@ public sealed class WritingEvaluationPipeline(
         if (content is not null)
         {
             sb.AppendLine($"Task title: {content.Title}");
-            sb.AppendLine($"Profession: {content.ProfessionId ?? "medicine"}");
+            sb.AppendLine($"Profession: {content.ProfessionId ?? "not recorded"}");
             if (!string.IsNullOrWhiteSpace(content.ScenarioType))
             {
                 sb.AppendLine($"Scenario type: {content.ScenarioType}");

@@ -7,9 +7,10 @@ import { Button } from '@/components/ui/button';
 import { cardClassName } from '@/components/ui/card';
 import { LearnerPageHero } from '@/components/domain/learner-surface';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/contexts/auth-context';
 import { getWritingV2Profile } from '@/lib/writing/api';
 import type { WritingProfession } from '@/lib/writing/types';
-import { readWizardState, writeWizardState } from '../wizard-state';
+import { hasWizardDraft, readWizardState, writeWizardState } from '../wizard-state';
 import { StepperNav } from '../StepperNav';
 
 const PROFESSIONS: Array<{ id: WritingProfession; label: string; description: string }> = [
@@ -19,15 +20,25 @@ const PROFESSIONS: Array<{ id: WritingProfession; label: string; description: st
   { id: 'other', label: 'Modified Allied Health Profession', description: 'Dentistry, OT, physio, dietetics, etc.' },
 ];
 
+/** The account's own profession as one of the four choices above; nothing when the account has none. */
+function professionFromAccount(id?: string | null): WritingProfession | null {
+  if (!id) return null;
+  return id === 'medicine' || id === 'nursing' || id === 'pharmacy' ? id : 'other';
+}
+
 export default function ProfileSetupProfessionPage() {
   const router = useRouter();
-  const [profession, setProfession] = useState<WritingProfession>('medicine');
+  const { user } = useAuth();
+  const accountProfession = professionFromAccount(user?.activeProfessionId);
+  // No profession is pre-selected for the learner: it comes from their saved profile or their account, never a default.
+  const [profession, setProfession] = useState<WritingProfession | null>(null);
   const [subDiscipline, setSubDiscipline] = useState('');
   const [yearsExperience, setYearsExperience] = useState<string>('');
 
   useEffect(() => {
     const wizard = readWizardState();
-    setProfession(wizard.profession);
+    if (hasWizardDraft()) setProfession(wizard.profession);
+    else if (accountProfession) setProfession(accountProfession);
     setSubDiscipline(wizard.subDiscipline);
     setYearsExperience(wizard.yearsExperience === null ? '' : String(wizard.yearsExperience));
 
@@ -35,22 +46,24 @@ export default function ProfileSetupProfessionPage() {
     void getWritingV2Profile()
       .then((profile) => {
         if (!profile) return;
+        const chosen = profile.profession ?? (hasWizardDraft() ? wizard.profession : accountProfession);
         const next = writeWizardState({
-          profession: profile.profession ?? wizard.profession,
+          ...(chosen ? { profession: chosen } : {}),
           subDiscipline: profile.subDiscipline ?? wizard.subDiscipline,
           yearsExperience: profile.yearsExperience ?? wizard.yearsExperience,
         });
-        setProfession(next.profession);
+        if (chosen) setProfession(next.profession);
         setSubDiscipline(next.subDiscipline);
         setYearsExperience(next.yearsExperience === null ? '' : String(next.yearsExperience));
       })
       .catch(() => {
         /* first-visit profile may not exist yet */
       });
-  }, []);
+  }, [accountProfession]);
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (!profession) return;
     const parsedYears = yearsExperience.trim() === '' ? null : Math.max(0, Math.min(60, Number(yearsExperience) || 0));
     writeWizardState({ profession, subDiscipline: subDiscipline.trim(), yearsExperience: parsedYears });
     router.push('/writing/profile-setup/goals');
@@ -137,7 +150,7 @@ export default function ProfileSetupProfessionPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button type="submit" size="md">
+          <Button type="submit" size="md" disabled={!profession}>
             Continue <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
           </Button>
         </div>

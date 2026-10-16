@@ -58,7 +58,7 @@ public sealed class PronunciationFeedbackService(
         var prompt = gateway.BuildGroundedPrompt(new AiGroundingContext
         {
             Kind = RuleKind.Pronunciation,
-            Profession = ParseProfession(profession, drill.Profession),
+            Profession = RulebookProfessionParser.Require(profession),
             Task = AiTaskMode.GeneratePronunciationFeedback,
         });
 
@@ -194,22 +194,5 @@ public sealed class PronunciationFeedbackService(
         int end = completion.LastIndexOf('}');
         if (start < 0 || end < 0 || end <= start) return null;
         return completion.Substring(start, end - start + 1);
-    }
-
-    private static ExamProfession ParseProfession(string? req, string drillProfession)
-    {
-        var candidate = !string.IsNullOrWhiteSpace(req) ? req! : drillProfession ?? "medicine";
-        if (string.Equals(candidate, "all", StringComparison.OrdinalIgnoreCase))
-            candidate = "medicine";
-        var normalized = candidate.Replace("-", "_").ToLowerInvariant();
-        foreach (var value in Enum.GetValues<ExamProfession>())
-        {
-            if (string.Equals(value.ToString(), normalized, StringComparison.OrdinalIgnoreCase))
-                return value;
-        }
-        // occupational_therapy handling
-        if (normalized.Replace("_", "") == "occupationaltherapy") return ExamProfession.OccupationalTherapy;
-        if (normalized.Replace("_", "") == "speechpathology") return ExamProfession.SpeechPathology;
-        return ExamProfession.Medicine;
     }
 }

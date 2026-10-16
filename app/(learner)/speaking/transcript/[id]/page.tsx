@@ -13,10 +13,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { LearnerPageHero, LearnerSurfaceSectionHeader, RulebookFindingsPanel } from '@/components/domain';
 import { SelectionToVocab } from '@/components/domain/vocabulary';
 import { AudioPlayerWaveform } from '@/components/domain/audio-player-waveform';
+import { useAuth } from '@/contexts/auth-context';
 import { analytics } from '@/lib/analytics';
 import { fetchSettingsSection, fetchTranscript } from '@/lib/api';
 import type { MarkerType, SpeakingTranscriptReview, TranscriptMarker } from '@/lib/mock-data';
-import { auditSpeakingTranscript, inferSpeakingCardType } from '@/lib/rulebook';
+import { auditSpeakingTranscript, inferSpeakingCardType, type ExamProfession } from '@/lib/rulebook';
 import { cn } from '@/lib/utils';
 
 const markerLabel: Record<MarkerType, string> = {
@@ -31,6 +32,7 @@ const markerLabel: Record<MarkerType, string> = {
 export default function SpeakingTranscriptPage() {
   const params = useParams<{ id: string }>();
   const resultId = params?.id;
+  const { user } = useAuth();
 
   const [review, setReview] = useState<SpeakingTranscriptReview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -95,9 +97,9 @@ export default function SpeakingTranscriptPage() {
         endMs: Math.round(line.endTime * 1000),
       })),
       silenceAfterDiagnosisMs: undefined,
-      profession: 'medicine',
+      profession: user?.activeProfessionId as ExamProfession | undefined,
     });
-  }, [review, inferredCardType]);
+  }, [review, inferredCardType, user?.activeProfessionId]);
 
   const handleWaveformTimeUpdate = useCallback((time: number) => {
     setCurrentTime(time);

@@ -307,6 +307,12 @@ public class PronunciationService(
                 "Pronunciation scoring is temporarily unavailable because no configured ASR provider is ready.");
         }
 
+        // A profession-neutral ("all") drill is assessed against the learner's own profession, never Medicine.
+        var assessedProfession = drill.Profession == "all"
+            ? await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.ActiveProfessionId).FirstOrDefaultAsync(ct)
+            : drill.Profession;
+        OetLearner.Api.Services.Rulebook.RulebookProfessionParser.Require(assessedProfession);
+
         // ── Persist the blob ──────────────────────────────────────────────
         var extension = MimeToExtension(mimeType);
         var storageKey = $"pronunciation/{userId[..Math.Min(userId.Length, 16)]}/{attemptId}.{extension}";
@@ -360,7 +366,7 @@ public class PronunciationService(
                 TargetPhoneme: drill.TargetPhoneme,
                 Locale: "en-GB",
                 TargetRuleId: drill.PrimaryRuleId,
-                RulebookProfession: drill.Profession == "all" ? "medicine" : drill.Profession,
+                RulebookProfession: assessedProfession!,
                 AudioBytes: bytes
             ), ct);
         }
@@ -478,7 +484,7 @@ public class PronunciationService(
         // ── Grounded AI feedback (cached on the assessment) ──────────────
         try
         {
-            var fb = await feedback.GenerateAsync(assessment, drill, userId, drill.Profession, ct);
+            var fb = await feedback.GenerateAsync(assessment, drill, userId, assessedProfession!, ct);
             assessment.FeedbackJson = JsonSupport.Serialize(fb);
             await db.SaveChangesAsync(ct);
         }

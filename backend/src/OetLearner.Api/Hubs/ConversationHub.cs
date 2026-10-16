@@ -842,10 +842,8 @@ public partial class ConversationHub(
     private static ConversationAiContext BuildAiContext(
         ConversationSession session, int turnIndex, int elapsed, int? remaining = null)
     {
-        if (!Enum.TryParse<ExamProfession>(
-                (session.Profession ?? "medicine").Replace("-", "").Replace("_", ""),
-                ignoreCase: true, out var profession))
-            profession = ExamProfession.Medicine;
+        // A blank or unrecognised profession stops the turn; it never silently becomes Medicine.
+        var profession = RulebookProfessionParser.Require(session.Profession);
 
         return new ConversationAiContext(
             session.Id, session.UserId, null, null, profession,
