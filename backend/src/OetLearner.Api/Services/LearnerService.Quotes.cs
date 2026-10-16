@@ -172,7 +172,8 @@ public partial class LearnerService
               return;
           }
 
-          if (!string.Equals(planProfession, user.ActiveProfessionId, StringComparison.OrdinalIgnoreCase))
+          // The Modified Allied Health umbrella plan also accepts every allied discipline (the actual profession stays on the account).
+          if (!OetLearner.Api.Services.Entitlements.AlliedUmbrellaPolicy.LearnerMatchesPlan(planProfession, user.ActiveProfessionId))
           {
               throw ApiException.Validation(
                   "profession_mismatch",

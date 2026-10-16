@@ -1038,7 +1038,7 @@ public sealed class UserAccessAllocationService(
     {
         if (string.IsNullOrWhiteSpace(plan.Profession)
             || string.Equals(plan.Profession, "all", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(plan.Profession, learner.ActiveProfessionId, StringComparison.OrdinalIgnoreCase))
+            || OetLearner.Api.Services.Entitlements.AlliedUmbrellaPolicy.LearnerMatchesPlan(plan.Profession, learner.ActiveProfessionId))
         {
             return;
         }

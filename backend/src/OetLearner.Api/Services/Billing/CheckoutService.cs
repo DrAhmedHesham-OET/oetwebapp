@@ -132,7 +132,7 @@ public sealed class CheckoutService : ICheckoutService
                 if (planProfessions.TryGetValue(price.BillingProduct.Code, out var planProfession)
                     && !string.IsNullOrWhiteSpace(planProfession)
                     && !string.Equals(planProfession, "all", StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(planProfession, learnerProfession, StringComparison.OrdinalIgnoreCase))
+                    && !OetLearner.Api.Services.Entitlements.AlliedUmbrellaPolicy.LearnerMatchesPlan(planProfession, learnerProfession))
                 {
                     throw ApiException.Forbidden(
                         "profession_mismatch",

@@ -79,6 +79,52 @@ export default function UltimateReadinessPage() {
             </CardContent>
           </Card>
 
+          {report && report.alliedDisciplines.length > 0 ? (
+            <Card className="mt-4">
+              <CardHeader>
+                <CardTitle>Modified Allied Health: inventory by actual profession</CardTitle>
+                <CardDescription>
+                  The umbrella has no generic bank. Each profession is read under its own key; only what is absent for that profession is missing.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="overflow-x-auto">
+                <table className="w-full min-w-[56rem] text-left text-sm">
+                  <thead className="text-admin-fg-muted">
+                    <tr>
+                      <th className="py-2 pr-3">Profession</th>
+                      <th className="py-2 pr-3">Writing tasks (ready / published)</th>
+                      <th className="py-2 pr-3">Writing grading and rule source</th>
+                      <th className="py-2 pr-3">Speaking cards</th>
+                      <th className="py-2 pr-3">Materials</th>
+                      <th className="py-2 pr-3">Status</th>
+                      <th className="py-2">Missing</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.alliedDisciplines.map((r) => (
+                      <tr key={r.id} className="border-t border-admin-border align-top">
+                        <td className="py-2 pr-3 font-medium text-admin-fg-strong">
+                          {r.label}
+                          <span className="block text-xs font-normal text-admin-fg-muted">{r.accountsRegistered} account(s)</span>
+                        </td>
+                        <td className="py-2 pr-3">{r.writingReady} / {r.writingPublished}</td>
+                        <td className="py-2 pr-3">
+                          {r.writingPacks} approved pack(s)
+                          <span className="block text-xs text-admin-fg-muted">Writing: {r.writingRuleSource}</span>
+                          <span className="block text-xs text-admin-fg-muted">Speaking: {r.speakingRuleSource}</span>
+                        </td>
+                        <td className="py-2 pr-3">{r.speakingCards}</td>
+                        <td className="py-2 pr-3">{r.materialFolders} folder(s), {r.materialFiles} file(s)</td>
+                        <td className="py-2 pr-3"><StatusBadge status={r.status} /></td>
+                        <td className="py-2 text-admin-fg-muted">{r.missing.length > 0 ? r.missing.join("; ") : "Nothing"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </CardContent>
+            </Card>
+          ) : null}
+
           {report?.professions.map((p) => (
             <Card key={p.planCode} className="mt-4">
               <CardHeader>

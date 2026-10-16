@@ -88,7 +88,10 @@ type Booking = {
   createdAt: string;
 };
 
-const PROFESSION_TRACKS = ['Medicine', 'Nursing', 'Pharmacy', 'Dentistry', 'Physiotherapy', 'Modified Allied Health', 'Other'] as const;
+const PROFESSION_TRACKS = [
+  'Medicine', 'Nursing', 'Pharmacy', 'Dentistry', 'Physiotherapy', 'Radiography', 'Dietetics',
+  'Occupational Therapy', 'Optometry', 'Podiatry', 'Speech Pathology', 'Veterinary Science', 'Modified Allied Health', 'Other',
+] as const;
 type ProfessionTrack = (typeof PROFESSION_TRACKS)[number];
 
 /** Pre-selects the candidate's own registered profession; never silently Medicine. */
@@ -99,6 +102,13 @@ function trackForProfession(professionId?: string | null): ProfessionTrack {
     case 'pharmacy': return 'Pharmacy';
     case 'dentistry': return 'Dentistry';
     case 'physiotherapy': return 'Physiotherapy';
+    case 'radiography': return 'Radiography';
+    case 'dietetics': return 'Dietetics';
+    case 'occupational-therapy': return 'Occupational Therapy';
+    case 'optometry': return 'Optometry';
+    case 'podiatry': return 'Podiatry';
+    case 'speech-pathology': return 'Speech Pathology';
+    case 'veterinary': return 'Veterinary Science';
     case 'other-allied-health': return 'Modified Allied Health';
     default: return 'Other';
   }

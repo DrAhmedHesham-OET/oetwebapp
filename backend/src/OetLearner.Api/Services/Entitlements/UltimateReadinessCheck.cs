@@ -18,7 +18,8 @@ public sealed record UltimateReadinessProfession(
 public sealed record UltimateReadinessReport(
     DateTimeOffset GeneratedAt,
     string Overall,
-    IReadOnlyList<UltimateReadinessProfession> Professions);
+    IReadOnlyList<UltimateReadinessProfession> Professions,
+    IReadOnlyList<UltimateAlliedRow> AlliedDisciplines);
 
 /// <summary>
 /// On-demand, admin-only, read-only readiness report for the five Ultimate OET Course plans (owner order 2026-10-16:
@@ -56,20 +57,31 @@ public static class UltimateReadinessCheck
         var medicineSpeakingRules = RuleCount(rulebooks, RuleKind.Speaking, ExamProfession.Medicine);
 
         var professions = new List<UltimateReadinessProfession>(Skus.Length);
+        IReadOnlyList<UltimateAlliedRow> alliedRows = [];
         foreach (var sku in Skus)
         {
             var checks = new List<UltimateReadinessItem>();
             await AddPlanChecksAsync(db, sku, checks, ct);
             await AddContentChecksAsync(db, sku, checks, ct);
-            await AddWritingChecksAsync(db, sku, catalogue, rulebooks, medicineWritingRules, checks, ct);
-            await AddSpeakingChecksAsync(db, sku, rulebooks, medicineSpeakingRules, checks, ct);
+            if (AlliedUmbrellaPolicy.IsUmbrellaPlanProfession(sku.Profession))
+            {
+                // The umbrella has no generic Writing/Speaking bank: each allied profession is audited under its own key.
+                var (rows, alliedChecks) = await UltimateAlliedReadiness.RunAsync(db, rulebooks, catalogue, ct);
+                alliedRows = rows;
+                checks.AddRange(alliedChecks);
+            }
+            else
+            {
+                await AddWritingChecksAsync(db, sku, catalogue, rulebooks, medicineWritingRules, checks, ct);
+                await AddSpeakingChecksAsync(db, sku, rulebooks, medicineSpeakingRules, checks, ct);
+            }
             await AddTutorBookChecksAsync(db, sku, checks, ct);
             checks.Add(Sami(sku));
             professions.Add(new UltimateReadinessProfession(
                 sku.Code, sku.Profession, sku.Label, Overall(checks), checks));
         }
 
-        return new UltimateReadinessReport(clock.GetUtcNow(), Overall(professions.Select(p => p.Overall)), professions);
+        return new UltimateReadinessReport(clock.GetUtcNow(), Overall(professions.Select(p => p.Overall)), professions, alliedRows);
     }
 
     // ── plan ─────────────────────────────────────────────────────────────

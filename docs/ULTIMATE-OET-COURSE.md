@@ -129,3 +129,17 @@ Known content gaps (owner decision, nothing was copied from Medicine):
 - Run **Admin > Ultimate readiness** (`/admin/ultimate-readiness`) for the live PASS / WARN / FAIL per profession: plan,
   Full Course link, video scope and counts, papers, Writing task bank and approved grading pack, role-play cards,
   rulebook coverage, TutorBook and Sami. It is read-only and never runs on a schedule or in CI.
+
+## Modified Allied Health is an umbrella (owner clarification, 16 Oct 2026)
+
+`ultimate-allied-health` and `full-allied-health` are the commercial package for every profession other than Medicine,
+Nursing, Pharmacy and Physiotherapy (Dentistry, Dietetics, Occupational Therapy, Optometry, Podiatry, Radiography,
+Speech Pathology, Veterinary Science). The learner keeps their ACTUAL profession on the account:
+
+- **Purchase and admin grant** accept the umbrella plan for any allied profession (`AlliedUmbrellaPolicy.LearnerMatchesPlan`:
+  checkout, quote and admin grant). Medicine, Nursing, Pharmacy and Physiotherapy plans stay exact-match.
+- **Writing, Speaking, Materials, Sami and the tutor** route by the account's profession (`ActiveProfessionId`), never by the
+  package and never to Medicine. Private Speaking has one track per allied profession.
+- **Readiness** (`/admin/ultimate-readiness`) no longer expects a generic allied bank: it reports one inventory row per allied
+  profession (Writing tasks, approved grading pack and rule source, Speaking cards, Materials) found under that profession's own
+  key, and flags accounts that hold only the umbrella profession.

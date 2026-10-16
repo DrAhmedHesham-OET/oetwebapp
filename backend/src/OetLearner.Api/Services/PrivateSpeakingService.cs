@@ -232,10 +232,11 @@ public sealed partial class PrivateSpeakingService(
         return changed;
     }
 
-    // Physiotherapy and Modified Allied Health are their own tracks (owner order 2026-10-16): a tutor must see the
+    // Physiotherapy and every allied discipline (AlliedUmbrellaPolicy) are their own tracks (owner orders 2026-10-16): a tutor must see the
     // candidate's real profession, and the exam draws that profession's role-play cards (see ProfessionIdForTrack).
     private static readonly string[] ValidProfessionTracks =
-        ["Medicine", "Nursing", "Pharmacy", "Dentistry", "Physiotherapy", "Modified Allied Health", "Other"];
+        ["Medicine", "Nursing", "Pharmacy", "Dentistry", "Physiotherapy", "Radiography", "Dietetics", "Occupational Therapy",
+         "Optometry", "Podiatry", "Speech Pathology", "Veterinary Science", "Modified Allied Health", "Other"];
 
     /// <summary>Canonical profession id for a stored track, or null for blank / "Other" (the caller then uses the
     /// learner's own registered profession; it never defaults to Medicine).</summary>
@@ -247,6 +248,13 @@ public sealed partial class PrivateSpeakingService(
             "pharmacy" => "pharmacy",
             "dentistry" => "dentistry",
             "physiotherapy" => "physiotherapy",
+            "radiography" => "radiography",
+            "dietetics" => "dietetics",
+            "occupational therapy" => "occupational-therapy",
+            "optometry" => "optometry",
+            "podiatry" => "podiatry",
+            "speech pathology" => "speech-pathology",
+            "veterinary science" => "veterinary",
             "modified allied health" => "other-allied-health",
             _ => null,
         };
