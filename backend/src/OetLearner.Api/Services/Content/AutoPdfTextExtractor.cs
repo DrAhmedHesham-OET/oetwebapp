@@ -154,7 +154,7 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
         var bytes = ms.ToArray();
 
         ms.Position = 0;
-        var embedded = await _pdfPig.ExtractPagesAsync(ms, ct);
+        var embedded = await _pdfPig.ExtractPagesAsync(ms, markLostGlyphs: true, ct);
 
         // PdfPig returns no pages at all for a PDF with no text layer anywhere, so the
         // caller's own page count is what tells us how many pages exist.
@@ -165,10 +165,14 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
             texts[i] = i < embedded.Count ? (embedded[i] ?? string.Empty).Trim() : string.Empty;
         }
 
+        // A page whose text layer is corrupt (replacement or private-use glyphs from an unmapped
+        // ligature font) is read by OCR like an empty one, and the OCR text replaces it.
         var weak = new List<int>();
+        var damaged = new HashSet<int>();
         for (var i = 0; i < total; i++)
         {
             if (texts[i].Length < MinPageChars) weak.Add(i);
+            else if (PdfPigPdfTextExtractor.LooksDamaged(texts[i])) { weak.Add(i); damaged.Add(i); }
         }
 
         if (total > 0 && weak.Count == 0)
@@ -263,7 +267,7 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
         }
 
         var sources = new string[total];
-        for (var i = 0; i < total; i++) sources[i] = texts[i].Length >= MinPageChars ? "embedded" : "unread";
+        for (var i = 0; i < total; i++) sources[i] = texts[i].Length >= MinPageChars && !damaged.Contains(i) ? "embedded" : "unread";
 
         if (blob)
         {
@@ -278,7 +282,7 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
         {
             if (index >= recognised.Count) continue;
             var candidate = (recognised[index] ?? string.Empty).Trim();
-            if (candidate.Length > texts[index].Length && candidate.Length > 0)
+            if (candidate.Length > 0 && (damaged.Contains(index) || candidate.Length > texts[index].Length))
             {
                 texts[index] = candidate;
                 sources[index] = "ocr";
@@ -332,6 +336,11 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
         catch (OperationCanceledException)
         {
             throw;
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("no extractable text", StringComparison.OrdinalIgnoreCase))
+        {
+            // The provider answered and read nothing: that is "no_text", not "unavailable".
+            return Array.Empty<string>();
         }
         catch (Exception ex)
         {

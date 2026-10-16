@@ -483,6 +483,15 @@ internal sealed class SamiLinkVerifier
             return await DecidePathAsync(uri.AbsolutePath, uri.Query, label, ct);
         }
 
+        // Not our host. If the label names one of OUR places ("Open Reading practice"), the learner gets our own
+        // verified, entitlement-checked address for it; the foreign address itself is never shown. Otherwise it
+        // is removed.
+        foreach (var destination in CandidatesForTitle(label))
+        {
+            var viaLabel = await TryOpenAsync(destination, null, ct);
+            if (viaLabel.Allowed) return viaLabel;
+        }
+
         return Block("foreign_host");
     }
 
@@ -574,14 +583,53 @@ internal sealed class SamiLinkVerifier
         return matches.OrderBy(m => m.Rank).Select(m => m.Destination).Take(6).ToList();
     }
 
+    // Verbs a label puts in front of the place it names ("Open Reading practice", "Start a writing task").
+    private static readonly string[] ActionPrefixes =
+    [
+        "open ", "start ", "begin ", "go to ", "see ", "view ", "visit ", "click ", "tap ",
+        "افتح ", "ابدأ ", "اذهب إلى ", "اذهب الى ", "اذهب ", "شوف ",
+    ];
+
+    private static string StripActionPrefix(string? label)
+    {
+        var text = (label ?? string.Empty).Trim();
+        var again = true;
+        while (again)
+        {
+            again = false;
+            foreach (var prefix in ActionPrefixes)
+            {
+                if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && text.Length > prefix.Length)
+                {
+                    text = text[prefix.Length..].TrimStart();
+                    again = true;
+                    break;
+                }
+            }
+        }
+
+        return text;
+    }
+
     private static List<CompanionDestination> CandidatesForTitle(string? label)
     {
-        var wanted = NormalizeTitle(label);
+        var wanted = NormalizeTitle(StripActionPrefix(label));
         if (wanted.Length < 4) return new List<CompanionDestination>();
 
-        return CompanionDestinationRegistry.CatalogForIndexing
-            .Where(d => !d.Unmapped && d.SupersededById is null && NormalizeTitle(d.Title) == wanted)
-            .Take(4)
+        var live = CompanionDestinationRegistry.CatalogForIndexing
+            .Where(d => !d.Unmapped && d.SupersededById is null)
+            .ToList();
+
+        // A label that is exactly a destination's title names the place (verbs in front are ignored). Failing
+        // that, a label of real length that sits inside one title ("Reading practice" in "Reading practice hub")
+        // names the closest, shortest-titled place. Entitlement is still checked on whatever is picked.
+        var exact = live.Where(d => NormalizeTitle(d.Title) == wanted).Take(4).ToList();
+        if (exact.Count > 0 || wanted.Length < 8) return exact;
+
+        return live
+            .Where(d => NormalizeTitle(d.Title).Contains(wanted, StringComparison.Ordinal))
+            .OrderBy(d => d.Title.Length)
+            .Take(2)
             .ToList();
     }
 

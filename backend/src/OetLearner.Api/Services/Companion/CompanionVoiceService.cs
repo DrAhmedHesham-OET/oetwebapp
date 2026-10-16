@@ -146,7 +146,7 @@ public sealed class CompanionVoiceService(
                 null,
                 result.Language,
                 result.Confidence,
-                FindUncertainWords(result.WordConfidences));
+                MergeUncertain(FindUncertainWords(result.WordConfidences), FindSpokenRisks(heard)));
         }
         catch (ConversationAsrException ex)
         {
@@ -191,6 +191,46 @@ public sealed class CompanionVoiceService(
         }
 
         return found.Count == 0 ? null : found;
+    }
+
+    // Month names as speech-to-text writes them in Arabic and Franco-Arabic ("15 جانوري" is a date, not a
+    // word to trust). Whisper is confident about these and still gets the month wrong, so word
+    // probability alone never flags them.
+    private static readonly System.Text.RegularExpressions.Regex SpokenMonth = new(
+        @"يناير|جانوري|جنيوري|فبراير|فبراير|مارس|أبريل|ابريل|مايو|يونيو|يونيه|يوليو|أغسطس|اغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر|\b(?:yanayer|fibrayer|maris|abreel|mayo|yonyo|yolyo|aghustus|sibtimbir|oktober|noufimbir|disimbir)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    // "3.50" / "3,50" is how a spoken "three fifty" is often transcribed; the learner may mean 350.
+    private static readonly System.Text.RegularExpressions.Regex SpokenSplitNumber = new(
+        @"(?<![\d.,])\d{1,2}[.,٫]\d{2}(?![\d%]|\s?(?:£|\$|gbp|egp|pounds?|جنيه))",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Spoken months and split numbers that the transcript could have got wrong with full confidence.
+    /// Returned as read-back items so Sami confirms the exact month and digits before saving a date or
+    /// score; the transcript text itself is never rewritten.
+    /// </summary>
+    internal static IReadOnlyList<string>? FindSpokenRisks(string heard)
+    {
+        var found = new List<string>();
+        foreach (System.Text.RegularExpressions.Match m in SpokenMonth.Matches(heard))
+        {
+            found.Add($"{m.Value} (month?)");
+        }
+
+        foreach (System.Text.RegularExpressions.Match m in SpokenSplitNumber.Matches(heard))
+        {
+            found.Add($"{m.Value} (350?)");
+        }
+
+        return found.Count == 0 ? null : found.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    internal static IReadOnlyList<string>? MergeUncertain(IReadOnlyList<string>? words, IReadOnlyList<string>? risks)
+    {
+        if (risks is null) return words;
+        var all = (words ?? Array.Empty<string>()).Concat(risks).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return all.Count > MaxUncertainWords ? all.Take(MaxUncertainWords).ToList() : all;
     }
 
     public async Task<CompanionVoiceReply> SpeakAsync(string text, string locale, CancellationToken ct)

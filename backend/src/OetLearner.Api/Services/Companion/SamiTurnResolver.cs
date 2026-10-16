@@ -231,7 +231,11 @@ public sealed class SamiTurnResolver(
         // catalogue instead of being told "Your current package is ...".
         var catalogueQuestion = intent.AnswerKey is "package" or "package_content"
             && !IsOwnPackageQuestion(intent, message);
-        var confident = match.Tier == SamiMatchTier.Confident && !catalogueQuestion;
+        // "درجتي في الرايتنج كام؟" (what IS my Writing score) reduces to the same concepts as "Where can I see my
+        // Writing result?". The place question gets a link; the value question gets the saved score, so it goes to
+        // the model with the learner's stored scores attached instead of being answered with a results link.
+        var scoreValueQuestion = IsScoreResultIntent(intent) && AsksForScoreValue(message);
+        var confident = match.Tier == SamiMatchTier.Confident && !catalogueQuestion && !scoreValueQuestion;
 
         // A spoken question the recogniser was unsure of is read back by the model, not
         // answered from a possibly misheard word.
@@ -273,7 +277,7 @@ public sealed class SamiTurnResolver(
         }
 
         // Not answered here: give the model the matched intent and any verified lookup.
-        var block = await BuildPromptBlockAsync(match, context, confident, catalogueQuestion, ct);
+        var block = await BuildPromptBlockAsync(match, context, confident, catalogueQuestion, ct, scoreValueQuestion);
         var outcome = confident ? "assisted" : "hint";
         string? queryText = null;
         if (!confident) queryText = ScreenQuery(message);
@@ -900,6 +904,16 @@ public sealed class SamiTurnResolver(
         }
 
         // module_not_entitled / access_expired / wrong_profession
+        // A module the learner's account has switched off is a different answer from one their package
+        // never carried: the first is a support fix, the second an upgrade.
+        var accountSwitchedOff = false;
+        if (r.Reason == "module_not_entitled" && r.RequiredScope is { } scope
+            && scope.StartsWith("module:", StringComparison.OrdinalIgnoreCase))
+        {
+            var snap = await entitlements.ResolveAsync(context.UserId, ct);
+            accountSwitchedOff = snap.DisabledModules.Contains(scope["module:".Length..], StringComparer.OrdinalIgnoreCase);
+        }
+
         var why = r.Reason switch
         {
             "access_expired" => L(lang,
@@ -912,11 +926,17 @@ public sealed class SamiTurnResolver(
                 "غير متاحة لمهنتك",
                 "مش متاحة لمهنتك",
                 "mesh mota7a lemehnetak"),
-            _ => L(lang,
-                "it isn't included in your current package",
-                "غير متضمنة في باقتك الحالية",
-                "مش متضمنة في باقتك الحالية",
-                "mesh mawgooda fel package bta3tak el 7alya"),
+            _ => accountSwitchedOff
+                ? L(lang,
+                    $"it has been switched off on your account (your package may include it, so please ask support, {SupportEmail}, to check)",
+                    $"تم إيقافها على حسابك (قد تتضمنها باقتك، لذا اطلب من الدعم {SupportEmail} المراجعة)",
+                    $"اتقفلت على حسابك (ممكن باقتك تكون فيها، فاطلب من الدعم {SupportEmail} يراجعوها)",
+                    $"etaffalet 3ala 7esabak (momken package bta3tak tekoon feeha, fa es2al el support {SupportEmail} yeraje3uha)")
+                : L(lang,
+                    "it isn't included in your current package",
+                    "غير متضمنة في باقتك الحالية",
+                    "مش متضمنة في باقتك الحالية",
+                    "mesh mawgooda fel package bta3tak el 7alya"),
         };
 
         // A Tutor Book resource is bought separately from the course: send the learner to
@@ -933,6 +953,18 @@ public sealed class SamiTurnResolver(
                 ? L(lang, "Get the Tutor Book of Recalls", "احصل على كتاب Tutor Book of Recalls", "هات كتاب Tutor Book of Recalls")
                 : L(lang, "See what each package includes", "اطّلع على ما تتضمنه كل باقة", "شوف كل باقة فيها إيه");
 
+        // What the learner DOES own that is closest to what they asked for: only registry destinations
+        // that resolve as allowed for them right now, never a guess.
+        var alternatives = new List<CompanionDestinationResolution>();
+        if (CompanionDestinationRegistry.FindStatic(r.Id) is { } lockedDestination)
+        {
+            foreach (var id in lockedDestination.FallbackIds)
+            {
+                var alt = await destinations.ResolveAsync(id, context, ct);
+                if (alt.Allowed && alt.Url is not null && alternatives.Count < 3) alternatives.Add(alt);
+            }
+        }
+
         var locked = Join(
             L(lang,
                 $"**{r.Title}** — I can't open it for you because {why}. I won't describe another way in.",
@@ -943,7 +975,14 @@ public sealed class SamiTurnResolver(
                 ? null
                 : L(lang, $"What it is: {r.Description}", $"ما هي: {r.Description}",
                     $"هي عبارة عن: {r.Description}", $"Hya eh: {r.Description}"),
-            next.Allowed && next.Url is not null ? $"[{nextLabel}]({next.Url})" : null);
+            alternatives.Count > 0
+                ? L(lang, "What your account does include that is closest:", "أقرب ما يتضمنه حسابك:",
+                    "أقرب حاجة فيها حسابك:", "Aqrab 7aga fe 7esabak:")
+                : null,
+            alternatives.Count > 0
+                ? string.Join("\n", alternatives.Select(a => $"- **{a.Title}** — {a.Description}\n  {ActionLink(lang, a)}"))
+                : null,
+            accountSwitchedOff ? null : (next.Allowed && next.Url is not null ? $"[{nextLabel}]({next.Url})" : null));
 
         return new Built(locked, "locked", r.Id, null, r.Reason);
     }
@@ -1309,10 +1348,32 @@ public sealed class SamiTurnResolver(
             "الموك دي مشتريات منفصلة ومش جزء من باقة الدورة.",
             "El mock exams btetshera monfasela w mesh gozz men package el course.");
 
+        // What the account does NOT carry, so "not included" is never a bare guess. An account-level
+        // switch-off is named as such (a support fix), apart from content the package never had.
+        var missing = new List<string>();
+        void Missing(bool on, string moduleKey, string en, string ar)
+        {
+            if (!live || on) return;
+            var off = snapshot.DisabledModules.Contains(moduleKey, StringComparer.OrdinalIgnoreCase);
+            missing.Add("- " + L(lang,
+                off ? $"{en} (switched off on your account; support can check)" : en,
+                off ? $"{ar} (موقوفة على حسابك؛ يمكن للدعم المراجعة)" : ar));
+        }
+        Missing(snapshot.IsModuleEnabled(ModuleKeys.Recalls), ModuleKeys.Recalls,
+            "Recalls (Listening Recalls vocabulary drills)", "Recalls (تمارين مفردات Listening Recalls)");
+        Missing(snapshot.IsModuleEnabled(ModuleKeys.MaterialsLibrary), ModuleKeys.MaterialsLibrary,
+            "Course materials library", "مكتبة مواد الدورة");
+        Missing(snapshot.IsModuleEnabled(ModuleKeys.VideoLibrary), ModuleKeys.VideoLibrary,
+            "Video library", "مكتبة الفيديو");
+        var notIncluded = missing.Count == 0
+            ? null
+            : L(lang, "Not on your account right now:", "غير متاح على حسابك حالياً:") + "\n" + string.Join("\n", missing);
+
         return new Built(
             Join(
                 lead,
                 items.Count > 0 ? string.Join("\n", items) : null,
+                notIncluded,
                 wallet is null ? null : balance ?? NoCredits(lang),
                 note,
                 await LinkAsync("subscriptions", context, lang, ct)),
@@ -1739,7 +1800,8 @@ public sealed class SamiTurnResolver(
         CompanionTurnContext context,
         bool confident,
         bool catalogueQuestion,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool scoreValueQuestion = false)
     {
         var sb = new StringBuilder();
         var list = confident && match.Best is not null
@@ -1788,6 +1850,13 @@ public sealed class SamiTurnResolver(
         {
             sb.AppendLine();
             sb.AppendLine("Catalogue question (server note): the learner is asking what packages exist or what one costs, not about the package they hold. Read the live catalogue with the companion_catalog tool and quote names and prices from its result; do not answer with the learner's own package.");
+        }
+
+        if (scoreValueQuestion)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Score value question (server note): the learner asks WHAT their score is, not where the results page is. Answer with their saved score(s) below, with the date and whether it is practice or official, then offer the results page link. If no score is saved for that sub-test, say so plainly. Do not answer with a link alone.");
+            await AppendStoredScoresAsync(sb, context.UserId, ct);
         }
 
         sb.AppendLine();
@@ -1991,6 +2060,28 @@ public sealed class SamiTurnResolver(
     {
         "have", "own", "bought", "got", "hold", "purchased", "paid", "subscribed", "enrolled",
     };
+
+    private static readonly Regex ScoreValueCue = new(
+        @"(?:\b(?:what(?:'s| is| was| are)|how much|how many|tell me)\b|كام|كم\b|ايه هي|ايه هو|ما هي|ما هو|ماهي|ماهو|قد ايه|بكام)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex ScorePlaceCue = new(
+        @"(?:\bwhere\b|\bhow (?:do|can|to) i (?:see|find|check|open|get)\b|\blink\b|\bpage\b|\bopen\b|فين|أين|اين|وين|ازاي|كيف|رابط|صفحة|صفحه|افتح)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex ScoreNoun = new(
+        @"(?:\bscores?\b|\bmarks?\b|\bgrade\b|\bresult\b|درجت|درجة|سكور|نتيج)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static bool IsScoreResultIntent(SamiIntent intent) =>
+        intent.IntentId is "NAV_READING_RESULT" or "NAV_LISTENING_RESULT" or "NAV_WRITING_RESULT" or "NAV_SPEAKING_RESULT";
+
+    /// <summary>
+    /// True for "what is my Writing score?" (a value) as opposed to "where can I see my Writing result?" (a place):
+    /// a how-much / what-is cue next to a score noun, with no where / link / page cue.
+    /// </summary>
+    private static bool AsksForScoreValue(string message) =>
+        ScoreNoun.IsMatch(message) && ScoreValueCue.IsMatch(message) && !ScorePlaceCue.IsMatch(message);
 
     // A price or cost word is a catalogue question even next to "my": the live catalogue answers it.
     private static readonly HashSet<string> PriceCues = new(StringComparer.Ordinal)

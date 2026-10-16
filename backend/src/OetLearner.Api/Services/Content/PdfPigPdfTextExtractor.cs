@@ -59,7 +59,13 @@ public sealed class PdfPigPdfTextExtractor : IPdfTextExtractor
         return text;
     }
 
-    public async Task<IReadOnlyList<string>> ExtractPagesAsync(Stream pdfStream, CancellationToken ct)
+    public Task<IReadOnlyList<string>> ExtractPagesAsync(Stream pdfStream, CancellationToken ct)
+        => ExtractPagesAsync(pdfStream, markLostGlyphs: false, ct);
+
+    /// <param name="markLostGlyphs">Leave a U+FFFD per glyph the font could not map, so the caller can
+    /// treat the page as damaged. Off for content imports, which must never receive the marks.</param>
+    public async Task<IReadOnlyList<string>> ExtractPagesAsync(
+        Stream pdfStream, bool markLostGlyphs, CancellationToken ct)
     {
         try
         {
@@ -77,7 +83,7 @@ public sealed class PdfPigPdfTextExtractor : IPdfTextExtractor
                 // Empty pages are kept, not dropped: the index of a page in this
                 // list IS its page number, so skipping a blank cover page would
                 // shift every citation in the document by one.
-                pages.Add(ExtractPage(page));
+                pages.Add(ExtractPage(page, markLostGlyphs));
             }
 
             // A PDF with no text layer yields only stray marks; let the caller
@@ -95,7 +101,7 @@ public sealed class PdfPigPdfTextExtractor : IPdfTextExtractor
         }
     }
 
-    private static string ExtractPage(UglyToad.PdfPig.Content.Page page)
+    private static string ExtractPage(UglyToad.PdfPig.Content.Page page, bool markLostGlyphs)
     {
         var words = page.GetWords()
             .Where(word => !string.IsNullOrWhiteSpace(word.Text))
@@ -103,7 +109,7 @@ public sealed class PdfPigPdfTextExtractor : IPdfTextExtractor
 
         // Some producers emit no word boxes at all; fall back to the raw run so
         // the asset is not treated as textless.
-        if (words.Count == 0) return page.Text ?? string.Empty;
+        if (words.Count == 0) return ExpandLigatures(page.Text ?? string.Empty);
 
         // Drop watermark glyphs (see MaxWordHeightPoints): anything off the
         // page's dominant text orientation, or far taller than its body text.
@@ -139,6 +145,65 @@ public sealed class PdfPigPdfTextExtractor : IPdfTextExtractor
                 .OrderBy(word => word.BoundingBox.Left)
                 .Select(word => word.Text)));
         }
-        return builder.ToString();
+        // Glyphs the font could not map to Unicode come back as empty letters, so the word silently
+        // loses them ("Writing" read as "Wring"). Leave one replacement mark per lost glyph so the
+        // page is recognised as damaged and sent to OCR instead of being trusted.
+        var lost = markLostGlyphs ? page.Letters.Count(l => string.IsNullOrEmpty(l.Value) || l.Value == "�") : 0;
+        if (lost >= 3) builder.Append('\n').Append('�', Math.Min(lost, 20));
+        return ExpandLigatures(builder.ToString());
+    }
+
+    /// <summary>
+    /// Typeset ligature glyphs (U+FB00-FB06) reach the text layer as one presentation character, so
+    /// "office" read back as "oﬃce" and never matched a search. Expanded explicitly instead of
+    /// NFKC, which would also rewrite units such as the square in "kg/m²". A soft hyphen is
+    /// invisible in print and is dropped.
+    /// </summary>
+    internal static string ExpandLigatures(string text)
+    {
+        if (text.Length == 0) return text;
+        var sb = (StringBuilder?)null;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            var replacement = c switch
+            {
+                'ﬀ' => "ff",
+                'ﬁ' => "fi",
+                'ﬂ' => "fl",
+                'ﬃ' => "ffi",
+                'ﬄ' => "ffl",
+                'ﬅ' or 'ﬆ' => "st",
+                '­' => string.Empty,
+                _ => null,
+            };
+            if (replacement is null)
+            {
+                sb?.Append(c);
+                continue;
+            }
+
+            sb ??= new StringBuilder(text.Length + 8).Append(text, 0, i);
+            sb.Append(replacement);
+        }
+
+        return sb?.ToString() ?? text;
+    }
+
+    /// <summary>
+    /// True when a page's text layer is corrupt rather than missing: replacement characters or
+    /// private-use glyphs (a font whose ligatures have no Unicode mapping) in more than 1% of the
+    /// characters. Such a page is read by OCR instead of being trusted.
+    /// </summary>
+    internal static bool LooksDamaged(string text)
+    {
+        if (text.Length < 20) return false;
+        var bad = 0;
+        foreach (var c in text)
+        {
+            if (c == '�' || (c >= '' && c <= '')) bad++;
+        }
+
+        return bad >= 3 || bad * 100 > text.Length;
     }
 }

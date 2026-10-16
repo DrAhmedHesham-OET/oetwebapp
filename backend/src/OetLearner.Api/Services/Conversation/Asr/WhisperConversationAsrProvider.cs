@@ -95,6 +95,8 @@ public sealed class WhisperConversationAsrProvider(
             form.Add(new StringContent(
                 "OET, Occupational English Test, Sami, Writing, Reading, Listening, Speaking, referral letter, "
                 + "discharge letter, case notes, sub-test. "
+                + "Exam date 15 January 2027, February, March, April, May, June, July, August, September, "
+                + "October, November, December, score 350. "
                 + "الـ Writing والـ Reading والـ Listening والـ Speaking، الـ referral letter والـ case notes."), "prompt");
         }
         form.Add(new StringContent("verbose_json"), "response_format");

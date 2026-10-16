@@ -78,6 +78,52 @@ public sealed class CompanionStudyPlanProposalStore(LearnerDbContext db, TimePro
             .Where(p => p.UserId == userId && p.ThreadId == threadId && p.Kind == ProposalKind)
             .ExecuteDeleteAsync(ct);
     }
+
+    /// <summary>
+    /// Saves what the learner confirmed in the preview (exam date, weekly hours, weak subtests) to their goal,
+    /// exactly as the Goals page does, BEFORE the plan is generated. The generator reads only the saved goal, so
+    /// without this a confirmed new exam date was previewed, then ignored, and the plan was rebuilt for the old
+    /// date while the assistant said the new date was applied. Returns what the plan will now be built from.
+    /// </summary>
+    public async Task<(DateOnly? ExamDate, int? StudyHoursPerWeek, bool ExamDateChanged)> ApplyConfirmedGoalAsync(
+        string userId, CompanionStudyPlanProposal proposal, CancellationToken ct)
+    {
+        var goal = await db.Goals.FirstOrDefaultAsync(g => g.UserId == userId, ct);
+        if (goal is null) return (null, null, false);
+
+        var changed = false;
+        if (proposal.ExamDate is { } examDate && goal.TargetExamDate != examDate)
+        {
+            goal.TargetExamDate = examDate;
+            goal.TargetExamDateSetByUser = true;
+            changed = true;
+        }
+
+        var examDateChanged = changed;
+        if (proposal.StudyHoursPerWeek is { } hours && goal.StudyHoursPerWeek != hours)
+        {
+            goal.StudyHoursPerWeek = hours;
+            changed = true;
+        }
+
+        if (proposal.WeakSubtests is { Count: > 0 } weak)
+        {
+            var json = JsonSerializer.Serialize(weak);
+            if (!string.Equals(goal.WeakSubtestsJson, json, StringComparison.Ordinal))
+            {
+                goal.WeakSubtestsJson = json;
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            goal.UpdatedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+        }
+
+        return (goal.TargetExamDate, goal.StudyHoursPerWeek, examDateChanged);
+    }
 }
 
 /// <summary>A server-held study-plan proposal created by a preview call.</summary>
@@ -296,7 +342,7 @@ public sealed class CompanionCreateStudyPlanTool(
     IStudyPlanGenerator generator) : IAiToolExecutor
 {
     public string Code => "companion_create_study_plan";
-    public string Description => "Create or regenerate the learner's study plan using the proposal previewed earlier. Call only after the learner agrees in a later message.";
+    public string Description => "Create or regenerate the learner's study plan using the proposal previewed earlier, and save the exam date, weekly hours and weak subjects that were previewed. Call only after the learner agrees in a later message.";
     public AiToolCategory Category => AiToolCategory.Write;
     public string JsonSchemaArgs => "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
 
@@ -321,6 +367,9 @@ public sealed class CompanionCreateStudyPlanTool(
         await userLock.WaitAsync(CancellationToken.None);
         try
         {
+            // The learner agreed in this later turn to exactly what was previewed (including a new exam date),
+            // so save it to the goal first: the generator builds from the saved goal only.
+            var applied = await store.ApplyConfirmedGoalAsync(ctx.UserId!, proposal, CancellationToken.None);
             var result = await generator.GenerateAsync(ctx.UserId!, StudyPlanGenerationTrigger.Companion, CancellationToken.None);
             // SAMI Wave 1: fit the fresh plan to the learner’s real week (night shifts,
             // long shifts, travel mode) before telling them it exists.
@@ -345,6 +394,10 @@ public sealed class CompanionCreateStudyPlanTool(
                 template_id = result.TemplateId,
                 rescheduled_for_shifts = shaperReport.MovedItems,
                 dropped_for_travel = shaperReport.DroppedItems,
+                exam_date_used = applied.ExamDate?.ToString("yyyy-MM-dd"),
+                exam_date_changed_by_this_confirmation = applied.ExamDateChanged,
+                study_hours_per_week_used = applied.StudyHoursPerWeek,
+                instruction = "Say the exam date the plan was built for (exam_date_used) and whether it was just updated. rescheduled_for_shifts counts items moved off the learner's night-shift days; never say they were moved because of missed days.",
                 url = "study.plan",
             }));
         }

@@ -78,11 +78,24 @@ public sealed class MistralOcrClient(
         client.BaseAddress = new Uri(baseUrl + "/");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
 
-        using var response = await client.PostAsync(
-            "v1/ocr",
-            new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
-            ct);
-        var body = await response.Content.ReadAsStringAsync(ct);
+        // A busy provider answers 429/502/503/504 for a moment; a scan was refused as "unavailable"
+        // on the first such answer. Two short retries (honouring Retry-After, capped) before giving up.
+        var json = JsonSerializer.Serialize(payload);
+        HttpResponseMessage response;
+        string body;
+        for (var attempt = 0; ; attempt++)
+        {
+            response = await client.PostAsync(
+                "v1/ocr", new StringContent(json, Encoding.UTF8, "application/json"), ct);
+            body = await response.Content.ReadAsStringAsync(ct);
+            var code = (int)response.StatusCode;
+            if (response.IsSuccessStatusCode || attempt >= 2 || code is not (429 or 502 or 503 or 504)) break;
+            var wait = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(1.5 * (attempt + 1));
+            response.Dispose();
+            await Task.Delay(wait > TimeSpan.FromSeconds(4) ? TimeSpan.FromSeconds(4) : wait, ct);
+        }
+
+        using var finalResponse = response;
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException(
                 $"Mistral OCR failed: HTTP {(int)response.StatusCode} {response.ReasonPhrase}. {Truncate(body, 500)}");

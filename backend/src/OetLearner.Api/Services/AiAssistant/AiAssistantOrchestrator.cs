@@ -494,11 +494,19 @@ public sealed class AiAssistantOrchestrator(
             var toolCallsMade = 0;
             var failedToolCalls = 0;
 
+            // An admin QUESTION (no write tool used) is answered after a few look-ups. The admin ceiling above is for
+            // long operator tasks; a factual question that keeps searching internal sources 40 to 75 times and then
+            // times out (live test, 16 Oct 2026) is a failure, not diligence. A turn that has written something is a
+            // task and keeps the long ceiling.
+            const int AdminAnswerRounds = 8;
+            var adminUsedWriteTool = false;
+
             for (int iteration = 0; iteration < maxReActIterations + (isAdminTask ? 1 : 0); iteration++)
             {
                 turnCts.Token.ThrowIfCancellationRequested();
+                var adminAnswerNow = isAdminTask && !adminUsedWriteTool && iteration >= AdminAnswerRounds;
                 var resultsOnly = isAdminTask &&
-                    (iteration == maxReActIterations || taskClock.Elapsed >= TimeSpan.FromMinutes(30));
+                    (iteration == maxReActIterations || taskClock.Elapsed >= TimeSpan.FromMinutes(30) || adminAnswerNow);
 
                 // Build messages array for the LLM. This turn's images ride on
                 // the live user message (never persisted), so history replays
@@ -508,7 +516,9 @@ public sealed class AiAssistantOrchestrator(
                     : history);
                 if (resultsOnly)
                 {
-                    messages.Add(new LlmMessage("user", "The task safety budget has been reached. Return the results already established, what was completed, and any remaining work or blocker. Do not call tools or claim unfinished work is complete."));
+                    messages.Add(new LlmMessage("user", adminAnswerNow
+                        ? "You have looked things up enough for a question. Answer now, in simple friendly words, from what you already found: the exact place first, then short numbered steps. If you could not find something, say so plainly and give the general menu path. Do not call tools and do not mention searching, tools, files or code."
+                        : "The task safety budget has been reached. Return the results already established, what was completed, and any remaining work or blocker. Do not call tools or claim unfinished work is complete."));
                 }
                 var liveUser = messages.LastOrDefault(m => m.Role == "user");
                 if (liveUser is not null && imageAttachments is { Count: > 0 })
@@ -705,6 +715,12 @@ public sealed class AiAssistantOrchestrator(
                     var toolCtx = new AiToolContext(featureCode, userId, null, toolCallMsg.Id, iteration,
                         IsAdmin: string.Equals(role, ApplicationUserRoles.Admin, StringComparison.OrdinalIgnoreCase),
                         ThreadId: threadId, TurnId: userMsg.Id);
+
+                    if (tools.Any(t => string.Equals(t.Code, toolCall.Name, StringComparison.Ordinal)
+                        && t.Category != AiToolCategory.Read))
+                    {
+                        adminUsedWriteTool = true;
+                    }
 
                     string resultJson;
                     bool isError;

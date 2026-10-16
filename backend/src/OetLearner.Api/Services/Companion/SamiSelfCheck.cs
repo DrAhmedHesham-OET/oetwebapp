@@ -628,6 +628,11 @@ public static class SamiSelfCheck
             byTitle.Contains($"({app}/settings/goals)", StringComparison.Ordinal)
             && !byTitle.Contains("oetinyourpocket", StringComparison.OrdinalIgnoreCase));
 
+        var verbLabel = await Guard("[Open Reading practice](https://app.odtpractice.placeholder.invalid/) to begin.", "reading practice");
+        Add(checks, "links.label-verb", "A foreign address whose label is a verb plus a real place name gets that place's own address, not a refusal",
+            verbLabel.Contains($"({app}/reading", StringComparison.Ordinal)
+            && !verbLabel.Contains("placeholder.invalid", StringComparison.OrdinalIgnoreCase));
+
         const string toolUrl = app + "/reading/exam/paper-123?mode=timed";
         var fromTool = await Guard($"[Start]({toolUrl})", "start reading", "{\"url\":\"" + toolUrl + "\"}");
         Add(checks, "links.tool", "A URL the turn's tool returned passes through unchanged",
