@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
@@ -256,8 +257,14 @@ public sealed class FawaterakGateway : IPaymentGateway
             };
             message.Headers.TryAddWithoutValidation("Authorization", "Bearer " + opts.HashApiKey.Trim());
             message.Headers.TryAddWithoutValidation("User-Agent", "OetWithDrHesham/1.0");
-            message.Headers.TryAddWithoutValidation("Content-Type", "application/json");
             message.Headers.TryAddWithoutValidation("Accept", "application/json");
+            // Fawaterak validates the presence of a Content-Type even on its
+            // GET lookup endpoint (see 90-day 400 "content-type field is
+            // required"). Content-Type is a content header, so it must be set
+            // through the (empty) content, not the request headers.
+            var emptyContent = new ByteArrayContent(Array.Empty<byte>());
+            emptyContent.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            message.Content = emptyContent;
 
             using var response = await _http.SendAsync(message, ct);
             var body = await response.Content.ReadAsStringAsync(ct);
