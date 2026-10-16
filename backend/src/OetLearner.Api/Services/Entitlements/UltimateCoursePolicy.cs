@@ -1,9 +1,9 @@
 namespace OetLearner.Api.Services.Entitlements;
 
 /// <summary>
-/// The Ultimate OET Course (owner developer brief, 15 Oct 2026): one flagship package in four profession
-/// SKUs (<c>ultimate-medicine</c>, <c>ultimate-nursing</c>, <c>ultimate-physiotherapy</c>,
-/// <c>ultimate-allied-health</c>), GBP 220 once, 12 calendar months.
+/// The Ultimate OET Course (owner developer brief, 15 Oct 2026, Appendix A adds Pharmacy): one flagship package
+/// in five profession SKUs (<c>ultimate-medicine</c>, <c>ultimate-nursing</c>, <c>ultimate-pharmacy</c>,
+/// <c>ultimate-physiotherapy</c>, <c>ultimate-allied-health</c>), GBP 220 once, 12 calendar months.
 ///
 /// <para>
 /// It is a normal <c>full_course</c> plan (Full Course content, profession scope, Sami by package, TutorBook,

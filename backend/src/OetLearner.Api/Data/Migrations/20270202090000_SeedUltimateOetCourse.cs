@@ -7,7 +7,7 @@ using OetLearner.Api.Data;
 namespace OetLearner.Api.Data.Migrations;
 
 /// <summary>
-/// Ultimate OET Course (owner developer brief, 15 Oct 2026): one flagship package, four profession SKUs, GBP 220
+/// Ultimate OET Course (owner developer brief, 15 Oct 2026, Appendix A adds Pharmacy): one flagship package, five profession SKUs, GBP 220
 /// once, 12 months.
 ///
 /// <list type="bullet">

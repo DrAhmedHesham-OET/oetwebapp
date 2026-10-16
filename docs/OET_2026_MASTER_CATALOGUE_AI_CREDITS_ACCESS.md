@@ -1659,7 +1659,7 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 
 ### Products 51-54 - Ultimate OET Course (owner developer brief, 15 Oct 2026)
 
-One flagship package in four profession SKUs. GBP 220 paid once, access 12 calendar months from purchase, computer-based exams only. Placement: Package #1 at the top of each profession's pricing list; every other package stays underneath.
+One flagship package in five profession SKUs (Pharmacy via Appendix A, 15 Oct 2026). GBP 220 paid once, access 12 calendar months from purchase, computer-based exams only. Placement: Package #1 at the top of each profession's pricing list; every other package stays underneath.
 
 | # | Product | Plan code | Profession |
 | --- | --- | --- | --- |
@@ -1667,6 +1667,7 @@ One flagship package in four profession SKUs. GBP 220 paid once, access 12 calen
 | 52 | Ultimate OET Course - Nursing | `ultimate-nursing` | Nursing |
 | 53 | Ultimate OET Course - Physiotherapy | `ultimate-physiotherapy` | Physiotherapy |
 | 54 | Ultimate OET Course - Modified Allied Health Profession | `ultimate-allied-health` | Modified Allied Health Profession |
+| 55 | Ultimate OET Course - Pharmacy | `ultimate-pharmacy` | Pharmacy |
 
 **Website description:** Computer-Based Exams Only. Your complete A-Z OET course, unlimited website assessments and personalised premium support - all in one package.
 

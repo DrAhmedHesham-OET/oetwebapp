@@ -1152,7 +1152,7 @@ Leave one-way drills behind. Speak live with a responsive virtual patient in nat
 
 # Ultimate OET Course (Packages 51-54)
 
-> Owner developer brief, 15 Oct 2026. One flagship package in four profession SKUs, listed FIRST in each profession's Full Recorded Courses list. Computer-based exams only. The copy below is the brief's exact front-end text.
+> Owner developer brief, 15 Oct 2026 (Appendix A adds Pharmacy). One flagship package in five profession SKUs, listed FIRST in each profession's Full Recorded Courses list. Computer-based exams only. The copy below is the brief's exact front-end text.
 
 ### 51. Ultimate OET Course - Medicine
 
@@ -1271,6 +1271,35 @@ Leave one-way drills behind. Speak live with a responsive virtual patient in nat
 <!-- plan code: ultimate-allied-health -->
 
 **Not included in this offer:** no "Until You Pass" promise; no extra three-month retake extension; no unlimited human corrections or unlimited human speaking sessions.
+
+### 55. Ultimate OET Course - Pharmacy
+
+**Profession:** Pharmacy | **Duration:** 12 months | **Category:** Ultimate Premium course
+
+**Website description:** Computer-Based Exams Only. The complete A-Z Pharmacy OET preparation experience.
+
+**Access:** 12 months from purchase | **Format:** Recorded course, unlimited computer-based website assessments and personalised premium support
+
+**Price:** GBP 220 - One-Time Payment
+
+#### Included components
+
+- Complete A-Z Pharmacy OET Course - all lessons and sessions
+- Unlimited Computer-Based Listening & Reading Exams on the Website
+- Unlimited Writing Assessments on the Website
+- Unlimited Live Virtual Patient Speaking Assessments on the Website
+- 3 Writing Letters Personally Assessed by Dr Ahmed Hesham
+- 1 Private Speaking Session with an Expert Tutor
+- Super Intelligent OET Chatbot with 24/7 learning guidance
+- Complete 2026 OET TutorBook of Recalls
+- Personalised Study Plans and Priority Support
+- 12 Months Full Premium Access
+
+**Best for:** Computer-based OET candidates who want the full course and unrestricted digital assessment practice.
+
+**ONE COURSE. EVERYTHING INCLUDED.**
+
+<!-- plan code: ultimate-pharmacy -->
 
 ---
 
