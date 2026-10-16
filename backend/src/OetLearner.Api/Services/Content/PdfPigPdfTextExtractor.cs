@@ -148,9 +148,32 @@ public sealed class PdfPigPdfTextExtractor : IPdfTextExtractor
         // Glyphs the font could not map to Unicode come back as empty letters, so the word silently
         // loses them ("Writing" read as "Wring"). Leave one replacement mark per lost glyph so the
         // page is recognised as damaged and sent to OCR instead of being trusted.
-        var lost = markLostGlyphs ? page.Letters.Count(l => string.IsNullOrEmpty(l.Value) || l.Value == "�") : 0;
-        if (lost >= 3) builder.Append('\n').Append('�', Math.Min(lost, 20));
+        var lost = markLostGlyphs
+            ? page.Letters.Count(l => string.IsNullOrEmpty(l.Value) || l.Value == "�") + GapsInsideWords(words)
+            : 0;
+        if (lost >= 1) builder.Append('\n').Append('�', Math.Min(lost, 20));
         return ExpandLigatures(builder.ToString());
+    }
+
+    /// <summary>
+    /// A glyph the font could not map leaves a hole inside its word ("Wring" for "Writing"): the next
+    /// letter starts well past where the previous one ended. Counts those holes.
+    /// </summary>
+    private static int GapsInsideWords(IEnumerable<UglyToad.PdfPig.Content.Word> words)
+    {
+        var holes = 0;
+        foreach (var word in words)
+        {
+            var letters = word.Letters;
+            for (var i = 1; i < letters.Count; i++)
+            {
+                var gap = letters[i].StartBaseLine.X - letters[i - 1].EndBaseLine.X;
+                var width = Math.Max(letters[i - 1].Width, 1);
+                if (gap > 0.6 * width && gap > 1.5) holes++;
+            }
+        }
+
+        return holes;
     }
 
     /// <summary>
@@ -204,6 +227,6 @@ public sealed class PdfPigPdfTextExtractor : IPdfTextExtractor
             if (c == '�' || (c >= '' && c <= '')) bad++;
         }
 
-        return bad >= 3 || bad * 100 > text.Length;
+        return bad >= 1;
     }
 }

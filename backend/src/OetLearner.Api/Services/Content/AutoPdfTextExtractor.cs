@@ -177,12 +177,12 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
 
         if (total > 0 && weak.Count == 0)
         {
-            return new PdfPagesExtraction(Build(texts, Array.Empty<int>()), "not_needed", null);
+            return new PdfPagesExtraction(Build(texts, Array.Empty<int>(), damaged), "not_needed", null);
         }
 
         if (string.Equals(options.Provider, "pdfpig", StringComparison.OrdinalIgnoreCase))
         {
-            return new PdfPagesExtraction(Build(texts, weak), "disabled", null);
+            return new PdfPagesExtraction(Build(texts, weak, damaged), "disabled", null);
         }
 
         var azureConfigured =
@@ -204,7 +204,7 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
         var mistralConfigured = !string.IsNullOrWhiteSpace(mistralKey);
         if (!azureConfigured && !mistralConfigured)
         {
-            return new PdfPagesExtraction(Build(texts, weak), "not_configured", null);
+            return new PdfPagesExtraction(Build(texts, weak, damaged), "not_configured", null);
         }
 
         IReadOnlyList<string>? recognised = null;
@@ -239,8 +239,17 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
             }
             else if (mistralPages is null)
             {
-                // The call itself failed; distinguish it from "it ran and read nothing".
-                return new PdfPagesExtraction(Build(texts, weak), "unavailable", "mistral-ocr");
+                // The call itself failed (rate limit, outage). Read the page images locally before
+                // giving up, so a provider outage is not a refusal for every scan.
+                var local = PdfScanOcr.Read(bytes, weak, _logger, ct);
+                if (local is null)
+                {
+                    // Distinguish a failed call from "it ran and read nothing".
+                    return new PdfPagesExtraction(Build(texts, weak, damaged), "unavailable", "mistral-ocr");
+                }
+
+                recognised = local;
+                provider = "tesseract";
             }
         }
 
@@ -248,7 +257,7 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
         {
             // Azure answered with nothing usable and Mistral is not configured, or both ran.
             var status = attempted ? "no_text" : "not_configured";
-            return new PdfPagesExtraction(Build(texts, weak), status, provider);
+            return new PdfPagesExtraction(Build(texts, weak, damaged), status, provider);
         }
 
         // A provider that returned fewer entries than the document has pages cannot be
@@ -290,6 +299,16 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
             }
         }
 
+        // A damaged page the recognition could not improve keeps its own text, minus the marks.
+        foreach (var index in damaged)
+        {
+            if (index < total && sources[index] != "ocr")
+            {
+                texts[index] = texts[index].Replace("�", string.Empty).Trim();
+                sources[index] = "embedded";
+            }
+        }
+
         var pages = new List<PdfPageContent>(total);
         for (var i = 0; i < total; i++)
         {
@@ -302,9 +321,16 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
         return new PdfPagesExtraction(pages, outcome, provider);
     }
 
-    private static List<PdfPageContent> Build(string[] texts, IReadOnlyCollection<int> weakIndexes)
+    private static List<PdfPageContent> Build(string[] texts, IReadOnlyCollection<int> weakIndexes, IReadOnlySet<int> damaged)
     {
-        var weak = new HashSet<int>(weakIndexes);
+        // A damaged page that nothing could re-read keeps its text (the best available), minus the marks.
+        for (var i = 0; i < texts.Length; i++)
+        {
+            if (damaged.Contains(i)) texts[i] = texts[i].Replace("�", string.Empty).Trim();
+        }
+
+        var weakSet = new HashSet<int>(weakIndexes.Where(i => !damaged.Contains(i) || texts[i].Length < MinPageChars));
+        var weak = weakSet;
         var pages = new List<PdfPageContent>(texts.Length);
         for (var i = 0; i < texts.Length; i++)
         {
