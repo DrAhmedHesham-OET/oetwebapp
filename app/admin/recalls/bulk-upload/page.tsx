@@ -29,7 +29,7 @@ export default function AdminRecallsBulkUploadPage() {
             This route previously inserted active rows and could overwrite existing terms. It is now blocked. Use the safe importer for every Recalls batch.
           </InlineAlert>
           <Button variant="primary" asChild>
-            <Link href="/admin/content/vocabulary/import">Open safe Vocabulary import</Link>
+            <Link href="/admin/content/import?view=vocabulary">Open safe Vocabulary import</Link>
           </Button>
         </div>
       </SettingsSection>

@@ -587,6 +587,7 @@ export function isContentWorkspace(pathname: string | null | undefined): boolean
   if (normalized === '/admin/content/new') return true;
 
   const hubSubRoutes = [
+    'ai-draft',
     'analytics',
     'answer-reports',
     'conversation',
@@ -648,7 +649,8 @@ const adminPageTitleRules: AdminPageTitleRule[] = [
   { prefix: '/admin/content/quality', title: 'Content Quality' },
   { prefix: '/admin/content/papers', title: 'Content Papers' },
   { prefix: '/admin/content/imports/real-content-folder', title: 'Real Content Import' },
-  { prefix: '/admin/content/import', title: 'Content Import' },
+  { prefix: '/admin/content/import', title: 'Import' },
+  { prefix: '/admin/content/ai-draft', title: 'AI Draft' },
   { prefix: '/admin/content/generation', title: 'Content Generation' },
   { prefix: '/admin/content/hierarchy', title: 'Content Hierarchy' },
   { prefix: '/admin/content/answer-reports', title: 'Answer reports' },

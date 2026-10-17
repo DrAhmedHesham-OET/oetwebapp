@@ -77,7 +77,7 @@ const AI_LINKS: AdminHubLink[] = [
     icon: <ScanText className="h-5 w-5" />,
   },
   {
-    href: '/admin/writing/ai-draft',
+    href: '/admin/content/ai-draft?view=writing',
     title: 'AI draft',
     description: 'Configure the AI draft-generation pipeline for Writing.',
     icon: <Sparkles className="h-5 w-5" />,

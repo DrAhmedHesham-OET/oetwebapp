@@ -136,6 +136,19 @@ const nextConfig: NextConfig = {
       { source: '/admin/reading/assignments', destination: '/admin/review/quality?view=reading', permanent: false },
       { source: '/admin/reading/cohort', destination: '/admin/review/quality?view=cohort', permanent: false },
       { source: '/admin/placement', destination: '/admin/review/quality?view=placement', permanent: false },
+      // Admin Content consolidation: every import is a tab of /admin/content/import and every AI draft
+      // generator a tab of /admin/content/ai-draft (the two Writing draft pages were the same generator).
+      { source: '/admin/content/papers/import', destination: '/admin/content/import?view=papers', permanent: false },
+      { source: '/admin/content/imports/real-content-folder', destination: '/admin/content/import?view=folder', permanent: false },
+      { source: '/admin/content/vocabulary/import', destination: '/admin/content/import?view=vocabulary', permanent: false },
+      { source: '/admin/content/speaking/role-play-cards/import', destination: '/admin/content/import?view=cards', permanent: false },
+      { source: '/admin/writing/ai-draft', destination: '/admin/content/ai-draft?view=writing', permanent: false },
+      { source: '/admin/content/writing/ai-draft', destination: '/admin/content/ai-draft?view=writing', permanent: false },
+      { source: '/admin/content/vocabulary/ai-draft', destination: '/admin/content/ai-draft?view=vocabulary', permanent: false },
+      { source: '/admin/content/grammar/ai-draft', destination: '/admin/content/ai-draft?view=grammar', permanent: false },
+      { source: '/admin/content/pronunciation/ai-draft', destination: '/admin/content/ai-draft?view=pronunciation', permanent: false },
+      { source: '/admin/content/speaking/drills/ai-draft', destination: '/admin/content/ai-draft?view=drills', permanent: false },
+      { source: '/admin/content/speaking/role-play-cards/ai-draft', destination: '/admin/content/ai-draft?view=cards', permanent: false },
     ]);
   },
   async headers() {

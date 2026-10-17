@@ -364,7 +364,7 @@ export default function AdminListeningPapersPage() {
             </Link>
           </Button>
           <Button variant="outline" size="sm" asChild>
-            <Link href="/admin/content/papers/import">
+            <Link href="/admin/content/import?view=papers">
               Bulk ZIP import
             </Link>
           </Button>

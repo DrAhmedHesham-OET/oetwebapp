@@ -603,10 +603,10 @@ export default function AdminVocabularyPage() {
         actions={
           <>
             <Button variant="secondary" size="sm" asChild>
-              <Link href="/admin/content/vocabulary/import"><Upload className="mr-1.5 h-4 w-4" />Import CSV</Link>
+              <Link href="/admin/content/import?view=vocabulary"><Upload className="mr-1.5 h-4 w-4" />Import CSV</Link>
             </Button>
             <Button variant="secondary" size="sm" asChild>
-              <Link href="/admin/content/vocabulary/ai-draft"><Sparkles className="mr-1.5 h-4 w-4" />AI draft</Link>
+              <Link href="/admin/content/ai-draft?view=vocabulary"><Sparkles className="mr-1.5 h-4 w-4" />AI draft</Link>
             </Button>
             <Button variant="primary" size="sm" asChild>
               <Link href="/admin/content/vocabulary/new"><Plus className="mr-1.5 h-4 w-4" />New term</Link>

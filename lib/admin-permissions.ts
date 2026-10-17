@@ -238,7 +238,10 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin/content/grammar/ai-draft': [AdminPermission.ContentWrite],
   '/admin/content/grammar/lessons/new': [AdminPermission.ContentWrite],
   '/admin/content/grammar/topics': [AdminPermission.ContentWrite],
-  '/admin/content/import': [AdminPermission.ContentWrite],
+  // Import hub: union of its tabs (the content-folder tab also allows ContentPublish); HubTabs filters per tab.
+  '/admin/content/import': [AdminPermission.ContentWrite, AdminPermission.ContentPublish],
+  // AI draft hub: every draft generator needed ContentWrite. Explicit, or the /admin/content prefix (read-only roles) would apply.
+  '/admin/content/ai-draft': [AdminPermission.ContentWrite],
   '/admin/content/materials': [AdminPermission.ContentRead],
   '/admin/content/answer-reports': [AdminPermission.ContentRead],
   '/admin/content/media': [AdminPermission.ContentRead],

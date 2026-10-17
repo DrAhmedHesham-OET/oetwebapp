@@ -297,7 +297,7 @@ export default function AdminSpeakingDrillsPage() {
       filters={filtersNode}
       actions={
         <Button asChild variant="outline">
-          <Link href="/admin/content/speaking/drills/ai-draft">AI-assisted draft</Link>
+          <Link href="/admin/content/ai-draft?view=drills">AI-assisted draft</Link>
         </Button>
       }
     >

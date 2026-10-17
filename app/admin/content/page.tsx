@@ -74,8 +74,8 @@ const hubSections: HubSection[] = [
     description: 'Bring content into the system at scale, draft new items with AI, and keep the catalogue organised.',
     links: [
       { href: '/admin/content/import', title: 'Bulk Import', description: 'CSV and ZIP imports with required source provenance and audit trail.', icon: <Upload className="h-5 w-5" /> },
-      { href: '/admin/content/papers/import', title: 'Paper ZIP Import', description: 'Mission-critical chunked ZIP import that maps files to typed paper assets.', icon: <Upload className="h-5 w-5" />, badge: 'Canonical', badgeVariant: 'success' },
-      { href: '/admin/content/imports/real-content-folder', title: 'Real Content Folder Import', description: 'Upload the Project Real Content folder ZIP, review parsed proposals, and commit drafts.', icon: <Upload className="h-5 w-5" />, badge: 'OET', badgeVariant: 'primary' },
+      { href: '/admin/content/import?view=papers', title: 'Paper ZIP Import', description: 'Mission-critical chunked ZIP import that maps files to typed paper assets.', icon: <Upload className="h-5 w-5" />, badge: 'Canonical', badgeVariant: 'success' },
+      { href: '/admin/content/import?view=folder', title: 'Real Content Folder Import', description: 'Upload the Project Real Content folder ZIP, review parsed proposals, and commit drafts.', icon: <Upload className="h-5 w-5" />, badge: 'OET', badgeVariant: 'primary' },
       { href: '/admin/content/generation', title: 'AI Generation', description: 'Grounded AI drafts routed via the AI gateway with rulebook and scoring guardrails.', icon: <Sparkles className="h-5 w-5" /> },
       { href: '/admin/content/hierarchy', title: 'Hierarchy', description: 'Programs, tracks, modules, lessons, and packages.', icon: <GitBranch className="h-5 w-5" /> },
     ],

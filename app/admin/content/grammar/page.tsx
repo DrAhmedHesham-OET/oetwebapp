@@ -181,7 +181,7 @@ export default function AdminGrammarDashboard() {
               </Link>
             </Button>
             <Button variant="outline" size="sm" asChild>
-              <Link href="/admin/content/grammar/ai-draft">
+              <Link href="/admin/content/ai-draft?view=grammar">
                 <Wand2 className="mr-2 h-4 w-4" /> AI draft
               </Link>
             </Button>

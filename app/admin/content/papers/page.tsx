@@ -230,7 +230,7 @@ export default function ContentPapersListPage() {
             <Plus className="w-4 h-4 mr-1.5" /> New paper
           </Button>
           <Button variant="outline" size="sm" asChild>
-            <Link href="/admin/content/papers/import">Bulk import</Link>
+            <Link href="/admin/content/import?view=papers">Bulk import</Link>
           </Button>
         </div>
       ) : undefined}

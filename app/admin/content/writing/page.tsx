@@ -387,7 +387,7 @@ export default function AdminWritingPapersPage() {
         </Link>
       </Button>
       <Button asChild variant="secondary" size="sm">
-        <Link href="/admin/content/papers/import">Bulk ZIP import</Link>
+        <Link href="/admin/content/import?view=papers">Bulk ZIP import</Link>
       </Button>
     </>
   ) : null;
