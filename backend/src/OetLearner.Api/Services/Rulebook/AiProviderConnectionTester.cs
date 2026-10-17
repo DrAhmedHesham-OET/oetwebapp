@@ -944,7 +944,8 @@ public sealed class AiProviderConnectionTester(
     private static HttpRequestMessage BuildOcrDeepProbe(string baseUrl, string apiKey, string? defaultModel)
     {
         var url = new Uri(StripTrailingV1(baseUrl) + "/v1/ocr", UriKind.Absolute);
-        var model = string.IsNullOrWhiteSpace(defaultModel) ? "mistral-ocr-latest" : defaultModel;
+        // Project rule: OCR always uses Mistral's latest OCR model.
+        var model = "mistral-ocr-latest";
         var dataUrl = "data:application/pdf;base64," + Convert.ToBase64String(BuildTinyProbePdf());
         var req = new HttpRequestMessage(HttpMethod.Post, url);
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);

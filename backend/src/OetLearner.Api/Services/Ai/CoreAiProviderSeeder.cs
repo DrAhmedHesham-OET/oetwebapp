@@ -139,6 +139,19 @@ public sealed class CoreAiProviderSeeder(
                     inserted++;
                 }
             }
+            // Mistral OCR: project rule pins OCR to Mistral's latest OCR model
+            // (mistral-ocr-latest = Mistral OCR 4.1). Any row still carrying an
+            // older/blank model is normalised on boot. Admin-pasted keys and the
+            // Active flag are left alone.
+            var mistralOcr = await db.AiProviders.FirstOrDefaultAsync(p => p.Code == "mistral-ocr", cancellationToken);
+            if (mistralOcr is not null
+                && !string.Equals(mistralOcr.DefaultModel?.Trim(), "mistral-ocr-latest", StringComparison.OrdinalIgnoreCase))
+            {
+                mistralOcr.DefaultModel = "mistral-ocr-latest";
+                mistralOcr.UpdatedAt = DateTimeOffset.UtcNow;
+                inserted++;
+            }
+
             // Voyage embeddings: a row still on the model it was first seeded with was never chosen by an
             // owner, so it moves to the current flagship (and its price) once. The key, the Active flag and
             // any model the owner picked are left alone. The vector tag changes with the model, so the

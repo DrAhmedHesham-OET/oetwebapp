@@ -152,9 +152,9 @@ Listening Part A Claude call are direct) but each writes exactly one
 
 | Feature code | Provider | Notes |
 |---|---|---|
-| `ocr.listening.parta` | `mistral-ocr` | OCR of Listening Part A question paper + answer key |
-| `ocr.content.pdf_fallback` | `mistral-ocr` | Scanned-PDF fallback in `AutoPdfTextExtractor` (covers all content/question-bank imports) |
-| `ocr.writing.handwriting` | `mistral-ocr` | OCR of a learner's handwritten Writing submission |
+| `ocr.listening.parta` | `mistral-ocr` | OCR of Listening Part A question paper + answer key (model pinned to `mistral-ocr-latest` = Mistral OCR 4.1) |
+| `ocr.content.pdf_fallback` | `mistral-ocr` | Scanned-PDF fallback in `AutoPdfTextExtractor` (covers all content/question-bank imports) (model pinned to `mistral-ocr-latest`) |
+| `ocr.writing.handwriting` | `mistral-ocr` | OCR of a learner's handwritten Writing submission (model pinned to `mistral-ocr-latest`) |
 | `listening.parta.extract` | `anthropic` | Claude manifest-structuring (`claude-sonnet-4-6`) with real token counts + cost |
 | `stt.speaking.transcribe` | `whisper-asr` | Speaking attempt transcription |
 | `stt.pronunciation.transcribe` | `whisper-asr` | Pronunciation ASR transcription |

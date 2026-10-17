@@ -41,7 +41,14 @@ public sealed class MistralOcrClient(
     /// <summary>Registry <c>Code</c> admins must use for the Mistral OCR row.</summary>
     public const string ProviderCode = "mistral-ocr";
     private const string DefaultBaseUrl = "https://api.mistral.ai";
-    private const string DefaultModel = "mistral-ocr-latest";
+
+    /// <summary>
+    /// Project rule (owner directive): OCR always runs on Mistral's latest OCR model.
+    /// Pinned here so every OCR pass — regardless of what an admin types into the
+    /// row's <c>DefaultModel</c> — uses <c>mistral-ocr-latest</c> (= Mistral OCR 4.1).
+    /// The row's <c>DefaultModel</c> is display/audit only.
+    /// </summary>
+    public const string DefaultModel = "mistral-ocr-latest";
 
     public async Task<MistralOcrResult> OcrToMarkdownAsync(byte[] documentBytes, string mimeType, CancellationToken ct)
     {
@@ -53,7 +60,9 @@ public sealed class MistralOcrClient(
                 $"Mistral OCR provider '{ProviderCode}' is not registered. Add a row in /admin/ai-providers with Code={ProviderCode}.");
 
         var baseUrl = NormalizeBaseUrl(string.IsNullOrWhiteSpace(row.BaseUrl) ? DefaultBaseUrl : row.BaseUrl);
-        var model = string.IsNullOrWhiteSpace(row.DefaultModel) ? DefaultModel : row.DefaultModel;
+        // Project rule: OCR always uses the latest Mistral OCR model, regardless of
+        // the row's DefaultModel (display/audit only). See DefaultModel.
+        var model = DefaultModel;
         var apiKey = await registry.GetPlatformKeyAsync(ProviderCode, ct)
             ?? throw new InvalidOperationException($"Platform API key missing for provider {ProviderCode}. Paste a key into the '{ProviderCode}' row in /admin/ai-providers.");
 
