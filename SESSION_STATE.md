@@ -2,10 +2,10 @@
 
 Session: paper-based-writing
 Goal: Paper-Based Writing Assessment (owner brief "OET_Writing_Paper_Based_Design v2.0", 16 Oct 2026): a second submission format of the existing Writing assessment - 5 min reading + 40 min handwriting on paper (server-authoritative clock), 15-min upload-only window, multi-page photo/PDF upload with phone QR handoff, two independent reads plus a confidence gate, admin hold queue, then the existing grader, reviewer, report and credits. Shipped ON for everyone (owner decision 2026-10-17).
-Mode: verify
+Mode: done
 Updated: 2026-10-17T12:00:00Z
 Branch: main
-HEAD: e8b403348
+HEAD: ffa655170
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -36,7 +36,7 @@ Build the Paper-Based Writing format inside the existing Writing platform withou
 - [ ] AC-4 Two reads + confidence gate; uncertain clinical text is held for admin or re-upload, never scored silently; originals stored immutably and retained per policy.
 - [ ] AC-5 Verified text enters the existing grader, reviewer, report, credits and history; Paper-Based label, original pages, read-only transcript, report-error.
 - [ ] AC-6 Admin: switches by profession/package/candidate, settings, metrics and cost split, held queue, self-check.
-- [ ] AC-7 `Build images` and `Deploy production` green for the shipped SHA; live health ok.
+- [x] AC-7 `Build images` 38989588512 SUCCESS and `Deploy production` 38989971223 SUCCESS for ffa655170; live web+api health ok, migrations ok.
 
 ## Decisions (do not revisit)
 
@@ -69,8 +69,8 @@ Build the Paper-Based Writing format inside the existing Writing platform withou
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
 | ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| build | build-images.yml | pending pnpm run ship | NOT RUN |
-| deploy | production-deploy.yml | pending pnpm run ship | NOT RUN |
+| build | build-images.yml | 38989588512 | SUCCESS |
+| deploy | production-deploy.yml | 38989971223 | SUCCESS |
 
 ## Blockers
 
@@ -78,4 +78,4 @@ Build the Paper-Based Writing format inside the existing Writing platform withou
 
 ## Next action
 
-1. Apply the independent review findings, commit with explicit paths, run `pnpm run ship`, watch Build images + Deploy production for this SHA, then `pnpm run ax:record`.
+1. Owner QA (not tested - owner QA): AC-1..AC-6 are implemented and live but untested; run the UAT matrix in docs/WRITING-PAPER-BASED.md section 8 with real scans, then confirm the Mistral OCR key and the `gemini-text` row in /admin/ai-providers.
