@@ -711,6 +711,8 @@ const adminPageTitleRules: AdminPageTitleRule[] = [
   { prefix: '/admin/notifications', title: 'Notifications' },
   { prefix: '/admin/webhooks', title: 'Webhooks' },
   { prefix: '/admin/billing/pricing', title: 'Pricing' },
+  { prefix: '/admin/billing/payments', title: 'Payments' },
+  { prefix: '/admin/billing/orders', title: 'Orders' },
   { prefix: '/admin/billing/storefront', title: 'Catalog Storefront' },
   { prefix: '/admin/billing/subscriptions-packages', title: 'Subscriptions & Packages' },
   { prefix: '/admin/billing/sami-pricing', title: 'Sami Pricing' },

@@ -508,7 +508,7 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
           tone: 'success',
           message: 'Plan created and linked to Subscriptions & Packages. Set its learner-facing name, description and features there.',
           link: createdCode
-            ? { href: `/admin/billing/subscriptions-packages?code=${encodeURIComponent(createdCode)}`, label: 'Open in Subscriptions & Packages' }
+            ? { href: `/admin/billing/pricing?tab=packages&code=${encodeURIComponent(createdCode)}`, label: 'Open in Subscriptions & Packages' }
             : undefined,
         });
       }
@@ -652,7 +652,7 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
             <p className="text-xs leading-5 text-muted" data-testid="plan-package-managed-note">
               The learner-facing name and description are derived from the package record.{' '}
               <Link
-                href={`/admin/billing/subscriptions-packages?code=${encodeURIComponent(form.code)}`}
+                href={`/admin/billing/pricing?tab=packages&code=${encodeURIComponent(form.code)}`}
                 className="font-medium text-primary hover:underline"
               >
                 Edit them in Subscriptions &amp; Packages

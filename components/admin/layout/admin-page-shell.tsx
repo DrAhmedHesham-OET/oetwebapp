@@ -4,6 +4,7 @@ import * as React from 'react';
 
 import { cn } from '@/lib/utils';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { useEmbedded } from '@/components/admin/embedded';
 
 /**
  * AdminPageShell — minimal inner content shell shared by every admin layout template.
@@ -156,6 +157,19 @@ const AdminPageShell = React.forwardRef<HTMLDivElement, AdminPageShellProps>(
     },
     ref,
   ) => {
+    const embedded = useEmbedded();
+
+    // Inside a hub tab: no container padding, skip link or landmark of its own.
+    if (embedded) {
+      return (
+        <div ref={ref} data-slot="admin-page-shell" className="space-y-6" {...rest}>
+          <AdminPageShellErrorBoundary fallback={errorFallback}>
+            <React.Suspense fallback={loadingFallback ?? <DefaultLoadingFallback />}>{children}</React.Suspense>
+          </AdminPageShellErrorBoundary>
+        </div>
+      );
+    }
+
     return (
       <div ref={ref} data-slot="admin-page-shell" {...rest}>
         {hideSkipLink ? null : (

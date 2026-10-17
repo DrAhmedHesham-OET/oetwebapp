@@ -6,6 +6,8 @@ import { ArrowLeft, ChevronRight } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/admin/ui/skeleton';
+import { InfoTip } from '@/components/admin/ui/info-tip';
+import { useEmbedded } from '@/components/admin/embedded';
 
 /**
  * PageHeader — required atop every admin route per the macrostructure spec
@@ -110,8 +112,17 @@ export const PageHeader = React.forwardRef<HTMLElement, PageHeaderProps>(
     },
     ref,
   ) => {
+    const embedded = useEmbedded();
+
     if (loading) {
       return <PageHeaderSkeleton className={className} />;
+    }
+
+    // Inside a hub tab the hub owns the title; keep only the page's action buttons.
+    if (embedded) {
+      return actions ? (
+        <div className="mb-4 flex flex-wrap items-center justify-end gap-2">{actions}</div>
+      ) : null;
     }
 
     return (
@@ -153,12 +164,13 @@ export const PageHeader = React.forwardRef<HTMLElement, PageHeaderProps>(
               </span>
             ) : null}
             <div className="min-w-0 flex-1">
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-admin-fg-strong leading-tight">
-                {title}
-              </h1>
-              {description ? (
-                <p className="mt-1 text-sm text-admin-fg-muted">{description}</p>
-              ) : null}
+              <div className="flex items-center gap-1">
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-admin-fg-strong leading-tight">
+                  {title}
+                </h1>
+                {/* The intro paragraph lives behind an "i" so titles stay short. */}
+                {description ? <InfoTip label={`About ${title}`}>{description}</InfoTip> : null}
+              </div>
             </div>
           </div>
         </div>

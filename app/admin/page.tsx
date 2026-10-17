@@ -193,7 +193,7 @@ function DashboardContent({
         value={totalAlertCount.toLocaleString()}
         tone={totalAlertCount > 0 ? 'warning' : 'success'}
         icon={<Receipt className="h-4 w-4" />}
-        href="/admin/billing/manual-payments"
+        href="/admin/billing/orders"
       />,
       <KpiTile
         key="failedInvoices"

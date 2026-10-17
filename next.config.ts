@@ -94,6 +94,20 @@ const nextConfig: NextConfig = {
       // Writing "Revise & Resubmit" is retired: old bookmarks and in-flight links
       // to the revise page land on that letter's result instead of a 404.
       { source: '/writing/submissions/:id/revise', destination: '/writing/submissions/:id/results', permanent: false },
+      // Admin Billing consolidation: catalog editors live as tabs of Pricing, payment setup on one
+      // Payments page, orders + refunds on one Orders page. Temporary (307) while the layout settles;
+      // the query string (?code=, ?tab=fulfilment ...) is carried over, and backend alert links
+      // (AdminAlertService) keep working. The coupon detail page /coupons/:code is not moved.
+      { source: '/admin/billing/storefront', destination: '/admin/billing/pricing?tab=storefront', permanent: false },
+      { source: '/admin/billing/subscriptions-packages', destination: '/admin/billing/pricing?tab=packages', permanent: false },
+      { source: '/admin/billing/coupons', destination: '/admin/billing/pricing?tab=coupons', permanent: false },
+      { source: '/admin/billing/payment-gateways', destination: '/admin/billing/payments?view=gateways', permanent: false },
+      { source: '/admin/billing/payment-methods', destination: '/admin/billing/payments?view=methods', permanent: false },
+      { source: '/admin/billing/stripe-accounts', destination: '/admin/billing/payments?view=stripe', permanent: false },
+      { source: '/admin/billing/bank-accounts', destination: '/admin/billing/payments?view=bank', permanent: false },
+      { source: '/admin/billing/gateway-routes', destination: '/admin/billing/payments?view=routes', permanent: false },
+      { source: '/admin/billing/manual-payments', destination: '/admin/billing/orders?view=orders', permanent: false },
+      { source: '/admin/billing/refunds', destination: '/admin/billing/orders?view=refunds', permanent: false },
     ]);
   },
   async headers() {

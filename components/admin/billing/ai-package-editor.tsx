@@ -506,7 +506,7 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
             <p className="text-xs leading-5 text-muted" data-testid="ai-package-managed-note">
               The learner-facing name and description are derived from the package record.{' '}
               <Link
-                href={`/admin/billing/subscriptions-packages?code=${encodeURIComponent(form.code)}`}
+                href={`/admin/billing/pricing?tab=packages&code=${encodeURIComponent(form.code)}`}
                 className="font-medium text-primary hover:underline"
               >
                 Edit them in Subscriptions &amp; Packages

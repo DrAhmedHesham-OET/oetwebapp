@@ -212,6 +212,8 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin/documentation-center/:param': [AdminPermission.SystemAdmin],
   '/admin/billing': [AdminPermission.BillingRead],
   '/admin/billing/pricing': [AdminPermission.BillingRead],
+  '/admin/billing/payments': [AdminPermission.BillingRead],
+  '/admin/billing/orders': [AdminPermission.BillingRead],
   '/admin/business-intelligence': [AdminPermission.QualityAnalytics],
   '/admin/bulk-operations': [AdminPermission.SystemAdmin],
   '/admin/calibration/speaking': [AdminPermission.ReviewOps],
