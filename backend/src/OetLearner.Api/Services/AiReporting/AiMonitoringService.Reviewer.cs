@@ -19,7 +19,7 @@ public sealed partial class AiMonitoringService
     private const long AbnormalMinTokens = 50_000;
     private const double AbnormalMedianMultiple = 2.5;
     public const string AbnormalRuleText =
-        "A review is flagged abnormal at 250,000 tokens, or (with 10+ reviews in the window) at 50,000+ tokens and 2.5x the window median.";
+        "A review is flagged abnormal at 250,000 tokens, or (with 10+ reviews of its type in the window) at 50,000+ tokens and 2.5x that type's median.";
 
     private sealed record ReviewRow(
         DateTimeOffset At, string FeatureCode, string ProviderId, int PromptTokens, int CompletionTokens,
@@ -45,9 +45,15 @@ public sealed partial class AiMonitoringService
         var priced = await AiUsageLedger.LoadGroupsAsync(db, start, end, null, ct, r => ReviewerCodes.Contains(r.FeatureCode));
 
         var totals = rows.Select(r => r.Total).OrderBy(x => x).ToList();
-        var median = totals.Count > 0 ? totals[totals.Count / 2] : 0L;
-        bool IsAbnormal(long tokens) => tokens >= AbnormalAbsoluteTokens
-            || (totals.Count >= 10 && tokens >= AbnormalMinTokens && tokens >= AbnormalMedianMultiple * median);
+
+        // The median is taken per review type: a Writing review is normally ~100k tokens and a Speaking review far less,
+        // so one shared median would flag every normal Writing review.
+        var medians = rows.GroupBy(r => r.FeatureCode, StringComparer.Ordinal)
+            .Where(g => g.Count() >= 10)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.Total).OrderBy(x => x).ElementAt(g.Count() / 2), StringComparer.Ordinal);
+        bool IsAbnormal(ReviewRow r) => r.Total >= AbnormalAbsoluteTokens
+            || (medians.TryGetValue(r.FeatureCode, out var median)
+                && r.Total >= AbnormalMinTokens && r.Total >= AbnormalMedianMultiple * median);
 
         var accounts = rows
             .GroupBy(r => r.ProviderId, StringComparer.Ordinal)
@@ -69,15 +75,16 @@ public sealed partial class AiMonitoringService
                     AvgTokensPerReview: tokens.Count > 0 ? (long?)tokens.Average() : null,
                     P95TokensPerReview: Percentile(tokens, 0.95),
                     MaxTokensPerReview: tokens.Count > 0 ? tokens[^1] : 0L,
-                    AbnormalReviews: g.LongCount(x => IsAbnormal(x.Total)),
+                    AbnormalReviews: g.LongCount(IsAbnormal),
                     EstimatedEquivalentUsd: kind is not null ? Math.Round(ledger.Sum(x => x.PricedUsd), 4) : 0m,
                     CashUsd: kind is null ? Math.Round(ledger.Sum(x => x.IncrementalApiUsd), 4) : 0m);
             })
             .OrderByDescending(a => a.Reviews)
             .ToList();
 
+        var abnormalCount = rows.Count(IsAbnormal);
         var abnormal = rows
-            .Where(r => IsAbnormal(r.Total))
+            .Where(IsAbnormal)
             .OrderByDescending(r => r.Total)
             .Take(10)
             .Select(r => new ReviewerAbnormalReview(r.At, r.ProviderId, r.FeatureCode, r.PromptTokens + (long)r.CacheTokens, r.CompletionTokens))
@@ -88,28 +95,32 @@ public sealed partial class AiMonitoringService
         {
             var biggest = abnormal[0];
             alerts.Add(new MonitoringAlert("reviewer_abnormal_tokens", "warning", "Reviewer prompt unusually large",
-                $"{rows.Count(r => IsAbnormal(r.Total))} review(s) in {window} used an unusually large number of tokens (largest {biggest.InputTokens + biggest.OutputTokens:N0} on {biggest.Account}). Measurement only: reviewer logic is unchanged.",
+                $"{abnormalCount} review(s) in {window} used an unusually large number of tokens (largest {biggest.InputTokens + biggest.OutputTokens:N0} on {biggest.Account}). Measurement only: reviewer logic is unchanged.",
                 ReviewerRoute));
         }
 
-        // Average tokens per review against the seven days before this window.
+        // Average tokens per review against the seven days before this window, per review type (Writing and Speaking
+        // reviews differ by an order of magnitude, so a change in their mix must not look like a surge).
         if (window != "all" && start != DateTimeOffset.MinValue && rows.Count >= 5)
         {
             var baselineStart = start.AddDays(-7);
-            var baseline = await db.AiUsageRecords.AsNoTracking()
+            var baselineRows = await db.AiUsageRecords.AsNoTracking()
                 .Where(r => ReviewerCodes.Contains(r.FeatureCode) && r.CreatedAt >= baselineStart && r.CreatedAt < start
                     && r.Outcome == AiCallOutcome.Success)
-                .Select(r => (long)r.PromptTokens + r.CompletionTokens + (r.CacheWriteTokens ?? 0) + (r.CacheReadTokens ?? 0))
+                .Select(r => new { r.FeatureCode, Total = (long)r.PromptTokens + r.CompletionTokens + (r.CacheWriteTokens ?? 0) + (r.CacheReadTokens ?? 0) })
                 .Take(50_000)
                 .ToListAsync(ct);
-            if (baseline.Count >= 5)
+            foreach (var type in ReviewerCodes)
             {
-                var avgNow = totals.Average();
-                var avgBefore = baseline.Average();
+                var now = rows.Where(r => r.FeatureCode == type).Select(r => r.Total).ToList();
+                var before = baselineRows.Where(r => r.FeatureCode == type).Select(r => r.Total).ToList();
+                if (now.Count < 5 || before.Count < 5) continue;
+                var avgNow = now.Average();
+                var avgBefore = before.Average();
                 if (avgNow >= AbnormalMinTokens && avgNow >= 2 * avgBefore)
                 {
-                    alerts.Add(new MonitoringAlert("reviewer_tokens_surge", "warning", "Reviewer tokens per review surged",
-                        $"Average {avgNow:N0} tokens per review in {window} against {avgBefore:N0} over the previous 7 days.", ReviewerRoute));
+                    alerts.Add(new MonitoringAlert($"reviewer_tokens_surge:{type}", "warning", "Reviewer tokens per review surged",
+                        $"{type}: average {avgNow:N0} tokens per review in {window} against {avgBefore:N0} over the previous 7 days.", ReviewerRoute));
                 }
             }
         }

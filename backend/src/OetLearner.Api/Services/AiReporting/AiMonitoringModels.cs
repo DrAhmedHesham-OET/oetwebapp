@@ -157,7 +157,9 @@ public sealed record SamiModelUsage(
     long InputTokens,
     long OutputTokens,
     decimal CostUsd,
-    long Throttled);
+    long Throttled,
+    // Primary | Fallback | Other. "Other" is comparison, benchmark or pinned traffic, never a failover.
+    string Role = "");
 
 /// <summary>Rolling-window estimate of one OpenCode Go model against the plan limit. The OpenCode console is the truth.</summary>
 public sealed record SamiAllowanceLine(
@@ -185,7 +187,10 @@ public sealed record SamiMonitorReport(
     long Throttled,
     IReadOnlyList<SamiModelUsage> Models,
     IReadOnlyList<SamiAllowanceLine> Allowances,
-    IReadOnlyList<MonitoringAlert> Alerts);
+    IReadOnlyList<MonitoringAlert> Alerts,
+    // Failed primary calls answered by the configured fallback within two minutes (FallbackPct = this / primary calls).
+    long FallbackActivations = 0,
+    long PrimaryRequests = 0);
 
 /// <summary>The OpenCode Go plan Sami runs on (owner upgraded to Go Plus on 2026-10-17). Used by alerts and the monitor.</summary>
 public static class SamiOpenCodePlan

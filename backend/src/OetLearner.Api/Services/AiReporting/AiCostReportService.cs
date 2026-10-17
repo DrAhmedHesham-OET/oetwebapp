@@ -143,7 +143,7 @@ public sealed class AiCostReportService(
         if (sami is not null)
         {
             summary.Insert(summary.Count - 1,
-                $"Candidate Sami (today): {sami.Requests} request(s), {sami.Failures} failed, fallback rate {sami.FallbackPct?.ToString("0.#") ?? "Unknown"}%, {sami.Throttled} throttled; primary {sami.ConfiguredPrimary ?? "Unknown"}, fallback {sami.ConfiguredFallback ?? "none"}.");
+                $"Candidate Sami (today): {sami.Requests} request(s), {sami.Failures} failed, failover rate {sami.FallbackPct?.ToString("0.#") ?? "Unknown"}% ({sami.FallbackActivations} failover(s)), {sami.Throttled} throttled; primary {sami.ConfiguredPrimary ?? "Unknown"}, fallback {sami.ConfiguredFallback ?? "none"}.");
         }
 
         return new AiCostReport(

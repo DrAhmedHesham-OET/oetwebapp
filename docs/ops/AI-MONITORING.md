@@ -41,8 +41,9 @@ utilisation when the sidecar reports it, fallback activity from `AiReviewerRun`.
 usage (for example the ~$0.27 of the 17 Oct Paper-Based test). It is labelled "estimate (NOT cash)" everywhere and is never added to
 cash. Cash is only the paid per-request API spend (including a reviewer fallback to the paid API).
 
-Abnormal review: >= 250,000 tokens, or with 10+ reviews in the window >= 50,000 tokens and >= 2.5x the window median. Alerts: any
-abnormal review; average tokens per review >= 2x the previous 7 days; Codex window >= 75% (critical >= 90%). Thresholds are
+Abnormal review: >= 250,000 tokens, or with 10+ reviews of the same type (Writing / Speaking) in the window >= 50,000 tokens and
+>= 2.5x that type's median (a normal Writing review is ~105k tokens, so a shared median would flag all of them). Alerts: any
+abnormal review; average tokens per review of a type >= 2x the previous 7 days; Codex window >= 75% (critical >= 90%). Thresholds are
 heuristics in `AiMonitoringService.Reviewer.cs`; tune them from real data. The reviewer prompt is not changed to save tokens.
 
 ## Candidate Sami

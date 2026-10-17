@@ -13,18 +13,17 @@ public sealed partial class AiMonitoringService
     private const string OpenCodeProvider = "opencode";
 
     private sealed record SamiRow(
-        string? ProviderId, string? Model, AiCallOutcome Outcome, string? ErrorCode,
+        string? UserId, DateTimeOffset At, string? ProviderId, string? Model, AiCallOutcome Outcome, string? ErrorCode,
         int LatencyMs, int PromptTokens, int CompletionTokens, decimal CostUsd);
 
-    /// <summary>"opencode|deepseek-v4.1-flash|effort=high" and "deepseek-v4.1-flash" are the same model.</summary>
-    internal static string ModelKey(string? model)
-    {
-        if (string.IsNullOrWhiteSpace(model)) return string.Empty;
-        var parts = model.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(p => !p.StartsWith("effort=", StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        return parts.Length == 0 ? string.Empty : parts[^1].ToLowerInvariant();
-    }
+    /// <summary>A failed primary call counts as a failover when the fallback answers the same candidate within this window.</summary>
+    private static readonly TimeSpan FailoverWindow = TimeSpan.FromMinutes(2);
+
+    // Exact comparison of the full model tag ("opencode|deepseek-v4.1-flash|effort=high"): the same model at another
+    // effort, or on another provider, is a different route and must never be counted as the configured one.
+    private static bool SameModel(string? a, string? b)
+        => !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(b)
+           && string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 
     public async Task<SamiMonitorReport> BuildSamiAsync(string window, DateTimeOffset start, DateTimeOffset end, CancellationToken ct)
     {
@@ -36,14 +35,15 @@ public sealed partial class AiMonitoringService
             .OrderByDescending(r => r.CreatedAt)
             .Take(100_000)
             .Select(r => new SamiRow(
-                r.ProviderId, r.Model, r.Outcome, r.ErrorCode, r.LatencyMs, r.PromptTokens, r.CompletionTokens,
-                r.CalculatedCostUsd ?? r.CostEstimateUsd))
+                r.UserId, r.CreatedAt, r.ProviderId, r.Model, r.Outcome, r.ErrorCode, r.LatencyMs, r.PromptTokens,
+                r.CompletionTokens, r.CalculatedCostUsd ?? r.CostEstimateUsd))
             .ToListAsync(ct);
 
         var (primary, fallback) = await ConfiguredSamiModelsAsync(ct);
-        var primaryKey = ModelKey(primary);
 
         static bool IsThrottle(SamiRow r) => r.ErrorCode is "provider_429" or "quota_exhausted";
+
+        string RoleOf(string? model) => SameModel(model, primary) ? "Primary" : SameModel(model, fallback) ? "Fallback" : "Other";
 
         var models = rows
             .GroupBy(r => (Provider: r.ProviderId ?? "unknown", Model: r.Model ?? "unknown"))
@@ -51,10 +51,11 @@ public sealed partial class AiMonitoringService
             {
                 var ok = g.Where(x => x.Outcome == AiCallOutcome.Success).ToList();
                 var lat = ok.Where(x => x.LatencyMs > 0).Select(x => x.LatencyMs).OrderBy(x => x).ToList();
+                var role = RoleOf(g.Key.Model);
                 return new SamiModelUsage(
                     ProviderId: g.Key.Provider,
                     Model: g.Key.Model,
-                    IsPrimary: primaryKey.Length > 0 && ModelKey(g.Key.Model) == primaryKey,
+                    IsPrimary: role == "Primary",
                     Requests: g.LongCount(),
                     Successes: ok.Count,
                     Failures: g.LongCount() - ok.Count,
@@ -64,7 +65,8 @@ public sealed partial class AiMonitoringService
                     InputTokens: g.Sum(x => (long)x.PromptTokens),
                     OutputTokens: g.Sum(x => (long)x.CompletionTokens),
                     CostUsd: Math.Round(g.Sum(x => x.CostUsd), 4),
-                    Throttled: g.LongCount(IsThrottle));
+                    Throttled: g.LongCount(IsThrottle),
+                    Role: role);
             })
             .OrderByDescending(m => m.Requests)
             .ToList();
@@ -73,10 +75,30 @@ public sealed partial class AiMonitoringService
         long successes = rows.Count(r => r.Outcome == AiCallOutcome.Success);
         var throttled = rows.LongCount(IsThrottle);
 
-        // Fallback rate = answered turns served by a model other than the configured primary.
-        var servedByPrimary = models.Where(m => m.IsPrimary).Sum(m => m.Successes);
-        double? fallbackPct = primaryKey.Length > 0 && successes > 0
-            ? Math.Round((successes - servedByPrimary) * 100.0 / successes, 1)
+        // Failover = a failed primary call that the configured fallback then answered for the same candidate. Calls to
+        // any other model (comparison runs, benchmarks, pinned threads) are never counted as a fallback.
+        var primaryRequests = rows.LongCount(r => SameModel(r.Model, primary));
+        long activations = 0;
+        if (!string.IsNullOrWhiteSpace(primary) && !string.IsNullOrWhiteSpace(fallback))
+        {
+            foreach (var candidate in rows.Where(r => r.UserId != null).GroupBy(r => r.UserId))
+            {
+                var calls = candidate.OrderBy(r => r.At).ToList();
+                for (var i = 0; i < calls.Count; i++)
+                {
+                    if (calls[i].Outcome == AiCallOutcome.Success || !SameModel(calls[i].Model, primary)) continue;
+                    for (var j = i + 1; j < calls.Count && calls[j].At - calls[i].At <= FailoverWindow; j++)
+                    {
+                        if (calls[j].Outcome != AiCallOutcome.Success || !SameModel(calls[j].Model, fallback)) continue;
+                        activations++;
+                        break;
+                    }
+                }
+            }
+        }
+
+        double? fallbackPct = primaryRequests > 0 && !string.IsNullOrWhiteSpace(fallback)
+            ? Math.Round(activations * 100.0 / primaryRequests, 1)
             : null;
 
         var allowances = await SamiAllowanceAsync(end, ct);
@@ -95,10 +117,10 @@ public sealed partial class AiMonitoringService
                 $"{throttled} Sami call(s) were throttled or hit a quota in {window}; check the OpenCode console allowance.", SamiRoute));
         }
 
-        if (fallbackPct is >= 25.0 && successes >= 20)
+        if (fallbackPct is >= 25.0 && primaryRequests >= 20)
         {
             alerts.Add(new MonitoringAlert("sami_fallback_rate", "warning", "Sami is leaning on its fallback",
-                $"{fallbackPct:0.#}% of answered Sami turns in {window} were served by the fallback model instead of the primary.", SamiRoute));
+                $"{activations} of {primaryRequests} primary Sami calls in {window} failed and were answered by the fallback model ({fallbackPct:0.#}%).", SamiRoute));
         }
 
         foreach (var a in allowances.Where(a => a.Ratio >= 0.75))
@@ -122,7 +144,9 @@ public sealed partial class AiMonitoringService
             Throttled: throttled,
             Models: models,
             Allowances: allowances,
-            Alerts: alerts);
+            Alerts: alerts,
+            FallbackActivations: activations,
+            PrimaryRequests: primaryRequests);
     }
 
     /// <summary>The routed learner model and the saved fallback, exactly as the gateway resolves them.</summary>

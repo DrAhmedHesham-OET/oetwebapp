@@ -178,6 +178,7 @@ export interface SamiModelUsage {
   outputTokens: number;
   costUsd: number;
   throttled: number;
+  role: 'Primary' | 'Fallback' | 'Other' | string;
 }
 
 export interface SamiMonitorReport {
@@ -189,6 +190,8 @@ export interface SamiMonitorReport {
   successes: number;
   failures: number;
   fallbackPct: number | null;
+  fallbackActivations: number;
+  primaryRequests: number;
   throttled: number;
   models: SamiModelUsage[];
   allowances: Array<{

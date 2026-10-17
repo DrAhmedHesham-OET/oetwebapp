@@ -134,16 +134,19 @@ internal static class AiCostReportSections
 
     // ── Candidate Sami ─────────────────────────────────────────────────────
 
+    private static string RoleLabel(SamiModelUsage m)
+        => !string.IsNullOrEmpty(m.Role) ? m.Role : m.IsPrimary ? "Primary" : "Other";
+
     public static IReadOnlyList<ReportTable> Sami(SamiMonitorReport s)
     {
         var models = new ReportTable("Section G - Candidate Sami routing",
             ["Model", "Role", "Requests", "OK", "Failed", "Success %", "Avg latency", "P95 latency", "Input tokens", "Output tokens", "Est. cost", "Throttled"],
             s.Models.Select(m => new[]
             {
-                $"{m.Model} ({m.ProviderId})", m.IsPrimary ? "Primary" : "Fallback / other", N(m.Requests), N(m.Successes), N(m.Failures),
+                $"{m.Model} ({m.ProviderId})", RoleLabel(m), N(m.Requests), N(m.Successes), N(m.Failures),
                 Pct(m.SuccessPct), Ms(m.AvgLatencyMs), Ms(m.P95LatencyMs), N(m.InputTokens), N(m.OutputTokens), Usd(m.CostUsd), N(m.Throttled),
             }).ToList(),
-            $"Configured primary: {s.ConfiguredPrimary ?? "Unknown"}. Configured fallback: {s.ConfiguredFallback ?? "none"}. Fallback rate this period: {Pct(s.FallbackPct)}. Throttling / quota errors: {N(s.Throttled)}. Claude and Max are never used for candidate Sami.");
+            $"Configured primary: {s.ConfiguredPrimary ?? "Unknown"}. Configured fallback: {s.ConfiguredFallback ?? "none"}. Failover rate this period: {Pct(s.FallbackPct)} ({N(s.FallbackActivations)} of {N(s.PrimaryRequests)} primary calls failed and were answered by the fallback). Rows marked \"Other\" are comparison, benchmark or pinned traffic, never a failover. Throttling / quota errors: {N(s.Throttled)}. Claude and Max are never used for candidate Sami.");
 
         var allowance = new ReportTable($"Sami subscription allowance ({s.PlanName}, estimate from recorded cost)",
             ["Model", "5-hour", "7-day", "30-day", "Highest share of limit"],

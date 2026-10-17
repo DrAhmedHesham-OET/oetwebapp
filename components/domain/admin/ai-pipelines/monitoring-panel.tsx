@@ -61,7 +61,13 @@ function ReviewerSection({ r }: { r: ReviewerUsageReport }) {
         <KpiTile size="sm" label="Reviewer requests" value={fmtCount(r.reviews)} />
         <KpiTile size="sm" label="Input / output tokens" value={`${fmtCount(r.inputTokens)} / ${fmtCount(r.outputTokens)}`} />
         <KpiTile size="sm" label="Tokens per review avg / P95" value={`${fmtCount(r.avgTokensPerReview)} / ${fmtCount(r.p95TokensPerReview)}`} />
-        <KpiTile size="sm" tone="warning" label="Abnormal reviews" value={fmtCount(r.abnormal.length)} hint="Listed below" />
+        <KpiTile
+          size="sm"
+          tone="warning"
+          label="Abnormal reviews"
+          value={fmtCount(r.accounts.reduce((sum, a) => sum + a.abnormalReviews, 0))}
+          hint="Largest 10 listed below"
+        />
         <KpiTile size="sm" tone="success" label="Actual cash (paid API)" value={fmtUsd(r.cashUsd)} hint="Reviewer paid-API fallback only" />
         <KpiTile size="sm" label="Subscription internal estimate" value={fmtUsd(r.subscriptionEquivalentUsd)} hint="NOT cash: flat-rate usage" />
         {r.allowances.map((a) => (
@@ -151,15 +157,22 @@ function SamiSection({ s }: { s: SamiMonitorReport }) {
         <h3 id="sami-monitor-heading" className="text-sm font-semibold text-admin-fg-strong">Candidate Sami routing</h3>
         <p className="mt-1 text-xs text-admin-fg-muted">
           Primary <span className="font-mono">{s.configuredPrimary ?? 'Unknown'}</span>, fallback{' '}
-          <span className="font-mono">{s.configuredFallback ?? 'none'}</span>. Claude and Max are never used for candidate Sami. Alert-only:
-          nothing here blocks a candidate (no AI token quotas).
+          <span className="font-mono">{s.configuredFallback ?? 'none'}</span>. Claude and Max are never used for candidate Sami. A failover is a
+          failed primary call answered by the fallback within two minutes; rows marked other are comparison, benchmark or pinned traffic and
+          are never counted as a failover. Alert-only: nothing here blocks a candidate (no AI token quotas).
         </p>
       </div>
       <Alerts alerts={s.alerts} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiTile size="sm" label="Requests" value={fmtCount(s.requests)} />
         <KpiTile size="sm" tone={s.failures > 0 ? 'danger' : 'default'} label="Failed" value={fmtCount(s.failures)} />
-        <KpiTile size="sm" tone="warning" label="Fallback rate" value={fmtPercent(s.fallbackPct)} hint="Turns served by the fallback model" />
+        <KpiTile
+          size="sm"
+          tone="warning"
+          label="Failover rate"
+          value={fmtPercent(s.fallbackPct)}
+          hint={`${fmtCount(s.fallbackActivations)} of ${fmtCount(s.primaryRequests)} primary calls failed over to the fallback`}
+        />
         <KpiTile size="sm" tone={s.throttled > 0 ? 'danger' : 'default'} label="Throttled / quota errors" value={fmtCount(s.throttled)} />
       </div>
       <div className="overflow-x-auto">
@@ -185,8 +198,12 @@ function SamiSection({ s }: { s: SamiMonitorReport }) {
               <tr key={`${m.providerId}:${m.model}`} className="border-t border-admin-border">
                 <th scope="row" className="px-3 py-2 text-start font-medium text-admin-fg-strong">
                   <span className="font-mono text-xs">{m.model}</span>{' '}
-                  <Badge variant={m.isPrimary ? 'success' : 'default'} intensity="tinted" size="sm">
-                    {m.isPrimary ? 'primary' : 'fallback / other'}
+                  <Badge
+                    variant={m.role === 'Primary' ? 'success' : m.role === 'Fallback' ? 'info' : 'default'}
+                    intensity="tinted"
+                    size="sm"
+                  >
+                    {m.role === 'Primary' ? 'primary' : m.role === 'Fallback' ? 'fallback' : 'other (comparison / pinned)'}
                   </Badge>
                 </th>
                 <td className={td}>{fmtCount(m.requests)}</td>
