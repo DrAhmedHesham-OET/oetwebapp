@@ -35,6 +35,9 @@ public sealed class AiCircuitBreakerStore(
     public const string StateHalfOpen = "half_open";
 
     public static readonly TimeSpan OpenDuration = TimeSpan.FromMinutes(5);
+
+    /// <summary>Longer than the longest hop budget (900 s), so a probe still running is never mistaken for abandoned.</summary>
+    public static readonly TimeSpan ProbeAbandonedAfter = TimeSpan.FromMinutes(20);
     public static readonly TimeSpan ProviderFailureWindow = TimeSpan.FromSeconds(60);
     public const int ProviderFailureThreshold = 5;
 
@@ -97,7 +100,10 @@ public sealed class AiCircuitBreakerStore(
 
             if (string.Equals(row.State, StateHalfOpen, StringComparison.Ordinal))
             {
-                if (row.ProbeInFlight) return false;
+                // A probe that was cancelled (caller timeout) records neither success nor failure, so its flag would
+                // block the provider for good: writing-codex-sub stayed half-open from 8 Oct and every Speaking review
+                // went to the paid API. A probe older than the longest hop budget is abandoned; another may run.
+                if (row.ProbeInFlight && now - row.UpdatedAt < ProbeAbandonedAfter) return false;
 
                 row.ProbeInFlight = true;
                 row.UpdatedAt = now;

@@ -318,6 +318,12 @@ public static class WritingGradeChain
                     {
                         break; // the same route cannot help this run; the next route still can
                     }
+
+                    // Review only: a hop that spent its whole budget is slow (usually a queue on a one-job-at-a-time
+                    // Codex lane), not flaky. A second try on the same account has just the rest of the outer attempt
+                    // window, so it was always cancelled at the outer cap (240 s, then 300 s in the ledger) and took
+                    // the time the next attempt needed.
+                    if (stage == "review" && ex is OperationCanceledException) break;
                 }
             }
         }
