@@ -6,6 +6,10 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10-17 00:17 | CI triage | CI triage | 38985674073 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | b32fb52b0 |
+| 2026-10-17 00:14 | CI triage | CI triage | 38985471622 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | b32fb52b0 |
+| 2026-10-17 00:14 | Deploy production | Deploy production | 38985471589 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | b32fb52b0 |
+| 2026-10-17 00:10 | Build images | Build images | 38985151558 | Syntax gate (seconds)=success Typecheck + lint=success Detect what changed=success Deployment contract guards=success Retag unchanged web=success Retag unchanged agent-gateway=success Retag unchanged db-backup=success build-api=success build-backup=skipped build-agent-gateway=skipped build-web=skipped Publish verified release provenance=success | SUCCESS | b32fb52b0 |
 | 2026-10-16 23:39 | CI triage | CI triage | 38982545614 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 5882304c4 |
 | 2026-10-16 23:37 | SBOM and SCA | SBOM and SCA | 38982426469 | sbom-sca=success | SUCCESS | 5882304c4 |
 | 2026-10-16 23:20 | CI triage | CI triage | 38980863008 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | ecba04c98 |
