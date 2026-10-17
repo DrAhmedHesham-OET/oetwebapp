@@ -7,6 +7,7 @@ import { AlertTriangle, Camera, FileText, PenLine } from 'lucide-react';
 import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   InsufficientCreditsModal,
   isInsufficientCreditsError,
@@ -35,6 +36,7 @@ export function PaperStartDialog({ open, scenarioId, caseTitle, onClose }: Paper
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [creditsMessage, setCreditsMessage] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   // A ref, not state: a double-click lands before the re-render that disables the button.
   const startInFlight = useRef(false);
 
@@ -56,7 +58,7 @@ export function PaperStartDialog({ open, scenarioId, caseTitle, onClose }: Paper
     return () => {
       cancelled = true;
     };
-  }, [open, t]);
+  }, [open, t, reloadKey]);
 
   const start = async () => {
     if (startInFlight.current || !scenarioId) return;
@@ -78,10 +80,6 @@ export function PaperStartDialog({ open, scenarioId, caseTitle, onClose }: Paper
     }
   };
 
-  const readingMinutes = availability ? Math.round(availability.readingSeconds / 60) : 5;
-  const writingMinutes = availability ? Math.round(availability.writingSeconds / 60) : 40;
-  const uploadMinutes = availability ? Math.round(availability.uploadSeconds / 60) : 15;
-  const credits = availability?.creditsPerAssessment ?? 2;
   const disabledByServer = availability != null && !availability.enabled;
   const noneLeft = availability != null && !availability.unlimited && availability.remainingAssessments <= 0;
 
@@ -103,29 +101,37 @@ export function PaperStartDialog({ open, scenarioId, caseTitle, onClose }: Paper
             <p className="mt-1 text-sm text-muted">{t('writing.paperMode.helper')}</p>
           </div>
 
-          <ul className="space-y-2 text-sm text-navy">
-            <li className="flex items-start gap-2">
-              <PenLine className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              <span>{t('writing.paperMode.start.timings', { reading: readingMinutes, writing: writingMinutes })}</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <Camera className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              <span>{t('writing.paperMode.start.uploadWindow', { minutes: uploadMinutes })}</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <FileText className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              <span>
-                <span className="font-semibold">{t('writing.paperMode.start.creditRule', { count: credits })}</span>
-                {availability ? (
+          {/* The timings and credit rule come from the server settings: never show guessed numbers. */}
+          {availability ? (
+            <ul className="space-y-2 text-sm text-navy">
+              <li className="flex items-start gap-2">
+                <PenLine className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <span>
+                  {t('writing.paperMode.start.timings', {
+                    reading: Math.round(availability.readingSeconds / 60),
+                    writing: Math.round(availability.writingSeconds / 60),
+                  })}
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Camera className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <span>{t('writing.paperMode.start.uploadWindow', { minutes: Math.round(availability.uploadSeconds / 60) })}</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <FileText className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <span>
+                  <span className="font-semibold">{t('writing.paperMode.start.creditRule', { count: availability.creditsPerAssessment })}</span>
                   <span className="block text-xs text-muted">
                     {availability.unlimited
                       ? t('writing.paperMode.picker.unlimited')
                       : t('writing.paperMode.picker.remaining', { count: availability.remainingAssessments })}
                   </span>
-                ) : null}
-              </span>
-            </li>
-          </ul>
+                </span>
+              </li>
+            </ul>
+          ) : loading ? (
+            <Skeleton lines={3} />
+          ) : null}
 
           <section aria-labelledby="paper-start-checklist" className="rounded-xl border border-border bg-background-light p-3">
             <h3 id="paper-start-checklist" className="text-sm font-bold text-navy">{t('writing.paperMode.start.checklistTitle')}</h3>
@@ -142,7 +148,16 @@ export function PaperStartDialog({ open, scenarioId, caseTitle, onClose }: Paper
             <p>{t('writing.paperMode.start.patientWarning')}</p>
           </div>
 
-          {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+          {error ? (
+            <InlineAlert
+              variant="error"
+              action={availability === null ? (
+                <Button size="sm" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>{t('writing.paperMode.retry')}</Button>
+              ) : undefined}
+            >
+              {error}
+            </InlineAlert>
+          ) : null}
           {disabledByServer ? (
             <InlineAlert variant="warning">{availability?.disabledReason ?? t('writing.paperMode.picker.unavailable')}</InlineAlert>
           ) : null}
@@ -154,7 +169,7 @@ export function PaperStartDialog({ open, scenarioId, caseTitle, onClose }: Paper
             <Button variant="outline" onClick={onClose} disabled={starting}>
               {t('writing.paperMode.start.cancel')}
             </Button>
-            <Button onClick={() => void start()} loading={starting} disabled={loading || disabledByServer || starting}>
+            <Button onClick={() => void start()} loading={starting} disabled={loading || availability === null || disabledByServer || starting}>
               {t('writing.paperMode.start.startReading')}
             </Button>
           </div>

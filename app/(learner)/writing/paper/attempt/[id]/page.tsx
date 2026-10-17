@@ -60,6 +60,7 @@ export default function WritingPaperAttemptPage() {
     title: t('writing.paperMode.attempt.leaveTitle'),
     description: t('writing.paperMode.attempt.leaveBody'),
     confirmLabel: t('writing.paperMode.attempt.leaveConfirm'),
+    cancelLabel: t('writing.paperMode.attempt.leaveStay'),
   });
 
   useEffect(() => {

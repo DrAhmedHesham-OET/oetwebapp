@@ -705,6 +705,7 @@
   "writing.paperMode.attempt.keepWriting": "متابعة الكتابة",
   "writing.paperMode.attempt.leaveBody": "يواصل مؤقّت الكتابة العمل على خوادمنا. يمكنك العودة ومتابعة ما توقفت عنده.",
   "writing.paperMode.attempt.leaveConfirm": "مغادرة المحاولة",
+  "writing.paperMode.attempt.leaveStay": "البقاء في المحاولة",
   "writing.paperMode.attempt.leaveTitle": "مغادرة هذه المحاولة؟",
   "writing.paperMode.attempt.loadErrorTitle": "تعذّر فتح هذه المحاولة",
   "writing.paperMode.attempt.pageTitle": "الكتابة الورقية",

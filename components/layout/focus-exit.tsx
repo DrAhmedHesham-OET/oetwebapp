@@ -30,6 +30,7 @@ export interface FocusExitGuard {
   title?: string;
   description?: string;
   confirmLabel?: string;
+  cancelLabel?: string;
 }
 
 type FocusExitTarget = 'back' | 'home';
@@ -46,6 +47,7 @@ const DEFAULT_TITLE = 'Leave this attempt?';
 const DEFAULT_DESCRIPTION =
   'Your answers are saved as you go and your timer keeps running. You can come back and continue where you left off.';
 const DEFAULT_CONFIRM_LABEL = 'Leave attempt';
+const DEFAULT_CANCEL_LABEL = 'Stay';
 
 /** Same chip as the header's icon buttons: 36px on mobile, 44px from lg up. */
 const EXIT_CHIP_CLASS = cn(
@@ -61,7 +63,8 @@ function sameGuard(a: FocusExitGuard | null, b: FocusExitGuard | null) {
   return a.live === b.live
     && a.title === b.title
     && a.description === b.description
-    && a.confirmLabel === b.confirmLabel;
+    && a.confirmLabel === b.confirmLabel
+    && a.cancelLabel === b.cancelLabel;
 }
 
 export function FocusExitProvider({ homeHref, children }: { homeHref: string; children: ReactNode }) {
@@ -109,7 +112,7 @@ export function FocusExitProvider({ homeHref, children }: { homeHref: string; ch
             {guard?.confirmLabel ?? DEFAULT_CONFIRM_LABEL}
           </Button>
           <Button variant="outline" fullWidth onClick={() => setPending(null)}>
-            Stay
+            {guard?.cancelLabel ?? DEFAULT_CANCEL_LABEL}
           </Button>
         </div>
       </Modal>
@@ -125,14 +128,14 @@ export function FocusExitProvider({ homeHref, children }: { homeHref: string; ch
 export function useFocusExitGuard(guard: FocusExitGuard) {
   const context = useContext(FocusExitContext);
   const register = context?.register;
-  const { live, title, description, confirmLabel } = guard;
+  const { live, title, description, confirmLabel, cancelLabel } = guard;
 
   useEffect(() => {
     if (!register) return;
 
-    register({ live, title, description, confirmLabel });
+    register({ live, title, description, confirmLabel, cancelLabel });
     return () => register(null);
-  }, [register, live, title, description, confirmLabel]);
+  }, [register, live, title, description, confirmLabel, cancelLabel]);
 }
 
 /** Back + Dashboard, rendered into the distraction-free TopNav's left cluster. */

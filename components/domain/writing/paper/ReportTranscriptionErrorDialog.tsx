@@ -67,7 +67,8 @@ export function ReportTranscriptionErrorDialog({ open, attemptId, pageCount, onC
   ];
 
   return (
-    <Modal open={open} onClose={close} title={t('writing.paperMode.report.title')} size="md">
+    // Closing mid-send would let the reply land after the reset and reopen on "Thank you".
+    <Modal open={open} onClose={() => { if (!sending) close(); }} title={t('writing.paperMode.report.title')} size="md">
       {sent ? (
         <div className="space-y-4">
           <InlineAlert variant="success" live="polite">{t('writing.paperMode.report.thanks')}</InlineAlert>

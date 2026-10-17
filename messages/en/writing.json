@@ -705,6 +705,7 @@
   "writing.paperMode.attempt.keepWriting": "Keep writing",
   "writing.paperMode.attempt.leaveBody": "Your Writing timer keeps running on our server. You can come back and continue where you left off.",
   "writing.paperMode.attempt.leaveConfirm": "Leave attempt",
+  "writing.paperMode.attempt.leaveStay": "Stay on this attempt",
   "writing.paperMode.attempt.leaveTitle": "Leave this attempt?",
   "writing.paperMode.attempt.loadErrorTitle": "We could not open this attempt",
   "writing.paperMode.attempt.pageTitle": "Paper-Based Writing",

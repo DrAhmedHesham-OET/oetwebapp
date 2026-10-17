@@ -3,6 +3,16 @@
 /* eslint-disable @next/next/no-img-element -- page images are authorised blob: URLs, which next/image cannot optimise */
 
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/admin/ui/alert-dialog';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import {
@@ -232,6 +242,20 @@ function Fact({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
+/** Actions that cannot be recalled ask first, in the admin's own dialog (never the browser's native prompt). */
+const CONFIRMATIONS: Partial<Record<AttemptActionKey, { title: string; body: string; confirm: string }>> = {
+  approve: {
+    title: 'Approve the transcript as read?',
+    body: 'It goes to billed grading and cannot be recalled.',
+    confirm: 'Approve as read',
+  },
+  reupload: {
+    title: 'Ask the candidate to re-upload?',
+    body: 'They are notified and the attempt waits for new pages.',
+    confirm: 'Request re-upload',
+  },
+};
+
 const ACTIONS: Array<{
   key: AttemptActionKey;
   label: string;
@@ -262,6 +286,7 @@ export function AttemptDetailDialog({
   const [busy, setBusy] = useState<AttemptActionKey | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [message, setMessage] = useState('');
+  const [pendingConfirm, setPendingConfirm] = useState<{ key: AttemptActionKey; done: string } | null>(null);
   const alive = useRef(true);
 
   useEffect(() => {
@@ -290,10 +315,12 @@ export function AttemptDetailDialog({
     void load();
   }, [load]);
 
-  const run = async (key: AttemptActionKey, done: string) => {
+  const run = async (key: AttemptActionKey, done: string, confirmed = false) => {
     if (!detail) return;
-    if (key === 'approve' && !window.confirm('Approve the transcript as read? It goes to billed grading and cannot be recalled.')) return;
-    if (key === 'reupload' && !window.confirm('Ask the candidate to re-upload? They are notified and the attempt waits for new pages.')) return;
+    if (!confirmed && CONFIRMATIONS[key]) {
+      setPendingConfirm({ key, done });
+      return;
+    }
     const trimmed = reason.trim();
     setBusy(key);
     setActionError(null);
@@ -332,6 +359,8 @@ export function AttemptDetailDialog({
   }
   const reasonMissing = reason.trim().length === 0;
   const transcriptChanged = detail ? transcript !== (detail.transcriptText ?? '') : false;
+
+  const confirmCopy = pendingConfirm ? CONFIRMATIONS[pendingConfirm.key] : undefined;
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -536,6 +565,27 @@ export function AttemptDetailDialog({
             </section>
           </div>
         )}
+
+        <AlertDialog open={pendingConfirm !== null} onOpenChange={(open) => { if (!open) setPendingConfirm(null); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{confirmCopy?.title}</AlertDialogTitle>
+              <AlertDialogDescription>{confirmCopy?.body}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  const next = pendingConfirm;
+                  setPendingConfirm(null);
+                  if (next) void run(next.key, next.done, true);
+                }}
+              >
+                {confirmCopy?.confirm}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   );
