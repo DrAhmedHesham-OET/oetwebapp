@@ -184,9 +184,10 @@ public sealed class WritingPaperProcessingService(
                 }
             }
 
-            // Read 2: an independent vision read of the same image (images only).
-            string? secondary = null;
-            if (secondReadAvailable && page.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            // Read 2: an independent vision read of the same image (images only). A page being re-processed after a
+            // read-1 failure keeps the read 2 it already paid for: the image is immutable, so the text is still valid.
+            string? secondary = string.IsNullOrWhiteSpace(page.OcrSecondaryText) ? null : page.OcrSecondaryText;
+            if (secondary is null && secondReadAvailable && page.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
             {
                 try
                 {

@@ -115,30 +115,29 @@ public sealed class WritingPaperAdminService(
         }
 
         decimal gradingCost = 0;
-        var letters = await (from a in db.WritingPaperAttempts.AsNoTracking()
-                             where a.SubmissionId != null && a.CreatedAt >= start
-                             join s in db.WritingSubmissions.AsNoTracking() on a.SubmissionId.Value equals s.Id
-                             select new { a.UserId, s.SubmittedAt })
+        var letterIds = await db.WritingPaperAttempts.AsNoTracking()
+            .Where(a => a.SubmissionId != null && a.CreatedAt >= start)
+            .Select(a => a.SubmissionId.Value)
             .Take(2000)
             .ToListAsync(ct);
-        if (letters.Count > 0)
+        if (letterIds.Count > 0)
         {
-            var letterUsers = letters.Select(l => l.UserId).Distinct().ToList();
-            var minAt = letters.Min(l => l.SubmittedAt).AddMinutes(-1);
-            var gradeRows = await db.AiUsageRecords.AsNoTracking()
-                .Where(r => GradingFeatureCodes.Contains(r.FeatureCode) && r.CreatedAt >= minAt && r.UserId != null && letterUsers.Contains(r.UserId))
-                .Select(r => new { r.UserId, r.CreatedAt, r.CostEstimateUsd, r.ProviderId })
+            // Exact attribution: usage row -> AI operation -> this letter's submission id. A learner's other letters,
+            // or anything else they ran in the same hours, can never be counted against a Paper-Based letter.
+            var resourceKeys = letterIds.Select(id => id.ToString("N")).ToList();
+            var gradeRows = await (from r in db.AiUsageRecords.AsNoTracking()
+                                   join o in db.AiOperations.AsNoTracking() on r.OperationId equals o.Id
+                                   where GradingFeatureCodes.Contains(r.FeatureCode) && o.ResourceId != null && resourceKeys.Contains(o.ResourceId)
+                                   select new { r.CostEstimateUsd, r.ProviderId })
                 .ToListAsync(ct);
             foreach (var row in gradeRows)
             {
-                // A grading row belongs to a paper letter when the same learner submitted one within the prior three hours.
-                if (!letters.Any(l => l.UserId == row.UserId && row.CreatedAt >= l.SubmittedAt.AddMinutes(-1) && row.CreatedAt <= l.SubmittedAt.AddHours(3))) continue;
                 gradingCost += row.CostEstimateUsd;
                 if (row.ProviderId != null && row.ProviderId.Contains("-sub")) subscriptionCost += row.CostEstimateUsd; else apiCost += row.CostEstimateUsd;
             }
         }
 
-        var completed = letters.Count;
+        var completed = letterIds.Count;
         decimal? perLetter = completed > 0 ? Math.Round((ocrCost + gradingCost) / completed, 4) : null;
 
         WritingPaperStageStat Stage(string name, int total, int failed)
