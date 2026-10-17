@@ -47,8 +47,9 @@ public sealed partial class AiMonitoringService
         var totals = rows.Select(r => r.Total).OrderBy(x => x).ToList();
 
         // The median is taken per review type: a Writing review is normally ~100k tokens and a Speaking review far less,
-        // so one shared median would flag every normal Writing review.
-        var medians = rows.GroupBy(r => r.FeatureCode, StringComparer.Ordinal)
+        // so one shared median would flag every normal Writing review. Failed reviews record 0 tokens and are left out,
+        // otherwise a failing account drags the median to 0 and every real review looks abnormal.
+        var medians = rows.Where(r => r.Total > 0).GroupBy(r => r.FeatureCode, StringComparer.Ordinal)
             .Where(g => g.Count() >= 10)
             .ToDictionary(g => g.Key, g => g.Select(x => x.Total).OrderBy(x => x).ElementAt(g.Count() / 2), StringComparer.Ordinal);
         bool IsAbnormal(ReviewRow r) => r.Total >= AbnormalAbsoluteTokens
