@@ -100,13 +100,25 @@ public sealed class WritingCaseNotePdfService(
                 return Failed(pageCount, hasText, verdicts, "all_pages_flagged", fingerprint);
             }
 
-            var cleaned = PdfMerger.Merge(new[] { pdf }, new List<IReadOnlyList<int>> { keep });
-
-            // Re-read the cleaned file: right number of pages and nothing answer-like left in its text layer.
+            byte[] cleaned;
             IReadOnlyList<string> cleanedTexts;
-            await using (var cleanedStream = new MemoryStream(cleaned, writable: false))
+            try
             {
+                cleaned = PdfMerger.Merge(new[] { pdf }, new List<IReadOnlyList<int>> { keep });
+
+                // Re-read the cleaned file: right number of pages and nothing answer-like left in its text layer.
+                await using var cleanedStream = new MemoryStream(cleaned, writable: false);
                 cleanedTexts = await extractor.ExtractPagesAsync(cleanedStream, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // Pages ARE flagged: keep the verdicts so the original is never served in place of the cleaned copy.
+                logger.LogError(ex, "Case-note answer guard could not build the candidate copy (fingerprint {Fingerprint}).", fingerprint);
+                return Failed(pageCount, hasText, verdicts, "clean_copy_failed", fingerprint);
             }
 
             if (cleanedTexts.Count != keep.Count)
