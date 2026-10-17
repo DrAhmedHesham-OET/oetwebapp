@@ -50,8 +50,11 @@ heuristics in `AiMonitoringService.Reviewer.cs`; tune them from real data. The r
 
 Production routing (owner order; last read back from the live admin config on 17 Oct 2026): primary `opencode|deepseek-v4.1-flash|effort=high`,
 fallback `opencode|glm-5.3-flash|effort=high`, no third hop, no Claude/Max for candidates (`AssistantModelCatalog`, gateway refuses
-it). The monitor reads the live routing every time and shows it. Per model: requests, success/failure, fallback rate (answered
-turns served by a model other than the configured primary), average and P95 latency, tokens, estimated cost, throttling/quota errors.
+it). The monitor reads the live routing every time and shows it. Per model: role (Primary / Fallback / Other), requests,
+success/failure, average and P95 latency, tokens, estimated cost, throttling/quota errors. Failover rate = failed primary calls that
+the configured fallback answered for the same candidate within two minutes, over primary calls. Models marked Other (comparison,
+benchmark or pinned threads) share the learner feature code and are never counted as a failover; test traffic (for example the
+Sami live run) is not separable from candidate traffic.
 
 Allowance: OpenCode exposes no usage API, so it is ESTIMATED from recorded cost against the Go Plus per-model limits in
 `SamiOpenCodePlan` (DeepSeek $160/mo, GLM $180/mo; 5-hour = 20%, weekly = 50% of monthly). Warning at 75%, critical at 90% of the
