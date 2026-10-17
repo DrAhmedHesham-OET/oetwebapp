@@ -1,0 +1,369 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Contracts;
+using OetLearner.Api.Data;
+using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Ai;
+using OetLearner.Api.Services.Content;
+
+namespace OetLearner.Api.Services.Writing.Paper;
+
+public interface IWritingPaperProcessingService
+{
+    /// <summary>Reads the uploaded pages, runs the confidence gate and, when the transcript is verified, hands it to the existing Writing grading pipeline. Idempotent and claim-guarded.</summary>
+    Task ProcessAsync(Guid attemptId, CancellationToken ct);
+
+    /// <summary>Attempts that are due for (re)processing: stuck, delayed or never started.</summary>
+    Task<IReadOnlyList<Guid>> DueAttemptIdsAsync(int take, CancellationToken ct);
+
+    /// <summary>
+    /// Hands a verified transcript to the existing Writing pipeline and links the submission to the attempt.
+    /// Used by the gate (pass) and by an admin (approve as read, or corrected). Idempotent per attempt.
+    /// </summary>
+    Task StartAssessmentAsync(WritingPaperAttempt attempt, string transcript, string verification, CancellationToken ct);
+}
+
+public sealed class WritingPaperProcessingService(
+    LearnerDbContext db,
+    IWritingPaperSettingsService settingsService,
+    IFileStorage storage,
+    IOcrService ocr,
+    IWritingPaperVisionReader vision,
+    IWritingSubmissionService submissions,
+    TimeProvider clock,
+    ILogger<WritingPaperProcessingService> logger) : IWritingPaperProcessingService
+{
+    /// <summary>A claim older than this is presumed orphaned (the worker died mid-run) and the attempt is picked up again.</summary>
+    private static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(10);
+
+    private const int MaxProcessAttempts = 8;
+
+    private const string RetakeMessage = "We could not read part of your page clearly. Please retake this photo before submitting.";
+
+    public async Task<IReadOnlyList<Guid>> DueAttemptIdsAsync(int take, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var leaseCutoff = now - ClaimLease;
+        string[] due = [WritingPaperStatuses.Checking, WritingPaperStatuses.ReadingHandwriting, WritingPaperStatuses.Delayed];
+        return await db.WritingPaperAttempts.AsNoTracking()
+            .Where(a => due.Contains(a.Status)
+                && !a.AdminHold
+                && (a.NextProcessAt == null || a.NextProcessAt <= now)
+                && (a.ProcessingClaimedAt == null || a.ProcessingClaimedAt < leaseCutoff))
+            .OrderBy(a => a.NextProcessAt ?? a.UpdatedAt)
+            .Select(a => a.Id)
+            .Take(Math.Max(1, take))
+            .ToListAsync(ct);
+    }
+
+    public async Task ProcessAsync(Guid attemptId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var leaseCutoff = now - ClaimLease;
+        string[] due = [WritingPaperStatuses.Checking, WritingPaperStatuses.ReadingHandwriting, WritingPaperStatuses.Delayed];
+
+        // Atomic claim: exactly one worker processes an attempt at a time, and a re-run never double-processes.
+        var claimed = await db.WritingPaperAttempts
+            .Where(a => a.Id == attemptId
+                && due.Contains(a.Status)
+                && !a.AdminHold
+                && (a.NextProcessAt == null || a.NextProcessAt <= now)
+                && (a.ProcessingClaimedAt == null || a.ProcessingClaimedAt < leaseCutoff))
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(a => a.ProcessingClaimedAt, now)
+                .SetProperty(a => a.ProcessAttempts, a => a.ProcessAttempts + 1), ct);
+        if (claimed == 0) return;
+
+        var attempt = await db.WritingPaperAttempts.FirstAsync(a => a.Id == attemptId, ct);
+        await db.Entry(attempt).ReloadAsync(ct);
+
+        try
+        {
+            await RunAsync(attempt, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Worker shutdown: release the claim so the next sweep resumes at once.
+            attempt.ProcessingClaimedAt = null;
+            await db.SaveChangesAsync(CancellationToken.None);
+            throw;
+        }
+        catch (ApiException ex) when (ex.StatusCode is >= 400 and < 500)
+        {
+            logger.LogWarning(ex, "Paper attempt {AttemptId} cannot be assessed ({Code}).", attemptId, ex.ErrorCode);
+            await SetUnableAsync(attempt, ex.ErrorCode,
+                "We could not assess this submission. No credit has been used and your pages are saved.", CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Paper processing failed for attempt {AttemptId}; scheduling a retry.", attemptId);
+            await ScheduleRetryAsync(attempt, ex is ApiException api ? api.ErrorCode : "processing_failed", CancellationToken.None);
+        }
+    }
+
+    private async Task RunAsync(WritingPaperAttempt attempt, CancellationToken ct)
+    {
+        var settings = await settingsService.GetAsync(ct);
+        var now = clock.GetUtcNow();
+
+        var pages = await db.WritingPaperPages
+            .Where(p => p.AttemptId == attempt.Id && !p.IsRemoved)
+            .OrderBy(p => p.PageNo)
+            .ToListAsync(ct);
+        if (pages.Count == 0)
+        {
+            await SetNeedsReuploadAsync(attempt, "No pages were found for this letter. Please add your pages and submit again.", ct);
+            return;
+        }
+        if (pages.Any(p => p.QualityState == "retake"))
+        {
+            await SetNeedsReuploadAsync(attempt, RetakeMessage, ct);
+            return;
+        }
+
+        attempt.Status = WritingPaperStatuses.ReadingHandwriting;
+        attempt.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+
+        var secondReadAvailable = settings.SecondReadEnabled && await vision.IsConfiguredAsync(ct);
+        var transientFailure = false;
+
+        foreach (var page in pages.Where(p => p.OcrState is "pending" or "failed"))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (page.FileDeleted || !await storage.ExistsAsync(page.StorageKey, ct))
+            {
+                page.OcrState = "failed";
+                page.OcrError = "file_missing";
+                await db.SaveChangesAsync(ct);
+                await SetNeedsReuploadAsync(attempt, "One of your pages is no longer stored. Please add that page again and submit.", ct);
+                return;
+            }
+
+            byte[] bytes;
+            await using (var stream = await storage.OpenReadAsync(page.StorageKey, ct))
+            using (var buffer = new MemoryStream())
+            {
+                await stream.CopyToAsync(buffer, ct);
+                bytes = buffer.ToArray();
+            }
+
+            // Read 1: the handwriting OCR, bounded by the admin timeout and retried a few times.
+            string? primary = null;
+            var primaryError = "ocr_failed";
+            for (var tryNo = 0; tryNo <= settings.OcrMaxRetries && primary is null; tryNo++)
+            {
+                if (tryNo > 0) await Task.Delay(TimeSpan.FromSeconds(Math.Min(10, 2 * tryNo)), ct);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(TimeSpan.FromSeconds(settings.OcrTimeoutSeconds));
+                try
+                {
+                    var result = await ocr.OcrToPagesAsync(
+                        bytes, page.ContentType, AiFeatureCodes.OcrWritingHandwriting, attempt.UserId, uniqueOperation: true, timeout.Token);
+                    var nonEmpty = (result.Pages ?? Array.Empty<string>()).Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
+                    primary = nonEmpty.Count > 0 ? string.Join("\n\n", nonEmpty) : (result.Markdown ?? string.Empty);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (OperationCanceledException)
+                {
+                    primaryError = "ocr_timeout";
+                }
+                catch (Exception ex)
+                {
+                    primaryError = "ocr_failed";
+                    logger.LogInformation(ex, "Paper read 1 failed for attempt {AttemptId} page {Page} (try {Try}).", attempt.Id, page.PageNo, tryNo + 1);
+                }
+            }
+
+            // Read 2: an independent vision read of the same image (images only).
+            string? secondary = null;
+            if (secondReadAvailable && page.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    secondary = await vision.ReadPageAsync(attempt.UserId, attempt.Id, page.PageNo, bytes, page.ContentType, ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    logger.LogInformation(ex, "Paper read 2 failed for attempt {AttemptId} page {Page}.", attempt.Id, page.PageNo);
+                }
+            }
+
+            // With the fallback switched off, a missing handwriting read is a retry, never a silent substitution.
+            if (primary is null && !settings.FallbackEnabled) secondary = null;
+
+            page.OcrPrimaryText = primary;
+            page.OcrSecondaryText = secondary;
+            if (!string.IsNullOrWhiteSpace(primary) || !string.IsNullOrWhiteSpace(secondary))
+            {
+                page.OcrState = "done";
+                page.OcrError = null;
+            }
+            else if (primary is null)
+            {
+                page.OcrState = "failed";
+                page.OcrError = primaryError;
+                transientFailure = true;
+            }
+            else
+            {
+                page.OcrState = "no_text";
+                page.OcrError = null;
+            }
+            // Heartbeat: keeps the claim lease alive across pages so a slow attempt is never picked up twice.
+            attempt.ProcessingClaimedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (transientFailure)
+        {
+            await ScheduleRetryAsync(attempt, "ocr_unavailable", ct);
+            return;
+        }
+
+        // Evidence validation + confidence gate over every live page.
+        var reads = pages.Select(p => new PaperPageRead(p.PageNo, p.OcrPrimaryText, p.OcrSecondaryText)).ToList();
+        var gate = WritingPaperConfidenceGate.Evaluate(
+            reads,
+            new PaperGateOptions(secondReadAvailable, settings.DriftThresholdPercent, PrimaryFailedEverywhere: reads.All(r => string.IsNullOrWhiteSpace(r.Primary))));
+
+        if (gate.BlankPages.Count > 0)
+        {
+            foreach (var blankNo in gate.BlankPages)
+            {
+                var blank = pages.First(p => p.PageNo == blankNo);
+                blank.QualityState = "retake";
+                blank.QualityMessage = RetakeMessage;
+            }
+            await db.SaveChangesAsync(ct);
+            await SetNeedsReuploadAsync(attempt, RetakeMessage, ct);
+            return;
+        }
+
+        var flags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
+        flags.Flags = gate.Flags.ToList();
+        flags.CrossedOut = gate.CrossedOut.ToList();
+        flags.DriftPercent = gate.DriftPercent;
+        flags.SecondReadAvailable = secondReadAvailable;
+        attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
+        attempt.OcrVersion = WritingPaperConfidenceGate.OcrVersion;
+        attempt.TranscriptText = gate.Transcript;
+
+        if (!gate.Pass)
+        {
+            attempt.Status = WritingPaperStatuses.Held;
+            attempt.VerificationState = WritingPaperVerification.Held;
+            attempt.StatusReason = WritingPaperConfidenceGate.CandidateHoldMessage;
+            attempt.ProcessingClaimedAt = null;
+            attempt.UpdatedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Paper attempt {AttemptId} held for verification ({Flags} flag(s)).", attempt.Id, gate.Flags.Count);
+            return;
+        }
+
+        await StartAssessmentAsync(attempt, gate.Transcript, WritingPaperVerification.Passed, ct);
+    }
+
+    public async Task StartAssessmentAsync(WritingPaperAttempt attempt, string transcript, string verification, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(transcript))
+        {
+            // Never create a submission with no text: the grading cron would grade it as a blank letter.
+            throw ApiException.Validation("writing_paper_empty_transcript", "The transcript is empty.");
+        }
+
+        var writingStart = attempt.ReadingStartedAt.AddSeconds(attempt.ReadingSeconds);
+        var writingEnd = attempt.WritingEndedAt ?? writingStart.AddSeconds(attempt.WritingSeconds);
+        var timeSpent = (int)Math.Clamp((writingEnd - writingStart).TotalSeconds, 0, 7200);
+        var words = Math.Clamp(WritingPaperConfidenceGate.CountWords(transcript), 0, 5000);
+
+        // One submission per attempt: the key is the attempt id, so a retry, a recovery sweep and an admin approval can
+        // never create a second letter or a second charge. The credit is reserved by the existing grading pipeline, under
+        // the same idempotent Writing reference as a Computer-Based letter.
+        var response = await submissions.CreatePaperSubmissionAsync(
+            attempt.UserId,
+            new WritingSubmissionCreateRequest(
+                ScenarioId: attempt.ScenarioId,
+                Mode: "timed",
+                LetterContent: transcript,
+                WordCount: words,
+                TimeSpentSeconds: timeSpent,
+                InputSource: "paper-ocr",
+                SimulationMode: "paper",
+                CaseNoteHighlightsJson: null,
+                IdempotencyKey: $"paper-attempt:{attempt.Id:N}"),
+            ct);
+
+        var now = clock.GetUtcNow();
+        attempt.SubmissionId = response.Id;
+        attempt.TranscriptText = transcript;
+        attempt.VerificationState = verification;
+        attempt.Status = WritingPaperStatuses.Assessing;
+        attempt.StatusReason = null;
+        attempt.LastErrorCode = null;
+        attempt.ProcessingClaimedAt = null;
+        attempt.NextProcessAt = null;
+        attempt.ProcessingCompletedAt = now;
+        attempt.OcrVersion ??= WritingPaperConfidenceGate.OcrVersion;
+        attempt.UpdatedAt = now;
+        db.AnalyticsEvents.Add(new AnalyticsEventRecord
+        {
+            Id = $"evt-{Guid.NewGuid():N}",
+            UserId = attempt.UserId,
+            EventName = "writing_paper_assessment_started",
+            PayloadJson = JsonSerializer.Serialize(new { attemptId = attempt.Id, submissionId = response.Id, verification }),
+            OccurredAt = now,
+        });
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task SetNeedsReuploadAsync(WritingPaperAttempt attempt, string reason, CancellationToken ct)
+    {
+        attempt.Status = WritingPaperStatuses.NeedsReupload;
+        attempt.StatusReason = reason;
+        attempt.ProcessingClaimedAt = null;
+        attempt.NextProcessAt = null;
+        attempt.UpdatedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task SetUnableAsync(WritingPaperAttempt attempt, string code, string reason, CancellationToken ct)
+    {
+        attempt.Status = WritingPaperStatuses.Unable;
+        attempt.StatusReason = reason;
+        attempt.LastErrorCode = Truncate(code, 64);
+        attempt.ProcessingClaimedAt = null;
+        attempt.NextProcessAt = null;
+        attempt.UpdatedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>A transient provider problem is never the candidate's fault: back off and retry; give up (still no charge) after the cap.</summary>
+    private async Task ScheduleRetryAsync(WritingPaperAttempt attempt, string code, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        attempt.LastErrorCode = Truncate(code, 64);
+        attempt.ProcessingClaimedAt = null;
+        attempt.UpdatedAt = now;
+        if (attempt.ProcessAttempts >= MaxProcessAttempts)
+        {
+            await SetUnableAsync(attempt, code,
+                "We could not read this submission reliably. No credit has been used and your pages are saved.", ct);
+            return;
+        }
+        var delaySeconds = Math.Min(1800, 30 * (int)Math.Pow(2, Math.Max(0, attempt.ProcessAttempts - 1)));
+        attempt.Status = WritingPaperStatuses.Delayed;
+        attempt.NextProcessAt = now.AddSeconds(delaySeconds);
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static string? Truncate(string? value, int max)
+        => string.IsNullOrEmpty(value) ? value : value.Length <= max ? value : value[..max];
+}

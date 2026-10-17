@@ -1,0 +1,456 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Contracts;
+using OetLearner.Api.Data;
+using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Rulebook;
+
+namespace OetLearner.Api.Services.Writing.Paper;
+
+public interface IWritingPaperAdminService
+{
+    Task<WritingPaperSettingsResponse> GetSettingsAsync(CancellationToken ct);
+    Task<WritingPaperSettingsResponse> UpdateSettingsAsync(WritingPaperSettingsUpdateRequest request, string adminId, CancellationToken ct);
+    Task<WritingPaperOverviewResponse> GetOverviewAsync(string window, CancellationToken ct);
+    Task<WritingPaperAdminAttemptListResponse> ListAttemptsAsync(string? status, string? search, int page, int pageSize, CancellationToken ct);
+    Task<WritingPaperAdminAttemptDetail> GetDetailAsync(Guid attemptId, CancellationToken ct);
+    Task<WritingPaperAdminAttemptDetail> ApproveAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
+    Task<WritingPaperAdminAttemptDetail> CorrectAsync(Guid attemptId, string adminId, string transcriptText, string reason, CancellationToken ct);
+    Task<WritingPaperAdminAttemptDetail> RequestReuploadAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
+    Task<WritingPaperAdminAttemptDetail> HoldAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
+    Task<WritingPaperAdminAttemptDetail> ReleaseAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
+    Task<WritingPaperAdminAttemptDetail> RequeueAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
+    WritingPaperSelfCheckResponse RunSelfCheck();
+}
+
+public sealed class WritingPaperAdminService(
+    LearnerDbContext db,
+    IWritingPaperSettingsService settingsService,
+    IWritingPaperProcessingService processing,
+    IWritingPaperVisionReader vision,
+    TimeProvider clock) : IWritingPaperAdminService
+{
+    private static readonly string[] OcrFeatureCodes = [AiFeatureCodes.OcrWritingHandwriting, AiFeatureCodes.OcrWritingVerifyRead];
+    private static readonly string[] GradingFeatureCodes = [AiFeatureCodes.WritingGrade, AiFeatureCodes.WritingGradeReview];
+
+    private const string ReuploadMessage =
+        "We could not read part of your letter clearly. Please retake the affected page and submit again. You will not be charged again.";
+
+    // ── Settings ───────────────────────────────────────────────────────────────
+
+    public async Task<WritingPaperSettingsResponse> GetSettingsAsync(CancellationToken ct)
+        => await ToSettingsResponseAsync(await settingsService.GetAsync(ct), ct);
+
+    public async Task<WritingPaperSettingsResponse> UpdateSettingsAsync(
+        WritingPaperSettingsUpdateRequest request, string adminId, CancellationToken ct)
+        => await ToSettingsResponseAsync(await settingsService.UpdateAsync(request, adminId, ct), ct);
+
+    private async Task<WritingPaperSettingsResponse> ToSettingsResponseAsync(WritingPaperSettings s, CancellationToken ct)
+    {
+        var ocrRow = await db.AiProviders.AsNoTracking().FirstOrDefaultAsync(p => p.Code == "mistral-ocr", ct);
+        var secondConfigured = await vision.IsConfiguredAsync(ct);
+        var secondRow = await db.AiProviders.AsNoTracking().FirstOrDefaultAsync(p => p.Code == vision.ProviderCode, ct);
+        return new WritingPaperSettingsResponse(
+            s.GlobalEnabled, s.UploadSeconds, s.LateGraceMinutes, s.MaxPages, s.MaxTotalBytes,
+            s.OcrTimeoutSeconds, s.OcrMaxRetries, s.FallbackEnabled, s.SecondReadEnabled,
+            s.DriftThresholdPercent, s.RetentionDays, s.HandoffTokenMinutes, s.UpdatedAt, s.UpdatedBy,
+            OcrProvider: ocrRow is null ? "mistral-ocr (not registered)" : $"{ocrRow.Code} / {ocrRow.DefaultModel}",
+            SecondReadProvider: secondRow is null ? $"{vision.ProviderCode} (not registered)" : $"{secondRow.Code} / {secondRow.DefaultModel}",
+            SecondReadConfigured: secondConfigured);
+    }
+
+    // ── Overview ───────────────────────────────────────────────────────────────
+
+    public async Task<WritingPaperOverviewResponse> GetOverviewAsync(string window, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var normalised = (window ?? "7d").Trim().ToLowerInvariant();
+        var start = normalised switch
+        {
+            "today" => new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero),
+            "30d" => now.AddDays(-30),
+            "all" => DateTimeOffset.MinValue,
+            _ => now.AddDays(-7),
+        };
+        if (normalised is not ("today" or "30d" or "all")) normalised = "7d";
+
+        var attempts = await db.WritingPaperAttempts.AsNoTracking()
+            .Where(a => a.CreatedAt >= start)
+            .ToListAsync(ct);
+        var uploaded = attempts.Where(a => a.UploadCompletedAt != null).ToList();
+        var pages = await db.WritingPaperPages.AsNoTracking()
+            .Where(p => p.UploadedAt >= start)
+            .Select(p => new { p.QualityState, p.OcrState })
+            .ToListAsync(ct);
+
+        // Processing time: from "upload complete" to "assessment started / held / unable".
+        var durations = uploaded
+            .Where(a => a.ProcessingCompletedAt != null)
+            .Select(a => (a.ProcessingCompletedAt!.Value - a.UploadCompletedAt!.Value).TotalSeconds)
+            .Where(d => d >= 0)
+            .OrderBy(d => d)
+            .ToList();
+        var waiting = attempts
+            .Where(a => a.UploadCompletedAt != null
+                && a.Status is WritingPaperStatuses.Checking or WritingPaperStatuses.ReadingHandwriting or WritingPaperStatuses.Delayed or WritingPaperStatuses.Held)
+            .Select(a => a.UploadCompletedAt!.Value)
+            .ToList();
+
+        // Spend, from the durable usage rows: reads (OCR) are kept apart from grading.
+        var users = attempts.Select(a => a.UserId).Distinct().ToList();
+        decimal ocrCost = 0, apiCost = 0, subscriptionCost = 0;
+        List<(string FeatureCode, bool Failed)> readCalls = [];
+        if (users.Count > 0)
+        {
+            var ocrRows = await db.AiUsageRecords.AsNoTracking()
+                .Where(r => OcrFeatureCodes.Contains(r.FeatureCode) && r.CreatedAt >= start && r.UserId != null && users.Contains(r.UserId))
+                .Select(r => new { r.FeatureCode, r.CostEstimateUsd, r.ProviderId, r.Outcome })
+                .ToListAsync(ct);
+            foreach (var r in ocrRows)
+            {
+                ocrCost += r.CostEstimateUsd;
+                if (r.ProviderId != null && r.ProviderId.Contains("-sub")) subscriptionCost += r.CostEstimateUsd; else apiCost += r.CostEstimateUsd;
+                readCalls.Add((r.FeatureCode, r.Outcome != AiCallOutcome.Success));
+            }
+        }
+
+        decimal gradingCost = 0;
+        var letters = await (from a in db.WritingPaperAttempts.AsNoTracking()
+                             where a.SubmissionId != null && a.CreatedAt >= start
+                             join s in db.WritingSubmissions.AsNoTracking() on a.SubmissionId.Value equals s.Id
+                             select new { a.UserId, s.SubmittedAt })
+            .Take(2000)
+            .ToListAsync(ct);
+        if (letters.Count > 0)
+        {
+            var letterUsers = letters.Select(l => l.UserId).Distinct().ToList();
+            var minAt = letters.Min(l => l.SubmittedAt).AddMinutes(-1);
+            var gradeRows = await db.AiUsageRecords.AsNoTracking()
+                .Where(r => GradingFeatureCodes.Contains(r.FeatureCode) && r.CreatedAt >= minAt && r.UserId != null && letterUsers.Contains(r.UserId))
+                .Select(r => new { r.UserId, r.CreatedAt, r.CostEstimateUsd, r.ProviderId })
+                .ToListAsync(ct);
+            foreach (var row in gradeRows)
+            {
+                // A grading row belongs to a paper letter when the same learner submitted one within the prior three hours.
+                if (!letters.Any(l => l.UserId == row.UserId && row.CreatedAt >= l.SubmittedAt.AddMinutes(-1) && row.CreatedAt <= l.SubmittedAt.AddHours(3))) continue;
+                gradingCost += row.CostEstimateUsd;
+                if (row.ProviderId != null && row.ProviderId.Contains("-sub")) subscriptionCost += row.CostEstimateUsd; else apiCost += row.CostEstimateUsd;
+            }
+        }
+
+        var completed = letters.Count;
+        decimal? perLetter = completed > 0 ? Math.Round((ocrCost + gradingCost) / completed, 4) : null;
+
+        WritingPaperStageStat Stage(string name, int total, int failed)
+            => new(name, total, failed, total == 0 ? 0 : Math.Round(failed * 100d / total, 1));
+
+        var reached = attempts.Count(a => a.WritingEndedAt != null);
+        var stages = new List<WritingPaperStageStat>
+        {
+            Stage("upload", reached, attempts.Count(a => a.WritingEndedAt != null && a.UploadCompletedAt == null && a.Status == WritingPaperStatuses.Abandoned)),
+            Stage("preflight", pages.Count, pages.Count(p => p.QualityState == "retake")),
+            Stage("read 1 (handwriting)", readCalls.Count(c => c.FeatureCode == AiFeatureCodes.OcrWritingHandwriting), readCalls.Count(c => c.FeatureCode == AiFeatureCodes.OcrWritingHandwriting && c.Failed)),
+            Stage("read 2 (independent)", readCalls.Count(c => c.FeatureCode == AiFeatureCodes.OcrWritingVerifyRead), readCalls.Count(c => c.FeatureCode == AiFeatureCodes.OcrWritingVerifyRead && c.Failed)),
+            Stage("verification", uploaded.Count(a => a.VerificationState != WritingPaperVerification.None),
+                uploaded.Count(a => a.VerificationState is WritingPaperVerification.Held or WritingPaperVerification.Approved or WritingPaperVerification.Corrected)),
+        };
+
+        var professions = attempts
+            .GroupBy(a => a.Profession, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new WritingPaperProfessionStat(
+                g.Key,
+                g.Count(a => a.UploadCompletedAt != null),
+                g.Count(a => a.Status == WritingPaperStatuses.Held),
+                g.Count(a => a.VerificationState is WritingPaperVerification.Passed or WritingPaperVerification.Approved or WritingPaperVerification.Corrected)))
+            .OrderByDescending(p => p.Uploads)
+            .ToList();
+
+        return new WritingPaperOverviewResponse(
+            Window: normalised,
+            Started: attempts.Count,
+            Uploads: uploaded.Count,
+            OcrPassed: uploaded.Count(a => a.VerificationState is WritingPaperVerification.Passed or WritingPaperVerification.Approved or WritingPaperVerification.Corrected),
+            Retakes: pages.Count(p => p.QualityState == "retake"),
+            HeldForReview: attempts.Count(a => a.Status == WritingPaperStatuses.Held),
+            Assessing: attempts.Count(a => a.Status == WritingPaperStatuses.Assessing),
+            Unable: attempts.Count(a => a.Status == WritingPaperStatuses.Unable),
+            LateUploads: attempts.Count(a => a.SubmittedLate),
+            ProcessingP50Seconds: Percentile(durations, 0.50),
+            ProcessingP95Seconds: Percentile(durations, 0.95),
+            OldestQueueAgeSeconds: waiting.Count == 0 ? null : Math.Max(0, (now - waiting.Min()).TotalSeconds),
+            OcrCostUsd: Math.Round(ocrCost, 4),
+            GradingCostUsd: Math.Round(gradingCost, 4),
+            TotalCostUsd: Math.Round(ocrCost + gradingCost, 4),
+            CostPerCompletedLetterUsd: perLetter,
+            ApiCostUsd: Math.Round(apiCost, 4),
+            SubscriptionCostUsd: Math.Round(subscriptionCost, 4),
+            Stages: stages,
+            Professions: professions);
+    }
+
+    private static double? Percentile(IReadOnlyList<double> sorted, double p)
+    {
+        if (sorted.Count == 0) return null;
+        var index = (int)Math.Ceiling(p * sorted.Count) - 1;
+        return Math.Round(sorted[Math.Clamp(index, 0, sorted.Count - 1)], 1);
+    }
+
+    // ── Queue ──────────────────────────────────────────────────────────────────
+
+    public async Task<WritingPaperAdminAttemptListResponse> ListAttemptsAsync(
+        string? status, string? search, int page, int pageSize, CancellationToken ct)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize <= 0 ? 25 : pageSize, 1, 100);
+        var query = db.WritingPaperAttempts.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(status) && !string.Equals(status, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            var wanted = status.Trim().ToLowerInvariant();
+            query = query.Where(a => a.Status == wanted);
+        }
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(a => a.UserId == term || a.Profession.Contains(term));
+        }
+
+        var total = await query.CountAsync(ct);
+        var rows = await query
+            .OrderByDescending(a => a.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+        var ids = rows.Select(r => r.Id).ToList();
+        var counts = await db.WritingPaperPages.AsNoTracking()
+            .Where(p => ids.Contains(p.AttemptId) && !p.IsRemoved)
+            .GroupBy(p => p.AttemptId)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        return new WritingPaperAdminAttemptListResponse(
+            rows.Select(r => ToRow(r, counts.FirstOrDefault(c => c.Key == r.Id)?.Count ?? 0)).ToList(),
+            total);
+    }
+
+    private static WritingPaperAdminAttemptRow ToRow(WritingPaperAttempt a, int pageCount)
+        => new(a.Id, a.UserId, a.Profession, a.ScenarioId, a.Status, a.VerificationState, pageCount, a.AdminHold,
+            a.SubmittedLate, a.StatusReason, a.ProcessAttempts, a.LastErrorCode, a.CreatedAt,
+            a.UploadCompletedAt, a.ProcessingCompletedAt, a.SubmissionId);
+
+    public async Task<WritingPaperAdminAttemptDetail> GetDetailAsync(Guid attemptId, CancellationToken ct)
+    {
+        var attempt = await LoadAsync(attemptId, ct);
+        await SyncDownstreamAsync(attempt, ct);
+
+        var pages = await db.WritingPaperPages.AsNoTracking()
+            .Where(p => p.AttemptId == attempt.Id)
+            .OrderBy(p => p.IsRemoved).ThenBy(p => p.PageNo).ThenBy(p => p.UploadedAt)
+            .ToListAsync(ct);
+        var flags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
+        var detailFlags = flags.Flags.Select(ToAdminSpan).ToList();
+        detailFlags.AddRange(flags.Reports.Select(r => new WritingPaperAdminSpan(
+            r.PageNo ?? 0, "candidate_report", r.Span ?? string.Empty, r.Note ?? "The candidate reported a transcription error.")));
+
+        decimal cost = 0;
+        var calls = 0;
+        var from = (attempt.UploadCompletedAt ?? attempt.CreatedAt).AddMinutes(-1);
+        var to = (attempt.ProcessingCompletedAt ?? clock.GetUtcNow()).AddMinutes(1);
+        var usage = await db.AiUsageRecords.AsNoTracking()
+            .Where(r => r.UserId == attempt.UserId && OcrFeatureCodes.Contains(r.FeatureCode) && r.CreatedAt >= from && r.CreatedAt <= to)
+            .Select(r => r.CostEstimateUsd)
+            .ToListAsync(ct);
+        foreach (var c in usage) { cost += c; calls++; }
+
+        return new WritingPaperAdminAttemptDetail(
+            ToRow(attempt, pages.Count(p => !p.IsRemoved)),
+            pages.Select(p => new WritingPaperAdminPage(
+                p.Id, p.PageNo, p.ContentType, p.Bytes, p.Source, p.QualityState, p.QualityMessage,
+                p.IsRemoved, p.FileDeleted, p.OcrState, p.OcrPrimaryText, p.OcrSecondaryText, p.OcrError, p.UploadedAt)).ToList(),
+            attempt.TranscriptText,
+            detailFlags,
+            flags.CrossedOut.Select(ToAdminSpan).ToList(),
+            Math.Round(cost, 4),
+            calls,
+            attempt.OcrVersion);
+    }
+
+    private static WritingPaperAdminSpan ToAdminSpan(PaperSpan s) => new(s.Page, s.Kind, s.Text, s.Reason);
+
+    /// <summary>Copies what the downstream pipeline decided (credit reference, report/reviewer versions) onto the attempt record.</summary>
+    private async Task SyncDownstreamAsync(WritingPaperAttempt attempt, CancellationToken ct)
+    {
+        if (attempt.SubmissionId is not { } submissionId) return;
+        var changed = false;
+
+        if (string.IsNullOrWhiteSpace(attempt.CreditReference))
+        {
+            var reference = await db.WritingSubmissions.AsNoTracking()
+                .Where(s => s.Id == submissionId).Select(s => s.CreditReference).FirstOrDefaultAsync(ct);
+            if (!string.IsNullOrWhiteSpace(reference)) { attempt.CreditReference = reference; changed = true; }
+        }
+        if (string.IsNullOrWhiteSpace(attempt.GradingVersion))
+        {
+            var report = await db.WritingAssessmentReportsV11.AsNoTracking()
+                .Where(r => r.SubmissionId == submissionId)
+                .OrderByDescending(r => r.Id)
+                .Select(r => new { r.RulePackVersion, r.ModelVersion })
+                .FirstOrDefaultAsync(ct);
+            if (report is not null && !string.IsNullOrWhiteSpace(report.RulePackVersion))
+            {
+                attempt.GradingVersion = Truncate($"{report.RulePackVersion}", 64);
+                changed = true;
+            }
+        }
+        if (string.IsNullOrWhiteSpace(attempt.ReviewerVersion))
+        {
+            var key = submissionId.ToString();
+            var reviewer = await db.AiReviewerRuns.AsNoTracking()
+                .Where(r => r.SubmissionId == key || r.SubmissionId == submissionId.ToString("N"))
+                .OrderByDescending(r => r.CompletedAt)
+                .Select(r => r.ReviewerProvider)
+                .FirstOrDefaultAsync(ct);
+            if (!string.IsNullOrWhiteSpace(reviewer)) { attempt.ReviewerVersion = Truncate(reviewer, 64); changed = true; }
+        }
+        if (changed)
+        {
+            attempt.UpdatedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    // ── Actions (every one is audited) ────────────────────────────────────────
+
+    public async Task<WritingPaperAdminAttemptDetail> ApproveAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct)
+    {
+        var attempt = await LoadAsync(attemptId, ct);
+        EnsureStatus(attempt, "approve", WritingPaperStatuses.Held, WritingPaperStatuses.Unable, WritingPaperStatuses.Delayed);
+        if (string.IsNullOrWhiteSpace(attempt.TranscriptText))
+        {
+            throw ApiException.Validation("writing_paper_no_transcript", "There is no transcript to approve. Correct the transcript instead.");
+        }
+        attempt.AdminHold = false;
+        Audit(adminId, "writing.paper.approved", attempt, new { reason, transcriptLength = attempt.TranscriptText.Length });
+        await processing.StartAssessmentAsync(attempt, attempt.TranscriptText, WritingPaperVerification.Approved, ct);
+        return await GetDetailAsync(attemptId, ct);
+    }
+
+    public async Task<WritingPaperAdminAttemptDetail> CorrectAsync(
+        Guid attemptId, string adminId, string transcriptText, string reason, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(transcriptText))
+        {
+            throw ApiException.Validation("writing_paper_empty_transcript", "The corrected transcript cannot be empty.");
+        }
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw ApiException.Validation("writing_paper_reason_required", "A reason is required to correct a transcript.");
+        }
+        var attempt = await LoadAsync(attemptId, ct);
+        EnsureStatus(attempt, "correct", WritingPaperStatuses.Held, WritingPaperStatuses.Unable, WritingPaperStatuses.Delayed);
+        var before = attempt.TranscriptText;
+        var corrected = transcriptText.Replace("\r\n", "\n").Trim();
+        attempt.AdminHold = false;
+        // Before/after text is kept in the audit row: the correction is evidence checked against the original pages.
+        Audit(adminId, "writing.paper.corrected", attempt, new { reason, before, after = corrected });
+        await processing.StartAssessmentAsync(attempt, corrected, WritingPaperVerification.Corrected, ct);
+        return await GetDetailAsync(attemptId, ct);
+    }
+
+    public async Task<WritingPaperAdminAttemptDetail> RequestReuploadAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct)
+    {
+        var attempt = await LoadAsync(attemptId, ct);
+        EnsureStatus(attempt, "request a re-upload for", WritingPaperStatuses.Held, WritingPaperStatuses.Unable,
+            WritingPaperStatuses.Delayed, WritingPaperStatuses.Checking, WritingPaperStatuses.ReadingHandwriting);
+        attempt.Status = WritingPaperStatuses.NeedsReupload;
+        attempt.StatusReason = ReuploadMessage;
+        attempt.VerificationState = WritingPaperVerification.None;
+        attempt.AdminHold = false;
+        attempt.ProcessingClaimedAt = null;
+        attempt.NextProcessAt = null;
+        attempt.UpdatedAt = clock.GetUtcNow();
+        Audit(adminId, "writing.paper.reupload_requested", attempt, new { reason });
+        await db.SaveChangesAsync(ct);
+        return await GetDetailAsync(attemptId, ct);
+    }
+
+    public async Task<WritingPaperAdminAttemptDetail> HoldAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct)
+    {
+        var attempt = await LoadAsync(attemptId, ct);
+        attempt.AdminHold = true;
+        attempt.UpdatedAt = clock.GetUtcNow();
+        Audit(adminId, "writing.paper.admin_hold", attempt, new { reason });
+        await db.SaveChangesAsync(ct);
+        return await GetDetailAsync(attemptId, ct);
+    }
+
+    public async Task<WritingPaperAdminAttemptDetail> ReleaseAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct)
+    {
+        var attempt = await LoadAsync(attemptId, ct);
+        attempt.AdminHold = false;
+        attempt.NextProcessAt = clock.GetUtcNow();
+        attempt.UpdatedAt = clock.GetUtcNow();
+        Audit(adminId, "writing.paper.admin_release", attempt, new { reason });
+        await db.SaveChangesAsync(ct);
+        return await GetDetailAsync(attemptId, ct);
+    }
+
+    public async Task<WritingPaperAdminAttemptDetail> RequeueAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct)
+    {
+        var attempt = await LoadAsync(attemptId, ct);
+        EnsureStatus(attempt, "requeue", WritingPaperStatuses.Held, WritingPaperStatuses.Unable, WritingPaperStatuses.Delayed,
+            WritingPaperStatuses.Checking, WritingPaperStatuses.ReadingHandwriting);
+        var pages = await db.WritingPaperPages.Where(p => p.AttemptId == attempt.Id && !p.IsRemoved).ToListAsync(ct);
+        foreach (var page in pages.Where(p => !p.FileDeleted))
+        {
+            // Read the pages again (the earlier reads stay in the audit row below, never silently discarded).
+            page.OcrState = "pending";
+            page.OcrError = null;
+        }
+        attempt.Status = WritingPaperStatuses.Checking;
+        attempt.VerificationState = WritingPaperVerification.None;
+        attempt.StatusReason = null;
+        attempt.ProcessAttempts = 0;
+        attempt.ProcessingClaimedAt = null;
+        attempt.NextProcessAt = clock.GetUtcNow();
+        attempt.AdminHold = false;
+        attempt.UpdatedAt = clock.GetUtcNow();
+        Audit(adminId, "writing.paper.requeued", attempt, new { reason, previousFlags = attempt.OcrFlagsJson });
+        await db.SaveChangesAsync(ct);
+        return await GetDetailAsync(attemptId, ct);
+    }
+
+    public WritingPaperSelfCheckResponse RunSelfCheck()
+    {
+        var cases = WritingPaperConfidenceGate.RunSelfCheck()
+            .Select(c => new WritingPaperSelfCheckCase(c.Name, c.Passed, c.Expected, c.Actual))
+            .ToList();
+        return new WritingPaperSelfCheckResponse(cases.Count(c => c.Passed), cases.Count(c => !c.Passed), cases);
+    }
+
+    // ── helpers ────────────────────────────────────────────────────────────────
+
+    private async Task<WritingPaperAttempt> LoadAsync(Guid attemptId, CancellationToken ct)
+        => await db.WritingPaperAttempts.FirstOrDefaultAsync(a => a.Id == attemptId, ct)
+           ?? throw ApiException.NotFound("writing_paper_attempt_not_found", "That attempt was not found.");
+
+    private static void EnsureStatus(WritingPaperAttempt attempt, string action, params string[] allowed)
+    {
+        if (allowed.Contains(attempt.Status)) return;
+        throw ApiException.Conflict("writing_paper_invalid_state", $"You cannot {action} an attempt that is {attempt.Status}.");
+    }
+
+    private void Audit(string adminId, string action, WritingPaperAttempt attempt, object details)
+        => db.AuditEvents.Add(new AuditEvent
+        {
+            Id = $"aud-{Guid.NewGuid():N}",
+            OccurredAt = clock.GetUtcNow(),
+            ActorId = adminId,
+            ActorName = adminId,
+            Action = action,
+            ResourceType = "WritingPaperAttempt",
+            ResourceId = attempt.Id.ToString("N"),
+            Details = JsonSerializer.Serialize(details),
+        });
+
+    private static string? Truncate(string? value, int max)
+        => string.IsNullOrEmpty(value) ? value : value.Length <= max ? value : value[..max];
+}

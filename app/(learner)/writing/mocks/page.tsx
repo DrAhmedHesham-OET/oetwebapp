@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/ui/empty-error';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { LearnerPageHero } from '@/components/domain/learner-surface';
 import { LearnerSkeleton } from '@/components/domain/learner-skeletons';
+import { PaperStartDialog } from '@/components/domain/writing/paper/PaperStartDialog';
 import { cn } from '@/lib/utils';
 import { listWritingMocks, startWritingMock } from '@/lib/writing/api';
 import type { WritingMockDto } from '@/lib/writing/types';
@@ -31,6 +32,8 @@ export default function WritingMocksCataloguePage() {
   const [starting, setStarting] = useState<string | null>(null);
   const [surface, setSurface] = useState<Surface>('computer');
   const [rigour, setRigour] = useState<Rigour>('strict');
+  // Paper mode starts a Paper-Based attempt for the mock's case (no mock session is created).
+  const [paperMock, setPaperMock] = useState<WritingMockDto | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -52,22 +55,22 @@ export default function WritingMocksCataloguePage() {
   }, [t]);
 
   const start = async (mockId: string) => {
+    if (surface === 'paper') {
+      const mock = mocks.find((m) => m.id === mockId);
+      if (mock) setPaperMock(mock);
+      return;
+    }
     setStarting(mockId);
     setError(null);
     try {
       const session = await startWritingMock({ mockId, isPractice: rigour === 'practice' });
       const id = encodeURIComponent(session.id);
-      if (surface === 'paper') {
-        // Paper mode opens the printable booklet session (owned elsewhere).
-        router.push(`/writing/paper/session/${id}`);
-      } else {
-        // Computer mode; practice adds the relaxed flag (spellcheck on, no paste lock).
-        router.push(
-          rigour === 'practice'
-            ? `/writing/mocks/session/${id}?practice=1`
-            : `/writing/mocks/session/${id}`,
-        );
-      }
+      // Computer mode; practice adds the relaxed flag (spellcheck on, no paste lock).
+      router.push(
+        rigour === 'practice'
+          ? `/writing/mocks/session/${id}?practice=1`
+          : `/writing/mocks/session/${id}`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : t('writing.mocks.catalogue.error.start'));
       setStarting(null);
@@ -76,7 +79,7 @@ export default function WritingMocksCataloguePage() {
 
   const ctaLabel =
     surface === 'paper'
-      ? 'Open paper mode'
+      ? t('writing.paperMode.mocks.cta')
       : rigour === 'practice'
         ? 'Start practice'
         : 'Start strict mock';
@@ -120,7 +123,7 @@ export default function WritingMocksCataloguePage() {
               <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Exam surface">
                 {([
                   { value: 'computer' as const, label: 'Computer mode', hint: 'On-screen, timed, typed.', icon: Monitor },
-                  { value: 'paper' as const, label: 'Paper mode', hint: 'Print & handwrite, then upload.', icon: FileText },
+                  { value: 'paper' as const, label: 'Paper mode', hint: t('writing.paperMode.mocks.hint'), icon: FileText },
                 ]).map((opt) => {
                   const selected = surface === opt.value;
                   const Icon = opt.icon;
@@ -211,6 +214,13 @@ export default function WritingMocksCataloguePage() {
           ))}
         </ul>
       )}
+
+      <PaperStartDialog
+        open={paperMock !== null}
+        scenarioId={paperMock?.scenarioId ?? ''}
+        caseTitle={paperMock?.title ?? ''}
+        onClose={() => setPaperMock(null)}
+      />
     </>
   );
 }

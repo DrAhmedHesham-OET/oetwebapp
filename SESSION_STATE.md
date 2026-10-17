@@ -1,11 +1,11 @@
 # SESSION STATE
 
-Session: ai-pipeline-costs-report
-Goal: AI pipeline costs, subscription usage and daily email reporting: the permanent grading order is the paid Anthropic API then the Claude Max pool then Gemini, the admin dashboard separates API Costs (USD) from Subscription Usage (%), and an automated Daily AI Cost & Usage Report reaches both owner addresses at 09:00 Cairo. Shipped and verified live.
-Mode: done
-Updated: 2026-10-15T18:50:00Z
+Session: paper-based-writing
+Goal: Paper-Based Writing Assessment (owner brief "OET_Writing_Paper_Based_Design v2.0", 16 Oct 2026): a second submission format of the existing Writing assessment - 5 min reading + 40 min handwriting on paper (server-authoritative clock), 15-min upload-only window, multi-page photo/PDF upload with phone QR handoff, two independent reads plus a confidence gate, admin hold queue, then the existing grader, reviewer, report and credits. Shipped ON for everyone (owner decision 2026-10-17).
+Mode: verify
+Updated: 2026-10-17T12:00:00Z
 Branch: main
-HEAD: caa1bfe2b
+HEAD: e8b403348
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -26,67 +26,56 @@ Rules
 
 ## Objective
 
-The owner's directive of 15 October 2026 makes the paid Anthropic API the FIRST grading hop permanently (cancelling the
-2026-10-25 automatic reversal to Max-first), requires the admin dashboard to separate API Costs (USD) from Subscription
-Usage (%) with no invented subscription percentage and no estimate presented as a provider invoice, and requires an
-automated Daily AI Cost & Usage Report (Sections A-D) emailed to both owner addresses at 09:00 Cairo with a PDF and a CSV.
-Acceptance bar: the code is live on the VPS, the deploy for this SHA is green, and live health is ok.
+Build the Paper-Based Writing format inside the existing Writing platform without duplicating case notes, changing grading policy or touching the Computer-Based journey. Spec: `docs/WRITING-PAPER-BASED.md`. Acceptance bar: the code is live, the Build images and Deploy production runs for this SHA are green and live health is ok. Real-handwriting UAT is the owner's manual QA (no automated QA anywhere).
 
 ## Acceptance criteria
 
-- [x] AC-1 Writing and Speaking grading start on the paid Anthropic API, then the Max pool, then Gemini; the 2026-10-25 reversal is cancelled in code and in data.
-- [x] AC-2 The static guard requires the built-in order to start with the paid API and to keep an enabled Max hop.
-- [x] AC-3 Credits split into api_credit vs session_credit with expiry/renewal; the guard never reads session credits and never assumes an unverified balance is free.
-- [x] AC-4 Reviewer performance (unique submissions, Codex success/failure %, fallback reasons, fallback spend, avg/P95, score before/after) is persisted and shown.
-- [x] AC-5 The daily report exists with Sections A-D, PDF + CSV attachments, both recipients, history and per-recipient delivery logs.
-- [x] AC-6 The admin page shows exactly two categories: API Costs (USD) and Subscription Usage (%).
-- [x] AC-7 `Build images` 38794769498 SUCCESS and `Deploy production` 38795500045 SUCCESS; live web+api carry the fix (superseded-by-live, live 2026-10-15).
+- [ ] AC-1 Format cards on the Writing hub and library; a centered start popup (timings, credit rule, checklist); Computer-Based unchanged.
+- [ ] AC-2 Server-authoritative reading/writing/upload clock that survives refresh; blocking time-up popup; highlight only in the writing phase.
+- [ ] AC-3 Multi-page upload (photo/PDF), quality checks, QR phone handoff with a file-upload fallback, late-upload recovery, no double charge.
+- [ ] AC-4 Two reads + confidence gate; uncertain clinical text is held for admin or re-upload, never scored silently; originals stored immutably and retained per policy.
+- [ ] AC-5 Verified text enters the existing grader, reviewer, report, credits and history; Paper-Based label, original pages, read-only transcript, report-error.
+- [ ] AC-6 Admin: switches by profession/package/candidate, settings, metrics and cost split, held queue, self-check.
+- [ ] AC-7 `Build images` and `Deploy production` green for the shipped SHA; live health ok.
 
 ## Decisions (do not revisit)
 
-- D-1 The built-in grading order starts with the paid Anthropic API, and the static guard was updated to match — the owner's directive is FINAL and PERMANENT. Reversing this costs another guard change plus a data fix.
-- D-2 The retired 2026-10-25 rows are cancelled on boot by fixed id, not just removed from the seed list — seeds are insert-only, so removing the seed alone would leave the flip in place.
-- D-3 The guard gained an `Unverified` mode (demote the API behind Max when no grant exists) rather than skipping the API outright. Reversing this re-opens the "assumed the paid API was free" hole.
-- D-4 No auto-renewal of credit grants: the owner said not to assume credits were issued until confirmed.
-- D-5 The 15-minute candidate release is untouched; reviewer timing is internal monitoring only.
-- D-6 Migrations are hand-authored (additive) because agents may not run `dotnet ef`.
+- D-1 Paper start only runs `WritingEntitlementService.CheckAsync`; the single charge happens when verified text enters the grading pipeline through the existing idempotent hold (`ReserveWritingAsync`). Abandoned, retaken, held and failed attempts never charge.
+- D-2 The submission is created only after the transcript is verified, via `CreatePaperSubmissionAsync` (no task-wide terminal lock; per-attempt idempotency key `paper-attempt:{id}`), never as an empty queued row.
+- D-3 OCR is NOT an `AiPipelineStages` stage (the store accepts text-chat providers only and its single-writer / Max-order contract is guarded). Read 1 = `ocr.writing.handwriting` (Mistral); read 2 = direct vision call `ocr.writing.verify_read` on the `gemini-text` row.
+- D-4 No new npm dependency: HEIC is converted on the client where the platform can decode it; PDFs are rasterised on the client with the existing pdfjs-dist.
+- D-5 Shipped ON (owner choice); `GlobalEnabled` and the access rules are the kill switch.
+- D-6 Migrations are hand-authored (additive); `has-pending-model-changes` compares the hand-edited snapshot.
 
 ## Touched files
 
 | Path | Change |
 | --- | --- |
-| backend/src/OetLearner.Api/Services/AiPipeline/AiPipelineModels.cs | edit (API-first built-in order) |
-| backend/src/OetLearner.Api/Services/AiPipeline/AiPipelineOwnerSchedules.cs | edit (retire the 25 Oct reversal) |
-| backend/src/OetLearner.Api/Services/AiPipeline/AiPipelineStore.cs | edit (cancel retired pending rows) |
-| backend/src/OetLearner.Api/Services/AiPipeline/AiCreditGuard.cs | edit (api_credit only, Unverified mode) |
-| backend/src/OetLearner.Api/Services/AiPipeline/AiPipelineOverviewService.cs | edit (entitlements, reviewer performance) |
-| backend/src/OetLearner.Api/Services/AiPipeline/AnthropicCreditProbe.cs | new |
-| backend/src/OetLearner.Api/Services/AiPipeline/ReviewerPerformanceService.cs | new |
-| backend/src/OetLearner.Api/Services/AiReporting/*.cs | new (report service, worker, models) |
-| backend/src/OetLearner.Api/Services/Ai/Review/AiReviewerRunRecorder.cs | new |
-| backend/src/OetLearner.Api/Domain/{AiCreditGrantEntities,AiReviewerRunEntities,AiCostReportEntities}.cs | new/edit |
-| backend/src/OetLearner.Api/Data/Migrations/2027020309*.cs + snapshot | new/edit (3 additive migrations) |
-| backend/src/OetLearner.Api/Endpoints/{AiPipelineAdminEndpoints,AiCostReportAdminEndpoints}.cs | new/edit |
-| backend/src/OetLearner.Api/{Program.cs,Data/LearnerDbContext.AiPipeline.cs} | edit (DI, DbSets) |
-| backend/src/OetLearner.Api/Services/{Writing/WritingSubmissionEvaluationPipeline,Speaking/SpeakingAiAssessmentService*}.cs | edit (reviewer-run wiring) |
-| app/admin/ai-pipelines/page.tsx + components/domain/admin/ai-pipelines/*.tsx | new/edit (two categories, new panels) |
-| lib/api/{ai-pipelines,ai-reports}.ts | new/edit |
-| scripts/deploy/verify-pipeline-contract.mjs | edit (guard now requires API-first + enabled Max) |
-| AGENTS.md | edit (standing rules aligned to the permanent order) |
-| docs/ops/{AI-PIPELINE-ADMIN-GUIDE,WRITING-AI-PROVIDERS}.md, docs/SHARED-CODEX-REVIEWER.md | edit |
+| backend/src/OetLearner.Api/Domain/WritingPaperEntities.cs, Data/LearnerDbContext.WritingPaper.cs, Data/Migrations/20270208090000_AddWritingPaperAttempts.cs + snapshot | new/edit |
+| backend/src/OetLearner.Api/Services/Writing/Paper/*.cs | new (gate, vision read, settings, tokens, service, processing, admin, workers) |
+| backend/src/OetLearner.Api/{Contracts/WritingPaperContracts.cs,Endpoints/WritingPaperEndpoints.cs} | new |
+| backend/src/OetLearner.Api/{Program.cs,Endpoints/WritingRouteBuilderExtensions.cs,Services/Ai/AiCostBearingHostedServiceRegistration.cs} | edit (DI, rate limit, routes, cron) |
+| backend/src/OetLearner.Api/Services/Writing/{WritingSubmissionService,WritingSubmissionEvaluationPipeline,WritingMyWorkService}.cs, Contracts/WritingV2Contracts.cs | edit (paper submission seam, grader note, history input source) |
+| backend/src/OetLearner.Api/{Domain/AiEntities.cs,Services/Rulebook/AiFeatureCapabilityRequirements.cs,Services/Ai/AiBudgetClasses.cs,Services/Admin/UserHardDeleteService.cs,Services/Companion/CompanionSupportKnowledgeIndexer.cs} | edit |
+| components/domain/writing/paper/*, app/(learner)/writing/paper/{attempt,status}/**, app/paper-upload/** | new (learner UI, phone handoff page) |
+| components/domain/admin/writing-paper/*, app/admin/writing/paper/page.tsx, components/domain/admin/ai-pipelines/paper-intake-panel.tsx | new (admin) |
+| lib/writing/{paper-types,paper-api,paper-image}.ts, lib/mobile/camera.ts | new |
+| app/(learner)/writing/{page,mocks/page,practice/library/page,submissions/[id]/page,submissions/[id]/results/page}.tsx, components/domain/writing/{ResumeWritingBanner,WritingMyWorkList}.tsx, components/ui/modal.tsx, components/layout/learner-dashboard-route-policy.ts, proxy.ts, lib/auth-client.ts, lib/admin-{navigation,permissions}.ts, app/admin/{writing,ai-pipelines}/page.tsx, messages/{en,ar}/writing.json | edit |
+| components/domain/writing/PaperBookletSimulation.tsx, app/(learner)/writing/paper/session/** | deleted (typed simulation superseded) |
+| docs/WRITING-PAPER-BASED.md, docs/AI-USAGE-POLICY.md, AGENTS.md | new/edit |
 
 ## Verification gates
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
 | ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| build | build-images.yml | 38794769498 | SUCCESS |
-| deploy | production-deploy.yml | 38795500045 | SUCCESS |
+| build | build-images.yml | pending pnpm run ship | NOT RUN |
+| deploy | production-deploy.yml | pending pnpm run ship | NOT RUN |
 
 ## Blockers
 
-- None.
+- None. Owner must confirm in production: the Mistral OCR provider key is set (else attempts end `temporary_delay`/`unable`, nothing charged) and the `gemini-text` row is active and keyed (else every attempt is held for admin verification).
 
 ## Next action
 
-1. Nothing outstanding. Owner QA: enter the $200 monthly API credit renewal date and the $250 Cloud Session Credits grant, then press "Check availability" on the entitlements panel.
+1. Apply the independent review findings, commit with explicit paths, run `pnpm run ship`, watch Build images + Deploy production for this SHA, then `pnpm run ax:record`.

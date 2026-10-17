@@ -1,0 +1,466 @@
+'use client';
+
+/* eslint-disable @next/next/no-img-element -- page images are authorised blob: URLs, which next/image cannot optimise */
+
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Badge } from '@/components/admin/ui/badge';
+import { Button } from '@/components/admin/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/admin/ui/dialog';
+import { Skeleton } from '@/components/admin/ui/skeleton';
+import { Textarea } from '@/components/admin/ui/textarea';
+import { fetchAuthorizedObjectUrl } from '@/lib/api';
+import {
+  approveWritingPaperAttempt,
+  correctWritingPaperAttempt,
+  getWritingPaperAdminAttempt,
+  holdWritingPaperAttempt,
+  releaseWritingPaperAttempt,
+  requeueWritingPaperAttempt,
+  requestWritingPaperReupload,
+  writingPaperAdminPageContentPath,
+} from '@/lib/writing/paper-api';
+import type {
+  WritingPaperAdminAttemptDetail,
+  WritingPaperAdminAttemptRow,
+  WritingPaperAdminPage,
+  WritingPaperAdminSpan,
+} from '@/lib/writing/paper-types';
+import { DASH, errorText, fmtCount, fmtDateTime, fmtUsd } from './format';
+
+export type AttemptActionKey = 'approve' | 'correct' | 'reupload' | 'hold' | 'release' | 'requeue';
+
+const NO_ACTION = new Set(['abandoned', 'in_progress']);
+
+/**
+ * Client-side hint only: the server decides which transition is legal. Unknown statuses keep every
+ * action that is not clearly wrong available, so a new backend status never locks an admin out.
+ */
+export function canRunAction(action: AttemptActionKey, row: WritingPaperAdminAttemptRow): boolean {
+  const status = row.status.toLowerCase();
+  if (NO_ACTION.has(status)) return false;
+  switch (action) {
+    case 'release':
+      return row.adminHold;
+    case 'hold':
+      return !row.adminHold && ['checking', 'reading_handwriting', 'delayed', 'held', 'verification_needed'].includes(status);
+    case 'approve':
+    case 'correct':
+      return ['held', 'unable', 'delayed'].includes(status);
+    case 'reupload':
+    case 'requeue':
+      return ['held', 'unable', 'delayed', 'checking', 'reading_handwriting'].includes(status);
+  }
+}
+
+export function statusVariant(status: string): 'success' | 'warning' | 'danger' | 'info' | 'muted' {
+  switch (status.toLowerCase()) {
+    case 'held':
+    case 'verification_needed':
+    case 'needs_reupload':
+    case 'delayed':
+      return 'warning';
+    case 'unable':
+      return 'danger';
+    case 'checking':
+    case 'reading_handwriting':
+    case 'assessing':
+      return 'info';
+    case 'ready':
+    case 'completed':
+      return 'success';
+    default:
+      return 'muted';
+  }
+}
+
+/** Marks the first occurrence of each span in the text. A span that is not found is simply not marked; it is still listed below the text. */
+function Highlighted({
+  text,
+  flags,
+  crossed,
+}: {
+  text: string | null;
+  flags: WritingPaperAdminSpan[];
+  crossed: WritingPaperAdminSpan[];
+}) {
+  if (!text) return <p className="text-sm italic text-admin-fg-muted">No text from this read.</p>;
+
+  const ranges: Array<{ start: number; end: number; crossed: boolean }> = [];
+  const add = (spans: WritingPaperAdminSpan[], isCrossed: boolean) => {
+    for (const span of spans) {
+      if (!span.text) continue;
+      const start = text.indexOf(span.text);
+      if (start >= 0) ranges.push({ start, end: start + span.text.length, crossed: isCrossed });
+    }
+  };
+  add(flags, false);
+  add(crossed, true);
+  ranges.sort((a, b) => a.start - b.start);
+
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  ranges.forEach((r, i) => {
+    if (r.start < cursor) return; // overlaps a range already marked
+    if (r.start > cursor) parts.push(<Fragment key={`t${i}`}>{text.slice(cursor, r.start)}</Fragment>);
+    parts.push(
+      <mark
+        key={`m${i}`}
+        className={
+          r.crossed
+            ? 'rounded bg-[var(--admin-danger-tint)] px-0.5 text-admin-danger line-through'
+            : 'rounded bg-[var(--admin-warning-tint)] px-0.5 text-admin-fg-strong underline decoration-[var(--admin-warning)] decoration-2'
+        }
+      >
+        {text.slice(r.start, r.end)}
+      </mark>,
+    );
+    cursor = r.end;
+  });
+  if (cursor < text.length) parts.push(<Fragment key="tail">{text.slice(cursor)}</Fragment>);
+
+  return <p className="whitespace-pre-wrap break-words text-sm leading-6 text-admin-fg-default">{parts}</p>;
+}
+
+function PageImage({ attemptId, page }: { attemptId: string; page: WritingPaperAdminPage }) {
+  const unavailable = page.removed || page.fileDeleted;
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (unavailable) return;
+    let cancelled = false;
+    let created: string | null = null;
+    fetchAuthorizedObjectUrl(writingPaperAdminPageContentPath(attemptId, page.id))
+      .then((objectUrl) => {
+        if (cancelled) {
+          URL.revokeObjectURL(objectUrl);
+          return;
+        }
+        created = objectUrl;
+        setUrl(objectUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [attemptId, page.id, unavailable]);
+
+  const frame = 'flex min-h-40 items-center justify-center rounded-admin border border-admin-border bg-admin-bg-subtle p-2';
+  if (unavailable) {
+    return (
+      <div className={frame}>
+        <p className="text-center text-xs text-admin-fg-muted">
+          {page.fileDeleted ? 'Original deleted after the retention period.' : 'Removed by the candidate before submitting.'}
+        </p>
+      </div>
+    );
+  }
+  if (failed) return <div className={frame}><p className="text-center text-xs text-admin-danger" role="alert">The page image could not be loaded.</p></div>;
+  if (!url) return <div className={frame}><Skeleton className="h-40 w-full" /></div>;
+  if (page.contentType === 'application/pdf') {
+    return (
+      <div className={frame}>
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-sm font-medium text-[var(--admin-primary)] underline underline-offset-4"
+        >
+          Open page {page.pageNo} (PDF) in a new tab
+        </a>
+      </div>
+    );
+  }
+  return (
+    <div className={frame}>
+      <img
+        src={url}
+        alt={`Original handwritten page ${page.pageNo}`}
+        className="max-h-[32rem] w-full object-contain"
+        onError={() => setFailed(true)}
+      />
+    </div>
+  );
+}
+
+function ReadColumn({
+  title,
+  text,
+  flags,
+  crossed,
+}: {
+  title: string;
+  text: string | null;
+  flags: WritingPaperAdminSpan[];
+  crossed: WritingPaperAdminSpan[];
+}) {
+  return (
+    <div className="min-w-0">
+      <h5 className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">{title}</h5>
+      <div className="mt-1 max-h-60 overflow-y-auto rounded-admin border border-admin-border bg-admin-bg-surface p-2">
+        <Highlighted text={text} flags={flags} crossed={crossed} />
+      </div>
+    </div>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-2xs font-semibold uppercase tracking-wide text-admin-fg-muted">{label}</dt>
+      <dd className="mt-0.5 break-words text-sm text-admin-fg-strong">{value ?? DASH}</dd>
+    </div>
+  );
+}
+
+const ACTIONS: Array<{
+  key: AttemptActionKey;
+  label: string;
+  variant: 'primary' | 'outline' | 'destructive';
+  reasonRequired: boolean;
+  done: string;
+}> = [
+  { key: 'approve', label: 'Approve as read', variant: 'primary', reasonRequired: false, done: 'Approved as read. The transcript goes to grading.' },
+  { key: 'reupload', label: 'Request re-upload', variant: 'outline', reasonRequired: true, done: 'Re-upload requested. The candidate is asked for new photos.' },
+  { key: 'hold', label: 'Hold', variant: 'outline', reasonRequired: true, done: 'Attempt held.' },
+  { key: 'release', label: 'Release', variant: 'outline', reasonRequired: false, done: 'Hold released.' },
+  { key: 'requeue', label: 'Requeue', variant: 'outline', reasonRequired: false, done: 'Requeued for processing.' },
+];
+
+export function AttemptDetailDialog({
+  attemptId,
+  onClose,
+  onChanged,
+}: {
+  attemptId: string;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const [detail, setDetail] = useState<WritingPaperAdminAttemptDetail | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState<AttemptActionKey | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [message, setMessage] = useState('');
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const apply = useCallback((d: WritingPaperAdminAttemptDetail) => {
+    setDetail(d);
+    setTranscript(d.transcriptText ?? '');
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const d = await getWritingPaperAdminAttempt(attemptId);
+      if (alive.current) apply(d);
+    } catch (err) {
+      if (alive.current) setLoadError(errorText(err));
+    }
+  }, [attemptId, apply]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const run = async (key: AttemptActionKey, done: string) => {
+    if (!detail) return;
+    if (key === 'approve' && !window.confirm('Approve the transcript as read? It goes to billed grading and cannot be recalled.')) return;
+    if (key === 'reupload' && !window.confirm('Ask the candidate to re-upload? They are notified and the attempt waits for new pages.')) return;
+    const trimmed = reason.trim();
+    setBusy(key);
+    setActionError(null);
+    setMessage('');
+    try {
+      const calls: Record<AttemptActionKey, () => Promise<WritingPaperAdminAttemptDetail>> = {
+        approve: () => approveWritingPaperAttempt(attemptId, trimmed || undefined),
+        correct: () => correctWritingPaperAttempt(attemptId, transcript, trimmed),
+        reupload: () => requestWritingPaperReupload(attemptId, trimmed || undefined),
+        hold: () => holdWritingPaperAttempt(attemptId, trimmed || undefined),
+        release: () => releaseWritingPaperAttempt(attemptId, trimmed || undefined),
+        requeue: () => requeueWritingPaperAttempt(attemptId, trimmed || undefined),
+      };
+      const result = await calls[key]();
+      onChanged();
+      if (!alive.current) return;
+      apply(result);
+      setReason('');
+      setMessage(done);
+    } catch (err) {
+      if (alive.current) setActionError(errorText(err));
+    } finally {
+      if (alive.current) setBusy(null);
+    }
+  };
+
+  const row = detail?.attempt;
+  const reasonMissing = reason.trim().length === 0;
+  const transcriptChanged = detail ? transcript !== (detail.transcriptText ?? '') : false;
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent size="xl">
+        <DialogHeader>
+          <DialogTitle>Paper-Based attempt review</DialogTitle>
+          <DialogDescription>
+            {row ? `${row.profession} - attempt ${row.id}` : `Attempt ${attemptId}`}
+          </DialogDescription>
+        </DialogHeader>
+
+        {loadError ? (
+          <div role="alert" className="space-y-2 text-sm text-admin-danger">
+            <p>{loadError}</p>
+            <Button variant="outline" size="sm" onClick={() => void load()}>Try again</Button>
+          </div>
+        ) : !detail || !row ? (
+          <Skeleton className="h-64 w-full" />
+        ) : (
+          <div className="space-y-6">
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Fact label="Status" value={<Badge variant={statusVariant(row.status)}>{row.status}</Badge>} />
+              <Fact label="Verification" value={row.verificationState} />
+              <Fact label="Admin hold" value={row.adminHold ? <Badge variant="warning">Held by admin</Badge> : 'No'} />
+              <Fact label="Late upload" value={row.submittedLate ? <Badge variant="warning">Late</Badge> : 'No'} />
+              <Fact label="User id" value={row.userId} />
+              <Fact label="Scenario" value={row.scenarioId} />
+              <Fact label="Pages" value={fmtCount(row.pageCount)} />
+              <Fact label="Submission" value={row.submissionId ?? 'Not created yet'} />
+              <Fact label="Created" value={fmtDateTime(row.createdAt)} />
+              <Fact label="Upload completed" value={fmtDateTime(row.uploadCompletedAt)} />
+              <Fact label="Processing completed" value={fmtDateTime(row.processingCompletedAt)} />
+              <Fact label="Process attempts" value={fmtCount(row.processAttempts)} />
+              <Fact label="Last error code" value={row.lastErrorCode ?? DASH} />
+              <Fact label="OCR calls" value={fmtCount(detail.ocrCalls)} />
+              <Fact label="OCR cost" value={fmtUsd(detail.ocrCostUsd)} />
+              <Fact label="OCR version" value={detail.ocrVersion ?? DASH} />
+              {row.statusReason ? <Fact label="Status reason" value={row.statusReason} /> : null}
+            </dl>
+
+            {detail.flags.length + detail.crossedOut.length > 0 ? (
+              <section aria-label="Flagged and crossed-out spans" className="rounded-admin-lg border border-admin-border p-3">
+                <h4 className="text-sm font-semibold text-admin-fg-strong">Why this was flagged</h4>
+                <ul className="mt-2 space-y-1 text-sm">
+                  {detail.flags.map((f, i) => (
+                    <li key={`f${i}`}>
+                      <Badge variant="warning" size="sm">Flag</Badge>{' '}
+                      <span className="text-admin-fg-muted">page {f.page}, {f.kind}:</span>{' '}
+                      <span className="font-medium text-admin-fg-strong">&ldquo;{f.text}&rdquo;</span>{' '}
+                      <span className="text-admin-fg-muted">{f.reason}</span>
+                    </li>
+                  ))}
+                  {detail.crossedOut.map((f, i) => (
+                    <li key={`c${i}`}>
+                      <Badge variant="danger" size="sm">Crossed out</Badge>{' '}
+                      <span className="text-admin-fg-muted">page {f.page}:</span>{' '}
+                      <span className="font-medium text-admin-fg-strong line-through">{f.text}</span>{' '}
+                      <span className="text-admin-fg-muted">{f.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
+            <section aria-label="Pages and reads" className="space-y-4">
+              <h4 className="text-sm font-semibold text-admin-fg-strong">Pages beside both reads</h4>
+              {detail.pages.length === 0 ? (
+                <p className="text-sm text-admin-fg-muted">No pages.</p>
+              ) : detail.pages.map((p) => {
+                const flags = detail.flags.filter((s) => s.page === p.pageNo);
+                const crossed = detail.crossedOut.filter((s) => s.page === p.pageNo);
+                return (
+                  <article key={p.id} className="rounded-admin-lg border border-admin-border p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h5 className="text-sm font-semibold text-admin-fg-strong">Page {p.pageNo}</h5>
+                      <Badge variant="muted" size="sm">{p.source}</Badge>
+                      <Badge variant={p.quality === 'ok' ? 'success' : 'warning'} size="sm">quality: {p.quality}</Badge>
+                      <Badge variant="info" size="sm">OCR: {p.ocrState}</Badge>
+                      {p.removed ? <Badge variant="muted" size="sm">Removed</Badge> : null}
+                    </div>
+                    {p.qualityMessage ? <p className="mt-1 text-xs text-admin-fg-muted">{p.qualityMessage}</p> : null}
+                    {p.ocrError ? <p className="mt-1 text-xs text-admin-danger">OCR error: {p.ocrError}</p> : null}
+                    <div className="mt-3 grid gap-3 lg:grid-cols-2">
+                      <PageImage key={p.id} attemptId={attemptId} page={p} />
+                      <div className="space-y-3">
+                        <ReadColumn title="Read 1" text={p.ocrPrimaryText} flags={flags} crossed={crossed} />
+                        <ReadColumn title="Read 2" text={p.ocrSecondaryText} flags={flags} crossed={crossed} />
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+              <p className="text-xs text-admin-fg-muted">
+                <mark className="rounded bg-[var(--admin-warning-tint)] px-0.5">Highlighted</mark> text is a flagged span;{' '}
+                <mark className="rounded bg-[var(--admin-danger-tint)] px-0.5 text-admin-danger line-through">struck through</mark> text is
+                crossed out on the paper. Only the first occurrence of each span is marked; all are listed above.
+              </p>
+            </section>
+
+            <section aria-label="Transcript and actions" className="space-y-3">
+              <Textarea
+                label="Transcript sent to grading"
+                hint="Prefilled with the current verified transcript. Edit it only to fix a reading error; the before and after are audited."
+                rows={10}
+                value={transcript}
+                onChange={(e) => setTranscript(e.target.value)}
+                disabled={busy !== null}
+              />
+              <Textarea
+                label="Reason"
+                hint="Required for Correct transcript, Request re-upload and Hold. Optional for the rest. It is written to the audit trail."
+                rows={2}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                disabled={busy !== null}
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={!canRunAction('correct', row) || !transcriptChanged || reasonMissing || transcript.trim() === '' || busy !== null}
+                  loading={busy === 'correct'}
+                  onClick={() => void run('correct', 'Transcript corrected. The corrected text goes to grading.')}
+                >
+                  Correct transcript
+                </Button>
+                {ACTIONS.map((a) => (
+                  <Button
+                    key={a.key}
+                    variant={a.variant}
+                    size="sm"
+                    disabled={!canRunAction(a.key, row) || (a.reasonRequired && reasonMissing) || busy !== null}
+                    loading={busy === a.key}
+                    onClick={() => void run(a.key, a.done)}
+                  >
+                    {a.label}
+                  </Button>
+                ))}
+              </div>
+              <p className="text-xs text-admin-fg-muted">
+                Actions that do not apply to the current status are disabled; the server makes the final decision.
+              </p>
+              <div aria-live="polite" role="status" className="text-sm text-admin-success empty:hidden">{message}</div>
+              {actionError ? <p role="alert" className="text-sm text-admin-danger">{actionError}</p> : null}
+            </section>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

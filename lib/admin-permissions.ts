@@ -326,6 +326,7 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin/writing/lessons': [AdminPermission.ContentRead, AdminPermission.ContentWrite],
   '/admin/writing/mistakes': [AdminPermission.ContentRead, AdminPermission.ContentWrite],
   '/admin/writing/options': [AdminPermission.AiConfig],
+  '/admin/writing/paper': [AdminPermission.AiConfig],
   '/admin/writing/result-visibility': [AdminPermission.ContentWrite],
   '/admin/writing/scenarios': [AdminPermission.ContentRead, AdminPermission.ContentWrite],
   '/admin/writing/tasks': [AdminPermission.ContentRead, AdminPermission.ContentWrite],

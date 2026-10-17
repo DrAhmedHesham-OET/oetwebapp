@@ -1,0 +1,93 @@
+# Paper-Based Writing Assessment
+
+Owner brief: "OET_Writing_Paper_Based_Design v2.0" (16 Oct 2026). Public name: **Paper-Based Writing Assessment** (never "AI Paper Grader"; no vendor or model names in candidate UI).
+
+Paper-Based is a second **submission format** of the existing Writing assessment. It uses the same case notes, profession lock, entitlement, grader, reviewer, scoring, report and history. Computer-Based is untouched.
+
+## 1. Candidate journey
+
+1. Writing hub: two format cards (Computer-Based / Paper-Based). The last mode is remembered, never hides the other.
+2. Choose a case (the existing profession-locked library). With Paper-Based selected, a centered popup shows the timings, the credit rule, a paper/pen/camera checklist and a "do not upload real identifiable patient records" warning. **Start Reading Time** creates the attempt.
+3. **Reading (5 min)**: case notes and task visible; no highlighting (OET rule), no editor.
+4. **Writing (40 min)**: same notes, highlighting enabled, sticky server-authoritative timer, 10/5/1-minute cues, **Finish Writing & Upload** with a confirmation. No digital answer editor.
+5. **Time-up (blocking popup)**: "Writing time has ended. Put down your pen. You can now upload your completed pages. This upload time does not extend the Writing test."
+6. **Upload-only window (15 min, configurable)**: take photos / choose files (JPG, PNG, WebP, HEIC where the device decodes it, PDF), 1-5 pages, 25 MB total, rotate / reorder / remove / retake, per-page quality check, phone handoff by QR, resume after interruption. Preview & Submit, then Submit for Assessment.
+7. **Status screen** (normal app shell, bottom bar restored): Uploaded, Checking Image Quality, Reading Handwriting, Assessment in Progress, Assessment Ready, plus Please re-upload / Verification needed / Temporary delay / Unable to assess, each with a reason and a next action.
+8. **Result**: the existing grading/results pages. Added: a Paper-Based label, the original pages, a read-only transcript, **Report transcription error**, and the line "Practice estimate - not an official OET result".
+
+## 2. Server rules
+
+- **Clock** is derived from stored timestamps: `ReadingStartedAt`, `+ReadingSeconds` (writing starts), `+WritingSeconds` (writing ends, or the early-finish instant), `+UploadSeconds` (upload ends). The window values are snapshotted on the attempt at start. A refresh, reconnect or second device sees the same clock. `finish-writing` is idempotent and can never extend or restart a clock.
+- **Late upload**: after the upload window the attempt stays uploadable for `LateGraceMinutes` (default 24 h). The row is marked `SubmittedLate`; it never changes the grade.
+- **Credits** (deliberate exception to the WAI-01 start debit): starting a paper attempt runs `WritingEntitlementService.CheckAsync` only - no debit. The charge happens when verified text is handed to the existing grading pipeline, through the existing idempotent hold (`AiCreditReservationService.ReserveWritingAsync`, which debits once under the Writing start reference when nothing has paid it yet). So abandoned attempts, retakes, OCR failures, verification holds and re-uploads never charge; a retry reuses the same reference. Same 2-credit rate as Computer-Based. Owner may approve a different rate after measuring OCR cost.
+- **Submission** is created only after the transcript is verified (never an empty `queued` row - the grading cron would grade it blank). Idempotency key `paper-attempt:{attemptId}`, `InputSource = paper-ocr`, simulation mode `paper`, mode `timed`.
+- **Originals** are stored through `IFileStorage` at `writing/paper/{userId}/{attemptId}/{sha256}.{ext}`, content-addressed (an existing key is never rewritten). A replacement is a new row; the old row is soft-removed. Files pass a magic-byte check and ClamAV. Retention: `RetentionDays` (default 365) then the file is deleted and the row kept for audit. User hard-delete removes them.
+
+## 3. Reading the handwriting (two reads + gate)
+
+| Step | What |
+| --- | --- |
+| Read 1 | `IOcrService` with feature code `ocr.writing.handwriting` (the Mistral document OCR row, `mistral-ocr-latest`). One `AiUsageRecord` per call. |
+| Read 2 | Independent vision read, direct call (feature code `ocr.writing.verify_read`, provider row `gemini-text`), prompted to transcribe verbatim, never correct, `[?]` for illegible, `[crossed out: ...]` for strikethroughs. Images only (the client converts a chosen PDF to page images; a PDF sent straight to the API is read once and is therefore always held when it carries a high-risk token). |
+| Gate | `WritingPaperConfidenceGate` (pure): high-risk tokens (doses+units, frequency abbreviations QD/QID/QDS/QOD/BD/TDS/PRN/OD/OS/OU, dates, negations, bare numbers, `[?]`, crossed-out text that read 1 also contains) must agree between the reads; ordinary-text drift above `DriftThresholdPercent` also holds. Pass => verified. Anything else => **held** (candidate sees "We are checking parts of your handwritten letter to ensure an accurate assessment."). If read 1 fails and `FallbackEnabled`, read 2 stands in as read 1 and the attempt is **always held**. If read 2 is unavailable, the attempt is judged on read 1 only and held whenever a high-risk token is present. Nothing uncertain is ever scored silently. |
+| Admin | The held queue shows page images beside both reads and the flagged spans. Approve as read, correct the transcript (before/after audited), request re-upload, hold/release, requeue. |
+| Grader | Receives only the verified transcript, with a fixed note that it comes from handwriting: do not penalise layout or transcription artefacts, never assess neatness or scan quality. Case notes remain the primary truth. |
+
+OCR transcribes; the Writing engine evaluates. OCR output is never improved, autocorrected or completed. Misspellings and tense errors stay as written.
+
+OCR is **not** an `AiPipelineStages` stage: the pipeline store only accepts text-chat providers and its single-writer / Claude Max order contract is guarded by `verify-pipeline-contract.mjs`. The AI Pipelines page shows a read-only "Paper-Based Intake & OCR" panel; provider and timeouts live in `WritingPaperSettings`.
+
+## 4. API
+
+Learner, `/v1/writing/paper` (policy `LearnerOnly`):
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/availability` | enabled, credits per assessment, remaining assessments, windows, limits |
+| POST | `/attempts` `{scenarioId}` | start (idempotent resume of an open attempt for the same case) |
+| GET | `/attempts?active=true` | the learner's open attempts (resume banner) |
+| GET | `/attempts/{id}` | attempt view (clock, state, pages) |
+| POST | `/attempts/{id}/finish-writing` | end writing early (idempotent) |
+| POST | `/attempts/{id}/pages` | multipart: `file`, optional `source`, `clientQuality`, `width`, `height`, `replacePageId` |
+| DELETE | `/attempts/{id}/pages/{pageId}` | remove a page before submit |
+| PUT | `/attempts/{id}/pages/order` `{pageIds}` | reorder |
+| POST | `/attempts/{id}/submit` | upload complete; starts checking (idempotent) |
+| GET | `/attempts/{id}/pages/{pageId}/content` | the original image (owner only) |
+| GET | `/attempts/{id}/transcript` | read-only verified transcript |
+| POST | `/attempts/{id}/report-transcription-error` | `{pageNo?, span?, note?}` |
+| POST | `/attempts/{id}/handoff` | QR token + URL (15 min, attempt-bound) |
+| POST | `/attempts/{id}/abandon` | leave before submitting |
+| GET | `/by-submission/{submissionId}` | the attempt behind a submission (results page card) |
+| GET | `/handoff/state?token=` | anonymous, token only |
+| POST | `/handoff/pages` | anonymous multipart: `token`, `file`, ... |
+| DELETE | `/handoff/pages/{pageId}?token=` | anonymous |
+| GET | `/handoff/pages/{pageId}/content?token=` | anonymous thumbnail |
+
+Admin, `/v1/admin/writing/paper` (policy `AdminAiConfig`): `GET|PUT /settings`; `GET|PUT /rules`, `DELETE /rules/{id}`; `GET /overview?window=today|7d|30d|all`; `GET /attempts?status=&search=&page=&pageSize=`; `GET /attempts/{id}`; `GET /attempts/{id}/pages/{pageId}/content`; `POST /attempts/{id}/{approve|correct|request-reupload|hold|release|requeue}`; `POST /self-check`.
+
+Response shapes: `backend/src/OetLearner.Api/Contracts/WritingPaperContracts.cs` (TypeScript mirror: `lib/writing/paper-types.ts`).
+
+## 5. Access control
+
+`WritingPaperAccessRule` rows (scope `profession` | `plan` | `user`) override the global switch. Resolution: user rule, then plan rule (the learner's effective plan code), then profession rule, then the global switch. No rule means follow the global switch. Shipped ON (owner decision 2026-10-17); the admin kill switch is `GlobalEnabled`.
+
+## 6. Admin metrics and cost
+
+Window Today / 7 / 30 / All: uploads, OCR passed, retakes, held, unable, late uploads, p50/p95 processing time, oldest queue age, fail rate by stage (upload, preflight, read 1, read 2, verification), per-profession counts. Cost is computed from `AiUsageRecord` rows for the feature codes `ocr.writing.handwriting` and `ocr.writing.verify_read` (OCR) and `writing.grade` / `writing.grade.review` for the same submissions (grading), reported separately plus the total per completed paper letter, split API vs subscription.
+
+## 7. Safeguards and non-negotiables
+
+- Selecting Paper-Based never creates a second case-notes collection, different answer keys or weaker profession access.
+- OCR failure is not a grading failure; stage metrics keep them apart.
+- Never score pen-manship, scan quality or upload quality.
+- No vendor/model names in candidate copy. No promise of an official OET grade.
+- Failed uploads, OCR rejection, retakes and infrastructure retries never consume an extra assessment.
+- The QR handoff token is attempt-bound, scope `upload`, 15 minutes, and can only add/list/remove pages of that attempt. A file-upload fallback is always shown.
+
+## 8. UAT matrix (owner runs; there is no automated QA)
+
+For each of the 12 professions x up to 3 case types (routine, urgent, discharge/transfer where present): clear handwriting 1/2/3 pages; abbreviations, doses, dates, negatives (QD/QID, 1 mg/10 mg, 12/04 vs 12/07, no allergy); blurred / rotated / cut / glare / PDF / HEIC; cross-outs and inserts; refresh, network drop and QR handoff; duplicate submit and retry (exactly one assessed attempt, one charge); the same letter typed vs handwritten (equivalent evidence and score within calibration tolerance). Evidence to record: pass/fail matrix, redacted scans and transcripts, score comparison, average and p95 processing time, OCR cost per attempt, reasons for every failed run. The admin **Paper-Based self-check** (`POST /v1/admin/writing/paper/self-check`) exercises the confidence gate on golden clinical cases on the server, on an admin click only; it calls no provider and never runs in CI.
+
+## 9. Open owner decisions (defaults shipped)
+
+Paper-Based credit rate (2 credits, same as Computer-Based); package-level inclusion statements (none made - the entitlement is the same Writing letter); retention window (365 days); late-upload grace (24 h); upload window (15 min); accuracy thresholds (drift 12 %, any high-risk disagreement holds); human-admin verification capacity.

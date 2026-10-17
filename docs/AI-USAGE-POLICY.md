@@ -154,7 +154,8 @@ Listening Part A Claude call are direct) but each writes exactly one
 |---|---|---|
 | `ocr.listening.parta` | `mistral-ocr` | OCR of Listening Part A question paper + answer key (model pinned to `mistral-ocr-latest` = Mistral OCR 4.1) |
 | `ocr.content.pdf_fallback` | `mistral-ocr` | Scanned-PDF fallback in `AutoPdfTextExtractor` (covers all content/question-bank imports) (model pinned to `mistral-ocr-latest`) |
-| `ocr.writing.handwriting` | `mistral-ocr` | OCR of a learner's handwritten Writing submission (model pinned to `mistral-ocr-latest`) |
+| `ocr.writing.handwriting` | `mistral-ocr` | OCR of a learner's handwritten Writing submission (model pinned to `mistral-ocr-latest`). Read 1 of Paper-Based Writing (`docs/WRITING-PAPER-BASED.md`) |
+| `ocr.writing.verify_read` | `gemini-text` | Paper-Based Writing read 2: an independent vision transcription (verbatim, `[?]` for illegible, `[crossed out: ...]`) compared with read 1 by the pure confidence gate; never graded, never feature-routed, never in a pipeline stage (`Direct` modality; budget class follows `ocr.writing.handwriting`) |
 | `listening.parta.extract` | `anthropic` | Claude manifest-structuring (`claude-sonnet-4-6`) with real token counts + cost |
 | `stt.speaking.transcribe` | `whisper-asr` | Speaking attempt transcription |
 | `stt.pronunciation.transcribe` | `whisper-asr` | Pronunciation ASR transcription |

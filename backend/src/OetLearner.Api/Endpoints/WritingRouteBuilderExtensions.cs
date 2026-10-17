@@ -30,6 +30,8 @@ public static class WritingRouteBuilderExtensions
         app.MapWritingMistakeEndpoints();
         app.MapWritingTutorReviewLearnerEndpoints();
         app.MapWritingOcrEndpoints();
+        // Paper-Based Writing Assessment: handwritten letter, upload, verified transcript, existing grading.
+        app.MapWritingPaperEndpoints();
         app.MapWritingShowcaseEndpoints();
         app.MapWritingToolsEndpoints();
         // Post-launch additions (spec §23.5 Buddy System, §33 calibration).

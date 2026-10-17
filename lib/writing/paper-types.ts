@@ -1,0 +1,269 @@
+/**
+ * Paper-Based Writing Assessment — TypeScript mirror of
+ * `backend/src/OetLearner.Api/Contracts/WritingPaperContracts.cs`.
+ * The C# records are the source of truth; contract notes live in docs/WRITING-PAPER-BASED.md.
+ */
+
+/** The single value the learner UI switches on. */
+export type WritingPaperState =
+  | 'reading'
+  | 'writing'
+  | 'upload'
+  | 'late_upload'
+  | 'checking_image'
+  | 'reading_handwriting'
+  | 'verification_needed'
+  | 'needs_reupload'
+  | 'assessing'
+  | 'temporary_delay'
+  | 'unable_to_assess'
+  | 'abandoned'
+  | 'expired';
+
+/** The clock phase (server-derived). */
+export type WritingPaperPhase = 'reading' | 'writing' | 'upload' | 'late_upload' | 'closed';
+
+export type WritingPaperPageQuality = 'ok' | 'warn' | 'retake';
+
+export interface WritingPaperAvailability {
+  enabled: boolean;
+  disabledReason: string | null;
+  creditsPerAssessment: number;
+  /** Whole Writing letters still fundable; very large when unlimited. */
+  remainingAssessments: number;
+  unlimited: boolean;
+  readingSeconds: number;
+  writingSeconds: number;
+  uploadSeconds: number;
+  maxPages: number;
+  maxTotalBytes: number;
+  retentionDays: number;
+}
+
+export interface WritingPaperPage {
+  id: string;
+  pageNo: number;
+  contentType: string;
+  bytes: number;
+  width: number | null;
+  height: number | null;
+  source: 'web' | 'phone';
+  quality: WritingPaperPageQuality;
+  qualityMessage: string | null;
+  uploadedAt: string;
+}
+
+export interface WritingPaperAttempt {
+  id: string;
+  scenarioId: string;
+  profession: string;
+  state: WritingPaperState;
+  phase: WritingPaperPhase;
+  serverNow: string;
+  readingStartedAt: string;
+  writingStartsAt: string;
+  writingEndsAt: string | null;
+  uploadEndsAt: string | null;
+  readingSeconds: number;
+  writingSeconds: number;
+  uploadSeconds: number;
+  readingSecondsRemaining: number;
+  writingSecondsRemaining: number;
+  uploadSecondsRemaining: number;
+  pages: WritingPaperPage[];
+  maxPages: number;
+  maxTotalBytes: number;
+  submissionId: string | null;
+  message: string | null;
+  nextAction: string | null;
+  submittedLate: boolean;
+  uploadCompletedAt: string | null;
+  transcriptAvailable: boolean;
+}
+
+export interface WritingPaperTranscript {
+  attemptId: string;
+  pages: { pageNo: number; text: string }[];
+  text: string;
+  source: string;
+  verified: boolean;
+}
+
+export interface WritingPaperHandoff {
+  token: string;
+  url: string;
+  expiresAt: string;
+}
+
+export interface WritingPaperHandoffState {
+  attemptId: string;
+  phase: WritingPaperPhase;
+  uploadSecondsRemaining: number;
+  maxPages: number;
+  maxTotalBytes: number;
+  canUpload: boolean;
+  pages: WritingPaperPage[];
+  expiresAt: string;
+}
+
+export interface WritingPaperTranscriptionErrorInput {
+  pageNo?: number;
+  span?: string;
+  note?: string;
+}
+
+// ─── Admin ────────────────────────────────────────────────────────────────────
+
+export interface WritingPaperSettings {
+  globalEnabled: boolean;
+  uploadSeconds: number;
+  lateGraceMinutes: number;
+  maxPages: number;
+  maxTotalBytes: number;
+  ocrTimeoutSeconds: number;
+  ocrMaxRetries: number;
+  fallbackEnabled: boolean;
+  secondReadEnabled: boolean;
+  driftThresholdPercent: number;
+  retentionDays: number;
+  handoffTokenMinutes: number;
+  updatedAt: string;
+  updatedBy: string | null;
+  ocrProvider: string;
+  secondReadProvider: string;
+  secondReadConfigured: boolean;
+}
+
+export type WritingPaperSettingsUpdate = Partial<
+  Omit<WritingPaperSettings, 'updatedAt' | 'updatedBy' | 'ocrProvider' | 'secondReadProvider' | 'secondReadConfigured'>
+>;
+
+export type WritingPaperRuleScope = 'profession' | 'plan' | 'user';
+
+export interface WritingPaperAccessRule {
+  id: string;
+  scope: WritingPaperRuleScope;
+  key: string;
+  enabled: boolean;
+  note: string | null;
+  updatedAt: string;
+  updatedBy: string | null;
+}
+
+export interface WritingPaperRuleUpsert {
+  scope: WritingPaperRuleScope;
+  key: string;
+  enabled: boolean;
+  note?: string | null;
+}
+
+export type WritingPaperWindow = 'today' | '7d' | '30d' | 'all';
+
+export interface WritingPaperStageStat {
+  stage: string;
+  total: number;
+  failed: number;
+  failPercent: number;
+}
+
+export interface WritingPaperProfessionStat {
+  profession: string;
+  uploads: number;
+  held: number;
+  ready: number;
+}
+
+export interface WritingPaperOverview {
+  window: WritingPaperWindow;
+  started: number;
+  uploads: number;
+  ocrPassed: number;
+  retakes: number;
+  heldForReview: number;
+  assessing: number;
+  unable: number;
+  lateUploads: number;
+  processingP50Seconds: number | null;
+  processingP95Seconds: number | null;
+  oldestQueueAgeSeconds: number | null;
+  ocrCostUsd: number;
+  gradingCostUsd: number;
+  totalCostUsd: number;
+  costPerCompletedLetterUsd: number | null;
+  apiCostUsd: number;
+  subscriptionCostUsd: number;
+  stages: WritingPaperStageStat[];
+  professions: WritingPaperProfessionStat[];
+}
+
+export interface WritingPaperAdminAttemptRow {
+  id: string;
+  userId: string;
+  profession: string;
+  scenarioId: string;
+  status: string;
+  verificationState: string;
+  pageCount: number;
+  adminHold: boolean;
+  submittedLate: boolean;
+  statusReason: string | null;
+  processAttempts: number;
+  lastErrorCode: string | null;
+  createdAt: string;
+  uploadCompletedAt: string | null;
+  processingCompletedAt: string | null;
+  submissionId: string | null;
+}
+
+export interface WritingPaperAdminAttemptList {
+  items: WritingPaperAdminAttemptRow[];
+  total: number;
+}
+
+export interface WritingPaperAdminPage {
+  id: string;
+  pageNo: number;
+  contentType: string;
+  bytes: number;
+  source: string;
+  quality: string;
+  qualityMessage: string | null;
+  removed: boolean;
+  fileDeleted: boolean;
+  ocrState: string;
+  ocrPrimaryText: string | null;
+  ocrSecondaryText: string | null;
+  ocrError: string | null;
+  uploadedAt: string;
+}
+
+export interface WritingPaperAdminSpan {
+  page: number;
+  kind: string;
+  text: string;
+  reason: string;
+}
+
+export interface WritingPaperAdminAttemptDetail {
+  attempt: WritingPaperAdminAttemptRow;
+  pages: WritingPaperAdminPage[];
+  transcriptText: string | null;
+  flags: WritingPaperAdminSpan[];
+  crossedOut: WritingPaperAdminSpan[];
+  ocrCostUsd: number;
+  ocrCalls: number;
+  ocrVersion: string | null;
+}
+
+export interface WritingPaperSelfCheckCase {
+  name: string;
+  passed: boolean;
+  expected: string;
+  actual: string;
+}
+
+export interface WritingPaperSelfCheck {
+  passed: number;
+  failed: number;
+  cases: WritingPaperSelfCheckCase[];
+}

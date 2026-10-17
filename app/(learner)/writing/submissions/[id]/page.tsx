@@ -13,6 +13,7 @@ import { MotionSection } from '@/components/ui/motion-primitives';
 import { LearnerPageHero } from '@/components/domain/learner-surface';
 import { LearnerSkeleton } from '@/components/domain/learner-skeletons';
 import { WritingReleaseCountdown } from '@/components/domain/writing/WritingReleaseCountdown';
+import { PaperSubmissionCard } from '@/components/domain/writing/paper/PaperSubmissionCard';
 import { getWritingSubmission, retryWritingGrade } from '@/lib/writing/api';
 import { toCandidateSafeWritingErrorMessage } from '@/lib/writing/submit-keys';
 import type { WritingSubmissionDto, WritingSubmissionStatus } from '@/lib/writing/types';
@@ -150,6 +151,10 @@ export default function WritingSubmissionDetailPage() {
             </div>
           </section>
         </MotionSection>
+      ) : null}
+
+      {submission ? (
+        <PaperSubmissionCard submissionId={submission.id} inputSource={submission.inputSource} />
       ) : null}
 
       {submission ? (

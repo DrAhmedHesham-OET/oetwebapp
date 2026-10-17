@@ -477,6 +477,8 @@ export interface WritingMyWorkItemDto {
   releaseState?: WritingReleaseState | null;
   /** When the result is released (null for drafts, unrestricted accounts and failed rows). */
   releaseAt?: string | null;
+  /** How the letter reached the grader: `editor`, `paper-ocr` (Paper-Based) or `voice-draft`. Absent for drafts and from an old API. */
+  inputSource?: string | null;
 }
 
 export interface WritingMyWorkDto {

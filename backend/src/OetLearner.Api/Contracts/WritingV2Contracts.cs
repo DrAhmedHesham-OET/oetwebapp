@@ -375,7 +375,10 @@ public sealed record WritingMyWorkItemResponse(
     // Release window: processing | held | released for a submission row, null for a draft.
     // ReleaseAt is null for allowlisted accounts and failed rows.
     string? ReleaseState = null,
-    DateTimeOffset? ReleaseAt = null);
+    DateTimeOffset? ReleaseAt = null,
+    // How the letter reached the grader: editor | paper-ocr | voice-draft (null for a draft). "paper-ocr" is the
+    // Paper-Based format; the list shows a Paper-Based label from it.
+    string? InputSource = null);
 
 public sealed record WritingMyWorkResponse(
     IReadOnlyList<WritingMyWorkItemResponse> Items,

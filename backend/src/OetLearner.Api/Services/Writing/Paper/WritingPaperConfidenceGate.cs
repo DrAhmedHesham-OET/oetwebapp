@@ -1,0 +1,374 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace OetLearner.Api.Services.Writing.Paper;
+
+/// <summary>One page as read by the two independent reads. <see cref="Secondary"/> is null when no second read ran.</summary>
+public sealed record PaperPageRead(int PageNo, string? Primary, string? Secondary);
+
+/// <summary>A span the gate could not confirm (or a struck-through span kept as evidence).</summary>
+public sealed record PaperSpan(int Page, string Kind, string Text, string Reason);
+
+public sealed record PaperGateOptions(bool SecondReadAvailable, int DriftThresholdPercent, bool PrimaryFailedEverywhere = false);
+
+public sealed record PaperGateResult(
+    bool Pass,
+    string Transcript,
+    IReadOnlyList<PaperSpan> Flags,
+    IReadOnlyList<PaperSpan> CrossedOut,
+    IReadOnlyList<int> BlankPages,
+    double DriftPercent);
+
+/// <summary>
+/// The handwriting confidence gate (Paper-Based Writing, docs/WRITING-PAPER-BASED.md section 3).
+///
+/// <para>
+/// Pure and deterministic: no I/O, no AI call. It decides whether the transcript of an uploaded
+/// handwritten letter may be handed to the existing Writing grader. The rule is "never silently
+/// score an uncertain clinical value": every high-risk token (dose with unit, frequency
+/// abbreviation, date, negation, bare number) must agree between two independent reads, an
+/// illegible marker or an ambiguous strike-through holds the attempt, and ordinary-text drift
+/// above the admin threshold holds it too. With only one read available, any high-risk token
+/// holds the attempt. The gate never rewrites the candidate's words: it only removes
+/// non-text OCR artefacts (image placeholders) and struck-through text that read 1 already left out.
+/// </para>
+/// </summary>
+public static class WritingPaperConfidenceGate
+{
+    public const string OcrVersion = "paper-ocr.2026-10-17.1";
+
+    /// <summary>Candidate-safe wording for any hold.</summary>
+    public const string CandidateHoldMessage =
+        "We are checking parts of your handwritten letter to ensure an accurate assessment.";
+
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
+
+    private static Regex Rx(string pattern, RegexOptions extra = RegexOptions.None)
+        => new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | extra, RegexTimeout);
+
+    private static readonly Regex DoseUnit = Rx(
+        @"(?<![\w.,])(?<n>\d+(?:[.,]\d+)?)\s?(?<u>mcg|µg|ug|mg|kg|ml|iu|units?|mmol|mmhg|bpm|cm|mm|g|l)\b");
+
+    private static readonly Regex DosePercent = Rx(
+        @"(?<![\w.,])(?<n>\d+(?:[.,]\d+)?)\s?(?<u>%|°\s?c)");
+
+    private static readonly Regex Frequency = Rx(
+        @"\b(?<f>qd|qid|qds|qod|bd|bid|tds|tid|prn|od|os|ou|nocte|mane|stat)\b");
+
+    private static readonly Regex DateNumeric = Rx(
+        @"(?<![\w/.-])(?:0?[1-9]|[12]\d|3[01])(?:[/\-](?:0?[1-9]|1[0-2])(?:[/\-]\d{2,4})?|\.(?:0?[1-9]|1[0-2])\.\d{2,4})(?![\w/-])");
+
+    // Blood-pressure style ratios (120/80): judged as one value, never as a dose "80 mmHg" plus an unchecked "120".
+    private static readonly Regex Ratio = Rx(
+        @"(?<![\w/.,-])(?:[4-9]\d|[1-3]\d{2})/\d{2,3}(?![\w/%-])");
+
+    private static readonly Regex DateWords = Rx(
+        @"\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?(?:\s+\d{2,4})?\b");
+
+    private static readonly Regex Negation = Rx(
+        @"\b(?<neg>no|not|nil|denies|denied|without|never|negative|absent)\s+(?<w>[a-z][a-z\-]*)");
+
+    private static readonly Regex BareNumber = Rx(
+        @"(?<![\w/.,-])\d+(?:[.,]\d+)?(?![\w/.,%-])");
+
+    private static readonly Regex CrossedOutMarker = Rx(@"\[\s*crossed[\s\-]*out\s*:?\s*(?<t>[^\]]*)\]", RegexOptions.Singleline);
+    private static readonly Regex StrikeMarkdown = new(@"~~(?<t>[^~]+)~~", RegexOptions.CultureInvariant, RegexTimeout);
+    private static readonly Regex IllegibleMarker = Rx(@"\[\s*(?:\?|illegible[^\]]*|unclear[^\]]*)\s*\]");
+    private static readonly Regex ImagePlaceholder = new(@"^\s*!\[[^\]]*\]\([^)]*\)\s*$", RegexOptions.Multiline | RegexOptions.CultureInvariant, RegexTimeout);
+    private static readonly Regex WordToken = new(@"\p{L}+", RegexOptions.CultureInvariant, RegexTimeout);
+
+    private sealed record RiskToken(string Kind, string Norm, string Display);
+
+    public static PaperGateResult Evaluate(IReadOnlyList<PaperPageRead> pages, PaperGateOptions options)
+    {
+        var flags = new List<PaperSpan>();
+        var crossedOut = new List<PaperSpan>();
+        var blank = new List<int>();
+        var transcript = new StringBuilder();
+        double driftDiff = 0;
+        double driftDen = 0;
+
+        foreach (var page in pages.OrderBy(p => p.PageNo))
+        {
+            var primaryRaw = Clean(page.Primary);
+            var secondaryRaw = Clean(page.Secondary);
+            if (primaryRaw.Length == 0 && secondaryRaw.Length == 0)
+            {
+                blank.Add(page.PageNo);
+                continue;
+            }
+
+            var usedFallback = primaryRaw.Length == 0;
+            if (usedFallback)
+            {
+                flags.Add(new PaperSpan(page.PageNo, "fallback_read", string.Empty,
+                    "The handwriting read produced no text for this page; the independent read stands in and must be verified."));
+            }
+
+            var (primary, primaryStruck) = StripStruck(primaryRaw);
+            var (secondary, secondaryStruck) = StripStruck(secondaryRaw);
+            var basis = usedFallback ? secondary : primary;
+
+            foreach (var struck in primaryStruck.Concat(secondaryStruck).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                crossedOut.Add(new PaperSpan(page.PageNo, "crossed_out", struck, "Struck through by the candidate; kept as evidence and excluded from the assessed text."));
+                var normStruck = NormalizeForCompare(struck);
+                if (normStruck.Length >= 3 && !usedFallback && NormalizeForCompare(primary).Contains(normStruck, StringComparison.Ordinal))
+                {
+                    flags.Add(new PaperSpan(page.PageNo, "crossed_out", struck,
+                        "Struck-through text also appears in the handwriting read; the final intended wording must be verified."));
+                }
+            }
+
+            foreach (Match marker in IllegibleMarker.Matches(primaryRaw + "\n" + secondaryRaw))
+            {
+                flags.Add(new PaperSpan(page.PageNo, "illegible", marker.Value, "A part of this page could not be read."));
+            }
+
+            if (options.SecondReadAvailable && primary.Length > 0 && secondary.Length > 0)
+            {
+                CompareRisk(page.PageNo, primary, secondary, flags);
+                var (diff, den) = WordDrift(primary, secondary);
+                driftDiff += diff;
+                driftDen += den;
+            }
+            else
+            {
+                var risky = ExtractRisk(basis).Where(t => t.Kind != "number").ToList();
+                if (risky.Count > 0)
+                {
+                    flags.Add(new PaperSpan(page.PageNo, "unverified_high_risk",
+                        string.Join(", ", risky.Select(t => t.Display).Distinct(StringComparer.OrdinalIgnoreCase).Take(8)),
+                        "Only one read was available for this page and it contains clinical values that must be confirmed."));
+                }
+            }
+
+            if (transcript.Length > 0) transcript.Append("\n\n");
+            transcript.Append(basis.Trim());
+        }
+
+        var driftPercent = driftDen <= 0 ? 0d : Math.Round(driftDiff * 100d / driftDen, 1);
+        if (driftPercent > Math.Max(1, options.DriftThresholdPercent))
+        {
+            flags.Add(new PaperSpan(0, "drift", $"{driftPercent:0.#}%",
+                "The two reads disagree on ordinary words more than the allowed threshold."));
+        }
+
+        if (options.PrimaryFailedEverywhere && flags.All(f => f.Kind != "fallback_read"))
+        {
+            flags.Add(new PaperSpan(0, "fallback_read", string.Empty,
+                "The handwriting read was unavailable; the independent read stands in and must be verified."));
+        }
+
+        return new PaperGateResult(
+            Pass: flags.Count == 0 && blank.Count == 0 && transcript.Length > 0,
+            Transcript: transcript.ToString(),
+            Flags: flags,
+            CrossedOut: crossedOut,
+            BlankPages: blank,
+            DriftPercent: driftPercent);
+    }
+
+    /// <summary>Whole-word count of the verified transcript (the grader's word count).</summary>
+    public static int CountWords(string text)
+        => string.IsNullOrWhiteSpace(text)
+            ? 0
+            : text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+
+    // ── internals ─────────────────────────────────────────────────────────────
+
+    private static string Clean(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+        var cleaned = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        cleaned = ImagePlaceholder.Replace(cleaned, string.Empty);
+        return cleaned.Trim();
+    }
+
+    private static (string Text, List<string> Struck) StripStruck(string text)
+    {
+        var struck = new List<string>();
+        var stripped = CrossedOutMarker.Replace(text, m =>
+        {
+            var inner = m.Groups["t"].Value.Trim();
+            if (inner.Length > 0) struck.Add(inner);
+            return " ";
+        });
+        stripped = StrikeMarkdown.Replace(stripped, m =>
+        {
+            var inner = m.Groups["t"].Value.Trim();
+            if (inner.Length > 0) struck.Add(inner);
+            return " ";
+        });
+        // Collapse the gap the removed span leaves without touching line breaks.
+        stripped = Regex.Replace(stripped, @"[ \t]{2,}", " ", RegexOptions.CultureInvariant, RegexTimeout);
+        return (stripped.Trim(), struck);
+    }
+
+    private static string NormalizeForCompare(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+        foreach (var ch in text)
+        {
+            if (char.IsLetterOrDigit(ch)) sb.Append(char.ToLowerInvariant(ch));
+        }
+        return sb.ToString();
+    }
+
+    private static List<RiskToken> ExtractRisk(string text)
+    {
+        var tokens = new List<RiskToken>();
+
+        foreach (Match m in Ratio.Matches(text))
+        {
+            tokens.Add(new RiskToken("ratio", m.Value, m.Value.Trim()));
+        }
+        text = Ratio.Replace(text, " ");
+
+        foreach (Match m in DoseUnit.Matches(text))
+        {
+            var unit = m.Groups["u"].Value.ToLowerInvariant();
+            if (unit == "units") unit = "unit";
+            tokens.Add(new RiskToken("dose", NormalizeNumber(m.Groups["n"].Value) + unit, m.Value.Trim()));
+        }
+        foreach (Match m in DosePercent.Matches(text))
+        {
+            var unit = m.Groups["u"].Value.ToLowerInvariant().Replace(" ", string.Empty);
+            tokens.Add(new RiskToken("dose", NormalizeNumber(m.Groups["n"].Value) + unit, m.Value.Trim()));
+        }
+        // A value that is part of a dose is judged as that dose only (never also as a date or a bare number).
+        var remaining = DosePercent.Replace(DoseUnit.Replace(text, " "), " ");
+
+        foreach (Match m in Frequency.Matches(text))
+        {
+            tokens.Add(new RiskToken("frequency", m.Groups["f"].Value.ToUpperInvariant(), m.Value.Trim()));
+        }
+
+        foreach (Match m in DateWords.Matches(remaining))
+        {
+            var norm = Regex.Replace(m.Value.ToLowerInvariant(), @"(?<=\d)(st|nd|rd|th)|[\s.]", string.Empty,
+                RegexOptions.CultureInvariant, RegexTimeout);
+            tokens.Add(new RiskToken("date", norm, m.Value.Trim()));
+        }
+        remaining = DateWords.Replace(remaining, " ");
+        foreach (Match m in DateNumeric.Matches(remaining))
+        {
+            tokens.Add(new RiskToken("date", m.Value.Replace('-', '/').Replace('.', '/'), m.Value.Trim()));
+        }
+        remaining = DateNumeric.Replace(remaining, " ");
+
+        foreach (Match m in Negation.Matches(text))
+        {
+            tokens.Add(new RiskToken("negation",
+                m.Groups["neg"].Value.ToLowerInvariant() + " " + m.Groups["w"].Value.ToLowerInvariant(),
+                m.Value.Trim()));
+        }
+
+        foreach (Match m in BareNumber.Matches(remaining))
+        {
+            tokens.Add(new RiskToken("number", NormalizeNumber(m.Value), m.Value.Trim()));
+        }
+
+        return tokens;
+    }
+
+    private static string NormalizeNumber(string value) => value.Replace(',', '.');
+
+    private static void CompareRisk(int pageNo, string primary, string secondary, List<PaperSpan> flags)
+    {
+        var a = ExtractRisk(primary).GroupBy(t => (t.Kind, t.Norm)).ToDictionary(g => g.Key, g => g.ToList());
+        var b = ExtractRisk(secondary).GroupBy(t => (t.Kind, t.Norm)).ToDictionary(g => g.Key, g => g.ToList());
+
+        foreach (var key in a.Keys.Union(b.Keys))
+        {
+            var countA = a.TryGetValue(key, out var la) ? la.Count : 0;
+            var countB = b.TryGetValue(key, out var lb) ? lb.Count : 0;
+            if (countA == countB) continue;
+
+            var display = (countA > 0 ? la![0].Display : lb![0].Display);
+            var reason = countA > countB
+                ? "Found by the handwriting read but not confirmed by the independent read."
+                : "Found by the independent read but not by the handwriting read.";
+            flags.Add(new PaperSpan(pageNo, key.Kind, display, reason));
+        }
+    }
+
+    private static (double Diff, double Den) WordDrift(string a, string b)
+    {
+        var ca = WordCounts(a);
+        var cb = WordCounts(b);
+        double diff = 0;
+        foreach (var word in ca.Keys.Union(cb.Keys))
+        {
+            var x = ca.TryGetValue(word, out var vx) ? vx : 0;
+            var y = cb.TryGetValue(word, out var vy) ? vy : 0;
+            diff += Math.Abs(x - y);
+        }
+        var den = Math.Max(ca.Values.Sum(), cb.Values.Sum());
+        return (diff, den);
+    }
+
+    private static Dictionary<string, int> WordCounts(string text)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (Match m in WordToken.Matches(text))
+        {
+            var w = m.Value.ToLowerInvariant();
+            counts[w] = counts.TryGetValue(w, out var c) ? c + 1 : 1;
+        }
+        return counts;
+    }
+
+    // ── on-demand golden cases (admin self-check; never CI, never a provider call) ──
+
+    public sealed record SelfCheckCase(string Name, string Expected, string Actual, bool Passed);
+
+    public static IReadOnlyList<SelfCheckCase> RunSelfCheck()
+    {
+        var cases = new List<SelfCheckCase>();
+        const string baseText = "Dear Dr Smith,\n\nI am writing to refer Mrs Jones, a 54-year-old woman who presented on 12/04 with chest pain. She takes aspirin 75 mg once daily and has no allergy.";
+
+        void Check(string name, string expected, string? primary, string? secondary, bool second = true, int drift = 12)
+        {
+            var result = Evaluate(
+                [new PaperPageRead(1, primary, secondary)],
+                new PaperGateOptions(second, drift));
+            var actual = result.Pass ? "pass" : "hold";
+            cases.Add(new SelfCheckCase(name, expected, actual, actual == expected));
+        }
+
+        Check("Identical reads pass", "pass", baseText, baseText);
+        Check("QD vs QID disagreement is held", "hold",
+            baseText + " Metformin QD.", baseText + " Metformin QID.");
+        Check("1 mg vs 10 mg is held", "hold",
+            baseText.Replace("75 mg", "1 mg"), baseText.Replace("75 mg", "10 mg"));
+        Check("12/04 vs 12/07 is held", "hold",
+            baseText, baseText.Replace("12/04", "12/07"));
+        Check("no allergy vs allergy is held", "hold",
+            baseText, baseText.Replace("has no allergy", "has allergy"));
+        Check("OD vs OS (eye) is held", "hold",
+            baseText + " Drops to OD.", baseText + " Drops to OS.");
+        Check("Illegible marker is held", "hold",
+            baseText.Replace("chest", "[?]"), baseText);
+        Check("Struck-through text that read 1 also contains is held", "hold",
+            baseText + " She smokes ten cigarettes.", baseText + " [crossed out: She smokes ten cigarettes.]");
+        Check("Struck-through text read 1 already left out is excluded and passes", "pass",
+            baseText, baseText + " [crossed out: She smokes ten cigarettes.]");
+        Check("Misspellings are kept and pass when both reads agree", "pass",
+            baseText.Replace("refer", "refar"), baseText.Replace("refer", "refar"));
+        Check("Small ordinary-text drift passes", "pass",
+            baseText + " She is otherwise well and lives with her husband in a rented flat.",
+            baseText + " She is otherwise well and lives with her husband in a rented house.");
+        Check("Large ordinary-text drift is held", "hold",
+            "Dear Dr Smith I would like you to see Mrs Jones for review of her longstanding palpitations and dizziness.",
+            "Dear Dr Brown please assess Mr Patel regarding recurrent headaches nausea and visual disturbance.");
+        Check("Single read with a clinical value is held", "hold", baseText, null, second: false);
+        Check("Single read with no clinical value passes", "pass",
+            "Dear Dr Smith, thank you for seeing Mrs Jones. Kind regards.", null, second: false);
+
+        var blank = Evaluate([new PaperPageRead(1, null, null)], new PaperGateOptions(true, 12));
+        cases.Add(new SelfCheckCase("A page with no text in either read is a retake, not a score", "retake",
+            blank.BlankPages.Count == 1 && !blank.Pass ? "retake" : "other", blank.BlankPages.Count == 1 && !blank.Pass));
+        return cases;
+    }
+}

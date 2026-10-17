@@ -215,6 +215,7 @@ public static class AiBudgetClasses
             // listening extraction) — only handwriting OCR runs on a
             // learner's own submission path.
             || (code.StartsWith("ocr.", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(code, AiFeatureCodes.OcrWritingHandwriting, StringComparison.OrdinalIgnoreCase));
+                && !string.Equals(code, AiFeatureCodes.OcrWritingHandwriting, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(code, AiFeatureCodes.OcrWritingVerifyRead, StringComparison.OrdinalIgnoreCase));
     }
 }

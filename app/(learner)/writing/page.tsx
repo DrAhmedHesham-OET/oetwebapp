@@ -16,6 +16,7 @@ import { CreditsGuideButton } from '@/components/domain';
 import { FreeSampleLauncher } from '@/components/domain/free-sample-launcher';
 import { LearnerSkillSwitcher } from '@/components/domain/learner-skill-switcher';
 import { ResumeWritingBanner } from '@/components/domain/writing/ResumeWritingBanner';
+import { WritingFormatPicker } from '@/components/domain/writing/paper/WritingFormatPicker';
 import { analytics } from '@/lib/analytics';
 
 interface WritingLandingCard {
@@ -118,6 +119,8 @@ export default function WritingHome() {
             badgeLabel={t('writing.hub.freeSample.badge')}
             className=""
           />
+          {/* Computer-Based (the existing flow) or Paper-Based; the last choice is remembered. */}
+          <WritingFormatPicker continueHref={(format) => `/writing/practice/library?format=${format}`} />
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {START_CARDS.map((card, index) => (
               <li key={card.key}>

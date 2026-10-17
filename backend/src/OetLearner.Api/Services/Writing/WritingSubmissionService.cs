@@ -9,6 +9,15 @@ namespace OetLearner.Api.Services.Writing;
 public interface IWritingSubmissionService
 {
     Task<WritingSubmissionResponse> CreateSubmissionAsync(string userId, WritingSubmissionCreateRequest request, CancellationToken ct);
+
+    /// <summary>
+    /// The Paper-Based hand-off (docs/WRITING-PAPER-BASED.md): identical to <see cref="CreateSubmissionAsync"/> except
+    /// that the task-wide terminal lock is not applied. A paper attempt has no draft row to scope that lock to its own
+    /// attempt, and it carries its own one-submission guarantee (a per-attempt idempotency key plus the attempt state
+    /// machine), so an earlier graded Computer-Based letter on the same task never blocks a new Paper-Based attempt.
+    /// Server-side only: it is not reachable from any client request.
+    /// </summary>
+    Task<WritingSubmissionResponse> CreatePaperSubmissionAsync(string userId, WritingSubmissionCreateRequest request, CancellationToken ct);
     Task<WritingSubmissionResponse?> GetSubmissionAsync(string userId, Guid submissionId, CancellationToken ct);
     Task<WritingGradeResponseV2?> GetSubmissionGradeAsync(string userId, Guid submissionId, CancellationToken ct);
 
@@ -69,7 +78,14 @@ public sealed class WritingSubmissionService(
     /// The one shared lease, so retry-grade, the recovery cron and the lists agree.
     /// </summary>
     internal static readonly TimeSpan StuckClaimLease = WritingGradeTimings.StaleClaimLease;
-    public async Task<WritingSubmissionResponse> CreateSubmissionAsync(string userId, WritingSubmissionCreateRequest request, CancellationToken ct)
+    public Task<WritingSubmissionResponse> CreateSubmissionAsync(string userId, WritingSubmissionCreateRequest request, CancellationToken ct)
+        => CreateCoreAsync(userId, request, checkTerminalLock: true, ct);
+
+    public Task<WritingSubmissionResponse> CreatePaperSubmissionAsync(string userId, WritingSubmissionCreateRequest request, CancellationToken ct)
+        => CreateCoreAsync(userId, request, checkTerminalLock: false, ct);
+
+    private async Task<WritingSubmissionResponse> CreateCoreAsync(
+        string userId, WritingSubmissionCreateRequest request, bool checkTerminalLock, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         var scenarioProfession = await db.WritingScenarios.AsNoTracking()
@@ -108,7 +124,8 @@ public sealed class WritingSubmissionService(
             StartedAt: startedAt,
             IsRevision: false,
             OriginalSubmissionId: null,
-            IdempotencyKey: request.IdempotencyKey), ct);
+            IdempotencyKey: request.IdempotencyKey,
+            CheckTerminalLock: checkTerminalLock), ct);
         var submissionId = submit.SubmissionId;
         await WritingDraftServiceV2.ConsumeAsync(db, userId, request.ScenarioId, mode, submissionId, logger, ct);
         // Grade off the request path: the HTTP response returns immediately and

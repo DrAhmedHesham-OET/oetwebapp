@@ -235,6 +235,7 @@ export function WritingMyWorkList({ onCountChange }: WritingMyWorkListProps) {
                         />
                       ) : null}
                       {letterType ? <Badge variant="muted">{letterType}</Badge> : null}
+                      {item.inputSource === 'paper-ocr' ? <Badge variant="info">{t('writing.paperMode.badge')}</Badge> : null}
                       {item.isFreeSample ? <Badge variant="violet">{t('writing.hub.freeSample.badge')}</Badge> : null}
                     </div>
                     {/* Scenario titles are OET-authored English content. */}

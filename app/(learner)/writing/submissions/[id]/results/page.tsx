@@ -46,6 +46,7 @@ import { candidatePriorities } from '@/lib/writing/priorities';
 import { isReleased } from '@/lib/writing/release';
 import { toCandidateSafeWritingErrorMessage } from '@/lib/writing/submit-keys';
 import { TutorVoiceNotePlayer } from '@/components/domain/writing/TutorVoiceNotePlayer';
+import { PaperSubmissionCard } from '@/components/domain/writing/paper/PaperSubmissionCard';
 import { WritingStimulusViewer } from '@/components/domain/writing/WritingStimulusViewer';
 import type {
   WritingCandidateSeverity,
@@ -372,6 +373,8 @@ export default function WritingSubmissionResultsPage() {
 
       {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
       {actionStatus ? <InlineAlert variant="info">{actionStatus}</InlineAlert> : null}
+      {/* Handwritten letters only: the original pages, the assessed text and the correction report. */}
+      <PaperSubmissionCard submissionId={submissionId} inputSource={submission?.inputSource} />
       {assessment && !assessmentVisible ? (
         <InlineAlert variant="info">{t('writing.release.notice')}</InlineAlert>
       ) : null}

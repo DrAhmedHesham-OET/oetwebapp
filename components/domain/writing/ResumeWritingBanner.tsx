@@ -4,7 +4,10 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ChevronRight, PenLine, RotateCcw } from 'lucide-react';
-import { getWritingMyWork } from '@/lib/writing/api';
+import { getWritingMyWork, getWritingScenario } from '@/lib/writing/api';
+import { listActiveWritingPaperAttempts } from '@/lib/writing/paper-api';
+import type { WritingPaperAttempt } from '@/lib/writing/paper-types';
+import { paperAttemptHref } from '@/components/domain/writing/paper/paper-utils';
 import type { WritingMyWorkItemDto } from '@/lib/writing/types';
 import { cn } from '@/lib/utils';
 
@@ -44,6 +47,25 @@ function clock(totalSeconds: number): string {
 export function ResumeWritingBanner() {
   const t = useTranslations();
   const [target, setTarget] = useState<ResumeTarget | null>(null);
+  const [paper, setPaper] = useState<{ attempt: WritingPaperAttempt; title: string | null } | null>(null);
+
+  // An open Paper-Based attempt (clock running, or pages waiting to be checked).
+  useEffect(() => {
+    let cancelled = false;
+    listActiveWritingPaperAttempts()
+      .then(async (result) => {
+        const open = result.items.find((a) => a.state !== 'abandoned' && a.state !== 'expired');
+        if (!open || cancelled) return;
+        const title = await getWritingScenario(open.scenarioId).then((sc) => sc.title).catch(() => null);
+        if (!cancelled) setPaper({ attempt: open, title });
+      })
+      .catch(() => {
+        // A bonus pointer, like the one below.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,7 +81,27 @@ export function ResumeWritingBanner() {
     };
   }, []);
 
-  if (!target) return null;
+  const paperBanner = paper ? (
+    <Link
+      href={paperAttemptHref(paper.attempt)}
+      data-testid="resume-paper-writing-banner"
+      className="group flex w-full items-center gap-3 rounded-2xl border border-primary/20 bg-lavender/40 px-4 py-3.5 text-start shadow-sm transition-colors hover:border-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-lavender text-primary-dark" aria-hidden>
+        <PenLine className="h-5 w-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-bold text-navy">{t('writing.paperMode.banner.resume')}</span>
+        {paper.title ? <span className="mt-0.5 block truncate text-xs text-muted" dir="auto">{paper.title}</span> : null}
+      </span>
+      <ChevronRight
+        className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5"
+        aria-hidden
+      />
+    </Link>
+  ) : null;
+
+  if (!target) return paperBanner;
 
   const { item, href } = target;
   const draft = item.state === 'draft';
@@ -72,6 +114,8 @@ export function ResumeWritingBanner() {
   const Icon = draft ? PenLine : RotateCcw;
 
   return (
+    <>
+    {paperBanner}
     <Link
       href={href}
       data-testid="resume-writing-banner"
@@ -100,5 +144,6 @@ export function ResumeWritingBanner() {
         aria-hidden
       />
     </Link>
+    </>
   );
 }

@@ -1490,6 +1490,7 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
         OnModelCreatingWritingMistakes(modelBuilder);
         OnModelCreatingWritingTutor(modelBuilder);
         OnModelCreatingWritingOcr(modelBuilder);
+        OnModelCreatingWritingPaper(modelBuilder);
         OnModelCreatingWritingShowcase(modelBuilder);
         // Writing Module V2 post-launch additions — Buddy System (spec §23.5)
         // and 50-letter calibration harness (spec §33). Partial classes in
@@ -1708,6 +1709,7 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
     partial void OnModelCreatingWritingMistakes(ModelBuilder modelBuilder);
     partial void OnModelCreatingWritingTutor(ModelBuilder modelBuilder);
     partial void OnModelCreatingWritingOcr(ModelBuilder modelBuilder);
+    partial void OnModelCreatingWritingPaper(ModelBuilder modelBuilder);
     partial void OnModelCreatingWritingShowcase(ModelBuilder modelBuilder);
 
     // Writing Module V2 post-launch additions — Buddy System (spec §23.5)

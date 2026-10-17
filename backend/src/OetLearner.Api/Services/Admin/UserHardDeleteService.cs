@@ -141,6 +141,18 @@ public sealed class UserHardDeleteService(
                 ownedMedia,
                 storageKeys,
                 ct);
+            // Paper-Based Writing originals live under a per-learner prefix (writing/paper/{userId}/...), outside MediaAsset.
+            foreach (var referenceId in userReferenceIds)
+            {
+                try
+                {
+                    deletedStorageObjects += await fileStorage.DeletePrefixAsync($"writing/paper/{referenceId}/", ct);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Could not delete paper-based Writing originals for a purged account.");
+                }
+            }
             if (deletedStorageObjects > 0)
                 report["StorageObject"] = deletedStorageObjects;
         }

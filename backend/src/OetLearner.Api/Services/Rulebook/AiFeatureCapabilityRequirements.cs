@@ -200,6 +200,8 @@ public static class AiFeatureCapabilityRequirements
         [AiFeatureCodes.OcrListeningPartBC] = new(AiFeatureModality.Ocr, Required.None, "OCR pass."),
         [AiFeatureCodes.OcrContentPdfFallback] = new(AiFeatureModality.Ocr, Required.None, "OCR fallback."),
         [AiFeatureCodes.OcrWritingHandwriting] = new(AiFeatureModality.Ocr, Required.None, "Handwriting OCR."),
+        [AiFeatureCodes.OcrWritingVerifyRead] = new(AiFeatureModality.Direct, Required.None,
+            "Paper-Based Writing second read: a direct vision call on the Gemini text row, not feature-routable."),
 
         // ── Listening Part A / B-C structuring and marking ────────────────────
         // Audio reaches these as text already transcribed/OCRed upstream, so a text chat model is

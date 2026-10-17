@@ -696,6 +696,36 @@ builder.Services.AddRateLimiter(options =>
         });
     });
 
+    // Paper-Based Writing page uploads (learner + anonymous phone handoff): the partition is the learner, or the IP for the
+    // token-only phone page. A letter is at most a handful of pages, with retakes; 60 per 10 minutes is generous for a
+    // real candidate and refuses a scripted flood.
+    var writingPaperUploadPermit = builder.Environment.IsDevelopment() ? 500 : 60;
+    options.AddPolicy("writing-paper-upload", httpContext =>
+    {
+        var key = ResolveWritingUserKey(httpContext);
+        return RateLimitPartition.GetSlidingWindowLimiter($"writing-paper-upload-{key}", _ => new SlidingWindowRateLimiterOptions
+        {
+            PermitLimit = writingPaperUploadPermit,
+            Window = TimeSpan.FromMinutes(10),
+            SegmentsPerWindow = 10,
+            QueueLimit = 0,
+        });
+    });
+
+    // The phone page polls its state and re-fetches thumbnails: a roomier bucket than uploads.
+    var writingPaperHandoffReadPermit = builder.Environment.IsDevelopment() ? 3000 : 600;
+    options.AddPolicy("writing-paper-handoff-read", httpContext =>
+    {
+        var key = ResolveWritingUserKey(httpContext);
+        return RateLimitPartition.GetSlidingWindowLimiter($"writing-paper-handoff-read-{key}", _ => new SlidingWindowRateLimiterOptions
+        {
+            PermitLimit = writingPaperHandoffReadPermit,
+            Window = TimeSpan.FromMinutes(10),
+            SegmentsPerWindow = 10,
+            QueueLimit = 0,
+        });
+    });
+
     var writingOcrPaidPermit = builder.Environment.IsDevelopment() ? 1000 : 100;
     options.AddPolicy("writing-ocr-paid", httpContext =>
     {
@@ -2557,6 +2587,19 @@ builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingCoachServiceV
     OetLearner.Api.Services.Writing.WritingCoachServiceV2>();
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingOcrService,
     OetLearner.Api.Services.Writing.WritingOcrService>();
+// Paper-Based Writing Assessment (owner brief 16 Oct 2026; docs/WRITING-PAPER-BASED.md).
+builder.Services.AddSingleton<OetLearner.Api.Services.Writing.Paper.WritingPaperHandoffTokens>();
+builder.Services.AddScoped<OetLearner.Api.Services.Writing.Paper.IWritingPaperSettingsService,
+    OetLearner.Api.Services.Writing.Paper.WritingPaperSettingsService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Writing.Paper.IWritingPaperVisionReader,
+    OetLearner.Api.Services.Writing.Paper.WritingPaperVisionReader>();
+builder.Services.AddScoped<OetLearner.Api.Services.Writing.Paper.IWritingPaperService,
+    OetLearner.Api.Services.Writing.Paper.WritingPaperService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Writing.Paper.IWritingPaperProcessingService,
+    OetLearner.Api.Services.Writing.Paper.WritingPaperProcessingService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Writing.Paper.IWritingPaperAdminService,
+    OetLearner.Api.Services.Writing.Paper.WritingPaperAdminService>();
+builder.Services.AddHostedService<OetLearner.Api.Services.Writing.Paper.WritingPaperRetentionWorker>();
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingModerationService,
     OetLearner.Api.Services.Writing.WritingModerationService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingAnnotationService,

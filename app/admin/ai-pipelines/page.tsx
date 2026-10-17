@@ -34,6 +34,7 @@ import {
   type AiProviderRow,
 } from '@/lib/ai-management-api';
 import { CostBreakdownPanel } from '@/components/domain/admin/ai-pipelines/cost-breakdown-panel';
+import { PaperIntakePanel } from '@/components/domain/admin/ai-pipelines/paper-intake-panel';
 import { InfoTip } from '@/components/domain/admin/ai-pipelines/info-tip';
 import { PipelineGuide } from '@/components/domain/admin/ai-pipelines/pipeline-guide';
 import { CategoryHeading } from '@/components/domain/admin/ai-pipelines/category-heading';
@@ -869,6 +870,8 @@ export default function AiPipelinesPage() {
           </SettingsSection>
         );
       })}
+
+      <PaperIntakePanel />
 
       <CategoryHeading
         index={1}

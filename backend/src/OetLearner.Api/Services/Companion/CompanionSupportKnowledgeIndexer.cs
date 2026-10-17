@@ -215,6 +215,28 @@ public sealed class CompanionSupportKnowledgeIndexer(
             "minimum review window, not a guaranteed maximum, so a letter can take longer; never promise a result " +
             "within 15 minutes. Scores are practice feedback and are not an official OET result.");
 
+        // Paper-Based Writing Assessment (owner brief 16 Oct 2026). Same entitlement as Computer-Based; no package-level claims.
+        var paperWriting = new StringBuilder();
+        paperWriting.AppendLine(
+            "Writing has two formats. Computer-Based: the learner types the letter on the website. Paper-Based: the learner " +
+            "reads the case notes on screen for 5 minutes, writes the letter by hand on paper for 40 minutes, then uploads " +
+            "clear photos or a PDF in an upload-only window (15 minutes by default; it is a practice allowance and does not " +
+            "extend the Writing test).");
+        paperWriting.AppendLine(
+            "Both formats use the same profession-locked case notes, the same six OET criteria, the same report and the same " +
+            $"cost of {CreditsText(perActivity)} per Writing letter. For Paper-Based, the credit is taken when the handwritten " +
+            "letter is submitted for assessment, not when the task is opened: starting and not submitting, retaking a photo " +
+            "or replacing a page does not use a credit, and a failed upload is never charged twice.");
+        paperWriting.AppendLine(
+            "The handwriting is read and checked before it is assessed. If part of it cannot be read with confidence — a " +
+            "dose, a date, a frequency such as QD or QID — the assessment waits for a check or the learner is asked to " +
+            "retake that page; nothing uncertain is scored silently. The learner can view the original pages and the read-only " +
+            "transcript from the result and can report a transcription error. Handwriting neatness is never marked.");
+        paperWriting.AppendLine(
+            "To start: open Writing, choose Paper-Based, then choose a case. Never ask a learner to upload real, identifiable " +
+            "patient records. If the learner cannot see Paper-Based, it may not be switched on for their account; say so " +
+            "plainly and direct them to support. Never promise an official OET grade.");
+
         var problems = new StringBuilder();
         problems.AppendLine(
             "If a learner believes an answer was marked wrongly, take it seriously and do not argue the mark. Ask which " +
@@ -239,6 +261,7 @@ public sealed class CompanionSupportKnowledgeIndexer(
             new("Support — what packages include, and package isolation", packages.ToString().Trim()),
             new("Support — Credits and what each action costs", credits.ToString().Trim()),
             new("Support — how Writing letters are assessed and when results are released", writingReview.ToString().Trim()),
+            new("Support — Paper-Based Writing (handwritten letters)", paperWriting.ToString().Trim()),
             new("Support — wrong answers, marking disputes and escalation", problems.ToString().Trim()),
         ];
     }

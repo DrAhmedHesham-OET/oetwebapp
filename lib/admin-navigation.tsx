@@ -653,6 +653,7 @@ const adminPageTitleRules: AdminPageTitleRule[] = [
   { prefix: '/admin/content/publish-requests', title: 'Publish Requests' },
   { prefix: '/admin/content', title: 'Content Home' },
   { prefix: '/admin/writing/options', title: 'Writing AI Options' },
+  { prefix: '/admin/writing/paper', title: 'Paper-Based Writing' },
   { prefix: '/admin/writing/ai-draft', title: 'Writing AI Draft' },
   { prefix: '/admin/writing/analytics/rule-violations', title: 'Writing Rule Violations' },
   { prefix: '/admin/writing/analytics', title: 'Writing Analytics' },

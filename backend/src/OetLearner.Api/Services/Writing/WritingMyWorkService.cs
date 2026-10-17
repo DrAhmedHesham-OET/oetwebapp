@@ -119,7 +119,7 @@ public sealed class WritingMyWorkService(LearnerDbContext db, TimeProvider clock
                 s.IsRevision, freeSampleIds.Contains(s.Id), DraftId: null, s.Id, s.WordCount,
                 Phase: null, ReadingSecondsRemaining: null, WritingSecondsRemaining: null, s.CreatedAt,
                 canRetry, autoRetrying, actions,
-                ReleaseState: release.State, ReleaseAt: release.ReleaseAt);
+                ReleaseState: release.State, ReleaseAt: release.ReleaseAt, InputSource: s.InputSource);
         }).ToList();
 
         return new WritingMyWorkResponse(items, hasMore, ServerNow: now);

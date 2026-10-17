@@ -278,6 +278,8 @@ const PUBLIC_PATHS_NO_REDIRECT = new Set<string>([
 function isOnPublicAuthPath(pathname: string): boolean {
   if (PUBLIC_PATHS_NO_REDIRECT.has(pathname)) return true;
   if (pathname.startsWith('/auth/callback/')) return true;
+  // Paper-Based Writing phone handoff: anonymous by design, so a missing session must not bounce it to sign-in.
+  if (pathname.startsWith('/paper-upload/')) return true;
   return false;
 }
 

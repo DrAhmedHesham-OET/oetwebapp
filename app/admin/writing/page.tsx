@@ -17,6 +17,7 @@ import {
   FilePlus2,
   ListChecks,
   PenSquare,
+  ScanText,
   Sparkles,
 } from 'lucide-react';
 import { AdminCatalogLayout } from '@/components/admin/layout/admin-catalog-layout';
@@ -68,6 +69,12 @@ const AI_LINKS: AdminHubLink[] = [
     title: 'AI options',
     description: 'Kill switches for AI grading and coach, plus free-tier entitlement.',
     icon: <Cpu className="h-5 w-5" />,
+  },
+  {
+    href: '/admin/writing/paper',
+    title: 'Paper-Based Writing',
+    description: 'Handwritten-letter intake: on/off and access rules, OCR controls, held-for-review queue, cost and self-check.',
+    icon: <ScanText className="h-5 w-5" />,
   },
   {
     href: '/admin/writing/ai-draft',

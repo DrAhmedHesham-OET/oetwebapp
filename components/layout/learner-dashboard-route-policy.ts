@@ -26,6 +26,8 @@ export const NON_ROUTABLE_LEARNER_PATHS = [
   '/vocabulary/terms',
   '/writing/mocks/session',
   '/writing/paper',
+  '/writing/paper/attempt',
+  '/writing/paper/status',
   '/writing/practice',
   '/writing/practice/session',
   '/writing/submissions',
@@ -114,7 +116,7 @@ export function isImmersiveLearnerRoute(pathname: string | null | undefined) {
 export const EXAM_LIVE_ROUTE_PATTERNS = [
   '/reading/paper/[paperId]',
   '/listening/paper/[paperId]',
-  '/writing/paper/session/[id]',
+  '/writing/paper/attempt/[id]',
   '/writing/mocks/session/[id]',
   '/writing/practice/session/[scenarioId]',
   '/mocks/writing/[sectionAttemptId]',
@@ -175,7 +177,7 @@ export const LEARNER_FOCUS_ROUTES: ReadonlyArray<{ route: string; title?: string
   { route: '/onboarding', title: 'Getting Started' },
   { route: '/placement-test', title: 'Placement Test' },
   { route: '/writing/mocks/session/[id]', titleKey: 'writing.mocks.session.pageTitle' },
-  { route: '/writing/paper/session/[id]', titleKey: 'writing.paper.pageTitle' },
+  { route: '/writing/paper/attempt/[id]', titleKey: 'writing.paperMode.attempt.pageTitle' },
   { route: '/writing/practice/session/[scenarioId]', titleKey: 'writing.practice.session.pageTitle' },
 ];
 

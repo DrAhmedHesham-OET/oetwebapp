@@ -226,6 +226,8 @@ const PUBLIC_PATHS = new Set([
 function isPublicPath(pathname: string): boolean {
   if (PUBLIC_PATHS.has(pathname)) return true;
   if (pathname.startsWith('/auth/callback/')) return true;
+  // Paper-Based Writing phone handoff: opened from a QR code on a phone with no session; the URL token is the credential.
+  if (pathname.startsWith('/paper-upload/')) return true;
   // External payment gateway webhooks (Whop, Stripe, PayPal, Fawaterak, etc.) are server-to-server callbacks
   if (pathname.startsWith('/v1/payment/webhooks/') || pathname === '/v1/payment/webhooks') return true;
   return false;

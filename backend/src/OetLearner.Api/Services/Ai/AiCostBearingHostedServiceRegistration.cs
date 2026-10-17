@@ -4,6 +4,7 @@ using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Listening;
 using OetLearner.Api.Services.Speaking;
 using OetLearner.Api.Services.Writing.Crons;
+using OetLearner.Api.Services.Writing.Paper;
 
 namespace OetLearner.Api.Services.Ai;
 
@@ -37,6 +38,7 @@ public static class AiCostBearingHostedServiceRegistration
         typeof(WritingTutorQueueAlertCron),
         typeof(WritingDraftCleanupCron),
         typeof(WritingContentAuditCron),
+        typeof(WritingPaperProcessingCron),
         typeof(ContentTextExtractionWorker),
     ];
 
@@ -64,6 +66,7 @@ public static class AiCostBearingHostedServiceRegistration
             services.AddHostedService<WritingTutorQueueAlertCron>();
             services.AddHostedService<WritingDraftCleanupCron>();
             services.AddHostedService<WritingContentAuditCron>();
+            services.AddHostedService<WritingPaperProcessingCron>();
             services.AddHostedService<ContentTextExtractionWorker>();
         }
 

@@ -13,6 +13,9 @@ import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain/learner-surface';
 import { LearnerSkeleton } from '@/components/domain/learner-skeletons';
 import { FreeSampleLauncher } from '@/components/domain/free-sample-launcher';
+import { PaperStartDialog } from '@/components/domain/writing/paper/PaperStartDialog';
+import { WritingFormatPicker } from '@/components/domain/writing/paper/WritingFormatPicker';
+import type { WritingFormat } from '@/components/domain/writing/paper/paper-utils';
 import { listWritingScenarios } from '@/lib/writing/api';
 import { toCandidateSafeWritingErrorMessage } from '@/lib/writing/submit-keys';
 import type {
@@ -33,6 +36,9 @@ export default function WritingPracticeLibraryPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [letterType, setLetterType] = useState<WritingLetterType | null>(null);
   const [search, setSearch] = useState('');
+  // Computer-Based stays the default and the existing behaviour; Paper-Based opens a start popup per case.
+  const [format, setFormat] = useState<WritingFormat>('computer');
+  const [paperCase, setPaperCase] = useState<{ id: string; title: string } | null>(null);
 
   // Load page 1 (replacing the list) whenever a filter changes. Profession is
   // never a learner filter: the server scopes the catalogue to the learner's
@@ -124,6 +130,8 @@ export default function WritingPracticeLibraryPage() {
         className=""
       />
 
+      <WritingFormatPicker value={format} onChange={setFormat} />
+
       {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
 
       <MotionSection delayIndex={0} className="space-y-4">
@@ -205,11 +213,21 @@ export default function WritingPracticeLibraryPage() {
                     </p>
                   ) : null}
                   <div className="mt-auto pt-3">
-                    <Button asChild size="sm">
-                      <Link href={`/writing/practice/session/${encodeURIComponent(scenario.id)}`} aria-label={t('writing.practice.library.cta.practiceAria', { title: scenario.title })}>
-                        {t('writing.practice.library.cta.practice')} <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden="true" />
-                      </Link>
-                    </Button>
+                    {format === 'paper' ? (
+                      <Button
+                        size="sm"
+                        onClick={() => setPaperCase({ id: scenario.id, title: scenario.title })}
+                        aria-label={t('writing.paperMode.library.chooseAria', { title: scenario.title })}
+                      >
+                        {t('writing.paperMode.library.choose')} <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden="true" />
+                      </Button>
+                    ) : (
+                      <Button asChild size="sm">
+                        <Link href={`/writing/practice/session/${encodeURIComponent(scenario.id)}`} aria-label={t('writing.practice.library.cta.practiceAria', { title: scenario.title })}>
+                          {t('writing.practice.library.cta.practice')} <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden="true" />
+                        </Link>
+                      </Button>
+                    )}
                   </div>
                 </Card>
               </MotionItem>
@@ -227,6 +245,13 @@ export default function WritingPracticeLibraryPage() {
           </Button>
         </div>
       ) : null}
+
+      <PaperStartDialog
+        open={paperCase !== null}
+        scenarioId={paperCase?.id ?? ''}
+        caseTitle={paperCase?.title ?? ''}
+        onClose={() => setPaperCase(null)}
+      />
     </>
   );
 }

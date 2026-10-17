@@ -31,6 +31,12 @@ interface ModalProps {
   ariaLabel?: string;
   /** Merged over the body's padding/overflow (e.g. `p-0 sm:p-0` for edge-to-edge content). */
   bodyClassName?: string;
+  /**
+   * When `false` the dialog cannot be dismissed by Escape, a backdrop click or a
+   * close button: the caller closes it by setting `open` to false (blocking notices).
+   * Defaults to `true`, so existing dialogs behave exactly as before.
+   */
+  dismissible?: boolean;
 }
 
 const sizeStyles: Record<string, string> = {
@@ -283,7 +289,10 @@ function OverlayCloseButton({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function Modal({ open, onClose, title, children, className, size = 'md', ariaLabel, bodyClassName }: ModalProps) {
+const ignoreClose = () => {};
+
+export function Modal({ open, onClose: requestClose, title, children, className, size = 'md', ariaLabel, bodyClassName, dismissible = true }: ModalProps) {
+  const onClose = dismissible ? requestClose : ignoreClose;
   const portalTarget = useBodyPortalTarget();
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -328,7 +337,7 @@ export function Modal({ open, onClose, title, children, className, size = 'md', 
                 <h2 id={titleId} className="text-lg font-bold text-navy">
                   {title}
                 </h2>
-                <OverlayCloseButton onClose={onClose} />
+                {dismissible ? <OverlayCloseButton onClose={onClose} /> : null}
               </div>
             )}
             <div className={cn('min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5', bodyClassName)}>{children}</div>
