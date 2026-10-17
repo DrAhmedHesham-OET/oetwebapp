@@ -619,22 +619,22 @@ public sealed class AiCostBreakdownService(
     /// arrived, gives the provider-reported tokens. The server created every session, so the mint row is the one
     /// provider-agnostic proof a session was billed.
     /// </summary>
-    private static async Task<List<LiveSessionFacts>> LoadLiveSessionsAsync(LearnerDbContext db, DateTimeOffset since, CancellationToken ct, DateTimeOffset? until = null)
+    private static async Task<List<LiveSessionFacts>> LoadLiveSessionsAsync(LearnerDbContext db, DateTimeOffset since, CancellationToken ct, DateTimeOffset? windowEnd = null)
     {
         var mints = await db.SpeakingPatientTurns.AsNoTracking()
-            .Where(t => t.Role == LiveVoiceService.LiveVoiceSessionRole && t.CreatedAt >= since && (until == null || t.CreatedAt < until))
+            .Where(t => t.Role == LiveVoiceService.LiveVoiceSessionRole && t.CreatedAt >= since && (windowEnd == null || t.CreatedAt < windowEnd))
             .OrderBy(t => t.CreatedAt)
             .Take(20000)
             .Select(t => new { t.SessionId, t.Text, t.CreatedAt })
             .ToListAsync(ct);
         var lastTurns = await db.SpeakingPatientTurns.AsNoTracking()
-            .Where(t => t.Role == LiveVoiceService.LiveVoiceTurnRole && t.CreatedAt >= since && (until == null || t.CreatedAt < until))
+            .Where(t => t.Role == LiveVoiceService.LiveVoiceTurnRole && t.CreatedAt >= since && (windowEnd == null || t.CreatedAt < windowEnd))
             .GroupBy(t => t.SessionId)
             .Select(g => new { SessionId = g.Key, Last = g.Max(t => t.CreatedAt) })
             .ToListAsync(ct);
         var lastTurnBySession = lastTurns.ToDictionary(x => x.SessionId, x => x.Last, StringComparer.Ordinal);
         var usageRows = await db.SpeakingPatientTurns.AsNoTracking()
-            .Where(t => t.Role == LiveVoiceService.LiveVoiceUsageRole && t.CreatedAt >= since && (until == null || t.CreatedAt < until))
+            .Where(t => t.Role == LiveVoiceService.LiveVoiceUsageRole && t.CreatedAt >= since && (windowEnd == null || t.CreatedAt < windowEnd))
             .OrderBy(t => t.CreatedAt)
             .Take(20000)
             .Select(t => new { t.SessionId, t.Text, t.ResponseJson })
