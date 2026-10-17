@@ -196,6 +196,91 @@ export interface WritingPaperOverview {
   professions: WritingPaperProfessionStat[];
 }
 
+// ─── OCR monitoring (GET /v1/admin/writing/paper/ocr-monitor) ────────────────
+
+export type MonitoringSeverity = 'critical' | 'warning' | 'info' | string;
+
+export interface MonitoringAlert {
+  code: string;
+  severity: MonitoringSeverity;
+  title: string;
+  detail: string;
+  route: string;
+}
+
+export interface OcrMonitorStatus {
+  paperEnabled: boolean;
+  secondReadEnabled: boolean;
+  secondReadConfigured: boolean;
+  fallbackEnabled: boolean;
+  primaryProvider: string;
+  secondReadProvider: string;
+}
+
+export interface OcrProviderLine {
+  role: string;
+  providerId: string;
+  model: string | null;
+  reads: number;
+  successes: number;
+  failures: number;
+  retries: number;
+  avgLatencyMs: number | null;
+  p95LatencyMs: number | null;
+  costUsd: number;
+}
+
+export interface OcrErrorLine {
+  role: string;
+  providerId: string;
+  errorCode: string;
+  count: number;
+}
+
+export interface OcrSecondReadStats {
+  attemptsCompared: number;
+  agreed: number;
+  disagreed: number;
+  agreementPct: number | null;
+  readOneAloneWouldHold: number;
+  readOneAloneWouldPass: number;
+  readOneAlonePassPct: number | null;
+  adminCorrected: number;
+  secondReadCostUsd: number;
+  secondReadCostPerSubmissionUsd: number | null;
+  sampled: boolean;
+}
+
+export interface OcrMonitor {
+  window: string;
+  from: string;
+  to: string;
+  status: OcrMonitorStatus;
+  submissions: number;
+  reads: number;
+  successes: number;
+  failures: number;
+  successPct: number | null;
+  failurePct: number | null;
+  gateProcessed: number;
+  gatePassed: number;
+  gatePassPct: number | null;
+  retakes: number;
+  held: number;
+  unreadable: number;
+  retries: number;
+  fallbacks: number;
+  avgLatencyMs: number | null;
+  p95LatencyMs: number | null;
+  costUsd: number;
+  costPerSubmissionUsd: number | null;
+  costPerReadUsd: number | null;
+  providers: OcrProviderLine[];
+  errors: OcrErrorLine[];
+  secondRead: OcrSecondReadStats;
+  alerts: MonitoringAlert[];
+}
+
 export interface WritingPaperAdminAttemptRow {
   id: string;
   userId: string;

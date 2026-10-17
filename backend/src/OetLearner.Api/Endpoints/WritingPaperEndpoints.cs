@@ -193,6 +193,14 @@ public static class WritingPaperEndpoints
         group.MapGet("/overview", async (string? window, IWritingPaperAdminService admin, CancellationToken ct)
             => Results.Ok(await admin.GetOverviewAsync(window ?? "7d", ct)));
 
+        // OCR monitoring (Today / 7 days / 30 days / All time): reads, providers, success and failure, retries, fallbacks,
+        // latency, cost and whether the second read earns its cost. Read-only; it never touches the confidence gate.
+        group.MapGet("/ocr-monitor", async (string? window, OetLearner.Api.Services.AiReporting.IAiMonitoringService monitoring, CancellationToken ct) =>
+        {
+            var (start, end, label) = OetLearner.Api.Services.AiReporting.MonitoringWindows.Resolve(window, DateTimeOffset.UtcNow);
+            return Results.Ok(await monitoring.BuildOcrAsync(label, start, end, 400, ct));
+        });
+
         group.MapGet("/attempts", async (string? status, string? search, int? page, int? pageSize, IWritingPaperAdminService admin, CancellationToken ct)
             => Results.Ok(await admin.ListAttemptsAsync(status, search, page ?? 1, pageSize ?? 25, ct)));
 

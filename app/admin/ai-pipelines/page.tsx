@@ -41,6 +41,7 @@ import { CategoryHeading } from '@/components/domain/admin/ai-pipelines/category
 import { SubscriptionUsagePanel } from '@/components/domain/admin/ai-pipelines/subscription-usage-panel';
 import { CreditEntitlementsPanel } from '@/components/domain/admin/ai-pipelines/credit-entitlements-panel';
 import { DailyReportPanel } from '@/components/domain/admin/ai-pipelines/daily-report-panel';
+import { AiMonitoringPanel } from '@/components/domain/admin/ai-pipelines/monitoring-panel';
 import {
   cancelPipelineSchedule,
   createCreditGrant,
@@ -1348,6 +1349,14 @@ export default function AiPipelinesPage() {
         description="The automated report that reaches both owner addresses every day at the configured Cairo hour, covering the previous completed Cairo day with 7-day and 30-day comparisons. Each email carries the executive summary in the body plus the full PDF and the detailed CSV as attachments. Both recipients are sent independently and every attempt is logged."
       >
         <DailyReportPanel />
+      </SettingsSection>
+
+      <SettingsSection
+        id="ai-monitoring"
+        title="Reviewer & Sami monitoring"
+        description="Reviewer token and subscription usage (kept apart from real cash spend) and the production Candidate Sami routing: requests per model, failures, fallback rate, latency, tokens, cost, throttling and the subscription allowance. Read-only evidence that also feeds the daily 23:59 Cairo report and the alert list."
+      >
+        <AiMonitoringPanel />
       </SettingsSection>
 
       <BenchmarkSection

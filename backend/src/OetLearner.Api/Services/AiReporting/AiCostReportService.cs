@@ -85,10 +85,66 @@ public sealed class AiCostReportService(
         {
             "Every USD figure is an internally tracked estimate (provider-reported tokens x list price) unless stated otherwise. No provider invoice is imported, so nothing here is provider-verified.",
             "Subscription usage is never a charge: those calls show $0 incremental API cost. Any API-equivalent value is a hypothetical saving, not expenditure.",
+            "Reviewer subscription dollar figures are INTERNAL ESTIMATED EQUIVALENTS of flat-rate usage. They are never part of cash spend and are never added to it.",
         };
 
+        // OCR, reviewer-token and candidate-Sami monitoring (owner directive 2026-10-17). Each source fails soft: a broken
+        // one leaves its section out with a note, it never stops the report from being sent.
+        var monitor = scope.ServiceProvider.GetRequiredService<IAiMonitoringService>();
+        var reportDay = CairoTime.DayOf(periodStart);
+        var monthStart = CairoTime.DayBoundsUtc(new DateOnly(reportDay.Year, reportDay.Month, 1)).StartUtc;
+        OcrReportSection? ocr = null;
+        ReviewerUsageReport? reviewerUsage = null;
+        SamiMonitorReport? sami = null;
+        try
+        {
+            ocr = new OcrReportSection(
+                await monitor.BuildOcrAsync("day", periodStart, periodEnd, 300, ct),
+                await monitor.BuildOcrAsync("month-to-date", monthStart, periodEnd, 300, ct),
+                await monitor.BuildOcrAsync("cumulative", DateTimeOffset.MinValue, periodEnd, 300, ct));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "The OCR section of the daily report could not be built.");
+            warnings.Add("The Paper-Based OCR section could not be built for this report. Open Admin > Writing > Paper-Based Writing > OCR monitoring.");
+        }
+
+        try { reviewerUsage = await monitor.BuildReviewerAsync("day", periodStart, periodEnd, true, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "The reviewer usage section of the daily report could not be built.");
+            warnings.Add("The reviewer usage section could not be built for this report. Open Admin > AI Pipelines > Reviewer & Sami monitoring.");
+        }
+
+        try { sami = await monitor.BuildSamiAsync("day", periodStart, periodEnd, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "The Sami section of the daily report could not be built.");
+            warnings.Add("The candidate Sami section could not be built for this report. Open Admin > AI Pipelines > Reviewer & Sami monitoring.");
+        }
+
         var alerts = BuildAlerts(providers, money, subscriptions, reviewers, entitlements, credits);
+        foreach (var monitoringAlert in (ocr?.Day.Alerts ?? []).Concat(reviewerUsage?.Alerts ?? []).Concat(sami?.Alerts ?? []))
+            alerts.Add(monitoringAlert.Text);
+
         var summary = BuildExecutiveSummary(money, providers, subscriptions, reviewers, alerts);
+        if (ocr is not null)
+        {
+            summary.Insert(summary.Count - 1,
+                $"Paper-Based OCR (today): {ocr.Day.Submissions} submission(s), {ocr.Day.Reads} read(s), {ocr.Day.SuccessPct?.ToString("0.#") ?? "Unknown"}% success, OCR cost ${ocr.Day.CostUsd:0.0000} (${ocr.Day.CostPerSubmissionUsd?.ToString("0.0000") ?? "Unknown"} per submission).");
+        }
+
+        if (reviewerUsage is not null)
+        {
+            summary.Insert(summary.Count - 1,
+                $"Reviewer usage (today): {reviewerUsage.Reviews} review(s), {reviewerUsage.InputTokens:N0} input / {reviewerUsage.OutputTokens:N0} output tokens; cash ${reviewerUsage.CashUsd:0.0000}; subscription internal estimate (NOT cash) ${reviewerUsage.SubscriptionEquivalentUsd:0.0000}.");
+        }
+
+        if (sami is not null)
+        {
+            summary.Insert(summary.Count - 1,
+                $"Candidate Sami (today): {sami.Requests} request(s), {sami.Failures} failed, fallback rate {sami.FallbackPct?.ToString("0.#") ?? "Unknown"}%, {sami.Throttled} throttled; primary {sami.ConfiguredPrimary ?? "Unknown"}, fallback {sami.ConfiguredFallback ?? "none"}.");
+        }
 
         return new AiCostReport(
             PeriodLabel: CairoTime.Label(CairoTime.DayOf(periodStart)),
@@ -107,7 +163,10 @@ public sealed class AiCostReportService(
             Comparisons: comparisons,
             ExecutiveSummary: summary,
             Alerts: alerts,
-            Warnings: warnings);
+            Warnings: warnings,
+            Ocr: ocr,
+            ReviewerUsage: reviewerUsage,
+            Sami: sami);
     }
 
     // ── Section A: API cost by provider ────────────────────────────────────
@@ -708,6 +767,8 @@ public sealed class AiCostReportService(
         foreach (var line in report.ExecutiveSummary) sb.Append($"<li>{Esc(line)}</li>");
         sb.Append("</ul>");
 
+        AppendEmailTable(sb, AiCostReportSections.CashVersusSubscription(report));
+
         sb.Append("<h3 style=\"color:#5b21b6\">Section A - API financial report (USD)</h3>");
         sb.Append(Table(
             ["Provider", "Calls", "Success", "Failed", "Retries", "Cost (USD)", "Covered by credit", "Payable"],
@@ -779,6 +840,8 @@ public sealed class AiCostReportService(
                 c.Calls.ToString(CultureInfo.InvariantCulture), c.Failures.ToString(CultureInfo.InvariantCulture),
             }).ToList()));
 
+        foreach (var table in MonitoringTables(report)) AppendEmailTable(sb, table);
+
         sb.Append("<h3 style=\"color:#5b21b6\">How to read this report</h3><ul style=\"margin:0 0 12px 18px;padding:0;font-size:12px;color:#4b5563\">");
         foreach (var warning in report.Warnings) sb.Append($"<li>{Esc(warning)}</li>");
         sb.Append("</ul>");
@@ -786,6 +849,22 @@ public sealed class AiCostReportService(
         sb.Append("<p style=\"font-size:11px;color:#9ca3af\">The full PDF report and the detailed CSV are attached. Reviewer timing is internal monitoring only; the 15-minute candidate result release is unchanged.</p>");
         sb.Append("</div>");
         return sb.ToString();
+    }
+
+    /// <summary>The OCR, reviewer-subscription and candidate-Sami tables (Sections E, F, G); a section that could not be built is skipped.</summary>
+    private static IEnumerable<ReportTable> MonitoringTables(AiCostReport report)
+    {
+        if (report.Ocr is not null) foreach (var t in AiCostReportSections.Ocr(report.Ocr)) yield return t;
+        if (report.ReviewerUsage is not null) foreach (var t in AiCostReportSections.Reviewer(report.ReviewerUsage)) yield return t;
+        if (report.Sami is not null) foreach (var t in AiCostReportSections.Sami(report.Sami)) yield return t;
+    }
+
+    private static void AppendEmailTable(StringBuilder sb, ReportTable table)
+    {
+        sb.Append($"<h3 style=\"color:#5b21b6\">{Esc(table.Title)}</h3>");
+        sb.Append(Table(table.Headers, table.Rows));
+        if (!string.IsNullOrWhiteSpace(table.Note))
+            sb.Append($"<p style=\"font-size:12px;color:#4b5563;margin:0 0 12px\">{Esc(table.Note)}</p>");
     }
 
     private static string Table(IReadOnlyList<string> headers, IReadOnlyList<string[]> rows)
@@ -854,6 +933,16 @@ public sealed class AiCostReportService(
         foreach (var c in report.Comparisons)
             Row("D", $"comparison:{c.Window}", $"{c.Calls} calls / {c.Failures} failed", c.GrossApiUsd.ToString(CultureInfo.InvariantCulture));
 
+        // Cash versus subscription, then the OCR / reviewer / Sami sections (owner directive 2026-10-17).
+        foreach (var table in new[] { AiCostReportSections.CashVersusSubscription(report) }.Concat(MonitoringTables(report)))
+        {
+            foreach (var cells in table.Rows)
+            {
+                Row("E-G", table.Title, cells[0],
+                    string.Join("; ", cells.Skip(1).Select((cell, i) => $"{table.Headers[i + 1]}={cell}")));
+            }
+        }
+
         foreach (var alert in report.Alerts) Row("alerts", "alert", alert, "");
         foreach (var warning in report.Warnings) Row("notes", "note", warning, "");
 
@@ -903,6 +992,8 @@ public sealed class AiCostReportService(
                     Section(col, "Alerts", report.Alerts.Count == 0 ? ["None."] : report.Alerts);
                     Section(col, "Executive summary", report.ExecutiveSummary);
 
+                    PdfTable(col, AiCostReportSections.CashVersusSubscription(report));
+
                     Table(col, "Section A - API financial report (USD)",
                         ["Provider", "Calls", "OK", "Failed", "Retries", "Cost USD", "Credit", "Payable"],
                         report.Providers.Select(p => new[] { p.ProviderId, N(p.Calls), N(p.Successes), N(p.Failures), N(p.Retries), p.CostUsd.ToString("0.0000"), p.CreditCoveredUsd.ToString("0.0000"), p.PayableUsd.ToString("0.0000") }).ToList());
@@ -945,6 +1036,8 @@ public sealed class AiCostReportService(
                             e.RemainingUsd?.ToString("0.0000") ?? "Unknown", e.NextRenewalOrExpiryAt?.ToString("yyyy-MM-dd") ?? "Unknown",
                         }).ToList());
 
+                    foreach (var monitoringTable in MonitoringTables(report)) PdfTable(col, monitoringTable);
+
                     Section(col, "How to read this report", report.Warnings);
                 });
 
@@ -963,6 +1056,12 @@ public sealed class AiCostReportService(
     }
 
     private static string N(long value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static void PdfTable(QuestPDF.Fluent.ColumnDescriptor col, ReportTable table)
+    {
+        Table(col, table.Title, table.Headers, table.Rows);
+        if (!string.IsNullOrWhiteSpace(table.Note)) col.Item().Text(table.Note).FontSize(7).FontColor("#4B5563");
+    }
 
     private static void Section(QuestPDF.Fluent.ColumnDescriptor col, string title, IReadOnlyList<string> lines)
     {

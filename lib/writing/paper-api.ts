@@ -5,6 +5,7 @@
  */
 import { apiClient, fetchAuthorizedBlob } from '../api';
 import type {
+  OcrMonitor,
   WritingPaperAccessRule,
   WritingPaperAdminAttemptDetail,
   WritingPaperAdminAttemptList,
@@ -158,6 +159,9 @@ export const deleteWritingPaperAdminRule = (ruleId: string) =>
 
 export const getWritingPaperAdminOverview = (window: WritingPaperWindow) =>
   apiClient.get<WritingPaperOverview>(`${ADMIN}/overview?window=${window}`);
+
+export const getWritingPaperOcrMonitor = (window: WritingPaperWindow) =>
+  apiClient.get<OcrMonitor>(`${ADMIN}/ocr-monitor?window=${window}`);
 
 export const listWritingPaperAdminAttempts = (
   query: { status?: string; search?: string; page?: number; pageSize?: number } = {},

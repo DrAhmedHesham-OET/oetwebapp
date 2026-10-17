@@ -79,6 +79,16 @@ public static class AiCostReportAdminEndpoints
             }
         }).RequireRateLimiting("PerUserWrite");
 
+        // Reviewer-subscription tokens and candidate-Sami routing for the chosen window (owner directive 2026-10-17).
+        // Read-only evidence: nothing here changes a reviewer, a route or a quota.
+        group.MapGet("/monitoring", async (string? window, IAiMonitoringService monitoring, CancellationToken ct) =>
+        {
+            var (start, end, label) = MonitoringWindows.Resolve(window, DateTimeOffset.UtcNow);
+            var reviewer = await monitoring.BuildReviewerAsync(label, start, end, true, ct);
+            var sami = await monitoring.BuildSamiAsync(label, start, end, ct);
+            return Results.Ok(new { window = label, reviewer, sami });
+        });
+
         group.MapGet("/history", async (LearnerDbContext db, int? take, CancellationToken ct) =>
         {
             var limit = Math.Clamp(take ?? 30, 1, 200);

@@ -2687,6 +2687,9 @@ builder.Services.AddSingleton<OetLearner.Api.Services.AiPipeline.IReviewerPerfor
     OetLearner.Api.Services.AiPipeline.ReviewerPerformanceService>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiReporting.IAiCostReportService,
     OetLearner.Api.Services.AiReporting.AiCostReportService>();
+// Read-only OCR / reviewer-token / candidate-Sami monitoring (owner directive 2026-10-17): measures, never gates.
+builder.Services.AddScoped<OetLearner.Api.Services.AiReporting.IAiMonitoringService,
+    OetLearner.Api.Services.AiReporting.AiMonitoringService>();
 builder.Services.AddHostedService<OetLearner.Api.Services.AiReporting.AiCostReportWorker>();
 // Shared secondary-reviewer capacity for Writing AND Speaking (Reviewer:Shared). One bounded FIFO gate + one
 // automatic API fallback, both static singletons so the Writing (DI) reviewer and the static Speaking reviewer use

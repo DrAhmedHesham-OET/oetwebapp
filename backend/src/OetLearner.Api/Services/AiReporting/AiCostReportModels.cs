@@ -144,7 +144,11 @@ public sealed record AiCostReport(
     IReadOnlyList<AiCostReportComparison> Comparisons,
     IReadOnlyList<string> ExecutiveSummary,
     IReadOnlyList<string> Alerts,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    // Owner directive 2026-10-17. Null on a stored report written before these existed, or when a source was unreadable.
+    OcrReportSection? Ocr = null,
+    ReviewerUsageReport? ReviewerUsage = null,
+    SamiMonitorReport? Sami = null);
 
 /// <summary>Fixed defaults for the daily report (owner directive 2026-10-15).</summary>
 public static class AiCostReportDefaults

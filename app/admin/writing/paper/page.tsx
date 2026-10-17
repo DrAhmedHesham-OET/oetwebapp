@@ -11,6 +11,7 @@
 import { PenSquare } from 'lucide-react';
 import { AdminSettingsLayout } from '@/components/admin/layout/admin-settings-layout';
 import { PaperAttemptsPanel } from '@/components/domain/admin/writing-paper/attempts-panel';
+import { PaperOcrMonitorPanel } from '@/components/domain/admin/writing-paper/ocr-monitor-panel';
 import { PaperOverviewPanel } from '@/components/domain/admin/writing-paper/overview-panel';
 import { PaperRulesPanel } from '@/components/domain/admin/writing-paper/rules-panel';
 import { PaperSelfCheckPanel } from '@/components/domain/admin/writing-paper/self-check-panel';
@@ -32,6 +33,7 @@ export default function AdminWritingPaperPage() {
       icon={<PenSquare className="h-5 w-5" />}
     >
       <PaperOverviewPanel />
+      <PaperOcrMonitorPanel />
       <PaperSettingsPanel />
       <PaperRulesPanel />
       <PaperAttemptsPanel />

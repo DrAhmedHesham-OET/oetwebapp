@@ -75,6 +75,8 @@ Response shapes: `backend/src/OetLearner.Api/Contracts/WritingPaperContracts.cs`
 
 Window Today / 7 / 30 / All: uploads, OCR passed, retakes, held, unable, late uploads, p50/p95 processing time, oldest queue age, fail rate by stage (upload, preflight, read 1, read 2, verification), per-profession counts. Cost is computed from `AiUsageRecord` rows for the feature codes `ocr.writing.handwriting` and `ocr.writing.verify_read` (OCR) and `writing.grade` / `writing.grade.review` for the same submissions (grading), reported separately plus the total per completed paper letter, split API vs subscription.
 
+**OCR monitoring (owner directive 2026-10-17):** a permanent, read-only "OCR monitoring" section on this page (`GET /v1/admin/writing/paper/ocr-monitor`) with Today / 7 days / 30 days / All time, plus an OCR section in the daily 23:59 Cairo AI Cost & Usage Report. Providers, success/failure, retries, fallbacks, latency, cost, gate pass rate and a second-read evidence block (the second read stays on; quality first). Details and alert rules: `docs/ops/AI-MONITORING.md`.
+
 ## 7. Safeguards and non-negotiables
 
 - Selecting Paper-Based never creates a second case-notes collection, different answer keys or weaker profession access.

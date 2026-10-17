@@ -108,3 +108,105 @@ export async function downloadAiReportAttachment(
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 }
+
+// ─── Reviewer-subscription and candidate-Sami monitoring (owner directive 2026-10-17) ───────────────────────────
+// GET /v1/admin/ai/reports/monitoring?window=today|7d|30d|all. Read-only evidence; nothing here changes a reviewer,
+// a route or a quota. A subscription review's dollar figure is an INTERNAL ESTIMATE and is never cash.
+
+export type AiMonitoringWindow = 'today' | '7d' | '30d' | 'all';
+
+export interface AiMonitoringAlert {
+  code: string;
+  severity: 'critical' | 'warning' | 'info' | string;
+  title: string;
+  detail: string;
+  route: string;
+}
+
+export interface ReviewerAccountUsage {
+  account: string;
+  kind: string;
+  isSubscription: boolean;
+  reviews: number;
+  successes: number;
+  failures: number;
+  retries: number;
+  inputTokens: number;
+  outputTokens: number;
+  avgTokensPerReview: number | null;
+  p95TokensPerReview: number | null;
+  maxTokensPerReview: number;
+  abnormalReviews: number;
+  estimatedEquivalentUsd: number;
+  cashUsd: number;
+}
+
+export interface ReviewerUsageReport {
+  window: string;
+  reviews: number;
+  inputTokens: number;
+  outputTokens: number;
+  avgTokensPerReview: number | null;
+  p95TokensPerReview: number | null;
+  cashUsd: number;
+  subscriptionEquivalentUsd: number;
+  abnormalRule: string;
+  accounts: ReviewerAccountUsage[];
+  abnormal: Array<{ at: string; account: string; featureCode: string; inputTokens: number; outputTokens: number }>;
+  allowances: Array<{ name: string; utilizationPct: number | null; source: string; windowStartedAt: string | null }>;
+  fallbacks: Array<{
+    assessmentType: string;
+    reviews: number;
+    apiFallbacks: number;
+    apiFallbackPct: number | null;
+    apiFallbackSpendUsd: number;
+  }>;
+  alerts: AiMonitoringAlert[];
+}
+
+export interface SamiModelUsage {
+  providerId: string;
+  model: string;
+  isPrimary: boolean;
+  requests: number;
+  successes: number;
+  failures: number;
+  successPct: number | null;
+  avgLatencyMs: number | null;
+  p95LatencyMs: number | null;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  throttled: number;
+}
+
+export interface SamiMonitorReport {
+  window: string;
+  configuredPrimary: string | null;
+  configuredFallback: string | null;
+  planName: string;
+  requests: number;
+  successes: number;
+  failures: number;
+  fallbackPct: number | null;
+  throttled: number;
+  models: SamiModelUsage[];
+  allowances: Array<{
+    label: string;
+    modelKey: string;
+    used5hUsd: number;
+    limit5hUsd: number;
+    used7dUsd: number;
+    limit7dUsd: number;
+    used30dUsd: number;
+    limit30dUsd: number;
+    ratio: number;
+  }>;
+  alerts: AiMonitoringAlert[];
+}
+
+export function fetchAiMonitoring(
+  window: AiMonitoringWindow,
+): Promise<{ window: string; reviewer: ReviewerUsageReport; sami: SamiMonitorReport }> {
+  return apiClient.get(`${base}/monitoring?window=${window}`);
+}

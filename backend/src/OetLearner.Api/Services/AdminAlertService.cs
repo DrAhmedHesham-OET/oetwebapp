@@ -2,10 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.AiReporting;
 
 namespace OetLearner.Api.Services;
 
-public class AdminAlertService(LearnerDbContext db)
+public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitoring)
 {
     public async Task<AdminAlertSummaryResponse> GetAlertsAsync(CancellationToken ct)
     {
@@ -155,6 +156,18 @@ public class AdminAlertService(LearnerDbContext db)
                 "The Sami allowance and failure checks could not run; check the OpenCode console directly.", "/admin/ai-assistant/analytics", now));
         }
 
+        // Paper-Based OCR failure rate / cost spike and abnormal reviewer token use (owner directive 2026-10-17).
+        try
+        {
+            foreach (var alert in await monitoring.LiveAlertsAsync(now, ct))
+                alerts.Add(new AdminAlertItemResponse(alert.Code, alert.Severity, alert.Title, alert.Detail, alert.Route, now));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            alerts.Add(new AdminAlertItemResponse("ai_monitoring_alerts_unavailable", "warning", "AI Monitoring Alerts Unavailable",
+                "The OCR and reviewer-token checks could not run; open Paper-Based Writing and AI Pipelines to read them directly.", "/admin/writing/paper#ocr-monitor", now));
+        }
+
         var criticalCount = alerts.Count(a => a.Severity == "critical");
         var warningCount = alerts.Count(a => a.Severity == "warning");
         var infoCount = alerts.Count(a => a.Severity == "info");
@@ -164,9 +177,8 @@ public class AdminAlertService(LearnerDbContext db)
 
     // Sami runs on the OpenCode Go account (owner request 2026-10-17, launch capacity). Alert-only: nothing here
     // blocks, reorders or caps a call. OpenCode exposes no usage API, so the allowance is ESTIMATED from the
-    // recorded cost of every OpenCode call against the smaller Go-plan ($10) per-model limits (5h = 20%,
-    // weekly = 50%, monthly = 100% of the monthly dollar limit); the OpenCode console is the truth. On Go Plus
-    // the real limits are higher (DeepSeek x2, GLM x3), so this errs early.
+    // recorded cost of every OpenCode call against the Go Plus per-model limits in SamiOpenCodePlan (5h = 20%,
+    // weekly = 50%, monthly = 100% of the monthly dollar limit); the OpenCode console is the truth.
     // ponytail: 11 indexed queries per alert load, add a short cache if the admin dashboard polls hard.
     private async Task AddSamiOpenCodeAlertsAsync(List<AdminAlertItemResponse> alerts, DateTimeOffset now, CancellationToken ct)
     {
@@ -197,22 +209,13 @@ public class AdminAlertService(LearnerDbContext db)
             alerts.Add(new AdminAlertItemResponse("sami_usage_spike", "warning", "Sami Usage Spike",
                 $"{hourCalls} Sami calls in the last hour against about {priorHourly:0} per hour over the previous 24h", route, now));
 
-        var since5h = now.AddHours(-5);
-        var since7d = now.AddDays(-7);
-        var since30d = now.AddDays(-30);
-        foreach (var (label, key, monthlyUsd) in new[] { ("DeepSeek V4.1 Flash", "deepseek-v4.1-flash", 80m), ("GLM-5.3-Flash", "glm-5.3-flash", 60m) })
+        // The owner upgraded to Go Plus on 2026-10-17; the limits live in SamiOpenCodePlan, shared with the monitor.
+        foreach (var line in await monitoring.SamiAllowanceAsync(now, ct))
         {
-            var pool = db.AiUsageRecords.AsNoTracking().Where(r => r.ProviderId == "opencode"
-                && r.CreatedAt >= since30d && r.Model != null && r.Model.Contains(key));
-            var used5h = await pool.Where(r => r.CreatedAt >= since5h).SumAsync(r => r.CostEstimateUsd, ct);
-            var used7d = await pool.Where(r => r.CreatedAt >= since7d).SumAsync(r => r.CostEstimateUsd, ct);
-            var used30d = await pool.SumAsync(r => r.CostEstimateUsd, ct);
-
-            var ratio = new[] { used5h / (monthlyUsd * 0.2m), used7d / (monthlyUsd * 0.5m), used30d / monthlyUsd }.Max();
             alerts.Add(new AdminAlertItemResponse("sami_opencode_allowance",
-                ratio >= 0.9m ? "critical" : ratio >= 0.75m ? "warning" : "info",
-                $"Sami allowance (estimate): {label}",
-                $"Used ${used5h:0.00} of ${monthlyUsd * 0.2m:0} (5h), ${used7d:0.00} of ${monthlyUsd * 0.5m:0} (7d), ${used30d:0.00} of ${monthlyUsd:0} (30d) on the $10 Go plan. Estimated from recorded cost; the OpenCode console is the truth.",
+                line.Ratio >= 0.9 ? "critical" : line.Ratio >= 0.75 ? "warning" : "info",
+                $"Sami allowance (estimate): {line.Label}",
+                $"Used ${line.Used5hUsd:0.00} of ${line.Limit5hUsd:0} (5h), ${line.Used7dUsd:0.00} of ${line.Limit7dUsd:0} (7d), ${line.Used30dUsd:0.00} of ${line.Limit30dUsd:0} (30d) on the {SamiOpenCodePlan.Name} plan. Estimated from recorded cost; the OpenCode console is the truth.",
                 route, now));
         }
     }
