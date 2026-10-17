@@ -2,62 +2,23 @@
 
 import { PrivilegedMfaBanner } from '@/components/auth/privileged-mfa-banner';
 import { AdminDashboardShell, type MobileMenuSection } from '@/components/layout';
-import type { NavGroup } from '@/components/layout/sidebar';
+import type { NavGroup, NavItem } from '@/components/layout/sidebar';
+import { AdminVisiblePagesProvider } from '@/components/admin/admin-nav-context';
+import { SectionTabs } from '@/components/admin/section-tabs';
+import { getAdminPageTitle } from '@/lib/admin-navigation';
 import {
-  adminMobileMenuSections,
-  adminMobileNavItems,
-  adminNavGroups,
-  adminNavItems,
-  getAdminPageTitle,
-  type AdminNavItem,
-} from '@/lib/admin-navigation';
-import {
-  AdminPermission,
-  canAccessAdminRoute,
-  getAdminRoutePermissions,
-  hasPermission,
-  sidebarPermissionMap,
-} from '@/lib/admin-permissions';
+  ADMIN_SECTIONS,
+  adminSectionLanding,
+  resolveAdminPage,
+  visibleAdminPages,
+} from '@/lib/admin/registry';
+import { AdminPermission, canAccessAdminRoute, getAdminRoutePermissions } from '@/lib/admin-permissions';
 import { useAuth } from '@/contexts/auth-context';
 import { useAdminAlerts } from '@/hooks/use-admin-alerts';
-import { filterOwnerOnlyNavItems, useIsOwnerAgentOwner } from '@/lib/owner-agent/owner-flag';
+import { useIsOwnerAgentOwner } from '@/lib/owner-agent/owner-flag';
 import { Children, isValidElement, cloneElement, useMemo } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
-
-function filterNavByPermissions(
-  items: readonly AdminNavItem[],
-  perms: string[] | null | undefined,
-  isOwner: boolean,
-): AdminNavItem[] {
-  // Owner-only entries (Agent Console) are hidden unless /v1/owner-agent/me
-  // confirmed the viewer is the platform owner — on top of the permission check.
-  return filterOwnerOnlyNavItems(items, isOwner).filter((item) => {
-    const required = item.requiredPermissions ?? sidebarPermissionMap[item.href];
-    if (!required) return true; // no permission required (e.g. dashboard)
-    return hasPermission(perms, ...required);
-  });
-}
-
-function filterSectionsByPermissions(
-  sections: MobileMenuSection[],
-  perms: string[] | null | undefined,
-  isOwner: boolean,
-): MobileMenuSection[] {
-  return sections
-    .map((s) => ({ ...s, items: filterNavByPermissions(s.items as AdminNavItem[], perms, isOwner) }))
-    .filter((s) => s.items.length > 0);
-}
-
-function filterGroupsByPermissions(
-  groups: readonly NavGroup[],
-  perms: string[] | null | undefined,
-  isOwner: boolean,
-): NavGroup[] {
-  return groups
-    .map((g) => ({ ...g, items: filterNavByPermissions(g.items as AdminNavItem[], perms, isOwner) }))
-    .filter((g) => g.items.length > 0);
-}
 
 function AdminPermissionDenied({ required }: { required: string[] }) {
   return (
@@ -109,26 +70,55 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
     return query ? `${pathname ?? '/admin'}?${query}` : pathname;
   }, [pathname, searchParams]);
 
-  const filteredNavItems = useMemo(() => filterNavByPermissions(adminNavItems, perms, isOwner), [perms, isOwner]);
-  const filteredNavGroups = useMemo(() => filterGroupsByPermissions(adminNavGroups, perms, isOwner), [perms, isOwner]);
+  // One registry feeds the menu, the tab strip, the section overviews and search.
+  const visiblePages = useMemo(() => visibleAdminPages(perms, isOwner), [perms, isOwner]);
+  const currentSection = resolveAdminPage(pathname)?.section;
 
-  // Stamp the live fulfilment count onto Billing Ops (href untouched — deep
-  // links remain /admin/billing per the agreed UX). Capped at 99 to protect
-  // the sidebar pill width; the hook itself only counts relevant alerts.
-  const navGroupsWithBadge = useMemo(() => (
-    totalAlertCount > 0
-      ? filteredNavGroups.map((group) => ({
-        ...group,
-        items: group.items.map((item) => (
-          item.href === '/admin/billing' ? { ...item, badge: Math.min(totalAlertCount, 99) } : item
-        )),
-      }))
-      : filteredNavGroups
-  ), [filteredNavGroups, totalAlertCount]);
-  const filteredMobileNavItems = useMemo(() => filterNavByPermissions(adminMobileNavItems, perms, isOwner), [perms, isOwner]);
-  const filteredMobileMenuSections = useMemo(
-    () => filterSectionsByPermissions(adminMobileMenuSections, perms, isOwner),
-    [perms, isOwner],
+  // Six menu items. A section with nothing the viewer may open is left out.
+  // The fulfilment-alert count rides on People & Billing (that is where Orders live).
+  const menuItems = useMemo<NavItem[]>(
+    () =>
+      ADMIN_SECTIONS.flatMap((section) => {
+        const hasPages =
+          section.id === 'home' || visiblePages.some((page) => page.section === section.id && page.kind !== 'overview');
+        if (!hasPages) return [];
+        return [
+          {
+            href: adminSectionLanding(section, visiblePages) ?? section.href,
+            label: section.label,
+            mobileLabel: section.mobileLabel,
+            icon: section.icon,
+            active: currentSection === section.id,
+            badge: section.id === 'people' && totalAlertCount > 0 ? Math.min(totalAlertCount, 99) : undefined,
+          },
+        ];
+      }),
+    [visiblePages, currentSection, totalAlertCount],
+  );
+  const navGroups = useMemo<NavGroup[]>(() => [{ label: '', items: menuItems }], [menuItems]);
+
+  // Phone drawer: every section with its tab and "More" pages.
+  const mobileMenuSections = useMemo<MobileMenuSection[]>(
+    () =>
+      ADMIN_SECTIONS.map((section) => ({
+        label: section.label,
+        items: visiblePages
+          .filter((page) => page.section === section.id && (page.kind === 'tab' || page.kind === 'more'))
+          .map((page) => ({ href: page.href, label: page.tab ?? page.label, sidebarLabel: page.label, icon: section.icon })),
+      })).filter((section) => section.items.length > 0),
+    [visiblePages],
+  );
+
+  // Ctrl/⌘K searches every page the viewer may open (the menu itself only has six).
+  const searchNav = useMemo<NavGroup[]>(
+    () =>
+      ADMIN_SECTIONS.map((section) => ({
+        label: section.label,
+        items: visiblePages
+          .filter((page) => page.section === section.id)
+          .map((page) => ({ href: page.href, label: page.label, keywords: page.keywords, icon: section.icon })),
+      })).filter((group) => group.items.length > 0),
+    [visiblePages],
   );
 
   const pageTitle = getAdminPageTitle(pathname);
@@ -136,25 +126,31 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
   const canAccessRoute = useMemo(() => canAccessAdminRoute(perms, routePath), [perms, routePath]);
 
   return (
-    <AdminDashboardShell
-      pageTitle={pageTitle}
-      navItems={filteredNavItems}
-      navGroups={navGroupsWithBadge}
-      mobileNavItems={filteredMobileNavItems}
-      mobileMenuSections={filteredMobileMenuSections}
-      requiredRole="admin"
-    >
-      <PrivilegedMfaBanner key="privileged-mfa-banner" />
-      {loading ? (
-        <AdminPermissionChecking />
-      ) : canAccessRoute ? (
-        Children.map(children, (child, index) =>
-          isValidElement(child) ? cloneElement(child, { key: child.key ?? `admin-children-${index}` }) : child,
-        )
-      ) : (
-        <AdminPermissionDenied required={requiredRoutePermissions} />
-      )}
-    </AdminDashboardShell>
+    <AdminVisiblePagesProvider value={visiblePages}>
+      <AdminDashboardShell
+        pageTitle={pageTitle}
+        navItems={menuItems}
+        navGroups={navGroups}
+        mobileNavItems={menuItems}
+        mobileMenuSections={mobileMenuSections}
+        searchNav={searchNav}
+        requiredRole="admin"
+      >
+        <PrivilegedMfaBanner key="privileged-mfa-banner" />
+        {loading ? (
+          <AdminPermissionChecking />
+        ) : canAccessRoute ? (
+          <>
+            <SectionTabs />
+            {Children.map(children, (child, index) =>
+              isValidElement(child) ? cloneElement(child, { key: child.key ?? `admin-children-${index}` }) : child,
+            )}
+          </>
+        ) : (
+          <AdminPermissionDenied required={requiredRoutePermissions} />
+        )}
+      </AdminDashboardShell>
+    </AdminVisiblePagesProvider>
   );
 }
 

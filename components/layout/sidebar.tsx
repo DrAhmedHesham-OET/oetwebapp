@@ -65,6 +65,10 @@ export interface NavItem {
    * mobile bottom nav intentionally stay badge-free.
    */
   badge?: number;
+  /** When set, overrides path matching (the admin menu resolves its section once from the route registry). */
+  active?: boolean;
+  /** Extra words the Ctrl/⌘K palette matches on; never rendered. */
+  keywords?: string;
 }
 
 export interface NavGroup {
@@ -189,6 +193,7 @@ export const learnerMobileNavItems: NavItem[] = [
 
 export function isActive(pathname: string | null, item: NavItem): boolean {
   if (!pathname) return false;
+  if (item.active !== undefined) return item.active;
   if (item.exact) return pathname === item.href;
   if (item.href === '/') return pathname === '/';
   return pathname.startsWith(item.matchPrefix ?? item.href);
@@ -276,7 +281,7 @@ function NavSection({
 
   return (
     <motion.div className="mb-4" layout={!reducedMotion}>
-      <div className="mb-2 px-2 eyebrow text-muted">{label}</div>
+      {label ? <div className="mb-2 px-2 eyebrow text-muted">{label}</div> : null}
       <motion.ul className="flex flex-col gap-1" layout={!reducedMotion}>
         {items.map((item, index) => {
           const active = item.href === activeHref;

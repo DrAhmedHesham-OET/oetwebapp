@@ -1,0 +1,348 @@
+import type { ReactNode } from 'react';
+import { ClipboardCheck, Cog, LayoutDashboard, Library, Sparkles, Users } from 'lucide-react';
+import { adminNavItems } from '@/lib/admin-navigation';
+import { getAdminRoutePermissions, hasPermission } from '@/lib/admin-permissions';
+
+/**
+ * One list of every admin page: the 6-item menu, the section tab strip, the section
+ * overview cards and the Ctrl/⌘K palette all read it. Permissions are NOT stored here —
+ * they come from the existing gate (`adminRoutePermissionMap` / the old nav item), so
+ * moving a page between sections can never loosen who may open it.
+ *
+ * Every static `app/admin/**\/page.tsx` needs an entry; `scripts/admin/verify-admin-registry.mjs`
+ * (run by ship:gate) fails the push otherwise. Dynamic pages resolve to their parent by prefix.
+ */
+
+export type AdminSectionId = 'home' | 'review' | 'content' | 'people' | 'ai' | 'system';
+
+/**
+ * overview — the section landing, shown as an icon-only first tab.
+ * tab      — a labelled tab in the strip (keep ≤7 per section).
+ * more     — listed in the strip's "More" menu (keep it short and curated).
+ * page     — reachable from the section overview and search only.
+ * hidden   — redirect stub or dynamic-route parent; never listed.
+ */
+export type AdminPageKind = 'overview' | 'tab' | 'more' | 'page' | 'hidden';
+
+export interface AdminPage {
+  href: string;
+  section: AdminSectionId;
+  kind: AdminPageKind;
+  /** Full name, shown in search and on overview cards. */
+  label: string;
+  /** Short tab text. */
+  tab?: string;
+  /** Extra palette search words; never rendered. */
+  keywords?: string;
+  ownerOnly?: boolean;
+}
+
+export interface AdminSection {
+  id: AdminSectionId;
+  label: string;
+  /** Bottom-nav label, 6 characters or fewer. */
+  mobileLabel: string;
+  /** Section landing page. */
+  href: string;
+  icon: ReactNode;
+}
+
+const iconClassName = 'w-5 h-5';
+
+export const ADMIN_SECTIONS: readonly AdminSection[] = [
+  { id: 'home', label: 'Home', mobileLabel: 'Home', href: '/admin', icon: <LayoutDashboard className={iconClassName} /> },
+  { id: 'review', label: 'Review', mobileLabel: 'Review', href: '/admin/review', icon: <ClipboardCheck className={iconClassName} /> },
+  { id: 'content', label: 'Content', mobileLabel: 'Content', href: '/admin/content', icon: <Library className={iconClassName} /> },
+  { id: 'people', label: 'People & Billing', mobileLabel: 'People', href: '/admin/people', icon: <Users className={iconClassName} /> },
+  { id: 'ai', label: 'AI', mobileLabel: 'AI', href: '/admin/ai', icon: <Sparkles className={iconClassName} /> },
+  { id: 'system', label: 'System', mobileLabel: 'System', href: '/admin/system', icon: <Cog className={iconClassName} /> },
+];
+
+type S = AdminSectionId;
+const ov = (section: S, href: string, label: string): AdminPage => ({ section, href, kind: 'overview', label });
+const tab = (section: S, href: string, tabLabel: string, label: string, keywords?: string): AdminPage => ({
+  section, href, kind: 'tab', tab: tabLabel, label, keywords,
+});
+const more = (section: S, href: string, label: string, keywords?: string): AdminPage => ({ section, href, kind: 'more', label, keywords });
+const page = (section: S, href: string, label: string, keywords?: string): AdminPage => ({ section, href, kind: 'page', label, keywords });
+const hid = (section: S, href: string): AdminPage => ({ section, href, kind: 'hidden', label: href });
+
+export const ADMIN_PAGES: readonly AdminPage[] = [
+  // ── Home ──
+  tab('home', '/admin', 'Home', 'Operations', 'dashboard overview attention today'),
+
+  // ── Review ──
+  ov('review', '/admin/review', 'Review overview'),
+  tab('review', '/admin/review-ops', 'Queue', 'Review queue', 'review operations backlog overdue grading writing speaking'),
+  tab('review', '/admin/escalations', 'Escalations', 'Escalations', 'ai human divergence score disagreement'),
+  tab('review', '/admin/calibration/speaking', 'Calibration', 'Speaking calibration', 'tutor drift gold samples'),
+  tab('review', '/admin/analytics/quality', 'Quality', 'Quality analytics', 'risk cases agreement confidence'),
+  tab('review', '/admin/private-speaking', 'Private', 'Private speaking', 'sessions tutors bookings'),
+  tab('review', '/admin/sla-health', 'SLA', 'SLA health', 'review sla compliance capacity'),
+  more('review', '/admin/placement', 'Placement reviews', 'placement audio re-rate'),
+  more('review', '/admin/reading/assignments', 'Reading reviews'),
+  more('review', '/admin/speaking/grader-calibration', 'Grader calibration'),
+  more('review', '/admin/analytics/expert-efficiency', 'Expert efficiency', 'tutor throughput'),
+  more('review', '/admin/analytics/cohort', 'Cohort analytics'),
+  more('review', '/admin/onboarding/interlocutor', 'Interlocutor onboarding'),
+  page('review', '/admin/reading/cohort', 'Reading cohort'),
+  page('review', '/admin/private-speaking/calibration', 'Private speaking calibration', 'tutor drift'),
+  page('review', '/admin/writing/calibration', 'Writing calibration'),
+  page('review', '/admin/speaking/grader-calibration/runs', 'Grader calibration runs'),
+  page('review', '/admin/speaking/recordings/audit', 'Recordings audit'),
+  page('review', '/admin/analytics/content-effectiveness', 'Content effectiveness'),
+  page('review', '/admin/analytics/listening', 'Listening analytics'),
+  page('review', '/admin/analytics/reading', 'Reading analytics'),
+  page('review', '/admin/analytics/speaking', 'Speaking analytics'),
+  page('review', '/admin/analytics/mocks', 'Mocks analytics'),
+  page('review', '/admin/onboarding/interlocutor/modules', 'Interlocutor modules'),
+  hid('review', '/admin/calibration'),
+  hid('review', '/admin/analytics'),
+  hid('review', '/admin/onboarding'),
+  hid('review', '/admin/reading/papers'),
+  hid('review', '/admin/reading/attempts'),
+
+  // ── Content ──
+  ov('content', '/admin/content', 'Content home'),
+  tab('content', '/admin/content/reading', 'Reading', 'Reading papers', 'reading parts questions'),
+  tab('content', '/admin/content/listening', 'Listening', 'Listening papers', 'listening audio parts'),
+  tab('content', '/admin/writing', 'Writing', 'Writing', 'writing tasks letters model answers'),
+  tab('content', '/admin/speaking', 'Speaking', 'Speaking', 'role play cards mock sets'),
+  tab('content', '/admin/content/mocks', 'Mocks', 'Mock tests', 'mock bundles bookings'),
+  tab('content', '/admin/content/videos', 'Videos', 'Video library', 'videos bunny collections'),
+  more('content', '/admin/content/materials', 'Materials'),
+  more('content', '/admin/content/answer-reports', 'Answer reports'),
+  more('content', '/admin/content/papers', 'All papers', 'papers library'),
+  more('content', '/admin/content/vocabulary', 'Vocabulary', 'recalls words'),
+  more('content', '/admin/content/grammar', 'Grammar'),
+  more('content', '/admin/content/pronunciation', 'Pronunciation'),
+  more('content', '/admin/content/conversation', 'Conversation'),
+  more('content', '/admin/content/strategies', 'Strategy guides'),
+  more('content', '/admin/content/import', 'Import content', 'upload csv zip'),
+  more('content', '/admin/criteria', 'Rubrics & criteria'),
+  more('content', '/admin/rulebooks', 'Rulebooks'),
+  more('content', '/admin/study-plan-templates', 'Study plan templates'),
+  more('content', '/admin/signup-catalog', 'Exam types & professions', 'signup catalog'),
+  page('content', '/admin/content/analytics', 'Content analytics'),
+  page('content', '/admin/content/bulk-operations', 'Bulk content actions'),
+  page('content', '/admin/content/conversation/new', 'New conversation'),
+  page('content', '/admin/content/conversation/sessions', 'Conversation sessions'),
+  page('content', '/admin/content/conversation/settings', 'Conversation settings', 'asr tts whisper deepgram'),
+  page('content', '/admin/content/dedup', 'Deduplication'),
+  page('content', '/admin/content/generation', 'AI generation'),
+  page('content', '/admin/content/grammar/ai-draft', 'Grammar AI draft'),
+  page('content', '/admin/content/grammar/lessons/new', 'New grammar lesson'),
+  page('content', '/admin/content/grammar/topics', 'Grammar topics'),
+  page('content', '/admin/content/hierarchy', 'Programs & packages'),
+  page('content', '/admin/content/imports/real-content-folder', 'Import real content folder'),
+  page('content', '/admin/content/library', 'Content library'),
+  page('content', '/admin/content/listening/policy', 'Listening policy'),
+  page('content', '/admin/content/media', 'Media assets'),
+  page('content', '/admin/content/mocks/bookings', 'Mock bookings'),
+  page('content', '/admin/content/mocks/item-analysis', 'Mock item analysis'),
+  page('content', '/admin/content/mocks/leak-reports', 'Mock leak reports'),
+  page('content', '/admin/content/mocks/operations', 'Mock operations'),
+  page('content', '/admin/content/mocks/wizard', 'New mock'),
+  page('content', '/admin/content/new', 'New content item'),
+  page('content', '/admin/content/papers/import', 'Import papers', 'zip chunked upload'),
+  page('content', '/admin/content/pronunciation/ai-draft', 'Pronunciation AI draft'),
+  page('content', '/admin/content/pronunciation/new', 'New pronunciation drill'),
+  page('content', '/admin/content/publish-requests', 'Publish requests'),
+  page('content', '/admin/content/quality', 'Content quality'),
+  page('content', '/admin/content/reading/new', 'New reading paper'),
+  page('content', '/admin/content/result-templates', 'Result templates'),
+  page('content', '/admin/content/scoring-system', 'Scoring system'),
+  page('content', '/admin/content/speaking/card-types', 'Speaking card types'),
+  page('content', '/admin/content/speaking/drills', 'Speaking drills'),
+  page('content', '/admin/content/speaking/drills/ai-draft', 'Speaking drill AI draft'),
+  page('content', '/admin/content/speaking/role-play-cards/ai-draft', 'Role-play card AI draft'),
+  page('content', '/admin/content/speaking/role-play-cards/import', 'Import role-play cards'),
+  page('content', '/admin/content/strategies/new', 'New strategy guide'),
+  page('content', '/admin/content/tutor-book', 'Tutor book'),
+  page('content', '/admin/content/videos/analytics', 'Video analytics'),
+  page('content', '/admin/content/videos/categories', 'Video categories'),
+  page('content', '/admin/content/videos/collections', 'Video collections'),
+  page('content', '/admin/content/videos/new', 'New video'),
+  page('content', '/admin/content/vocabulary/ai-draft', 'Vocabulary AI draft'),
+  page('content', '/admin/content/vocabulary/import', 'Import vocabulary', 'recalls csv'),
+  page('content', '/admin/content/vocabulary/new', 'New vocabulary'),
+  page('content', '/admin/content/vocabulary/recall-set-tags', 'Recall set tags'),
+  page('content', '/admin/content/writing', 'Writing papers'),
+  page('content', '/admin/content/writing/ai-draft', 'Writing paper AI draft'),
+  page('content', '/admin/conformance', 'Rulebook conformance'),
+  page('content', '/admin/marketplace-review', 'Marketplace review'),
+  page('content', '/admin/recalls/bulk-upload', 'Recalls bulk upload'),
+  page('content', '/admin/speaking/cards/new', 'New role-play card'),
+  page('content', '/admin/speaking/mock-sets/new', 'New speaking mock set'),
+  page('content', '/admin/speaking/result-visibility', 'Speaking result visibility'),
+  page('content', '/admin/speaking/simulation-v1.1', 'Speaking simulation'),
+  page('content', '/admin/study-plan-templates/new', 'New study plan template'),
+  page('content', '/admin/taxonomy', 'Professions', 'taxonomy'),
+  page('content', '/admin/writing/ai-draft', 'Writing AI draft'),
+  page('content', '/admin/writing/analytics', 'Writing analytics'),
+  page('content', '/admin/writing/analytics/rule-violations', 'Writing rule violations'),
+  page('content', '/admin/writing/audit', 'Writing audit'),
+  page('content', '/admin/writing/canon', 'Writing canon'),
+  page('content', '/admin/writing/drills', 'Writing drills'),
+  page('content', '/admin/writing/lessons', 'Writing lessons'),
+  page('content', '/admin/writing/mistakes', 'Writing mistakes'),
+  page('content', '/admin/writing/options', 'Writing AI options', 'kill switch coach'),
+  page('content', '/admin/writing/paper', 'Paper-based writing', 'handwriting ocr'),
+  page('content', '/admin/writing/result-visibility', 'Writing result visibility'),
+  page('content', '/admin/writing/scenarios', 'Writing scenarios'),
+  page('content', '/admin/writing/tasks', 'Writing tasks'),
+  page('content', '/admin/writing/tasks/case-note-audit', 'Case note audit'),
+  page('content', '/admin/writing/tasks/new', 'New writing task'),
+  hid('content', '/admin/content/speaking/mock-sets'),
+  hid('content', '/admin/content/speaking/role-play-cards'),
+  hid('content', '/admin/content/speaking/role-play-cards/new'),
+  hid('content', '/admin/content/speaking/shared-resources'),
+  hid('content', '/admin/recalls'),
+  hid('content', '/admin/speaking/cards'),
+  hid('content', '/admin/speaking/mock-sets'),
+
+  // ── People & Billing ──
+  ov('people', '/admin/people', 'People overview'),
+  tab('people', '/admin/users', 'Users', 'Users', 'learners tutors admins accounts permissions roles invite'),
+  tab('people', '/admin/readiness', 'Readiness', 'Learner readiness', 'risk learners'),
+  tab('people', '/admin/billing', 'Billing', 'Billing operations', 'plans coupons subscriptions refunds invoices'),
+  tab('people', '/admin/billing/pricing', 'Pricing', 'Pricing', 'plans add-ons ai packages wallet tiers copy'),
+  tab('people', '/admin/billing/manual-payments', 'Orders', 'Orders & payments', 'manual payment proofs fulfilment'),
+  tab('people', '/admin/billing/payment-gateways', 'Payments', 'Payment gateways', 'stripe paypal whop fawaterak'),
+  tab('people', '/admin/freeze', 'Freeze', 'Subscription freezes'),
+  more('people', '/admin/billing/subscriptions-packages', 'Subscriptions & packages', 'overlay website packages'),
+  more('people', '/admin/billing/storefront', 'Catalog storefront'),
+  more('people', '/admin/billing/coupons', 'Coupons'),
+  more('people', '/admin/billing/refunds', 'Refunds'),
+  more('people', '/admin/institutions', 'Sponsors & institutions'),
+  more('people', '/admin/community', 'Community'),
+  more('people', '/admin/live-classes', 'Live classes'),
+  more('people', '/admin/business-intelligence', 'Business intelligence'),
+  page('people', '/admin/billing/affiliates', 'Affiliates'),
+  page('people', '/admin/billing/analytics', 'Billing analytics', 'revenue'),
+  page('people', '/admin/billing/bank-accounts', 'Bank accounts'),
+  page('people', '/admin/billing/catalog', 'Catalog seeder'),
+  page('people', '/admin/billing/contribution', 'Contribution', 'revenue ai cost'),
+  page('people', '/admin/billing/dunning', 'Dunning'),
+  page('people', '/admin/billing/eligibility', 'Eligibility'),
+  page('people', '/admin/billing/gateway-routes', 'Gateway routes'),
+  page('people', '/admin/billing/metrics', 'Billing metrics', 'mrr churn'),
+  page('people', '/admin/billing/notification-templates', 'Billing notification templates'),
+  page('people', '/admin/billing/payment-methods', 'Payment methods'),
+  page('people', '/admin/billing/products', 'Products'),
+  page('people', '/admin/billing/region-pricing', 'Region pricing'),
+  page('people', '/admin/billing/sami-pricing', 'Sami pricing'),
+  page('people', '/admin/billing/scholarships', 'Scholarships'),
+  page('people', '/admin/billing/stripe-accounts', 'Stripe accounts'),
+  page('people', '/admin/credit-lifecycle', 'Credit lifecycle'),
+  page('people', '/admin/enterprise', 'Enterprise sponsors'),
+  page('people', '/admin/experts/specialties', 'Expert specialties'),
+  page('people', '/admin/free-tier', 'Free tier'),
+  page('people', '/admin/fx-rates', 'FX rates'),
+  page('people', '/admin/pricing-experiments', 'Pricing experiments'),
+  page('people', '/admin/policies/reading', 'Reading policy'),
+  page('people', '/admin/policies/reading/users', 'Reading overrides'),
+  page('people', '/admin/readiness/metrics', 'Readiness metrics'),
+  page('people', '/admin/score-guarantee-claims', 'Score guarantee claims'),
+  page('people', '/admin/users/import', 'Import users'),
+  page('people', '/admin/analytics/subscription-health', 'Subscription health'),
+  page('people', '/admin/live-classes/new', 'New live class'),
+  hid('people', '/admin/billing/wallet-tiers'),
+  hid('people', '/admin/experts'),
+  hid('people', '/admin/learners'),
+  hid('people', '/admin/permissions'),
+  hid('people', '/admin/roles'),
+
+  // ── AI ──
+  ov('ai', '/admin/ai', 'AI overview'),
+  tab('ai', '/admin/ai-usage', 'Usage', 'AI usage & cost', 'spend budget kill switch quota anomalies'),
+  tab('ai', '/admin/ai-providers', 'Providers', 'AI providers', 'keys models test connection'),
+  tab('ai', '/admin/ai-pipelines', 'Pipelines', 'AI pipelines', 'order grading fallback claude max codex gemini'),
+  tab('ai', '/admin/ai-config', 'Eval', 'AI evaluation config'),
+  tab('ai', '/admin/ai-assistant/config', 'Sami', 'Sami model & provider', 'assistant chatbot'),
+  tab('ai', '/admin/companion/access', 'Companion', 'Learning companion', 'sami access'),
+  tab('ai', '/admin/voice-design', 'Voice', 'Voice design'),
+  more('ai', '/admin/ai-providers/typesafe', 'TypeSafe / Jev'),
+  more('ai', '/admin/writing-ai', 'Writing AI provider'),
+  more('ai', '/admin/ai-assistant/analytics', 'Sami usage', 'model comparison'),
+  more('ai', '/admin/companion/navigation', 'Sami navigation', 'intents routes'),
+  more('ai', '/admin/companion/sources', 'Knowledge sources'),
+  more('ai', '/admin/ai-analytics', 'AI analytics'),
+  page('ai', '/admin/ai-assistant', 'Sami overview'),
+  page('ai', '/admin/ai-assistant/sami-live-run', 'Sami live response run'),
+  page('ai', '/admin/ai-assistant/threads', 'Sami threads'),
+  page('ai', '/admin/ai-providers/ubag', 'UBAG provider board'),
+  page('ai', '/admin/companion/content-gaps', 'Companion content gaps'),
+  page('ai', '/admin/companion/quality', 'Companion quality'),
+  page('ai', '/admin/companion/teaching-gaps', 'Companion teaching gaps'),
+
+  // ── System ──
+  ov('system', '/admin/system', 'System overview'),
+  tab('system', '/admin/alerts', 'Alerts', 'Alerts'),
+  tab('system', '/admin/audit-logs', 'Audit', 'Audit logs'),
+  tab('system', '/admin/security', 'Security', 'Security', 'sessions devices events'),
+  tab('system', '/admin/settings', 'Settings', 'Runtime settings', 'secrets keys environment'),
+  tab('system', '/admin/flags', 'Flags', 'Feature flags'),
+  tab('system', '/admin/notifications', 'Notices', 'Notifications', 'email push campaigns'),
+  tab('system', '/admin/webhooks', 'Webhooks', 'Webhooks'),
+  more('system', '/admin/launch-readiness', 'Launch readiness'),
+  more('system', '/admin/ultimate-readiness', 'Ultimate readiness'),
+  more('system', '/admin/documentation-center', 'Documentation center'),
+  more('system', '/admin/bulk-operations', 'Bulk operations', 'learners credits'),
+  more('system', '/admin/playbook', 'Playbook'),
+  { section: 'system', href: '/admin/agent-console', kind: 'more', label: 'Agent console', ownerOnly: true },
+  page('system', '/admin/agent-console/history', 'Agent console history'),
+  page('system', '/admin/agent-console/settings', 'Agent console settings'),
+  page('system', '/admin/documentation-center/evidence', 'Documentation evidence'),
+  page('system', '/admin/documentation-center/exports', 'Documentation exports'),
+  page('system', '/admin/notifications/campaigns', 'Notification campaigns'),
+  page('system', '/admin/notifications/templates', 'Notification templates'),
+];
+
+function normalizePath(pathname: string | null | undefined): string {
+  if (!pathname) return '/admin';
+  const bare = pathname.split('?')[0]?.split('#')[0] ?? pathname;
+  return bare.length > 1 ? bare.replace(/\/+$/, '') : bare;
+}
+
+/** Longest registered prefix wins; `/admin` matches only itself. */
+export function resolveAdminPage(pathname: string | null | undefined): AdminPage | undefined {
+  const path = normalizePath(pathname);
+  let best: AdminPage | undefined;
+  for (const entry of ADMIN_PAGES) {
+    const hit = entry.href === '/admin' ? path === '/admin' : path === entry.href || path.startsWith(`${entry.href}/`);
+    if (hit && (!best || entry.href.length > best.href.length)) best = entry;
+  }
+  return best;
+}
+
+// The old sidebar carried hand-tuned permission lists for its 60 items; keep them
+// authoritative so a page's visibility does not change when it moves section.
+const navPermissions = new Map<string, string[] | undefined>(
+  adminNavItems.map((item) => [item.href, item.requiredPermissions] as const),
+);
+
+export function adminPagePermissions(entry: AdminPage): string[] {
+  return navPermissions.get(entry.href) ?? getAdminRoutePermissions(entry.href);
+}
+
+export function canSeeAdminPage(entry: AdminPage, permissions: string[] | null | undefined, isOwner: boolean): boolean {
+  if (entry.ownerOnly && !isOwner) return false;
+  const required = adminPagePermissions(entry);
+  return required.length === 0 || hasPermission(permissions, ...required);
+}
+
+/** Listed pages (everything except redirect stubs and dynamic parents) the viewer may open. */
+export function visibleAdminPages(permissions: string[] | null | undefined, isOwner: boolean): AdminPage[] {
+  return ADMIN_PAGES.filter((entry) => entry.kind !== 'hidden' && canSeeAdminPage(entry, permissions, isOwner));
+}
+
+/** Where a section's menu item goes for this viewer: its overview if allowed, else its first tab. */
+export function adminSectionLanding(section: AdminSection, visible: readonly AdminPage[]): string | undefined {
+  const inSection = visible.filter((entry) => entry.section === section.id);
+  return (
+    inSection.find((entry) => entry.kind === 'overview')?.href ??
+    inSection.find((entry) => entry.kind === 'tab')?.href ??
+    inSection[0]?.href
+  );
+}

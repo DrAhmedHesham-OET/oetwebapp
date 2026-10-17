@@ -163,7 +163,8 @@ const AdminPageShell = React.forwardRef<HTMLDivElement, AdminPageShellProps>(
             Skip to main content
           </a>
         )}
-        <main
+        {/* A <section>, not a second <main>: the app shell already owns the one main landmark. */}
+        <section
           id={mainId}
           tabIndex={-1}
           aria-label={mainAriaLabel ?? 'Admin page'}
@@ -174,7 +175,7 @@ const AdminPageShell = React.forwardRef<HTMLDivElement, AdminPageShellProps>(
               {children}
             </React.Suspense>
           </AdminPageShellErrorBoundary>
-        </main>
+        </section>
       </div>
     );
   },

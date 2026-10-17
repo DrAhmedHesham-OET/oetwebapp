@@ -30,6 +30,7 @@ interface PaletteLink {
   href: string;
   label: string;
   sidebarLabel?: string;
+  keywords?: string;
   icon?: ReactNode;
 }
 
@@ -165,7 +166,7 @@ function SearchPanel({
       .filter((link) => {
         if (seen.has(link.href)) return false;
         seen.add(link.href);
-        return !needle || [link.label, link.sidebarLabel].some((text) => text?.toLowerCase().includes(needle));
+        return !needle || [link.label, link.sidebarLabel, link.keywords].some((text) => text?.toLowerCase().includes(needle));
       })
       .map((link) => ({ key: `nav:${link.href}`, label: link.sidebarLabel ?? link.label, href: link.href, icon: link.icon }));
 

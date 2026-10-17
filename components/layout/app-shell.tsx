@@ -37,6 +37,8 @@ export interface AppShellProps {
   navGroups?: NavGroup[];
   mobileNavItems?: NavItem[];
   mobileMenuSections?: MobileMenuSection[];
+  /** Palette rows when they should be wider than the visible nav (admin searches every page, not just its 6 menu items). */
+  searchNav?: NavGroup[];
   userSummary?: ShellUserSummary;
   requireAuth?: boolean;
   requiredRole?: UserRole;
@@ -65,6 +67,7 @@ export function AppShell({
   navGroups,
   mobileNavItems,
   mobileMenuSections,
+  searchNav,
   userSummary,
   requireAuth = true,
   requiredRole,
@@ -103,7 +106,7 @@ export function AppShell({
     setSearchOpen(false);
   }
   const openSearch = searchEnabled ? () => setSearchOpen(true) : undefined;
-  const searchSections = navGroups?.length ? navGroups : mobileMenuSections?.length ? mobileMenuSections : [{ label: 'Go to', items: navItems ?? [] }];
+  const searchSections = searchNav?.length ? searchNav : navGroups?.length ? navGroups : mobileMenuSections?.length ? mobileMenuSections : [{ label: 'Go to', items: navItems ?? [] }];
 
   const shellBackdrop = isAdminWorkspace ? null : (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">

@@ -620,7 +620,11 @@ export function isContentWorkspace(pathname: string | null | undefined): boolean
 }
 
 const adminPageTitleRules: AdminPageTitleRule[] = [
-  { prefix: '/admin', title: 'Operations', exact: true },
+  { prefix: '/admin', title: 'Home', exact: true },
+  { prefix: '/admin/review', title: 'Review', exact: true },
+  { prefix: '/admin/people', title: 'People & Billing', exact: true },
+  { prefix: '/admin/ai', title: 'AI', exact: true },
+  { prefix: '/admin/system', title: 'System', exact: true },
   { prefix: '/admin/content/reading', title: 'Reading' },
   { prefix: '/admin/content/listening', title: 'Listening' },
   { prefix: '/admin/content/mocks', title: 'Mocks' },

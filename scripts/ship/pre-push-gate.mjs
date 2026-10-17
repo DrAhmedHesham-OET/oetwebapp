@@ -531,6 +531,15 @@ async function main(argv) {
     process.exit(1);
   }
 
+  // Admin route registry: every app/admin page is listed once (menu, tabs, search).
+  const { adminRegistryFailures } = await import('../admin/verify-admin-registry.mjs');
+  const registryFailures = adminRegistryFailures(root);
+  for (const failure of registryFailures) console.error(`admin-registry: ${failure}`);
+  if (registryFailures.length) {
+    console.error('ship-gate FAILED (admin registry) - add the page to lib/admin/registry.tsx');
+    process.exit(1);
+  }
+
   if (!ci && !process.env.CI && !process.env.GITHUB_ACTIONS) {
     // Owner directive 2026-10-07: stale agent worktrees/branches are a hard failure.
     const { sweep } = await import('./branch-hygiene.mjs');

@@ -172,6 +172,11 @@ export const sidebarPermissionMap: Record<string, string[]> = {
 
 export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin': [],
+  // Section overview pages: open to every admin; each card is filtered by the card's own page permission.
+  '/admin/review': [],
+  '/admin/people': [],
+  '/admin/ai': [],
+  '/admin/system': [],
   '/admin/alerts': [AdminPermission.SystemAdmin],
   '/admin/analytics': [AdminPermission.QualityAnalytics],
   '/admin/ai-assistant': [AdminPermission.AiConfig],
