@@ -171,6 +171,12 @@ public sealed class WritingPaperProcessingService(
                 {
                     primaryError = "ocr_timeout";
                 }
+                catch (OcrNoTextException)
+                {
+                    // The provider answered and read nothing: an unreadable or blank page, not an outage.
+                    // Empty (not null) ends the retries and routes the page to the retake message via the gate.
+                    primary = string.Empty;
+                }
                 catch (Exception ex)
                 {
                     primaryError = "ocr_failed";

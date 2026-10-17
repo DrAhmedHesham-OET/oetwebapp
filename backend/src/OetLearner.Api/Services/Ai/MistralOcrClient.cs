@@ -5,6 +5,10 @@ using OetLearner.Api.Services.Rulebook;
 
 namespace OetLearner.Api.Services.Ai;
 
+/// <summary>The provider answered, but read nothing from the document. Not a provider outage:
+/// callers that retry transient failures (Paper-Based Writing) must not retry this.</summary>
+public sealed class OcrNoTextException(string message) : InvalidOperationException(message);
+
 /// <summary>Result of an OCR pass — the concatenated per-page Markdown plus the
 /// page count and model the provider reported (for usage analytics).
 /// <see cref="Pages"/> keeps the provider's own page boundaries (index = page
@@ -151,7 +155,7 @@ public sealed class MistralOcrClient(
 
         var markdown = sb.ToString().Trim();
         if (markdown.Length == 0)
-            throw new InvalidOperationException("Mistral OCR returned no extractable text for this document.");
+            throw new OcrNoTextException("Mistral OCR returned no extractable text for this document.");
         return new MistralOcrResult(markdown, pageCount, model, pageTexts);
     }
 
