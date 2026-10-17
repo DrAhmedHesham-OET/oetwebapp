@@ -400,6 +400,20 @@ trap cutover_failure EXIT
 router_image="$(compose "$prev_slot" config --images web | head -n1)"
 pull_with_retry "$router_image"
 cutover_started=true
+# A router container that compose does not own (no `oetwebsite` project label: recreated by hand, or by a rollback run
+# outside this project) makes `compose up` fail with a container-name conflict and wedges every later release (seen on
+# 2026-10-17: an unlabeled `oet-api` made three deploys in a row fail at this step). Remove only such an orphan, right
+# before compose recreates it as a managed router; the gap is the same few seconds as a native router recreation, and
+# rollback_routers brings the previous router back if the start fails. A managed router is never touched here.
+for kind in web api; do
+  if docker container inspect "oet-$kind" >/dev/null 2>&1; then
+    router_owner="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "oet-$kind" 2>/dev/null || true)"
+    if [ "$router_owner" != "oetwebsite" ]; then
+      echo "ROUTER_ORPHAN_REMOVED oet-$kind (compose project label: '${router_owner:-none}')"
+      docker rm -f "oet-$kind"
+    fi
+  fi
+done
 if ! compose "$prev_slot" up -d --no-build --no-deps --pull never web learner-api; then
   router_start_failed=true
   exit 1
