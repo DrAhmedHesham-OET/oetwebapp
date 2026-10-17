@@ -147,10 +147,73 @@ public class AdminAlertService(LearnerDbContext db)
                 now));
         }
 
+        try { await AddSamiOpenCodeAlertsAsync(alerts, now, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Best-effort: a capacity-alert fault must never take the whole admin alert list down.
+            alerts.Add(new AdminAlertItemResponse("sami_capacity_alerts_unavailable", "warning", "Sami Capacity Alerts Unavailable",
+                "The Sami allowance and failure checks could not run; check the OpenCode console directly.", "/admin/ai-assistant/analytics", now));
+        }
+
         var criticalCount = alerts.Count(a => a.Severity == "critical");
         var warningCount = alerts.Count(a => a.Severity == "warning");
         var infoCount = alerts.Count(a => a.Severity == "info");
 
         return new AdminAlertSummaryResponse(alerts, criticalCount, warningCount, infoCount, now);
+    }
+
+    // Sami runs on the OpenCode Go account (owner request 2026-10-17, launch capacity). Alert-only: nothing here
+    // blocks, reorders or caps a call. OpenCode exposes no usage API, so the allowance is ESTIMATED from the
+    // recorded cost of every OpenCode call against the smaller Go-plan ($10) per-model limits (5h = 20%,
+    // weekly = 50%, monthly = 100% of the monthly dollar limit); the OpenCode console is the truth. On Go Plus
+    // the real limits are higher (DeepSeek x2, GLM x3), so this errs early.
+    // ponytail: 11 indexed queries per alert load, add a short cache if the admin dashboard polls hard.
+    private async Task AddSamiOpenCodeAlertsAsync(List<AdminAlertItemResponse> alerts, DateTimeOffset now, CancellationToken ct)
+    {
+        const string route = "/admin/ai-assistant/analytics";
+        var hourAgo = now.AddHours(-1);
+        var dayAgo = now.AddHours(-24);
+
+        // Candidate-facing Sami traffic on OpenCode only (admin/expert comparison runs never raise these).
+        var sami = db.AiUsageRecords.AsNoTracking().Where(r => r.ProviderId == "opencode"
+            && (r.FeatureCode == AiFeatureCodes.AiAssistantLearner || r.FeatureCode.StartsWith("companion.")));
+
+        var hourCalls = await sami.CountAsync(r => r.CreatedAt >= hourAgo && r.Outcome != AiCallOutcome.Cancelled, ct);
+        var hourFailed = await sami.CountAsync(r => r.CreatedAt >= hourAgo
+            && r.Outcome != AiCallOutcome.Cancelled && r.Outcome != AiCallOutcome.Success, ct);
+        if (hourCalls >= 10 && hourFailed * 10 >= hourCalls)
+            alerts.Add(new AdminAlertItemResponse("sami_failed_requests",
+                hourFailed * 4 >= hourCalls ? "critical" : "warning", "Sami Failed Requests",
+                $"{hourFailed} of {hourCalls} Sami model calls failed in the last hour", route, now));
+
+        var throttled = await sami.CountAsync(r => r.CreatedAt >= dayAgo
+            && (r.ErrorCode == "provider_429" || r.ErrorCode == "quota_exhausted"), ct);
+        if (throttled > 0)
+            alerts.Add(new AdminAlertItemResponse("sami_provider_throttled", "critical", "Sami Provider Throttled",
+                $"{throttled} Sami call(s) were throttled or hit a quota in the last 24h — check the OpenCode console allowance and balance", route, now));
+
+        var priorHourly = await sami.CountAsync(r => r.CreatedAt >= dayAgo && r.CreatedAt < hourAgo, ct) / 23.0;
+        if (hourCalls >= 300 && hourCalls > 3 * priorHourly)
+            alerts.Add(new AdminAlertItemResponse("sami_usage_spike", "warning", "Sami Usage Spike",
+                $"{hourCalls} Sami calls in the last hour against about {priorHourly:0} per hour over the previous 24h", route, now));
+
+        var since5h = now.AddHours(-5);
+        var since7d = now.AddDays(-7);
+        var since30d = now.AddDays(-30);
+        foreach (var (label, key, monthlyUsd) in new[] { ("DeepSeek V4.1 Flash", "deepseek-v4.1-flash", 80m), ("GLM-5.3-Flash", "glm-5.3-flash", 60m) })
+        {
+            var pool = db.AiUsageRecords.AsNoTracking().Where(r => r.ProviderId == "opencode"
+                && r.CreatedAt >= since30d && r.Model != null && r.Model.Contains(key));
+            var used5h = await pool.Where(r => r.CreatedAt >= since5h).SumAsync(r => r.CostEstimateUsd, ct);
+            var used7d = await pool.Where(r => r.CreatedAt >= since7d).SumAsync(r => r.CostEstimateUsd, ct);
+            var used30d = await pool.SumAsync(r => r.CostEstimateUsd, ct);
+
+            var ratio = new[] { used5h / (monthlyUsd * 0.2m), used7d / (monthlyUsd * 0.5m), used30d / monthlyUsd }.Max();
+            alerts.Add(new AdminAlertItemResponse("sami_opencode_allowance",
+                ratio >= 0.9m ? "critical" : ratio >= 0.75m ? "warning" : "info",
+                $"Sami allowance (estimate): {label}",
+                $"Used ${used5h:0.00} of ${monthlyUsd * 0.2m:0} (5h), ${used7d:0.00} of ${monthlyUsd * 0.5m:0} (7d), ${used30d:0.00} of ${monthlyUsd:0} (30d) on the $10 Go plan. Estimated from recorded cost; the OpenCode console is the truth.",
+                route, now));
+        }
     }
 }
