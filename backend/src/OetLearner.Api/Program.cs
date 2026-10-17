@@ -2529,6 +2529,7 @@ builder.Services.AddHostedService<OetLearner.Api.Services.Seeding.AntigravityGat
 // Strictly additive: seeds the row keyless/inactive when UBAG_OET_PAT is
 // absent; routing stays fully admin-owned via /admin/ai-providers/ubag.
 builder.Services.AddHostedService<OetLearner.Api.Services.Seeding.UbagProviderSeedHostedService>();
+builder.Services.AddHostedService<OetLearner.Api.Services.Seeding.UbagModelSyncHostedService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Grammar.IGrammarDraftService,
     OetLearner.Api.Services.Grammar.GrammarDraftService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingDraftService,

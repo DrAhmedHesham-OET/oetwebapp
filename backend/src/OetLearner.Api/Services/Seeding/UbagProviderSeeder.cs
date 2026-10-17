@@ -53,7 +53,7 @@ public static class UbagProviderRouteDefaults
 
     // Production-canary-verified chat choices; settings and mocks are not models.
     public const string AllowedModelsCsv =
-        "chatgpt_web|GPT-6,deepseek_web,gemini_web|3.8 Flash High";
+        "chatgpt_web|GPT-6,deepseek_web,gemini_web|3.8 Flash High,gemini_web|4 Argon Low";
 }
 
 /// <summary>Idempotent startup seeder for the UBAG provider row.</summary>

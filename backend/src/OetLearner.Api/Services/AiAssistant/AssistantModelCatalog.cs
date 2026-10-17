@@ -90,9 +90,27 @@ public static class AssistantModelCatalog
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
         StringComparer.Ordinal);
 
-    public static IReadOnlyList<string> UbagModels { get; } = UbagModelSet
-        .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
-        .ToArray();
+    private static volatile string[] _dynamicUbagModels = Array.Empty<string>();
+
+    public static void SetDynamicUbagModels(IEnumerable<string>? models)
+    {
+        _dynamicUbagModels = (models ?? Array.Empty<string>())
+            .Where(m => !string.IsNullOrWhiteSpace(m))
+            .Select(m => m.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    public static IReadOnlyList<string> UbagModels
+    {
+        get
+        {
+            var dynamic = _dynamicUbagModels;
+            if (dynamic.Length > 0)
+                return dynamic.OrderBy(m => m, StringComparer.OrdinalIgnoreCase).ToArray();
+            return UbagModelSet.OrderBy(m => m, StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+    }
 
     private static readonly HashSet<string> OpenCodeModelSet = new(
         OpenCodeProviderDefaults.CuratedChatModels,
@@ -138,6 +156,7 @@ public static class AssistantModelCatalog
     {
         if (string.Equals(model, "chatgpt_web|GPT-6", StringComparison.Ordinal)) return "OpenAI (ChatGPT) — GPT-6";
         if (string.Equals(model, "gemini_web|3.8 Flash High", StringComparison.Ordinal)) return "Google Gemini — 3.8 Flash High";
+        if (string.Equals(model, "gemini_web|4 Argon Low", StringComparison.Ordinal)) return "Google Gemini — 4 Argon (Low thinking)";
         if (string.Equals(model, ZaiProviderDefaults.DefaultModel, StringComparison.OrdinalIgnoreCase)) return "GLM-5.3-Flash (Z.AI)";
         if (IsClaudeApiModel(model)) return $"Claude — {NativeClaudeModel(model)}";
         if (IsOpenCodeGoModel(model))
@@ -157,7 +176,9 @@ public static class AssistantModelCatalog
         && (ClaudeEffort(model.Trim()) is not { } effort || ClaudeEfforts.Contains(effort, StringComparer.Ordinal));
 
     public static bool IsUbagModel(string? model) =>
-        !string.IsNullOrWhiteSpace(model) && UbagModelSet.Contains(model.Trim());
+        !string.IsNullOrWhiteSpace(model)
+        && (UbagModelSet.Contains(model.Trim())
+            || _dynamicUbagModels.Contains(model.Trim(), StringComparer.Ordinal));
 
     public static bool IsOpenCodeModel(string? model) =>
         !string.IsNullOrWhiteSpace(model) && OpenCodeModelSet.Contains(model.Trim());
