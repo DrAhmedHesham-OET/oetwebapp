@@ -32,6 +32,7 @@ public sealed class AiCostReportService(
     IAnthropicCreditProbe creditProbe,
     IAiPipelineOverviewService overview,
     IReviewerPerformanceService reviewerPerformance,
+    ICostBreakdownService costBreakdown,
     IEmailSender emailSender,
     TimeProvider clock,
     ILogger<AiCostReportService> logger) : IAiCostReportService
@@ -52,29 +53,31 @@ public sealed class AiCostReportService(
             .Select(r => (DateTimeOffset?)r.CreatedAt)
             .FirstOrDefaultAsync(ct) ?? periodStart;
 
-        var providers = BuildProviders(groups);
-        var gross = providers.Sum(p => p.CostUsd);
+        var providers = await WithCreditCoverageAsync(db, BuildProviders(groups), periodStart, periodEnd, ct);
+        var liveVoice = await LiveVoiceAsync(periodStart, periodEnd, ct);
+        var liveVoiceUsd = liveVoice.Sum(l => l.CostUsd);
+        var gross = providers.Sum(p => p.CostUsd) + liveVoiceUsd;
         var subscriptionEquivalent = groups.Where(g => g.IsSubscription && g.FromRateCard).Sum(g => g.PricedUsd);
 
         var credits = await CreditLinesAsync(db, ct);
-        var promoConsumed = credits.Where(c => c.Kind == AiCreditGrantKinds.ApiCredit).Sum(c => c.ConsumedUsd);
         var promoRemaining = credits.Where(c => c.Kind == AiCreditGrantKinds.ApiCredit)
             .Sum(c => c.RemainingUsd ?? 0m);
-        var estimatedPayable = Math.Max(0m, gross - promoConsumed);
 
         var money = new AiCostReportMoney(
             GrossApiUsd: Math.Round(gross, 4),
-            PromoCreditsConsumedUsd: Math.Round(promoConsumed, 4),
+            // This day's spend absorbed by credit, never the lifetime figure: the lifetime amount minus a one-day
+            // gross is what made "estimated payable" read $0 whatever was really being spent.
+            PromoCreditsConsumedUsd: Math.Round(providers.Sum(p => p.CreditCoveredUsd), 4),
             PromoCreditsRemainingUsd: Math.Round(promoRemaining, 4),
-            EstimatedPayableUsd: Math.Round(estimatedPayable, 4),
+            EstimatedPayableUsd: Math.Round(providers.Sum(p => p.PayableUsd) + liveVoiceUsd, 4),
             SubscriptionApiEquivalentUsd: Math.Round(subscriptionEquivalent, 4),
             // Never true today: no provider invoice import exists, so every USD figure is an internal estimate.
-            ProviderVerified: false);
+            ProviderVerified: false,
+            LiveVoiceUsd: Math.Round(liveVoiceUsd, 4));
 
         var unitCosts = BuildUnitCosts(groups);
         var reviewers = await reviewerPerformance.BuildAsync(periodStart, periodEnd, ct);
-        var liveVoice = await LiveVoiceAsync(db, periodStart, periodEnd, ct);
-        var subscriptions = await SubscriptionLinesAsync(reviewers, ct);
+        var subscriptions = await SubscriptionLinesAsync(groups, reviewers, ct);
         var entitlements = await EntitlementLinesAsync(credits, ct);
         var comparisons = await ComparisonsAsync(db, periodStart, periodEnd, ct);
 
@@ -157,30 +160,48 @@ public sealed class AiCostReportService(
     }
 
     // ── Section C: live voice sessions ─────────────────────────────────────
-    private static async Task<List<AiCostReportLiveVoiceLine>> LiveVoiceAsync(
-        LearnerDbContext db, DateTimeOffset start, DateTimeOffset end, CancellationToken ct)
+    // Priced by the same service as the AI Pipelines page (connected minutes x owner rate, or reported tokens), so the
+    // daily report and the page cannot disagree. Live-voice audio never flows through AiUsageRecord.
+    private async Task<List<AiCostReportLiveVoiceLine>> LiveVoiceAsync(
+        DateTimeOffset start, DateTimeOffset end, CancellationToken ct)
     {
-        // Live voice audio never flows through AiUsageRecord, so only the session audit is reported (no USD/tokens).
-        var rows = await db.SpeakingPatientTurns.AsNoTracking()
-            .Where(t => t.Role == LiveVoiceService.LiveVoiceSessionRole && t.CreatedAt >= start && t.CreatedAt < end)
-            .Select(t => new { t.SessionId, t.Text })
-            .ToListAsync(ct);
-
-        return rows
-            .Select(r =>
-            {
-                var sep = r.Text.IndexOf(':');
-                return new { r.SessionId, Provider = sep > 0 ? r.Text[..sep] : r.Text };
-            })
-            .GroupBy(x => x.Provider, StringComparer.Ordinal)
-            .Select(g => new AiCostReportLiveVoiceLine(g.Key, g.Select(x => x.SessionId).Distinct(StringComparer.Ordinal).LongCount()))
-            .OrderByDescending(x => x.Sessions)
+        var live = await costBreakdown.LiveVoiceCostAsync(start, end, ct);
+        return live.Component.Rows
+            .Select(r => new AiCostReportLiveVoiceLine(r.ProviderId, r.Requests, r.Minutes ?? 0, r.CostUsd, r.Basis))
+            .OrderByDescending(x => x.CostUsd).ThenByDescending(x => x.Sessions)
             .ToList();
+    }
+
+    // ── Promotional-credit coverage, per provider, for this period only ────
+    private static async Task<List<AiCostReportProviderLine>> WithCreditCoverageAsync(
+        LearnerDbContext db, List<AiCostReportProviderLine> providers, DateTimeOffset start, DateTimeOffset end, CancellationToken ct)
+    {
+        var grants = await db.AiCreditGrants.AsNoTracking()
+            .Where(g => g.Kind == AiCreditGrantKinds.ApiCredit && g.StartsAt < end)
+            .ToListAsync(ct);
+        var result = new List<AiCostReportProviderLine>(providers.Count);
+        foreach (var p in providers)
+        {
+            // Credit still unspent at the start of the period, per usable grant of this provider.
+            // ponytail: a grant that expires mid-day still covers the whole day; refine only if expiry-day accuracy matters.
+            var pool = 0m;
+            foreach (var g in grants.Where(g => string.Equals(g.ProviderCode, p.ProviderId, StringComparison.OrdinalIgnoreCase)
+                                                && (g.ExpiresAt is null || g.ExpiresAt > start)))
+            {
+                var before = g.StartsAt < start ? await AiUsageLedger.SpendUsdAsync(db, g.ProviderCode, g.StartsAt, start, ct) : 0m;
+                pool += Math.Max(0m, g.GrantUsd - before);
+            }
+
+            var covered = Math.Min(p.CostUsd, pool);
+            result.Add(p with { CreditCoveredUsd = Math.Round(covered, 4), PayableUsd = Math.Round(p.CostUsd - covered, 4) });
+        }
+
+        return result;
     }
 
     // ── Section B: subscription usage (never a charge) ─────────────────────
     private async Task<List<AiCostReportSubscriptionLine>> SubscriptionLinesAsync(
-        IReadOnlyList<ReviewerPerformance> reviewers, CancellationToken ct)
+        List<AiUsageGroup> groups, IReadOnlyList<ReviewerPerformance> reviewers, CancellationToken ct)
     {
         var lines = new List<AiCostReportSubscriptionLine>();
 
@@ -189,14 +210,15 @@ public sealed class AiCostReportService(
         {
             var snapshot = await claudeQuota.GetSnapshotAsync(ct);
             var plan = await ClaudePlanLabelAsync(ct);
-            var writingReviewer = reviewers.FirstOrDefault(r => r.AssessmentType == AiReviewerRunTypes.Writing);
+            // Real counts from the usage ledger (every Claude Max route), not a placeholder zero.
+            var max = groups.Where(g => SubscriptionAccountGroups.GroupOf(g.ProviderId) == SubscriptionAccountGroups.ClaudeMax).ToList();
             lines.Add(new AiCostReportSubscriptionLine(
                 Name: "Claude Max subscription",
                 Plan: plan,
                 Source: snapshot.Source,
-                Requests: 0,
-                Successes: 0,
-                Failures: 0,
+                Requests: max.Sum(g => g.Calls),
+                Successes: max.Sum(g => g.Successes),
+                Failures: max.Sum(g => g.Failures),
                 WindowPct: snapshot.UtilizationPct,
                 RemainingPct: snapshot.UtilizationPct is { } u ? Math.Round(100.0 - u, 1) : null,
                 ResetsAt: snapshot.ResetsAt,
@@ -688,14 +710,15 @@ public sealed class AiCostReportService(
 
         sb.Append("<h3 style=\"color:#5b21b6\">Section A - API financial report (USD)</h3>");
         sb.Append(Table(
-            ["Provider", "Calls", "Success", "Failed", "Retries", "Cost (USD)"],
+            ["Provider", "Calls", "Success", "Failed", "Retries", "Cost (USD)", "Covered by credit", "Payable"],
             report.Providers.Select(p => new[]
             {
                 p.ProviderId, p.Calls.ToString(CultureInfo.InvariantCulture), p.Successes.ToString(CultureInfo.InvariantCulture),
                 p.Failures.ToString(CultureInfo.InvariantCulture), p.Retries.ToString(CultureInfo.InvariantCulture),
                 p.CostUsd.ToString("0.0000", CultureInfo.InvariantCulture),
+                p.CreditCoveredUsd.ToString("0.0000", CultureInfo.InvariantCulture), p.PayableUsd.ToString("0.0000", CultureInfo.InvariantCulture),
             }).ToList()));
-        sb.Append($"<p style=\"font-size:12px\">Gross <strong>${report.Money.GrossApiUsd:0.0000}</strong> &middot; credits consumed <strong>${report.Money.PromoCreditsConsumedUsd:0.0000}</strong> &middot; credits remaining <strong>${report.Money.PromoCreditsRemainingUsd:0.0000}</strong> &middot; estimated payable <strong>${report.Money.EstimatedPayableUsd:0.0000}</strong> &middot; provider-verified: <strong>No</strong></p>");
+        sb.Append($"<p style=\"font-size:12px\">Gross (incl. live voice ${report.Money.LiveVoiceUsd:0.0000}) <strong>${report.Money.GrossApiUsd:0.0000}</strong> &middot; credits consumed today <strong>${report.Money.PromoCreditsConsumedUsd:0.0000}</strong> &middot; credits remaining <strong>${report.Money.PromoCreditsRemainingUsd:0.0000}</strong> &middot; estimated payable <strong>${report.Money.EstimatedPayableUsd:0.0000}</strong> &middot; provider-verified: <strong>No</strong></p>");
 
         sb.Append("<h3 style=\"color:#5b21b6\">Section B - Subscription usage (%)</h3>");
         sb.Append(Table(
@@ -732,8 +755,12 @@ public sealed class AiCostReportService(
         if (report.LiveVoice.Count > 0)
         {
             sb.Append(Table(
-                ["Live voice provider", "Sessions"],
-                report.LiveVoice.Select(l => new[] { l.Provider, l.Sessions.ToString(CultureInfo.InvariantCulture) }).ToList()));
+                ["Live voice provider", "Sessions", "Minutes", "Cost (USD)", "Basis"],
+                report.LiveVoice.Select(l => new[]
+                {
+                    l.Provider, l.Sessions.ToString(CultureInfo.InvariantCulture), l.Minutes.ToString("0.#", CultureInfo.InvariantCulture),
+                    l.CostUsd.ToString("0.0000", CultureInfo.InvariantCulture), l.Basis,
+                }).ToList()));
         }
 
         sb.Append("<h3 style=\"color:#5b21b6\">Section D - Credit balances &amp; forecasting</h3>");
@@ -809,6 +836,8 @@ public sealed class AiCostReportService(
         Row("A", "subscriptionApiEquivalentUsd", "hypothetical saving, not expenditure", report.Money.SubscriptionApiEquivalentUsd.ToString(CultureInfo.InvariantCulture));
         foreach (var p in report.Providers)
             Row("A", $"provider:{p.ProviderId}", $"{p.Calls} calls / {p.Successes} ok / {p.Failures} failed / {p.Retries} retries", p.CostUsd.ToString(CultureInfo.InvariantCulture));
+        foreach (var p in report.Providers)
+            Row("A", $"providerPayable:{p.ProviderId}", $"coveredByCredit={p.CreditCoveredUsd}; payable={p.PayableUsd}", p.PayableUsd.ToString(CultureInfo.InvariantCulture));
 
         foreach (var s in report.Subscriptions)
             Row("B", $"subscription:{s.Name}", $"plan={s.Plan}; source={s.Source}; window%={(s.WindowPct?.ToString("0.#") ?? "Unknown")}; remaining%={(s.RemainingPct?.ToString("0.#") ?? "Unknown")}; requests={s.Requests}; ok={s.Successes}; failed={s.Failures}; fallbacks={s.ApiFallbacks}; fallbackSpendUsd={s.ApiFallbackSpendUsd}", "0");
@@ -818,7 +847,7 @@ public sealed class AiCostReportService(
         foreach (var r in report.ReviewerPerformance)
             Row("C", $"reviewer:{r.AssessmentType}", $"unique={r.UniqueSubmissions}; runs={r.TotalRuns}; success%={(r.SuccessPct?.ToString("0.#") ?? "Unknown")}; codexFail%={(r.CodexFailurePct?.ToString("0.#") ?? "Unknown")}; fallback%={(r.ApiFallbackPct?.ToString("0.#") ?? "Unknown")}; p95ms={(r.P95DurationMs?.ToString(CultureInfo.InvariantCulture) ?? "Unknown")}; avgAdjustment={(r.AvgAdjustment?.ToString("0.00") ?? "Unknown")}", r.ApiFallbackSpendUsd.ToString(CultureInfo.InvariantCulture));
         foreach (var l in report.LiveVoice)
-            Row("C", $"liveVoice:{l.Provider}", $"{l.Sessions} sessions", "0");
+            Row("C", $"liveVoice:{l.Provider}", $"{l.Sessions} sessions; {l.Minutes:0.#} min; basis={l.Basis}", l.CostUsd.ToString(CultureInfo.InvariantCulture));
 
         foreach (var e in report.Entitlements)
             Row("D", $"credit:{e.Label}", $"allocated={e.AllocatedUsd}; consumed={e.ConsumedUsd}; remaining={(e.RemainingUsd?.ToString("0.0000") ?? "Unknown")}; next={(e.NextRenewalOrExpiryAt?.ToString("yyyy-MM-dd") ?? "Unknown")}; {e.VerificationNote}", "");
@@ -875,8 +904,12 @@ public sealed class AiCostReportService(
                     Section(col, "Executive summary", report.ExecutiveSummary);
 
                     Table(col, "Section A - API financial report (USD)",
-                        ["Provider", "Calls", "OK", "Failed", "Retries", "Cost USD"],
-                        report.Providers.Select(p => new[] { p.ProviderId, N(p.Calls), N(p.Successes), N(p.Failures), N(p.Retries), p.CostUsd.ToString("0.0000") }).ToList());
+                        ["Provider", "Calls", "OK", "Failed", "Retries", "Cost USD", "Credit", "Payable"],
+                        report.Providers.Select(p => new[] { p.ProviderId, N(p.Calls), N(p.Successes), N(p.Failures), N(p.Retries), p.CostUsd.ToString("0.0000"), p.CreditCoveredUsd.ToString("0.0000"), p.PayableUsd.ToString("0.0000") }).ToList());
+                    if (report.LiveVoice.Count > 0)
+                        Table(col, "Live voice (estimated)",
+                            ["Provider", "Sessions", "Minutes", "Cost USD", "Basis"],
+                            report.LiveVoice.Select(l => new[] { l.Provider, N(l.Sessions), l.Minutes.ToString("0.#"), l.CostUsd.ToString("0.0000"), l.Basis }).ToList());
                     col.Item().Text($"Gross ${report.Money.GrossApiUsd:0.0000} | credits consumed ${report.Money.PromoCreditsConsumedUsd:0.0000} | credits remaining ${report.Money.PromoCreditsRemainingUsd:0.0000} | estimated payable ${report.Money.EstimatedPayableUsd:0.0000} | provider-verified: No").FontSize(8);
 
                     Table(col, "Section B - Subscription usage (%)",

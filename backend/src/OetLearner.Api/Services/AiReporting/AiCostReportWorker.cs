@@ -66,11 +66,18 @@ public sealed class AiCostReportWorker(
 
         foreach (var run in failedRuns)
         {
-            var failedRecipients = await db.AiCostReportDeliveries.AsNoTracking()
-                .Where(d => d.ReportRunId == run.Id && d.Status == AiCostReportDeliveryStatuses.Failed)
-                .Select(d => d.Recipient)
-                .Distinct()
+            // A recipient is retried only while the run has no Sent row for them (a later success adds a Sent row but
+            // never clears the old Failed one, which used to re-email them every minute), and at most every 15 minutes.
+            var attempts = await db.AiCostReportDeliveries.AsNoTracking()
+                .Where(d => d.ReportRunId == run.Id)
+                .Select(d => new { d.Recipient, d.Status, d.AttemptedAt })
                 .ToListAsync(ct);
+            var failedRecipients = attempts
+                .GroupBy(d => d.Recipient, StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.All(d => d.Status != AiCostReportDeliveryStatuses.Sent)
+                            && g.Max(d => d.AttemptedAt) <= now.AddMinutes(-15))
+                .Select(g => g.Key)
+                .ToList();
 
             if (failedRecipients.Count == 0) continue;
 

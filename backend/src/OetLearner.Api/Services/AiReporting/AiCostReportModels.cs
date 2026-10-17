@@ -74,7 +74,10 @@ public sealed record AiCostReportProviderLine(
     long Retries,
     long PromptTokens,
     long CompletionTokens,
-    decimal CostUsd);
+    decimal CostUsd,
+    // Part of CostUsd absorbed by an active promotional API-credit grant that day, and what is left to pay.
+    decimal CreditCoveredUsd = 0m,
+    decimal PayableUsd = 0m);
 
 /// <summary>Average cost of one deliverable unit.</summary>
 public sealed record AiCostReportUnitCost(string Label, long Count, decimal TotalUsd, decimal? AvgUsd, string Note);
@@ -95,7 +98,8 @@ public sealed record AiCostReportSubscriptionLine(
     string Note);
 
 /// <summary>Live-voice sessions in the period (metered sessions only; the audio itself is not in the ledger).</summary>
-public sealed record AiCostReportLiveVoiceLine(string Provider, long Sessions);
+public sealed record AiCostReportLiveVoiceLine(
+    string Provider, long Sessions, double Minutes = 0, decimal CostUsd = 0m, string Basis = "");
 
 /// <summary>One credit bucket with its verification status.</summary>
 public sealed record AiCostReportEntitlementLine(
@@ -115,7 +119,9 @@ public sealed record AiCostReportMoney(
     decimal PromoCreditsRemainingUsd,
     decimal EstimatedPayableUsd,
     decimal SubscriptionApiEquivalentUsd,
-    bool ProviderVerified);
+    bool ProviderVerified,
+    // Estimated live-voice spend (already inside GrossApiUsd and EstimatedPayableUsd; no credit grant covers it).
+    decimal LiveVoiceUsd = 0m);
 
 /// <summary>Comparison of the reporting period against the trailing 7 and 30 days.</summary>
 public sealed record AiCostReportComparison(string Window, decimal GrossApiUsd, long Calls, long Failures);

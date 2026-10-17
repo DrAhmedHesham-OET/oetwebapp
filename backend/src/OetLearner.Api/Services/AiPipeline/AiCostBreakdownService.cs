@@ -180,9 +180,14 @@ public interface ICostBreakdownService
     /// </summary>
     Task<CostReconciliation> ReconcileAsync(string? window, CancellationToken ct);
 
+    /// <summary>Priced live-voice cost for [start, end), used by the daily AI cost report so it agrees with this page.</summary>
+    Task<LiveVoiceCostSummary> LiveVoiceCostAsync(DateTimeOffset start, DateTimeOffset end, CancellationToken ct);
+
     /// <summary>Drops cached payloads after a rate or credit-grant write.</summary>
     void InvalidateCache();
 }
+
+public sealed record LiveVoiceCostSummary(CostComponent Component, long Sessions, double Minutes, double UnpricedMinutes);
 
 /// <summary>
 /// Builds the Writing / Speaking cost breakdown of the AI Pipelines page (owner directive 2026-10-10).
@@ -226,6 +231,15 @@ public sealed class AiCostBreakdownService(
     private static readonly ConcurrentDictionary<string, (CostBreakdownResponse Response, DateTimeOffset At)> Cache = new();
 
     public void InvalidateCache() => Cache.Clear();
+
+    public async Task<LiveVoiceCostSummary> LiveVoiceCostAsync(DateTimeOffset start, DateTimeOffset end, CancellationToken ct)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+        var rates = await LoadRatesAsync(db, ct);
+        var (component, sessions, minutes, unpriced, _) = await LiveVoiceAsync(db, start, end, rates, ct, end);
+        return new LiveVoiceCostSummary(component, sessions, minutes, unpriced);
+    }
 
     public async Task<CostBreakdownResponse> BuildAsync(string? window, CancellationToken ct)
     {
@@ -605,22 +619,22 @@ public sealed class AiCostBreakdownService(
     /// arrived, gives the provider-reported tokens. The server created every session, so the mint row is the one
     /// provider-agnostic proof a session was billed.
     /// </summary>
-    private static async Task<List<LiveSessionFacts>> LoadLiveSessionsAsync(LearnerDbContext db, DateTimeOffset since, CancellationToken ct)
+    private static async Task<List<LiveSessionFacts>> LoadLiveSessionsAsync(LearnerDbContext db, DateTimeOffset since, CancellationToken ct, DateTimeOffset? until = null)
     {
         var mints = await db.SpeakingPatientTurns.AsNoTracking()
-            .Where(t => t.Role == LiveVoiceService.LiveVoiceSessionRole && t.CreatedAt >= since)
+            .Where(t => t.Role == LiveVoiceService.LiveVoiceSessionRole && t.CreatedAt >= since && (until == null || t.CreatedAt < until))
             .OrderBy(t => t.CreatedAt)
             .Take(20000)
             .Select(t => new { t.SessionId, t.Text, t.CreatedAt })
             .ToListAsync(ct);
         var lastTurns = await db.SpeakingPatientTurns.AsNoTracking()
-            .Where(t => t.Role == LiveVoiceService.LiveVoiceTurnRole && t.CreatedAt >= since)
+            .Where(t => t.Role == LiveVoiceService.LiveVoiceTurnRole && t.CreatedAt >= since && (until == null || t.CreatedAt < until))
             .GroupBy(t => t.SessionId)
             .Select(g => new { SessionId = g.Key, Last = g.Max(t => t.CreatedAt) })
             .ToListAsync(ct);
         var lastTurnBySession = lastTurns.ToDictionary(x => x.SessionId, x => x.Last, StringComparer.Ordinal);
         var usageRows = await db.SpeakingPatientTurns.AsNoTracking()
-            .Where(t => t.Role == LiveVoiceService.LiveVoiceUsageRole && t.CreatedAt >= since)
+            .Where(t => t.Role == LiveVoiceService.LiveVoiceUsageRole && t.CreatedAt >= since && (until == null || t.CreatedAt < until))
             .OrderBy(t => t.CreatedAt)
             .Take(20000)
             .Select(t => new { t.SessionId, t.Text, t.ResponseJson })
@@ -787,9 +801,10 @@ public sealed class AiCostBreakdownService(
         DateTimeOffset? start,
         DateTimeOffset now,
         Dictionary<string, StoredRate> rates,
-        CancellationToken ct)
+        CancellationToken ct,
+        DateTimeOffset? until = null)
     {
-        var facts = await LoadLiveSessionsAsync(db, start ?? now.AddDays(-365), ct);
+        var facts = await LoadLiveSessionsAsync(db, start ?? now.AddDays(-365), ct, until);
 
         var aggregates = new Dictionary<(string Provider, string Model), LiveAggregate>();
         foreach (var session in facts)
