@@ -30,7 +30,7 @@ public sealed class WritingMyWorkService(LearnerDbContext db, TimeProvider clock
 
     private sealed record SubmissionRow(
         Guid Id, Guid ScenarioId, string Mode, bool IsRevision, string Status, int WordCount, DateTimeOffset CreatedAt,
-        DateTimeOffset? ClaimedAt, DateTimeOffset SubmittedAt, DateTimeOffset? NextAutoRetryAt, int AutoRetryCount, bool? FailureRetryable);
+        DateTimeOffset? ClaimedAt, DateTimeOffset SubmittedAt, DateTimeOffset? NextAutoRetryAt, int AutoRetryCount, bool? FailureRetryable, string InputSource);
 
     public async Task<WritingMyWorkResponse> ListAsync(string userId, int? limit, DateTimeOffset? before, CancellationToken ct)
     {
@@ -53,7 +53,7 @@ public sealed class WritingMyWorkService(LearnerDbContext db, TimeProvider clock
             .OrderByDescending(s => s.CreatedAt) // IX_WritingSubmissions_User_CreatedAt
             .Take(take + 1)
             .Select(s => new SubmissionRow(s.Id, s.ScenarioId, s.Mode, s.IsRevision, s.Status, s.WordCount, s.CreatedAt,
-                s.ClaimedAt, s.SubmittedAt, s.NextAutoRetryAt, s.AutoRetryCount, s.FailureRetryable))
+                s.ClaimedAt, s.SubmittedAt, s.NextAutoRetryAt, s.AutoRetryCount, s.FailureRetryable, s.InputSource))
             .ToListAsync(ct);
 
         var rows = drafts.Select(d => new Row(d.LastSavedAt, d, null))
