@@ -113,7 +113,7 @@ export function PaperOverviewPanel() {
             </p>
             <dl className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <CostFigure label="OCR cost" value={fmtUsd(data.ocrCostUsd)} note="Handwriting read 1 + read 2" />
-              <CostFigure label="Grading cost" value={fmtUsd(data.gradingCostUsd)} note="Grade and review of the verified text" />
+              <CostFigure label="Grading cost" value={fmtUsd(data.gradingCostUsd)} note="Grade, review (incl. failed attempts), canon detection and Jev advisory calls" />
               <CostFigure label="Total" value={fmtUsd(data.totalCostUsd)} />
               <CostFigure
                 label="Per completed letter"

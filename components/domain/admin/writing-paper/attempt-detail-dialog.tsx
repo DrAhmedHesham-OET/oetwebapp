@@ -30,10 +30,20 @@ import type {
   WritingPaperAdminAttemptRow,
   WritingPaperAdminPage,
   WritingPaperAdminSpan,
+  WritingPaperCallStage,
 } from '@/lib/writing/paper-types';
 import { DASH, errorText, fmtCount, fmtDateTime, fmtUsd } from './format';
 
 export type AttemptActionKey = 'approve' | 'correct' | 'reupload' | 'hold' | 'release' | 'requeue';
+
+const STAGE_ORDER: WritingPaperCallStage[] = ['ocr', 'grade', 'review', 'canon', 'advisory'];
+const STAGE_LABEL: Record<WritingPaperCallStage, string> = {
+  ocr: 'Handwriting reads',
+  grade: 'Grade',
+  review: 'Review',
+  canon: 'Canon detection',
+  advisory: 'Jev advisory',
+};
 
 const NO_ACTION = new Set(['abandoned', 'in_progress']);
 
@@ -311,6 +321,15 @@ export function AttemptDetailDialog({
   };
 
   const row = detail?.attempt;
+  const aiCalls = detail
+    ? [...(detail.ocrCallRows ?? []), ...detail.gradingCalls].sort((a, b) => a.at.localeCompare(b.at))
+    : [];
+  const stageTotals: Partial<Record<WritingPaperCallStage, { n: number; cost: number }>> = {};
+  for (const c of aiCalls) {
+    const t = (stageTotals[c.stage] ??= { n: 0, cost: 0 });
+    t.n += 1;
+    t.cost += c.costUsd;
+  }
   const reasonMissing = reason.trim().length === 0;
   const transcriptChanged = detail ? transcript !== (detail.transcriptText ?? '') : false;
 
@@ -355,41 +374,58 @@ export function AttemptDetailDialog({
                 <>
                   <Fact label="Letter status" value={detail.submission.status} />
                   <Fact label="Grade runs / re-queues" value={`${fmtCount(detail.submission.gradeEpoch)} / ${fmtCount(detail.submission.autoRetryCount)}`} />
-                  <Fact label="Grading calls" value={fmtCount(detail.gradingCalls.length)} />
-                  <Fact label="Grading cost" value={fmtUsd(detail.gradingCostUsd)} />
+                  <Fact label="Grading-side calls" value={fmtCount(detail.gradingCalls.length)} />
+                  <Fact label="Grading-side cost" value={fmtUsd(detail.gradingCostUsd)} />
+                  <Fact label="All AI calls" value={fmtCount(aiCalls.length)} />
+                  <Fact label="Total AI cost" value={fmtUsd(detail.totalCostUsd)} />
                 </>
               ) : null}
             </dl>
 
-            {detail.gradingCalls.length > 0 ? (
-              <section aria-label="Grading and review calls" className="overflow-x-auto rounded-admin-lg border border-admin-border p-3">
-                <h4 className="text-sm font-semibold text-admin-fg-strong">Grading and review calls</h4>
+            {aiCalls.length > 0 ? (
+              <section aria-label="AI calls for this letter" className="overflow-x-auto rounded-admin-lg border border-admin-border p-3">
+                <h4 className="text-sm font-semibold text-admin-fg-strong">Every AI call for this letter</h4>
+                <p className="mt-1 text-xs text-admin-fg-muted">
+                  {STAGE_ORDER.flatMap((s) => {
+                    const t = stageTotals[s];
+                    return t ? [`${STAGE_LABEL[s]} ${t.n} · ${fmtUsd(t.cost)}`] : [];
+                  }).join('   |   ')}
+                </p>
                 <table className="mt-2 w-full text-left text-xs">
                   <thead className="text-admin-fg-muted">
                     <tr>
                       <th className="pr-3 font-medium">Time</th>
+                      <th className="pr-3 font-medium">Stage</th>
                       <th className="pr-3 font-medium">Feature</th>
                       <th className="pr-3 font-medium">Provider / model</th>
                       <th className="pr-3 font-medium">Outcome</th>
                       <th className="pr-3 font-medium">Tokens in / out</th>
                       <th className="pr-3 font-medium">Seconds</th>
-                      <th className="font-medium">Cost</th>
+                      <th className="pr-3 font-medium">Cost</th>
+                      <th className="font-medium">Tied by</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {detail.gradingCalls.map((c, i) => (
+                    {aiCalls.map((c, i) => (
                       <tr key={`g${i}`} className="border-t border-admin-border">
                         <td className="py-1 pr-3">{fmtDateTime(c.at)}</td>
+                        <td className="py-1 pr-3">{STAGE_LABEL[c.stage] ?? c.stage}</td>
                         <td className="py-1 pr-3">{c.featureCode}{c.promptTemplateId ? ` (${c.promptTemplateId})` : ''}</td>
                         <td className="py-1 pr-3">{c.provider ?? DASH} / {c.model ?? DASH}</td>
                         <td className="py-1 pr-3">{c.outcome}{c.errorCode ? ` (${c.errorCode})` : ''}{c.attemptNumber ? ` #${c.attemptNumber}` : ''}</td>
                         <td className="py-1 pr-3">{fmtCount(c.promptTokens)} / {fmtCount(c.completionTokens)}</td>
                         <td className="py-1 pr-3">{(c.latencyMs / 1000).toFixed(1)}</td>
-                        <td className="py-1">{fmtUsd(c.costUsd)}</td>
+                        <td className="py-1 pr-3">{fmtUsd(c.costUsd)}</td>
+                        <td className="py-1">{c.link === 'exact' ? 'Operation' : 'Learner + time'}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+                <p className="mt-2 text-xs text-admin-fg-muted">
+                  &ldquo;Operation&rdquo; rows are tied to this letter through their AI operation. &ldquo;Learner + time&rdquo; rows have no operation link
+                  (canon detection, some Jev calls, failed reviewer attempts, handwriting reads), so they are matched by learner inside the letter&rsquo;s processing
+                  window. Failed attempts record $0. Costs are internal estimates, not invoices.
+                </p>
               </section>
             ) : null}
 

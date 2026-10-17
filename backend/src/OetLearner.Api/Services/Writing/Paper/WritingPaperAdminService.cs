@@ -31,7 +31,13 @@ public sealed class WritingPaperAdminService(
     TimeProvider clock) : IWritingPaperAdminService
 {
     private static readonly string[] OcrFeatureCodes = [AiFeatureCodes.OcrWritingHandwriting, AiFeatureCodes.OcrWritingVerifyRead];
-    private static readonly string[] GradingFeatureCodes = [AiFeatureCodes.WritingGrade, AiFeatureCodes.WritingGradeReview];
+    // Every feature code one Writing grade run can record: the grade, the Codex/API reviewer, canon detection and the Jev advisory calls.
+    private static readonly string[] WritingGradeFeatureCodes =
+    [
+        AiFeatureCodes.WritingGrade, AiFeatureCodes.WritingGradeReview, AiFeatureCodes.WritingCanonDetectV1,
+        AiFeatureCodes.JevWritingGuard, AiFeatureCodes.JevWritingVerify, AiFeatureCodes.JevWritingCriteria,
+        AiFeatureCodes.JevWritingOutcome, AiFeatureCodes.JevWritingFindings,
+    ];
 
     private const string ReuploadMessage =
         "We could not read part of your letter clearly. Please retake the affected page and submit again. You will not be charged again.";
@@ -122,18 +128,16 @@ public sealed class WritingPaperAdminService(
             .ToListAsync(ct);
         if (letterIds.Count > 0)
         {
-            // Exact attribution: usage row -> AI operation -> this letter's submission id. A learner's other letters,
-            // or anything else they ran in the same hours, can never be counted against a Paper-Based letter.
-            var resourceKeys = letterIds.Select(id => id.ToString("N")).ToList();
-            var gradeRows = await (from r in db.AiUsageRecords.AsNoTracking()
-                                   join o in db.AiOperations.AsNoTracking() on r.OperationId equals o.Id
-                                   where GradingFeatureCodes.Contains(r.FeatureCode) && o.ResourceId != null && resourceKeys.Contains(o.ResourceId)
-                                   select new { r.CostEstimateUsd, r.ProviderId })
+            // Every AI call the letters generated (grade, review incl. failed attempts, canon detection, Jev advisory),
+            // each tied by an operation link where one exists and a labelled learner + window match where not.
+            var letters = await db.WritingSubmissions.AsNoTracking()
+                .Where(s => letterIds.Contains(s.Id))
+                .Select(s => new LetterRef(s.Id, s.UserId, s.LetterContent, s.SubmittedAt))
                 .ToListAsync(ct);
-            foreach (var row in gradeRows)
+            foreach (var call in (await LoadLetterAiCallsAsync(letters, ct)).Values.SelectMany(c => c))
             {
-                gradingCost += row.CostEstimateUsd;
-                if (row.ProviderId != null && row.ProviderId.Contains("-sub")) subscriptionCost += row.CostEstimateUsd; else apiCost += row.CostEstimateUsd;
+                gradingCost += call.CostUsd;
+                if (call.Provider != null && call.Provider.Contains("-sub")) subscriptionCost += call.CostUsd; else apiCost += call.CostUsd;
             }
         }
 
@@ -249,18 +253,17 @@ public sealed class WritingPaperAdminService(
         detailFlags.AddRange(flags.Reports.Select(r => new WritingPaperAdminSpan(
             r.PageNo ?? 0, "candidate_report", r.Span ?? string.Empty, r.Note ?? "The candidate reported a transcription error.")));
 
-        decimal cost = 0;
-        var calls = 0;
+        // Handwriting reads: no operation link on the first read, so matched by learner and the processing window.
         var from = (attempt.UploadCompletedAt ?? attempt.CreatedAt).AddMinutes(-1);
         var to = (attempt.ProcessingCompletedAt ?? clock.GetUtcNow()).AddMinutes(1);
-        var usage = await db.AiUsageRecords.AsNoTracking()
-            .Where(r => r.UserId == attempt.UserId && OcrFeatureCodes.Contains(r.FeatureCode) && r.CreatedAt >= from && r.CreatedAt <= to)
-            .Select(r => r.CostEstimateUsd)
-            .ToListAsync(ct);
-        foreach (var c in usage) { cost += c; calls++; }
+        var ocrCallRows = (await db.AiUsageRecords.AsNoTracking()
+                .Where(r => r.UserId == attempt.UserId && OcrFeatureCodes.Contains(r.FeatureCode) && r.CreatedAt >= from && r.CreatedAt <= to)
+                .OrderBy(r => r.CreatedAt)
+                .ToListAsync(ct))
+            .Select(r => ToCall(r, "ocr", "window"))
+            .ToList();
 
-        // Grading spend of the linked letter, joined exactly (usage row -> AI operation -> this submission), so a
-        // second letter by the same learner can never leak into this attempt's cost.
+        // Everything the linked letter's grading generated, call by call (see LoadLetterAiCallsAsync for how each is tied).
         WritingPaperAdminSubmissionSummary? submission = null;
         List<WritingPaperAdminGradingCall> gradingCalls = [];
         if (attempt.SubmissionId is { } submissionId)
@@ -269,16 +272,11 @@ public sealed class WritingPaperAdminService(
                 .Where(s => s.Id == submissionId)
                 .Select(s => new WritingPaperAdminSubmissionSummary(s.Id, s.Status, s.GradeEpoch, s.AutoRetryCount, s.FailureCode, s.SubmittedAt))
                 .FirstOrDefaultAsync(ct);
-            var resourceKey = submissionId.ToString("N");
-            gradingCalls = await (from r in db.AiUsageRecords.AsNoTracking()
-                                  join o in db.AiOperations.AsNoTracking() on r.OperationId equals o.Id
-                                  where o.ResourceId == resourceKey && GradingFeatureCodes.Contains(r.FeatureCode)
-                                  orderby r.CreatedAt
-                                  select new WritingPaperAdminGradingCall(
-                                      r.CreatedAt, r.FeatureCode, r.ProviderId, r.Model, r.Outcome.ToString(), r.ErrorCode,
-                                      r.CostEstimateUsd, r.PromptTokens, r.CompletionTokens, r.LatencyMs, r.RetryCount,
-                                      r.AttemptNumber, r.PromptTemplateId))
-                .ToListAsync(ct);
+            var letter = await db.WritingSubmissions.AsNoTracking()
+                .Where(s => s.Id == submissionId)
+                .Select(s => new LetterRef(s.Id, s.UserId, s.LetterContent, s.SubmittedAt))
+                .FirstOrDefaultAsync(ct);
+            if (letter is not null) gradingCalls = (await LoadLetterAiCallsAsync([letter], ct))[submissionId];
         }
 
         return new WritingPaperAdminAttemptDetail(
@@ -289,12 +287,106 @@ public sealed class WritingPaperAdminService(
             attempt.TranscriptText,
             detailFlags,
             flags.CrossedOut.Select(ToAdminSpan).ToList(),
-            Math.Round(cost, 4),
-            calls,
+            Math.Round(ocrCallRows.Sum(c => c.CostUsd), 4),
+            ocrCallRows.Count,
             attempt.OcrVersion,
             submission,
             gradingCalls,
-            Math.Round(gradingCalls.Sum(c => c.CostUsd), 4));
+            Math.Round(gradingCalls.Sum(c => c.CostUsd), 4),
+            ocrCallRows,
+            Math.Round(ocrCallRows.Sum(c => c.CostUsd) + gradingCalls.Sum(c => c.CostUsd), 4));
+    }
+
+    private sealed record LetterRef(Guid SubmissionId, string UserId, string LetterContent, DateTimeOffset SubmittedAt);
+
+    private static WritingPaperAdminGradingCall ToCall(AiUsageRecord r, string stage, string link)
+        => new(r.CreatedAt, r.FeatureCode, r.ProviderId, r.Model, r.Outcome.ToString(), r.ErrorCode,
+            r.CostEstimateUsd, r.PromptTokens, r.CompletionTokens, r.LatencyMs, r.RetryCount, r.AttemptNumber,
+            r.PromptTemplateId, stage, link);
+
+    private static string StageOf(string featureCode) => featureCode switch
+    {
+        AiFeatureCodes.WritingGrade => "grade",
+        AiFeatureCodes.WritingGradeReview => "review",
+        AiFeatureCodes.WritingCanonDetectV1 => "canon",
+        _ => "advisory",
+    };
+
+    /// <summary>The key TypeSafe Jev stamps on its letter-level operations (<c>JevWritingPilot.ComputeLetterKey</c>): a digest of the letter text.</summary>
+    private static string LetterDigest(string letterText)
+        => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(letterText)))[..32];
+
+    /// <summary>
+    /// Every recorded AI call a letter's grading generated, per submission. A row is tied to the letter in this order:
+    /// <list type="number">
+    /// <item><b>exact</b>: its AI operation carries the submission id (grade, reviewer attempts that opened an operation);</item>
+    /// <item><b>exact</b>: its AI operation carries the digest of this letter's own text for this learner (Jev guard, criteria, outcome);</item>
+    /// <item><b>window</b>: it carries no operation link at all (canon detection, Jev verify/findings, reviewer attempts that
+    /// failed before an operation existed), so it is matched by learner inside the letter's processing window: from the
+    /// submission until 30 minutes after the last exactly-linked call, never past the learner's next submission. Rows an
+    /// operation already ties to another resource are never taken.</item>
+    /// </list>
+    /// Only the feature codes of a Writing grade run are considered, so unrelated usage by the learner is never counted.
+    /// </summary>
+    private async Task<Dictionary<Guid, List<WritingPaperAdminGradingCall>>> LoadLetterAiCallsAsync(
+        IReadOnlyList<LetterRef> letters, CancellationToken ct)
+    {
+        var result = letters.ToDictionary(l => l.SubmissionId, _ => new List<WritingPaperAdminGradingCall>());
+        if (letters.Count == 0) return result;
+
+        var keys = letters.Select(l => l.SubmissionId.ToString("N")).ToList();
+        var digests = letters.Select(l => LetterDigest(l.LetterContent)).Distinct().ToList();
+        var users = letters.Select(l => l.UserId).Distinct().ToList();
+        var seen = new HashSet<string>();
+        var lastExact = letters.ToDictionary(l => l.SubmissionId, l => l.SubmittedAt);
+
+        var linked = await (from r in db.AiUsageRecords.AsNoTracking()
+                            join o in db.AiOperations.AsNoTracking() on r.OperationId equals o.Id
+                            where WritingGradeFeatureCodes.Contains(r.FeatureCode) && o.ResourceId != null
+                                && (keys.Contains(o.ResourceId) || (o.ResourceType == "writing_letter" && digests.Contains(o.ResourceId)))
+                            select new { Row = r, o.ResourceId })
+            .ToListAsync(ct);
+        foreach (var hit in linked.OrderBy(h => h.Row.CreatedAt))
+        {
+            var letter = letters.FirstOrDefault(l => l.SubmissionId.ToString("N") == hit.ResourceId)
+                ?? letters.Where(l => l.UserId == hit.Row.UserId && LetterDigest(l.LetterContent) == hit.ResourceId && l.SubmittedAt <= hit.Row.CreatedAt.AddMinutes(1))
+                    .OrderByDescending(l => l.SubmittedAt).FirstOrDefault();
+            if (letter is null || !seen.Add(hit.Row.Id)) continue;
+            result[letter.SubmissionId].Add(ToCall(hit.Row, StageOf(hit.Row.FeatureCode), "exact"));
+            if (hit.Row.CreatedAt > lastExact[letter.SubmissionId]) lastExact[letter.SubmissionId] = hit.Row.CreatedAt;
+        }
+
+        var earliest = letters.Min(l => l.SubmittedAt).AddSeconds(-5);
+        var loose = await (from r in db.AiUsageRecords.AsNoTracking()
+                           join o in db.AiOperations.AsNoTracking() on r.OperationId equals o.Id into ops
+                           from o in ops.DefaultIfEmpty()
+                           where r.UserId != null && users.Contains(r.UserId) && WritingGradeFeatureCodes.Contains(r.FeatureCode)
+                               && r.CreatedAt >= earliest && (o == null || o.ResourceId == null)
+                           select r)
+            .ToListAsync(ct);
+        if (loose.Count > 0)
+        {
+            var submissions = await db.WritingSubmissions.AsNoTracking()
+                .Where(s => users.Contains(s.UserId) && s.SubmittedAt >= earliest)
+                .Select(s => new { s.UserId, s.SubmittedAt })
+                .ToListAsync(ct);
+            var windows = letters.Select(l =>
+            {
+                var next = submissions.Where(s => s.UserId == l.UserId && s.SubmittedAt > l.SubmittedAt).Select(s => (DateTimeOffset?)s.SubmittedAt).Min();
+                var end = lastExact[l.SubmissionId].AddMinutes(30);
+                return (Letter: l, Start: l.SubmittedAt.AddSeconds(-5), End: next is { } n && n < end ? n : end);
+            }).ToList();
+            foreach (var r in loose.OrderBy(r => r.CreatedAt))
+            {
+                var window = windows.Where(w => w.Letter.UserId == r.UserId && r.CreatedAt >= w.Start && r.CreatedAt < w.End)
+                    .OrderByDescending(w => w.Start).FirstOrDefault();
+                if (window.Letter is null || !seen.Add(r.Id)) continue;
+                result[window.Letter.SubmissionId].Add(ToCall(r, StageOf(r.FeatureCode), "window"));
+            }
+        }
+
+        foreach (var list in result.Values) list.Sort((a, b) => a.At.CompareTo(b.At));
+        return result;
     }
 
     private static WritingPaperAdminSpan ToAdminSpan(PaperSpan s) => new(s.Page, s.Kind, s.Text, s.Reason);

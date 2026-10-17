@@ -248,7 +248,9 @@ public sealed record WritingPaperAdminAttemptDetail(
     string? OcrVersion,
     WritingPaperAdminSubmissionSummary? Submission = null,
     IReadOnlyList<WritingPaperAdminGradingCall>? GradingCalls = null,
-    decimal GradingCostUsd = 0);
+    decimal GradingCostUsd = 0,
+    IReadOnlyList<WritingPaperAdminGradingCall>? OcrCallRows = null,
+    decimal TotalCostUsd = 0);
 
 /// <summary>Where the graded letter stands downstream of the paper intake (the attempt row itself stays "assessing").</summary>
 public sealed record WritingPaperAdminSubmissionSummary(
@@ -259,7 +261,11 @@ public sealed record WritingPaperAdminSubmissionSummary(
     string? FailureCode,
     DateTimeOffset SubmittedAt);
 
-/// <summary>One recorded provider call of the letter's grade or review, joined exactly through its AI operation.</summary>
+/// <summary>
+/// One recorded provider call of the letter. <c>Stage</c> is grade | review | canon | advisory | ocr. <c>Link</c> says how it
+/// was tied to this letter: "exact" (AI operation on the submission, or on the letter's own text digest) or "window" (no
+/// operation link exists for the row, so it is matched by learner and the letter's processing window).
+/// </summary>
 public sealed record WritingPaperAdminGradingCall(
     DateTimeOffset At,
     string FeatureCode,
@@ -273,7 +279,9 @@ public sealed record WritingPaperAdminGradingCall(
     int LatencyMs,
     int RetryCount,
     int? AttemptNumber,
-    string? PromptTemplateId);
+    string? PromptTemplateId,
+    string Stage = "grade",
+    string Link = "exact");
 
 public sealed record WritingPaperAdminCorrectRequest(
     string TranscriptText,

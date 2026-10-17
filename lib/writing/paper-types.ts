@@ -254,8 +254,13 @@ export interface WritingPaperAdminAttemptDetail {
   ocrCalls: number;
   ocrVersion: string | null;
   submission: WritingPaperAdminSubmissionSummary | null;
+  /** Grade, review (incl. failed attempts), canon detection and Jev advisory calls of the letter. */
   gradingCalls: WritingPaperAdminGradingCall[];
   gradingCostUsd: number;
+  /** The handwriting reads, listed call by call. */
+  ocrCallRows: WritingPaperAdminGradingCall[];
+  /** Reads + every grading-side call. */
+  totalCostUsd: number;
 }
 
 export interface WritingPaperAdminSubmissionSummary {
@@ -267,8 +272,13 @@ export interface WritingPaperAdminSubmissionSummary {
   submittedAt: string;
 }
 
+export type WritingPaperCallStage = 'grade' | 'review' | 'canon' | 'advisory' | 'ocr';
+
 export interface WritingPaperAdminGradingCall {
   at: string;
+  stage: WritingPaperCallStage;
+  /** "exact" = tied through its AI operation; "window" = matched by learner and the letter's processing window. */
+  link: 'exact' | 'window';
   featureCode: string;
   provider: string | null;
   model: string | null;
