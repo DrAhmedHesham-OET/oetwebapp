@@ -66,7 +66,7 @@ const operationsLinks: AdminHubLink[] = [
     badgeVariant: 'info',
   },
   {
-    href: '/admin/speaking/grader-calibration',
+    href: '/admin/review/calibration?view=graders',
     title: 'Grader calibration',
     description: 'Mark real role-plays blind to the AI score so the AI grader can be checked against an OET expert before it loses its Provisional label.',
     icon: <Scale className="h-5 w-5" />,

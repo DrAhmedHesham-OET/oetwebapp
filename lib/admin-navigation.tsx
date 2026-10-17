@@ -622,6 +622,8 @@ export function isContentWorkspace(pathname: string | null | undefined): boolean
 const adminPageTitleRules: AdminPageTitleRule[] = [
   { prefix: '/admin', title: 'Home', exact: true },
   { prefix: '/admin/review', title: 'Review', exact: true },
+  { prefix: '/admin/review/calibration', title: 'Calibration' },
+  { prefix: '/admin/review/quality', title: 'Quality' },
   { prefix: '/admin/people', title: 'People & Billing', exact: true },
   { prefix: '/admin/ai', title: 'AI', exact: true },
   { prefix: '/admin/ai/sami', title: 'Sami' },

@@ -181,6 +181,10 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   // be the prefix match for these sub-routes.
   '/admin/ai/sami': [AdminPermission.AiConfig],
   '/admin/ai/routing': [AdminPermission.AiConfig],
+  // Review hubs: explicit for the same prefix reason, and the union of the tab permissions (HubTabs
+  // then shows each viewer only the tabs the old pages would have allowed).
+  '/admin/review/calibration': [AdminPermission.ReviewOps, AdminPermission.ContentWrite, AdminPermission.QualityAnalytics],
+  '/admin/review/quality': [AdminPermission.QualityAnalytics, AdminPermission.AssessmentResultsRead, AdminPermission.ReviewOps],
   '/admin/alerts': [AdminPermission.SystemAdmin],
   '/admin/analytics': [AdminPermission.QualityAnalytics],
   '/admin/ai-assistant': [AdminPermission.AiConfig],

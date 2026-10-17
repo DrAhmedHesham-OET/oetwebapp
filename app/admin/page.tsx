@@ -297,7 +297,7 @@ function DashboardContent({
           <Card>
             <CardHeader>
               <CardTitle>AI quality</CardTitle>
-              <CardLink href="/admin/analytics/quality" label="Open quality analytics" />
+              <CardLink href="/admin/review/quality" label="Open quality analytics" />
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-4">

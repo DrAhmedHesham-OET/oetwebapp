@@ -5,10 +5,18 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 import { cn } from '@/lib/utils';
 import { EmbeddedProvider } from '@/components/admin/embedded';
+import { useAuth } from '@/contexts/auth-context';
+import { hasPermission } from '@/lib/admin-permissions';
 
 export interface HubTab {
   id: string;
   label: string;
+  /**
+   * Any-of permissions the tab needs. Set it when merged pages had different gates, so the hub
+   * shows each viewer only the tabs the old pages would have let them open. The hub's own route
+   * permission in `adminRoutePermissionMap` must be the union of these.
+   */
+  permissions?: string[];
   /** Rendered only while this tab is open, so a hub never loads all of its pages at once. */
   render: () => ReactNode;
 }
@@ -19,7 +27,9 @@ export interface HubTab {
  * here are wrapped in `EmbeddedProvider`, which strips their duplicate titles and padding.
  * Needs a <Suspense> above it (useSearchParams).
  */
-export function HubTabs({ tabs, param = 'view' }: { tabs: HubTab[]; param?: string }) {
+export function HubTabs({ tabs: allTabs, param = 'view' }: { tabs: HubTab[]; param?: string }) {
+  const { user } = useAuth();
+  const tabs = allTabs.filter((tab) => !tab.permissions?.length || hasPermission(user?.adminPermissions, ...tab.permissions));
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();

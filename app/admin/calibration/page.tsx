@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
 
 export default function AdminCalibrationIndex() {
-  redirect('/admin/calibration/speaking');
+  redirect('/admin/review/calibration');
 }

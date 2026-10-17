@@ -124,6 +124,18 @@ const nextConfig: NextConfig = {
       { source: '/admin/companion/sources', destination: '/admin/ai/sami?view=sources', permanent: false },
       { source: '/admin/ai-config', destination: '/admin/ai/routing?view=eval', permanent: false },
       { source: '/admin/ai-providers/ubag', destination: '/admin/ai/routing?view=ubag', permanent: false },
+      // Admin Review consolidation: every calibration view is a tab of /admin/review/calibration; quality
+      // analytics, Reading reviews/cohort and placement are tabs of /admin/review/quality. Exact paths
+      // only, so grader-calibration detail/run pages and Reading attempt/paper pages are not moved.
+      { source: '/admin/calibration/speaking', destination: '/admin/review/calibration?view=speaking', permanent: false },
+      { source: '/admin/speaking/grader-calibration', destination: '/admin/review/calibration?view=graders', permanent: false },
+      { source: '/admin/speaking/grader-calibration/runs', destination: '/admin/review/calibration?view=runs', permanent: false },
+      { source: '/admin/private-speaking/calibration', destination: '/admin/review/calibration?view=private', permanent: false },
+      { source: '/admin/writing/calibration', destination: '/admin/review/calibration?view=writing', permanent: false },
+      { source: '/admin/analytics/quality', destination: '/admin/review/quality?view=quality', permanent: false },
+      { source: '/admin/reading/assignments', destination: '/admin/review/quality?view=reading', permanent: false },
+      { source: '/admin/reading/cohort', destination: '/admin/review/quality?view=cohort', permanent: false },
+      { source: '/admin/placement', destination: '/admin/review/quality?view=placement', permanent: false },
     ]);
   },
   async headers() {
