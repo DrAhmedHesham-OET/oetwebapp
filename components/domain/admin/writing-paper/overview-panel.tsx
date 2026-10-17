@@ -109,7 +109,7 @@ export function PaperOverviewPanel() {
             <h3 id="paper-cost-heading" className="text-sm font-semibold text-admin-fg-strong">Cost (USD)</h3>
             <p className="mt-1 text-xs text-admin-fg-muted">
               Internally tracked estimates from recorded AI usage, not provider invoices. OCR and grading are kept apart; the total is
-              their sum.
+              their sum and includes subscription-equivalent estimates. Cash API spend is shown on its own below.
             </p>
             <dl className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <CostFigure label="OCR cost" value={fmtUsd(data.ocrCostUsd)} note="Handwriting read 1 + read 2" />
@@ -122,8 +122,8 @@ export function PaperOverviewPanel() {
               />
             </dl>
             <dl className="mt-4 grid gap-4 border-t border-admin-border pt-3 sm:grid-cols-2 lg:grid-cols-4">
-              <CostFigure label="Paid API" value={fmtUsd(data.apiCostUsd)} note="Per-request API charges" />
-              <CostFigure label="Subscription routes" value={fmtUsd(data.subscriptionCostUsd)} note="Served by a subscription" />
+              <CostFigure label="Cash API spend" value={fmtUsd(data.apiCostUsd)} note="Actually charged by the paid API" />
+              <CostFigure label="Subscription-equivalent (not cash)" value={fmtUsd(data.subscriptionCostUsd)} note="API-equivalent value of calls a subscription served" />
             </dl>
           </section>
 

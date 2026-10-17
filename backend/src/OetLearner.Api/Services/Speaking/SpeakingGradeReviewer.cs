@@ -118,7 +118,9 @@ public static class SpeakingGradeReviewer
                 apiEnabled: apiOn,
                 apiFirst: apiFirst);
 
-            return result with { Trace = result.Trace with { Provider = info.FinalProvider, FallbackReason = info.FallbackReason } };
+            // The account that actually answered (set per attempt) wins; the runner's FinalProvider names only the
+            // first Codex account, which would credit every success to account 1.
+            return result with { Trace = result.Trace with { Provider = result.Trace.Provider ?? info.FinalProvider, FallbackReason = info.FallbackReason } };
         }
         catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
         {
@@ -159,7 +161,7 @@ public static class SpeakingGradeReviewer
         var resolvedModel = string.IsNullOrWhiteSpace(review.ResolvedModel) ? model : review.ResolvedModel.Trim();
         return new SpeakingReviewResult(
             merged ?? primary.Completion,
-            BuildTrace(primary.Completion, review.Completion, merged, resolvedModel));
+            BuildTrace(primary.Completion, review.Completion, merged, resolvedModel) with { Provider = providerCode });
     }
 
     /// <summary>What the review did: <c>ran</c> (it moved at least one criterion), <c>unchanged</c> (it replied and agreed) or

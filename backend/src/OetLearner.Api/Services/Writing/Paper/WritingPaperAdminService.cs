@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.AiPipeline;
 using OetLearner.Api.Services.Rulebook;
 
 namespace OetLearner.Api.Services.Writing.Paper;
@@ -110,12 +111,13 @@ public sealed class WritingPaperAdminService(
         {
             var ocrRows = await db.AiUsageRecords.AsNoTracking()
                 .Where(r => OcrFeatureCodes.Contains(r.FeatureCode) && r.CreatedAt >= start && r.UserId != null && users.Contains(r.UserId))
-                .Select(r => new { r.FeatureCode, r.CostEstimateUsd, r.ProviderId, r.Outcome })
                 .ToListAsync(ct);
             foreach (var r in ocrRows)
             {
-                ocrCost += r.CostEstimateUsd;
-                if (r.ProviderId != null && r.ProviderId.Contains("-sub")) subscriptionCost += r.CostEstimateUsd; else apiCost += r.CostEstimateUsd;
+                var priced = AiUsageLedger.OfRecord(r);
+                ocrCost += priced.PricedUsd;
+                apiCost += priced.IncrementalApiUsd;
+                if (priced.IsSubscription) subscriptionCost += priced.PricedUsd;
                 readCalls.Add((r.FeatureCode, r.Outcome != AiCallOutcome.Success));
             }
         }
@@ -137,7 +139,8 @@ public sealed class WritingPaperAdminService(
             foreach (var call in (await LoadLetterAiCallsAsync(letters, ct)).Values.SelectMany(c => c))
             {
                 gradingCost += call.CostUsd;
-                if (call.Provider != null && call.Provider.Contains("-sub")) subscriptionCost += call.CostUsd; else apiCost += call.CostUsd;
+                apiCost += call.CashUsd;
+                if (call.IsSubscription) subscriptionCost += call.CostUsd;
             }
         }
 
@@ -294,15 +297,22 @@ public sealed class WritingPaperAdminService(
             gradingCalls,
             Math.Round(gradingCalls.Sum(c => c.CostUsd), 4),
             ocrCallRows,
-            Math.Round(ocrCallRows.Sum(c => c.CostUsd) + gradingCalls.Sum(c => c.CostUsd), 4));
+            Math.Round(ocrCallRows.Sum(c => c.CostUsd) + gradingCalls.Sum(c => c.CostUsd), 4),
+            Math.Round(ocrCallRows.Sum(c => c.CashUsd) + gradingCalls.Sum(c => c.CashUsd), 4),
+            Math.Round(ocrCallRows.Where(c => c.IsSubscription).Sum(c => c.CostUsd) + gradingCalls.Where(c => c.IsSubscription).Sum(c => c.CostUsd), 4));
     }
 
     private sealed record LetterRef(Guid SubmissionId, string UserId, string LetterContent, DateTimeOffset SubmittedAt);
 
     private static WritingPaperAdminGradingCall ToCall(AiUsageRecord r, string stage, string link)
-        => new(r.CreatedAt, r.FeatureCode, r.ProviderId, r.Model, r.Outcome.ToString(), r.ErrorCode,
-            r.CostEstimateUsd, r.PromptTokens, r.CompletionTokens, r.LatencyMs, r.RetryCount, r.AttemptNumber,
-            r.PromptTemplateId, stage, link);
+    {
+        // Priced by the same model-aware ledger as the cost report: a Haiku call is not billed at Opus rates, and a
+        // subscription route is an API-equivalent estimate (CostUsd) with zero cash (CashUsd).
+        var priced = AiUsageLedger.OfRecord(r);
+        return new(r.CreatedAt, r.FeatureCode, r.ProviderId, r.Model, r.Outcome.ToString(), r.ErrorCode,
+            priced.PricedUsd, r.PromptTokens, r.CompletionTokens, r.LatencyMs, r.RetryCount, r.AttemptNumber,
+            r.PromptTemplateId, stage, link, priced.IncrementalApiUsd, priced.IsSubscription);
+    }
 
     private static string StageOf(string featureCode) => featureCode switch
     {

@@ -148,8 +148,27 @@ public sealed partial class AiMonitoringService
             }
 
             var performance = await reviewerPerformance.BuildAsync(start == DateTimeOffset.MinValue ? null : start, end, ct);
-            fallbacks.AddRange(performance.Select(p => new ReviewerFallbackLine(
-                p.AssessmentType, p.TotalRuns, p.ApiFallbacks, p.ApiFallbackPct, p.ApiFallbackSpendUsd)));
+
+            // The same window from the usage ledger, cancelled attempts included, so the run table and the ledger
+            // reconcile in one line instead of reading as two different "review" counts.
+            var calls = await db.AiUsageRecords.AsNoTracking()
+                .Where(r => ReviewerCodes.Contains(r.FeatureCode) && r.CreatedAt >= start && r.CreatedAt < end && r.ProviderId != null)
+                .GroupBy(r => new { r.FeatureCode, r.ProviderId, Ok = r.Outcome == AiCallOutcome.Success })
+                .Select(g => new { g.Key.FeatureCode, ProviderId = g.Key.ProviderId!, g.Key.Ok, N = g.Count() })
+                .ToListAsync(ct);
+            var runsSince = await db.AiReviewerRuns.AsNoTracking().MinAsync(r => (DateTimeOffset?)r.CompletedAt, ct);
+
+            fallbacks.AddRange(performance.Select(p =>
+            {
+                var type = p.AssessmentType == AiReviewerRunTypes.Speaking ? AiFeatureCodes.SpeakingGradeReview : AiFeatureCodes.WritingGradeReview;
+                var mine = calls.Where(c => c.FeatureCode == type).ToList();
+                return new ReviewerFallbackLine(
+                    p.AssessmentType, p.TotalRuns, p.ApiFallbacks, p.ApiFallbackPct, p.ApiFallbackSpendUsd,
+                    ProviderCalls: mine.Sum(c => (long)c.N),
+                    FailedCalls: mine.Where(c => !c.Ok).Sum(c => (long)c.N),
+                    PaidApiCalls: mine.Where(c => SubscriptionAccountGroups.GroupOf(c.ProviderId) is null).Sum(c => (long)c.N),
+                    RunsRecordedSince: runsSince);
+            }));
         }
 
         return new ReviewerUsageReport(

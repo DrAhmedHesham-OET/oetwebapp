@@ -122,7 +122,15 @@ public sealed record ReviewerFallbackLine(
     long Reviews,
     long ApiFallbacks,
     double? ApiFallbackPct,
-    decimal ApiFallbackSpendUsd);
+    decimal ApiFallbackSpendUsd,
+    // Ledger side of the same window, so the two units can be read together: Reviews above counts review RUNS (one
+    // durable row per reviewer pass), ProviderCalls counts every provider call the runs made (each Codex account tried,
+    // each enhanced pass, the paid API step), failed and cancelled ones included.
+    long ProviderCalls = 0,
+    long FailedCalls = 0,
+    long PaidApiCalls = 0,
+    // The run table starts at its first row, so a window that began earlier cannot have runs for its early calls.
+    DateTimeOffset? RunsRecordedSince = null);
 
 public sealed record ReviewerUsageReport(
     string Window,

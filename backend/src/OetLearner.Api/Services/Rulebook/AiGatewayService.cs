@@ -665,7 +665,7 @@ public sealed class AiGatewayService(
             try
             {
                 var turnCost = turnUsage is not null
-                    ? await ComputeCostEstimateAsync(selectedProviderCode ?? provider.Name, turnUsage, CancellationToken.None)
+                    ? await ComputeCostEstimateAsync(selectedProviderCode ?? provider.Name, effectiveModel, turnUsage, CancellationToken.None)
                     : 0m;
                 var cacheTokens = turnUsage is null
                     ? null
@@ -953,7 +953,7 @@ public sealed class AiGatewayService(
             {
                 var partialUsage = BuildAggregatedUsage(aggregatePromptTokens, aggregateCompletionTokens, fallback: null);
                 var partialCost = partialUsage is not null
-                    ? await ComputeCostEstimateAsync(selectedProviderCode ?? provider.Name, partialUsage, CancellationToken.None)
+                    ? await ComputeCostEstimateAsync(selectedProviderCode ?? provider.Name, effectiveModel, partialUsage, CancellationToken.None)
                     : 0m;
                 await budgetService.CommitAsync(budgetReservation, partialCost, CancellationToken.None);
             }
@@ -968,7 +968,7 @@ public sealed class AiGatewayService(
         var aggregatedUsage = BuildAggregatedUsage(aggregatePromptTokens, aggregateCompletionTokens, completion.Usage);
 
         var costEstimate = aggregatedUsage is not null
-            ? await ComputeCostEstimateAsync(selectedProviderCode ?? provider.Name, aggregatedUsage, CancellationToken.None)
+            ? await ComputeCostEstimateAsync(selectedProviderCode ?? provider.Name, effectiveModel, aggregatedUsage, CancellationToken.None)
             : 0m;
 
         // W3: true up the reservation to the real aggregate cost now that it is
@@ -1277,8 +1277,17 @@ public sealed class AiGatewayService(
     /// (completion_tokens / 1k × completion_rate). Registry-sourced rate card.
     /// Returns 0 when no registry row exists (so platform-only tests still work).
     /// </summary>
-    private async Task<decimal> ComputeCostEstimateAsync(string providerName, AiUsage usage, CancellationToken ct)
+    private async Task<decimal> ComputeCostEstimateAsync(string providerName, string? model, AiUsage usage, CancellationToken ct)
     {
+        // A Claude route is priced per MODEL from the ledger's rate card (Haiku vs Opus), not from the provider
+        // row's single flat rate, so a Haiku call on the shared `anthropic` row is no longer billed at Opus rates.
+        if (OetLearner.Api.Services.AiPipeline.AiUsageGroup.IsClaudeRoute(providerName)
+            && OetLearner.Api.Services.AiPipeline.AiModelRateCard.TryGet(model, out var rate))
+        {
+            return (usage.PromptTokens * rate.InputPer1k + usage.CompletionTokens * rate.OutputPer1k
+                + usage.CacheWriteTokens * rate.CacheWritePer1k + usage.CacheReadTokens * rate.CacheReadPer1k) / 1000m;
+        }
+
         if (providerRegistry is null) return 0m;
         try
         {

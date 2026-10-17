@@ -58,7 +58,7 @@ function ReviewerSection({ r }: { r: ReviewerUsageReport }) {
       </div>
       <Alerts alerts={r.alerts} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiTile size="sm" label="Reviewer requests" value={fmtCount(r.reviews)} />
+        <KpiTile size="sm" label="Reviewer provider calls" value={fmtCount(r.reviews)} hint="Cancelled attempts excluded" />
         <KpiTile size="sm" label="Input / output tokens" value={`${fmtCount(r.inputTokens)} / ${fmtCount(r.outputTokens)}`} />
         <KpiTile size="sm" label="Tokens per review avg / P95" value={`${fmtCount(r.avgTokensPerReview)} / ${fmtCount(r.p95TokensPerReview)}`} />
         <KpiTile
@@ -87,7 +87,7 @@ function ReviewerSection({ r }: { r: ReviewerUsageReport }) {
           <thead>
             <tr className="text-2xs uppercase tracking-wider text-admin-fg-muted">
               <th scope="col" className="px-3 py-2 text-start">Account</th>
-              <th scope="col" className={th}>Reviews</th>
+              <th scope="col" className={th}>Calls</th>
               <th scope="col" className={th}>Failed</th>
               <th scope="col" className={th}>Retries</th>
               <th scope="col" className={th}>Input tokens</th>
@@ -130,9 +130,12 @@ function ReviewerSection({ r }: { r: ReviewerUsageReport }) {
         <p className="text-xs text-admin-fg-muted">
           Fallback activity:{' '}
           {r.fallbacks
-            .map((f) => `${f.assessmentType} ${fmtCount(f.apiFallbacks)} of ${fmtCount(f.reviews)} (${fmtPercent(f.apiFallbackPct)}), paid fallback ${fmtUsd(f.apiFallbackSpendUsd)}`)
+            .map((f) => `${f.assessmentType}: ${fmtCount(f.apiFallbacks)} of ${fmtCount(f.reviews)} review runs on the paid API (${fmtPercent(f.apiFallbackPct)}), paid fallback ${fmtUsd(f.apiFallbackSpendUsd)}; ledger ${fmtCount(f.providerCalls)} provider calls (${fmtCount(f.failedCalls)} failed, ${fmtCount(f.paidApiCalls)} on the paid API)`)
             .join('; ')}
-          .
+          . A review run is one reviewer pass; it can make several provider calls (each Codex account tried, each enhanced pass, the paid API step), so calls are always at least the runs.
+          {r.fallbacks.find((f) => f.runsRecordedSince)?.runsRecordedSince
+            ? ` Runs are recorded only since ${new Date(r.fallbacks.find((f) => f.runsRecordedSince)!.runsRecordedSince!).toLocaleDateString()}.`
+            : ''}
         </p>
       ) : null}
       <p className="text-xs text-admin-fg-muted">{r.abnormalRule}</p>

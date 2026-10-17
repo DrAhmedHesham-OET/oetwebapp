@@ -250,7 +250,9 @@ public sealed record WritingPaperAdminAttemptDetail(
     IReadOnlyList<WritingPaperAdminGradingCall>? GradingCalls = null,
     decimal GradingCostUsd = 0,
     IReadOnlyList<WritingPaperAdminGradingCall>? OcrCallRows = null,
-    decimal TotalCostUsd = 0);
+    decimal TotalCostUsd = 0,
+    decimal CashCostUsd = 0,
+    decimal SubscriptionEquivalentUsd = 0);
 
 /// <summary>Where the graded letter stands downstream of the paper intake (the attempt row itself stays "assessing").</summary>
 public sealed record WritingPaperAdminSubmissionSummary(
@@ -281,7 +283,11 @@ public sealed record WritingPaperAdminGradingCall(
     int? AttemptNumber,
     string? PromptTemplateId,
     string Stage = "grade",
-    string Link = "exact");
+    string Link = "exact",
+    // CostUsd is the model-priced figure; CashUsd is what was actually charged (0 on a subscription route,
+    // where CostUsd is only the API-equivalent estimate).
+    decimal CashUsd = 0,
+    bool IsSubscription = false);
 
 public sealed record WritingPaperAdminCorrectRequest(
     string TranscriptText,

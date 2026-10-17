@@ -406,7 +406,9 @@ export function AttemptDetailDialog({
                   <Fact label="Grading-side calls" value={fmtCount(detail.gradingCalls.length)} />
                   <Fact label="Grading-side cost" value={fmtUsd(detail.gradingCostUsd)} />
                   <Fact label="All AI calls" value={fmtCount(aiCalls.length)} />
-                  <Fact label="Total AI cost" value={fmtUsd(detail.totalCostUsd)} />
+                  <Fact label="Cash API spend" value={fmtUsd(detail.cashCostUsd)} />
+                  <Fact label="Subscription-equivalent (not cash)" value={fmtUsd(detail.subscriptionEquivalentUsd)} />
+                  <Fact label="Total estimate (cash + equivalent)" value={fmtUsd(detail.totalCostUsd)} />
                 </>
               ) : null}
             </dl>
@@ -444,7 +446,7 @@ export function AttemptDetailDialog({
                         <td className="py-1 pr-3">{c.outcome}{c.errorCode ? ` (${c.errorCode})` : ''}{c.attemptNumber ? ` #${c.attemptNumber}` : ''}</td>
                         <td className="py-1 pr-3">{fmtCount(c.promptTokens)} / {fmtCount(c.completionTokens)}</td>
                         <td className="py-1 pr-3">{(c.latencyMs / 1000).toFixed(1)}</td>
-                        <td className="py-1 pr-3">{fmtUsd(c.costUsd)}</td>
+                        <td className="py-1 pr-3">{c.isSubscription ? `${fmtUsd(c.costUsd)} est. (subscription)` : fmtUsd(c.cashUsd)}</td>
                         <td className="py-1">{c.link === 'exact' ? 'Operation' : 'Learner + time'}</td>
                       </tr>
                     ))}

@@ -114,7 +114,13 @@ public sealed record AiUsageGroup(
     /// <summary>Money actually incurred per call: zero on a subscription route, the priced amount otherwise.</summary>
     public decimal IncrementalApiUsd => IsSubscription ? 0m : PricedUsd;
 
-    private static bool IsClaudeRoute(string providerId) =>
+    /// <summary>One recorded call as a single-call group, so per-call views price exactly like the aggregate ledger
+    /// (a Haiku call on the <c>anthropic</c> row is priced at Haiku rates, never at the row's Opus-class rate).</summary>
+    public static AiUsageGroup OfRecord(AiUsageRecord r) => new(
+        r.ProviderId ?? string.Empty, r.Model, r.FeatureCode, 1, r.Outcome == AiCallOutcome.Success ? 1 : 0, r.RetryCount,
+        r.PromptTokens, r.CompletionTokens, r.CacheWriteTokens ?? 0, r.CacheReadTokens ?? 0, r.CalculatedCostUsd ?? r.CostEstimateUsd);
+
+    public static bool IsClaudeRoute(string providerId) =>
         string.Equals(providerId, AiPipelineDefaults.ClaudeApiProvider, StringComparison.OrdinalIgnoreCase)
         || SubscriptionAccountGroups.GroupOf(providerId) == SubscriptionAccountGroups.ClaudeMax;
 }

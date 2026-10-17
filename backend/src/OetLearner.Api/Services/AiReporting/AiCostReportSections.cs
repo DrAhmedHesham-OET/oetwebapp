@@ -112,22 +112,30 @@ internal static class AiCostReportSections
     public static IReadOnlyList<ReportTable> Reviewer(ReviewerUsageReport r)
     {
         var accounts = new ReportTable("Section F - Reviewer usage by account (subscription usage is NOT cash)",
-            ["Account", "Kind", "Reviews", "OK", "Failed", "Retries", "Input tokens", "Output tokens", "Avg tokens/review", "P95 tokens/review", "Abnormal", "Internal estimate (NOT cash)", "Cash (paid API)"],
+            ["Account", "Kind", "Provider calls", "OK", "Failed", "Retries", "Input tokens", "Output tokens", "Avg tokens/review", "P95 tokens/review", "Abnormal", "Internal estimate (NOT cash)", "Cash (paid API)"],
             r.Accounts.Select(a => new[]
             {
                 a.Account, a.IsSubscription ? $"subscription ({a.Kind})" : "paid API", N(a.Reviews), N(a.Successes), N(a.Failures), N(a.Retries),
                 N(a.InputTokens), N(a.OutputTokens), Tok(a.AvgTokensPerReview), Tok(a.P95TokensPerReview), N(a.AbnormalReviews),
                 a.IsSubscription ? Usd(a.EstimatedEquivalentUsd) + " (estimate)" : "-", a.IsSubscription ? "-" : Usd(a.CashUsd),
             }).ToList(),
-            $"Reviews {N(r.Reviews)}; average {Tok(r.AvgTokensPerReview)} and P95 {Tok(r.P95TokensPerReview)} tokens per review. {r.AbnormalRule} Measurement only: reviewer logic, scoring and grading priority are unchanged.");
+            $"Provider calls {N(r.Reviews)} (cancelled attempts excluded; one review run can make several calls); average {Tok(r.AvgTokensPerReview)} and P95 {Tok(r.P95TokensPerReview)} tokens per call. {r.AbnormalRule} Measurement only: reviewer logic, scoring and grading priority are unchanged.");
 
+        var runsSince = r.Fallbacks.Select(f => f.RunsRecordedSince).FirstOrDefault(s => s is not null);
         var fallback = new ReportTable("Reviewer fallback activity and subscription allowance",
-            ["Item", "Reviews / state", "API fallbacks", "Fallback %", "Fallback spend (cash)"],
-            r.Fallbacks.Select(f => new[] { $"{f.AssessmentType} reviewer", N(f.Reviews), N(f.ApiFallbacks), Pct(f.ApiFallbackPct), Usd(f.ApiFallbackSpendUsd) })
+            ["Item", "Review runs / state", "Runs on paid API", "Fallback % of runs", "Fallback spend (cash)", "Ledger provider calls", "Failed calls", "Paid-API calls"],
+            r.Fallbacks.Select(f => new[]
+                {
+                    $"{f.AssessmentType} reviewer", N(f.Reviews), N(f.ApiFallbacks), Pct(f.ApiFallbackPct), Usd(f.ApiFallbackSpendUsd),
+                    N(f.ProviderCalls), N(f.FailedCalls), N(f.PaidApiCalls),
+                })
                 .Concat(r.Allowances.Select(a => new[]
                 {
-                    a.Name, a.UtilizationPct is { } u ? $"{u:0.#}% of window used (source: {a.Source})" : $"Unknown (source: {a.Source})", "-", "-", "-",
-                })).ToList());
+                    a.Name, a.UtilizationPct is { } u ? $"{u:0.#}% of window used (source: {a.Source})" : $"Unknown (source: {a.Source})", "-", "-", "-", "-", "-", "-",
+                })).ToList(),
+            "A review run is one reviewer pass on one letter or session (left columns). Ledger provider calls count every call the runs made: each Codex account tried, each enhanced pass and the paid-API step, failed and cancelled included, so they are always at least the run count. Runs are recorded only from the day the run table started" +
+            (runsSince is null ? "" : $" ({runsSince:yyyy-MM-dd})") +
+            "; earlier ledger calls have no run row.");
 
         return [accounts, fallback];
     }

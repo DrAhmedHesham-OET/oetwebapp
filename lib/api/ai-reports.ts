@@ -160,6 +160,11 @@ export interface ReviewerUsageReport {
     apiFallbacks: number;
     apiFallbackPct: number | null;
     apiFallbackSpendUsd: number;
+    /** Ledger provider calls (failed and cancelled included) in the same window; `reviews` above counts review runs. */
+    providerCalls: number;
+    failedCalls: number;
+    paidApiCalls: number;
+    runsRecordedSince: string | null;
   }>;
   alerts: AiMonitoringAlert[];
 }

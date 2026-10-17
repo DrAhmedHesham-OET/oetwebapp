@@ -344,8 +344,12 @@ export interface WritingPaperAdminAttemptDetail {
   gradingCostUsd: number;
   /** The handwriting reads, listed call by call. */
   ocrCallRows: WritingPaperAdminGradingCall[];
-  /** Reads + every grading-side call. */
+  /** Reads + every grading-side call: cash plus subscription-equivalent estimates (not a bill). */
   totalCostUsd: number;
+  /** Actually charged to the paid API (subscription routes are $0 here). */
+  cashCostUsd: number;
+  /** API-equivalent value of the calls a subscription served; never cash. */
+  subscriptionEquivalentUsd: number;
 }
 
 export interface WritingPaperAdminSubmissionSummary {
@@ -369,7 +373,11 @@ export interface WritingPaperAdminGradingCall {
   model: string | null;
   outcome: string;
   errorCode: string | null;
+  /** Model-priced estimate; on a subscription route it is the API-equivalent value, not a charge. */
   costUsd: number;
+  /** What was actually charged (0 on a subscription route). */
+  cashUsd: number;
+  isSubscription: boolean;
   promptTokens: number;
   completionTokens: number;
   latencyMs: number;
