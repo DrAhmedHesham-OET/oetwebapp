@@ -351,7 +351,47 @@ export function AttemptDetailDialog({
               <Fact label="OCR cost" value={fmtUsd(detail.ocrCostUsd)} />
               <Fact label="OCR version" value={detail.ocrVersion ?? DASH} />
               {row.statusReason ? <Fact label="Status reason" value={row.statusReason} /> : null}
+              {detail.submission ? (
+                <>
+                  <Fact label="Letter status" value={detail.submission.status} />
+                  <Fact label="Grade runs / re-queues" value={`${fmtCount(detail.submission.gradeEpoch)} / ${fmtCount(detail.submission.autoRetryCount)}`} />
+                  <Fact label="Grading calls" value={fmtCount(detail.gradingCalls.length)} />
+                  <Fact label="Grading cost" value={fmtUsd(detail.gradingCostUsd)} />
+                </>
+              ) : null}
             </dl>
+
+            {detail.gradingCalls.length > 0 ? (
+              <section aria-label="Grading and review calls" className="overflow-x-auto rounded-admin-lg border border-admin-border p-3">
+                <h4 className="text-sm font-semibold text-admin-fg-strong">Grading and review calls</h4>
+                <table className="mt-2 w-full text-left text-xs">
+                  <thead className="text-admin-fg-muted">
+                    <tr>
+                      <th className="pr-3 font-medium">Time</th>
+                      <th className="pr-3 font-medium">Feature</th>
+                      <th className="pr-3 font-medium">Provider / model</th>
+                      <th className="pr-3 font-medium">Outcome</th>
+                      <th className="pr-3 font-medium">Tokens in / out</th>
+                      <th className="pr-3 font-medium">Seconds</th>
+                      <th className="font-medium">Cost</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detail.gradingCalls.map((c, i) => (
+                      <tr key={`g${i}`} className="border-t border-admin-border">
+                        <td className="py-1 pr-3">{fmtDateTime(c.at)}</td>
+                        <td className="py-1 pr-3">{c.featureCode}{c.promptTemplateId ? ` (${c.promptTemplateId})` : ''}</td>
+                        <td className="py-1 pr-3">{c.provider ?? DASH} / {c.model ?? DASH}</td>
+                        <td className="py-1 pr-3">{c.outcome}{c.errorCode ? ` (${c.errorCode})` : ''}{c.attemptNumber ? ` #${c.attemptNumber}` : ''}</td>
+                        <td className="py-1 pr-3">{fmtCount(c.promptTokens)} / {fmtCount(c.completionTokens)}</td>
+                        <td className="py-1 pr-3">{(c.latencyMs / 1000).toFixed(1)}</td>
+                        <td className="py-1">{fmtUsd(c.costUsd)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+            ) : null}
 
             {detail.flags.length + detail.crossedOut.length > 0 ? (
               <section aria-label="Flagged and crossed-out spans" className="rounded-admin-lg border border-admin-border p-3">

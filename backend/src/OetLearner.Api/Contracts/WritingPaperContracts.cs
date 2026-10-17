@@ -245,7 +245,35 @@ public sealed record WritingPaperAdminAttemptDetail(
     IReadOnlyList<WritingPaperAdminSpan> CrossedOut,
     decimal OcrCostUsd,
     int OcrCalls,
-    string? OcrVersion);
+    string? OcrVersion,
+    WritingPaperAdminSubmissionSummary? Submission = null,
+    IReadOnlyList<WritingPaperAdminGradingCall>? GradingCalls = null,
+    decimal GradingCostUsd = 0);
+
+/// <summary>Where the graded letter stands downstream of the paper intake (the attempt row itself stays "assessing").</summary>
+public sealed record WritingPaperAdminSubmissionSummary(
+    Guid Id,
+    string Status,
+    int GradeEpoch,
+    int AutoRetryCount,
+    string? FailureCode,
+    DateTimeOffset SubmittedAt);
+
+/// <summary>One recorded provider call of the letter's grade or review, joined exactly through its AI operation.</summary>
+public sealed record WritingPaperAdminGradingCall(
+    DateTimeOffset At,
+    string FeatureCode,
+    string? Provider,
+    string? Model,
+    string Outcome,
+    string? ErrorCode,
+    decimal CostUsd,
+    int PromptTokens,
+    int CompletionTokens,
+    int LatencyMs,
+    int RetryCount,
+    int? AttemptNumber,
+    string? PromptTemplateId);
 
 public sealed record WritingPaperAdminCorrectRequest(
     string TranscriptText,

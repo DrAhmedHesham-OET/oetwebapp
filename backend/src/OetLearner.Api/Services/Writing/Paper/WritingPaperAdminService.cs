@@ -260,6 +260,28 @@ public sealed class WritingPaperAdminService(
             .ToListAsync(ct);
         foreach (var c in usage) { cost += c; calls++; }
 
+        // Grading spend of the linked letter, joined exactly (usage row -> AI operation -> this submission), so a
+        // second letter by the same learner can never leak into this attempt's cost.
+        WritingPaperAdminSubmissionSummary? submission = null;
+        List<WritingPaperAdminGradingCall> gradingCalls = [];
+        if (attempt.SubmissionId is { } submissionId)
+        {
+            submission = await db.WritingSubmissions.AsNoTracking()
+                .Where(s => s.Id == submissionId)
+                .Select(s => new WritingPaperAdminSubmissionSummary(s.Id, s.Status, s.GradeEpoch, s.AutoRetryCount, s.FailureCode, s.SubmittedAt))
+                .FirstOrDefaultAsync(ct);
+            var resourceKey = submissionId.ToString("N");
+            gradingCalls = await (from r in db.AiUsageRecords.AsNoTracking()
+                                  join o in db.AiOperations.AsNoTracking() on r.OperationId equals o.Id
+                                  where o.ResourceId == resourceKey && GradingFeatureCodes.Contains(r.FeatureCode)
+                                  orderby r.CreatedAt
+                                  select new WritingPaperAdminGradingCall(
+                                      r.CreatedAt, r.FeatureCode, r.ProviderId, r.Model, r.Outcome.ToString(), r.ErrorCode,
+                                      r.CostEstimateUsd, r.PromptTokens, r.CompletionTokens, r.LatencyMs, r.RetryCount,
+                                      r.AttemptNumber, r.PromptTemplateId))
+                .ToListAsync(ct);
+        }
+
         return new WritingPaperAdminAttemptDetail(
             ToRow(attempt, pages.Count(p => !p.IsRemoved)),
             pages.Select(p => new WritingPaperAdminPage(
@@ -270,7 +292,10 @@ public sealed class WritingPaperAdminService(
             flags.CrossedOut.Select(ToAdminSpan).ToList(),
             Math.Round(cost, 4),
             calls,
-            attempt.OcrVersion);
+            attempt.OcrVersion,
+            submission,
+            gradingCalls,
+            Math.Round(gradingCalls.Sum(c => c.CostUsd), 4));
     }
 
     private static WritingPaperAdminSpan ToAdminSpan(PaperSpan s) => new(s.Page, s.Kind, s.Text, s.Reason);

@@ -253,6 +253,34 @@ export interface WritingPaperAdminAttemptDetail {
   ocrCostUsd: number;
   ocrCalls: number;
   ocrVersion: string | null;
+  submission: WritingPaperAdminSubmissionSummary | null;
+  gradingCalls: WritingPaperAdminGradingCall[];
+  gradingCostUsd: number;
+}
+
+export interface WritingPaperAdminSubmissionSummary {
+  id: string;
+  status: string;
+  gradeEpoch: number;
+  autoRetryCount: number;
+  failureCode: string | null;
+  submittedAt: string;
+}
+
+export interface WritingPaperAdminGradingCall {
+  at: string;
+  featureCode: string;
+  provider: string | null;
+  model: string | null;
+  outcome: string;
+  errorCode: string | null;
+  costUsd: number;
+  promptTokens: number;
+  completionTokens: number;
+  latencyMs: number;
+  retryCount: number;
+  attemptNumber: number | null;
+  promptTemplateId: string | null;
 }
 
 export interface WritingPaperSelfCheckCase {
