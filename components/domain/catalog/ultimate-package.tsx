@@ -12,38 +12,29 @@ import { cn } from '@/lib/utils';
 import { formatPrice } from '@/lib/catalog-presentation';
 import type { WebsitePackage } from '@/lib/catalog-website-packages';
 
-/** Badge + disclaimer, verbatim from the brief (page 7). */
+/** Badge + disclaimer. The disclaimer chip is the one always-visible "Computer-Based Exams Only" marker. */
 export const ULTIMATE_BADGE = 'Ultimate Premium';
 export const ULTIMATE_DISCLAIMER = 'Computer-Based Exams Only';
-export const ULTIMATE_TAGLINE = 'One course. Everything included.';
 export const ULTIMATE_PRICE_CAPTION = 'One-time payment';
 export const ULTIMATE_TERM = '12 Months Full Premium Access';
 
 /**
- * The lines the brief wants bold on every breakpoint: the three unlimited website-assessment lines (acceptance 04),
- * plus the two finite headline lines the mockups bold (3 personal letters, 12 months).
+ * Every included benefit is bold (owner copy cleanup, 17 Oct 2026) except personalised study planning and
+ * priority support, which stay regular weight.
  */
 export function isUltimatePriorityLine(line: string): boolean {
-  const text = line.trim().toLowerCase();
-  return text.startsWith('unlimited ') || text.includes('personally assessed') || text.startsWith('12 months');
+  return !line.toLowerCase().includes('study plan');
 }
 
-/** The leading "Computer-Based Exams Only." of the description is bold (acceptance 03: also at the start of the copy). */
-function DescriptionWithDisclaimer({ description }: { description: string }) {
-  const lead = `${ULTIMATE_DISCLAIMER}.`;
-  if (description.startsWith(lead)) {
-    return (
-      <p className="text-sm leading-relaxed text-muted">
-        <strong className="font-bold text-navy">{lead}</strong>
-        {description.slice(lead.length)}
-      </p>
-    );
-  }
-  // An admin rewrote the copy without the disclaimer: the disclaimer still opens the description.
+/** First line of the description is the headline, the rest is the supporting line. */
+function UltimateDescription({ description }: { description: string }) {
+  const [headline, ...rest] = description.split('\n');
+  const body = rest.join(' ').trim();
   return (
-    <p className="text-sm leading-relaxed text-muted">
-      <strong className="font-bold text-navy">{lead}</strong> {description}
-    </p>
+    <div className="space-y-1">
+      <p className="text-base font-extrabold leading-snug text-primary">{headline}</p>
+      {body ? <p className="text-sm leading-relaxed text-muted">{body}</p> : null}
+    </div>
   );
 }
 
@@ -78,19 +69,26 @@ export function UltimateDisclaimerChip({ className }: { className?: string }) {
 export function UltimateFeatureList({ features }: { features: readonly string[] }) {
   return (
     <ul dir="ltr" className="space-y-2 text-left text-sm text-navy">
-      {features.map((feature, index) => (
-        <li key={`${index}-${feature}`} className="flex items-start gap-2.5">
-          <CheckCircle2 className="mt-0.5 h-5 w-5 flex-none text-success-strong" aria-hidden="true" />
-          <span className={cn('min-w-0 break-words', isUltimatePriorityLine(feature) && 'font-bold')}>{feature}</span>
-        </li>
-      ))}
+      {features.map((feature, index) => {
+        const [title, ...rest] = feature.split('\n');
+        const sub = rest.join(' ').trim();
+        return (
+          <li key={`${index}-${feature}`} className="flex items-start gap-2.5">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 flex-none text-success-strong" aria-hidden="true" />
+            <span className="min-w-0 break-words">
+              <span className={cn(isUltimatePriorityLine(title) && 'font-bold')}>{title}</span>
+              {sub ? <span className="mt-0.5 block text-xs font-normal leading-relaxed text-muted">{sub}</span> : null}
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
 /**
- * "Detail view / accordion" (brief page 7): full inclusions, digital vs human distinction, year-long access terms,
- * supported professions, service conditions and what is NOT in the offer, before checkout.
+ * "Detail view / accordion": what is included, tutor support, access terms and supported professions, before
+ * checkout. Positive copy only; usage policies live in the Terms & Conditions.
  */
 export function UltimateDetails({
   profession,
@@ -109,27 +107,25 @@ export function UltimateDetails({
       </summary>
       <div dir="ltr" className="space-y-4 pb-2 text-left leading-relaxed text-muted">
         <section>
-          <h4 className="font-bold text-navy">Digital practice - unlimited</h4>
+          <h4 className="font-bold text-navy">Unlimited practice on the website</h4>
           <p>
             Computer-based Listening and Reading practice, Writing assessments and live virtual patient Speaking
-            assessments on the website. No credits are deducted. Anti-abuse controls may protect against bots and
-            account sharing.
+            assessments on the website. No credits are deducted.
           </p>
         </section>
         <section>
-          <h4 className="font-bold text-navy">Personal support - finite, tracked separately</h4>
+          <h4 className="font-bold text-navy">Exclusive Personalised Tutor Support</h4>
           <ul className="list-disc space-y-1 ps-5">
-            <li>Exactly three separate Writing letters personally assessed by Dr Ahmed Hesham.</li>
-            <li>One private Speaking session with an expert tutor - one booking, not unlimited human sessions.</li>
+            <li>3 Writing letters personally assessed by Dr Ahmed Hesham.</li>
+            <li>1 Private Speaking Session with an Expert Tutor.</li>
           </ul>
         </section>
         <section>
           <h4 className="font-bold text-navy">Course, TutorBook and chatbot</h4>
           <p>
-            The complete A-Z OET course with every included lesson, recorded session, strategy and course resource,
-            the complete 2026 TutorBook of Recalls for all four skills, personalised study plans and priority
-            support. The Super Intelligent OET Chatbot gives 24/7 guidance on the website; it is not a human tutor
-            and does not imply a tutor is always available.
+            The complete A–Z OET course with every lesson, session and resource, the complete 2026 OET TutorBook of
+            Recalls, personalised study planning and priority support. Your Super Intelligent OET Chatbot gives
+            24/7 personalised guidance on the website.
           </p>
         </section>
         <section>
@@ -141,13 +137,6 @@ export function UltimateDetails({
             {profession
               ? ' with profession-specific course materials, role-plays and grading routes.'
               : ': Medicine, Nursing, Pharmacy, Physiotherapy and Modified Allied Health Profession, each with its own materials, role-plays and grading routes.'}
-          </p>
-        </section>
-        <section className="rounded-lg border-s-4 border-gold bg-gold/10 px-3 py-2">
-          <h4 className="font-bold text-gold-fg">Not included in this offer</h4>
-          <p>
-            No &quot;Until You Pass&quot; promise; no extra three-month retake extension; no unlimited human
-            corrections or unlimited human speaking sessions.
           </p>
         </section>
       </div>
@@ -210,7 +199,7 @@ export function UltimatePackageCard({ pkg, price, currency, owned, highlighted, 
           </div>
         </div>
 
-        {pkg.description ? <DescriptionWithDisclaimer description={pkg.description} /> : null}
+        {pkg.description ? <UltimateDescription description={pkg.description} /> : null}
 
         {pkg.features.length > 0 ? <UltimateFeatureList features={pkg.features} /> : null}
 
@@ -219,8 +208,6 @@ export function UltimatePackageCard({ pkg, price, currency, owned, highlighted, 
             <span className="font-bold">Best for:</span> {pkg.bestFor}
           </p>
         ) : null}
-
-        <p className="text-center text-sm font-extrabold uppercase tracking-wide text-primary">{ULTIMATE_TAGLINE}</p>
 
         <UltimateDetails profession={professionChip} priceLabel={formatPrice(price, currency)} />
 

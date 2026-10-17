@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { MessageSquare } from 'lucide-react';
 import { canAccessAiAssistant } from '@/lib/ai-assistant/permissions';
 import type { UserRole } from '@/lib/types/auth';
@@ -12,8 +13,13 @@ export interface AiAssistantWidgetProps {
   hasNotification?: boolean;
 }
 
+// Pages whose price and Add to cart / Buy controls must never sit under the launcher. On phones the launcher
+// steps aside there (lg+ keeps it: the sidebar layout leaves the bottom-right corner clear of the cards).
+const PURCHASE_ROUTE = /^\/(subscriptions|catalog|marketplace\/packages|checkout|cart)(\/|$)/;
+
 export function AiAssistantWidget({ role, hasNotification = false }: AiAssistantWidgetProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const pathname = usePathname();
 
   if (!canAccessAiAssistant(role)) return null;
 
@@ -35,7 +41,7 @@ export function AiAssistantWidget({ role, hasNotification = false }: AiAssistant
         onClick={() => setIsOpen((prev) => !prev)}
         // globals.css keys the extra #main-content bottom padding off this.
         data-ai-assistant-fab=""
-        className={`${base} ${look}`}
+        className={`${base} ${look} ${pathname && PURCHASE_ROUTE.test(pathname) ? 'max-lg:hidden' : ''}`}
         aria-label={isLearner ? (isOpen ? 'Close Sami' : 'Open Sami') : 'Toggle AI Assistant'}
         aria-expanded={isOpen}
       >

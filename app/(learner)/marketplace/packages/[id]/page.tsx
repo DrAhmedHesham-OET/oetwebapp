@@ -19,8 +19,8 @@ import type { CatalogPresentation } from '@/lib/catalog-presentation';
 import {
   UltimateDetails,
   UltimateDisclaimerChip,
+  UltimateFeatureList,
   UltimateStamp,
-  isUltimatePriorityLine,
 } from '@/components/domain/catalog/ultimate-package';
 import {
   isUltimatePackageCode,
@@ -239,14 +239,20 @@ export default function PackageDetailPage() {
       <MotionSection className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card padding="lg" className="lg:col-span-2">
           <h2 className="text-lg font-bold text-navy">What you&apos;ll get</h2>
-          <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-            {(websitePackage?.features ?? plan.dashboardModules.map(prettyModule)).map((feature, featureIndex) => (
-              <li key={`${featureIndex}-${feature}`} className="flex items-start gap-2 text-sm text-navy">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-success-strong" aria-hidden="true" />
-                <span className={isUltimate && isUltimatePriorityLine(feature) ? 'font-bold' : undefined}>{feature}</span>
-              </li>
-            ))}
-          </ul>
+          {isUltimate && websitePackage ? (
+            <div className="mt-4">
+              <UltimateFeatureList features={websitePackage.features} />
+            </div>
+          ) : (
+            <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+              {(websitePackage?.features ?? plan.dashboardModules.map(prettyModule)).map((feature, featureIndex) => (
+                <li key={`${featureIndex}-${feature}`} className="flex items-start gap-2 text-sm text-navy">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-success-strong" aria-hidden="true" />
+                  <span>{feature}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           {isUltimate ? (
             <UltimateDetails
               profession={websitePackage?.profession}
