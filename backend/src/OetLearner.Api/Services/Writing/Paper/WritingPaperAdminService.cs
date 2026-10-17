@@ -114,7 +114,7 @@ public sealed class WritingPaperAdminService(
                 .ToListAsync(ct);
             foreach (var r in ocrRows)
             {
-                var priced = AiUsageLedger.OfRecord(r);
+                var priced = AiUsageGroup.OfRecord(r);
                 ocrCost += priced.PricedUsd;
                 apiCost += priced.IncrementalApiUsd;
                 if (priced.IsSubscription) subscriptionCost += priced.PricedUsd;
@@ -308,7 +308,7 @@ public sealed class WritingPaperAdminService(
     {
         // Priced by the same model-aware ledger as the cost report: a Haiku call is not billed at Opus rates, and a
         // subscription route is an API-equivalent estimate (CostUsd) with zero cash (CashUsd).
-        var priced = AiUsageLedger.OfRecord(r);
+        var priced = AiUsageGroup.OfRecord(r);
         return new(r.CreatedAt, r.FeatureCode, r.ProviderId, r.Model, r.Outcome.ToString(), r.ErrorCode,
             priced.PricedUsd, r.PromptTokens, r.CompletionTokens, r.LatencyMs, r.RetryCount, r.AttemptNumber,
             r.PromptTemplateId, stage, link, priced.IncrementalApiUsd, priced.IsSubscription);
