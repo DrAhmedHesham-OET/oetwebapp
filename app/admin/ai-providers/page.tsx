@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Server } from 'lucide-react';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
@@ -24,9 +25,7 @@ import {
   type AiProviderTestStatus,
 } from '@/lib/ai-management-api';
 import { AiProviderAccountsModal } from '@/components/domain/ai-provider-accounts-modal';
-import { AiProviderAutoSelectionPanel, AiProviderCapabilityPanel } from '@/components/domain/ai-provider-capability-panel';
-import { AiFeatureRoutesPanel } from '@/components/domain/ai-feature-routes-panel';
-import { AiFeatureToolGrantsPanel } from '@/components/domain/ai-feature-tool-grants-panel';
+import { AiProviderCapabilityPanel } from '@/components/domain/ai-provider-capability-panel';
 import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 type PageStatus = 'loading' | 'success' | 'error';
 type ToastState = { variant: 'success' | 'error'; message: string } | null;
@@ -604,8 +603,8 @@ export default function AiProvidersPage() {
         title="AI Providers"
         description="Register, rotate, and manage platform AI provider credentials. OpenAI-compatible endpoints (NVIDIA NIM, Groq, DeepSeek, Together, OpenRouter, Azure, …) are supported via the same dialect."
         actions={[
-          <Button key="ubag-board" variant="outline" size="sm" onClick={() => window.open('/admin/ai-providers/ubag', '_blank')}>
-            UBAG toggle board
+          <Button key="routing" asChild variant="outline" size="sm">
+            <Link href="/admin/ai/routing">Routing</Link>
           </Button>,
           registerButton,
         ]}
@@ -629,11 +628,9 @@ export default function AiProvidersPage() {
           </div>
         }
         footer={
+          // Auto-selection, per-feature routes and tool grants moved to AI > Routing (one home for "who serves what").
           <div className="space-y-6">
             <AiProviderCapabilityPanel />
-            <AiProviderAutoSelectionPanel />
-            <AiFeatureRoutesPanel />
-            <AiFeatureToolGrantsPanel />
           </div>
         }
       >

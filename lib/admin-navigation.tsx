@@ -624,6 +624,8 @@ const adminPageTitleRules: AdminPageTitleRule[] = [
   { prefix: '/admin/review', title: 'Review', exact: true },
   { prefix: '/admin/people', title: 'People & Billing', exact: true },
   { prefix: '/admin/ai', title: 'AI', exact: true },
+  { prefix: '/admin/ai/sami', title: 'Sami' },
+  { prefix: '/admin/ai/routing', title: 'Routing' },
   { prefix: '/admin/system', title: 'System', exact: true },
   { prefix: '/admin/content/reading', title: 'Reading' },
   { prefix: '/admin/content/listening', title: 'Listening' },

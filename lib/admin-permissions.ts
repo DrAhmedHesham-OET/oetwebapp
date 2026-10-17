@@ -177,6 +177,10 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin/people': [],
   '/admin/ai': [],
   '/admin/system': [],
+  // Must be explicit: the '/admin/ai' overview key above is open to every admin and would otherwise
+  // be the prefix match for these sub-routes.
+  '/admin/ai/sami': [AdminPermission.AiConfig],
+  '/admin/ai/routing': [AdminPermission.AiConfig],
   '/admin/alerts': [AdminPermission.SystemAdmin],
   '/admin/analytics': [AdminPermission.QualityAnalytics],
   '/admin/ai-assistant': [AdminPermission.AiConfig],

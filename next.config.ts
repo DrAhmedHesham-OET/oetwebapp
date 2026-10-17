@@ -108,6 +108,22 @@ const nextConfig: NextConfig = {
       { source: '/admin/billing/gateway-routes', destination: '/admin/billing/payments?view=routes', permanent: false },
       { source: '/admin/billing/manual-payments', destination: '/admin/billing/orders?view=orders', permanent: false },
       { source: '/admin/billing/refunds', destination: '/admin/billing/orders?view=refunds', permanent: false },
+      // Admin AI consolidation: every Sami page is a tab of /admin/ai/sami; feature routes, UBAG and
+      // evaluation config are tabs of /admin/ai/routing. Exact paths only, so the thread detail page
+      // /admin/ai-assistant/threads/:id is not moved.
+      { source: '/admin/ai-assistant', destination: '/admin/ai/sami?view=overview', permanent: false },
+      { source: '/admin/ai-assistant/threads', destination: '/admin/ai/sami?view=threads', permanent: false },
+      { source: '/admin/ai-assistant/config', destination: '/admin/ai/sami?view=model', permanent: false },
+      { source: '/admin/ai-assistant/analytics', destination: '/admin/ai/sami?view=usage', permanent: false },
+      { source: '/admin/ai-assistant/sami-live-run', destination: '/admin/ai/sami?view=live', permanent: false },
+      { source: '/admin/companion/access', destination: '/admin/ai/sami?view=access', permanent: false },
+      { source: '/admin/companion/quality', destination: '/admin/ai/sami?view=quality', permanent: false },
+      { source: '/admin/companion/content-gaps', destination: '/admin/ai/sami?view=gaps', permanent: false },
+      { source: '/admin/companion/teaching-gaps', destination: '/admin/ai/sami?view=gaps', permanent: false },
+      { source: '/admin/companion/navigation', destination: '/admin/ai/sami?view=navigation', permanent: false },
+      { source: '/admin/companion/sources', destination: '/admin/ai/sami?view=sources', permanent: false },
+      { source: '/admin/ai-config', destination: '/admin/ai/routing?view=eval', permanent: false },
+      { source: '/admin/ai-providers/ubag', destination: '/admin/ai/routing?view=ubag', permanent: false },
     ]);
   },
   async headers() {

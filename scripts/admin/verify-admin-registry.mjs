@@ -56,6 +56,8 @@ export function adminRegistryFailures(root) {
     seen.add(entry.href);
   }
 
+  // An href with a query (`/admin/ai/sami?view=usage`) is a deep link into a hub tab: it is
+  // searchable but never resolves a section, so it cannot stand in for the page's own entry.
   const routes = staticAdminRoutes(root);
   for (const route of routes) {
     if (!seen.has(route)) failures.push(`page has no registry entry (add it to lib/admin/registry.tsx): ${route}`);
@@ -63,7 +65,8 @@ export function adminRegistryFailures(root) {
 
   const routeSet = new Set(routes);
   for (const entry of entries) {
-    if (entry.kind !== 'hid' && !routeSet.has(entry.href)) failures.push(`registry entry has no page: ${entry.href}`);
+    const path = entry.href.split('?')[0];
+    if (entry.kind !== 'hid' && !routeSet.has(path)) failures.push(`registry entry has no page: ${entry.href}`);
   }
 
   const tabsPerSection = new Map();
