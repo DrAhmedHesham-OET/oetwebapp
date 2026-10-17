@@ -7,5 +7,13 @@
   "freeSample.completed": "Free sample completed",
   "freeSample.unavailable": "Free sample unavailable for your registered profession.",
   "freeSample.inProgress": "Your result is being processed",
-  "freeSample.viewResult": "View result"
+  "freeSample.viewResult": "View result",
+  "freeSample.viewPreviousResult": "View previous result",
+  "freeSample.completedExplained": "Free sample completed. Your free sample has been used; choose a task in the practice library to keep practising.",
+  "freeSample.loadError": "We couldn't load your free sample. Please try again; if it keeps happening, contact support.",
+  "freeSample.retry": "Try again",
+  "freeSample.contactSupport": "Contact support",
+  "freeSample.writing.format.title": "Choose your Writing format",
+  "freeSample.writing.format.note": "This is your free Writing Assessment, so no Writing credits are used. You will work on the case notes prepared for your registered profession.",
+  "freeSample.writing.paperNote": "This is your free Writing Assessment. No Writing credits are used."
 }

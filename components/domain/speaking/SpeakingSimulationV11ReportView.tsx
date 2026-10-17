@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, CircleAlert, Headphones, Play, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, Headphones, Play, ShieldAlert } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -342,7 +342,6 @@ export function SpeakingSimulationV11ReportView({
   const rawRangeHigh = report?.scoreRangeHigh ?? response.scoreRangeHigh;
   const rangeLow = rawRangeLow == null ? null : oetReportedScoreFromScaled(rawRangeLow);
   const rangeHigh = rawRangeHigh == null ? null : oetReportedScoreFromScaled(rawRangeHigh);
-  const disclaimer = report?.graphDisclaimer || response.graphDisclaimer;
   const [activeTab, setActiveTab] = useState<'overview' | 'criteria' | 'transcript' | 'plan'>('overview');
   const cardBreakdowns = report?.cardBreakdowns ?? [];
 
@@ -401,13 +400,9 @@ export function SpeakingSimulationV11ReportView({
         <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="eyebrow text-primary">{title}</p>
-            <h1 className="mt-1 text-2xl font-bold text-navy">AI Estimated Practice Score</h1>
+            <h1 className="mt-1 text-2xl font-bold text-navy">Speaking Assessment Score</h1>
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
               This practice estimate uses the released v1.1 rubric and source-linked evidence. Its score mapping is not calibrated against an expert-labelled benchmark.
-            </p>
-            <p className="mt-3 inline-flex items-center gap-2 rounded-md bg-background-light px-3 py-2 text-xs font-semibold text-navy">
-              <CircleAlert className="h-4 w-4" aria-hidden />
-              {disclaimer || 'AI Estimated Practice Score — not an official OET result'}
             </p>
           </div>
           <div className="flex items-center gap-4">
@@ -415,7 +410,7 @@ export function SpeakingSimulationV11ReportView({
               className="grid h-32 w-32 place-items-center rounded-full"
               style={{ background: `conic-gradient(var(--color-primary) ${scorePercent}%, var(--color-border) 0)` }}
               role="img"
-              aria-label={`Estimated practice score ${score ?? 'unavailable'} out of 500`}
+              aria-label={`Speaking Assessment Score ${score ?? 'unavailable'} out of 500`}
             >
               <div className="grid h-24 w-24 place-items-center rounded-full bg-surface text-center">
                 <span className="text-3xl font-black tabular-nums text-navy">{score ?? '—'}</span>

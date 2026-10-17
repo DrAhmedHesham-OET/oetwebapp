@@ -1,7 +1,7 @@
 import { apiClient } from '@/lib/api';
 
 export const SPEAKING_SIMULATION_V11_DISCLAIMER =
-  'AI Estimated Practice Score — not an official OET result';
+  'Speaking Assessment Score';
 
 export type SpeakingSimulationV11AssessmentStatus =
   | 'Pending'

@@ -208,12 +208,15 @@ public sealed class CompanionSupportKnowledgeIndexer(
 
         var writingReview = new StringBuilder();
         writingReview.AppendLine(
-            "Every Writing letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, with a second " +
-            "quality review. Human mentor review is available when required or requested.");
+            "Every Writing letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook and our " +
+            "mentor-designed assessment standards. Human mentor review is available when required or requested.");
         writingReview.AppendLine(
-            "Detailed assessment is typically released after a minimum 15-minute review window. The 15 minutes is a " +
-            "minimum review window, not a guaranteed maximum, so a letter can take longer; never promise a result " +
-            "within 15 minutes. Scores are practice feedback and are not an official OET result.");
+            "While a letter is being assessed the screen reads \"Your letter is being assessed\" with the countdown " +
+            "\"Time until your assessment is ready\" (15:00). The detailed assessment and score are expected after the " +
+            "15-minute review window; the 15 minutes is a review window, not a guaranteed maximum, so a letter can take " +
+            "longer (the screen then reads \"Assessment in progress\"). The result is called the \"Writing Assessment " +
+            "Score\" and the free practice \"Try one free Writing Assessment\". Only say a mentor assessed a letter when a " +
+            "tutor review was requested and delivered.");
 
         // Paper-Based Writing Assessment (owner brief 16 Oct 2026). Same entitlement as Computer-Based; no package-level claims.
         var paperWriting = new StringBuilder();

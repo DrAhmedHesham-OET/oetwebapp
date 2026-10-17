@@ -164,8 +164,6 @@ export function PaperSubmissionCard({ submissionId, inputSource, className }: Pa
             )}
           </div>
         ) : null}
-
-        <p className="text-xs font-semibold text-muted">{t('writing.paperMode.disclaimer')}</p>
       </Card>
 
       <OriginalPagesViewer open={viewerOpen} attempt={attempt} onClose={() => setViewerOpen(false)} />

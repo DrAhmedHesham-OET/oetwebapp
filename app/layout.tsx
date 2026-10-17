@@ -99,7 +99,7 @@ const apiWebSocketOrigins = apiOrigins.map((origin) =>
 
 export const metadata: Metadata = {
   title: 'OET with Dr Ahmed Hesham',
-  description: 'OET preparation for healthcare professionals with courses, practice and AI tools.',
+  description: 'OET preparation for healthcare professionals with courses, practice and smart study tools.',
   manifest: '/manifest.json',
   icons: {
     icon: [
@@ -115,7 +115,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: 'OET with Dr Ahmed Hesham',
-    description: 'OET preparation for healthcare professionals with courses, practice and AI tools.',
+    description: 'OET preparation for healthcare professionals with courses, practice and smart study tools.',
     type: 'website',
   },
   robots: { index: true, follow: true },

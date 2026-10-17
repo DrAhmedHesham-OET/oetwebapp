@@ -21,8 +21,8 @@ export const writingTour: TourDefinition = {
     },
     {
       target: 'writing-hub',
-      title: 'Choose a task and how it is reviewed',
-      body: 'Start from a recommended task or the practice library. Before launching you can pick computer or paper style and whether an AI assessor or a tutor reviews your letter.',
+      title: 'Choose a task and how it is assessed',
+      body: 'Start from a recommended task or the practice library. Before launching you can pick computer or paper style, and you can ask a tutor to review your letter.',
       side: 'top',
     },
     {
@@ -35,7 +35,7 @@ export const writingTour: TourDefinition = {
     },
     {
       title: 'Criteria-based feedback',
-      body: 'Writing is not auto-scored like multiple choice. It is assessed against criteria by an AI assessor and/or a tutor; released feedback and any model answer appear on this page.',
+      body: 'Writing is not auto-scored like multiple choice. It is assessed against the OET criteria, and a tutor can also review it; released feedback and any model answer appear on this page.',
     },
   ],
 };

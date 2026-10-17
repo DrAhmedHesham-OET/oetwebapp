@@ -151,7 +151,7 @@ public sealed class AiGatewayService(
         {
             await RecordRefusalAsync(request, featureCode, stopwatch, startedAt,
                 errorCode: "mock_assessment_forbidden",
-                errorMessage: "This AI feature is not a mock assessment surface.",
+                errorMessage: "This feature is not a mock assessment surface.",
                 ct);
             throw new MockAssessmentForbiddenException(featureCode);
         }
@@ -570,7 +570,7 @@ public sealed class AiGatewayService(
                             keySource: prospectiveKeySource,
                             outcome: AiCallOutcome.GatewayRefused,
                             errorCode: budgetReservation.DenyReason ?? "global_budget_exhausted",
-                            errorMessage: "Platform AI budget has been reached.",
+                            errorMessage: "This feature is temporarily unavailable.",
                             latencyMs: (int)stopwatch.ElapsedMilliseconds,
                             retryCount: 0,
                             policyTrace: quotaDecision?.PolicyTrace,

@@ -103,10 +103,6 @@ function WritingResultContent() {
         description={result.taskTitle}
       />
 
-      <InlineAlert variant="info" live="polite">
-        <strong>{result.methodLabel}:</strong> {result.learnerDisclaimer}
-      </InlineAlert>
-
       <MotionSection delayIndex={0}>
         <Card padding="lg" className="text-center">
           <div className="grid grid-cols-1 gap-6 divide-y divide-border md:grid-cols-3 md:gap-8 md:divide-y-0 md:divide-x">
@@ -124,7 +120,7 @@ function WritingResultContent() {
             <div className="flex min-w-0 flex-col items-center justify-center pt-6 md:pt-0">
               <p className="eyebrow mb-2 flex items-center gap-1.5 text-muted">
                 <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-                AI Confidence
+                Assessment Confidence
               </p>
               <Badge variant={confidenceColor} size="sm">{result.confidenceBand} Band</Badge>
               <p className="mt-2 text-xs text-muted">{result.confidenceLabel}</p>
@@ -146,7 +142,7 @@ function WritingResultContent() {
 
       {result.humanReviewRecommended ? (
         <InlineAlert variant="warning" live="polite">
-          Human review is recommended here because the AI score is still a practice estimate. Use tutor review for higher-stakes decisions and borderline readiness calls.
+          Human review is recommended here. Use tutor review for higher-stakes decisions and borderline readiness calls.
         </InlineAlert>
       ) : null}
 

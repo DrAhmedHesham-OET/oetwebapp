@@ -1,9 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { LucideIcon } from 'lucide-react';
 import { FreeSampleCard } from '@/components/domain/free-sample-card';
+import { InlineAlert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { FreeWritingFormatDialog } from '@/components/domain/writing/paper/FreeWritingFormatDialog';
 import { analytics } from '@/lib/analytics';
 import { listFreeSamples, type FreeSampleOption, type FreeSampleSubtest } from '@/lib/api/free-samples';
 
@@ -13,6 +17,12 @@ import { listFreeSamples, type FreeSampleOption, type FreeSampleSubtest } from '
 // picker here (22 Sep 2026 handoff, item 2: "no cross-profession free-sample
 // picker" — CRITICAL SECURITY). Renders nothing while loading, when the
 // feature is off, or when the learner's profession has no live sample yet.
+//
+// Owner Final Fix Pack (17 Oct 2026): an unused Free Writing sample opens the Computer-Based / Paper-Based choice (never a
+// straight jump into one format); a used sample is an intentional "Free sample completed" state with a working "View
+// previous result" link (or a plain explanation when there is no result to open); and a failed lookup shows a retry and
+// support message instead of silently hiding the card. Nothing here ever sends a "free" flag or takes a credit: the
+// server pins the sample at start and at grading.
 //
 // Import by direct path, not the '@/components/domain' barrel (hub tests mock it).
 
@@ -52,6 +62,9 @@ export function FreeSampleLauncher({
   const t = useTranslations();
   const [option, setOption] = useState<FreeSampleOption | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [chooserOpen, setChooserOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -60,10 +73,14 @@ export function FreeSampleLauncher({
         if (cancelled) return;
         // The server offers at most one row: the caller's own profession.
         setOption(Array.isArray(rows) && rows.length > 0 ? rows[0] : null);
+        setFailed(false);
       })
       .catch(() => {
-        // The free sample is a bonus entry point: a failed lookup just hides it.
-        if (!cancelled) setOption(null);
+        // Never a silent dead end: say so, and let the learner retry or reach support.
+        if (!cancelled) {
+          setOption(null);
+          setFailed(true);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoaded(true);
@@ -71,9 +88,38 @@ export function FreeSampleLauncher({
     return () => {
       cancelled = true;
     };
-  }, [subtest]);
+  }, [subtest, reloadKey]);
 
-  if (!loaded || !option) return null;
+  const retry = useCallback(() => {
+    setLoaded(false);
+    setFailed(false);
+    setReloadKey((key) => key + 1);
+  }, []);
+
+  if (!loaded) return null;
+
+  if (failed) {
+    return (
+      <InlineAlert
+        variant="warning"
+        live="polite"
+        className={className}
+        data-testid={`${testId}-error`}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={retry}>{t('freeSample.retry')}</Button>
+            <Button asChild size="sm" variant="outline">
+              <Link href="/support">{t('freeSample.contactSupport')}</Link>
+            </Button>
+          </div>
+        }
+      >
+        {t('freeSample.loadError')}
+      </InlineAlert>
+    );
+  }
+
+  if (!option) return null;
 
   const track = () => analytics.track('free_sample_click', { module: subtest, professionId: option.professionId, state: option.state });
   const note = (text: string, tone: 'muted' | 'cta' = 'muted') => (
@@ -85,21 +131,31 @@ export function FreeSampleLauncher({
     </span>
   );
 
+  // A used sample: link to the previous result when there is one; otherwise explain, never a dead interactive card.
+  const spent = (): { href: string | null; footer: ReturnType<typeof note> } =>
+    option.lastResultRoute
+      ? { href: option.lastResultRoute, footer: note(`${t('freeSample.completed')} · ${t('freeSample.viewPreviousResult')}`, 'cta') }
+      : { href: null, footer: note(t('freeSample.completedExplained')) };
+
   let href: string | null = null;
+  // Writing, unused or one result left: open the format choice instead of linking straight into one format.
+  let chooser = false;
   let footer: ReturnType<typeof note>;
   switch (option.state) {
     case 'available':
-      href = option.route;
+      if (subtest === 'writing' && option.route && option.contentId) chooser = true;
+      else href = option.route;
       footer = note(t(ALLOWANCE_KEY[subtest]));
       break;
     case 'retry_available':
       // Speaking has no free retry: show the sample as spent rather than advertise one that does not exist.
       if (subtest === 'speaking') {
-        footer = note(t('freeSample.completed'));
+        ({ href, footer } = spent());
         break;
       }
-      // The second free Writing result is a fresh attempt: the server route is the normal start route.
-      href = option.route;
+      // The second free Writing result is a fresh attempt on the same task: the same format choice.
+      if (option.route && option.contentId) chooser = true;
+      else href = option.route;
       footer = note(t(WRITING_ANOTHER_ATTEMPT_KEY), 'cta');
       break;
     case 'in_progress':
@@ -120,22 +176,32 @@ export function FreeSampleLauncher({
       footer = note(t('freeSample.unavailable'));
       break;
     default:
-      // completed (and any unknown state): spent, visible but inert.
-      footer = note(t('freeSample.completed'));
+      // completed (and any unknown state): spent.
+      ({ href, footer } = spent());
   }
 
   return (
-    <FreeSampleCard
-      testId={testId}
-      icon={icon}
-      title={title}
-      description={description}
-      badgeLabel={badgeLabel}
-      href={href ?? undefined}
-      onClick={href ? track : undefined}
-      disabled={!href}
-      footer={footer}
-      className={className}
-    />
+    <>
+      <FreeSampleCard
+        testId={testId}
+        icon={icon}
+        title={title}
+        description={description}
+        badgeLabel={badgeLabel}
+        href={href ?? undefined}
+        onClick={chooser ? () => { track(); setChooserOpen(true); } : href ? track : undefined}
+        disabled={!href && !chooser}
+        footer={footer}
+        className={className}
+      />
+      {chooser && option.route && option.contentId ? (
+        <FreeWritingFormatDialog
+          open={chooserOpen}
+          scenarioId={option.contentId}
+          computerHref={option.route}
+          onClose={() => setChooserOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }

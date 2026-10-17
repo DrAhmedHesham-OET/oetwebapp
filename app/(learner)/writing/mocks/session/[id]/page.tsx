@@ -424,7 +424,7 @@ function WritingMockSessionInner() {
                   // Exam-fidelity disclosure (spec §20): make the strict
                   // constraints explicit so learners know what is withheld.
                   <span className="text-2xs font-medium text-muted">
-                    No spellcheck · no hints · no AI · no model answer
+                    No spellcheck · no hints · no model answer
                   </span>
                 ) : (
                   <span className="text-2xs font-medium text-muted">

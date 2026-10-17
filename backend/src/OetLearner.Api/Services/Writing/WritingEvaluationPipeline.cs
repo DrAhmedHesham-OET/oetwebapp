@@ -74,7 +74,7 @@ public sealed class WritingEvaluationPipeline(
             "routine_referral",
             Array.Empty<LintFinding>(),
             "writing_v11_required",
-            "Legacy attempt-based AI Writing grading is disabled. Submit through the governed v1.1 Writing assessment flow.",
+            "Legacy attempt-based Writing grading is disabled. Submit through the governed v1.1 Writing assessment flow.",
             retryable: false,
             retryAfterMs: null);
         attempt.State = AttemptState.Submitted;
@@ -112,7 +112,7 @@ public sealed class WritingEvaluationPipeline(
                     killSwitchFindings = Array.Empty<LintFinding>();
                 }
                 MarkFailed(db, attempt, evaluation, profession, letterType, killSwitchFindings, "kill_switch",
-                    opts.KillSwitchReason ?? "AI Writing grading is temporarily disabled by an administrator.",
+                    opts.KillSwitchReason ?? "Writing assessment is temporarily unavailable. Please try again later.",
                     retryable: false, retryAfterMs: null);
                 attempt.State = AttemptState.Submitted;
                 logger.LogWarning("Writing AI grading kill-switch active; attempt {AttemptId} marked Failed.", attempt.Id);
@@ -208,7 +208,7 @@ public sealed class WritingEvaluationPipeline(
         {
             logger.LogError(ex, "Writing AI call refused (ungrounded) for attempt {AttemptId}.", attempt.Id);
             MarkFailed(db, attempt, evaluation, profession, letterType, ruleFindings, "ai_ungrounded",
-                "We couldn't grade this attempt because the AI grading prompt was not properly grounded. Our team has been notified.",
+                "We couldn't grade this attempt. Our team has been notified.",
                 retryable: false, retryAfterMs: null);
             attempt.State = AttemptState.Submitted;
             await RefundAiPackageCreditAsync(attempt, evaluation, "ai_ungrounded", cancellationToken);
@@ -218,7 +218,7 @@ public sealed class WritingEvaluationPipeline(
         {
             logger.LogWarning(ex, "Writing AI call denied by quota for attempt {AttemptId} ({Code}).", attempt.Id, ex.Message);
             MarkFailed(db, attempt, evaluation, profession, letterType, ruleFindings, "ai_quota_denied",
-                "AI grading is unavailable for this attempt due to quota limits. Please try again later or upgrade your plan.",
+                "Assessment is unavailable for this attempt right now. Please try again later.",
                 retryable: false, retryAfterMs: null);
             attempt.State = AttemptState.Submitted;
             await RefundAiPackageCreditAsync(attempt, evaluation, "ai_quota_denied", cancellationToken);
@@ -228,7 +228,7 @@ public sealed class WritingEvaluationPipeline(
         {
             logger.LogWarning(ex, "Writing AI provider error for attempt {AttemptId}; marking Failed (Retryable=true).", attempt.Id);
             MarkFailed(db, attempt, evaluation, profession, letterType, ruleFindings, "ai_provider_error",
-                "We couldn't reach the AI grading service. Please retry — your free-tier counter has not been consumed.",
+                "We couldn't complete the assessment. Please retry — your free-tier counter has not been consumed.",
                 retryable: true, retryAfterMs: 60_000);
             attempt.State = AttemptState.Submitted;
             await RefundAiPackageCreditAsync(attempt, evaluation, "ai_provider_error", cancellationToken);
@@ -244,7 +244,7 @@ public sealed class WritingEvaluationPipeline(
         {
             logger.LogWarning("Writing AI returned malformed JSON for attempt {AttemptId}; falling back to rule-engine-only.", attempt.Id);
             MarkFailed(db, attempt, evaluation, profession, letterType, ruleFindings, "ai_malformed_response",
-                "AI grading returned an unreadable response. Please retry.",
+                "The assessment could not be completed. Please retry.",
                 retryable: true, retryAfterMs: 60_000);
             attempt.State = AttemptState.Submitted;
             await RefundAiPackageCreditAsync(attempt, evaluation, "ai_malformed_response", cancellationToken);
@@ -287,7 +287,7 @@ public sealed class WritingEvaluationPipeline(
         evaluation.FeedbackItemsJson = JsonSupport.Serialize(feedbackItems);
         evaluation.GeneratedAt = now;
         evaluation.ModelExplanationSafe = SanitiseExplanation(aiResult.Completion, aiResponse);
-        evaluation.LearnerDisclaimer = "AI-generated estimate. Pending optional tutor review.";
+        evaluation.LearnerDisclaimer = "Pending optional tutor review.";
         evaluation.StatusReasonCode = "completed";
         evaluation.StatusMessage = "Writing evaluation completed.";
         evaluation.Retryable = false;
@@ -762,9 +762,9 @@ public sealed class WritingEvaluationPipeline(
                 source = clamped.HasValue ? "ai_grounded" : "rulebook_fallback",
                 linkedRuleIds = linked,
                 explanation = clamped.HasValue
-                    ? "Score derived from the grounded AI evaluation."
+                    ? "Score derived from the criterion-by-criterion assessment."
                     : (linked.Length > 0
-                        ? "Rulebook findings are linked to this criterion; no AI score was provided."
+                        ? "Rulebook findings are linked to this criterion."
                         : "No direct evidence was linked to this criterion in the current draft."),
             };
         }
@@ -837,7 +837,7 @@ public sealed class WritingEvaluationPipeline(
         var trimmed = (completion ?? string.Empty).Trim();
         if (trimmed.Length > 600) trimmed = trimmed[..600] + "…";
         return string.IsNullOrWhiteSpace(trimmed)
-            ? "AI-generated advisory estimate based on the OET Writing rulebook."
+            ? "Advisory assessment based on the OET Writing rulebook."
             : trimmed;
     }
 

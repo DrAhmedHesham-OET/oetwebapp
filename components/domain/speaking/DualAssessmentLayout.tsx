@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Learner AI Speaking result layout: the AI assessment column and the practice-estimate disclaimer.
+ * Learner Speaking result layout: the Speaking assessment column.
  *
  * Owner spec 4 Oct 2026: once the AI assessment exists it stands on its own. There is no Tutor Assessment
  * panel, no divergence banner and no tutor-review prompt here — human review is a separate Book a Tutor
@@ -9,10 +9,8 @@
  * renders `DualAssessmentColumn` directly.)
  */
 
-import { ShieldAlert } from 'lucide-react';
 import { type ReactNode } from 'react';
 
-import { Card } from '@/components/ui/card';
 import type { DualAssessmentResponse } from '@/lib/api/speaking-assessments';
 
 import { DualAssessmentColumn } from './DualAssessmentColumn';
@@ -44,17 +42,6 @@ export function DualAssessmentLayout({
         attribution={ai ? { provider: ai.provider, modelId: ai.modelId, submittedAt: ai.generatedAt } : undefined}
         placeholderCta={aiPlaceholderCta}
       />
-
-      {/* Universal advisory disclaimer */}
-      <Card
-        padding="md"
-        className="flex items-start gap-3 border border-warning/30 bg-warning/10 text-sm text-navy"
-        role="note"
-        aria-label="Speaking assessment advisory"
-      >
-        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning-strong" aria-hidden />
-        <p className="font-bold">This AI practice estimate is not an official OET score.</p>
-      </Card>
     </div>
   );
 }

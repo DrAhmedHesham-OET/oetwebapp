@@ -58,7 +58,7 @@ export function WritingPhaseTimer({ phase, durationSeconds, startedAt, onExpire 
               {phase === 'reading'
                 ? 'Read the case notes only. The editor unlocks after this phase.'
                 : phase === 'editing'
-                  ? 'Write your letter. AI and grammar assistance are disabled in exam mode.'
+                  ? 'Write your letter. Hints and grammar assistance are disabled in exam mode.'
                   : 'Your response is locked.'}
             </p>
           </div>

@@ -2364,7 +2364,7 @@ private async Task AttachTaskModelAnswerAsync(
                 submission.Id, budgetEx.Reason);
             throw ApiException.ServiceUnavailable(
                 "ai_platform_budget_exhausted",
-                "AI grading is temporarily unavailable — the platform's AI budget has been reached. Please try again later.",
+                "Assessment is temporarily unavailable. Please try again later.",
                 retryable: true);
         }
         catch (Exception ex) when (ex is AiFeaturePolicyRefusedException or PromptNotGroundedException)

@@ -240,7 +240,7 @@ Scoring rules:
         if (transcript is null)
         {
             throw ApiException.Conflict("speaking_session_no_transcript",
-                "An AI assessment requires a transcript. Wait for transcription to complete and try again.");
+                "An assessment requires a transcript. Wait for transcription to complete and try again.");
         }
 
         var transcriptHash = SpeakingCanonicalAssessmentService.HashTranscript(transcript.SegmentsJson);
@@ -548,7 +548,7 @@ Scoring rules:
             // AiUsageRecord.Outcome=ProviderError (mirrors Q3 fail-loud in
             // SpeakingEvaluationPipeline). DO NOT swallow.
             throw ApiException.Conflict("speaking_ai_unavailable",
-                "We couldn't reach the AI scoring service. Please retry shortly — your free-tier counter has not been consumed.");
+                "We couldn't complete the assessment. Please retry shortly — your free-tier counter has not been consumed.");
         }
 
         // ── Parse, clamp, and validate evidence quotes ──
@@ -589,7 +589,7 @@ Scoring rules:
                 "Speaking AI assessment returned an unparseable or incomplete payload for {LogKey}.",
                 input.LogKey);
             throw ApiException.Conflict("speaking_ai_unparseable",
-                "The AI scoring service returned an invalid response. Please retry.");
+                "The assessment could not be completed. Please retry.");
         }
 
         foreach (var (code, criterion) in parsed.CriterionScores)

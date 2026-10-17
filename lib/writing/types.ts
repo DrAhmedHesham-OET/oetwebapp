@@ -977,6 +977,57 @@ export interface WritingCaseNoteAuditDto {
   rows: WritingCaseNoteAuditRowDto[];
 }
 
+/** One page of a case-note PDF in the answer-exposure audit. */
+export interface WritingAnswerLeakPageDto {
+  page: number;
+  /** withheld (removed from candidate copies), review (answer-like, not removable automatically), ok or no_text. */
+  kind: 'withheld' | 'review' | 'ok' | 'no_text';
+  reasons: string[];
+  preview: string;
+}
+
+/** One task in the answer-exposure audit (P0, owner Final Fix Pack 17 Oct 2026). */
+export interface WritingAnswerLeakAuditRowDto {
+  scenarioId: string;
+  internalCode: string | null;
+  title: string;
+  profession: string;
+  status: string;
+  stimulusAssetId: string | null;
+  stimulusSizeBytes: number | null;
+  pdfFingerprint: string | null;
+  pageCount: number;
+  hasTextLayer: boolean;
+  withheldPages: number[];
+  reviewPages: number[];
+  pages: WritingAnswerLeakPageDto[];
+  leakedNoteLines: number;
+  verdict:
+    | 'clean'
+    | 'answer_pages_withheld'
+    | 'needs_review'
+    | 'cannot_clean'
+    | 'no_text_layer'
+    | 'no_pdf'
+    | 'file_missing'
+    | 'scan_failed';
+  error: string | null;
+}
+
+export interface WritingAnswerLeakAuditDto {
+  generatedAt: string;
+  scope: string;
+  detectorVersion: string;
+  scanned: number;
+  clean: number;
+  withheld: number;
+  needsReview: number;
+  unscannable: number;
+  failed: number;
+  leakedNoteTasks: number;
+  rows: WritingAnswerLeakAuditRowDto[];
+}
+
 /** Admin create/update payload for a writing task (subset that is editable). */
 export interface WritingTaskUpsertDto {
   internalCode?: string | null;

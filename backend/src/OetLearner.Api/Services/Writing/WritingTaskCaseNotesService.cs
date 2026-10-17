@@ -53,6 +53,7 @@ public sealed class WritingTaskCaseNotesService(
     IFileStorage storage,
     IPdfTextExtractor extractor,
     IWritingTaskModelAnswerService modelAnswers,
+    IWritingCaseNotePdfService pdfGuard,
     ILogger<WritingTaskCaseNotesService>? logger = null) : IWritingTaskCaseNotesService
 {
     /// <summary>Upper bound on sentences stored per extraction (table hygiene).</summary>
@@ -137,10 +138,28 @@ public sealed class WritingTaskCaseNotesService(
             return null;
         }
 
-        string text;
+        byte[] pdfBytes;
         await using (var stream = await storage.OpenReadAsync(asset.StoragePath, ct))
+        using (var buffer = new MemoryStream())
         {
-            text = await extractor.ExtractAsync(stream, ct) ?? string.Empty;
+            await stream.CopyToAsync(buffer, ct);
+            pdfBytes = buffer.ToArray();
+        }
+
+        // The stored notes are what the grader and the candidate DTO read: a model-answer page of the source PDF must not
+        // become "case notes" (P0, owner Final Fix Pack 17 Oct 2026). Extract from the answer-free copy.
+        var scan = await pdfGuard.ScanAsync(pdfBytes, ct);
+        if (scan.WithholdsOriginal && scan.CandidatePdf is null)
+        {
+            throw ApiException.Validation(
+                "case_note_pdf_answer_pages",
+                "The stimulus PDF contains a model-answer page that could not be removed automatically. Upload a PDF with the case notes and task only.");
+        }
+
+        string text;
+        await using (var source = new MemoryStream(scan.CandidatePdf ?? pdfBytes, writable: false))
+        {
+            text = await extractor.ExtractAsync(source, ct) ?? string.Empty;
         }
 
         var lines = text

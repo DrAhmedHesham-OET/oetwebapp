@@ -62,7 +62,7 @@ const KIND_STYLES: Record<DualAssessmentColumnKind, { header: string; ring: stri
     chip: 'bg-lavender text-primary-dark',
     icon: <Sparkles className="h-4 w-4" aria-hidden />,
     tooltip:
-      'AI-generated estimate from your transcript and, when a recording was kept, how your speech sounded. Advisory only, not an official OET score.',
+      'Assessment based on your transcript and, when a recording was kept, how your speech sounded.',
   },
   tutor: {
     header: 'bg-success/10 border-success/20',
@@ -71,7 +71,7 @@ const KIND_STYLES: Record<DualAssessmentColumnKind, { header: string; ring: stri
     chip: 'bg-success/10 text-success-strong',
     icon: <UserRound className="h-4 w-4" aria-hidden />,
     tooltip:
-      'Human tutor assessment from a calibrated OET expert. Reflects nuance that AI may miss.',
+      'Human tutor assessment from a calibrated OET expert.',
   },
 };
 

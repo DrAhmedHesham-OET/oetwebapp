@@ -401,7 +401,9 @@ public sealed class WritingScenarioService(
             row.SubDiscipline,
             topics,
             row.Difficulty,
-            sentences.Select(s => new WritingScenarioStructuredSentenceDto(s.Ordinal, s.SentenceText, s.RelevanceLabel, s.Notes)).ToList(),
+            // A letter extracted into the stored notes (a model answer on page 4 of the source PDF) never reaches a candidate.
+            WritingCaseNoteAnswerGuard.WithoutLeakedLetter(sentences, s => s.SentenceText)
+                .Select(s => new WritingScenarioStructuredSentenceDto(s.Ordinal, s.SentenceText, s.RelevanceLabel, s.Notes)).ToList(),
             row.IsDiagnostic,
             row.Status,
             row.CreatedAt,

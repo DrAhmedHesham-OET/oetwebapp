@@ -422,10 +422,7 @@ export default function SpeakingExamResultsPage() {
             role="note"
             aria-label="Speaking assessment advisory"
           >
-            <p className="font-semibold">
-              {results.mode === 'ai' ? 'AI practice estimate, not an official OET result.' : 'Practice estimate, not an official OET result.'}
-            </p>
-            <p className="mt-0.5 text-xs leading-relaxed text-muted">
+            <p className="text-xs leading-relaxed text-muted">
               Use it to see how ready you are. Official OET results can only be obtained from an OET test session.
             </p>
             {isProvisionalScore(results.scoreLabel) ? (

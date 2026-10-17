@@ -310,7 +310,7 @@ export async function fetchSpeakingResult(resultId: string): Promise<SpeakingRes
     confidence: toConfidence(summary.confidenceBand),
     confidenceLabel: summary.confidenceLabel ?? `${toConfidence(summary.confidenceBand)} confidence practice estimate`,
     learnerDisclaimer: summary.learnerDisclaimer ?? summary.disclaimer ?? `Practice estimate only. This is not an official ${summary.examFamilyLabel ?? 'exam'} score.`,
-    methodLabel: summary.methodLabel ?? 'AI-assisted speaking evaluation',
+    methodLabel: summary.methodLabel ?? 'Speaking assessment',
     provenanceLabel: summary.provenanceLabel ?? `${summary.examFamilyLabel ?? 'Exam'} practice estimate`,
     humanReviewRecommended: Boolean(summary.humanReviewRecommended),
     escalationRecommended: Boolean(summary.escalationRecommended),

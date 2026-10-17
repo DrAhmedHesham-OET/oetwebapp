@@ -1,7 +1,7 @@
 {
   "name": "OET with Dr Ahmed Hesham",
   "short_name": "OET with Dr Ahmed Hesham",
-  "description": "Prepare for the OET with personalised practice, AI feedback, and expert review.",
+  "description": "Prepare for the OET with personalised practice, detailed feedback, and expert review.",
   "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",

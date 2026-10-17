@@ -21,6 +21,8 @@ export interface PaperStartDialogProps {
   open: boolean;
   scenarioId: string;
   caseTitle: string;
+  /** The learner's free sample: no Writing credit is used, so the credit rule and balance are not shown. */
+  freeSample?: boolean;
   onClose: () => void;
 }
 
@@ -28,7 +30,7 @@ export interface PaperStartDialogProps {
  * Centered popup shown when a case is chosen in Paper-Based mode: timings, the credit rule, what to
  * prepare, and the start button. "Start Reading Time" creates the attempt (no credit is taken yet).
  */
-export function PaperStartDialog({ open, scenarioId, caseTitle, onClose }: PaperStartDialogProps) {
+export function PaperStartDialog({ open, scenarioId, caseTitle, freeSample = false, onClose }: PaperStartDialogProps) {
   const t = useTranslations();
   const router = useRouter();
   const [availability, setAvailability] = useState<WritingPaperAvailability | null>(null);
@@ -81,7 +83,7 @@ export function PaperStartDialog({ open, scenarioId, caseTitle, onClose }: Paper
   };
 
   const disabledByServer = availability != null && !availability.enabled;
-  const noneLeft = availability != null && !availability.unlimited && availability.remainingAssessments <= 0;
+  const noneLeft = !freeSample && availability != null && !availability.unlimited && availability.remainingAssessments <= 0;
 
   return (
     <>
@@ -119,14 +121,18 @@ export function PaperStartDialog({ open, scenarioId, caseTitle, onClose }: Paper
               </li>
               <li className="flex items-start gap-2">
                 <FileText className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <span>
-                  <span className="font-semibold">{t('writing.paperMode.start.creditRule', { count: availability.creditsPerAssessment })}</span>
-                  <span className="block text-xs text-muted">
-                    {availability.unlimited
-                      ? t('writing.paperMode.picker.unlimited')
-                      : t('writing.paperMode.picker.remaining', { count: availability.remainingAssessments })}
+                {freeSample ? (
+                  <span className="font-semibold" data-testid="paper-free-sample-note">{t('freeSample.writing.paperNote')}</span>
+                ) : (
+                  <span>
+                    <span className="font-semibold">{t('writing.paperMode.start.creditRule', { count: availability.creditsPerAssessment })}</span>
+                    <span className="block text-xs text-muted">
+                      {availability.unlimited
+                        ? t('writing.paperMode.picker.unlimited')
+                        : t('writing.paperMode.picker.remaining', { count: availability.remainingAssessments })}
+                    </span>
                   </span>
-                </span>
+                )}
               </li>
             </ul>
           ) : loading ? (

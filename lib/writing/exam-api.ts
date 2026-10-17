@@ -13,6 +13,7 @@
 import { apiClient } from '../api';
 import type { BulkActionResultDto } from '../types/admin';
 import type {
+  WritingAnswerLeakAuditDto,
   WritingCaseNoteAuditDto,
   WritingTaskDto,
   WritingTaskUpsertDto,
@@ -78,6 +79,17 @@ export const updateWritingTask = (taskId: string, payload: WritingTaskUpsertDto)
 /** Read-only case-note completeness audit: tasks whose stored rows look like a value was lost in extraction. */
 export const getWritingCaseNoteAudit = (status: 'published' | 'draft' | 'archived' | 'all' = 'published') =>
   apiClient.get<WritingCaseNoteAuditDto>(`/v1/admin/writing/tasks/case-note-audit${qs({ status })}`);
+
+/** On-demand answer-key exposure audit: every task's case-note PDF (pages withheld from candidates) and leaked note lines. */
+export const getWritingAnswerLeakAudit = (status: 'published' | 'draft' | 'archived' | 'all' = 'published') =>
+  apiClient.get<WritingAnswerLeakAuditDto>(`/v1/admin/writing/tasks/answer-leak-audit${qs({ status })}`);
+
+/** Removes a leaked model-answer letter block from one task's stored case-note rows. */
+export const removeWritingLeakedNotes = (taskId: string) =>
+  apiClient.post<{ scenarioId: string; removed: number }>(
+    p('/v1/admin/writing/tasks/{id}/answer-leak-audit/remove-leaked-notes', { id: taskId }),
+    {},
+  );
 
 export const validateWritingTask = (taskId: string) =>
   apiClient.get<WritingTaskValidationDto>(p('/v1/admin/writing/tasks/{id}/validate', { id: taskId }));

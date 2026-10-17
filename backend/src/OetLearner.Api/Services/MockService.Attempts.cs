@@ -1253,7 +1253,7 @@ public sealed partial class MockService
         {
             payload["aiTrustBoundary"] = new
             {
-                disclaimer = "Reading & Listening are auto-scored against the official answer key; Speaking & Writing are marked by a human examiner, not AI. Treat this as practice guidance, not an official exam result.",
+                disclaimer = "Reading & Listening are auto-scored against the official answer key; Speaking & Writing are marked by a human examiner. Treat this as practice guidance, not an official exam result.",
                 provenanceLabel = "Human-marked Speaking/Writing · auto-scored Reading/Listening",
                 methodLabel = "Examiner-marked mock exam"
             };
@@ -1262,9 +1262,9 @@ public sealed partial class MockService
         {
             payload["aiTrustBoundary"] = new
             {
-                disclaimer = "Reading & Listening are auto-scored against the official answer key; Speaking was scored by AI (your exam was inside the 7-day window, or you chose AI). Treat this as practice guidance, not an official exam result.",
-                provenanceLabel = "AI-scored Speaking · auto-scored Reading/Listening",
-                methodLabel = "AI-assisted mock exam"
+                disclaimer = "Reading & Listening are auto-scored against the official answer key; Speaking was scored on the platform (your exam was inside the 7-day window, or you chose the platform assessment). Treat this as practice guidance, not an official exam result.",
+                provenanceLabel = "Platform-scored Speaking · auto-scored Reading/Listening",
+                methodLabel = "Platform-assessed mock exam"
             };
         }
         else

@@ -325,7 +325,7 @@ export default function WritingSubmissionResultsPage() {
             eyebrow={t('writing.submissions.results.eyebrow')}
             icon={Award}
             title={assessment.scoreLabel}
-            subtitle="An AI-generated practice estimate, not an official OET result."
+            subtitle={t('writing.submissions.results.scoreSubtitle')}
             gaugeValue={gaugePercent(practiceScore, OET_SCALED_MAX)}
             gaugeCenter={
               <>
@@ -333,7 +333,7 @@ export default function WritingSubmissionResultsPage() {
                 <WritingPassCelebration score={practiceScore} onceKey={`writing-result:${submissionId}`} />
               </>
             }
-            gaugeLabel={assessment.scoreRange ?? assessment.gradeBand ?? 'AI estimate'}
+            gaugeLabel={assessment.scoreRange ?? assessment.gradeBand ?? t('writing.submissions.results.scoreLabel')}
             gaugeColor={writingGaugeColor(practiceScore, writingPassMark)}
             stats={[
               { label: 'Score', value: <span data-testid="ai-estimated-score"><CountUp value={practiceScore} suffix={`/${OET_SCALED_MAX}`} /></span>, tone: 'info', icon: <Award /> },

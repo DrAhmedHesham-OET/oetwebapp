@@ -169,7 +169,7 @@ public sealed class AiQuotaService(
             return new AiQuotaDecision(
                 Allowed: false,
                 ErrorCode: "feature_disabled",
-                ErrorMessage: "This AI feature is temporarily disabled by an administrator.",
+                ErrorMessage: "This feature is temporarily disabled by an administrator.",
                 PolicyTrace: $"feature_disabled.{featureCode}",
                 GlobalPolicy: global, Plan: null, Override: null,
                 TokensUsedThisPeriod: 0, TokensCapThisPeriod: 0);
@@ -188,7 +188,7 @@ public sealed class AiQuotaService(
                 return new AiQuotaDecision(
                     Allowed: false,
                     ErrorCode: "kill_switch",
-                    ErrorMessage: global.KillSwitchReason ?? "AI is temporarily disabled by an administrator.",
+                    ErrorMessage: global.KillSwitchReason ?? "This feature is temporarily disabled by an administrator.",
                     PolicyTrace: $"kill_switch.{global.KillSwitchScope}",
                     GlobalPolicy: global, Plan: null, Override: null,
                     TokensUsedThisPeriod: 0, TokensCapThisPeriod: 0);
@@ -211,7 +211,7 @@ public sealed class AiQuotaService(
             return new AiQuotaDecision(
                 Allowed: false,
                 ErrorCode: "global_budget_exhausted",
-                ErrorMessage: "Platform AI budget has been reached. Try again after the next budget cycle.",
+                ErrorMessage: "This feature is temporarily unavailable. Please try again later.",
                 PolicyTrace: "global_budget.hard_kill",
                 GlobalPolicy: global, Plan: null, Override: null,
                 TokensUsedThisPeriod: 0, TokensCapThisPeriod: 0);
@@ -267,7 +267,7 @@ public sealed class AiQuotaService(
             return new AiQuotaDecision(
                 Allowed: false,
                 ErrorCode: "user_disabled",
-                ErrorMessage: userOverride.Reason ?? "AI access has been disabled for this account.",
+                ErrorMessage: userOverride.Reason ?? "Access to this feature has been disabled for this account.",
                 PolicyTrace: "override.user_disabled",
                 GlobalPolicy: global, Plan: null, Override: userOverride,
                 TokensUsedThisPeriod: 0, TokensCapThisPeriod: 0);
@@ -317,7 +317,7 @@ public sealed class AiQuotaService(
             return new AiQuotaDecision(
                 Allowed: false,
                 ErrorCode: "feature_not_in_plan",
-                ErrorMessage: "Your plan does not include this AI feature.",
+                ErrorMessage: "Your plan does not include this feature.",
                 PolicyTrace: $"plan.feature_gate.{featureCode}",
                 GlobalPolicy: global, Plan: plan, Override: userOverride,
                 TokensUsedThisPeriod: 0, TokensCapThisPeriod: 0);

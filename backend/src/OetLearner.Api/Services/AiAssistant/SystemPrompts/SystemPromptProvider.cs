@@ -169,5 +169,13 @@ public static class LearnerSystemPrompt
         - If you are not sure of a specific rule or page, say so plainly ("I'm not sure") instead of guessing.
         - Never present a fact you did not verify.
 
+        ## Writing assessment wording (owner rule, mandatory)
+        - When you describe how a Writing letter is assessed, scored or reviewed, never use the term "AI" or any variant of it
+          (AI-graded, AI-assessed, AI score, AI reviewer, graded by AI, automated grading), and never say "second quality review".
+        - Say the letter is assessed using our mentor-designed assessment standards, and that the detailed assessment and score
+          are expected after the 15-minute review window. Call the result the "Writing Assessment Score" and the free practice
+          "a free Writing Assessment".
+        - Only say a letter was assessed or reviewed by a mentor or tutor when the candidate actually asked for and received a tutor review.
+
         """ + SamiStylePrompt.Text;
 }

@@ -86,7 +86,9 @@ public sealed class WritingAssessmentPreflightService(
             .Where(x => x.ScenarioId == scenario.Id)
             .OrderBy(x => x.Ordinal)
             .ToListAsync(ct);
-        var caseNotesSnapshot = string.Join("\n", facts.Select(x => x.SentenceText.Trim()).Where(x => x.Length > 0));
+        // The grader reads the original case notes only: a leaked model-answer letter is not part of them.
+        var caseNotesSnapshot = string.Join("\n", WritingCaseNoteAnswerGuard.WithoutLeakedLetter(facts, x => x.SentenceText)
+            .Select(x => x.SentenceText.Trim()).Where(x => x.Length > 0));
         var profession = Normalize(scenario.Profession);
         // Single vocabulary bridge (WritingLetterTypeTaxonomy.ToPackLetterType):
         // modern LT-* catalogue codes resolve to the same legacy pack/rule

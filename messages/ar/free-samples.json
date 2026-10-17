@@ -7,5 +7,13 @@
   "freeSample.completed": "اكتملت العيّنة المجانية",
   "freeSample.unavailable": "العيّنة المجانية غير متاحة لمهنتك المسجّلة.",
   "freeSample.inProgress": "جارٍ معالجة نتيجتك",
-  "freeSample.viewResult": "عرض النتيجة"
+  "freeSample.viewResult": "عرض النتيجة",
+  "freeSample.viewPreviousResult": "عرض النتيجة السابقة",
+  "freeSample.completedExplained": "اكتملت العيّنة المجانية. لقد استُخدمت عيّنتك المجانية؛ اختر مهمة من مكتبة التدريب لمواصلة التدرّب.",
+  "freeSample.loadError": "تعذّر تحميل عيّنتك المجانية. يُرجى المحاولة مرة أخرى، وإذا استمرت المشكلة فتواصل مع الدعم.",
+  "freeSample.retry": "حاول مرة أخرى",
+  "freeSample.contactSupport": "تواصل مع الدعم",
+  "freeSample.writing.format.title": "اختر صيغة الكتابة",
+  "freeSample.writing.format.note": "هذا هو تقييم الكتابة المجاني الخاص بك، لذلك لن تُستخدم أي نقاط للكتابة. ستعمل على ملاحظات الحالة المخصصة لمهنتك المسجّلة.",
+  "freeSample.writing.paperNote": "هذا هو تقييم الكتابة المجاني الخاص بك. لن تُستخدم أي نقاط للكتابة."
 }

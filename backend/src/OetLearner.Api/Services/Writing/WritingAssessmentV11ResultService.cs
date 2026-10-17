@@ -223,7 +223,7 @@ public sealed class WritingAssessmentV11ResultService(LearnerDbContext db, TimeP
             string.Empty,
             string.Empty,
             score,
-            "AI Estimated Practice Score — not an official OET result",
+            "Writing Assessment Score",
             gradeBand,
             report.ScoreRange,
             report.ConfidenceLabel,

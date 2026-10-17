@@ -26,7 +26,7 @@ public static class SpeakingSimulationV11Contracts
     public const string RubricVersion = "speaking-simulation-v1.1-rubric";
     public const string CalibrationVersion = "speaking-simulation-v1.1-calibration";
     public const int DefaultSilencePromptThresholdMs = 12_000;
-    public const string GraphDisclaimer = "AI Estimated Practice Score — not an official OET result";
+    public const string GraphDisclaimer = "Speaking Assessment Score";
 
     public static readonly SpeakingSimulationV11RubricCriteria RubricCriteria = new(
     [

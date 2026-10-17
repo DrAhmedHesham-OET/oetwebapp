@@ -1334,11 +1334,11 @@ public partial class LearnerService(
     private static string BuildAiMethodLabel(string subtestCode)
         => (subtestCode ?? string.Empty).Trim().ToLowerInvariant() switch
         {
-            "writing" => "AI-assisted writing evaluation",
-            "speaking" => "AI-assisted speaking evaluation",
+            "writing" => "Writing assessment",
+            "speaking" => "Speaking assessment",
             "reading" => "Auto-scored reading evaluation",
             "listening" => "Auto-scored listening evaluation",
-            _ => "AI-assisted practice evaluation"
+            _ => "Practice assessment"
         };
 
     private static bool ShouldRecommendHumanReview(ConfidenceBand band)

@@ -112,7 +112,7 @@ export function WritingDualAssessmentSection({ evaluationId, tutorPollMs = 30000
 
   if (!data) {
     return (
-      <Card padding="lg" role="status" aria-busy="true" aria-label="Loading AI and tutor assessment…">
+      <Card padding="lg" role="status" aria-busy="true" aria-label="Loading assessment and tutor scores…">
         <Skeleton className="h-5 w-56 max-w-full" aria-hidden />
         <Skeleton lines={4} className="mt-4" aria-hidden />
       </Card>
@@ -130,7 +130,7 @@ export function WritingDualAssessmentSection({ evaluationId, tutorPollMs = 30000
       <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <p className="eyebrow text-muted">Dual assessment</p>
-          <h2 className="mt-1 text-lg font-bold text-navy">AI estimate vs. tutor (expert) score</h2>
+          <h2 className="mt-1 text-lg font-bold text-navy">Writing Assessment Score vs. tutor (expert) score</h2>
           <p className="mt-1 text-xs text-muted">
             Both are advisory. Only an OET test centre can issue an official score.
           </p>
@@ -152,7 +152,7 @@ export function WritingDualAssessmentSection({ evaluationId, tutorPollMs = 30000
               <th scope="col" className="px-4 py-2 text-start font-semibold">Criterion</th>
               <th scope="col" className="px-4 py-2 text-center font-semibold">
                 <span className="inline-flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> AI estimate
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> Assessment score
                 </span>
               </th>
               <th scope="col" className="px-4 py-2 text-center font-semibold">
@@ -160,7 +160,7 @@ export function WritingDualAssessmentSection({ evaluationId, tutorPollMs = 30000
                   <UserCheck className="h-3.5 w-3.5" aria-hidden="true" /> Tutor score
                 </span>
               </th>
-              <th scope="col" className="px-4 py-2 text-center font-semibold" aria-label="Delta between AI and tutor scores">Δ</th>
+              <th scope="col" className="px-4 py-2 text-center font-semibold" aria-label="Delta between assessment and tutor scores">Δ</th>
             </tr>
           </thead>
           <tbody>
@@ -210,7 +210,7 @@ export function WritingDualAssessmentSection({ evaluationId, tutorPollMs = 30000
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <p>
             Tutor (expert) score is pending. Once an expert reviewer submits, their assessment will appear
-            here alongside the AI estimate so you can compare both.
+            here alongside the Writing Assessment Score so you can compare both.
           </p>
         </div>
       )}

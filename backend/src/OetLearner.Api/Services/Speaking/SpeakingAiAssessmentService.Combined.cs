@@ -64,7 +64,7 @@ public sealed partial class SpeakingAiAssessmentService
                 .OrderByDescending(t => t.GeneratedAt)
                 .FirstOrDefaultAsync(ct)
                 ?? throw ApiException.Conflict("speaking_session_no_transcript",
-                    "An AI assessment requires a transcript. Wait for transcription to complete and try again.");
+                    "An assessment requires a transcript. Wait for transcription to complete and try again.");
 
             // Ordered in memory (SQLite cannot ORDER BY a DateTimeOffset; a session has a handful of rows).
             var grade = (await db.SpeakingAiAssessments.AsNoTracking().Where(a => a.SpeakingSessionId == sessionId).ToListAsync(ct))

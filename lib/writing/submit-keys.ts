@@ -60,7 +60,7 @@ export function toCandidateSafeWritingErrorMessage(err: unknown, fallback: strin
   const message = err instanceof Error ? err.message : '';
   // Internal identifiers (rule/check ids, provider and model names) never reach the learner either.
   if (
-    /profession_pack|letter_type_pack|recipient_unknown|case_note_pages|task_classification|SqlException|Npgsql|NullReference|at OetLearner\.|Unhandled exception|BUILTIN|\bOW-?\d|DH-W|G-W-|\bOA\d*-\d|\bclaude|anthropic|openai|\bgpt|\bcodex|\bjev\b|sidecar|\bprovider\b/i.test(
+    /profession_pack|letter_type_pack|recipient_unknown|case_note_pages|task_classification|SqlException|Npgsql|NullReference|at OetLearner\.|Unhandled exception|BUILTIN|\bOW-?\d|DH-W|G-W-|\bOA\d*-\d|\bclaude|anthropic|openai|\bgpt|\bcodex|\bjev\b|sidecar|\bprovider\b|\bAI\b|artificial intelligence/i.test(
       message,
     )
   ) {

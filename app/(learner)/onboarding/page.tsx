@@ -30,9 +30,9 @@ const STEPS = [
     icon: BarChart3,
     heading: 'Your personalised learning journey',
     description:
-      'Our platform adapts to your strengths and weaknesses. Set your goals, then follow your AI-generated study plan to improve where it matters most.',
+      'Our platform adapts to your strengths and weaknesses. Set your goals, then follow your personalised study plan to improve where it matters most.',
     details: [
-      'AI-powered practice tasks with detailed feedback on all 4 sub-tests',
+      'Practice tasks with detailed feedback on all 4 sub-tests',
       'Expert human review available for Writing and Speaking',
       'Progress tracking with readiness estimates for your exam date',
     ],

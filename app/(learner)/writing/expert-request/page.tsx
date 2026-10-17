@@ -123,7 +123,7 @@ function WritingExpertReviewContent() {
         eyebrow="Human-in-the-loop"
         icon={ShieldCheck}
         title="Request Tutor Review"
-        description="Tutor reviews are conducted by certified OET trainers. Unlike AI evaluations, these provide nuanced human judgment and specific pedagogical advice. Turnaround times are guaranteed."
+        description="Tutor reviews are conducted by certified OET trainers and provide nuanced human judgment and specific pedagogical advice. Turnaround times are guaranteed."
         aside={
           <Button asChild variant="outline" size="sm">
             <Link href={submissionId ? `/writing/result?id=${submissionId}` : '/writing'}>

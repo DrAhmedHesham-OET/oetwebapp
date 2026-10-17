@@ -156,7 +156,7 @@ public sealed record AiBudgetReservation(
 /// BEFORE any provider call, so zero cost was incurred for the refused
 /// request.</summary>
 public sealed class AiBudgetExhaustedException(string reason)
-    : InvalidOperationException("Platform AI budget has been reached. Try again after the next budget cycle.")
+    : InvalidOperationException("This feature is temporarily unavailable. Please try again later.")
 {
     public string Reason { get; } = reason;
 }

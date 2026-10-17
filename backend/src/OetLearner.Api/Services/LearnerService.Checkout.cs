@@ -406,13 +406,13 @@ public partial class LearnerService
                 if (readingTests is not null)
                     features.Add($"{readingTests} OET Reading practice exam{(readingTests == 1 ? string.Empty : "s")}");
                 if (unlimitedGrading || flexibleCredits > 0)
-                    features.Add("Writing letters assessed with a second quality review");
+                    features.Add("Writing letter assessments");
                 if (priorityQueue) features.Add("Priority assessment queue");
                 features.Add(access);
                 break;
             case "writing":
                 features.Add($"{writingCredits} OET Writing letter assessment{(writingCredits == 1 ? string.Empty : "s")}");
-                features.Add("Every letter assessed with a second quality review");
+                features.Add("Every letter assessed against OET Writing criteria");
                 features.Add("Detailed assessment typically released after a minimum 15-minute review window");
                 features.Add("Based on Dr Hesham's lectures and exclusive Rulebook");
                 features.Add("Criterion-by-criterion feedback aligned with OET Writing criteria");

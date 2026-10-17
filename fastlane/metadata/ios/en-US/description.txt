@@ -6,7 +6,7 @@ FEATURES
 - OET preparation courses and structured learning materials, including the Course Materials library.
 - Listening Practice: computer-based Part A/B/C practice and full exams with full transcripts and review.
 - Reading Practice: timed Part A/B/C and Full Exam practice with a simplified Practice Hub.
-- Writing Assessment: letters are assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, with a second quality review and detailed feedback.
+- Writing Assessment: letters are assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, with detailed feedback.
 - Speaking Assessment: practise realistic OET-style role-plays with a live virtual patient, with microphone capture and playback.
 - Practice Spelling and recall resources for exam-critical vocabulary.
 - Profession-specific content for eligible healthcare professions.

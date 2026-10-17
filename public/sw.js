@@ -25,9 +25,11 @@
  * v9 purges cached Writing submission / Past-submissions / mock-session bodies: their
  * release countdown is anchored to the response's own `serverNow`, so a cached copy
  * served offline would restore an old remaining time (10:00 on a return at 06:00).
+ * v10 purges cached /v1/media/{id}/content bodies: the old exam-media bypass was anchored on `^/v1/`, so through the
+ * /api/backend proxy a Writing case-note PDF (answer page included, P0 17 Oct 2026) was kept in Cache Storage.
  */
 
-const CACHE_VERSION = 'oet-v9';
+const CACHE_VERSION = 'oet-v10';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const API_CACHE = `${CACHE_VERSION}-api`;
 const CURRENT_CACHES = [STATIC_CACHE, API_CACHE];
@@ -60,7 +62,8 @@ const MEDIA_CDN_HOST = /\.b-cdn\.net$/i;
 //    no Vary, so a cached copy would replay indefinitely.
 // Both are large one-play-only bodies; caching them is a quota cost with no
 // offline benefit, because an attempt cannot be scored offline anyway.
-const EXAM_MEDIA_API = /^\/v1\/(media\/[^/]+\/content|listening\/audio\/)/i;
+// Unanchored: the browser reaches the API through the /api/backend proxy, so the path never starts with /v1/.
+const EXAM_MEDIA_API = /\/v1\/(media\/[^/]+\/content|listening\/audio\/)/i;
 
 // Writing drafts must always come from the server: a cached GET (up to 24 h
 // old) could restore older text and a stale version over newer work. Unanchored

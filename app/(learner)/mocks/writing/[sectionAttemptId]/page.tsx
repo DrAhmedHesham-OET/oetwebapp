@@ -144,7 +144,7 @@ export default function MockWritingSectionPage() {
               disabled={phase !== 'editing'}
               spellCheck={phase !== 'editing'}
               showFontSizeControls
-              placeholder={phase === 'reading' ? 'The editor unlocks after the 5-minute reading window.' : 'Write your letter here. AI and grammar assistance are disabled.'}
+              placeholder={phase === 'reading' ? 'The editor unlocks after the 5-minute reading window.' : 'Write your letter here. Hints and grammar assistance are disabled.'}
               className="h-[560px]"
             />
           </section>

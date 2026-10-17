@@ -54,7 +54,7 @@ public static class AiControlPlaneProblemMapper
         AiOperationConflictException conflict => new AiControlPlaneProblem(
             StatusCodes.Status409Conflict,
             conflict.ErrorCode,
-            "This AI request conflicts with a different request already registered for the same resource. Reload and try again with the latest version.",
+            "This request conflicts with a different request already registered for the same resource. Reload and try again with the latest version.",
             Retryable: false),
 
         // The work really happened; W2 stores a durable pointer, not the
@@ -63,7 +63,7 @@ public static class AiControlPlaneProblemMapper
         AiOperationDuplicateResultUnavailableException duplicate => new AiControlPlaneProblem(
             StatusCodes.Status409Conflict,
             duplicate.ErrorCode,
-            "This AI request was already completed. Reload the result instead of running it again.",
+            "This request was already completed. Reload the result instead of running it again.",
             Retryable: false,
             OperationId: duplicate.OperationId,
             State: duplicate.State.ToString()),
@@ -74,7 +74,7 @@ public static class AiControlPlaneProblemMapper
         AiOperationInFlightException inFlight => new AiControlPlaneProblem(
             StatusCodes.Status409Conflict,
             inFlight.ErrorCode,
-            "The same AI request is already running. Please try again in a moment.",
+            "The same request is already running. Please try again in a moment.",
             Retryable: true,
             RetryAfterSeconds: InFlightRetryAfterSeconds),
 
@@ -85,7 +85,7 @@ public static class AiControlPlaneProblemMapper
         AiFeaturePolicyRefusedException refused => new AiControlPlaneProblem(
             StatusCodes.Status503ServiceUnavailable,
             "ai_feature_policy_refused",
-            $"This AI feature is currently unavailable ({Sanitize(refused.Reason)}). Please try again later.",
+            $"This feature is currently unavailable ({Sanitize(refused.Reason)}). Please try again later.",
             Retryable: false),
 
         // Platform dollar ceiling reached BEFORE any provider call. 402 is
@@ -95,7 +95,7 @@ public static class AiControlPlaneProblemMapper
         AiBudgetExhaustedException budget => new AiControlPlaneProblem(
             StatusCodes.Status402PaymentRequired,
             Sanitize(budget.Reason),
-            "Platform AI budget has been reached. Try again after the next budget cycle.",
+            "This feature is temporarily unavailable. Please try again later.",
             Retryable: false),
 
         _ => null,

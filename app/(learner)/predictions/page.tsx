@@ -105,12 +105,12 @@ export default function ScoreEstimatorPage() {
     <>
       <LearnerPageHero
         title="Score Estimator"
-        description="AI-powered predictions based on your practice history and improvement trends."
+        description="Predictions based on your practice history and improvement trends."
         icon={TrendingUp}
       />
 
-      <InlineAlert variant="info" title="AI Practice Score">
-        AI Practice Score — not an official OET result. Reading and Listening predictions appear only after owner-approved score conversion is available.
+      <InlineAlert variant="info" title="Practice Score">
+        Practice Score. Reading and Listening predictions appear only after owner-approved score conversion is available.
       </InlineAlert>
 
       {loading ? (
@@ -203,7 +203,7 @@ export default function ScoreEstimatorPage() {
               <Card padding="lg" className="border-primary/30 bg-primary/10">
                 <LearnerSurfaceSectionHeader
                   icon={Target}
-                  title="Overall AI Practice Score"
+                  title="Overall Practice Score"
                 />
                 <div className="mt-3 grid grid-cols-1 gap-4 text-center sm:grid-cols-3">
                   <div>

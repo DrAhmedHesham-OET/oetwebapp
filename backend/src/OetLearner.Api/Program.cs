@@ -2127,6 +2127,11 @@ builder.Services.AddHttpClient("AzureDocIntel");
 builder.Services.AddSingleton<OetLearner.Api.Services.Content.PdfPigPdfTextExtractor>();
 builder.Services.AddSingleton<OetLearner.Api.Services.Content.IPdfTextExtractor,
     OetLearner.Api.Services.Content.AutoPdfTextExtractor>();
+// P0 answer-key guard (owner Final Fix Pack, 17 Oct 2026): withholds model-answer pages from candidate case-note PDFs.
+builder.Services.AddSingleton<OetLearner.Api.Services.Writing.IWritingCaseNotePdfService,
+    OetLearner.Api.Services.Writing.WritingCaseNotePdfService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingAnswerLeakAuditService,
+    OetLearner.Api.Services.Writing.WritingAnswerLeakAuditService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Content.IContentTextExtractionService,
     OetLearner.Api.Services.Content.ContentTextExtractionService>();
 // ContentTextExtractionWorker registers through AiCostBearingHostedServiceRegistration

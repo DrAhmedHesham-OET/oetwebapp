@@ -240,8 +240,8 @@ export default function WritingAnalyticsPage() {
               <Card padding="lg">
                 <LearnerSurfaceSectionHeader
                   eyebrow="Score snapshot"
-                  title="Latest AI estimate"
-                  description="Estimate only, not an official OET score. Tutor review may differ."
+                  title="Latest Writing Assessment Score"
+                  description="Tutor review may differ."
                   className="mb-5"
                 />
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

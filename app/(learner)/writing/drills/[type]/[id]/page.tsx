@@ -73,7 +73,7 @@ export default async function WritingDrillPlayerPage({
 
       <InlineAlert variant="warning" live="polite">
         <strong>Practice mode.</strong> This drill is graded automatically against an authored
-        answer key. It is not a substitute for teacher correction or the AI Writing Coach.
+        answer key. It is not a substitute for teacher correction or the Writing Coach.
       </InlineAlert>
 
       <DrillPlayer drill={drill} />

@@ -115,7 +115,7 @@ export default function PhraseSuggestionsPage() {
     <>
       <LearnerPageHero
         icon={Sparkles}
-        title="AI Phrase Coach"
+        title="Phrase Coach"
         description="Get intelligent suggestions to upgrade your vocabulary, fix grammar, and improve writing tone"
       />
 

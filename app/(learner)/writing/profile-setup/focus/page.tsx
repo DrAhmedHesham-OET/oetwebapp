@@ -150,7 +150,7 @@ export default function ProfileSetupFocusPage() {
                 />
                 <span>
                   <span className="block font-bold">Help improve the grader</span>
-                  <span className="block text-xs text-muted">Allow anonymised letters to refine the AI rubric. Off by default.</span>
+                  <span className="block text-xs text-muted">Allow anonymised letters to refine the assessment rubric. Off by default.</span>
                 </span>
               </label>
             </li>

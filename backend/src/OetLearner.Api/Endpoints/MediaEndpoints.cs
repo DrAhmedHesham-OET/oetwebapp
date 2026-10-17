@@ -4,6 +4,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.Writing;
 
 namespace OetLearner.Api.Endpoints;
 
@@ -122,6 +123,14 @@ public static class MediaEndpoints
             Url = $"/v1/media/{asset.Id}/content",
         });
     }
+
+    /// <summary>True for a Writing task's stimulus (case-note) PDF, or a Writing paper's case-notes / question-paper file.</summary>
+    private static async Task<bool> IsWritingCaseNoteAssetAsync(LearnerDbContext db, string mediaAssetId, CancellationToken ct)
+        => await db.WritingScenarios.AsNoTracking().AnyAsync(s => s.StimulusPdfMediaAssetId == mediaAssetId, ct)
+           || await db.ContentPaperAssets.AsNoTracking().AnyAsync(a => a.MediaAssetId == mediaAssetId
+                && a.Paper != null
+                && a.Paper.SubtestCode == "writing"
+                && (a.Role == PaperAssetRole.CaseNotes || a.Role == PaperAssetRole.QuestionPaper), ct);
 
     private static string DeriveMediaKind(string mimeType)
     {
@@ -249,6 +258,7 @@ public static class MediaEndpoints
         LearnerDbContext db,
         OetLearner.Api.Services.Content.IFileStorage storage,
         MediaAssetAccessService access,
+        IWritingCaseNotePdfService caseNotePdfs,
         CancellationToken ct)
     {
         var media = await db.MediaAssets.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id, ct);
@@ -256,6 +266,39 @@ public static class MediaEndpoints
         if (media.Status != MediaAssetStatus.Ready) return Results.NotFound();
         if (string.IsNullOrWhiteSpace(media.StoragePath)) return Results.NotFound();
         if (!await access.CanAccessAsync(http.User, media, ct)) return Results.NotFound();
+
+        // P0 (owner Final Fix Pack, 17 Oct 2026): a Writing case-note PDF never reaches a candidate (or tutor) with a model
+        // answer / sample letter page in it. Admins keep the stored original so they can see and repair it.
+        var isAdmin = string.Equals(http.User.FindFirstValue(ClaimTypes.Role), ApplicationUserRoles.Admin, StringComparison.OrdinalIgnoreCase);
+        if (!isAdmin
+            && string.Equals(media.MimeType, "application/pdf", StringComparison.OrdinalIgnoreCase)
+            && await IsWritingCaseNoteAssetAsync(db, id, ct))
+        {
+            WritingCaseNotePdfScan scan;
+            try
+            {
+                scan = await caseNotePdfs.GetScanAsync(media.Id, media.StoragePath, storage, ct);
+            }
+            catch (FileNotFoundException)
+            {
+                return Results.NotFound();
+            }
+
+            if (scan.WithholdsOriginal)
+            {
+                if (scan.CandidatePdf is null)
+                {
+                    return Results.Json(
+                        new { code = "writing_task_incomplete", message = "This writing task is being updated and cannot be opened yet. You have not been charged. Please choose another task." },
+                        statusCode: StatusCodes.Status409Conflict);
+                }
+
+                http.Response.Headers.CacheControl = "private, no-store";
+                http.Response.Headers.Vary = "Authorization";
+                http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                return Results.File(scan.CandidatePdf, media.MimeType, media.OriginalFilename);
+            }
+        }
 
         // Scored Listening audio is a server-controlled playback asset. Do not
         // expose the generic media download disposition or byte-range seeking

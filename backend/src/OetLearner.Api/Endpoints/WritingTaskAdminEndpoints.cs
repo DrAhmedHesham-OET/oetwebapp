@@ -46,6 +46,12 @@ public static class WritingTaskAdminEndpoints
         // a value (DOB, range of movement ...) was lost in extraction. Read-only; never blocks anything.
         group.MapGet("/case-note-audit", CaseNoteAudit).WithAdminRead("AdminContentRead");
 
+        // P0 answer-key exposure audit (owner Final Fix Pack, 17 Oct 2026): per task, the case-note PDF (asset id, size, version
+        // fingerprint, per-page verdict) and any model-answer letter that leaked into the stored notes. On-demand, admin-only,
+        // no AI call. The POST removes a leaked letter block from one task's stored notes (explicit admin click, audited).
+        group.MapGet("/answer-leak-audit", AnswerLeakAudit).WithAdminRead("AdminContentRead");
+        group.MapPost("/{id:guid}/answer-leak-audit/remove-leaked-notes", RemoveLeakedNotes).WithAdminWrite("AdminContentWrite");
+
         // Full-catalogue release gate (§22/§15): enumerates EVERY published
         // candidate-facing scenario from the live application model and runs
         // the same resolvers candidate grading depends on. A non-zero
@@ -224,6 +230,23 @@ public static class WritingTaskAdminEndpoints
         [FromQuery] string? status,
         CancellationToken ct = default)
         => Results.Ok(await service.GetCaseNoteAuditAsync(status, ct));
+
+    private static async Task<IResult> AnswerLeakAudit(
+        IWritingAnswerLeakAuditService service,
+        [FromQuery] string? status,
+        CancellationToken ct = default)
+        => Results.Ok(await service.RunAsync(status, ct));
+
+    private static async Task<IResult> RemoveLeakedNotes(
+        IWritingAnswerLeakAuditService service,
+        HttpContext http,
+        Guid id,
+        CancellationToken ct = default)
+    {
+        var actor = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "admin";
+        var removed = await service.RemoveLeakedNotesAsync(id, actor, ct);
+        return removed is null ? TaskNotFound() : Results.Ok(new { scenarioId = id, removed });
+    }
 
     private static async Task<IResult> CatalogueCompatibility(
         IWritingCataloguePreflightService service,

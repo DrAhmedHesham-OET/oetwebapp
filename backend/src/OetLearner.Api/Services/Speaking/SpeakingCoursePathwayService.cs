@@ -63,7 +63,7 @@ public sealed class SpeakingCoursePathwayService(LearnerDbContext db)
             "A scenario drawn from your profession (Nursing, Medicine, etc.) at a realistic exam difficulty.",
             SpeakingPathwayActivityKind.RolePlay),
         new("recorded-mock-test-1", 14, "Recorded Mock Test #1",
-            "Sit a full two-role-play mock with recording. AI scores all nine criteria and flags rulebook violations.",
+            "Sit a full two-role-play mock with recording. All nine criteria are scored and rulebook violations are flagged.",
             SpeakingPathwayActivityKind.Mock),
         new("feedback-and-drills", 15, "Feedback and Drills",
             "Targeted drills derived from your mock — typically Empathy + Lay-Language + Signposting for most learners.",

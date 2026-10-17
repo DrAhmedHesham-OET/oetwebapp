@@ -170,7 +170,7 @@ export async function fetchWritingResult(resultId: string): Promise<WritingResul
     confidenceBand: toConfidence(summary.confidenceBand),
     confidenceLabel: summary.confidenceLabel ?? `${toConfidence(summary.confidenceBand)} confidence practice estimate`,
     learnerDisclaimer: summary.learnerDisclaimer ?? `Practice estimate only. This is not an official ${summary.examFamilyLabel ?? 'exam'} score.`,
-    methodLabel: summary.methodLabel ?? 'AI-assisted practice evaluation',
+    methodLabel: summary.methodLabel ?? 'Practice assessment',
     provenanceLabel: summary.provenanceLabel ?? `${summary.examFamilyLabel ?? 'Exam'} practice estimate`,
     humanReviewRecommended: Boolean(summary.humanReviewRecommended),
     escalationRecommended: Boolean(summary.escalationRecommended),
