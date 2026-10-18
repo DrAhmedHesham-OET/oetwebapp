@@ -8,6 +8,7 @@ import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { DataTable, type Column } from '@/components/ui/data-table';
@@ -775,18 +776,19 @@ function AdminNotificationsPageInner() {
     <div key="policies" className="space-y-6">
       <Card>
         <CardHeader className="flex-col items-start gap-1">
-          <CardTitle>Role-wide Channel Governance</CardTitle>
-          <CardDescription>These switches apply before per-event policy and account preferences. Use them when an entire audience channel needs to be paused or restored.</CardDescription>
+          <div className="flex items-center gap-1">
+            <CardTitle>Channels by role</CardTitle>
+            <InfoTip label="About channels by role">
+              These switches apply before per-event policy and account preferences. Use them to pause or restore a whole audience channel.
+            </InfoTip>
+          </div>
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 md:grid-cols-3">
             {AUDIENCE_ROLES.map((audienceRole) => (
               <div key={audienceRole} className="rounded-admin border border-admin-border bg-admin-bg-subtle p-3 shadow-admin-sm">
                 <div className="mb-3 flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold capitalize text-admin-fg-strong">{audienceRole}</p>
-                    <p className="text-xs text-admin-fg-muted">Role-wide delivery controls.</p>
-                  </div>
+                  <p className="text-sm font-semibold capitalize text-admin-fg-strong">{audienceRole}</p>
                   <Badge variant="default">{GLOBAL_CHANNELS.filter((channel) => globalChannelEnabledByAudience[audienceRole][channel.key]).length}/3 on</Badge>
                 </div>
                 <div className="space-y-2">
@@ -824,8 +826,7 @@ function AdminNotificationsPageInner() {
       {AUDIENCE_ROLES.map((audienceRole) => (
         <Card key={audienceRole}>
           <CardHeader className="flex-col items-start gap-1">
-            <CardTitle>{`${audienceRole.charAt(0).toUpperCase()}${audienceRole.slice(1)} Policy Matrix`}</CardTitle>
-            <CardDescription>{`Per-event channel policy for ${audienceRole} notifications. Email modes are off, immediate, or daily digest.`}</CardDescription>
+            <CardTitle>{`${audienceRole.charAt(0).toUpperCase()}${audienceRole.slice(1)} policies`}</CardTitle>
           </CardHeader>
           <CardContent>
             <DataTable
@@ -842,10 +843,13 @@ function AdminNotificationsPageInner() {
   const mailboxCard = (
       <Card>
         <CardHeader className="flex-col items-start gap-1">
-          <CardTitle>Transactional Mailbox</CardTitle>
-          <CardDescription>
-            Inspect one address and unblock it from the Brevo transactional blocklist. Marketing unsubscribe stays independent of OTP, verification, and password-reset mail. Do not mass-unblock.
-          </CardDescription>
+          <div className="flex items-center gap-1">
+            <CardTitle>Mailbox</CardTitle>
+            <InfoTip label="About mailbox unblock">
+              Marketing unsubscribe stays independent of OTP, verification and password-reset mail.
+            </InfoTip>
+          </div>
+          <CardDescription>Inspect or unblock one address (Brevo blocklist). Do not mass-unblock.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <Input
@@ -918,8 +922,7 @@ function AdminNotificationsPageInner() {
   const testSendCard = (
         <Card>
           <CardHeader className="flex-col items-start gap-1">
-            <CardTitle>Email Preview &amp; Test Send</CardTitle>
-            <CardDescription>Email rendering stays server-owned in this rollout. Use the catalog preview below and send a real test email without editing HTML.</CardDescription>
+            <CardTitle>Test email</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-4 md:grid-cols-2">
@@ -978,8 +981,7 @@ function AdminNotificationsPageInner() {
   const deliveryHealthCard = (
         <Card>
           <CardHeader className="flex-col items-start gap-1">
-            <CardTitle>Delivery Health</CardTitle>
-            <CardDescription>Recent delivery attempts and failed queue entries stay visible here so admins can react before notifications silently degrade.</CardDescription>
+            <CardTitle>Delivery health</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -1012,7 +1014,7 @@ function AdminNotificationsPageInner() {
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-admin-fg-muted">No channel telemetry has been recorded yet.</p>
+              <p className="text-sm text-admin-fg-muted">No channel data yet.</p>
             )}
           </CardContent>
         </Card>
@@ -1021,14 +1023,13 @@ function AdminNotificationsPageInner() {
   const failureQueueCard = (
         <Card>
           <CardHeader className="flex-col items-start gap-1">
-            <CardTitle>Failure Queue</CardTitle>
-            <CardDescription>Manual visibility into delivery failures and threshold-triggered alert candidates.</CardDescription>
+            <CardTitle>Failures</CardTitle>
           </CardHeader>
           <CardContent>
             {health?.failureQueue?.length ? (
               <DataTable columns={failureQueueColumns} data={health.failureQueue} keyExtractor={(row) => `${row.eventId}:${row.channel}:${row.attemptedAt}`} />
             ) : (
-              <p className="text-sm text-admin-fg-muted">No failed or expired deliveries are currently queued for investigation.</p>
+              <p className="text-sm text-admin-fg-muted">No failed or expired deliveries.</p>
             )}
           </CardContent>
         </Card>
@@ -1037,8 +1038,7 @@ function AdminNotificationsPageInner() {
   const recentDeliveriesCard = (
         <Card>
           <CardHeader className="flex-col items-start gap-1">
-            <CardTitle>Recent Deliveries</CardTitle>
-            <CardDescription>Latest delivery attempts across in-app, email, and push channels.</CardDescription>
+            <CardTitle>Recent deliveries</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="rounded-admin border border-admin-border bg-admin-bg-subtle p-3">
@@ -1130,7 +1130,7 @@ function AdminNotificationsPageInner() {
                 </div>
               </>
             ) : (
-              <p className="text-sm text-admin-fg-muted">No delivery attempts have been recorded yet.</p>
+              <p className="text-sm text-admin-fg-muted">No deliveries yet.</p>
             )}
           </CardContent>
         </Card>
@@ -1139,8 +1139,7 @@ function AdminNotificationsPageInner() {
   const auditCard = (
       <Card>
         <CardHeader className="flex-col items-start gap-1">
-          <CardTitle>Policy Change Audit Trail</CardTitle>
-          <CardDescription>Every policy update is written into the existing admin audit stream. Manual test sends also land in audit logs for traceability.</CardDescription>
+          <CardTitle>Policy changes</CardTitle>
         </CardHeader>
         <CardContent>
           {auditRows.length ? (
@@ -1171,7 +1170,7 @@ function AdminNotificationsPageInner() {
               keyExtractor={(row) => row.id}
             />
           ) : (
-            <p className="text-sm text-admin-fg-muted">No notification policy audit rows have been recorded yet.</p>
+            <p className="text-sm text-admin-fg-muted">No policy changes yet.</p>
           )}
         </CardContent>
       </Card>
@@ -1210,7 +1209,7 @@ function AdminNotificationsPageInner() {
   return (
     <AdminTableLayout
       title="Notifications"
-      description="Govern learner, tutor, and admin delivery from one operational surface: role-wide switches, per-event policy, delivery health, test email, and audit visibility."
+      description="Delivery policy, health, test email and audit for every role."
       breadcrumbs={breadcrumbs}
       actions={headerActions}
       banner={kpiBanner}
@@ -1226,8 +1225,8 @@ function AdminNotificationsPageInner() {
         emptyContent={(
           <EmptyState
             illustration={<Bell />}
-            title="No notification governance data is available yet"
-            description="Reload after the first notification events and policy rows have been generated."
+            title="No notification data yet"
+            description="Refresh after the first events arrive."
           />
         )}
       >

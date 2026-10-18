@@ -3,9 +3,12 @@
 import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
+import { CardContent } from '@/components/admin/ui/card';
 import { Badge } from '@/components/admin/ui/badge';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { InfoTip } from '@/components/admin/ui/info-tip';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/form-controls';
@@ -50,6 +53,11 @@ export default function DocumentationEvidencePage() {
 
   if (!isAuthenticated || role !== 'admin') return null;
 
+  // Tiles count the rows already loaded for the current search (no extra request).
+  const internalOnly = rows.filter((row) => row.isInternalOnly).length;
+  const externalSafe = rows.length - internalOnly;
+  const moduleCount = new Set(rows.map((row) => row.moduleId)).size;
+
   const breadcrumbs = [
     { label: 'Admin', href: '/admin' },
     { label: 'Documentation Center', href: '/admin/documentation-center' },
@@ -72,33 +80,39 @@ export default function DocumentationEvidencePage() {
   return (
     <AdminTableLayout
       title="Evidence Register"
-      description="Every EV-[MODULE]-[NUMBER] citation used across the Documentation Center, resolved to a real, checkable source."
+      description="Every EV-[MODULE]-[NUMBER] citation, resolved to a checkable source."
       breadcrumbs={breadcrumbs}
+      banner={
+        rows.length > 0 ? (
+          <KpiStrip>
+            <KpiTile label="Evidence" value={rows.length} hint="in this view" />
+            <KpiTile label="External-safe" value={externalSafe} tone="success" />
+            <KpiTile label="Internal only" value={internalOnly} tone="info" />
+            <KpiTile label="Modules" value={moduleCount} />
+          </KpiStrip>
+        ) : undefined
+      }
     >
       {toast ? <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} /> : null}
 
-      <CardHeader className="flex-col items-start gap-1">
-        <CardTitle>Search evidence</CardTitle>
-        <CardDescription>Search by feature, model, date, provider, test, profession or evidence ID.</CardDescription>
-      </CardHeader>
-
-      <CardContent className="space-y-4 pt-0">
-        <div className="max-w-md">
-          <div className="relative">
+      <CardContent className="space-y-4 pt-4 sm:pt-5">
+        <div className="flex max-w-md items-center gap-1">
+          <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-admin-fg-muted" />
             <Input
-              placeholder="Search evidence, module, or source"
+              placeholder="Search evidence, module or source"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
               className="pl-9"
             />
           </div>
+          <InfoTip label="What can I search?">Feature, model, date, provider, test, profession or evidence ID.</InfoTip>
         </div>
 
         <AsyncStateWrapper
           status={pageStatus}
           onRetry={() => setRetryNonce((n) => n + 1)}
-          emptyContent={<EmptyState title="No evidence found" description="Adjust your search terms." />}
+          emptyContent={<EmptyState title="No evidence found" description="Try a different search." />}
         >
           <DataTable aria-label="Evidence register" columns={columns} data={rows} keyExtractor={(e) => e.evidenceId} />
         </AsyncStateWrapper>

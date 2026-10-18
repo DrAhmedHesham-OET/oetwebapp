@@ -54,16 +54,14 @@ export default function UltimateReadinessPage() {
   return (
     <AdminOperationsLayout
       title="Ultimate OET Course readiness"
-      description="Live PASS / WARN / FAIL per profession: plan, Full Course content, video scope, papers, Writing and Speaking banks, rulebooks and TutorBook. Read-only."
+      description="Live PASS / WARN / FAIL per profession. Read-only."
       breadcrumbs={[{ label: 'Admin', href: '/admin' }, { label: 'Ultimate readiness' }]}
       primaryGrid={
         <>
           <Card>
             <CardHeader>
               <CardTitle>Run the check</CardTitle>
-              <CardDescription>
-                Reads production data the way the candidate pages do. Nothing is written and no AI provider is called.
-              </CardDescription>
+              <CardDescription>Read-only: writes nothing and calls no AI provider.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
               <Button variant="outline" size="sm" disabled={busy} onClick={() => void run()}>
@@ -82,20 +80,17 @@ export default function UltimateReadinessPage() {
           {report && report.alliedDisciplines.length > 0 ? (
             <Card className="mt-4">
               <CardHeader>
-                <CardTitle>Modified Allied Health: inventory by actual profession</CardTitle>
-                <CardDescription>
-                  The umbrella has no generic bank. Each profession is read under its own key; only what is absent for that profession is missing.
-                </CardDescription>
+                <CardTitle>Allied Health inventory</CardTitle>
+                <CardDescription>No generic bank: each profession is read under its own key.</CardDescription>
               </CardHeader>
               <CardContent className="overflow-x-auto">
-                <table className="w-full min-w-[56rem] text-left text-sm">
+                <table className="w-full min-w-[48rem] text-left text-sm">
                   <thead className="text-admin-fg-muted">
                     <tr>
                       <th className="py-2 pr-3">Profession</th>
                       <th className="py-2 pr-3">Writing tasks (ready / published)</th>
-                      <th className="py-2 pr-3">Writing grading and rule source</th>
-                      <th className="py-2 pr-3">Speaking cards</th>
-                      <th className="py-2 pr-3">Materials</th>
+                      <th className="py-2 pr-3">Grading and rule source</th>
+                      <th className="py-2 pr-3">Speaking and materials</th>
                       <th className="py-2 pr-3">Status</th>
                       <th className="py-2">Missing</th>
                     </tr>
@@ -114,8 +109,10 @@ export default function UltimateReadinessPage() {
                           <span className="block text-xs text-admin-fg-muted">Speaking: {r.speakingRuleSource}</span>
                           <span className="block text-xs text-admin-fg-muted">{r.storedKeys}</span>
                         </td>
-                        <td className="py-2 pr-3">{r.speakingCards}</td>
-                        <td className="py-2 pr-3">{r.materialFolders} folder(s), {r.materialFiles} file(s)</td>
+                        <td className="py-2 pr-3">
+                          {r.speakingCards} card(s)
+                          <span className="block text-xs text-admin-fg-muted">{r.materialFolders} folder(s), {r.materialFiles} file(s)</span>
+                        </td>
                         <td className="py-2 pr-3"><StatusBadge status={r.status} /></td>
                         <td className="py-2 text-admin-fg-muted">{r.missing.length > 0 ? r.missing.join("; ") : "Nothing"}</td>
                       </tr>

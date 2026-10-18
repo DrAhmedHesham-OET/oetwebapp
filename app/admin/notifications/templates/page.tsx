@@ -24,7 +24,7 @@ export default function AdminNotificationTemplatesHubPage() {
     <AdminPageShell>
       <PageHeader
         title="Notification templates"
-        description="Templates for platform notifications, and the separate set used by billing messages (invoices, dunning, receipts). They are stored separately but managed here."
+        description="Platform notification templates and billing message templates."
       />
       <Suspense fallback={null}>
         <HubTabs tabs={TABS} />

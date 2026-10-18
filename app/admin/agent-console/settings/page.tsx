@@ -1,9 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { LogOut, Plug } from 'lucide-react';
+import { HubTabs, type HubTab } from '@/components/admin/hub-tabs';
 import { AdminOperationsLayout } from '@/components/admin/layout/admin-operations-layout';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
@@ -31,7 +33,7 @@ const SIGN_IN_HELP: Record<Engine, string> = {
     'Uses the shared encrypted provider configuration for admin chat, learner chat and the console.',
 };
 
-export default function AgentConsoleSettingsPage() {
+function AgentConsoleSettingsPageInner() {
   const consoleState = useOwnerAgentConsole();
   const [flow, setFlow] = useState<ConnectFlow | null>(null);
   const [busyEngine, setBusyEngine] = useState<Engine | null>(null);
@@ -73,35 +75,10 @@ export default function AgentConsoleSettingsPage() {
     await consoleState.refreshStatus();
   };
 
-  return (
-    <AdminOperationsLayout
-      title="Agent Console Settings"
-      eyebrow="Owner only"
-      breadcrumbs={[{ label: 'Agent Console', href: '/admin/agent-console' }, { label: 'Settings' }]}
-      description="Engine sign-in, GitHub tokens, kill switch and the audit trail."
-      kpis={
-        <ConsoleStatusStrip
-          status={status}
-          unlockExpiresAt={consoleState.unlock.expiresAt}
-          onLockNow={consoleState.lockConsole}
-          statusError={consoleState.statusError}
-          leaseExpiresAt={consoleState.leaseExpiresAt}
-          leaseError={consoleState.leaseError}
-          onKillSwitch={consoleState.killSwitch}
-          onApplyUpdate={consoleState.applyUpdate}
-          onResume={consoleState.resume}
-        />
-      }
-    >
-      <div className="space-y-6">
-        {error ? (
-          <p className="text-xs text-red-700 dark:text-red-300" role="alert">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="grid gap-4 lg:grid-cols-2">
-          {OWNER_AGENT_ENGINES.map((engine) => {
+  // Tabs: all state and handlers stay in this one component; the sections are only grouped here.
+  const enginesPanel = (
+    <div className="grid gap-4 lg:grid-cols-2">
+      {OWNER_AGENT_ENGINES.map((engine) => {
             const engineStatus = status?.engines?.[engine];
             const auth = engineStatus?.auth;
             const signedIn = auth?.state === 'signed_in';
@@ -111,14 +88,14 @@ export default function AgentConsoleSettingsPage() {
                   <CardTitle className="flex items-center gap-2 text-base">
                     Direct OpenCode gateway
                     <Badge variant={signedIn ? 'success' : 'muted'}>{signedIn ? 'Ready' : 'Unavailable'}</Badge>
+                    <InfoTip label="About the OpenCode gateway" className="h-7 w-7">{SIGN_IN_HELP.opencode}</InfoTip>
                   </CardTitle>
-                  <CardDescription>{SIGN_IN_HELP.opencode}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3 text-xs">
                   <p>{auth?.detail ?? 'Gateway readiness is loading.'}</p>
                   <p>Models: {engineStatus?.models.map((model) => model.displayName).join(', ') || 'None available'}</p>
-                  <a href="/admin/ai-providers" className="font-medium underline">Open shared provider settings</a>
-                  <Button variant="outline" size="sm" onClick={() => void consoleState.refreshStatus()}>Refresh readiness</Button>
+                  <a href="/admin/ai-providers" className="font-medium underline">Provider settings</a>
+                  <Button variant="outline" size="sm" onClick={() => void consoleState.refreshStatus()}>Refresh</Button>
                 </CardContent>
               </Card>
             );
@@ -130,8 +107,8 @@ export default function AgentConsoleSettingsPage() {
                     <Badge variant={signedIn ? 'success' : auth?.state === 'error' ? 'danger' : 'muted'}>
                       {auth?.state?.replace('_', ' ') ?? 'unknown'}
                     </Badge>
+                    <InfoTip label={`About ${ENGINE_LABEL[engine]} sign-in`} className="h-7 w-7">{SIGN_IN_HELP[engine]}</InfoTip>
                   </CardTitle>
-                  <CardDescription>{SIGN_IN_HELP[engine]}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3 text-xs">
                   <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
@@ -166,12 +143,44 @@ export default function AgentConsoleSettingsPage() {
                 </CardContent>
               </Card>
             );
-          })}
-        </div>
+      })}
+    </div>
+  );
 
-        <GithubTokensCard github={status?.github} onSave={saveTokens} />
+  const tabs: HubTab[] = [
+    { id: 'engines', label: 'Engines', render: () => enginesPanel },
+    { id: 'github', label: 'GitHub', render: () => <GithubTokensCard github={status?.github} onSave={saveTokens} /> },
+    { id: 'audit', label: 'Audit', render: () => <AuditTail /> },
+  ];
 
-        <AuditTail />
+  return (
+    <AdminOperationsLayout
+      title="Agent Console Settings"
+      eyebrow="Owner only"
+      breadcrumbs={[{ label: 'Agent Console', href: '/admin/agent-console' }, { label: 'Settings' }]}
+      description="Engine sign-in, GitHub tokens, audit trail."
+      kpis={
+        <ConsoleStatusStrip
+          status={status}
+          unlockExpiresAt={consoleState.unlock.expiresAt}
+          onLockNow={consoleState.lockConsole}
+          statusError={consoleState.statusError}
+          leaseExpiresAt={consoleState.leaseExpiresAt}
+          leaseError={consoleState.leaseError}
+          onKillSwitch={consoleState.killSwitch}
+          onApplyUpdate={consoleState.applyUpdate}
+          onResume={consoleState.resume}
+        />
+      }
+    >
+      <div className="space-y-6">
+        {error ? (
+          <p className="text-xs text-red-700 dark:text-red-300" role="alert">
+            {error}
+          </p>
+        ) : null}
+
+        <HubTabs tabs={tabs} param="tab" />
       </div>
 
       <ConnectEngineDialog
@@ -201,6 +210,15 @@ export default function AgentConsoleSettingsPage() {
         </div>
       </Modal>
     </AdminOperationsLayout>
+  );
+}
+
+export default function AgentConsoleSettingsPage() {
+  // HubTabs reads the ?tab= deep link with useSearchParams, which needs a Suspense boundary.
+  return (
+    <Suspense fallback={null}>
+      <AgentConsoleSettingsPageInner />
+    </Suspense>
   );
 }
 

@@ -360,10 +360,9 @@ export default function AdminCampaignsPage() {
         banner={
           <div className="space-y-4">
             <KpiStrip>
-              <KpiTile label="Total" value={metrics.total} />
-              <KpiTile label="Drafts" value={metrics.draft} />
-              <KpiTile label="Scheduled" value={metrics.scheduled} />
-              <KpiTile label="Sent" value={metrics.sent} />
+              <KpiTile label="Drafts" value={metrics.draft} hint={`${metrics.total} campaigns in all`} />
+              <KpiTile label="Scheduled" value={metrics.scheduled} tone="info" />
+              <KpiTile label="Sent" value={metrics.sent} tone="success" />
               <KpiTile label="Recipients" value={metrics.totalRecipients.toLocaleString()} />
             </KpiStrip>
 
@@ -410,7 +409,7 @@ export default function AdminCampaignsPage() {
             variant="default"
             illustration={<Megaphone className="h-10 w-10" />}
             title="No campaigns yet"
-            description="Create your first notification campaign to reach learners."
+            description="Create one to reach learners."
           />
         ) : (
           <DataTable

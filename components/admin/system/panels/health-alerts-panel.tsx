@@ -160,7 +160,7 @@ export default function AdminAlertsPage() {
           <CardContent className="p-4 sm:p-5">
             <EmptyState
               illustration={<Bell />}
-              title="No alerts at this time"
+              title="No alerts"
               description="All systems operational."
             />
           </CardContent>

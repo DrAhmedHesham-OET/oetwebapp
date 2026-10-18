@@ -25,7 +25,7 @@ export default function AdminSystemHealthHubPage() {
     <AdminPageShell>
       <PageHeader
         title="Health"
-        description="Platform alerts, the launch readiness checklist, and the PASS/FAIL readiness of the Ultimate OET Course plans per profession. Review SLA and security events stay on their own pages."
+        description="Live alerts, the launch checklist and Ultimate course readiness."
       />
       <Suspense fallback={null}>
         <HubTabs tabs={TABS} />

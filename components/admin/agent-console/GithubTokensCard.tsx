@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { GithubStatus } from '@/lib/owner-agent/types';
@@ -46,11 +47,14 @@ export function GithubTokensCard({ github, onSave }: GithubTokensCardProps) {
   return (
     <Card data-testid="github-tokens-card">
       <CardHeader className="flex-col items-start gap-1">
-        <CardTitle className="text-base">GitHub tokens</CardTitle>
-        <CardDescription>
-          Agent token: fine-grained, repo-scoped (contents, pull requests, actions, workflows). Ship token: used only by the Ship
-          executor. Both are write-only.
-        </CardDescription>
+        <CardTitle className="flex items-center gap-2 text-base">
+          GitHub tokens
+          <InfoTip label="About the GitHub tokens" className="h-7 w-7">
+            Agent token: fine-grained, repo-scoped (contents, pull requests, actions, workflows). Ship token: used only by the Ship
+            executor.
+          </InfoTip>
+        </CardTitle>
+        <CardDescription>Both tokens are write-only.</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="mb-3 flex flex-wrap gap-2 text-xs">

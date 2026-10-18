@@ -4,8 +4,10 @@ import { useEffect, useState, type MouseEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { History as HistoryIcon, Search } from 'lucide-react';
+import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { EmptyState } from '@/components/admin/ui/empty-state';
 import { Input } from '@/components/admin/ui/input';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -107,7 +109,7 @@ export function HistoryTable({
         size="sm"
         illustration={<HistoryIcon />}
         title={filtered ? 'No sessions match' : 'No sessions yet'}
-        description={filtered ? 'Try a different search or clear the filters.' : 'Sessions you start appear here with their full transcript.'}
+        description={filtered ? 'Try a different search or clear the filters.' : 'Sessions you start appear here.'}
       />
     );
   }
@@ -132,9 +134,7 @@ export function HistoryTable({
               <th scope="col" className="px-3 py-2 font-semibold">Session</th>
               <th scope="col" className="px-3 py-2 font-semibold">Started by</th>
               <th scope="col" className="px-3 py-2 font-semibold">Engine / model</th>
-              <th scope="col" className="px-3 py-2 font-semibold">Mode</th>
               <th scope="col" className="px-3 py-2 font-semibold">Status</th>
-              <th scope="col" className="px-3 py-2 font-semibold">Created</th>
               <th scope="col" className="px-3 py-2 font-semibold">Last activity</th>
               <th scope="col" className="px-3 py-2 text-right font-semibold">Cost</th>
             </tr>
@@ -174,16 +174,16 @@ export function HistoryTable({
                     </span>
                   </td>
                   <td className="px-3 py-2">
-                    <span className="inline-flex items-center gap-1">
+                    <span className="inline-flex flex-wrap items-center gap-1">
+                      <Badge variant={status.variant}>{status.label}</Badge>
                       <Badge variant={session.mode === 'autopilot' ? 'warning' : 'outline'}>{MODE_LABEL[session.mode] ?? session.mode}</Badge>
                       {session.tainted ? <Badge variant="danger">Tainted</Badge> : null}
                     </span>
                   </td>
-                  <td className="px-3 py-2">
-                    <Badge variant={status.variant}>{status.label}</Badge>
+                  <td className="whitespace-nowrap px-3 py-2 text-admin-fg-muted">
+                    {formatWhen(session.updatedAt)}
+                    <span className="block text-2xs">Created {formatWhen(session.createdAt)}</span>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-admin-fg-muted">{formatWhen(session.createdAt)}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-admin-fg-muted">{formatWhen(session.updatedAt)}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right font-mono">{formatSessionCost(session.usage?.costUsd)}</td>
                 </tr>
               );
@@ -262,11 +262,29 @@ export function SessionHistory({ enabled, debounceMs = HISTORY_SEARCH_DEBOUNCE_M
     };
   }, [enabled]);
 
+  // Tiles count only the sessions already loaded (no extra request).
+  const running = history.rows.filter((session) => session.status === 'running').length;
+  const needsAttention = history.rows.filter(
+    (session) => session.status === 'awaiting_approval' || session.status === 'error',
+  ).length;
+  const loadedCost = history.rows.reduce((sum, session) => {
+    const cost = session.usage?.costUsd;
+    return sum + (typeof cost === 'number' && Number.isFinite(cost) ? cost : 0);
+  }, 0);
+
   return (
     <section aria-labelledby="owner-agent-history" className="space-y-3">
       <h2 id="owner-agent-history" className="sr-only">
         Session history
       </h2>
+      {history.rows.length > 0 ? (
+        <KpiStrip>
+          <KpiTile size="sm" label="Sessions" value={history.rows.length} hint={history.hasMore ? 'loaded so far' : 'in this list'} />
+          <KpiTile size="sm" label="Running" value={running} tone={running > 0 ? 'info' : 'default'} hint={history.hasMore ? 'loaded so far' : undefined} />
+          <KpiTile size="sm" label="Needs attention" value={needsAttention} tone={needsAttention > 0 ? 'warning' : 'default'} hint={history.hasMore ? 'approval or error, loaded so far' : 'approval or error'} />
+          <KpiTile size="sm" label="Cost" value={formatSessionCost(loadedCost)} hint="loaded sessions" />
+        </KpiStrip>
+      ) : null}
       <div className="grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
         <Input
           type="search"

@@ -34,14 +34,14 @@ const sections: Array<{
   {
     title: 'Forced-update enforcement',
     description:
-      'MASTER SWITCH. When enabled, the API rejects any out-of-date desktop/mobile shell with 426 Upgrade Required — the old app literally stops working until the user updates. The website (plain browser) is never affected, and the version-check + login endpoints stay reachable. Leave OFF until a newer installable build is published, otherwise current users can be locked out. Set the per-platform minimum versions and force flags below.',
+      'MASTER SWITCH. When on, the API rejects outdated desktop/mobile apps with 426 Upgrade Required; the website is never affected. Leave OFF until a newer installable build is published, or current users get locked out.',
     fields: [
       { key: 'enforceClientVersionGate', label: 'Enforce client version gate (block outdated shells with 426)', kind: 'checkbox' },
     ],
   },
   {
     title: 'Mobile release policy',
-    description: 'Server-driven version gates and public store links used by native clients.',
+    description: 'Version gates and store links for native apps.',
     fields: [
       { key: 'mobileMinSupportedVersion', label: 'Minimum supported mobile version', kind: 'version' },
       { key: 'mobileLatestVersion', label: 'Latest mobile version', kind: 'version' },
@@ -52,7 +52,7 @@ const sections: Array<{
   },
   {
     title: 'Mobile signing and associations',
-    description: 'Evidence references only. Raw certificates, profiles, private keys, and store secrets stay outside the database.',
+    description: 'References only. Never store certificates, private keys or store secrets here.',
     fields: [
       { key: 'iosBundleId', label: 'iOS bundle ID' },
       { key: 'appleTeamId', label: 'Apple Team ID' },
@@ -71,7 +71,7 @@ const sections: Array<{
   },
   {
     title: 'Desktop release policy',
-    description: 'Version gates, signed update feed location, and platform signing evidence.',
+    description: 'Version gates, update feed and signing evidence.',
     fields: [
       { key: 'desktopMinSupportedVersion', label: 'Minimum supported desktop version', kind: 'version' },
       { key: 'desktopLatestVersion', label: 'Latest desktop version', kind: 'version' },
@@ -85,7 +85,7 @@ const sections: Array<{
   },
   {
     title: 'Realtime STT launch artifacts',
-    description: 'Operational approvals that must exist before enabling real provider-backed speech for production audiences.',
+    description: 'Approvals required before enabling live speech in production.',
     fields: [
       { key: 'realtimeLegalApprovalStatus', label: 'Legal approval status', kind: 'status' },
       { key: 'realtimePrivacyApprovalStatus', label: 'Privacy approval status', kind: 'status' },
@@ -97,7 +97,7 @@ const sections: Array<{
   },
   {
     title: 'Launch signoff',
-    description: 'Final device validation and owner approval references.',
+    description: 'Device validation and owner approval.',
     fields: [
       { key: 'deviceValidationEvidenceUrl', label: 'Device validation evidence URL', kind: 'url' },
       { key: 'deviceValidationNotes', label: 'Device validation notes', kind: 'textarea' },
@@ -168,7 +168,7 @@ export default function AdminLaunchReadinessPage() {
       <AdminOperationsLayout
         eyebrow="System admin"
         title="Launch Readiness"
-        description="Typed, admin-editable release gates for mobile, desktop, and realtime STT. This page never stores signing keys, certificates, provider secrets, or private app-store credentials."
+        description="Release gates for mobile, desktop and realtime STT. Never stores keys or secrets."
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
           { label: 'Launch Readiness' },
@@ -219,7 +219,7 @@ export default function AdminLaunchReadinessPage() {
           loading || !settings ? (
             <Card>
               <CardContent>
-                <p className="text-sm text-admin-fg-muted">Loading launch readiness settings...</p>
+                <p className="text-sm text-admin-fg-muted">Loading…</p>
               </CardContent>
             </Card>
           ) : (

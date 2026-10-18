@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Download, FileText, Search } from 'lucide-react';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Button } from '@/components/admin/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { DataTable, type Column } from '@/components/ui/data-table';
@@ -195,8 +195,6 @@ export default function AuditLogsPage() {
         <p className="text-2xs uppercase tracking-[0.12em] text-admin-fg-muted">Details</p>
         <p className="mt-1 line-clamp-3 text-admin-fg-muted">{log.details}</p>
       </div>
-
-      <p className="text-xs font-medium text-[var(--admin-primary)]">Tap to inspect the full event.</p>
     </div>
   );
 
@@ -233,7 +231,7 @@ export default function AuditLogsPage() {
       link.remove();
       URL.revokeObjectURL(objectUrl);
 
-      setToast({ variant: 'success', message: 'Audit log export downloaded.' });
+      setToast({ variant: 'success', message: 'Export downloaded.' });
     } catch (error) {
       console.error(error);
       setToast({ variant: 'error', message: 'Unable to export audit logs.' });
@@ -263,7 +261,7 @@ export default function AuditLogsPage() {
   return (
     <AdminTableLayout
       title="Audit Logs"
-      description="Operational and security events are loaded from the live audit stream, with export and drill-in detail backed by real endpoints."
+      description="Operational and security events, with export and detail."
       breadcrumbs={breadcrumbs}
       actions={headerActions}
     >
@@ -271,7 +269,6 @@ export default function AuditLogsPage() {
 
       <CardHeader className="flex-col items-start gap-1">
         <CardTitle>Audit Stream</CardTitle>
-        <CardDescription>Search, filter, and inspect individual events without leaving the admin console.</CardDescription>
       </CardHeader>
 
       <CardContent className="space-y-4 pt-0">
@@ -279,7 +276,7 @@ export default function AuditLogsPage() {
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-admin-fg-muted" />
             <Input
-              placeholder="Search actions, actors, resources, or details"
+              placeholder="Search events"
               value={searchQuery}
               onChange={(event) => { setPage(1); setSearchQuery(event.target.value); }}
               className="pl-9"
@@ -301,7 +298,7 @@ export default function AuditLogsPage() {
             <EmptyState
               illustration={<FileText />}
               title="No audit events found"
-              description="Adjust the search or filters, or wait for more operational activity to be recorded."
+              description="Try a different search or filters."
             />
           }
         >

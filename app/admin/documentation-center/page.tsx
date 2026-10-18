@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Download, FileCheck2, FileText, History, Search, ShieldAlert } from 'lucide-react';
 import { AdminCatalogLayout } from '@/components/admin/layout/admin-catalog-layout';
+import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { Button } from '@/components/admin/ui/button';
 import { AdminHubSection, type AdminHubLink } from '@/components/admin/ui/hub-card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { statusToTone } from '@/components/admin/ui/badge';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { Toast } from '@/components/ui/alert';
@@ -136,6 +138,8 @@ export default function DocumentationCenterPage() {
     </div>
   );
 
+  const publishedCount = modules.filter((module) => module.status === 'Published').length;
+
   const links: AdminHubLink[] = modules.map((module) => ({
     href: `/admin/documentation-center/${module.code}`,
     title: `${module.code} — ${module.title}`,
@@ -148,7 +152,7 @@ export default function DocumentationCenterPage() {
   return (
     <AdminCatalogLayout
       title="Documentation Center"
-      description="The evidence-grade technical & innovation record of the platform — Master Dossier, 15 specialist reports and the Evidence Annex, each traceable to real code, deployment and test evidence."
+      description="Master Dossier, specialist reports and Evidence Annex, each traced to evidence."
       breadcrumbs={breadcrumbs}
       actions={headerActions}
       hideViewModeToggle
@@ -163,11 +167,18 @@ export default function DocumentationCenterPage() {
           <EmptyState
             illustration={<FileCheck2 />}
             title="No documentation modules yet"
-            description="Modules are seeded on API startup. If this persists, check the DocumentationCenterSeeder logs."
+            description="Seeded on API startup. Check the DocumentationCenterSeeder logs."
           />
         }
       >
-        <AdminHubSection title="Specialist Reports" links={links} columns="three" />
+        <div className="space-y-6">
+          <KpiStrip>
+            <KpiTile label="Modules" value={modules.length} />
+            <KpiTile label="Published" value={publishedCount} tone="success" />
+            <KpiTile label="Not published" value={modules.length - publishedCount} tone={modules.length - publishedCount > 0 ? 'warning' : 'default'} />
+          </KpiStrip>
+          <AdminHubSection title="Specialist Reports" links={links} columns="three" />
+        </div>
       </AsyncStateWrapper>
     </AdminCatalogLayout>
   );

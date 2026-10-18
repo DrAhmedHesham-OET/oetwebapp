@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from '@/components/admin/ui/dialog';
 import { Input } from '@/components/admin/ui/input';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Label } from '@/components/admin/ui/label';
 import {
   Select,
@@ -164,7 +165,7 @@ export default function AdminNotificationTemplatesPage() {
   return (
     <AdminTableLayout
       title="Notification templates"
-      description="Email / SMS / WhatsApp templates rendered for billing-domain events."
+      description="Email, SMS and WhatsApp templates for billing events."
       breadcrumbs={[
         { label: 'Admin', href: '/admin' },
         { label: 'Billing', href: '/admin/billing' },
@@ -175,7 +176,24 @@ export default function AdminNotificationTemplatesPage() {
           New template
         </Button>
       }
-      banner={error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+      banner={
+        error || rows.length > 0 ? (
+          <div className="space-y-4">
+            {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+            {rows.length > 0 ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <KpiTile label="Templates" value={rows.length} />
+                <KpiTile label="Active" value={rows.filter((t) => t.isActive).length} tone="success" />
+                <KpiTile
+                  label="Turned off"
+                  value={rows.filter((t) => !t.isActive).length}
+                  tone={rows.some((t) => !t.isActive) ? 'warning' : 'default'}
+                />
+              </div>
+            ) : null}
+          </div>
+        ) : null
+      }
     >
       <DataTable
         columns={columns}

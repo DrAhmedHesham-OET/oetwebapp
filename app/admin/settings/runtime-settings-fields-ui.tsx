@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, Plus, Search, Trash2 } fr
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { Skeleton } from '@/components/admin/ui/skeleton';
 import { EmptyState } from '@/components/admin/ui/empty-state';
 import type { RuntimeSettingsIntegrationTestResponse } from './runtime-settings-types';
@@ -11,11 +12,21 @@ import type { SectionId } from './runtime-settings-fields';
 import { SECTION_META } from './runtime-settings-defaults';
 import { MASKED } from './runtime-settings-transforms';
 
+/** The small "i" beside a label: a rule or warning that does not need a line under the field. */
+function FieldTip({ label, tip }: { label: string; tip?: string }) {
+  return tip ? (
+    <InfoTip label={`About ${label}`} className="h-7 w-7">
+      {tip}
+    </InfoTip>
+  ) : null;
+}
+
 /* ───────────────────────── SecretField ───────────────────────── */
 
 export interface SecretFieldProps {
   label: string;
   hint?: string;
+  tip?: string;
   /** Original server value: '' = unset, '********' = set, anything else = literal. */
   serverValue: string;
   /** Working draft value (same conventions as serverValue). */
@@ -23,7 +34,7 @@ export interface SecretFieldProps {
   onChange: (next: string) => void;
 }
 
-export function SecretField({ label, hint, serverValue, draftValue, onChange }: SecretFieldProps) {
+export function SecretField({ label, hint, tip, serverValue, draftValue, onChange }: SecretFieldProps) {
   const reactId = useId();
   const inputId = `secret-${reactId}`;
   const [reveal, setReveal] = useState(false);
@@ -36,9 +47,12 @@ export function SecretField({ label, hint, serverValue, draftValue, onChange }: 
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
-        <label htmlFor={inputId} className="text-sm font-semibold tracking-tight text-admin-fg-strong">
-          {label}
-        </label>
+        <span className="flex min-w-0 items-center gap-0.5">
+          <label htmlFor={inputId} className="text-sm font-semibold tracking-tight text-admin-fg-strong">
+            {label}
+          </label>
+          <FieldTip label={label} tip={tip} />
+        </span>
         {isSetOnServer ? (
           <Badge variant="success">Set</Badge>
         ) : (
@@ -130,6 +144,7 @@ export function ReadOnlySecretStatus({ label, serverValue, hint }: { label: stri
 export interface PlainFieldProps {
   label: string;
   hint?: string;
+  tip?: string;
   type?: 'text' | 'number' | 'url' | 'checkbox' | 'select';
   options?: { value: string; label: string }[];
   value: string | number | boolean | null | undefined;
@@ -138,16 +153,19 @@ export interface PlainFieldProps {
   readOnly?: boolean;
 }
 
-export function PlainField({ label, hint, type = 'text', options, value, onChange, readOnly = false }: PlainFieldProps) {
+export function PlainField({ label, hint, tip, type = 'text', options, value, onChange, readOnly = false }: PlainFieldProps) {
   const reactId = useId();
   const inputId = `plain-${reactId}`;
   const tone = readOnly ? 'bg-admin-bg-subtle text-admin-fg-muted' : 'bg-admin-bg-surface text-admin-fg-default';
   if (type === 'select') {
     return (
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={inputId} className="text-sm font-semibold tracking-tight text-admin-fg-strong">
-          {label}
-        </label>
+        <span className="flex items-center gap-0.5">
+          <label htmlFor={inputId} className="text-sm font-semibold tracking-tight text-admin-fg-strong">
+            {label}
+          </label>
+          <FieldTip label={label} tip={tip} />
+        </span>
         <select
           id={inputId}
           value={value === null || value === undefined ? '' : String(value)}
@@ -168,17 +186,20 @@ export function PlainField({ label, hint, type = 'text', options, value, onChang
   if (type === 'checkbox') {
     return (
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={inputId} className="flex items-center gap-3 text-sm font-semibold tracking-tight text-admin-fg-strong">
-          <input
-            id={inputId}
-            type="checkbox"
-            checked={Boolean(value)}
-            onChange={(event) => onChange(event.target.checked)}
-            disabled={readOnly}
-            className="h-4 w-4 rounded border-admin-border text-[var(--admin-primary)] focus:ring-[var(--admin-primary)]"
-          />
-          {label}
-        </label>
+        <span className="flex items-center gap-0.5">
+          <label htmlFor={inputId} className="flex items-center gap-3 text-sm font-semibold tracking-tight text-admin-fg-strong">
+            <input
+              id={inputId}
+              type="checkbox"
+              checked={Boolean(value)}
+              onChange={(event) => onChange(event.target.checked)}
+              disabled={readOnly}
+              className="h-4 w-4 rounded border-admin-border text-[var(--admin-primary)] focus:ring-[var(--admin-primary)]"
+            />
+            {label}
+          </label>
+          <FieldTip label={label} tip={tip} />
+        </span>
         {hint ? <p className="text-xs leading-5 text-admin-fg-muted">{hint}</p> : null}
       </div>
     );
@@ -186,9 +207,12 @@ export function PlainField({ label, hint, type = 'text', options, value, onChang
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={inputId} className="text-sm font-semibold tracking-tight text-admin-fg-strong">
-        {label}
-      </label>
+      <span className="flex items-center gap-0.5">
+        <label htmlFor={inputId} className="text-sm font-semibold tracking-tight text-admin-fg-strong">
+          {label}
+        </label>
+        <FieldTip label={label} tip={tip} />
+      </span>
       <input
         id={inputId}
         type={type}
@@ -265,7 +289,7 @@ export function DeviceExemptionEmailTable({ value, onChange }: DeviceExemptionEm
         <div>
           <h3 className="text-sm font-semibold tracking-tight text-admin-fg-strong">Device Verification Exemption List</h3>
           <p className="mt-1 max-w-3xl text-xs leading-5 text-admin-fg-muted">
-            These addresses skip trusted-device OTP and risk step-up checks on every device and location. Changes are staged until you click Save all runtime settings.
+            These addresses skip device OTP and risk step-up checks on every device and location. Staged until you click Save All.
           </p>
         </div>
         <Badge variant="default">{emails.length} email{emails.length === 1 ? '' : 's'}</Badge>
@@ -370,7 +394,10 @@ export function DeviceExemptionEmailTable({ value, onChange }: DeviceExemptionEm
 export interface SectionProps {
   id: SectionId;
   title: string;
+  /** One short line under the title. */
   description: string;
+  /** Longer rules for the section, behind a small "i" beside the header. */
+  tip?: string;
   open: boolean;
   onToggle: () => void;
   testing: boolean;
@@ -381,7 +408,7 @@ export interface SectionProps {
   children: ReactNode;
 }
 
-export function Section({ id, title, description, open, onToggle, testing, testStatus, onTest, hideTest = false, children }: SectionProps) {
+export function Section({ id, title, description, tip, open, onToggle, testing, testStatus, onTest, hideTest = false, children }: SectionProps) {
   const headingId = `runtime-settings-${id}-heading`;
   return (
     <Card
@@ -390,25 +417,28 @@ export function Section({ id, title, description, open, onToggle, testing, testS
       id={`runtime-settings-${id}`}
       className="scroll-mt-24"
     >
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        aria-controls={`runtime-settings-${id}-body`}
-        className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left rounded-admin-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-primary)]"
-      >
-        <span>
-          <span id={headingId} className="block text-base font-semibold text-admin-fg-strong">
-            {title}
+      <div className="flex items-center gap-1 pr-3">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={`runtime-settings-${id}-body`}
+          className="flex min-w-0 flex-1 items-center justify-between gap-4 px-5 py-4 text-left rounded-admin-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-primary)]"
+        >
+          <span>
+            <span id={headingId} className="block text-base font-semibold text-admin-fg-strong">
+              {title}
+            </span>
+            <span className="mt-0.5 block text-xs text-admin-fg-muted">{description}</span>
           </span>
-          <span className="mt-0.5 block text-xs text-admin-fg-muted">{description}</span>
-        </span>
-        {open ? (
-          <ChevronDown className="h-5 w-5 text-admin-fg-muted" aria-hidden="true" />
-        ) : (
-          <ChevronRight className="h-5 w-5 text-admin-fg-muted" aria-hidden="true" />
-        )}
-      </button>
+          {open ? (
+            <ChevronDown className="h-5 w-5 shrink-0 text-admin-fg-muted" aria-hidden="true" />
+          ) : (
+            <ChevronRight className="h-5 w-5 shrink-0 text-admin-fg-muted" aria-hidden="true" />
+          )}
+        </button>
+        <FieldTip label={title} tip={tip} />
+      </div>
       {open && (
         <div id={`runtime-settings-${id}-body`} className="border-t border-admin-border px-5 py-5">
           {!hideTest && (
@@ -425,7 +455,7 @@ export function Section({ id, title, description, open, onToggle, testing, testS
                   )}
                 </div>
                 <p className="mt-1 text-xs leading-5 text-admin-fg-muted">
-                  {testStatus?.message ?? 'Runs a non-mutating sandbox/format check; no live learner data is sent.'}
+                  {testStatus?.message ?? 'Non-mutating check. No learner data is sent.'}
                 </p>
               </div>
               <Button
@@ -454,7 +484,7 @@ export function Section({ id, title, description, open, onToggle, testing, testS
 export function LoadingState() {
   return (
     <div className="space-y-4" aria-busy="true" aria-live="polite">
-      {SECTION_META.map((s) => (
+      {SECTION_META.slice(0, 6).map((s) => (
         <Card key={s.id}>
           <CardContent className="p-5 pt-5">
             <Skeleton className="h-5 w-1/3" />
@@ -481,7 +511,7 @@ export function LockedState() {
           size="md"
           illustration={<Lock aria-hidden="true" />}
           title="System administrator access required"
-          description="Runtime Settings exposes production secrets and is gated behind the system_admin permission. Ask a super-admin to grant access if you need to change Brevo, Stripe, Sentry, OAuth, push, Zoom, or backup credentials from this UI."
+          description="Runtime Settings holds production secrets and needs the system_admin permission. Ask a super-admin for access."
         />
       </CardContent>
     </Card>

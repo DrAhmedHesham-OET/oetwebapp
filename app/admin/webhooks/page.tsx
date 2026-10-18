@@ -108,8 +108,16 @@ export default function WebhooksPage() {
   ];
 
   const columns: Column<AdminWebhookEvent>[] = [
-    { key: 'eventType', header: 'Event Type', render: (e) => <span className="font-mono text-xs">{e.eventType}</span> },
-    { key: 'gateway', header: 'Gateway', render: (e) => <Badge variant="muted">{e.gateway}</Badge> },
+    {
+      key: 'eventType',
+      header: 'Event',
+      render: (e) => (
+        <div className="space-y-1">
+          <span className="font-mono text-xs">{e.eventType}</span>
+          <div><Badge variant="muted">{e.gateway}</Badge></div>
+        </div>
+      ),
+    },
     {
       key: 'normalizedStatus',
       header: 'Payment',
@@ -155,8 +163,8 @@ export default function WebhooksPage() {
     <>
       {toast && <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} />}
       <AdminTableLayout
-        title="Webhook Monitoring"
-        description="Monitor payment webhook processing and retry verified failed processing attempts."
+        title="Webhooks"
+        description="Payment webhook processing and retries."
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
           { label: 'Webhooks' },
@@ -231,7 +239,7 @@ export default function WebhooksPage() {
             <EmptyState
               illustration={<Webhook className="w-12 h-12" />}
               title="No webhook events"
-              description="No webhook events found with current filters."
+              description="No events match these filters."
             />
           }
           errorMessage="Unable to load webhook events."

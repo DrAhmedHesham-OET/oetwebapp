@@ -114,13 +114,9 @@ export default function FlagsPage() {
         <div className="space-y-1">
           <p className="font-medium text-admin-fg-strong">{flag.name}</p>
           <p className="font-mono text-xs text-admin-fg-muted">{flag.key}</p>
+          {flag.description ? <p className="line-clamp-2 max-w-md text-xs text-admin-fg-muted">{flag.description}</p> : null}
         </div>
       ),
-    },
-    {
-      key: 'description',
-      header: 'Description',
-      render: (flag) => <span className="text-sm text-admin-fg-muted">{flag.description || 'No rollout description yet.'}</span>,
     },
     {
       key: 'owner',
@@ -197,7 +193,7 @@ export default function FlagsPage() {
         </div>
       </div>
 
-      <p className="text-sm text-admin-fg-muted">{flag.description || 'No rollout description yet.'}</p>
+      {flag.description ? <p className="text-sm text-admin-fg-muted">{flag.description}</p> : null}
 
       <div className="grid grid-cols-2 gap-3 text-sm">
         <div className="rounded-admin bg-admin-bg-subtle px-3 py-2">
@@ -305,7 +301,7 @@ export default function FlagsPage() {
       await reloadFlags();
       setToast({
         variant: 'success',
-        message: `${flag.name} ${flag.enabled ? 'disabled' : 'enabled'} successfully.`,
+        message: `${flag.name} ${flag.enabled ? 'disabled' : 'enabled'}.`,
       });
     } catch (error) {
       console.error(error);
@@ -323,7 +319,7 @@ export default function FlagsPage() {
 
       <AdminTableLayout
         title="Feature Flags"
-        description="Manage production rollouts, experiments, and operational controls with real activate and deactivate actions."
+        description="Rollouts, experiments and operational controls."
         breadcrumbs={[{ label: 'Admin', href: '/admin' }, { label: 'Feature Flags' }]}
         actions={
           <Button onClick={openCreateModal} startIcon={<Plus className="h-4 w-4" />}>
@@ -333,9 +329,9 @@ export default function FlagsPage() {
         banner={
           <div className="space-y-6">
             <KpiStrip>
-              <KpiTile label="Enabled Flags" value={metrics.enabled} icon={<Power className="h-4 w-4" />} tone="primary" />
+              <KpiTile label="Enabled" value={metrics.enabled} icon={<Power className="h-4 w-4" />} tone="primary" />
               <KpiTile label="Experiments" value={metrics.experiments} icon={<Flag className="h-4 w-4" />} tone={metrics.experiments > 0 ? 'warning' : 'default'} />
-              <KpiTile label="Operational Controls" value={metrics.operational} icon={<Flag className="h-4 w-4" />} tone="info" />
+              <KpiTile label="Operational" value={metrics.operational} icon={<Flag className="h-4 w-4" />} tone="info" />
               <KpiTile label="100% Rollout" value={metrics.fullRollout} icon={<Flag className="h-4 w-4" />} tone="success" />
             </KpiStrip>
             <FilterBar groups={filterGroups} selected={filters} onChange={handleFilterChange} onClear={() => setFilters({ type: [] })} />
@@ -350,7 +346,7 @@ export default function FlagsPage() {
               <EmptyState
                 illustration={<Flag />}
                 title="No feature flags yet"
-                description="Create the first rollout control so experiments and launches are traceable from admin."
+                description="Create one to control a rollout."
                 primaryAction={{ label: 'Create Flag', onClick: openCreateModal }}
               />
             </div>
@@ -362,8 +358,8 @@ export default function FlagsPage() {
 
       <Modal open={isModalOpen} onClose={() => setIsModalOpen(false)} title={form.id ? 'Edit Feature Flag' : 'Create Feature Flag'}>
         <div className="space-y-4 py-2">
-          <Input label="Flag Name" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} />
-          <Input label="Flag Key" value={form.key} onChange={(event) => setForm((current) => ({ ...current, key: event.target.value }))} />
+          <Input label="Name" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} />
+          <Input label="Key" value={form.key} onChange={(event) => setForm((current) => ({ ...current, key: event.target.value }))} />
           <Input label="Owner" value={form.owner} onChange={(event) => setForm((current) => ({ ...current, owner: event.target.value }))} />
           <Input label="Description" value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} />
           <Select
@@ -377,7 +373,7 @@ export default function FlagsPage() {
             ]}
           />
           <Input
-            label="Rollout Percentage"
+            label="Rollout %"
             type="number"
             min={0}
             max={100}
@@ -399,7 +395,7 @@ export default function FlagsPage() {
               Cancel
             </Button>
             <Button onClick={handleSaveFlag} loading={isSaving}>
-              Save Flag
+              Save
             </Button>
           </div>
         </div>

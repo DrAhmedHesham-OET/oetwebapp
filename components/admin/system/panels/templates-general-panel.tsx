@@ -274,6 +274,9 @@ export default function AdminNotificationTemplatesPage() {
           <p className="mt-0.5 truncate font-mono text-xs text-admin-fg-muted">
             {template.eventKey}
           </p>
+          <p className="mt-0.5 truncate text-xs tabular-nums text-admin-fg-muted">
+            {template.locale} · v{template.version}
+          </p>
         </div>
       ),
     },
@@ -283,24 +286,6 @@ export default function AdminNotificationTemplatesPage() {
       render: (template) => (
         <Badge variant="default">{template.channel}</Badge>
       ),
-    },
-    {
-      key: 'locale',
-      header: 'Locale',
-      render: (template) => (
-        <span className="text-sm text-admin-fg-default">{template.locale}</span>
-      ),
-      hideOnMobile: true,
-    },
-    {
-      key: 'version',
-      header: 'Version',
-      render: (template) => (
-        <span className="font-mono text-sm tabular-nums text-admin-fg-muted">
-          v{template.version}
-        </span>
-      ),
-      hideOnMobile: true,
     },
     {
       key: 'status',
@@ -382,7 +367,7 @@ export default function AdminNotificationTemplatesPage() {
     <AdminRouteWorkspace>
       <AdminTableLayout
         title="Notification Templates"
-        description="Manage notification templates for all channels and event types."
+        description="Email, push and in-app templates."
         eyebrow="Notifications"
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
@@ -399,10 +384,9 @@ export default function AdminNotificationTemplatesPage() {
           <div className="space-y-4">
             <KpiStrip>
               <KpiTile label="Total" value={metrics.total} />
-              <KpiTile label="Active" value={metrics.active} />
-              <KpiTile label="Inactive" value={metrics.inactive} />
-              <KpiTile label="Email" value={metrics.emailCount} />
-              <KpiTile label="Push" value={metrics.pushCount} />
+              <KpiTile label="Active" value={metrics.active} tone="success" />
+              <KpiTile label="Inactive" value={metrics.inactive} tone={metrics.inactive > 0 ? 'warning' : 'default'} />
+              <KpiTile label="Email" value={metrics.emailCount} hint={`${metrics.pushCount} push`} />
             </KpiStrip>
 
             <div className="flex flex-col gap-3 rounded-admin-lg border border-admin-border bg-admin-bg-surface p-3 shadow-admin-sm sm:flex-row sm:items-center sm:justify-between">
@@ -430,7 +414,7 @@ export default function AdminNotificationTemplatesPage() {
               <div className="relative w-full min-w-[240px] sm:w-80">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-admin-fg-muted" />
                 <Input
-                  placeholder="Search by name or event key…"
+                  placeholder="Search templates…"
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
                   className="pl-9"
@@ -441,7 +425,7 @@ export default function AdminNotificationTemplatesPage() {
         }
       >
         {pageStatus === 'loading' ? (
-          <TableSkeleton rows={6} columns={7} />
+          <TableSkeleton rows={6} columns={5} />
         ) : pageStatus === 'error' ? (
           <EmptyState
             variant="error"
@@ -454,7 +438,7 @@ export default function AdminNotificationTemplatesPage() {
             variant="default"
             illustration={<FileText className="h-10 w-10" />}
             title="No templates yet"
-            description="Create your first notification template."
+            description="Create your first template."
           />
         ) : (
           <DataTable
@@ -541,7 +525,7 @@ export default function AdminNotificationTemplatesPage() {
 
             <div className="space-y-2">
               <label htmlFor="template-field-6" className="text-sm font-medium text-admin-fg-strong">
-                Text Template (plain text fallback)
+                Plain text fallback
               </label>
               <textarea id="template-field-6"
                 className="w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 font-mono text-sm text-admin-fg-default placeholder:text-admin-fg-muted focus:outline-none focus:ring-2 focus:ring-[var(--admin-primary)]"
@@ -554,7 +538,7 @@ export default function AdminNotificationTemplatesPage() {
 
             <div className="space-y-2">
               <label htmlFor="template-field-7" className="text-sm font-medium text-admin-fg-strong">
-                HTML Template (email only)
+                HTML (email only)
               </label>
               <textarea id="template-field-7"
                 className="w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 font-mono text-sm text-admin-fg-default placeholder:text-admin-fg-muted focus:outline-none focus:ring-2 focus:ring-[var(--admin-primary)]"

@@ -17,7 +17,7 @@ export default function AgentConsoleHistoryPage() {
       title="Agent Console History"
       eyebrow="Owner only"
       breadcrumbs={[{ label: 'Agent Console', href: '/admin/agent-console' }, { label: 'History' }]}
-      description="Previous Claude Code and Codex sessions. Open one to replay its whole conversation."
+      description="Past sessions. Open one to replay it."
       footer={<p className="text-xs text-admin-fg-muted">Sessions are kept for 90 days.</p>}
     >
       <SessionHistory enabled={consoleState.unlocked} />

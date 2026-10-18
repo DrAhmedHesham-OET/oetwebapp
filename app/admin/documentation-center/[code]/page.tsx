@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Download, ShieldAlert } from 'lucide-react';
+import { HubTabs, type HubTab } from '@/components/admin/hub-tabs';
 import { AdminPageShell } from '@/components/admin/layout/admin-page-shell';
 import { PageHeader } from '@/components/admin/ui/page-header';
 import { Button } from '@/components/admin/ui/button';
@@ -33,7 +34,7 @@ function saveBlob(blob: Blob, fileName: string) {
   URL.revokeObjectURL(objectUrl);
 }
 
-export default function DocumentationModuleDetailPage() {
+function DocumentationModuleDetailPageInner() {
   const { isAuthenticated, role } = useAdminAuth();
   const params = useParams<{ code?: string }>();
   const code = params?.code ?? '';
@@ -147,49 +148,76 @@ export default function DocumentationModuleDetailPage() {
           <EmptyState title="Not yet available" description="This module has no published version yet." />
         }
       >
-        {detail ? (
-          <div className="space-y-6">
-            <Card>
-              <CardHeader className="flex-row items-center justify-between gap-3">
-                <div>
-                  <CardTitle>Report content</CardTitle>
-                  <CardDescription>Version {detail.versionNumber} · {detail.status}</CardDescription>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                {detail.sections.map((section, index) => (
-                  <div key={`${section.heading}-${index}`} className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-base font-semibold text-admin-fg-strong">{section.heading}</h3>
-                      {section.isInternalOnly ? <Badge variant="warning" size="sm">Internal only</Badge> : null}
-                    </div>
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-admin-fg-default">{section.bodyMarkdown}</p>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Evidence cited in this report</CardTitle>
-                <CardDescription>Every claim above resolves to one of these sourced entries.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <DataTable aria-label="Module evidence" columns={evidenceColumns} data={detail.evidence} keyExtractor={(e) => e.evidenceId} />
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Version history</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <DataTable aria-label="Version history" columns={versionColumns} data={detail.versions} keyExtractor={(v) => v.id} />
-              </CardContent>
-            </Card>
-          </div>
-        ) : null}
+        {detail ? <HubTabs tabs={buildTabs(detail, evidenceColumns, versionColumns)} param="tab" /> : null}
       </AsyncStateWrapper>
     </AdminPageShell>
+  );
+}
+
+function buildTabs(
+  detail: DocumentationModuleDetail,
+  evidenceColumns: Column<DocumentationModuleDetail['evidence'][number]>[],
+  versionColumns: Column<DocumentationModuleDetail['versions'][number]>[],
+): HubTab[] {
+  return [
+    {
+      id: 'report',
+      label: 'Report',
+      render: () => (
+        <Card>
+          <CardHeader className="flex-row items-center justify-between gap-3">
+            <div>
+              <CardTitle>Report content</CardTitle>
+              <CardDescription>Version {detail.versionNumber} · {detail.status}</CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {detail.sections.map((section, index) => (
+              <div key={`${section.heading}-${index}`} className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-semibold text-admin-fg-strong">{section.heading}</h3>
+                  {section.isInternalOnly ? <Badge variant="warning" size="sm">Internal only</Badge> : null}
+                </div>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed text-admin-fg-default">{section.bodyMarkdown}</p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ),
+    },
+    {
+      id: 'evidence',
+      label: 'Evidence',
+      render: () => (
+        <Card>
+          <CardHeader>
+            <CardTitle>Cited in this report</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <DataTable aria-label="Module evidence" columns={evidenceColumns} data={detail.evidence} keyExtractor={(e) => e.evidenceId} />
+          </CardContent>
+        </Card>
+      ),
+    },
+    {
+      id: 'versions',
+      label: 'Versions',
+      render: () => (
+        <Card>
+          <CardContent className="pt-4 sm:pt-5">
+            <DataTable aria-label="Version history" columns={versionColumns} data={detail.versions} keyExtractor={(v) => v.id} />
+          </CardContent>
+        </Card>
+      ),
+    },
+  ];
+}
+
+export default function DocumentationModuleDetailPage() {
+  // HubTabs reads the ?tab= deep link with useSearchParams, which needs a Suspense boundary.
+  return (
+    <Suspense fallback={null}>
+      <DocumentationModuleDetailPageInner />
+    </Suspense>
   );
 }
