@@ -304,7 +304,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
         <div className="min-w-0">
           <p className="text-sm text-admin-fg-default">
             Everything you need to run the AI pipelines yourself: what each pipeline does, how to switch things on and
-            off, change the order, add a key, and read the costs. {live ? 'The diagrams below show your current saved order.' : 'The diagrams show the built-in order until the page has loaded.'}
+            off, change the order, see which keys are saved (keys are edited on AI Providers), and read the costs. {live ? 'The diagrams below show your current saved order.' : 'The diagrams show the built-in order until the page has loaded.'}
           </p>
         </div>
         <div className="flex gap-2 print:hidden">
@@ -460,7 +460,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
                 <p>Press <strong>Save order</strong> for it to take effect. The change applies to the next grade or session on every server.</p>
               </Callout>
               <Callout title="Switch on the provider itself (global)" tone="warn">
-                <p>In <strong>Keys &amp; providers</strong>, the Active switch turns a provider on or off for the whole platform. An inactive provider is skipped by every pipeline and by every other AI feature that uses it, and its steps show &ldquo;provider record inactive or missing&rdquo;.</p>
+                <p>On the <strong>AI Providers</strong> page, the Active switch turns a provider on or off for the whole platform (Keys &amp; providers on this page only shows the status). An inactive provider is skipped by every pipeline and by every other AI feature that uses it, and its steps show &ldquo;provider record inactive or missing&rdquo;.</p>
               </Callout>
               <Callout title="Switch the whole reviewer stage">
                 <p>The reviewer sections have a top switch. Off means grades are published on the first grader alone. Grading stages cannot be switched off: at least one working step must always stay on.</p>
@@ -525,10 +525,10 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
           <Section id="providers" title="6. Providers, API keys, models, connection tests and benchmarks">
             <Steps
               items={[
-                <><strong>Add or rotate a key.</strong> In <strong>Keys &amp; providers</strong> press <em>Update key</em> (or <em>Add key</em>), paste the key and Save. It is encrypted on the server and never shown again; only a hint such as the last four characters is displayed.</>,
+                <><strong>Add or rotate a key.</strong> On the <strong>AI Providers</strong> page press <em>Edit</em> on the provider, paste the key and Save. It is encrypted on the server and never shown again; only a hint such as the last four characters is displayed.</>,
                 <><strong>Choose the model.</strong> In the same editor type the model id, or press <em>Discover models</em> and pick from the list the provider reports.</>,
-                <><strong>Test the connection.</strong> Press <em>Test</em>. A green <em>ok</em> with a latency means the key and model work. Anything else shows the reason (see the table below).</>,
-                <><strong>Enable it globally.</strong> Switch <em>Active</em> on. Until a provider is active it cannot answer any pipeline.</>,
+                <><strong>Test the connection.</strong> Press <em>Test</em> (on AI Providers, or in <strong>Keys &amp; providers</strong> here). A green <em>ok</em> with a latency means the key and model work. Anything else shows the reason (see the table below).</>,
+                <><strong>Enable it globally.</strong> Tick <em>Active</em> in the AI Providers editor. Until a provider is active it cannot answer any pipeline.</>,
                 <><strong>Add it to a pipeline.</strong> In the stage card choose it under <em>Add a step</em>, set its model, attempts and seconds, switch the step on.</>,
                 <><strong>Set its priority.</strong> Move the row with the arrows or the grip, then <em>Save order</em>.</>,
                 <><strong>Benchmark a new model first.</strong> A model that leaves Claude in a scoring stage must pass the benchmark: in <em>Benchmark a model</em> choose the stage, provider and model and press Run. A passing run gives a run id; paste it into the step&rsquo;s <em>Benchmark run id</em> field before saving. A run calls the model on a small test set, so it costs a few cents.</>,
@@ -547,9 +547,9 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
                   {[
                     ['Ready', 'The step will be used on the next run.', 'Nothing.'],
                     ['Off', 'You switched the step off in this pipeline.', 'Switch it on and Save order if you want it back.'],
-                    ['provider record inactive or missing', 'The provider is not Active in Keys & providers.', 'Switch the provider Active.'],
-                    ['no credential', 'The provider has no key saved.', 'Add the key, then Test.'],
-                    ['Test: auth', 'The key was rejected.', 'Paste a fresh key and Save.'],
+                    ['provider record inactive or missing', 'The provider is not Active on the AI Providers page.', 'Tick Active on the AI Providers page.'],
+                    ['no credential', 'The provider has no key saved.', 'Add the key on AI Providers, then Test.'],
+                    ['Test: auth', 'The key was rejected.', 'Paste a fresh key on AI Providers and Save.'],
                     ['Test: rate_limited', 'The provider is throttling or the account is out of quota or credit.', 'Wait, or fund the account; the pipeline fails over meanwhile.'],
                     ['Permanent order banner', 'The paid Anthropic API is no longer the first step, or Claude Max has been switched off.', 'Fine if you did it on purpose; Restore built-in order puts the paid API first and Claude Max back in the chain.'],
                   ].map(([a, b, c]) => (

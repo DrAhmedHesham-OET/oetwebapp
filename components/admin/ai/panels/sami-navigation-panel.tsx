@@ -462,7 +462,7 @@ export default function CompanionNavigationPage() {
 
   const breadcrumbs = [
     { label: 'Admin', href: '/admin' },
-    { label: 'Learning Companion', href: '/admin/companion/access' },
+    { label: 'Learning Companion', href: '/admin/ai/sami?view=navigation' },
     { label: 'Navigation & Intents' },
   ];
 

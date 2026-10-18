@@ -9,10 +9,10 @@ import { AdminPermission, hasPermission } from '@/lib/admin-permissions';
 import { AdminSettingsLayout, SettingsNav } from '@/components/admin/layout/admin-settings-layout';
 import { Button } from '@/components/admin/ui/button';
 import type { RuntimeSettingsResponse, RuntimeSettingsIntegrationTestResponse } from './runtime-settings-types';
-import { type SectionId, type DataSectionId, type ToastState, type TestStatusState, EMAIL_FIELDS, BILLING_FIELDS, PAYPAL_FIELDS, SENTRY_FIELDS, BACKUP_FIELDS, OAUTH_FIELDS, PUSH_FIELDS, UPLOAD_SCANNER_FIELDS, SECURITY_FIELDS, VIDEO_PROTECTION_FIELDS, ZOOM_FIELDS, SPEAKING_WHISPER_FIELDS, SPEAKING_LIVEKIT_FIELDS, SPEAKING_AI_FIELDS, SPEAKING_STORAGE_FIELDS, SPEAKING_COMPLIANCE_FIELDS, SPEAKING_FEATURES_FIELDS, CHECKOUT_COM_FIELDS, BUNNY_STREAM_FIELDS, PAYMOB_FIELDS, EASYKASH_FIELDS, PAYTABS_FIELDS, SOKETI_FIELDS, DATA_RETENTION_FIELDS, EXPERT_AUTO_ASSIGNMENT_FIELDS, PASSWORD_POLICY_FIELDS, AI_ASSISTANT_FIELDS, AI_GATEWAY_FIELDS, WRITING_FIELDS, PLATFORM_FIELDS, MESSAGING_FIELDS, FX_FIELDS, BILLING_CORE_FIELDS, STORAGE_FIELDS, PDF_EXTRACTION_FIELDS, PRONUNCIATION_FIELDS, AUTH_TOKENS_FIELDS, WEB_PUSH_FIELDS, SUPPORT_FIELDS, FIREBASE_OTP_FIELDS } from './runtime-settings-fields';
+import { type SectionId, type DataSectionId, type ToastState, type TestStatusState, EMAIL_FIELDS, BILLING_FIELDS, PAYPAL_FIELDS, SENTRY_FIELDS, BACKUP_FIELDS, OAUTH_FIELDS, PUSH_FIELDS, UPLOAD_SCANNER_FIELDS, SECURITY_FIELDS, VIDEO_PROTECTION_FIELDS, ZOOM_FIELDS, SPEAKING_WHISPER_FIELDS, SPEAKING_LIVEKIT_FIELDS, SPEAKING_STORAGE_FIELDS, SPEAKING_COMPLIANCE_FIELDS, SPEAKING_FEATURES_FIELDS, CHECKOUT_COM_FIELDS, BUNNY_STREAM_FIELDS, PAYMOB_FIELDS, EASYKASH_FIELDS, PAYTABS_FIELDS, SOKETI_FIELDS, DATA_RETENTION_FIELDS, EXPERT_AUTO_ASSIGNMENT_FIELDS, PASSWORD_POLICY_FIELDS, AI_ASSISTANT_FIELDS, AI_GATEWAY_FIELDS, WRITING_FIELDS, PLATFORM_FIELDS, MESSAGING_FIELDS, FX_FIELDS, BILLING_CORE_FIELDS, STORAGE_FIELDS, PDF_EXTRACTION_FIELDS, PRONUNCIATION_FIELDS, AUTH_TOKENS_FIELDS, WEB_PUSH_FIELDS, SUPPORT_FIELDS, FIREBASE_OTP_FIELDS } from './runtime-settings-fields';
 import { SECTION_META } from './runtime-settings-defaults';
 import { normalizeResponse, parseNullableNumberInput, getApiErrorMessage, formatTimestamp } from './runtime-settings-transforms';
-import { SecretField, PlainField, DeviceExemptionEmailTable, Section, LoadingState, LockedState } from './runtime-settings-fields-ui';
+import { SecretField, PlainField, ReadOnlySecretStatus, ProvidersLink, KillSwitchLink, SectionNote, DeviceExemptionEmailTable, Section, LoadingState, LockedState } from './runtime-settings-fields-ui';
 
 export type { EmailSettings, BillingSettings, SentrySettings, BackupSettings, OAuthSettings, PushSettings, UploadScannerSettings, SecuritySettings, VideoProtectionSettings, ZoomSettings, SpeakingWhisperSettings, SpeakingLiveKitSettings, SpeakingAiSettings, SpeakingStorageSettings, SpeakingComplianceSettingsData, SpeakingFeaturesSettings, CheckoutComSettings, BunnyStreamSettings, PaymobSettings, EasyKashSettings, PayTabsSettings, SoketiSettings, DataRetentionSettings, ExpertAutoAssignmentSettings, PasswordPolicySettings, AiAssistantSettings, AiGatewaySettings, WritingSettings, PlatformSettings, MessagingSettings, FxSettings, BillingCoreSettings, StorageSettings, PdfExtractionSettings, PronunciationSettings, AuthTokensSettings, WebPushSettings, SupportSettings, FirebaseOtpSettings, RuntimeSettingsResponse, RuntimeSettingsIntegrationTestResponse } from './runtime-settings-types';
 
@@ -41,7 +41,6 @@ export function RuntimeSettingsClient() {
     zoom: false,
     speakingWhisper: false,
     speakingLiveKit: false,
-    speakingAi: false,
     speakingStorage: false,
     speakingCompliance: false,
     speakingFeatures: false,
@@ -231,6 +230,8 @@ export function RuntimeSettingsClient() {
               testing={Boolean(testingSections[section.id])}
               testStatus={testStatuses[section.id]}
               onTest={() => handleTest(section.id)}
+              // The AI Assistant check only echoes the retired master switch, so it is not offered.
+              hideTest={section.id === 'aiAssistant'}
             >
               {section.id === 'email' &&
                 EMAIL_FIELDS.map((field) =>
@@ -483,16 +484,21 @@ export function RuntimeSettingsClient() {
                   ),
                 )}
 
+              {section.id === 'speakingWhisper' && (
+                <SectionNote>
+                  <ProvidersLink code="whisper-asr" />. These values are only the stored fallback and are read-only here;
+                  nothing on this page changes them.
+                </SectionNote>
+              )}
+
               {section.id === 'speakingWhisper' &&
                 SPEAKING_WHISPER_FIELDS.map((field) =>
                   field.secret ? (
-                    <SecretField
+                    <ReadOnlySecretStatus
                       key={field.key}
                       label={field.label}
                       hint={field.hint}
                       serverValue={String(server.speakingWhisper[field.key] ?? '')}
-                      draftValue={String(draft.speakingWhisper[field.key] ?? '')}
-                      onChange={(next) => updateField('speakingWhisper', field.key, next as never)}
                     />
                   ) : (
                     <PlainField
@@ -500,18 +506,9 @@ export function RuntimeSettingsClient() {
                       label={field.label}
                       hint={field.hint}
                       type={field.type}
-                      value={draft.speakingWhisper[field.key] as string | number | boolean | null}
-                      onChange={(next) =>
-                        updateField(
-                          'speakingWhisper',
-                          field.key,
-                          (field.type === 'number'
-                            ? parseNullableNumberInput(String(next))
-                            : field.type === 'checkbox'
-                              ? Boolean(next)
-                              : String(next)) as never,
-                        )
-                      }
+                      readOnly
+                      value={server.speakingWhisper[field.key] as string | number | boolean | null}
+                      onChange={() => {}}
                     />
                   ),
                 )}
@@ -545,29 +542,6 @@ export function RuntimeSettingsClient() {
                               : String(next)) as never,
                         )
                       }
-                    />
-                  ),
-                )}
-
-              {section.id === 'speakingAi' &&
-                SPEAKING_AI_FIELDS.map((field) =>
-                  field.secret ? (
-                    <SecretField
-                      key={field.key}
-                      label={field.label}
-                      hint={field.hint}
-                      serverValue={String(server.speakingAi[field.key] ?? '')}
-                      draftValue={String(draft.speakingAi[field.key] ?? '')}
-                      onChange={(next) => updateField('speakingAi', field.key, next as never)}
-                    />
-                  ) : (
-                    <PlainField
-                      key={field.key}
-                      label={field.label}
-                      hint={field.hint}
-                      type={field.type}
-                      value={draft.speakingAi[field.key] as string | number | boolean | null}
-                      onChange={(next) => updateField('speakingAi', field.key, String(next) as never)}
                     />
                   ),
                 )}
@@ -901,6 +875,12 @@ export function RuntimeSettingsClient() {
                   />
                 ))}
 
+              {section.id === 'aiAssistant' && (
+                <SectionNote>
+                  <KillSwitchLink />
+                </SectionNote>
+              )}
+
               {section.id === 'aiAssistant' &&
                 AI_ASSISTANT_FIELDS.map((field) => (
                   <PlainField
@@ -922,6 +902,12 @@ export function RuntimeSettingsClient() {
                     }
                   />
                 ))}
+
+              {section.id === 'aiGateway' && (
+                <SectionNote>
+                  <KillSwitchLink />
+                </SectionNote>
+              )}
 
               {section.id === 'aiGateway' &&
                 AI_GATEWAY_FIELDS.map((field) => (
@@ -1154,6 +1140,13 @@ export function RuntimeSettingsClient() {
                   ),
                 )}
 
+              {section.id === 'pronunciation' && (
+                <SectionNote>
+                  Fields marked &ldquo;Read from server configuration&rdquo; are for reference and are not changed here.
+                  Keys: <ProvidersLink code="azure-phoneme / whisper-asr / gemini-pronunciation-audio" />.
+                </SectionNote>
+              )}
+
               {section.id === 'pronunciation' &&
                 PRONUNCIATION_FIELDS.map((field) => (
                   <PlainField
@@ -1161,6 +1154,7 @@ export function RuntimeSettingsClient() {
                     label={field.label}
                     hint={field.hint}
                     type={field.type}
+                    readOnly={field.readOnly}
                     value={draft.pronunciation[field.key] as string | number | boolean | null}
                     onChange={(next) =>
                       updateField(

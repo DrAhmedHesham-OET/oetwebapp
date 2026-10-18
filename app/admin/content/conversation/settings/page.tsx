@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Save, Volume2, ArrowLeft } from 'lucide-react';
 import { AdminSettingsLayout } from '@/components/admin/layout/admin-settings-layout';
@@ -144,7 +145,7 @@ export default function AdminConversationSettingsPage() {
       <AdminSettingsLayout
         eyebrow="Content"
         title="AI Conversation: Runtime Settings"
-        description="Admin-editable overrides for the AI Conversation subsystem. Saved values override env defaults and take effect within 30 seconds of save. API keys are encrypted via Data Protection; leave blank to keep the current key."
+        description="Admin-editable overrides for the AI Conversation subsystem. Saved values override env defaults and take effect within 30 seconds of save. Azure Speech, Whisper and ElevenLabs TTS keys are managed on AI Providers; the Deepgram and ElevenLabs STT keys are set here (encrypted via Data Protection; leave blank to keep the current key)."
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
           { label: 'Content', href: '/admin/content' },
@@ -248,10 +249,10 @@ export default function AdminConversationSettingsPage() {
                   </select>
                 </label>
                 <Grid>
-                  <KeyInput label="Azure Speech API Key" present={settings.azureSpeechKeyPresent} draftKey="azureSpeechKey" draft={draft} set={setSecret} />
+                  <ManagedKeyStatus label="Azure Speech API Key" present={settings.azureSpeechKeyPresent} code="azure-asr" />
                   <Input label="Azure Speech Region" value={String(v('azureSpeechRegion') ?? '')} onChange={(e) => setField('azureSpeechRegion', e.target.value)} placeholder="uksouth" />
                   <Input label="Azure Locale" value={String(v('azureLocale') ?? '')} onChange={(e) => setField('azureLocale', e.target.value)} placeholder="en-GB" />
-                  <KeyInput label="Whisper API Key" present={settings.whisperApiKeyPresent} draftKey="whisperApiKey" draft={draft} set={setSecret} />
+                  <ManagedKeyStatus label="Whisper API Key" present={settings.whisperApiKeyPresent} code="whisper-asr" />
                   <Input label="Whisper Base URL" value={String(v('whisperBaseUrl') ?? '')} onChange={(e) => setField('whisperBaseUrl', e.target.value)} placeholder="https://api.openai.com/v1" />
                   <Input label="Whisper Model" value={String(v('whisperModel') ?? '')} onChange={(e) => setField('whisperModel', e.target.value)} placeholder="whisper-1" />
                   <KeyInput label="Deepgram API Key" present={settings.deepgramApiKeyPresent} draftKey="deepgramApiKey" draft={draft} set={setSecret} />
@@ -386,7 +387,7 @@ export default function AdminConversationSettingsPage() {
                   </select>
                 </label>
                 <Grid>
-                  <KeyInput label="ElevenLabs API Key" present={settings.elevenLabsApiKeyPresent} draftKey="elevenLabsApiKey" draft={draft} set={setSecret} />
+                  <ManagedKeyStatus label="ElevenLabs API Key" present={settings.elevenLabsApiKeyPresent} code="elevenlabs-tts" />
                   <Input label="ElevenLabs Voice ID" value={String(v('elevenLabsDefaultVoiceId') ?? '')} onChange={(e) => setField('elevenLabsDefaultVoiceId', e.target.value)} />
                   <Input label="ElevenLabs Model" value={String(v('elevenLabsModel') ?? '')} onChange={(e) => setField('elevenLabsModel', e.target.value)} placeholder="eleven_multilingual_v2" />
                 </Grid>
@@ -411,6 +412,28 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Grid({ children }: { children: React.ReactNode }) {
   return <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">{children}</div>;
+}
+
+/**
+ * Read-only key status for providers whose key lives on AI Providers. `present` comes from the merged options the
+ * GET returns, which does not say which store supplies the key, so no source is claimed here.
+ */
+function ManagedKeyStatus({ label, present, code }: { label: string; present?: boolean; code: string }) {
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between">
+        <span className="text-xs font-medium uppercase tracking-wide text-admin-fg-muted">{label}</span>
+        {present ? <Badge variant="success" size="sm">in effect</Badge> : <Badge variant="muted" size="sm">not set</Badge>}
+      </div>
+      <p className="text-xs leading-5 text-admin-fg-muted">
+        Managed on{' '}
+        <Link href="/admin/ai-providers" className="font-semibold text-[var(--admin-primary)] underline underline-offset-2">
+          AI Providers ({code})
+        </Link>
+        ; not edited here.
+      </p>
+    </div>
+  );
 }
 
 function KeyInput({

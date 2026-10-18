@@ -181,7 +181,7 @@ export default function CompanionAccessPage() {
 
   const breadcrumbs = [
     { label: 'Admin', href: '/admin' },
-    { label: 'Learning Companion', href: '/admin/companion/access' },
+    { label: 'Learning Companion', href: '/admin/ai/sami?view=access' },
     { label: 'Plan Access' },
   ];
 

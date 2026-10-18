@@ -272,7 +272,7 @@ export default function CompanionQualityPage() {
 
   const breadcrumbs = [
     { label: 'Admin', href: '/admin' },
-    { label: 'Learning Companion', href: '/admin/companion/access' },
+    { label: 'Learning Companion', href: '/admin/ai/sami?view=quality' },
     { label: 'AI Quality' },
   ];
 

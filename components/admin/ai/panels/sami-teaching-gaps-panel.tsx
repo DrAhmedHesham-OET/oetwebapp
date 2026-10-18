@@ -171,7 +171,7 @@ export default function CompanionTeachingGapsPage() {
 
   const breadcrumbs = [
     { label: 'Admin', href: '/admin' },
-    { label: 'Learning Companion', href: '/admin/companion/access' },
+    { label: 'Learning Companion', href: '/admin/ai/sami?view=gaps' },
     { label: 'Teaching Gaps' },
   ];
 

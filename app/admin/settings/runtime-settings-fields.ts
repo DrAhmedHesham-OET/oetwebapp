@@ -1,6 +1,6 @@
-import type { EmailSettings, BillingSettings, SentrySettings, BackupSettings, OAuthSettings, PushSettings, UploadScannerSettings, SecuritySettings, VideoProtectionSettings, ZoomSettings, SpeakingWhisperSettings, SpeakingLiveKitSettings, SpeakingAiSettings, SpeakingStorageSettings, SpeakingComplianceSettingsData, SpeakingFeaturesSettings, CheckoutComSettings, BunnyStreamSettings, PaymobSettings, EasyKashSettings, PayTabsSettings, SoketiSettings, DataRetentionSettings, ExpertAutoAssignmentSettings, PasswordPolicySettings, AiAssistantSettings, AiGatewaySettings, WritingSettings, PlatformSettings, MessagingSettings, FxSettings, BillingCoreSettings, StorageSettings, PdfExtractionSettings, PronunciationSettings, AuthTokensSettings, WebPushSettings, SupportSettings, FirebaseOtpSettings, RuntimeSettingsResponse, RuntimeSettingsIntegrationTestResponse } from './runtime-settings-types';
+import type { EmailSettings, BillingSettings, SentrySettings, BackupSettings, OAuthSettings, PushSettings, UploadScannerSettings, SecuritySettings, VideoProtectionSettings, ZoomSettings, SpeakingWhisperSettings, SpeakingLiveKitSettings, SpeakingStorageSettings, SpeakingComplianceSettingsData, SpeakingFeaturesSettings, CheckoutComSettings, BunnyStreamSettings, PaymobSettings, EasyKashSettings, PayTabsSettings, SoketiSettings, DataRetentionSettings, ExpertAutoAssignmentSettings, PasswordPolicySettings, AiAssistantSettings, AiGatewaySettings, WritingSettings, PlatformSettings, MessagingSettings, FxSettings, BillingCoreSettings, StorageSettings, PdfExtractionSettings, PronunciationSettings, AuthTokensSettings, WebPushSettings, SupportSettings, FirebaseOtpSettings, RuntimeSettingsResponse, RuntimeSettingsIntegrationTestResponse } from './runtime-settings-types';
 
-export type SectionId = 'email' | 'billing' | 'paypal' | 'sentry' | 'backup' | 'oauth' | 'push' | 'uploadScanner' | 'zoom' | 'speakingWhisper' | 'speakingLiveKit' | 'speakingAi' | 'speakingStorage' | 'speakingCompliance' | 'speakingFeatures' | 'checkoutCom' | 'bunnyStream' | 'paymob' | 'payTabs' | 'easyKash' | 'soketi' | 'dataRetention' | 'expertAutoAssignment' | 'passwordPolicy' | 'aiAssistant' | 'aiGateway' | 'writing' | 'platform' | 'messaging' | 'fx' | 'billingCore' | 'storage' | 'pdfExtraction' | 'pronunciation' | 'authTokens' | 'webPush' | 'support' | 'firebaseOtp' | 'security' | 'videoProtection';
+export type SectionId = 'email' | 'billing' | 'paypal' | 'sentry' | 'backup' | 'oauth' | 'push' | 'uploadScanner' | 'zoom' | 'speakingWhisper' | 'speakingLiveKit' | 'speakingStorage' | 'speakingCompliance' | 'speakingFeatures' | 'checkoutCom' | 'bunnyStream' | 'paymob' | 'payTabs' | 'easyKash' | 'soketi' | 'dataRetention' | 'expertAutoAssignment' | 'passwordPolicy' | 'aiAssistant' | 'aiGateway' | 'writing' | 'platform' | 'messaging' | 'fx' | 'billingCore' | 'storage' | 'pdfExtraction' | 'pronunciation' | 'authTokens' | 'webPush' | 'support' | 'firebaseOtp' | 'security' | 'videoProtection';
 
 // The object-valued payload keys (every UI section maps to one of these; the "paypal"
 // UI section writes into "billing"). Excludes the scalar audit fields so updateField can
@@ -21,6 +21,8 @@ export interface FieldDef<TSection> {
   /** Options for a 'select' field. */
   options?: { value: string; label: string }[];
   placeholder?: string;
+  /** Shown for reference only: the value comes from server configuration or AI Providers and is not changed here. */
+  readOnly?: boolean;
 }
 
 export const EMAIL_FIELDS: FieldDef<EmailSettings>[] = [
@@ -192,10 +194,11 @@ export const ZOOM_FIELDS: FieldDef<ZoomSettings>[] = [
   { key: 'allowSandboxFallback', label: 'Allow sandbox fallback', type: 'checkbox', hint: 'Development-only fallback when Zoom API credentials are unavailable.' },
 ];
 
+// Read-only stored fallback: the whisper-asr row on AI Providers is where Whisper is configured now.
 export const SPEAKING_WHISPER_FIELDS: FieldDef<SpeakingWhisperSettings>[] = [
-  { key: 'apiKey', label: 'OpenAI Whisper API Key', secret: true, hint: 'Used by the Speaking RULE_40 tone pipeline. Starts with sk-…' },
-  { key: 'baseUrl', label: 'Whisper API Base URL', type: 'url', hint: 'Default: https://api.openai.com/v1. Change only for self-hosted gateways.' },
-  { key: 'model', label: 'Whisper Model', hint: 'Default: whisper-1.' },
+  { key: 'apiKey', label: 'OpenAI Whisper API Key', secret: true, hint: 'Stored fallback key. Replace it on the whisper-asr row of AI Providers.' },
+  { key: 'baseUrl', label: 'Whisper API Base URL', type: 'url', readOnly: true, hint: 'Stored fallback. Default: https://api.openai.com/v1.' },
+  { key: 'model', label: 'Whisper Model', readOnly: true, hint: 'Stored fallback. Default: whisper-1.' },
 ];
 
 export const SPEAKING_LIVEKIT_FIELDS: FieldDef<SpeakingLiveKitSettings>[] = [
@@ -207,11 +210,6 @@ export const SPEAKING_LIVEKIT_FIELDS: FieldDef<SpeakingLiveKitSettings>[] = [
   { key: 'egressBucket', label: 'Egress S3 Bucket', hint: 'S3 bucket name for LiveKit egress recordings.' },
   { key: 'defaultMaxDurationSeconds', label: 'Max Session Duration (seconds)', type: 'number', hint: '60–7200 seconds (default: 1800 = 30 min).' },
   { key: 'egressEnabled', label: 'Enable Egress Recording', type: 'checkbox', hint: 'When enabled, completed sessions are recorded to S3.' },
-];
-
-export const SPEAKING_AI_FIELDS: FieldDef<SpeakingAiSettings>[] = [
-  { key: 'anthropicApiKey', label: 'Anthropic API Key', secret: true, hint: 'Claude Sonnet 4.6 for AI grading + patient turns. Starts with sk-ant-…' },
-  { key: 'elevenLabsApiKey', label: 'ElevenLabs API Key', secret: true, hint: 'AI patient TTS voice synthesis.' },
 ];
 
 export const SPEAKING_STORAGE_FIELDS: FieldDef<SpeakingStorageSettings>[] = [
@@ -337,7 +335,6 @@ export const PASSWORD_POLICY_FIELDS: FieldDef<PasswordPolicySettings>[] = [
 ];
 
 export const AI_ASSISTANT_FIELDS: FieldDef<AiAssistantSettings>[] = [
-  { key: 'globalEnabled', label: 'Enable AI Assistant', type: 'checkbox', hint: 'Master kill switch. When false, all AI assistant features are disabled.' },
   { key: 'requireApprovalAlways', label: 'Require approval for all writes', type: 'checkbox', hint: 'When enabled, every write operation requires explicit user approval before being applied. Default is true for safety.' },
   { key: 'maxContextMessages', label: 'Max Context Messages', type: 'number', hint: 'Maximum number of messages to include in the context window. Default: 50.' },
   { key: 'backupRetentionDays', label: 'Backup Retention (days)', type: 'number', hint: 'Days to retain file backups before cleanup. Default: 30.' },
@@ -367,7 +364,7 @@ export const AI_GATEWAY_FIELDS: FieldDef<AiGatewaySettings>[] = [
 
 export const WRITING_FIELDS: FieldDef<WritingSettings>[] = [
   { key: 'cronsEnabled', label: 'Enable Writing Cron Jobs', type: 'checkbox', hint: 'Master feature flag. When off, all scheduled Writing tasks (coach queue, appeals, daily-plan regen, tutor-queue worker) are disabled. Use during deployments to pause processing.' },
-  { key: 'coachEnabled', label: 'Enable Writing Coach (AI Hints)', type: 'checkbox', hint: 'Feature flag for real Haiku coach. When off, coach endpoints return empty hints; learners cannot request coaching. Cost remains $0.' },
+  { key: 'coachEnabled', label: 'Enable Writing Coach hints (V2)', type: 'checkbox', hint: 'Controls the new coach hints (V2). The legacy coach-check screen has its own switch in Writing > AI Options. When off, the V2 coach endpoints return empty hints; learners cannot request coaching. Cost remains $0.' },
   { key: 'coachDailyCostCapPerLearnerUsd', label: 'Coach Daily Cost Cap (USD)', type: 'number', hint: 'Per-learner 24h spend limit for AI hints. Example: 0.5 USD. Rolling window based on AI gateway accounting. Set to 0 to disable cost cap.' },
   { key: 'coachMaxHintsPerSession', label: 'Coach Max Hints Per Session', type: 'number', hint: 'Hard limit on consecutive hints in one (userId, sessionId) pair. Example: 80.' },
   { key: 'coachMinSecondsBetweenHints', label: 'Coach Min Seconds Between Hints', type: 'number', hint: 'Rate-throttle window. Example: 30 seconds. Learner must wait at least this long after the last hint.' },
@@ -447,14 +444,17 @@ export const PDF_EXTRACTION_FIELDS: FieldDef<PdfExtractionSettings>[] = [
   { key: 'minTextLengthForSuccess', label: 'Min Text Length for Success (chars)', type: 'number', hint: 'Below this, retry with Azure OCR if configured. Default 50.' },
 ];
 
+// Provider, region, locale, base URLs and models are informational: the live values come from server
+// configuration (Pronunciation__*) and the AI Providers rows, so they are shown read-only. The free-tier
+// fields below are read from here at runtime.
 export const PRONUNCIATION_FIELDS: FieldDef<PronunciationSettings>[] = [
-  { key: 'provider', label: 'Pronunciation ASR Provider', type: 'text', hint: 'azure | gemini | whisper | mock | auto (default: auto = azure→gemini→whisper). API keys live in Admin → AI Providers.' },
-  { key: 'azureSpeechRegion', label: 'Azure Speech Service Region', type: 'text', hint: 'e.g. uksouth, westeurope.' },
-  { key: 'azureLocale', label: 'Azure Locale (ASR)', type: 'text', hint: 'e.g. en-GB, en-US. Default en-GB.' },
-  { key: 'whisperBaseUrl', label: 'Whisper Base URL', type: 'url', hint: 'OpenAI: https://api.openai.com/v1 or Groq: https://api.groq.com/openai/v1.' },
-  { key: 'whisperModel', label: 'Whisper Model', type: 'text', hint: 'e.g. whisper-1, whisper-large-v3. Default whisper-1.' },
-  { key: 'geminiBaseUrl', label: 'Gemini Base URL', type: 'url', hint: 'e.g. https://generativelanguage.googleapis.com/v1beta.' },
-  { key: 'geminiModel', label: 'Gemini Model', type: 'text', hint: 'e.g. gemini-3.5-flash. Default gemini-3.5-flash.' },
+  { key: 'provider', label: 'Pronunciation ASR Provider', type: 'text', readOnly: true, hint: 'Read from server configuration; not changed here. Options: azure, gemini, whisper, mock or auto (auto = azure, then gemini, then whisper).' },
+  { key: 'azureSpeechRegion', label: 'Azure Speech Service Region', type: 'text', readOnly: true, hint: 'Read from server configuration; not changed here.' },
+  { key: 'azureLocale', label: 'Azure Locale (ASR)', type: 'text', readOnly: true, hint: 'Read from server configuration; not changed here.' },
+  { key: 'whisperBaseUrl', label: 'Whisper Base URL', type: 'url', readOnly: true, hint: 'Read from server configuration; not changed here.' },
+  { key: 'whisperModel', label: 'Whisper Model', type: 'text', readOnly: true, hint: 'Read from server configuration; not changed here.' },
+  { key: 'geminiBaseUrl', label: 'Gemini Base URL', type: 'url', readOnly: true, hint: 'Read from server configuration; not changed here.' },
+  { key: 'geminiModel', label: 'Gemini Model', type: 'text', readOnly: true, hint: 'Read from server configuration; not changed here.' },
   { key: 'maxAudioBytes', label: 'Max Audio Upload Size (bytes)', type: 'number', hint: 'Default 15 MB (15728640 bytes).' },
   { key: 'audioRetentionDays', label: 'Audio Retention (days)', type: 'number', hint: 'Days to keep learner audio before cleanup. Default 45.' },
   { key: 'freeTierWeeklyAttemptLimit', label: 'Free-Tier Weekly Attempt Limit', type: 'number', hint: 'Attempts per rolling window, -1 to disable. Default 20.' },

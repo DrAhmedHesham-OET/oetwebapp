@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   AudioWaveform,
@@ -51,7 +52,7 @@ interface VoiceDesignSample {
 type AudioBatch = AdminAudioBatch;
 
 interface ElevenLabsSettings {
-  apiKey: string;
+  /** Read-only: whether an ElevenLabs key is in effect. The key itself is managed on AI Providers. */
   apiKeyPresent: boolean;
   baseUrl: string;
   voiceId: string;
@@ -75,7 +76,6 @@ const OET_SAMPLES = [
 ];
 
 const DEFAULT_ELEVEN_SETTINGS: ElevenLabsSettings = {
-  apiKey: '',
   apiKeyPresent: false,
   baseUrl: 'https://api.elevenlabs.io/v1',
   voiceId: 'auq43ws1oslv0tO4BDa7',
@@ -186,7 +186,6 @@ export default function AdminVoiceDesignPage() {
         const config = await getAdminVoiceDesignConfig();
         if (cancelled) return;
         const loaded: ElevenLabsSettings = {
-          apiKey: '',
           apiKeyPresent: config.elevenLabsApiKeyPresent,
           baseUrl: config.elevenLabsTtsBaseUrl || DEFAULT_ELEVEN_SETTINGS.baseUrl,
           voiceId: config.elevenLabsDefaultVoiceId || DEFAULT_ELEVEN_SETTINGS.voiceId,
@@ -321,7 +320,6 @@ export default function AdminVoiceDesignPage() {
     setSavingEleven(true);
     try {
       await saveAdminVoiceDesignConfig({
-        ...(elevenSettings.apiKey.trim() ? { elevenLabsApiKey: elevenSettings.apiKey.trim() } : {}),
         elevenLabsTtsBaseUrl: elevenSettings.baseUrl.trim(),
         elevenLabsDefaultVoiceId: elevenSettings.voiceId.trim(),
         elevenLabsModel: elevenSettings.model.trim(),
@@ -333,12 +331,7 @@ export default function AdminVoiceDesignPage() {
         elevenLabsStyle: elevenSettings.style,
         elevenLabsUseSpeakerBoost: elevenSettings.useSpeakerBoost,
       });
-      setElevenSettings((prev) => ({ ...prev, apiKey: '', apiKeyPresent: prev.apiKeyPresent || Boolean(prev.apiKey.trim()) }));
-      setSavedElevenSettings((prev) => ({
-        ...elevenSettings,
-        apiKey: '',
-        apiKeyPresent: prev.apiKeyPresent || Boolean(elevenSettings.apiKey.trim()),
-      }));
+      setSavedElevenSettings(elevenSettings);
       setToast({ variant: 'success', message: 'ElevenLabs settings saved' });
     } catch {
       setToast({ variant: 'error', message: 'Failed to save ElevenLabs settings' });
@@ -398,8 +391,7 @@ export default function AdminVoiceDesignPage() {
   const successRate = batches.length > 0
     ? Math.round((batches.reduce((s, b) => s + b.completedItems, 0) / Math.max(1, batches.reduce((s, b) => s + b.totalItems, 0))) * 100)
     : 0;
-  const elevenSettingsDirty = JSON.stringify({ ...elevenSettings, apiKey: '' }) !== JSON.stringify({ ...savedElevenSettings, apiKey: '' })
-    || Boolean(elevenSettings.apiKey.trim());
+  const elevenSettingsDirty = JSON.stringify(elevenSettings) !== JSON.stringify(savedElevenSettings);
   const settingsReady = Boolean(elevenSettings.apiKeyPresent)
     && Boolean(elevenSettings.voiceId.trim())
     && Boolean(elevenSettings.baseUrl.trim())
@@ -630,20 +622,21 @@ export default function AdminVoiceDesignPage() {
                 <div className="space-y-3">
                   <div className="flex items-center gap-2">
                     <Badge variant={elevenSettings.apiKeyPresent ? 'success' : 'warning'} size="sm">
-                      {elevenSettings.apiKeyPresent ? 'API key saved' : 'API key missing'}
+                      {elevenSettings.apiKeyPresent ? 'API key in effect' : 'API key missing'}
                     </Badge>
                     {elevenSettings.dictionaryId && <Badge variant="info" size="sm">PLS linked</Badge>}
                   </div>
-                  <label className="block space-y-1.5">
+                  <div className="space-y-1.5">
                     <span className="text-xs font-bold text-admin-fg-muted">ElevenLabs API Key</span>
-                    <input
-                      type="password"
-                      value={elevenSettings.apiKey}
-                      onChange={(event) => updateElevenSettings('apiKey', event.target.value)}
-                      placeholder={elevenSettings.apiKeyPresent ? 'Saved. Enter a new key to rotate.' : 'Paste API key'}
-                      className="w-full rounded-lg border border-admin-border bg-admin-bg-subtle px-3 py-2 text-sm text-admin-fg-strong placeholder:text-admin-fg-muted/50 focus:border-[var(--admin-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--admin-primary)]"
-                    />
-                  </label>
+                    <p className="text-sm text-admin-fg-default">
+                      {elevenSettings.apiKeyPresent ? 'A key is in effect.' : 'No key is in effect.'}{' '}
+                      The key is managed on{' '}
+                      <Link href="/admin/ai-providers" className="font-semibold text-[var(--admin-primary)] underline underline-offset-2">
+                        AI Providers (elevenlabs-tts)
+                      </Link>
+                      ; it is not edited here.
+                    </p>
+                  </div>
                   <label className="block space-y-1.5">
                     <span className="text-xs font-bold text-admin-fg-muted">ElevenLabs API Base URL</span>
                     <input
@@ -837,7 +830,7 @@ export default function AdminVoiceDesignPage() {
                 </div>
 
                 {!settingsReady && (
-                  <p className="text-xs text-amber-700 dark:text-amber-400">Save a valid ElevenLabs API key, voice, base URL and model before previewing or starting regeneration.</p>
+                  <p className="text-xs text-amber-700 dark:text-amber-400">Add the ElevenLabs API key on AI Providers, then save a valid voice, base URL and model before previewing or starting regeneration.</p>
                 )}
               </div>
             </motion.div>

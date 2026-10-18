@@ -6,7 +6,8 @@
  * Phase 1: the saved order is authoritative and versioned; every save is audited and can be rolled back.
  * Phase 2: usage & cost windows (today / 7d / 30d / all-time, per provider and per stage), cost per graded
  * unit, subscription gauges (Claude Max + ChatGPT/Codex reviewer), credit grants with computed remaining
- * balance, and API key management — all on this same page.
+ * balance, and a read-only summary of the provider keys — all on this same page. Keys, models and the
+ * global Active switch are edited on the AI Providers page (one home), never here.
  *
  * Honesty rule: every USD figure here is INTERNALLY TRACKED (our rate-card estimate over AiUsageRecords)
  * and every subscription figure comes from our own sidecar counters. Neither Anthropic nor OpenAI exposes
@@ -15,7 +16,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, CalendarClock, GripVertical, History, KeyRound, Plus, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { AlertTriangle, ArrowDown, ArrowUp, CalendarClock, GripVertical, History, Plus, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import { AdminSettingsLayout, SettingsSection } from '@/components/admin/layout/admin-settings-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
@@ -28,9 +30,7 @@ import { toast } from '@/components/ui/toaster';
 import { Tabs } from '@/components/ui/tabs';
 import {
   fetchAiProviders,
-  discoverAiProviderModels,
   testAiProvider,
-  updateAiProvider,
   type AiProviderRow,
 } from '@/lib/ai-management-api';
 import { CostBreakdownPanel } from '@/components/domain/admin/ai-pipelines/cost-breakdown-panel';
@@ -161,13 +161,11 @@ export default function AiPipelinesPage() {
   const [history, setHistory] = useState<Record<string, PipelineRevision[] | undefined>>({});
   const [selfCheck, setSelfCheck] = useState<SelfCheckResponse | null>(null);
 
-  // Phase 2 state: usage/cost overview, provider rows for key management, credit grants.
+  // Phase 2 state: usage/cost overview, read-only provider rows (keys are edited on AI Providers), credit grants.
   const [overview, setOverview] = useState<PipelineOverview | null>(null);
   const [overviewWindow, setOverviewWindow] = useState<OverviewWindow>('7d');
   const [overviewError, setOverviewError] = useState<string | null>(null);
   const [providerRows, setProviderRows] = useState<AiProviderRow[]>([]);
-  const [keyDraft, setKeyDraft] = useState<{ id: string; apiKey: string; model: string; isActive: boolean } | null>(null);
-  const [discoveredModels, setDiscoveredModels] = useState<Record<string, string[]>>({});
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   const [grantForm, setGrantForm] = useState<{
     providerCode: string;
@@ -349,7 +347,7 @@ export default function AiPipelinesPage() {
     }
   }
 
-  // ── Phase 2 actions: credits + key management ──────────────────────────
+  // ── Phase 2 actions: credits + subscription accounts ───────────────────
   async function drainAccount(account: PipelineSubscriptionAccountView, drain: boolean) {
     const label = account.name ?? account.providerCode;
     setAccountsBusy(account.providerCode);
@@ -427,36 +425,7 @@ export default function AiPipelinesPage() {
     }
   }
 
-  async function saveKeyRow(p: AiProviderRow) {
-    if (!keyDraft || keyDraft.id !== p.id) return;
-    setRowBusy(p.id);
-    try {
-      const payload = { ...p, defaultModel: keyDraft.model || p.defaultModel, isActive: keyDraft.isActive } as Record<string, unknown>;
-      if (keyDraft.apiKey.trim()) payload.apiKey = keyDraft.apiKey.trim();
-      await updateAiProvider(p.id, payload);
-      toast.success(`${p.name} saved.`);
-      setKeyDraft(null);
-      await Promise.all([loadProviderRows(), load()]);
-    } catch (err) {
-      toast.error(errorText(err));
-    } finally {
-      setRowBusy(null);
-    }
-  }
-
-  async function toggleProviderActive(p: AiProviderRow, next: boolean) {
-    setRowBusy(p.id);
-    try {
-      await updateAiProvider(p.id, { ...p, isActive: next } as Record<string, unknown>);
-      toast.success(`${p.name} is now ${next ? 'active' : 'inactive'}.`);
-      await Promise.all([loadProviderRows(), load()]);
-    } catch (err) {
-      toast.error(errorText(err));
-    } finally {
-      setRowBusy(null);
-    }
-  }
-
+  // Read-only probe: one cheap connection test. Keys, models and the Active switch live on AI Providers.
   async function testRow(p: AiProviderRow) {
     setRowBusy(p.id);
     try {
@@ -471,22 +440,9 @@ export default function AiPipelinesPage() {
     }
   }
 
-  async function discoverRow(p: AiProviderRow) {
-    setRowBusy(p.id);
-    try {
-      const { models } = await discoverAiProviderModels(p.code);
-      setDiscoveredModels((prev) => ({ ...prev, [p.id]: models }));
-      if (models.length === 0) toast.info(`${p.name} exposes no model list. Type the model id instead.`);
-    } catch (err) {
-      toast.error(errorText(err));
-    } finally {
-      setRowBusy(null);
-    }
-  }
-
   const layoutProps = {
     title: 'AI Pipelines',
-    description: 'One page for the whole AI infrastructure: provider order and ON/OFF per stage, subscription and API usage with costs, credit grants and key management. Changes apply to the next grade or session on every server, with no redeploy.',
+    description: 'One page for the AI pipelines: provider order and ON/OFF per stage, subscription and API usage with costs, and credit grants. Provider keys, models and the global Active switch are edited on AI Providers. Changes apply to the next grade or session on every server, with no redeploy.',
     breadcrumbs: BREADCRUMBS,
     actions: (
       <Button variant="outline" size="sm" onClick={() => void load()} aria-label="Refresh pipelines">
@@ -753,8 +709,8 @@ export default function AiPipelinesPage() {
                       />
                       <InfoTip label="the step switch">
                         Switches this provider on or off in THIS pipeline only. It stays available in other pipelines.
-                        An off step is skipped and never called. To switch a provider off everywhere, use Active in
-                        Keys &amp; providers. Press Save order to apply.
+                        An off step is skipped and never called. To switch a provider off everywhere, use Active on the
+                        AI Providers page. Press Save order to apply.
                       </InfoTip>
                       <Button
                         variant="ghost"
@@ -1279,14 +1235,17 @@ export default function AiPipelinesPage() {
       <SettingsSection
         id="providers"
         title="Keys & providers"
-        description="Add or rotate API keys (encrypted server-side, never returned to the browser), test connections, discover models and switch providers on or off — effective on the next call, no redeploy. Subscription bridges have no API key; their auth lives in the sidecar containers. Full per-provider settings remain on the AI Providers page."
+        description="A read-only summary of each provider: whether it is active, whether a key is saved and which model it uses. Add or rotate keys, change the model and switch providers on or off on the AI Providers page. Subscription bridges have no API key; their auth lives in the sidecar containers."
         actions={
           <div className="flex items-center gap-2">
             <InfoTip label="Keys and providers">
               Active is the GLOBAL switch for a provider: off means every pipeline and every other AI feature skips
               it. A step switch inside a pipeline only affects that pipeline. Test makes one cheap call to confirm
-              the key and model work.
+              the key and model work; it changes nothing. Keys, models and Active are edited on AI Providers.
             </InfoTip>
+            <Button asChild variant="primary" size="sm">
+              <Link href="/admin/ai-providers">Manage on AI Providers</Link>
+            </Button>
             <Button variant="outline" size="sm" onClick={() => void loadProviderRows()} aria-label="Refresh providers">
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               Refresh
@@ -1315,8 +1274,6 @@ export default function AiPipelinesPage() {
               )}
               {providerRows.map((p) => {
                 const isBridge = p.apiKeyHint === 'claude-max-5x' || p.apiKeyHint === 'codex-chatgpt';
-                const editing = keyDraft?.id === p.id;
-                const models = discoveredModels[p.id];
                 const usedIn = stagesByProvider.get(p.code) ?? [];
                 return (
                   <ProviderKeyRow
@@ -1324,17 +1281,8 @@ export default function AiPipelinesPage() {
                     provider={p}
                     isBridge={isBridge}
                     usedIn={usedIn}
-                    models={models}
                     busy={rowBusy === p.id}
-                    editing={editing}
-                    draft={keyDraft}
-                    onEdit={() => setKeyDraft(editing ? null : { id: p.id, apiKey: '', model: p.defaultModel, isActive: p.isActive })}
-                    onCancel={() => setKeyDraft(null)}
-                    onDraftChange={(patch) => setKeyDraft((d) => (d && d.id === p.id ? { ...d, ...patch } : d))}
-                    onSave={() => void saveKeyRow(p)}
-                    onToggle={(next) => void toggleProviderActive(p, next)}
                     onTest={() => void testRow(p)}
-                    onDiscover={() => void discoverRow(p)}
                   />
                 );
               })}
@@ -2014,39 +1962,21 @@ function QuotaBar({ pct, used, cap, unitLabel }: { pct: number | null; used: num
 }
 
 /**
- * One provider row of the keys table plus its inline editor. The editor appears directly under the
- * row (a second <tr>) so key rotation stays a two-click affair on this page.
+ * One provider row of the read-only keys summary. It writes nothing: keys, models and the global Active
+ * switch are edited on the AI Providers page. Test is a connection probe that changes no configuration.
  */
 function ProviderKeyRow({
   provider: p,
   isBridge,
   usedIn,
-  models,
   busy,
-  editing,
-  draft,
-  onEdit,
-  onCancel,
-  onDraftChange,
-  onSave,
-  onToggle,
   onTest,
-  onDiscover,
 }: {
   provider: AiProviderRow;
   isBridge: boolean;
   usedIn: string[];
-  models: string[] | undefined;
   busy: boolean;
-  editing: boolean;
-  draft: { id: string; apiKey: string; model: string; isActive: boolean } | null;
-  onEdit: () => void;
-  onCancel: () => void;
-  onDraftChange: (patch: Partial<{ apiKey: string; model: string; isActive: boolean }>) => void;
-  onSave: () => void;
-  onToggle: (next: boolean) => void;
   onTest: () => void;
-  onDiscover: () => void;
 }) {
   return (
     <>
@@ -2066,7 +1996,7 @@ function ProviderKeyRow({
         </td>
         <td className="px-3 py-2">{p.defaultModel || '—'}</td>
         <td className="px-3 py-2">
-          <Switch checked={p.isActive} onCheckedChange={onToggle} disabled={busy} aria-label={`${p.name} active`} />
+          <Badge variant={p.isActive ? 'success' : 'muted'}>{p.isActive ? 'Active' : 'Inactive'}</Badge>
         </td>
         <td className="px-3 py-2">
           {p.lastTestStatus ? (
@@ -2092,63 +2022,9 @@ function ProviderKeyRow({
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               Test
             </Button>
-            {!isBridge && (
-              <Button variant="outline" size="sm" disabled={busy} onClick={onEdit}>
-                <KeyRound className="h-4 w-4" aria-hidden="true" />
-                {editing ? 'Close' : p.apiKeyHint ? 'Update key' : 'Add key'}
-              </Button>
-            )}
           </span>
         </td>
       </tr>
-      {editing && draft && (
-        <tr className="border-t border-admin-border bg-admin-bg-subtle">
-          <td colSpan={7} className="px-3 py-3">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 sm:items-end">
-              <Input
-                label="API key (paste to rotate; stored encrypted, never shown again)"
-                type="password"
-                autoComplete="off"
-                value={draft.apiKey}
-                placeholder={p.apiKeyHint || 'sk-…'}
-                onChange={(e) => onDraftChange({ apiKey: e.target.value })}
-              />
-              <div className="space-y-1">
-                <Input
-                  label="Default model"
-                  value={draft.model}
-                  placeholder={p.defaultModel || 'provider default'}
-                  onChange={(e) => onDraftChange({ model: e.target.value })}
-                />
-                {models && models.length > 0 && (
-                  <NativeSelect
-                    label="Discovered models"
-                    placeholder="Pick a model"
-                    value=""
-                    options={models.slice(0, 200).map((m) => ({ value: m, label: m }))}
-                    onChange={(e) => { if (e.target.value) onDraftChange({ model: e.target.value }); }}
-                  />
-                )}
-              </div>
-              <div className="flex items-center gap-2 pb-2">
-                <Switch checked={draft.isActive} onCheckedChange={(v) => onDraftChange({ isActive: v })} aria-label="Active after save" />
-                <span className="text-sm text-admin-fg-default">Active after save</span>
-              </div>
-              <div className="flex flex-wrap gap-2 pb-1">
-                <Button size="sm" disabled={busy} onClick={onSave}>Save</Button>
-                <Button variant="outline" size="sm" disabled={busy} onClick={onDiscover}>
-                  Discover models
-                </Button>
-                <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>Cancel</Button>
-              </div>
-            </div>
-            <p className="mt-2 text-2xs text-admin-fg-muted">
-              Saving rotates the key and applies the model/active change to every server on the next call.
-              The key is encrypted with server-side Data Protection and is never returned by any API or log.
-            </p>
-          </td>
-        </tr>
-      )}
     </>
   );
 }

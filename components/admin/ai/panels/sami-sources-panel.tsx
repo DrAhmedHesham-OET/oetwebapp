@@ -156,7 +156,7 @@ export default function CompanionSourcesPage() {
 
   const breadcrumbs = [
     { label: 'Admin', href: '/admin' },
-    { label: 'Learning Companion', href: '/admin/companion/access' },
+    { label: 'Learning Companion', href: '/admin/ai/sami?view=sources' },
     { label: 'Knowledge Sources' },
   ];
 

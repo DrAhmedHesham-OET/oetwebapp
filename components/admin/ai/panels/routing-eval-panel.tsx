@@ -357,11 +357,13 @@ export default function AIConfigPage() {
     <>
       {toast ? <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} /> : null}
       <AdminTableLayout
-        title="AI Evaluation Config"
+        title="Evaluation settings"
         description="Control live grading models, routing thresholds, and experiment linkages with real activation rules."
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
-          { label: 'AI Evaluation Config' },
+          { label: 'AI', href: '/admin/ai' },
+          { label: 'Routing', href: '/admin/ai/routing' },
+          { label: 'Evaluation settings' },
         ]}
         actions={
           <Button onClick={openCreateModal} className="gap-2">

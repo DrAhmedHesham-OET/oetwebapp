@@ -148,19 +148,19 @@ export default function AiAssistantOverviewPage() {
                 <CardContent>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     <QuickLink
-                      href="/admin/ai-assistant/threads"
+                      href="/admin/ai/sami?view=threads"
                       icon={MessageSquare}
                       label="Manage Threads"
                       description="View and manage all AI assistant conversations"
                     />
                     <QuickLink
-                      href="/admin/ai-assistant/config"
+                      href="/admin/ai/sami?view=model"
                       icon={Settings}
                       label="Configuration"
-                      description="Model settings, token limits, and tool access"
+                      description="Model, provider, and tool access"
                     />
                     <QuickLink
-                      href="/admin/ai-assistant/analytics"
+                      href="/admin/ai/sami?view=usage"
                       icon={BarChart3}
                       label="Analytics"
                       description="Usage metrics, response times, and costs"

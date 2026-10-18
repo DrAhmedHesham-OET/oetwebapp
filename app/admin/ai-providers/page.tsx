@@ -21,6 +21,8 @@ import {
   deactivateAiProvider,
   testAiProvider,
   discoverAiProviderModels,
+  isClaudeMaxProvider,
+  DISABLE_CLAUDE_MAX_CONFIRMATION,
   type AiProviderRow,
   type AiProviderTestStatus,
 } from '@/lib/ai-management-api';
@@ -71,7 +73,7 @@ const PRESETS: Record<string, Partial<AiProviderRow & { apiKey?: string }>> = {
     // tester both normalize, but seeding /v1 keeps the row canonical.
     baseUrl: 'https://api.anthropic.com/v1',
     // Default contextual-understanding model across the app (admin can still
-    // override per feature in /admin/ai-providers → Feature routes).
+    // override per feature in AI > Routing).
     defaultModel: 'claude-sonnet-5',
     pricePer1kPromptTokens: 0.003,
     pricePer1kCompletionTokens: 0.015,
@@ -260,7 +262,7 @@ const PRESETS: Record<string, Partial<AiProviderRow & { apiKey?: string }>> = {
     baseUrl: 'https://models.github.ai/inference',
     // Model ids use the {publisher}/{model} form on GitHub Models. The
     // mini default keeps cost low for non-scoring text features. Override
-    // per-feature via /admin/ai-config when needed.
+    // per-feature in AI > Routing when needed.
     defaultModel: 'openai/gpt-4o-mini',
     // GitHub Models pricing (May 2026, USD per 1k tokens) for the default
     // model. Update if you change DefaultModel — pricing is read at usage
@@ -290,6 +292,86 @@ const PRESETS: Record<string, Partial<AiProviderRow & { apiKey?: string }>> = {
     failoverPriority: 130,
     isActive: false,
   },
+  // Voice rows below mirror AiVoiceProviderSeeder / CoreAiProviderSeeder (codes, dialects, categories, URLs,
+  // models). They register INACTIVE and keyless, and Register sends auto-selection OFF (a preset never turns
+  // it on). Replace {REGION} with the Azure Speech region (for example uksouth).
+  'elevenlabs-tts': {
+    code: 'elevenlabs-tts',
+    name: 'ElevenLabs (TTS)',
+    dialect: 'ElevenLabsTts',
+    category: 'Tts',
+    baseUrl: 'https://api.elevenlabs.io/v1',
+    defaultModel: 'eleven_multilingual_v2',
+    pricePer1kPromptTokens: 0,
+    pricePer1kCompletionTokens: 0,
+    retryCount: 2,
+    circuitBreakerThreshold: 5,
+    circuitBreakerWindowSeconds: 30,
+    failoverPriority: 0,
+    isActive: false,
+  },
+  'azure-asr': {
+    code: 'azure-asr',
+    name: 'Azure Speech (ASR)',
+    dialect: 'AzureAsr',
+    category: 'Asr',
+    baseUrl: 'https://{REGION}.stt.speech.microsoft.com',
+    // The model field carries the locale for Azure rows.
+    defaultModel: 'en-GB',
+    pricePer1kPromptTokens: 0,
+    pricePer1kCompletionTokens: 0,
+    retryCount: 2,
+    circuitBreakerThreshold: 5,
+    circuitBreakerWindowSeconds: 30,
+    failoverPriority: 0,
+    isActive: false,
+  },
+  'azure-phoneme': {
+    code: 'azure-phoneme',
+    name: 'Azure Pronunciation Assessment',
+    dialect: 'AzurePhoneme',
+    category: 'Phoneme',
+    baseUrl: 'https://{REGION}.api.cognitive.microsoft.com',
+    defaultModel: 'en-GB',
+    pricePer1kPromptTokens: 0,
+    pricePer1kCompletionTokens: 0,
+    retryCount: 2,
+    circuitBreakerThreshold: 5,
+    circuitBreakerWindowSeconds: 30,
+    failoverPriority: 0,
+    isActive: false,
+  },
+  'gemini-pronunciation-audio': {
+    code: 'gemini-pronunciation-audio',
+    name: 'Gemini Native Audio Pronunciation',
+    dialect: 'GeminiNative',
+    category: 'Phoneme',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    defaultModel: 'gemini-3.5-flash',
+    pricePer1kPromptTokens: 0,
+    pricePer1kCompletionTokens: 0,
+    retryCount: 2,
+    circuitBreakerThreshold: 5,
+    circuitBreakerWindowSeconds: 30,
+    failoverPriority: 1,
+    isActive: false,
+  },
+  'openai-audio': {
+    code: 'openai-audio',
+    name: 'OpenAI audio (Speaking acoustic judge)',
+    dialect: 'OpenAiCompatible',
+    category: 'Asr',
+    baseUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-audio-1.5',
+    // Blended text+audio list prices per 1k tokens, as seeded.
+    pricePer1kPromptTokens: 0.01,
+    pricePer1kCompletionTokens: 0.01,
+    retryCount: 2,
+    circuitBreakerThreshold: 5,
+    circuitBreakerWindowSeconds: 30,
+    failoverPriority: 95,
+    isActive: false,
+  },
   ubag: {
     code: 'ubag',
     name: 'UBAG (browser AI providers)',
@@ -297,7 +379,7 @@ const PRESETS: Record<string, Partial<AiProviderRow & { apiKey?: string }>> = {
     // UBAG OpenAI facade over the private compose network. The registry
     // appends /chat/completions per call; the admin "Test connection" probe
     // runs a fast mock job because DefaultModel is mock — per-feature Model
-    // overrides carry the real browser targets (see /admin/ai-providers/ubag).
+    // overrides carry the real browser targets (see AI > Routing > UBAG).
     // Requires OET_INTERNAL_AI_HOSTS to list ubag-vps-gateway-1 on oet-api,
     // otherwise the SSRF guard rejects this URL.
     baseUrl: 'http://ubag-vps-gateway-1:8080/v1/openai',
@@ -411,6 +493,10 @@ export default function AiProvidersPage() {
   const [categoryFilter, setCategoryFilter] = useState<AiProviderRow['category'] | 'All'>('All');
   const [discoveringModels, setDiscoveringModels] = useState(false);
   const [discoveredModels, setDiscoveredModels] = useState<string[] | null>(null);
+  // Claude Max safety: turning a Max row OFF needs the same typed phrase as the Pipelines page.
+  const [maxConfirm, setMaxConfirm] = useState<{ id: string; code: string } | null>(null);
+  const [maxPhrase, setMaxPhrase] = useState('');
+  const maxPhraseOk = maxPhrase.trim() === DISABLE_CLAUDE_MAX_CONFIRMATION;
 
   const load = useCallback(async () => {
     try { setRows(await fetchAiProviders()); setStatus('success'); } catch { setStatus('error'); }
@@ -425,7 +511,7 @@ export default function AiProvidersPage() {
       if (creating) await createAiProvider(payload);
       else await updateAiProvider(editing.id, payload);
       setToast({ variant: 'success', message: creating ? 'Provider registered.' : 'Provider updated.' });
-      setEditing(null); setCreating(false); setDiscoveredModels(null); await load();
+      setEditing(null); setCreating(false); setDiscoveredModels(null); setMaxPhrase(''); await load();
     } catch (e) {
       // aiApi throws "HTTP <status>" and keeps the server's reason on `detail`; show the reason.
       const reason = (e as { detail?: { message?: string } }).detail?.message;
@@ -559,11 +645,23 @@ export default function AiProvidersPage() {
               Deep test
             </Button>
           )}
-          {p.isActive && <Button variant="ghost" size="sm" onClick={() => void deactivate(p.id)}>Deactivate</Button>}
+          {p.isActive && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => (isClaudeMaxProvider(p.code) ? setMaxConfirm({ id: p.id, code: p.code }) : void deactivate(p.id))}
+            >
+              Deactivate
+            </Button>
+          )}
         </div>
       ),
     },
   ];
+
+  // Editing a Claude Max row that is active on the server and now unticked = switching Max off.
+  const turningMaxOff = !!editing && !creating && isClaudeMaxProvider(editing.code) && !editing.isActive
+    && !!rows.find((r) => r.id === editing.id)?.isActive;
 
   if (!isAuthenticated || role !== 'admin') {
     return (
@@ -649,7 +747,7 @@ export default function AiProvidersPage() {
       </AdminTableLayout>
 
       {editing && (
-        <Modal open={true} onClose={() => { setEditing(null); setCreating(false); }} title={creating ? 'Register provider' : `Edit ${editing.code}`}>
+        <Modal open={true} onClose={() => { setEditing(null); setCreating(false); setMaxPhrase(''); }} title={creating ? 'Register provider' : `Edit ${editing.code}`}>
           <div className="space-y-4">
             {creating && (
               <div className="flex flex-wrap gap-2">
@@ -738,6 +836,15 @@ export default function AiProvidersPage() {
                 <input type="checkbox" checked={editing.isActive} onChange={(e) => setEditing({ ...editing, isActive: e.target.checked })} />
                 Active
               </label>
+              {turningMaxOff && (
+                <div className="col-span-2 space-y-2 rounded-lg border border-admin-border bg-admin-bg-subtle p-3">
+                  <p className="text-sm text-admin-fg-default">
+                    Unticking Active switches a Claude Max subscription account off for every pipeline and AI feature.
+                    Type <strong>{DISABLE_CLAUDE_MAX_CONFIRMATION}</strong> to confirm, then Save.
+                  </p>
+                  <Input label="Confirmation" value={maxPhrase} autoComplete="off" onChange={(e) => setMaxPhrase(e.target.value)} />
+                </div>
+              )}
               {editing.category === 'Judgment' && (
                 <p className="col-span-2 text-xs text-admin-fg-muted">
                   Typed-judgment provider (not chat): it never answers learners or becomes a default or route target.
@@ -748,15 +855,38 @@ export default function AiProvidersPage() {
               {editing.code === 'opencode' && (
                 <p className="col-span-2 text-xs text-admin-fg-muted">
                   Direct OpenCode gateway is shared by admin chat, learner chat and the owner console.
-                  Manage its encrypted API key, allowed models and reasoning effort here. Go uses a subscription;
+                  Manage its encrypted API key, default model and reasoning effort here. The models offered in the
+                  Sami picker are fixed in code, so there is no allowed-models list to edit. Go uses a subscription;
                   Zen uses pay-as-you-go credits. The existing learner default remains DeepSeek v4.1 Flash/max.
                   Owner-console inference uses this same configuration and never stores a provider key.
                 </p>
               )}
             </div>
             <div className="flex gap-3 mt-4">
-              <Button variant="primary" onClick={() => void save()}>Save</Button>
-              <Button variant="ghost" onClick={() => { setEditing(null); setCreating(false); setDiscoveredModels(null); }}>Cancel</Button>
+              <Button variant="primary" disabled={turningMaxOff && !maxPhraseOk} onClick={() => void save()}>Save</Button>
+              <Button variant="ghost" onClick={() => { setEditing(null); setCreating(false); setDiscoveredModels(null); setMaxPhrase(''); }}>Cancel</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {maxConfirm && (
+        <Modal open={true} onClose={() => { setMaxConfirm(null); setMaxPhrase(''); }} title={`Deactivate ${maxConfirm.code}`}>
+          <div className="space-y-4">
+            <p className="text-sm text-admin-fg-default">
+              This switches a Claude Max subscription account off for every pipeline and AI feature.
+              Type <strong>{DISABLE_CLAUDE_MAX_CONFIRMATION}</strong> to confirm.
+            </p>
+            <Input label="Confirmation" value={maxPhrase} autoComplete="off" onChange={(e) => setMaxPhrase(e.target.value)} />
+            <div className="flex gap-3">
+              <Button
+                variant="primary"
+                disabled={!maxPhraseOk}
+                onClick={() => { const { id } = maxConfirm; setMaxConfirm(null); setMaxPhrase(''); void deactivate(id); }}
+              >
+                Deactivate
+              </Button>
+              <Button variant="ghost" onClick={() => { setMaxConfirm(null); setMaxPhrase(''); }}>Cancel</Button>
             </div>
           </div>
         </Modal>

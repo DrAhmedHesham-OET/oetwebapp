@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { motion } from 'motion/react';
 import {
   AlertTriangle,
@@ -112,7 +113,9 @@ export default function WritingOptionsPage() {
   }, [load]);
 
   const dirty = server ? JSON.stringify(toEditable(server)) !== JSON.stringify(draft) : false;
-  const killSwitchActive = !draft.aiGradingEnabled || !draft.aiCoachEnabled;
+  // AI Grading has no switch here: its check is unreachable server-side (legacy grading fails closed first).
+  // The stored aiGradingEnabled value stays in the draft and is sent back unchanged on save.
+  const killSwitchActive = !draft.aiCoachEnabled;
 
   const handleReset = () => {
     if (server) setDraft(toEditable(server));
@@ -158,7 +161,7 @@ export default function WritingOptionsPage() {
   return (
     <AdminSettingsLayout
       title="Writing AI Options"
-      description="Control the Writing AI kill-switch (grading + coach), the free-tier entitlement that gates non-paying learners, and global learner access. Changes apply immediately."
+      description="Control the legacy Writing coach-check switch and the free-tier entitlement that gates non-paying learners. The platform-wide AI kill-switch is in AI Usage. Changes apply immediately."
       breadcrumbs={BREADCRUMBS}
       eyebrow="Writing"
       icon={<PenSquare className="h-5 w-5" />}
@@ -224,23 +227,24 @@ export default function WritingOptionsPage() {
       )}
 
       <SettingsSection
-        title="AI Kill Switches"
-        description="Disabling either toggle immediately stops the corresponding Writing AI feature for every learner. Record a brief reason so future admins understand why it was turned off."
+        title="AI Coach switch"
+        description="Turning the coach off immediately stops its suggestions for every learner. Record a brief reason so future admins understand why it was turned off."
       >
         <div className="divide-y divide-admin-border">
           <ToggleRow
-            label="AI Grading"
-            description="When off, AI Writing scoring is disabled and submissions queue for human review only."
-            value={draft.aiGradingEnabled}
-            onChange={(v) => setDraft((d) => ({ ...d, aiGradingEnabled: v }))}
-          />
-          <ToggleRow
             label="AI Coach"
-            description="When off, the in-editor Writing Coach (suggestions, rewrites) is disabled."
+            description="Controls the legacy coach-check screen (phrase suggestions). When off, that screen returns no suggestions. The newer coach hints (V2) have their own switch in Runtime Settings > Writing Module."
             value={draft.aiCoachEnabled}
             onChange={(v) => setDraft((d) => ({ ...d, aiCoachEnabled: v }))}
           />
         </div>
+        <p className="mt-3 text-xs text-admin-fg-muted">
+          The platform-wide AI kill-switch and the per-feature kill list are managed in{' '}
+          <Link href="/admin/ai-usage" className="font-medium text-[var(--admin-primary)] underline underline-offset-2">
+            AI Usage &gt; Budget &amp; Kill-switch
+          </Link>
+          .
+        </p>
 
         {killSwitchActive && (
           <motion.div

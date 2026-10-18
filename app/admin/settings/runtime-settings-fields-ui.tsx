@@ -1,4 +1,5 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, Plus, Search, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
@@ -82,6 +83,48 @@ export function SecretField({ label, hint, serverValue, draftValue, onChange }: 
   );
 }
 
+/* ───────────────────────── Read-only helpers ───────────────────────── */
+
+/** Link to the AI Providers page, where a credential that is no longer edited here lives. */
+export function ProvidersLink({ code }: { code: string }) {
+  return (
+    <Link href="/admin/ai-providers" className="font-medium text-[var(--admin-primary)] underline underline-offset-2">
+      Managed on AI Providers ({code})
+    </Link>
+  );
+}
+
+/** Pointer to the one home of the global AI kill-switch and the per-feature kill list. */
+export function KillSwitchLink() {
+  return (
+    <>
+      The global AI kill-switch and the per-feature kill list are managed in{' '}
+      <Link href="/admin/ai-usage" className="font-medium text-[var(--admin-primary)] underline underline-offset-2">
+        AI Usage &gt; Budget &amp; Kill-switch
+      </Link>
+      , not here.
+    </>
+  );
+}
+
+/** A full-width note at the top of a section's field grid. */
+export function SectionNote({ children }: { children: ReactNode }) {
+  return <p className="text-xs leading-5 text-admin-fg-muted md:col-span-2">{children}</p>;
+}
+
+/** Set / not set status for a secret that is managed on another page. The value is never shown or sent from here. */
+export function ReadOnlySecretStatus({ label, serverValue, hint }: { label: string; serverValue: string; hint?: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-semibold tracking-tight text-admin-fg-strong">{label}</span>
+        {serverValue === MASKED ? <Badge variant="success">Set</Badge> : <Badge variant="default">Not set</Badge>}
+      </div>
+      {hint ? <p className="text-xs leading-5 text-admin-fg-muted">{hint}</p> : null}
+    </div>
+  );
+}
+
 /* ───────────────────────── PlainField ───────────────────────── */
 
 export interface PlainFieldProps {
@@ -91,11 +134,14 @@ export interface PlainFieldProps {
   options?: { value: string; label: string }[];
   value: string | number | boolean | null | undefined;
   onChange: (next: string | boolean) => void;
+  /** Shown for reference only: the value is managed elsewhere (server configuration or AI Providers). */
+  readOnly?: boolean;
 }
 
-export function PlainField({ label, hint, type = 'text', options, value, onChange }: PlainFieldProps) {
+export function PlainField({ label, hint, type = 'text', options, value, onChange, readOnly = false }: PlainFieldProps) {
   const reactId = useId();
   const inputId = `plain-${reactId}`;
+  const tone = readOnly ? 'bg-admin-bg-subtle text-admin-fg-muted' : 'bg-admin-bg-surface text-admin-fg-default';
   if (type === 'select') {
     return (
       <div className="flex flex-col gap-1.5">
@@ -106,7 +152,8 @@ export function PlainField({ label, hint, type = 'text', options, value, onChang
           id={inputId}
           value={value === null || value === undefined ? '' : String(value)}
           onChange={(event) => onChange(event.target.value)}
-          className="w-full rounded-admin border border-admin-border bg-admin-bg-surface px-4 py-3 text-sm text-admin-fg-default shadow-sm transition-[border-color,box-shadow] focus:border-[var(--admin-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--admin-primary)]"
+          disabled={readOnly}
+          className={`w-full rounded-admin border border-admin-border ${tone} px-4 py-3 text-sm shadow-sm transition-[border-color,box-shadow] focus:border-[var(--admin-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--admin-primary)]`}
         >
           {(options ?? []).map((opt) => (
             <option key={opt.value} value={opt.value}>
@@ -127,6 +174,7 @@ export function PlainField({ label, hint, type = 'text', options, value, onChang
             type="checkbox"
             checked={Boolean(value)}
             onChange={(event) => onChange(event.target.checked)}
+            disabled={readOnly}
             className="h-4 w-4 rounded border-admin-border text-[var(--admin-primary)] focus:ring-[var(--admin-primary)]"
           />
           {label}
@@ -146,8 +194,10 @@ export function PlainField({ label, hint, type = 'text', options, value, onChang
         type={type}
         value={value === null || value === undefined ? '' : String(value)}
         onChange={(event) => onChange(event.target.value)}
+        readOnly={readOnly}
+        aria-readonly={readOnly || undefined}
         spellCheck={false}
-        className="w-full rounded-admin border border-admin-border bg-admin-bg-surface px-4 py-3 text-sm text-admin-fg-default shadow-sm transition-[border-color,box-shadow] focus:border-[var(--admin-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--admin-primary)]"
+        className={`w-full rounded-admin border border-admin-border ${tone} px-4 py-3 text-sm shadow-sm transition-[border-color,box-shadow] focus:border-[var(--admin-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--admin-primary)]`}
       />
       {hint ? <p className="text-xs leading-5 text-admin-fg-muted">{hint}</p> : null}
     </div>
@@ -326,10 +376,12 @@ export interface SectionProps {
   testing: boolean;
   testStatus?: RuntimeSettingsIntegrationTestResponse;
   onTest: () => void;
+  /** Hide the connection check when its result would depend on a setting that is no longer shown. */
+  hideTest?: boolean;
   children: ReactNode;
 }
 
-export function Section({ id, title, description, open, onToggle, testing, testStatus, onTest, children }: SectionProps) {
+export function Section({ id, title, description, open, onToggle, testing, testStatus, onTest, hideTest = false, children }: SectionProps) {
   const headingId = `runtime-settings-${id}-heading`;
   return (
     <Card
@@ -359,35 +411,37 @@ export function Section({ id, title, description, open, onToggle, testing, testS
       </button>
       {open && (
         <div id={`runtime-settings-${id}-body`} className="border-t border-admin-border px-5 py-5">
-          <div className="mb-5 flex flex-col gap-3 rounded-admin border border-admin-border bg-admin-bg-subtle p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-admin-fg-strong">Connection check</span>
-                {testStatus ? (
-                  <Badge variant={testStatus.status === 'ok' ? 'success' : 'danger'}>
-                    {testStatus.status === 'ok' ? 'Green' : 'Failed'}
-                  </Badge>
-                ) : (
-                  <Badge variant="default">Not tested</Badge>
-                )}
+          {!hideTest && (
+            <div className="mb-5 flex flex-col gap-3 rounded-admin border border-admin-border bg-admin-bg-subtle p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-admin-fg-strong">Connection check</span>
+                  {testStatus ? (
+                    <Badge variant={testStatus.status === 'ok' ? 'success' : 'danger'}>
+                      {testStatus.status === 'ok' ? 'Green' : 'Failed'}
+                    </Badge>
+                  ) : (
+                    <Badge variant="default">Not tested</Badge>
+                  )}
+                </div>
+                <p className="mt-1 text-xs leading-5 text-admin-fg-muted">
+                  {testStatus?.message ?? 'Runs a non-mutating sandbox/format check; no live learner data is sent.'}
+                </p>
               </div>
-              <p className="mt-1 text-xs leading-5 text-admin-fg-muted">
-                {testStatus?.message ?? 'Runs a non-mutating sandbox/format check; no live learner data is sent.'}
-              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onTest}
+                disabled={testing}
+                loading={testing}
+                loadingText="Testing..."
+                aria-label={`Test ${title}`}
+              >
+                Test
+              </Button>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onTest}
-              disabled={testing}
-              loading={testing}
-              loadingText="Testing..."
-              aria-label={`Test ${title}`}
-            >
-              Test
-            </Button>
-          </div>
+          )}
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">{children}</div>
         </div>
       )}

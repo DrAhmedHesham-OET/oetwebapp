@@ -296,7 +296,10 @@ function BudgetPanel({ onToast }: { onToast: (t: ToastState) => void }) {
     <AsyncStateWrapper status={status}>
       {policy && (
         <div className="space-y-6 mt-4">
-          <Panel title="Kill-switch">
+          <Panel
+            title="Kill-switch"
+            description="The one home for the global kill-switch and the per-feature kill list below. Writing > AI Options and Runtime Settings only point here."
+          >
             <div className="flex flex-wrap items-end gap-4">
               <Badge variant={policy.killSwitchEnabled ? 'danger' : 'success'}>
                 {policy.killSwitchEnabled ? 'ENGAGED' : 'Off'}
@@ -335,7 +338,7 @@ function BudgetPanel({ onToast }: { onToast: (t: ToastState) => void }) {
             <p id="enforce-spend-caps-help" className="text-sm text-admin-fg-muted mt-1 mb-4">
               Off (default): the monthly budget below and the built-in daily and per-class USD caps never block an AI call;
               spend is still recorded. On: platform-key calls are refused once a cap is reached. The kill-switch,
-              per-feature kill list, per-user AI disable, plan token limits and learner credits work either way.
+              per-feature kill list, per-user AI disable and learner credits work either way.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <Input type="number" step="0.01" label="Monthly budget (USD)" value={policy.monthlyBudgetUsd}
