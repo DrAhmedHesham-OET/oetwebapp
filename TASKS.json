@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-15T15:45:00Z",
+  "updated": "2026-10-18T00:30:00Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -499,6 +499,91 @@
         "docs/BILLING.md",
         "docs/OET_2026_MASTER_CATALOGUE_AI_CREDITS_ACCESS.md",
         "docs/OET_2026_Complete_Website_Course_and_Package_Descriptions.md",
+        "AGENTS.md"
+      ]
+    },
+    {
+      "id": "FFP-01",
+      "title": "P0: server-side answer-page withholding for case-note PDFs, filtered stored notes, service-worker cache purge",
+      "status": "done",
+      "owner": "final-fix-pack",
+      "blockedBy": [],
+      "verify": "static review only; next build + dotnet publish in Build images",
+      "evidence": [
+        "Not tested - owner QA; compiled by Build images 39081585435, live via Deploy production 39081882624"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Services/Writing/WritingCaseNoteAnswerGuard.cs",
+        "backend/src/OetLearner.Api/Services/Writing/WritingCaseNotePdfService.cs",
+        "backend/src/OetLearner.Api/Endpoints/MediaEndpoints.cs",
+        "public/sw.js"
+      ]
+    },
+    {
+      "id": "FFP-02",
+      "title": "Admin answer-exposure scan and leaked-notes removal on the Case-note audit page",
+      "status": "done",
+      "owner": "final-fix-pack",
+      "blockedBy": [
+        "FFP-01"
+      ],
+      "verify": "static review only; next build + dotnet publish in Build images",
+      "evidence": [
+        "Not tested - owner QA; compiled by Build images 39081585435, live via Deploy production 39081882624"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Services/Writing/WritingAnswerLeakAuditService.cs",
+        "app/admin/writing/tasks/case-note-audit/page.tsx"
+      ]
+    },
+    {
+      "id": "FFP-03",
+      "title": "Shared neutral 15-minute review copy, Writing Assessment Score label, Past Submissions wording",
+      "status": "done",
+      "owner": "final-fix-pack",
+      "blockedBy": [],
+      "verify": "static review only; next build + dotnet publish in Build images",
+      "evidence": [
+        "Not tested - owner QA; compiled by Build images 39081585435, live via Deploy production 39081882624"
+      ],
+      "files": [
+        "messages/en/writing.json",
+        "messages/ar/writing.json",
+        "app/(learner)/writing/submissions/[id]/results/page.tsx"
+      ]
+    },
+    {
+      "id": "FFP-04",
+      "title": "Free Writing Mock: format choice, completed and error states, Paper free mode",
+      "status": "done",
+      "owner": "final-fix-pack",
+      "blockedBy": [],
+      "verify": "static review only; next build + dotnet publish in Build images",
+      "evidence": [
+        "Not tested - owner QA; compiled by Build images 39081585435, live via Deploy production 39081882624"
+      ],
+      "files": [
+        "components/domain/free-sample-launcher.tsx",
+        "components/domain/writing/paper/FreeWritingFormatDialog.tsx",
+        "components/domain/writing/paper/PaperStartDialog.tsx"
+      ]
+    },
+    {
+      "id": "FFP-05",
+      "title": "No AI / second quality review wording across candidate-facing Writing, packages, Sami, errors, Speaking labels; docs and string-scan report",
+      "status": "done",
+      "owner": "final-fix-pack",
+      "blockedBy": [
+        "FFP-03"
+      ],
+      "verify": "static review only; next build + dotnet publish in Build images",
+      "evidence": [
+        "Not tested - owner QA; compiled by Build images 39081585435, live via Deploy production 39081882624"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Data/Migrations/20270209090000_WritingNeutralAssessmentWording.cs",
+        "lib/catalog-website-packages.ts",
+        "docs/WRITING-FINAL-FIX-PACK-2026-10-17.md",
         "AGENTS.md"
       ]
     }

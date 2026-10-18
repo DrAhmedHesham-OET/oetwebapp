@@ -1,11 +1,11 @@
 # SESSION STATE
 
-Session: paper-based-writing
-Goal: Paper-Based Writing Assessment (owner brief "OET_Writing_Paper_Based_Design v2.0", 16 Oct 2026): a second submission format of the existing Writing assessment - 5 min reading + 40 min handwriting on paper (server-authoritative clock), 15-min upload-only window, multi-page photo/PDF upload with phone QR handoff, two independent reads plus a confidence gate, admin hold queue, then the existing grader, reviewer, report and credits. Shipped ON for everyone (owner decision 2026-10-17).
+Session: writing-final-fix-pack
+Goal: Owner Final Fix Pack (17 Oct 2026): no model answer in any candidate case-note PDF, one shared neutral 15-minute review screen, a working free Writing Mock (format choice, used / error states), and no "AI" or "second quality review" wording in candidate-facing Writing.
 Mode: done
-Updated: 2026-10-17T12:00:00Z
+Updated: 2026-10-18T00:30:00Z
 Branch: main
-HEAD: ffa655170
+HEAD: 67e8f238f
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -26,56 +26,50 @@ Rules
 
 ## Objective
 
-Build the Paper-Based Writing format inside the existing Writing platform without duplicating case notes, changing grading policy or touching the Computer-Based journey. Spec: `docs/WRITING-PAPER-BASED.md`. Acceptance bar: the code is live, the Build images and Deploy production runs for this SHA are green and live health is ok. Real-handwriting UAT is the owner's manual QA (no automated QA anywhere).
+Close the owner's Final Fix Pack (`docs/WRITING-FINAL-FIX-PACK-2026-10-17.md`): a P0 answer-key leak in the Pharmacy case-note PDF, the confusing "second quality review" copy, a free Writing Mock that did nothing when tapped, and AI terminology in candidate-facing Writing. Grading is untouched. Acceptance bar: the code is live (Build images and Deploy production green for a descendant of the change commits, live health ok); QA is the owner's.
 
 ## Acceptance criteria
 
-- [ ] AC-1 Format cards on the Writing hub and library; a centered start popup (timings, credit rule, checklist); Computer-Based unchanged.
-- [ ] AC-2 Server-authoritative reading/writing/upload clock that survives refresh; blocking time-up popup; highlight only in the writing phase.
-- [ ] AC-3 Multi-page upload (photo/PDF), quality checks, QR phone handoff with a file-upload fallback, late-upload recovery, no double charge.
-- [ ] AC-4 Two reads + confidence gate; uncertain clinical text is held for admin or re-upload, never scored silently; originals stored immutably and retained per policy.
-- [ ] AC-5 Verified text enters the existing grader, reviewer, report, credits and history; Paper-Based label, original pages, read-only transcript, report-error.
-- [ ] AC-6 Admin: switches by profession/package/candidate, settings, metrics and cost split, held queue, self-check.
-- [x] AC-7 `Build images` 38989588512 SUCCESS and `Deploy production` 38989971223 SUCCESS for ffa655170; live web+api health ok, migrations ok.
+- [x] AC-1 Case-note PDFs: the server withholds model-answer pages from every non-admin download; stored notes are filtered for candidates and the grader; the service worker no longer caches exam media (`oet-v10`).
+- [x] AC-2 Admin answer-exposure scan (asset id, size, fingerprint, per-page verdict) and leaked-notes removal on the Case-note audit page; live route answers 401 to an anonymous call.
+- [x] AC-3 One post-submit screen for both formats with the approved neutral copy and the server-anchored countdown.
+- [x] AC-4 Free Writing Mock opens the format choice; used and error states are explicit.
+- [x] AC-5 No AI / "second quality review" wording in candidate-facing Writing, packages (static, seed, migration), Sami, error messages and the named Speaking labels; string-scan report in the doc.
+- [ ] AC-6 Owner QA matrix (docs section 6) per profession: Pending, not tested.
 
 ## Decisions (do not revisit)
 
-- D-1 Paper start only runs `WritingEntitlementService.CheckAsync`; the single charge happens when verified text enters the grading pipeline through the existing idempotent hold (`ReserveWritingAsync`). Abandoned, retaken, held and failed attempts never charge.
-- D-2 The submission is created only after the transcript is verified, via `CreatePaperSubmissionAsync` (no task-wide terminal lock; per-attempt idempotency key `paper-attempt:{id}`), never as an empty queued row.
-- D-3 OCR is NOT an `AiPipelineStages` stage (the store accepts text-chat providers only and its single-writer / Max-order contract is guarded). Read 1 = `ocr.writing.handwriting` (Mistral); read 2 = direct vision call `ocr.writing.verify_read` on the `gemini-text` row.
-- D-4 No new npm dependency: HEIC is converted on the client where the platform can decode it; PDFs are rasterised on the client with the existing pdfjs-dist.
-- D-5 Shipped ON (owner choice); `GlobalEnabled` and the access rules are the kill switch.
-- D-6 Migrations are hand-authored (additive); `has-pending-model-changes` compares the hand-edited snapshot.
+- D-1 Withhold pages server-side, never in the viewer: the page is removed from the bytes a candidate downloads, and a failed clean-copy build serves a 409, never the original.
+- D-2 A page is only withheld when an earlier page carries the task wording; ambiguous answer-like pages are "needs review", never silently dropped.
+- D-3 No "by our mentors" claim: no person reviews each letter, so the screen says "assessed using our mentor-designed assessment standards".
+- D-4 Left unchanged on purpose and listed for the owner: the `/ai-packages` URL, Speaking compliance banners (documented hard requirement), Privacy / Terms, non-Writing AI modules, admin-typed package copy, the separate marketing website.
 
 ## Touched files
 
 | Path | Change |
 | --- | --- |
-| backend/src/OetLearner.Api/Domain/WritingPaperEntities.cs, Data/LearnerDbContext.WritingPaper.cs, Data/Migrations/20270208090000_AddWritingPaperAttempts.cs + snapshot | new/edit |
-| backend/src/OetLearner.Api/Services/Writing/Paper/*.cs | new (gate, vision read, settings, tokens, service, processing, admin, workers) |
-| backend/src/OetLearner.Api/{Contracts/WritingPaperContracts.cs,Endpoints/WritingPaperEndpoints.cs} | new |
-| backend/src/OetLearner.Api/{Program.cs,Endpoints/WritingRouteBuilderExtensions.cs,Services/Ai/AiCostBearingHostedServiceRegistration.cs} | edit (DI, rate limit, routes, cron) |
-| backend/src/OetLearner.Api/Services/Writing/{WritingSubmissionService,WritingSubmissionEvaluationPipeline,WritingMyWorkService}.cs, Contracts/WritingV2Contracts.cs | edit (paper submission seam, grader note, history input source) |
-| backend/src/OetLearner.Api/{Domain/AiEntities.cs,Services/Rulebook/AiFeatureCapabilityRequirements.cs,Services/Ai/AiBudgetClasses.cs,Services/Admin/UserHardDeleteService.cs,Services/Companion/CompanionSupportKnowledgeIndexer.cs} | edit |
-| components/domain/writing/paper/*, app/(learner)/writing/paper/{attempt,status}/**, app/paper-upload/** | new (learner UI, phone handoff page) |
-| components/domain/admin/writing-paper/*, app/admin/writing/paper/page.tsx, components/domain/admin/ai-pipelines/paper-intake-panel.tsx | new (admin) |
-| lib/writing/{paper-types,paper-api,paper-image}.ts, lib/mobile/camera.ts | new |
-| app/(learner)/writing/{page,mocks/page,practice/library/page,submissions/[id]/page,submissions/[id]/results/page}.tsx, components/domain/writing/{ResumeWritingBanner,WritingMyWorkList}.tsx, components/ui/modal.tsx, components/layout/learner-dashboard-route-policy.ts, proxy.ts, lib/auth-client.ts, lib/admin-{navigation,permissions}.ts, app/admin/{writing,ai-pipelines}/page.tsx, messages/{en,ar}/writing.json | edit |
-| components/domain/writing/PaperBookletSimulation.tsx, app/(learner)/writing/paper/session/** | deleted (typed simulation superseded) |
-| docs/WRITING-PAPER-BASED.md, docs/AI-USAGE-POLICY.md, AGENTS.md | new/edit |
+| backend/src/OetLearner.Api/Services/Writing/{WritingCaseNoteAnswerGuard,WritingCaseNotePdfService,WritingAnswerLeakAuditService}.cs | new |
+| backend/src/OetLearner.Api/{Endpoints/MediaEndpoints,Endpoints/WritingTaskAdminEndpoints,Program}.cs, Services/Writing/{WritingScenarioService,WritingAssessmentPreflightService,WritingTaskCaseNotesService}.cs | edit (guard wiring, admin routes, DI) |
+| backend/src/OetLearner.Api/Data/Migrations/20270209090000_WritingNeutralAssessmentWording.cs | new (copy-only) |
+| backend/src/OetLearner.Api/Services/{Writing,Ai,AiManagement,Speaking,Rulebook,Companion,AiAssistant}/*, LearnerService*.cs, MockService.Attempts.cs, Contracts/SpeakingSimulationV11Contracts.cs | edit (candidate-visible wording, Sami) |
+| components/domain/writing/paper/{FreeWritingFormatDialog,PaperStartDialog,PaperSubmissionCard}.tsx, components/domain/free-sample-launcher.tsx, messages/{en,ar}/{writing,free-samples}.json | new / edit (free mock, copy) |
+| app/(learner)/writing/**, app/(learner)/{predictions,onboarding,speaking/exam}/**, components/domain/speaking/*, lib/writing/*, lib/api/{writing-practice,speaking-*}.ts | edit (wording) |
+| app/admin/writing/tasks/case-note-audit/page.tsx, lib/writing/{exam-api,types}.ts | edit (audit UI) |
+| lib/catalog-website-packages.ts, Data/Seeds/oet-2026-catalog.json, LearnerService.Checkout.cs, fastlane iOS description, two catalogue docs | edit (package copy) |
+| public/{sw.js,manifest.json}, app/layout.tsx | edit (cache version, descriptions) |
+| docs/WRITING-FINAL-FIX-PACK-2026-10-17.md, AGENTS.md | new / edit |
 
 ## Verification gates
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
-| ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| build | build-images.yml | 38989588512 | SUCCESS |
-| deploy | production-deploy.yml | 38989971223 | SUCCESS |
+| build | build-images.yml | 39081585435 | SUCCESS |
+| deploy | production-deploy.yml | 39081882624 | SUCCESS |
 
 ## Blockers
 
-- None. Owner must confirm in production: the Mistral OCR provider key is set (else attempts end `temporary_delay`/`unable`, nothing charged) and the `gemini-text` row is active and keyed (else every attempt is held for admin verification).
+- None. The change commits (92b6524b6, b17707763) were pushed by a parallel session's ship; the deploy run above is for the descendant 67e8f238f. Owner QA is outstanding: run the answer-key scan (All tasks), open the Pharmacy case, and walk the free-sample and 15:00 screens with an ordinary account.
 
 ## Next action
 
-1. Owner QA (not tested - owner QA): AC-1..AC-6 are implemented and live but untested; run the UAT matrix in docs/WRITING-PAPER-BASED.md section 8 with real scans, then confirm the Mistral OCR key and the `gemini-text` row in /admin/ai-providers.
+1. Owner: Admin > Writing > Tasks > Case-note audit > "Run the scan" (scope All tasks), repair anything not `clean`, then fill the test matrix in docs/WRITING-FINAL-FIX-PACK-2026-10-17.md section 6.
