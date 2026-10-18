@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, CheckCircle2, Clock3, Eye, KeyRound, ShieldCheck } from 'lucide-react';
-import { useParams } from 'next/navigation';
 
 import { AdminSettingsLayout } from '@/components/admin/layout/admin-settings-layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
@@ -24,10 +23,6 @@ import {
 type PreviewMode = 'candidate' | 'marking';
 const PREVIEW_SECTION_CODES = ['A1', 'A2', 'B', 'C1', 'C2'] as const;
 type PreviewSectionCode = (typeof PREVIEW_SECTION_CODES)[number];
-
-function firstParam(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
-}
 
 function formatAudioWindow(startMs: number | null, endMs: number | null): string {
   if (startMs == null && endMs == null) return 'No authored cue window';
@@ -53,9 +48,7 @@ function extractForPreviewSection(
     .sort((left, right) => left.displayOrder - right.displayOrder)[0] ?? null;
 }
 
-export default function ListeningPreviewPage() {
-  const params = useParams<{ paperId?: string | string[] }>();
-  const paperId = firstParam(params?.paperId);
+export function ListeningPaperPreview({ paperId }: { paperId: string }) {
   const { isAuthenticated, role } = useAdminAuth();
   const [mode, setMode] = useState<PreviewMode>('candidate');
   const [candidate, setCandidate] = useState<ListeningCandidatePreview | null>(null);

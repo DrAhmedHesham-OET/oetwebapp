@@ -191,6 +191,10 @@ const nextConfig: NextConfig = {
       { source: '/admin/content/speaking/role-play-cards/:id/preview', destination: '/admin/speaking/card-preview/:id', permanent: false },
       { source: '/admin/content/speaking/role-play-cards/:id/interlocutor', destination: '/admin/speaking/cards/:id/interlocutor', permanent: false },
       { source: '/admin/content/speaking/role-play-cards/:id', destination: '/admin/speaking/cards/:id', permanent: false },
+      // One paper Preview: the Reading and Listening preview pages were merged into the papers preview,
+      // which picks the view from the paper's subtest.
+      { source: '/admin/content/reading/:paperId/preview', destination: '/admin/content/papers/:paperId/preview', permanent: false },
+      { source: '/admin/content/listening/:paperId/preview', destination: '/admin/content/papers/:paperId/preview', permanent: false },
     ]);
   },
   async headers() {

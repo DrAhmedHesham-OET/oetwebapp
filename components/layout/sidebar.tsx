@@ -373,6 +373,18 @@ export function Sidebar({
     router.push('/sign-in');
   };
 
+  const userCardBody = (
+    <>
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary ring-1 ring-primary/10">
+        {initials}
+      </div>
+      <div className="flex flex-col overflow-hidden">
+        <span className="text-sm font-bold text-navy truncate">{displayName}</span>
+        <span className="text-xs text-muted truncate">{email}</span>
+      </div>
+    </>
+  );
+
   const sidebarMotion = getSurfaceMotion('section', reducedMotion);
 
   return (
@@ -482,23 +494,25 @@ export function Sidebar({
           </li>
         </ul>
 
-        <button
-          type="button"
-          className="pressable flex w-full items-center gap-3 rounded-[1.25rem] border border-border/60 bg-surface/90 px-3 py-3 text-left shadow-sm"
-          onClick={() => {
-            void triggerImpactHaptic('MEDIUM');
-            void handleSignOut();
-          }}
-        >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary ring-1 ring-primary/10">
-            {initials}
+        {activeWorkspaceRole === 'admin' ? (
+          // Admin: the card is a plain label. A stray click on your own name must never sign you out;
+          // admins sign out from the profile menu in the top bar.
+          <div className="flex w-full items-center gap-3 rounded-[1.25rem] border border-border/60 bg-surface/90 px-3 py-3 text-left shadow-sm">
+            {userCardBody}
           </div>
-          <div className="flex flex-col overflow-hidden">
-            <span className="text-sm font-bold text-navy truncate">{displayName}</span>
-            <span className="text-xs text-muted truncate">{email}</span>
-          </div>
-          <LogOut className="ml-auto h-4 w-4 text-muted" aria-hidden="true" />
-        </button>
+        ) : (
+          <button
+            type="button"
+            className="pressable flex w-full items-center gap-3 rounded-[1.25rem] border border-border/60 bg-surface/90 px-3 py-3 text-left shadow-sm"
+            onClick={() => {
+              void triggerImpactHaptic('MEDIUM');
+              void handleSignOut();
+            }}
+          >
+            {userCardBody}
+            <LogOut className="ml-auto h-4 w-4 text-muted" aria-hidden="true" />
+          </button>
+        )}
       </div>
       )}
     </motion.aside>

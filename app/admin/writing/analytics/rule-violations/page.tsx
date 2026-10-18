@@ -20,28 +20,13 @@ import {
   adminGetWritingRuleViolationDashboard,
   type AdminWritingRuleViolationDashboard,
 } from '@/lib/api';
+import { useProfessions } from '@/lib/hooks/use-professions';
 
 const WINDOW_OPTIONS = [
   { label: 'Last 7 days', value: 7 },
   { label: 'Last 30 days', value: 30 },
   { label: 'Last 90 days', value: 90 },
   { label: 'Last 365 days', value: 365 },
-];
-
-const PROFESSION_OPTIONS = [
-  { label: 'All professions', value: '' },
-  { label: 'Medicine', value: 'medicine' },
-  { label: 'Nursing', value: 'nursing' },
-  { label: 'Pharmacy', value: 'pharmacy' },
-  { label: 'Physiotherapy', value: 'physiotherapy' },
-  { label: 'Dentistry', value: 'dentistry' },
-  { label: 'Occupational therapy', value: 'occupational_therapy' },
-  { label: 'Radiography', value: 'radiography' },
-  { label: 'Podiatry', value: 'podiatry' },
-  { label: 'Dietetics', value: 'dietetics' },
-  { label: 'Optometry', value: 'optometry' },
-  { label: 'Speech pathology', value: 'speech_pathology' },
-  { label: 'Veterinary', value: 'veterinary' },
 ];
 
 function severityVariant(label: 'critical' | 'major' | 'minor' | 'info'): 'danger' | 'warning' | 'info' | 'default' {
@@ -58,6 +43,13 @@ function severityVariant(label: 'critical' | 'major' | 'minor' | 'info'): 'dange
 }
 
 export default function WritingRuleViolationDashboardPage() {
+  const { professions } = useProfessions();
+  // Violations store the ExamProfession enum name lower-cased (e.g. "occupationaltherapy"),
+  // so strip separators from the registry id to match the server-side filter.
+  const professionOptions = [
+    { label: 'All professions', value: '' },
+    ...professions.map((p) => ({ label: p.label, value: p.id.replace(/[-_\s]/g, '').toLowerCase() })),
+  ];
   const [data, setData] = useState<AdminWritingRuleViolationDashboard | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -144,7 +136,7 @@ export default function WritingRuleViolationDashboardPage() {
                     onChange={(e) => setProfession(e.target.value)}
                     className="mt-1 rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm"
                   >
-                    {PROFESSION_OPTIONS.map((o) => (
+                    {professionOptions.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}
                       </option>

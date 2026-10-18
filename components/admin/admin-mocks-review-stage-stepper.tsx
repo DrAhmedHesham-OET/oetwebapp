@@ -6,25 +6,18 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlineAlert } from '@/components/ui/alert';
 import {
+  MOCK_REVIEW_STAGES,
   advanceMockBundleReviewStage,
   fetchMockBundleReviewStage,
   type MockBundleReviewStageEntry,
   type MockBundleReviewStageSummary,
+  type MockReviewStage,
 } from '@/lib/api';
 
 // Phase 3 multi-stage content review pipeline. The backend is the source of
 // truth on legal transitions; the UI only enforces the canonical happy-path
-// order so the "Advance to next stage" button knows what to send.
-export const MOCK_REVIEW_STAGES = [
-  'academic',
-  'medical',
-  'language',
-  'technical',
-  'pilot',
-  'published',
-] as const;
-
-export type MockReviewStage = (typeof MOCK_REVIEW_STAGES)[number];
+// order (MOCK_REVIEW_STAGES, shared with MockReviewStageRail via lib/api) so
+// the "Advance to next stage" button knows what to send.
 
 const STAGE_LABELS: Record<MockReviewStage, string> = {
   academic: 'Academic',

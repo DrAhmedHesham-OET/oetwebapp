@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/
 import { Button } from '@/components/admin/ui/button';
 import { InlineAlert } from '@/components/ui/alert';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
+import { useProfessions } from '@/lib/hooks/use-professions';
 import { createAdminLiveClass, type AdminLiveClassUpsertPayload } from '@/lib/api';
 
 /* ------------------------------------------------------------------ */
@@ -20,7 +21,6 @@ import { createAdminLiveClass, type AdminLiveClassUpsertPayload } from '@/lib/ap
 /* ------------------------------------------------------------------ */
 
 const CLASS_TYPES = ['GroupClass', 'Masterclass', 'OneToOne', 'MockReview', 'OfficeHours'] as const;
-const PROFESSION_TRACKS = ['All', 'Medicine', 'Pharmacy', 'Nursing', 'Dentistry'] as const;
 const LEVELS = ['All', 'Beginner', 'Intermediate', 'Advanced'] as const;
 
 /* ------------------------------------------------------------------ */
@@ -167,6 +167,8 @@ const selectClass =
 export default function AdminLiveClassNewPage() {
   useAdminAuth();
   const router = useRouter();
+  const { professions } = useProfessions();
+  const professionTracks = ['All', ...professions.map((p) => p.label)];
 
   const [form, setForm] = useState<FormState>(initialForm);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -338,7 +340,7 @@ export default function AdminLiveClassNewPage() {
                         onChange={(e) => set('professionTrack', e.target.value)}
                         aria-required="true"
                       >
-                        {PROFESSION_TRACKS.map((t) => (
+                        {professionTracks.map((t) => (
                           <option key={t} value={t}>{t}</option>
                         ))}
                       </select>

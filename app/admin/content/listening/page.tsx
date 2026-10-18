@@ -313,7 +313,7 @@ export default function AdminListeningPapersPage() {
             AI extract
           </Link>
           <Link
-            href={`/admin/content/listening/${p.id}/preview`}
+            href={`/admin/content/papers/${p.id}/preview`}
             className="inline-flex min-h-9 items-center rounded-admin px-3 py-2 text-sm font-semibold text-admin-fg-strong hover:bg-admin-bg-subtle"
           >
             Preview

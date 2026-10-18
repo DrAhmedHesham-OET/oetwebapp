@@ -1,7 +1,8 @@
 ﻿'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Bell, Filter, Mail, RefreshCw, RotateCcw, Send, Siren, Smartphone } from 'lucide-react';
+import { HubTabs, type HubTab } from '@/components/admin/hub-tabs';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
@@ -159,7 +160,7 @@ function normalizeGlobalChannels(
   }, { ...DEFAULT_GLOBAL_CHANNELS } as Record<NotificationAudienceRole, AdminNotificationAudienceChannelPolicy>);
 }
 
-export default function AdminNotificationsPage() {
+function AdminNotificationsPageInner() {
   const { isAuthenticated, role } = useAdminAuth();
   const [pageStatus, setPageStatus] = useState<PageStatus>('loading');
   const [catalog, setCatalog] = useState<AdminNotificationCatalogEntry[]>([]);
@@ -767,8 +768,11 @@ export default function AdminNotificationsPage() {
     </div>
   );
 
-  const sections = (
-    <div className="space-y-6">
+  // Notices tabs: each tab shows existing sections unchanged. All state, loaders and handlers stay in
+  // this one component (a tab switch loses nothing); the cards below are only grouped into panels
+  // here and rendered by <HubTabs> at the end.
+  const policiesPanel = (
+    <div key="policies" className="space-y-6">
       <Card>
         <CardHeader className="flex-col items-start gap-1">
           <CardTitle>Role-wide Channel Governance</CardTitle>
@@ -832,7 +836,10 @@ export default function AdminNotificationsPage() {
           </CardContent>
         </Card>
       ))}
+    </div>
+  );
 
+  const mailboxCard = (
       <Card>
         <CardHeader className="flex-col items-start gap-1">
           <CardTitle>Transactional Mailbox</CardTitle>
@@ -906,8 +913,9 @@ export default function AdminNotificationsPage() {
           ) : null}
         </CardContent>
       </Card>
+  );
 
-      <div className="grid gap-6 xl:grid-cols-2">
+  const testSendCard = (
         <Card>
           <CardHeader className="flex-col items-start gap-1">
             <CardTitle>Email Preview &amp; Test Send</CardTitle>
@@ -965,7 +973,9 @@ export default function AdminNotificationsPage() {
             </div>
           </CardContent>
         </Card>
+  );
 
+  const deliveryHealthCard = (
         <Card>
           <CardHeader className="flex-col items-start gap-1">
             <CardTitle>Delivery Health</CardTitle>
@@ -1006,9 +1016,9 @@ export default function AdminNotificationsPage() {
             )}
           </CardContent>
         </Card>
-      </div>
+  );
 
-      <div className="grid gap-6 xl:grid-cols-2">
+  const failureQueueCard = (
         <Card>
           <CardHeader className="flex-col items-start gap-1">
             <CardTitle>Failure Queue</CardTitle>
@@ -1022,7 +1032,9 @@ export default function AdminNotificationsPage() {
             )}
           </CardContent>
         </Card>
+  );
 
+  const recentDeliveriesCard = (
         <Card>
           <CardHeader className="flex-col items-start gap-1">
             <CardTitle>Recent Deliveries</CardTitle>
@@ -1122,8 +1134,9 @@ export default function AdminNotificationsPage() {
             )}
           </CardContent>
         </Card>
-      </div>
+  );
 
+  const auditCard = (
       <Card>
         <CardHeader className="flex-col items-start gap-1">
           <CardTitle>Policy Change Audit Trail</CardTitle>
@@ -1162,8 +1175,37 @@ export default function AdminNotificationsPage() {
           )}
         </CardContent>
       </Card>
-    </div>
   );
+
+  // Tab ids are stable for deep links (/admin/notifications?tab=delivery). Each tab root has a key so
+  // switching tabs never carries component state from one tab into another.
+  const tabs: HubTab[] = [
+    { id: 'policies', label: 'Policies', render: () => policiesPanel },
+    {
+      id: 'delivery',
+      label: 'Delivery',
+      render: () => (
+        <div key="delivery" className="space-y-6">
+          {deliveryHealthCard}
+          <div className="grid gap-6 xl:grid-cols-2">
+            {failureQueueCard}
+            {recentDeliveriesCard}
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'email',
+      label: 'Email',
+      render: () => (
+        <div key="email" className="grid gap-6 xl:grid-cols-2">
+          {testSendCard}
+          {mailboxCard}
+        </div>
+      ),
+    },
+    { id: 'audit', label: 'Audit', render: () => <div key="audit">{auditCard}</div> },
+  ];
 
   return (
     <AdminTableLayout
@@ -1189,8 +1231,17 @@ export default function AdminNotificationsPage() {
           />
         )}
       >
-        {sections}
+        <HubTabs tabs={tabs} param="tab" />
       </AsyncStateWrapper>
     </AdminTableLayout>
+  );
+}
+
+export default function AdminNotificationsPage() {
+  // HubTabs reads the ?tab= deep link with useSearchParams, which needs a Suspense boundary.
+  return (
+    <Suspense fallback={null}>
+      <AdminNotificationsPageInner />
+    </Suspense>
   );
 }

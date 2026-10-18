@@ -1,56 +1,58 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { History as HistoryIcon, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import { Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Input, Select, Textarea, Checkbox } from '@/components/ui/form-controls';
+import { Input, Select, Checkbox } from '@/components/ui/form-controls';
 import { InlineAlert } from '@/components/ui/alert';
 import { Modal } from '@/components/ui/modal';
-import { BillingArchiveDialog, BillingConfirmDialog, needsArchiveConfirmation } from './confirm-dialog';
+import { BillingArchiveDialog, needsArchiveConfirmation } from './confirm-dialog';
 import {
   CatalogVersionHistoryDrawer,
   CatalogVersionMeta,
   type CatalogHistoryTarget,
 } from './catalog-version-history-drawer';
-import { resolveWebsitePackageByCode } from '@/lib/catalog-website-packages';
 import {
-  createAdminBillingAddOn,
-  deleteAdminBillingAddOn,
-  updateAdminBillingAddOn,
-  fetchAdminBillingAddOns,
-} from '@/lib/api';
-import { describeAiPackageIncludes, parseBillingPrice } from '@/lib/api/admin-users';
+  AddOnHardDeleteDialog,
+  AddOnIdentityFields,
+  AddOnRowActions,
+  AddOnStatusBadge,
+  READ_ONLY_BILLING_MESSAGE,
+  sortByDisplayOrder,
+  useAddOnHardDelete,
+  useAddOnRows,
+  validateNameAndPrice,
+  type AddOnDeleteTarget,
+  type AddOnIdentityCopy,
+  type AdminAddOnBaseRow,
+  type CatalogFeedback,
+} from './catalog-editor-shared';
+import { resolveWebsitePackageByCode } from '@/lib/catalog-website-packages';
+import { createAdminBillingAddOn, updateAdminBillingAddOn } from '@/lib/api';
+import { describeAiPackageIncludes } from '@/lib/api/admin-users';
 import { CREDITS_PER_WRITING_OR_SPEAKING_ACTIVITY } from '@/lib/format-allowance';
 
 // The admin add-on read projection is loosely typed; AI packages are add-ons with
 // addonKind === 'ai_package' plus the new aiPackageGroup / aiFeatures fields.
-interface AdminAddOnRow {
-  id: string;
-  code: string;
-  name: string;
-  description?: string;
-  price: number;
-  currency: string;
-  durationDays?: number;
-  displayOrder?: number;
-  status?: string;
-  addonKind?: string;
-  grantEntitlements?: Record<string, unknown> | null;
+interface AdminAddOnRow extends AdminAddOnBaseRow {
   aiPackageGroup?: string | null;
   aiFeatures?: string[] | null;
-  // Catalog version metadata.
-  versionCount?: number;
-  activeVersionNumber?: number | null;
-  latestVersionNumber?: number | null;
-  // Server flag: Name/Description are owned by Subscriptions & Packages.
-  packageManaged?: boolean;
 }
 
-const MANAGED_COPY_HINT = 'Managed in Subscriptions & Packages.';
-const READ_ONLY_FIELD_CLASS = 'cursor-not-allowed text-muted';
+const IDENTITY_COPY: AddOnIdentityCopy = {
+  namePlaceholder: 'Quick Check',
+  descriptionPlaceholder: '5 Shared AI credits plus Listening and Reading practice, valid for 30 days.',
+  codePlaceholder: 'pkg_quick_check',
+  codeHintOnCreate: 'Leave blank to auto-generate from the name.',
+  codeHintOnEdit: 'Code is immutable after creation.',
+  managedNoteTestId: 'ai-package-managed-note',
+  managedNoteTail: 'Price, currency, validity, status and entitlements stay editable here.',
+};
+
+const describeDelete = (row: AddOnDeleteTarget) =>
+  `Permanently removes "${row.name}" (${row.code}): the AI package add-on row, all its version history, and the linked content package. This cannot be undone. If the package has any historical subscription items or quotes, the server will refuse and ask you to archive instead.`;
 
 const GROUP_OPTIONS = [
   { value: 'full', label: 'Full package (Shared AI credits plus Listening/Reading)' },
@@ -234,42 +236,17 @@ export interface AiPackageEditorProps {
 }
 
 export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
-  const [rows, setRows] = useState<AdminAddOnRow[]>([]);
-  const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
+  const { rows, status, loadError, load } = useAddOnRows<AdminAddOnRow>({ aiPackages: true, failureMessage: 'Failed to load AI packages.' });
+  const [feedback, setFeedback] = useState<CatalogFeedback | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [saving, setSaving] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<AdminAddOnRow | null>(null);
-  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
-  const [deleting, setDeleting] = useState(false);
+  const deletion = useAddOnHardDelete({ canWrite, label: 'AI package', reload: load, setFeedback });
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [historyTarget, setHistoryTarget] = useState<CatalogHistoryTarget | null>(null);
 
-  const load = useCallback(async () => {
-    setStatus('loading');
-    try {
-      const result = (await fetchAdminBillingAddOns()) as unknown as AdminAddOnRow[];
-      const aiPackages = (Array.isArray(result) ? result : []).filter((r) => (r.addonKind ?? '').toLowerCase() === 'ai_package');
-      setRows(aiPackages);
-      setStatus('success');
-      setLoadError(null);
-    } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Failed to load AI packages.');
-      setStatus('error');
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const sortedRows = useMemo(
-    () => [...rows].sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0) || a.price - b.price),
-    [rows],
-  );
+  const sortedRows = useMemo(() => sortByDisplayOrder(rows), [rows]);
 
   // Edit mode only: a new package's code is not known yet, so its fields stay editable.
   const copyManaged = !!form.id && form.packageManaged;
@@ -300,20 +277,15 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
 
   const handleSave = useCallback(async (archiveConfirmed = false) => {
     if (!canWrite) {
-      setFeedback({ tone: 'error', message: 'You have read-only billing access.' });
+      setFeedback({ tone: 'error', message: READ_ONLY_BILLING_MESSAGE });
       return;
     }
-    const name = form.name.trim();
-    if (!name) {
-      setFeedback({ tone: 'error', message: 'Name is required.' });
+    const basics = validateNameAndPrice(form.name, form.price);
+    if (!basics.ok) {
+      setFeedback({ tone: 'error', message: basics.message });
       return;
     }
-    // parseBillingPrice rejects a blank box: Number('') is 0 and would publish a free package.
-    const price = parseBillingPrice(form.price);
-    if (price === null) {
-      setFeedback({ tone: 'error', message: 'Enter a price of 0 or more, for example 49 or 49.99.' });
-      return;
-    }
+    const { name, price } = basics;
 
     // Archiving needs a typed confirmation, but only when the stored package is not archived already.
     const storedStatus = form.id ? rows.find((row) => row.id === form.id)?.status : undefined;
@@ -364,39 +336,6 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
       setSaving(false);
     }
   }, [canWrite, form, load, rows]);
-
-  const requestDelete = useCallback((row: AdminAddOnRow) => {
-    setDeleteTarget(row);
-    setDeleteConfirmInput('');
-    setFeedback(null);
-  }, []);
-
-  const handleDelete = useCallback(async () => {
-    if (!canWrite) {
-      setFeedback({ tone: 'error', message: 'You have read-only billing access.' });
-      return;
-    }
-    if (!deleteTarget) return;
-    setDeleting(true);
-    setFeedback(null);
-    try {
-      await deleteAdminBillingAddOn(deleteTarget.id);
-      setDeleteTarget(null);
-      setDeleteConfirmInput('');
-      setFeedback({ tone: 'success', message: `AI package "${deleteTarget.name}" hard-deleted.` });
-      await load();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to delete AI package.';
-      setFeedback({
-        tone: 'error',
-        message: /in[_ ]use|archive|subscription|quote/i.test(message)
-          ? `${message} Use Edit to archive instead (Status = Archived).`
-          : message,
-      });
-    } finally {
-      setDeleting(false);
-    }
-  }, [canWrite, deleteTarget, load]);
 
   return (
     <div className="space-y-4" data-testid="ai-package-editor">
@@ -465,33 +404,15 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
                           : <span className="text-muted">Nothing granted</span>}
                       </td>
                       <td className="px-3 py-3">{validityLabel(row.durationDays ?? 0)}</td>
-                      <td className="px-3 py-3">
-                        <Badge variant={(row.status ?? 'active').toLowerCase() === 'active' ? 'success' : 'default'}>
-                          {(row.status ?? 'active').toLowerCase()}
-                        </Badge>
-                      </td>
-                      <td className="px-3 py-3 text-right">
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => setHistoryTarget({ kind: 'add_on', id: row.id, name: row.name, code: row.code })}
-                            aria-label={`View version history for ${row.name}`}
-                          >
-                            <HistoryIcon className="h-4 w-4" /> History
-                          </Button>
-                          <Button variant="secondary" size="sm" onClick={() => openEdit(row)}>Edit</Button>
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => requestDelete(row)}
-                            disabled={!canWrite}
-                            aria-label={`Hard delete AI package ${row.name}`}
-                          >
-                            <Trash2 className="h-4 w-4" /> Delete
-                          </Button>
-                        </div>
-                      </td>
+                      <td className="px-3 py-3"><AddOnStatusBadge status={row.status} /></td>
+                      <AddOnRowActions
+                        row={row}
+                        label="AI package"
+                        canWrite={canWrite}
+                        onHistory={setHistoryTarget}
+                        onEdit={() => openEdit(row)}
+                        onDelete={() => deletion.requestDelete(row)}
+                      />
                     </tr>
                   );
                 })
@@ -507,40 +428,12 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
             <InlineAlert variant="error" title="Error">{feedback.message}</InlineAlert>
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              label="Name"
-              value={form.name}
-              onChange={(e) => setField('name', e.target.value)}
-              placeholder="Quick Check"
-              readOnly={copyManaged}
-              className={copyManaged ? READ_ONLY_FIELD_CLASS : undefined}
-              hint={copyManaged ? MANAGED_COPY_HINT : undefined}
-            />
-            <Input label="Code" value={form.code} onChange={(e) => setField('code', e.target.value)} placeholder="pkg_quick_check" hint={form.id ? 'Code is immutable after creation.' : 'Leave blank to auto-generate from the name.'} disabled={!!form.id} />
-          </div>
-
-          <Textarea
-            label="Description"
-            value={form.description}
-            onChange={(e) => setField('description', e.target.value)}
-            placeholder="5 Shared AI credits plus Listening and Reading practice, valid for 30 days."
-            readOnly={copyManaged}
-            className={copyManaged ? READ_ONLY_FIELD_CLASS : undefined}
-            hint={copyManaged ? MANAGED_COPY_HINT : undefined}
+          <AddOnIdentityFields
+            form={form}
+            copyManaged={copyManaged}
+            copy={IDENTITY_COPY}
+            onFieldChange={(field, value) => setField(field, value)}
           />
-          {copyManaged ? (
-            <p className="text-xs leading-5 text-muted" data-testid="ai-package-managed-note">
-              The learner-facing name and description are derived from the package record.{' '}
-              <Link
-                href={`/admin/billing/pricing?tab=packages&code=${encodeURIComponent(form.code)}`}
-                className="font-medium text-primary hover:underline"
-              >
-                Edit them in Subscriptions &amp; Packages
-              </Link>
-              . Price, currency, validity, status and entitlements stay editable here.
-            </p>
-          ) : null}
 
           <div className="grid gap-4 sm:grid-cols-3">
             <Input label="Price" inputMode="decimal" value={form.price} onChange={(e) => setField('price', e.target.value)} placeholder="19" />
@@ -618,26 +511,7 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
 
       <CatalogVersionHistoryDrawer target={historyTarget} onClose={() => setHistoryTarget(null)} />
 
-      <BillingConfirmDialog
-        open={deleteTarget !== null}
-        title="Hard-delete this AI package?"
-        description={
-          deleteTarget
-            ? `Permanently removes "${deleteTarget.name}" (${deleteTarget.code}): the AI package add-on row, all its version history, and the linked content package. This cannot be undone. If the package has any historical subscription items or quotes, the server will refuse and ask you to archive instead.`
-            : ''
-        }
-        confirmPhrase={deleteTarget?.code ?? ''}
-        confirmInput={deleteConfirmInput}
-        onConfirmInputChange={setDeleteConfirmInput}
-        confirmLabel="Permanently delete"
-        variant="danger"
-        loading={deleting}
-        onConfirm={() => { void handleDelete(); }}
-        onCancel={() => {
-          setDeleteTarget(null);
-          setDeleteConfirmInput('');
-        }}
-      />
+      <AddOnHardDeleteDialog deletion={deletion} title="Hard-delete this AI package?" describe={describeDelete} />
     </div>
   );
 }

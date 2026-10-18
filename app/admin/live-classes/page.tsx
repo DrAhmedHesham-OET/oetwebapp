@@ -28,6 +28,7 @@ import { Skeleton } from '@/components/admin/ui/skeleton';
 import { Card, CardContent } from '@/components/admin/ui/card';
 import { InlineAlert } from '@/components/ui/alert';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
+import { useProfessions } from '@/lib/hooks/use-professions';
 import {
   fetchAdminLiveClasses,
   fetchAdminLiveClassAnalytics,
@@ -54,7 +55,6 @@ type Analytics = {
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */
 
-const PROFESSION_TRACKS = ['All', 'Medicine', 'Pharmacy', 'Nursing', 'Dentistry'] as const;
 const CLASS_STATUSES = ['All', 'Draft', 'Published', 'Archived'] as const;
 
 function statusVariant(status: string): 'default' | 'success' | 'warning' | 'danger' | 'info' {
@@ -113,6 +113,8 @@ function TableSkeleton() {
 
 export default function AdminLiveClassesPage() {
   useAdminAuth();
+  const { professions } = useProfessions();
+  const professionTracks = ['All', ...professions.map((p) => p.label)];
 
   const [classes, setClasses] = useState<LiveClassListItem[]>([]);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
@@ -284,7 +286,7 @@ export default function AdminLiveClassesPage() {
             className="h-9 rounded-admin-md border border-admin-border bg-admin-bg-surface px-3 text-sm text-admin-fg-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-primary)]"
             aria-label="Filter by profession track"
           >
-            {PROFESSION_TRACKS.map((t) => (
+            {professionTracks.map((t) => (
               <option key={t} value={t}>{t === 'All' ? 'All Tracks' : t}</option>
             ))}
           </select>

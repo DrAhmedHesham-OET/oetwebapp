@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -23,6 +23,7 @@ import { Badge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
 import { Toast } from '@/components/ui/alert';
 import { AdminPageShell } from '@/components/admin/layout/admin-page-shell';
+import { HubTabs, type HubTab } from '@/components/admin/hub-tabs';
 import { LiveVoicePreviewsPanel } from '@/components/admin/speaking/live-voice-previews-panel';
 import { PageHeader } from '@/components/admin/ui/page-header';
 import {
@@ -98,6 +99,15 @@ function useCollapsible(initial = true) {
 
 /* ─── Page Component ─── */
 export default function AdminVoiceDesignPage() {
+  // HubTabs reads the open tab from ?tab= through useSearchParams, which needs a Suspense boundary.
+  return (
+    <Suspense fallback={null}>
+      <VoiceDesignPageInner />
+    </Suspense>
+  );
+}
+
+function VoiceDesignPageInner() {
   // Voice browser (ElevenLabs catalogue)
   const [voices, setVoices] = useState<AdminElevenLabsVoice[] | null>(null);
   const [probing, setProbing] = useState(false);
@@ -400,34 +410,22 @@ export default function AdminVoiceDesignPage() {
   const canPreviewCount = settingsReady;
   const canStartRegeneration = Boolean(dryRunResult) && settingsReady && !regenerating;
 
-  return (
-    <AdminRouteWorkspace>
-      <AdminPageShell>
-        <PageHeader
-          title="Voice Design Studio"
-          description="Browse ElevenLabs voices, configure the platform voice, and manage bulk audio regeneration."
-          breadcrumbs={[
-            { label: 'Admin', href: '/admin' },
-            { label: 'Voice Design' },
-          ]}
-          icon={<AudioWaveform className="h-5 w-5" aria-hidden="true" />}
-        />
+  // ─── Tab panels ───
+  // Each panel groups the existing sections unchanged. All state, hooks, handlers and the batch polling stay in
+  // this one component, so switching tabs never loses a draft setting, a generated sample or a running batch.
 
-      {/* Global Voice Indicator */}
-      <div className="flex items-center gap-2 rounded-admin-lg border border-admin-border bg-admin-bg-surface px-4 py-2.5">
-        <Lock className="h-4 w-4 text-[var(--admin-primary)]" />
-        <span className="text-xs font-bold text-admin-fg-muted">ElevenLabs Voice:</span>
-        <Badge variant="info" size="sm">{elevenSettings.voiceId || 'Not configured'}</Badge>
-      </div>
-
-      {/* ─── Live AI-patient voices (Speaking): the owner's listening check ─── */}
+  // Patient voices: Live AI-patient voices (Speaking), the owner's listening check.
+  const renderLive = () => (
       <div id="live-patient-voices">
         <AdminRoutePanel title="Live patient voices" className="overflow-visible">
           <LiveVoicePreviewsPanel />
         </AdminRoutePanel>
       </div>
+  );
 
-      {/* ─── Section 1: Voice Browser ─── */}
+  // Voices: Section 1 Voice Browser and Section 2 Multi-Sample Preview.
+  const renderVoices = () => (
+    <div className="space-y-6">
       <AdminRoutePanel title="Voice Browser" className="overflow-visible">
         <SectionToggle label="Voice Browser" open={voiceBrowser.open} onToggle={voiceBrowser.toggle} />
         <AnimatePresence initial={false}>
@@ -502,7 +500,7 @@ export default function AdminVoiceDesignPage() {
 
                 {!voices && !probing && (
                   <p className="py-8 text-center text-sm text-admin-fg-muted">
-                    Click &quot;Fetch Voices&quot; to load your ElevenLabs voices. Selecting one sets the default voice — remember to Save below.
+                    Click &quot;Fetch Voices&quot; to load your ElevenLabs voices. Selecting one sets the default voice — remember to Save on the Settings tab.
                   </p>
                 )}
               </div>
@@ -606,8 +604,11 @@ export default function AdminVoiceDesignPage() {
           )}
         </AnimatePresence>
       </AdminRoutePanel>
+    </div>
+  );
 
-      {/* ─── Section 3: ElevenLabs Settings ─── */}
+  // Settings: Section 3 ElevenLabs Settings.
+  const renderSettings = () => (
       <AdminRoutePanel title="ElevenLabs Settings" className="overflow-visible">
         <SectionToggle label="ElevenLabs Settings" open={recallAudio.open} onToggle={recallAudio.toggle} />
         <AnimatePresence initial={false}>
@@ -750,8 +751,11 @@ export default function AdminVoiceDesignPage() {
           )}
         </AnimatePresence>
       </AdminRoutePanel>
+  );
 
-      {/* ─── Section 4: Bulk Regeneration ─── */}
+  // Regenerate: Section 4 Bulk Regeneration and Section 5 Job Progress (so a started batch is visible right below).
+  const renderRegenerate = () => (
+    <div className="space-y-6">
       <AdminRoutePanel title="Bulk Regeneration" className="overflow-visible">
         <SectionToggle label="Bulk Regeneration" open={bulkRegen.open} onToggle={bulkRegen.toggle} />
         <AnimatePresence initial={false}>
@@ -899,6 +903,37 @@ export default function AdminVoiceDesignPage() {
           )}
         </AnimatePresence>
       </AdminRoutePanel>
+    </div>
+  );
+
+  const tabs: HubTab[] = [
+    { id: 'live', label: 'Patient voices', render: renderLive },
+    { id: 'voices', label: 'Voices', render: renderVoices },
+    { id: 'settings', label: 'Settings', render: renderSettings },
+    { id: 'regenerate', label: 'Regenerate', render: renderRegenerate },
+  ];
+
+  return (
+    <AdminRouteWorkspace>
+      <AdminPageShell>
+        <PageHeader
+          title="Voice Design Studio"
+          description="Browse ElevenLabs voices, configure the platform voice, and manage bulk audio regeneration."
+          breadcrumbs={[
+            { label: 'Admin', href: '/admin' },
+            { label: 'Voice Design' },
+          ]}
+          icon={<AudioWaveform className="h-5 w-5" aria-hidden="true" />}
+        />
+
+      {/* Global Voice Indicator */}
+      <div className="flex items-center gap-2 rounded-admin-lg border border-admin-border bg-admin-bg-surface px-4 py-2.5">
+        <Lock className="h-4 w-4 text-[var(--admin-primary)]" />
+        <span className="text-xs font-bold text-admin-fg-muted">ElevenLabs Voice:</span>
+        <Badge variant="info" size="sm">{elevenSettings.voiceId || 'Not configured'}</Badge>
+      </div>
+
+      <HubTabs tabs={tabs} param="tab" />
 
       {/* ─── Confirmation Modal ─── */}
       <Modal open={confirmModal} onClose={() => setConfirmModal(false)} title="Confirm Bulk Regeneration" size="md">

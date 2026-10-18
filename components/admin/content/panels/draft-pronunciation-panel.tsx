@@ -13,6 +13,7 @@ import {
   createAdminPronunciationDrill,
 } from '@/lib/api';
 import { sanitizeBodyHtml } from '@/lib/wizard/sanitize-html';
+import { useProfessions } from '@/lib/hooks/use-professions';
 
 type DraftResult = {
   targetPhoneme: string;
@@ -38,6 +39,7 @@ const BREADCRUMBS = [
 
 export default function PronunciationAiDraftPage() {
   const router = useRouter();
+  const { options: professionOptions } = useProfessions();
   const [phoneme, setPhoneme] = useState('θ');
   const [focus, setFocus] = useState('phoneme');
   const [profession, setProfession] = useState('medicine');
@@ -148,13 +150,9 @@ export default function PronunciationAiDraftPage() {
                   onChange={(e) => setProfession(e.target.value)}
                   className="mt-1 w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--admin-primary)]"
                 >
-                  <option value="medicine">Medicine</option>
-                  <option value="nursing">Nursing</option>
-                  <option value="dentistry">Dentistry</option>
-                  <option value="pharmacy">Pharmacy</option>
-                  <option value="physiotherapy">Physiotherapy</option>
-                  <option value="occupational-therapy">Occupational therapy</option>
-                  <option value="speech-pathology">Speech pathology</option>
+                  {professionOptions.map((p) => (
+                    <option key={p.value} value={p.value}>{p.label}</option>
+                  ))}
                 </select>
               </label>
               <label className="block">

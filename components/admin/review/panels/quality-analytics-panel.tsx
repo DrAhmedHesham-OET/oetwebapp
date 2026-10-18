@@ -11,6 +11,7 @@ import { FilterBar, type FilterGroup } from '@/components/ui/filter-bar';
 import { Select } from '@/components/ui/form-controls';
 import { getAdminQualityAnalyticsData } from '@/lib/admin';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
+import { useProfessions } from '@/lib/hooks/use-professions';
 import type { AdminQualityAnalytics } from '@/lib/types/admin';
 
 import { AdminOperationsLayout, KpiStrip, BentoGrid, BentoCell } from '@/components/admin/layout/admin-operations-layout';
@@ -24,6 +25,7 @@ type PageStatus = 'loading' | 'success' | 'empty' | 'error';
 
 export default function QualityAnalyticsPage() {
   const { isAuthenticated, role } = useAdminAuth();
+  const { options: professionOptions } = useProfessions();
   const [pageStatus, setPageStatus] = useState<PageStatus>('loading');
   const [retryNonce, setRetryNonce] = useState(0);
   const [timeRange, setTimeRange] = useState('30d');
@@ -78,13 +80,7 @@ export default function QualityAnalyticsPage() {
     {
       id: 'profession',
       label: 'Profession',
-      options: [
-        { id: 'medicine', label: 'Medicine' },
-        { id: 'nursing', label: 'Nursing' },
-        { id: 'dentistry', label: 'Dentistry' },
-        { id: 'pharmacy', label: 'Pharmacy' },
-        { id: 'physiotherapy', label: 'Physiotherapy' },
-      ],
+      options: professionOptions.map((p) => ({ id: p.value, label: p.label })),
     },
   ];
 

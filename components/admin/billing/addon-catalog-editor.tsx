@@ -1,48 +1,49 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { History as HistoryIcon, Plus, Trash2 } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Input, Select, Textarea, Checkbox } from '@/components/ui/form-controls';
 import { InlineAlert } from '@/components/ui/alert';
 import { Modal } from '@/components/ui/modal';
-import { BillingArchiveDialog, BillingConfirmDialog, needsArchiveConfirmation } from './confirm-dialog';
+import { BillingArchiveDialog, needsArchiveConfirmation } from './confirm-dialog';
 import {
   CatalogVersionHistoryDrawer,
   CatalogVersionMeta,
   type CatalogHistoryTarget,
 } from './catalog-version-history-drawer';
-import { resolveWebsitePackageByCode } from '@/lib/catalog-website-packages';
 import {
-  createAdminBillingAddOn,
-  deleteAdminBillingAddOn,
-  updateAdminBillingAddOn,
-  fetchAdminBillingAddOns,
-} from '@/lib/api';
-import { parseBillingPrice } from '@/lib/api/admin-users';
+  AddOnHardDeleteDialog,
+  AddOnIdentityFields,
+  AddOnRowActions,
+  AddOnStatusBadge,
+  ORIGINAL_PRICE_ERROR,
+  READ_ONLY_BILLING_MESSAGE,
+  intOr,
+  parseJsonObject,
+  parseOriginalPriceGbp,
+  sortByDisplayOrder,
+  useAddOnHardDelete,
+  useAddOnRows,
+  validateNameAndPrice,
+  withCurrentOption,
+  type AddOnDeleteTarget,
+  type AddOnIdentityCopy,
+  type AdminAddOnBaseRow,
+  type CatalogFeedback,
+} from './catalog-editor-shared';
+import { resolveWebsitePackageByCode } from '@/lib/catalog-website-packages';
+import { createAdminBillingAddOn, updateAdminBillingAddOn } from '@/lib/api';
 
-interface AdminAddOnRow {
-  id: string;
-  code: string;
-  name: string;
-  description?: string;
-  price: number;
-  currency: string;
+interface AdminAddOnRow extends AdminAddOnBaseRow {
   interval?: string;
-  durationDays?: number;
   grantCredits?: number;
-  displayOrder?: number;
   isRecurring?: boolean;
   appliesToAllPlans?: boolean;
   isStackable?: boolean;
   quantityStep?: number;
   maxQuantity?: number | null;
-  status?: string;
-  addonKind?: string;
-  grantEntitlements?: Record<string, unknown> | null;
   compatiblePlanCodes?: string[];
   // OET 2026 catalog fields.
   originalPriceGbp?: number | null;
@@ -50,16 +51,19 @@ interface AdminAddOnRow {
   requiresEligibleParent?: boolean;
   lettersGranted?: number;
   sessionsGranted?: number;
-  // Catalog version metadata.
-  versionCount?: number;
-  activeVersionNumber?: number | null;
-  latestVersionNumber?: number | null;
-  // Server flag: Name/Description are owned by Subscriptions & Packages.
-  packageManaged?: boolean;
 }
 
-const MANAGED_COPY_HINT = 'Managed in Subscriptions & Packages.';
-const READ_ONLY_FIELD_CLASS = 'cursor-not-allowed text-muted';
+const IDENTITY_COPY: AddOnIdentityCopy = {
+  namePlaceholder: '3 Review Credits',
+  descriptionPlaceholder: 'Pack of 3 tutor review credits.',
+  codeHintOnCreate: 'Leave blank to auto-generate.',
+  codeHintOnEdit: 'Immutable after creation.',
+  managedNoteTestId: 'addon-package-managed-note',
+  managedNoteTail: 'Price, currency, interval and status stay editable here.',
+};
+
+const describeDelete = (row: AddOnDeleteTarget) =>
+  `Permanently removes "${row.name}" (${row.code}): the add-on row, all its version history, and the linked content package. This cannot be undone. If the add-on has any historical subscription items or quotes, the server will refuse and ask you to archive instead.`;
 
 const INTERVAL_OPTIONS = [
   { value: 'one_time', label: 'One-time' },
@@ -88,13 +92,6 @@ const ELIGIBILITY_FLAG_OPTIONS = [
   { value: 'speaking_addons', label: 'speaking_addons' },
   { value: 'tutor_book_discount', label: 'tutor_book_discount' },
 ];
-
-// Keep an unknown stored value selectable, so opening a legacy add-on and pressing Save never
-// silently changes it.
-function withCurrentOption(options: { value: string; label: string }[], current: string) {
-  if (!current || options.some((option) => option.value === current)) return options;
-  return [...options, { value: current, label: `${current} (current)` }];
-}
 
 interface FormState {
   id: string | null;
@@ -178,23 +175,7 @@ function toForm(row: AdminAddOnRow): FormState {
 
 /** Blank is valid and means "no entitlements"; anything else must be a JSON object. */
 function grantEntitlementsError(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(trimmed);
-  } catch (error) {
-    return error instanceof Error ? `Invalid JSON — ${error.message}` : 'Invalid JSON.';
-  }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return 'Must be a JSON object, for example {"ai_credits":5}.';
-  }
-  return null;
-}
-
-function intOr(v: string, fallback = 0): number {
-  const n = Number(v.trim());
-  return Number.isFinite(n) ? Math.max(0, Math.round(n)) : fallback;
+  return parseJsonObject(raw, 'for example {"ai_credits":5}').error;
 }
 
 export interface AddOnCatalogEditorProps {
@@ -202,40 +183,17 @@ export interface AddOnCatalogEditorProps {
 }
 
 export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps) {
-  const [rows, setRows] = useState<AdminAddOnRow[]>([]);
-  const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
+  // AI packages have their own tab, so the hook leaves them out here.
+  const { rows, status, loadError, load } = useAddOnRows<AdminAddOnRow>({ aiPackages: false, failureMessage: 'Failed to load add-ons.' });
+  const [feedback, setFeedback] = useState<CatalogFeedback | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [saving, setSaving] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<AdminAddOnRow | null>(null);
-  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
-  const [deleting, setDeleting] = useState(false);
+  const deletion = useAddOnHardDelete({ canWrite, label: 'add-on', reload: load, setFeedback });
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [historyTarget, setHistoryTarget] = useState<CatalogHistoryTarget | null>(null);
 
-  const load = useCallback(async () => {
-    setStatus('loading');
-    try {
-      const result = (await fetchAdminBillingAddOns()) as unknown as AdminAddOnRow[];
-      // AI packages have their own tab — exclude them here.
-      const addOns = (Array.isArray(result) ? result : []).filter((r) => (r.addonKind ?? '').toLowerCase() !== 'ai_package');
-      setRows(addOns);
-      setStatus('success');
-      setLoadError(null);
-    } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Failed to load add-ons.');
-      setStatus('error');
-    }
-  }, []);
-
-  useEffect(() => { void load(); }, [load]);
-
-  const sortedRows = useMemo(
-    () => [...rows].sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0) || a.price - b.price),
-    [rows],
-  );
+  const sortedRows = useMemo(() => sortByDisplayOrder(rows), [rows]);
 
   // Edit mode only: a new add-on's code is not known yet, so its fields stay editable.
   const copyManaged = !!form.id && form.packageManaged;
@@ -255,24 +213,14 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
   const openEdit = useCallback((row: AdminAddOnRow) => { setForm(toForm(row)); setFeedback(null); setModalOpen(true); }, []);
 
   const handleSave = useCallback(async (archiveConfirmed = false) => {
-    if (!canWrite) { setFeedback({ tone: 'error', message: 'You have read-only billing access.' }); return; }
-    const name = form.name.trim();
-    if (!name) { setFeedback({ tone: 'error', message: 'Name is required.' }); return; }
-    // parseBillingPrice rejects a blank box: Number('') is 0 and would publish a free add-on.
-    const price = parseBillingPrice(form.price);
-    if (price === null) { setFeedback({ tone: 'error', message: 'Enter a price of 0 or more, for example 49 or 49.99.' }); return; }
+    if (!canWrite) { setFeedback({ tone: 'error', message: READ_ONLY_BILLING_MESSAGE }); return; }
+    const basics = validateNameAndPrice(form.name, form.price);
+    if (!basics.ok) { setFeedback({ tone: 'error', message: basics.message }); return; }
+    const { name, price } = basics;
 
-    // Blank means "no strikethrough". The server only clears the stored price when it receives 0
-    // (a missing value keeps it), so a blank box is sent as 0.
-    let originalPriceGbp = 0;
-    if (form.originalPriceGbp.trim()) {
-      const parsedOriginalPrice = parseBillingPrice(form.originalPriceGbp);
-      if (parsedOriginalPrice === null) {
-        setFeedback({ tone: 'error', message: 'Original price must be 0 or more, for example 59 or 59.99, or blank for none.' });
-        return;
-      }
-      originalPriceGbp = parsedOriginalPrice;
-    }
+    // Blank means "no strikethrough" and is sent as 0 (see parseOriginalPriceGbp).
+    const originalPriceGbp = parseOriginalPriceGbp(form.originalPriceGbp);
+    if (originalPriceGbp === null) { setFeedback({ tone: 'error', message: ORIGINAL_PRICE_ERROR }); return; }
 
     const quantityStep = Number(form.quantityStep.trim());
     if (!Number.isInteger(quantityStep) || quantityStep < 1) {
@@ -341,36 +289,6 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
     }
   }, [canWrite, form, load, rows]);
 
-  const requestDelete = useCallback((row: AdminAddOnRow) => {
-    setDeleteTarget(row);
-    setDeleteConfirmInput('');
-    setFeedback(null);
-  }, []);
-
-  const handleDelete = useCallback(async () => {
-    if (!canWrite) { setFeedback({ tone: 'error', message: 'You have read-only billing access.' }); return; }
-    if (!deleteTarget) return;
-    setDeleting(true);
-    setFeedback(null);
-    try {
-      await deleteAdminBillingAddOn(deleteTarget.id);
-      setDeleteTarget(null);
-      setDeleteConfirmInput('');
-      setFeedback({ tone: 'success', message: `Add-on "${deleteTarget.name}" hard-deleted.` });
-      await load();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to delete add-on.';
-      setFeedback({
-        tone: 'error',
-        message: /in[_ ]use|archive|subscription|quote/i.test(message)
-          ? `${message} Use Edit to archive instead (Status = Archived).`
-          : message,
-      });
-    } finally {
-      setDeleting(false);
-    }
-  }, [canWrite, deleteTarget, load]);
-
   return (
     <div className="space-y-4" data-testid="addon-catalog-editor">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -417,29 +335,15 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
                     <td className="px-3 py-3">{row.addonKind || '—'}</td>
                     <td className="px-3 py-3 tabular-nums">{row.currency} {row.price}</td>
                     <td className="px-3 py-3 tabular-nums">{row.grantCredits ?? 0}</td>
-                    <td className="px-3 py-3"><Badge variant={(row.status ?? 'active').toLowerCase() === 'active' ? 'success' : 'default'}>{(row.status ?? 'active').toLowerCase()}</Badge></td>
-                    <td className="px-3 py-3 text-right">
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => setHistoryTarget({ kind: 'add_on', id: row.id, name: row.name, code: row.code })}
-                          aria-label={`View version history for ${row.name}`}
-                        >
-                          <HistoryIcon className="h-4 w-4" /> History
-                        </Button>
-                        <Button variant="secondary" size="sm" onClick={() => openEdit(row)}>Edit</Button>
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          onClick={() => requestDelete(row)}
-                          disabled={!canWrite}
-                          aria-label={`Hard delete add-on ${row.name}`}
-                        >
-                          <Trash2 className="h-4 w-4" /> Delete
-                        </Button>
-                      </div>
-                    </td>
+                    <td className="px-3 py-3"><AddOnStatusBadge status={row.status} /></td>
+                    <AddOnRowActions
+                      row={row}
+                      label="add-on"
+                      canWrite={canWrite}
+                      onHistory={setHistoryTarget}
+                      onEdit={() => openEdit(row)}
+                      onDelete={() => deletion.requestDelete(row)}
+                    />
                   </tr>
                 ))
               )}
@@ -452,39 +356,12 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
         <div className="space-y-5">
           {feedback && feedback.tone === 'error' ? <InlineAlert variant="error" title="Error">{feedback.message}</InlineAlert> : null}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              label="Name"
-              value={form.name}
-              onChange={(e) => setField('name', e.target.value)}
-              placeholder="3 Review Credits"
-              readOnly={copyManaged}
-              className={copyManaged ? READ_ONLY_FIELD_CLASS : undefined}
-              hint={copyManaged ? MANAGED_COPY_HINT : undefined}
-            />
-            <Input label="Code" value={form.code} onChange={(e) => setField('code', e.target.value)} disabled={!!form.id} hint={form.id ? 'Immutable after creation.' : 'Leave blank to auto-generate.'} />
-          </div>
-          <Textarea
-            label="Description"
-            value={form.description}
-            onChange={(e) => setField('description', e.target.value)}
-            placeholder="Pack of 3 tutor review credits."
-            readOnly={copyManaged}
-            className={copyManaged ? READ_ONLY_FIELD_CLASS : undefined}
-            hint={copyManaged ? MANAGED_COPY_HINT : undefined}
+          <AddOnIdentityFields
+            form={form}
+            copyManaged={copyManaged}
+            copy={IDENTITY_COPY}
+            onFieldChange={(field, value) => setField(field, value)}
           />
-          {copyManaged ? (
-            <p className="text-xs leading-5 text-muted" data-testid="addon-package-managed-note">
-              The learner-facing name and description are derived from the package record.{' '}
-              <Link
-                href={`/admin/billing/pricing?tab=packages&code=${encodeURIComponent(form.code)}`}
-                className="font-medium text-primary hover:underline"
-              >
-                Edit them in Subscriptions &amp; Packages
-              </Link>
-              . Price, currency, interval and status stay editable here.
-            </p>
-          ) : null}
 
           <div className="grid gap-4 sm:grid-cols-3">
             <Input label="Price" inputMode="decimal" value={form.price} onChange={(e) => setField('price', e.target.value)} />
@@ -589,26 +466,7 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
 
       <CatalogVersionHistoryDrawer target={historyTarget} onClose={() => setHistoryTarget(null)} />
 
-      <BillingConfirmDialog
-        open={deleteTarget !== null}
-        title="Hard-delete this add-on?"
-        description={
-          deleteTarget
-            ? `Permanently removes "${deleteTarget.name}" (${deleteTarget.code}): the add-on row, all its version history, and the linked content package. This cannot be undone. If the add-on has any historical subscription items or quotes, the server will refuse and ask you to archive instead.`
-            : ''
-        }
-        confirmPhrase={deleteTarget?.code ?? ''}
-        confirmInput={deleteConfirmInput}
-        onConfirmInputChange={setDeleteConfirmInput}
-        confirmLabel="Permanently delete"
-        variant="danger"
-        loading={deleting}
-        onConfirm={() => { void handleDelete(); }}
-        onCancel={() => {
-          setDeleteTarget(null);
-          setDeleteConfirmInput('');
-        }}
-      />
+      <AddOnHardDeleteDialog deletion={deletion} title="Hard-delete this add-on?" describe={describeDelete} />
     </div>
   );
 }

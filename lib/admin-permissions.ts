@@ -143,6 +143,9 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin/content/mocks/wizard/:param/writing': [AdminPermission.ContentWrite],
   '/admin/content/new': [AdminPermission.ContentWrite],
   '/admin/content/papers/import': [AdminPermission.ContentWrite],
+  // The one paper Preview (Reading, Listening and others). Explicit: the /admin/content prefix would also let
+  // editor-review and publisher-approval roles in, which the Reading and Listening previews never allowed.
+  '/admin/content/papers/:param/preview': [AdminPermission.ContentRead],
   // Video Library (Bunny Stream catalog) — mirrors the mocks-wizard :param convention.
   '/admin/content/videos': [AdminPermission.ContentRead],
   '/admin/content/videos/new': [AdminPermission.ContentWrite],

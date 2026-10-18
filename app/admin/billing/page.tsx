@@ -1,7 +1,8 @@
 'use client';
 
-import { type Dispatch, type SetStateAction, useEffect, useMemo, useRef, useState } from 'react';
+import { type Dispatch, type ReactNode, type SetStateAction, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { InvoiceEvidenceDrawer, type InvoiceEvidenceTarget } from '@/components/admin/billing/invoice-evidence-drawer';
+import { HubTabs, type HubTab } from '@/components/admin/hub-tabs';
 import Link from 'next/link';
 import { Activity, AlertTriangle, CreditCard, DollarSign, Download, FileSearch, FileText, Receipt, Search, Users } from 'lucide-react';
 import { AdminRoutePanel, AdminRouteWorkspace } from '@/components/domain/admin-route-surface';
@@ -86,7 +87,7 @@ function renderLinkedLocalIds(signal: AdminBillingProviderLifecycleSignal) {
 
 
 
-export default function BillingPage() {
+function BillingPageInner() {
   const { isAuthenticated, role } = useAdminAuth();
   const { user } = useAuth();
   const canReadBilling = hasPermission(user?.adminPermissions, AdminPermission.BillingRead, AdminPermission.BillingWrite);
@@ -1323,48 +1324,29 @@ export default function BillingPage() {
     );
   }
 
-  return (
-    <AdminRouteWorkspace role="main" aria-label="Billing operations">
-      {toast ? <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} /> : null}
+  // Billing Operations tabs: each tab shows one of the existing sections, unchanged. All state,
+  // effects, polling and handlers stay in this one component (so a tab switch loses nothing); the
+  // panels below are only grouped here and rendered by <HubTabs> at the end. The load/empty/error
+  // wrapper sits inside each tab so the tab strip stays put while a reload runs.
+  const withBillingStatus = (tabId: string, content: ReactNode) => (
+    <AsyncStateWrapper
+      key={tabId}
+      status={pageStatus}
+      onRetry={() => setRetryNonce((current) => current + 1)}
+      emptyContent={
+        <EmptyState
+          illustration={<Receipt />}
+          title="No billing records found"
+          description="Create a plan in Pricing or wait for invoices to populate the admin billing workspace."
+          primaryAction={{ label: 'Open Pricing', href: '/admin/billing/pricing' }}
+        />
+      }
+    >
+      {content}
+    </AsyncStateWrapper>
+  );
 
-      <AdminOperationsLayout
-        title="Billing Operations"
-        description="Manage subscriptions, invoices, payments, and provider signals with live backend data. Plans, add-ons and coupons are edited in Pricing."
-        breadcrumbs={[{ label: 'Admin', href: '/admin' }, { label: 'Billing Operations' }]}
-        actions={
-          <>
-            <Button variant="outline" asChild startIcon={<CreditCard className="h-4 w-4" />}>
-              <Link href="/admin/billing/pricing">Pricing hub →</Link>
-            </Button>
-            <Button variant="outline" asChild startIcon={<FileText className="h-4 w-4" />}>
-              <Link href="/admin/audit-logs?search=billing" data-testid="billing-audit-log-link">Audit log</Link>
-            </Button>
-          </>
-        }
-        kpis={
-          <KpiStrip className="lg:grid-cols-5">
-            <KpiTile label="Monthly Revenue" value={formatCurrency(metrics.totalMRR)} icon={<DollarSign className="h-4 w-4" />} tone="success" />
-            <KpiTile label="Subscribers" value={metrics.totalSubscribers} icon={<Users className="h-4 w-4" />} tone="primary" />
-            <KpiTile label="Active Subscriptions" value={metrics.activeSubscriptions} icon={<Users className="h-4 w-4" />} tone="info" />
-            <KpiTile label="Active Plans" value={metrics.activePlans} icon={<CreditCard className="h-4 w-4" />} tone="default" />
-            <KpiTile label="Failed Invoices" value={metrics.failedInvoices} icon={<Receipt className="h-4 w-4" />} tone={(metrics.failedInvoices > 0 ? 'danger' : 'default') as KpiTone} />
-          </KpiStrip>
-        }
-        primaryGrid={
-          <div className="space-y-6">
-            <AsyncStateWrapper
-              status={pageStatus}
-              onRetry={() => setRetryNonce((current) => current + 1)}
-              emptyContent={
-                <EmptyState
-                  illustration={<Receipt />}
-                  title="No billing records found"
-                  description="Create a plan in Pricing or wait for invoices to populate the admin billing workspace."
-                  primaryAction={{ label: 'Open Pricing', href: '/admin/billing/pricing' }}
-                />
-              }
-            >
-
+  const diagnosticsPanel = (
         <AdminRoutePanel
           title="Entitlement diagnostics"
           description="Read-only checks for billing plans, subscriptions, AI quota mapping, and legacy entitlement data."
@@ -1450,7 +1432,9 @@ export default function BillingPage() {
             ) : null}
           </div>
         </AdminRoutePanel>
+  );
 
+  const subscriptionsPanel = (
         <AdminRoutePanel
           title="Subscriptions"
           description="Manage active learner subscriptions: change plan, extend renewal, cancel, reactivate, or override status. Every action is audited."
@@ -1465,7 +1449,9 @@ export default function BillingPage() {
           <FilterBar groups={subscriptionFilterGroups} selected={subscriptionFilters} onChange={(groupId, optionId) => handleSingleFilterChange(setSubscriptionFilters, groupId, optionId)} onClear={() => setSubscriptionFilters({ status: [] })} />
           <DataTable columns={subscriptionColumns} data={subscriptions} keyExtractor={(subscription) => subscription.id} mobileCardRender={subscriptionMobileCardRender} />
         </AdminRoutePanel>
+  );
 
+  const redemptionsPanel = (
         <AdminRoutePanel
           title="Coupon Redemptions"
           description="Track which coupons were used and how much discount was granted."
@@ -1479,7 +1465,9 @@ export default function BillingPage() {
           <FilterBar groups={redemptionFilterGroups} selected={redemptionFilters} onChange={(groupId, optionId) => handleSingleFilterChange(setRedemptionFilters, groupId, optionId)} onClear={() => setRedemptionFilters({ status: [] })} />
           <DataTable columns={redemptionColumns} data={redemptions} keyExtractor={(redemption) => redemption.id} mobileCardRender={redemptionMobileCardRender} />
         </AdminRoutePanel>
+  );
 
+  const invoicesPanel = (
         <AdminRoutePanel title="Invoices" description="Search and filter real invoice records by status and learner reference.">
           <div className="max-w-md">
             <div className="relative">
@@ -1490,7 +1478,9 @@ export default function BillingPage() {
           <FilterBar groups={invoiceFilterGroups} selected={invoiceFilters} onChange={(groupId, optionId) => handleSingleFilterChange(setInvoiceFilters, groupId, optionId)} onClear={() => { setInvoiceFilters({ status: [] }); setInvoiceSearch(''); }} />
           <DataTable columns={invoiceColumns} data={invoices} keyExtractor={(invoice) => invoice.id} mobileCardRender={invoiceMobileCardRender} />
         </AdminRoutePanel>
+  );
 
+  const transactionsPanel = (
         <AdminRoutePanel title="Payment Transactions" description="Read-only payment activity from checkout and wallet top-up attempts.">
           <div className="max-w-md">
             <div className="relative">
@@ -1523,7 +1513,9 @@ export default function BillingPage() {
             itemLabelPlural="payment transactions"
           />
         </AdminRoutePanel>
+  );
 
+  const signalsPanel = (
         <AdminRoutePanel title="Provider Lifecycle Signals" description="Read-only provider webhook lifecycle signals correlated against local billing evidence.">
           <div className="max-w-md">
             <div className="relative">
@@ -1604,9 +1596,46 @@ export default function BillingPage() {
             </>
           ) : null}
         </AdminRoutePanel>
-            </AsyncStateWrapper>
-          </div>
+  );
+
+  // Tab ids are stable for deep links (/admin/billing?tab=invoices). Subscriptions is the default tab.
+  const tabs: HubTab[] = [
+    { id: 'subscriptions', label: 'Subscriptions', render: () => withBillingStatus('subscriptions', subscriptionsPanel) },
+    { id: 'invoices', label: 'Invoices', render: () => withBillingStatus('invoices', invoicesPanel) },
+    { id: 'transactions', label: 'Transactions', render: () => withBillingStatus('transactions', transactionsPanel) },
+    { id: 'signals', label: 'Signals', render: () => withBillingStatus('signals', signalsPanel) },
+    { id: 'redemptions', label: 'Redemptions', render: () => withBillingStatus('redemptions', redemptionsPanel) },
+    { id: 'diagnostics', label: 'Diagnostics', render: () => withBillingStatus('diagnostics', diagnosticsPanel) },
+  ];
+
+  return (
+    <AdminRouteWorkspace role="main" aria-label="Billing operations">
+      {toast ? <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} /> : null}
+
+      <AdminOperationsLayout
+        title="Billing Operations"
+        description="Manage subscriptions, invoices, payments, and provider signals with live backend data. Plans, add-ons and coupons are edited in Pricing."
+        breadcrumbs={[{ label: 'Admin', href: '/admin' }, { label: 'Billing Operations' }]}
+        actions={
+          <>
+            <Button variant="outline" asChild startIcon={<CreditCard className="h-4 w-4" />}>
+              <Link href="/admin/billing/pricing">Pricing hub →</Link>
+            </Button>
+            <Button variant="outline" asChild startIcon={<FileText className="h-4 w-4" />}>
+              <Link href="/admin/audit-logs?search=billing" data-testid="billing-audit-log-link">Audit log</Link>
+            </Button>
+          </>
         }
+        kpis={
+          <KpiStrip className="lg:grid-cols-5">
+            <KpiTile label="Monthly Revenue" value={formatCurrency(metrics.totalMRR)} icon={<DollarSign className="h-4 w-4" />} tone="success" />
+            <KpiTile label="Subscribers" value={metrics.totalSubscribers} icon={<Users className="h-4 w-4" />} tone="primary" />
+            <KpiTile label="Active Subscriptions" value={metrics.activeSubscriptions} icon={<Users className="h-4 w-4" />} tone="info" />
+            <KpiTile label="Active Plans" value={metrics.activePlans} icon={<CreditCard className="h-4 w-4" />} tone="default" />
+            <KpiTile label="Failed Invoices" value={metrics.failedInvoices} icon={<Receipt className="h-4 w-4" />} tone={(metrics.failedInvoices > 0 ? 'danger' : 'default') as KpiTone} />
+          </KpiStrip>
+        }
+        primaryGrid={<HubTabs tabs={tabs} param="tab" />}
       />
 
       <InvoiceEvidenceDrawer
@@ -1855,5 +1884,14 @@ export default function BillingPage() {
       </Modal>
 
     </AdminRouteWorkspace>
+  );
+}
+
+export default function BillingPage() {
+  // HubTabs reads the ?tab= deep link with useSearchParams, which needs a Suspense boundary.
+  return (
+    <Suspense fallback={null}>
+      <BillingPageInner />
+    </Suspense>
   );
 }

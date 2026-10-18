@@ -8,6 +8,7 @@ import {
   archiveAdminPronunciationDrill,
   forceDeleteAdminPronunciationDrill,
 } from '@/lib/api';
+import { useProfessions } from '@/lib/hooks/use-professions';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Card } from '@/components/admin/ui/card';
 import { Button } from '@/components/admin/ui/button';
@@ -46,6 +47,7 @@ const BREADCRUMBS = [
 ];
 
 export default function AdminPronunciationDashboard() {
+  const { options: professionOptions } = useProfessions();
   const [rows, setRows] = useState<DrillRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -145,13 +147,9 @@ export default function AdminPronunciationDashboard() {
               >
                 <option value="">All</option>
                 <option value="all">All / generic</option>
-                <option value="medicine">Medicine</option>
-                <option value="nursing">Nursing</option>
-                <option value="dentistry">Dentistry</option>
-                <option value="pharmacy">Pharmacy</option>
-                <option value="physiotherapy">Physiotherapy</option>
-                <option value="occupational-therapy">Occupational therapy</option>
-                <option value="speech-pathology">Speech pathology</option>
+                {professionOptions.map((p) => (
+                  <option key={p.value} value={p.value}>{p.label}</option>
+                ))}
               </select>
             </label>
             <label className="flex flex-col text-xs uppercase tracking-[0.15em] text-admin-fg-muted">

@@ -34,6 +34,7 @@ import {
   type AdminRecallSetSummary,
   type AdminVocabularyAudioProgress,
 } from '@/lib/api';
+import { useProfessions } from '@/lib/hooks/use-professions';
 
 type VocabRow = {
   id: string;
@@ -60,6 +61,7 @@ type ListResponse = {
 
 export default function AdminVocabularyPage() {
   const router = useRouter();
+  const { options: professionOptions } = useProfessions();
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<VocabRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -527,10 +529,9 @@ export default function AdminVocabularyPage() {
         className="h-10 rounded-[var(--admin-radius-lg)] border border-[var(--admin-border-default)] bg-[var(--admin-bg-surface)] px-3 text-sm text-[var(--admin-fg-default)]"
       >
         <option value="">All professions</option>
-        <option value="medicine">Medicine</option>
-        <option value="nursing">Nursing</option>
-        <option value="dentistry">Dentistry</option>
-        <option value="pharmacy">Pharmacy</option>
+        {professionOptions.map((p) => (
+          <option key={p.value} value={p.value}>{p.label}</option>
+        ))}
       </select>
       <select
         value={status}

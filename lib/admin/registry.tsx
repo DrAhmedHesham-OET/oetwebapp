@@ -16,7 +16,7 @@ export type AdminSectionId = 'home' | 'review' | 'content' | 'people' | 'ai' | '
 
 /**
  * overview — the section landing, shown as an icon-only first tab.
- * tab      — a labelled tab in the strip (keep ≤7 per section).
+ * tab      — a labelled tab in the strip (keep ≤6 per section).
  * more     — listed in the strip's "More" menu (keep it short and curated).
  * page     — reachable from the section overview and search only.
  * hidden   — redirect stub or dynamic-route parent; never listed.
@@ -78,7 +78,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   tab('review', '/admin/review/quality', 'Quality', 'Quality', 'analytics risk cases agreement confidence reading reviews cohort placement'),
   tab('review', '/admin/review/analytics', 'Analytics', 'Analytics', 'business intelligence cohorts content effectiveness tutor efficiency listening reading speaking mocks'),
   tab('review', '/admin/private-speaking', 'Private', 'Private speaking', 'sessions tutors bookings'),
-  tab('review', '/admin/sla-health', 'SLA', 'SLA health', 'review sla compliance capacity'),
+  more('review', '/admin/sla-health', 'SLA health', 'review sla compliance capacity'),
   more('review', '/admin/onboarding/interlocutor', 'Interlocutor onboarding'),
   // Deep links into the Calibration and Quality tabs: searchable and listed on the overview, never in the strip.
   page('review', '/admin/review/calibration?view=speaking', 'Speaking calibration', 'tutor drift gold samples'),
@@ -128,6 +128,9 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   more('content', '/admin/rulebooks', 'Rulebooks'),
   more('content', '/admin/study-plan-templates', 'Study plan templates'),
   more('content', '/admin/signup-catalog', 'Exam types & professions', 'signup catalog'),
+  // Deep links into the Materials tabs: searchable and listed on the overview, never in the strip.
+  page('content', '/admin/content/materials?tab=course', 'Course materials', 'profession map general english listening reading writing speaking'),
+  page('content', '/admin/content/materials?tab=folders', 'Material folders', 'folder tree files publish audience advanced'),
   // Deep links into the Import and AI draft tabs: searchable and listed on the overview, never in the strip.
   page('content', '/admin/content/import?view=papers', 'Import papers', 'paper zip chunked upload'),
   page('content', '/admin/content/import?view=vocabulary', 'Import vocabulary', 'recalls csv'),
@@ -208,7 +211,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   tab('people', '/admin/billing/pricing', 'Pricing', 'Pricing', 'plans add-ons ai packages subscriptions packages storefront wallet tiers coupons promo copy'),
   tab('people', '/admin/billing/orders', 'Orders', 'Orders & refunds', 'manual payment proofs fulfilment refunds'),
   tab('people', '/admin/billing/payments', 'Payments', 'Payments', 'gateways methods stripe bank accounts routes credentials paypal whop fawaterak'),
-  tab('people', '/admin/freeze', 'Freeze', 'Subscription freezes'),
+  more('people', '/admin/freeze', 'Freeze', 'subscription freezes'),
   more('people', '/admin/people/sponsors', 'Sponsors', 'institutions enterprise employer sponsor accounts'),
   more('people', '/admin/billing/revenue', 'Revenue', 'analytics metrics churn subscription health contribution mrr'),
   more('people', '/admin/community', 'Community'),
@@ -248,6 +251,12 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   page('people', '/admin/billing/payments?view=bank', 'Bank accounts'),
   page('people', '/admin/billing/payments?view=routes', 'Gateway routes'),
   page('people', '/admin/billing/orders?view=refunds', 'Refunds'),
+  page('people', '/admin/billing?tab=subscriptions', 'Billing subscriptions', 'learner subscription freeze extend cancel reactivate status entitlements'),
+  page('people', '/admin/billing?tab=invoices', 'Billing invoices', 'invoice pdf evidence download'),
+  page('people', '/admin/billing?tab=transactions', 'Payment transactions', 'payments checkout wallet top-up gateway'),
+  page('people', '/admin/billing?tab=signals', 'Provider signals', 'webhook lifecycle dispute refund cancellation'),
+  page('people', '/admin/billing?tab=redemptions', 'Coupon redemptions', 'coupon discount used'),
+  page('people', '/admin/billing?tab=diagnostics', 'Entitlement diagnostics', 'warnings ai quota mapping legacy'),
   // The coupon list is now a Pricing tab; this prefix keeps /admin/billing/coupons/:code in People & Billing.
   hid('people', '/admin/billing/coupons'),
   hid('people', '/admin/learners'),
@@ -276,6 +285,11 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   page('ai', '/admin/ai/routing?view=routes', 'Feature routes', 'provider per feature auto selection tool grants'),
   page('ai', '/admin/ai/routing?view=ubag', 'UBAG toggle board'),
   page('ai', '/admin/ai/routing?view=eval', 'AI evaluation config'),
+  // Deep links into the Voice design tabs: searchable and listed on the overview, never in the strip.
+  page('ai', '/admin/voice-design?tab=live', 'Live patient voices', 'speaking ai patient openai gemini listening check'),
+  page('ai', '/admin/voice-design?tab=voices', 'Voice browser', 'elevenlabs voices preview samples rating'),
+  page('ai', '/admin/voice-design?tab=settings', 'ElevenLabs settings', 'tts model stability similarity pronunciation dictionary pls'),
+  page('ai', '/admin/voice-design?tab=regenerate', 'Audio regeneration', 'bulk batches jobs recalls listening vocabulary'),
   hid('ai', '/admin/ai-assistant/threads'),
 
   // ── System ──
@@ -286,7 +300,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   tab('system', '/admin/settings', 'Settings', 'Runtime settings', 'secrets keys environment'),
   tab('system', '/admin/flags', 'Flags', 'Feature flags'),
   tab('system', '/admin/notifications', 'Notices', 'Notifications', 'email push campaigns'),
-  tab('system', '/admin/webhooks', 'Webhooks', 'Webhooks'),
+  more('system', '/admin/webhooks', 'Webhooks'),
   more('system', '/admin/documentation-center', 'Documentation center'),
   more('system', '/admin/bulk-operations', 'Bulk operations', 'learners credits'),
   more('system', '/admin/playbook', 'Playbook'),
@@ -301,6 +315,10 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   page('system', '/admin/notifications/templates?view=billing', 'Billing notification templates', 'invoice dunning receipt'),
   page('system', '/admin/notifications/campaigns', 'Notification campaigns'),
   page('system', '/admin/notifications/templates', 'Notification templates'),
+  page('system', '/admin/notifications?tab=policies', 'Notification policies', 'channel governance matrix email push in-app caps'),
+  page('system', '/admin/notifications?tab=delivery', 'Notification delivery', 'delivery health failure queue recent deliveries'),
+  page('system', '/admin/notifications?tab=email', 'Test email & mailbox', 'email preview test send transactional mailbox brevo unblock'),
+  page('system', '/admin/notifications?tab=audit', 'Notification audit', 'policy change audit trail'),
 ];
 
 function normalizePath(pathname: string | null | undefined): string {

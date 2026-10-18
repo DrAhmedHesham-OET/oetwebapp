@@ -15,6 +15,7 @@ import {
   requestAdminVocabularyAiDraft,
   acceptAdminVocabularyAiDrafts,
 } from '@/lib/api';
+import { useProfessions } from '@/lib/hooks/use-professions';
 
 type DraftTerm = {
   term: string;
@@ -36,6 +37,7 @@ type DraftResponse = {
 };
 
 export default function AdminVocabularyAiDraftPage() {
+  const { options: professionOptions } = useProfessions();
   const [count, setCount] = useState(5);
   const [examTypeCode] = useState('oet');
   const [professionId, setProfessionId] = useState('');
@@ -142,10 +144,9 @@ export default function AdminVocabularyAiDraftPage() {
                 className="h-10 rounded-[var(--admin-radius-lg)] border border-[var(--admin-border-default)] bg-[var(--admin-bg-surface)] px-3 text-sm text-[var(--admin-fg-default)]"
               >
                 <option value="">General (medicine)</option>
-                <option value="medicine">Medicine</option>
-                <option value="nursing">Nursing</option>
-                <option value="dentistry">Dentistry</option>
-                <option value="pharmacy">Pharmacy</option>
+                {professionOptions.map((p) => (
+                  <option key={p.value} value={p.value}>{p.label}</option>
+                ))}
               </select>
             </div>
             <div className="flex flex-col gap-1.5">

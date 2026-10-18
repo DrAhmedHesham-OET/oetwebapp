@@ -27,7 +27,7 @@ tab strip, the overview tiles and the search palette are all built from it. Rule
 
 - **Add a page** → add its entry. `pnpm run ship:gate` runs `scripts/admin/verify-admin-registry.mjs`
   and fails the push if a page has no entry, an entry points at a missing page, an href is registered
-  twice, or a section has more than 7 tabs.
+  twice, or a section has more than 6 tabs.
 - **Permissions are not in the registry.** A page's permissions are always `adminRoutePermissionMap`
   (the route gate, `lib/admin-permissions.ts`), so the menu can never disagree with who may open it.
 - `hid` = a redirect stub or the parent prefix of dynamic detail pages (kept so detail pages stay in
@@ -53,7 +53,7 @@ A hub page renders existing pages as tabs, so nothing was rewritten:
    them would otherwise inherit "any admin" by prefix.
 6. Page intros (`PageHeader description`) show behind a small "i" popover (`InfoTip`), not as a paragraph.
 
-## What was deliberately left alone (needs a decision or a careful port)
+## Decisions and what stayed as it is
 
 - **Billing Ops page** (`app/admin/billing/page.tsx`) no longer has plan, add-on or coupon editors: the
   Pricing editors are the only ones. What they gained from the old page: version history drawer
@@ -76,19 +76,48 @@ A hub page renders existing pages as tabs, so nothing was rewritten:
 - **Professions:** merged into Signup Catalog (`/admin/signup-catalog?tab=professions`); `/admin/taxonomy`
   redirects there. They were different tables: `SignupProfessionCatalog` is canonical and `Professions` is a
   mirror kept in sync on boot. Force-delete now needs the profession archived first and removes the mirror
-  row too. Hard-coded profession lists in 8 files should still move to `useProfessions`.
-- **Papers:** the three preview pages and the Reading/Listening/Writing paper lists were not merged.
+  row too. The backend profession routes that only the old Taxonomy page used are deleted (only
+  `GET /taxonomy/{id}/impact` stays), so the Signup Catalog is the one writer. Admin pickers use
+  `useProfessions`. Two lists stay on purpose: the Expert specialties page (the backend accepts only its
+  own fixed list, `ExpertAdminEndpoints.KnownProfessions`) and the Tutor Book audience (medicine, nursing,
+  pharmacy by design).
+- **Papers:** the Reading/Listening/Writing paper lists were not merged. The three preview pages are now one:
+  `/admin/content/papers/[paperId]/preview` looks up the paper's subtest and renders the Reading, Listening or
+  structure view from `components/admin/content/paper-preview/`. The old `/admin/content/reading/:paperId/preview`
+  and `/admin/content/listening/:paperId/preview` URLs redirect there. Its gate is explicit in
+  `adminRoutePermissionMap` (Content read), the strictest of the three former gates.
 - **Permission tables:** `adminRoutePermissionMap` stays the single gate. Its dead keys are not pruned,
   because removing a key changes prefix inheritance for the routes under it.
 - **Backend:** only the no-caller duplicates were deleted (`/v1/admin/coupons`, `/v1/admin/products`,
   `PUT /billing/catalog/presentation`, `POST /ai/credits/sweep-expired`, the escalation-stats file,
-  notification-template GET/DELETE by id). Stripe promo codes, IAP, support cases, free samples, remote
-  workers, notification rules and the AI data-repair tools were kept (some serve the mobile apps).
+  notification-template GET/DELETE by id). Stripe promo codes, IAP, support cases, free samples and remote
+  workers were kept (some serve the mobile apps). Second pass (owner: delete if nothing calls them): the
+  notification-rule routes (`NotificationRuleEndpoints.cs`) and the three AI data-repair routes
+  (`GET /ai/ledger-reconciliation`, `GET /ai/vocabulary-duplicates`, `POST /ai/speaking-duplicates/mark`) had no
+  caller in web, mobile, scripts or workflows and were deleted; their services and the `NotificationRule` entity stay.
+  The two mock-analytics route sets (`/v1/admin/analytics/mocks*` and `/v1/admin/mocks/analytics`) are both called
+  by admin pages, so both stay.
   `AdminEndpoints.cs` is now a 51-line shell plus six capability files (`AdminPeopleAccessEndpoints`,
   `AdminBillingOpsEndpoints`, `AdminContentCatalogEndpoints`, `AdminModuleAuthoringEndpoints`,
   `AdminConversationEndpoints`, `AdminPlatformOpsEndpoints`); routes, policies and handlers are unchanged.
 - **Built since:** `GET /v1/admin/search` (people and papers in Ctrl+K) and the Home 7-day sparklines.
-- The Speaking calibration list links to `/admin/calibration/speaking/<id>`, a page that does not exist.
+- **Big pages are tabbed** (same `HubTabs`, `?tab=`, all state kept in one component): Billing Operations
+  (Subscriptions, Invoices, Transactions, Signals, Redemptions, Diagnostics), Notices (Policies, Delivery,
+  Email, Audit), a user's page (Overview, Access, Activity, Security; panels stay mounted), Materials (Course,
+  Folders) and Voice Design (Patient voices, Voices, Settings, Regenerate). Each section of the menu has at
+  most 6 tabs (the guard enforces it); SLA health, Freeze and Webhooks sit under "More".
+- **Clone pairs:** Speaking and Writing result visibility share `components/admin/result-visibility-settings.tsx`;
+  the add-on, AI-package and plan editors share `components/admin/billing/catalog-editor-shared.tsx`. The
+  calibration panels and the two mock-review stage components were compared and stay separate: they differ in
+  behaviour or wording, so merging would change what an admin sees. The dead "Detail" link on the Speaking
+  calibration list was removed.
+- **Realtime speech-to-text:** the master switch is read only from the Conversation settings row on purpose
+  (it sits behind the legal, privacy and spend approvals). The settings save now also counts an active, keyed
+  `elevenlabs-stt` registry row as credentials.
+- **Still in the backend with no caller** (operator maintenance endpoints, kept): `POST /ai/budgets/override`,
+  `POST /recalls/tts/backfill`, the Listening `watermark-repair`, `POST /billing/backfill-invoices` and the
+  voice-design `cleanup-orphans`.
+- The sidebar's user card is a plain label for admins (it signs learners out on click, which an admin must not do by accident).
 
 ## Known divergence
 

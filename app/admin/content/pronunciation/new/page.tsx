@@ -9,6 +9,7 @@ import { Button } from '@/components/admin/ui/button';
 import { Toast } from '@/components/ui/alert';
 import { AdminSettingsLayout } from '@/components/admin/layout/admin-settings-layout';
 import { createAdminPronunciationDrill } from '@/lib/api';
+import { useProfessions } from '@/lib/hooks/use-professions';
 
 const BREADCRUMBS = [
   { label: 'Admin', href: '/admin' },
@@ -99,6 +100,7 @@ function PronunciationDrillForm({
   form: DrillForm;
   onChange: (next: DrillForm) => void;
 }) {
+  const { options: professionOptions } = useProfessions();
   function set<K extends keyof DrillForm>(key: K, value: DrillForm[K]) {
     onChange({ ...form, [key]: value });
   }
@@ -139,13 +141,9 @@ function PronunciationDrillForm({
                 className="mt-1 w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--admin-primary)]"
               >
                 <option value="all">All</option>
-                <option value="medicine">Medicine</option>
-                <option value="nursing">Nursing</option>
-                <option value="dentistry">Dentistry</option>
-                <option value="pharmacy">Pharmacy</option>
-                <option value="physiotherapy">Physiotherapy</option>
-                <option value="occupational-therapy">Occupational therapy</option>
-                <option value="speech-pathology">Speech pathology</option>
+                {professionOptions.map((p) => (
+                  <option key={p.value} value={p.value}>{p.label}</option>
+                ))}
               </select>
             </label>
             <label className="block">

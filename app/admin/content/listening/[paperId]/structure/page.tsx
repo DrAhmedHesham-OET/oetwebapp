@@ -177,7 +177,7 @@ export default function AdminListeningStructurePage() {
             </Link>
           </Button>
           <Button variant="outline" size="sm" asChild>
-            <Link href={`/admin/content/listening/${paperId}/preview`}>
+            <Link href={`/admin/content/papers/${paperId}/preview`}>
               <Eye className="h-4 w-4 mr-1.5" />
               Preview
             </Link>

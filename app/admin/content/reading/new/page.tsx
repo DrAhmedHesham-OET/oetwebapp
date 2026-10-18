@@ -10,23 +10,7 @@ import { Input, Select, Textarea } from '@/components/ui/form-controls';
 import { Toast } from '@/components/ui/alert';
 import { apiClient } from '@/lib/api';
 import { ensureCanonicalParts } from '@/lib/reading-authoring-api';
-
-const professionOptions = [
-  { value: 'all', label: 'All Professions' },
-  { value: 'nursing', label: 'Nursing' },
-  { value: 'medicine', label: 'Medicine' },
-  { value: 'dentistry', label: 'Dentistry' },
-  { value: 'pharmacy', label: 'Pharmacy' },
-  { value: 'veterinary', label: 'Veterinary' },
-  { value: 'physiotherapy', label: 'Physiotherapy' },
-  { value: 'occupational-therapy', label: 'Occupational Therapy' },
-  { value: 'speech-pathology', label: 'Speech Pathology' },
-  { value: 'radiography', label: 'Radiography' },
-  { value: 'dietetics', label: 'Dietetics' },
-  { value: 'optometry', label: 'Optometry' },
-  { value: 'podiatry', label: 'Podiatry' },
-  { value: 'general', label: 'General' },
-];
+import { useProfessions } from '@/lib/hooks/use-professions';
 
 const difficultyOptions = [
   { value: 'easy', label: 'Easy' },
@@ -36,6 +20,8 @@ const difficultyOptions = [
 
 export default function AdminCreateReadingPaperPage() {
   const router = useRouter();
+  const { options: registryProfessionOptions } = useProfessions();
+  const professionOptions = [{ value: 'all', label: 'All Professions' }, ...registryProfessionOptions];
 
   const [title, setTitle] = useState('');
   const [profession, setProfession] = useState('all');

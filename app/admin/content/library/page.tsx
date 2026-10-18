@@ -15,6 +15,7 @@ import { Pagination } from '@/components/ui/pagination';
 import { Input } from '@/components/admin/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/admin/ui/card';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
+import { useProfessions } from '@/lib/hooks/use-professions';
 import { getAdminContentLibraryData } from '@/lib/admin';
 import type { AdminContentRow } from '@/lib/types/admin';
 
@@ -23,6 +24,7 @@ type PageStatus = 'loading' | 'success' | 'empty' | 'error';
 export default function AdminContentLibraryPage() {
   const router = useRouter();
   const { isAuthenticated, role } = useAdminAuth();
+  const { options: professionOptions } = useProfessions();
   const [pageStatus, setPageStatus] = useState<PageStatus>('loading');
   const [rows, setRows] = useState<AdminContentRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -89,13 +91,7 @@ export default function AdminContentLibraryPage() {
     {
       id: 'profession',
       label: 'Profession',
-      options: [
-        { id: 'medicine', label: 'Medicine' },
-        { id: 'nursing', label: 'Nursing' },
-        { id: 'dentistry', label: 'Dentistry' },
-        { id: 'pharmacy', label: 'Pharmacy' },
-        { id: 'physiotherapy', label: 'Physiotherapy' },
-      ],
+      options: professionOptions.map((p) => ({ id: p.value, label: p.label })),
     },
     {
       id: 'status',

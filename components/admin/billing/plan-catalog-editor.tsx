@@ -23,7 +23,18 @@ import {
   updateAdminBillingPlan,
   fetchAdminBillingPlans,
 } from '@/lib/api';
-import { parseBillingPrice } from '@/lib/api/admin-users';
+import {
+  MANAGED_COPY_HINT,
+  ORIGINAL_PRICE_ERROR,
+  READ_ONLY_BILLING_MESSAGE,
+  READ_ONLY_FIELD_CLASS,
+  intOr,
+  parseJsonObject,
+  parseOriginalPriceGbp,
+  sortByDisplayOrder,
+  validateNameAndPrice,
+  withCurrentOption,
+} from './catalog-editor-shared';
 import {
   fetchProfessionCatalog,
   professionCatalogOptions,
@@ -89,8 +100,6 @@ interface AdminPlanRow {
 
 const SUBTESTS = ['listening', 'reading', 'writing', 'speaking'] as const;
 const NO_PLATFORM_ACCESS = 'none';
-const MANAGED_COPY_HINT = 'Managed in Subscriptions & Packages.';
-const READ_ONLY_FIELD_CLASS = 'cursor-not-allowed text-muted';
 
 // Mirrors backend DeliveryMethods (Domain/Enums.cs). Anything but automatic_web parks the
 // buyer's subscription at Pending + FulfilmentStatus=pending_manual until an admin marks it
@@ -193,13 +202,6 @@ const PRODUCT_CATEGORY_OPTIONS = [
   { value: 'foundation', label: 'Foundation' },
   { value: 'book', label: 'Book' },
 ];
-
-// Keep an unknown stored value selectable, so opening a legacy plan and pressing Save never
-// silently changes it.
-function withCurrentOption(options: { value: string; label: string }[], current: string) {
-  if (!current || options.some((option) => option.value === current)) return options;
-  return [...options, { value: current, label: `${current} (current)` }];
-}
 
 interface FormState {
   id: string | null;
@@ -323,11 +325,6 @@ function toForm(row: AdminPlanRow): FormState {
   };
 }
 
-function intOr(v: string, fallback = 0): number {
-  const n = Number(v.trim());
-  return Number.isFinite(n) ? Math.max(0, Math.round(n)) : fallback;
-}
-
 /**
  * Splits the stored ContentOverridesJson blob (shape: {videos:{include,exclude},
  * materialFolders:{include,exclude}}) into the video picker's structured arrays and a raw
@@ -369,18 +366,9 @@ function parseContentOverrides(raw: string | null | undefined): {
 
 /** Null = valid (empty is valid and means "no overrides"); string = the message to show. */
 function materialOverridesError(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(trimmed);
-  } catch (error) {
-    return error instanceof Error ? `Invalid JSON — ${error.message}` : 'Invalid JSON.';
-  }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return 'Must be a JSON object, e.g. {"exclude":["<folder-id>"]}.';
-  }
-  for (const [listName, list] of Object.entries(parsed as Record<string, unknown>)) {
+  const { value, error } = parseJsonObject(raw, 'e.g. {"exclude":["<folder-id>"]}');
+  if (error) return error;
+  for (const [listName, list] of Object.entries(value)) {
     if (listName !== 'include' && listName !== 'exclude') {
       return `"${listName}" is not read. Use "include" or "exclude".`;
     }
@@ -410,18 +398,7 @@ function buildContentOverridesJson(videoOverrides: PlanVideoOverridesValue, mate
 
 /** Blank is valid and means "no extra entitlements"; anything else must be a JSON object. */
 function parseEntitlementsJson(raw: string): { value: Record<string, unknown>; error: string | null } {
-  const trimmed = raw.trim();
-  if (!trimmed) return { value: {}, error: null };
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(trimmed);
-  } catch (error) {
-    return { value: {}, error: error instanceof Error ? `Invalid JSON — ${error.message}` : 'Invalid JSON.' };
-  }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { value: {}, error: 'Must be a JSON object, for example {"content":{"tier":"premium","subtests":["writing"]}}.' };
-  }
-  return { value: parsed as Record<string, unknown>, error: null };
+  return parseJsonObject(raw, 'for example {"content":{"tier":"premium","subtests":["writing"]}}');
 }
 
 export interface PlanCatalogEditorProps {
@@ -472,10 +449,7 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
     return () => { cancelled = true; };
   }, []);
 
-  const sortedRows = useMemo(
-    () => [...rows].sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0) || a.price - b.price),
-    [rows],
-  );
+  const sortedRows = useMemo(() => sortByDisplayOrder(rows), [rows]);
 
   const professionOptions = useMemo(
     () => professionOptionsFor(professionCatalog, form.profession),
@@ -557,12 +531,10 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
   const openEdit = useCallback((row: AdminPlanRow) => { setForm(toForm(row)); setFeedback(null); setModalOpen(true); }, []);
 
   const handleSave = useCallback(async (archiveConfirmed = false) => {
-    if (!canWrite) { setFeedback({ tone: 'error', message: 'You have read-only billing access.' }); return; }
-    const name = form.name.trim();
-    if (!name) { setFeedback({ tone: 'error', message: 'Name is required.' }); return; }
-    // parseBillingPrice rejects a blank box: Number('') is 0 and would publish a free plan.
-    const price = parseBillingPrice(form.price);
-    if (price === null) { setFeedback({ tone: 'error', message: 'Enter a price of 0 or more, for example 49 or 49.99.' }); return; }
+    if (!canWrite) { setFeedback({ tone: 'error', message: READ_ONLY_BILLING_MESSAGE }); return; }
+    const basics = validateNameAndPrice(form.name, form.price);
+    if (!basics.ok) { setFeedback({ tone: 'error', message: basics.message }); return; }
+    const { name, price } = basics;
 
     // Invalid JSON must never reach the API: the backend silently ignores overrides it cannot
     // parse, so a typo here would look saved but grant nothing.
@@ -598,17 +570,9 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
     const entitlementsCheck = noPlatformAccess ? { value: {}, error: null } : parseEntitlementsJson(form.entitlementsJson);
     if (entitlementsCheck.error) { setFeedback({ tone: 'error', message: `Entitlements JSON: ${entitlementsCheck.error}` }); return; }
 
-    // Blank means "no strikethrough". The server only clears the stored price when it receives 0
-    // (a missing value keeps it), so a blank box is sent as 0.
-    let originalPriceGbp = 0;
-    if (form.originalPriceGbp.trim()) {
-      const parsedOriginalPrice = parseBillingPrice(form.originalPriceGbp);
-      if (parsedOriginalPrice === null) {
-        setFeedback({ tone: 'error', message: 'Original price must be 0 or more, for example 59 or 59.99, or blank for none.' });
-        return;
-      }
-      originalPriceGbp = parsedOriginalPrice;
-    }
+    // Blank means "no strikethrough" and is sent as 0 (see parseOriginalPriceGbp).
+    const originalPriceGbp = parseOriginalPriceGbp(form.originalPriceGbp);
+    if (originalPriceGbp === null) { setFeedback({ tone: 'error', message: ORIGINAL_PRICE_ERROR }); return; }
 
     // Preserve unknown entitlement keys; the invoice-downloads checkbox owns its own key.
     const entitlements = {
@@ -705,7 +669,7 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
   }, []);
 
   const handleDelete = useCallback(async () => {
-    if (!canWrite) { setFeedback({ tone: 'error', message: 'You have read-only billing access.' }); return; }
+    if (!canWrite) { setFeedback({ tone: 'error', message: READ_ONLY_BILLING_MESSAGE }); return; }
     if (!deleteTarget) return;
     setDeleting(true);
     setFeedback(null);

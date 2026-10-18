@@ -14,7 +14,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const MAX_TABS = 7;
+const MAX_TABS = 6;
 
 function staticAdminRoutes(root) {
   const base = resolve(root, 'app/admin');

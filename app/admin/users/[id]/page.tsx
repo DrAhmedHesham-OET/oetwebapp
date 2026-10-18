@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   ChevronDown,
@@ -35,6 +35,7 @@ import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Input, Select, Checkbox } from '@/components/ui/form-controls';
 import { Modal } from '@/components/ui/modal';
+import { UserDetailTabs } from '@/components/admin/people/user-detail-tabs';
 import { AiCreditSummary } from '@/components/admin/user-access/ai-credit-summary';
 import { CreditBucketAdjuster } from '@/components/admin/user-access/credit-bucket-adjuster';
 import { ManageAccessPanel } from '@/components/admin/user-access/manage-access-panel';
@@ -206,6 +207,15 @@ function ProfileField({
 }
 
 export default function UserDetailPage() {
+  // The tab strip reads ?tab= through useSearchParams, which needs a Suspense boundary.
+  return (
+    <Suspense fallback={null}>
+      <UserDetailPageInner />
+    </Suspense>
+  );
+}
+
+function UserDetailPageInner() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const userId = params?.id ?? '';
@@ -224,6 +234,7 @@ export default function UserDetailPage() {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [profileForm, setProfileForm] = useState<ProfileForm | null>(null);
   const [signupCatalog, setSignupCatalog] = useState<AdminSignupCatalogResponse | null>(null);
+  const { professions: registryProfessions } = useProfessions();
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [isPasswordSaving, setIsPasswordSaving] = useState(false);
   const [passwordForm, setPasswordForm] = useState<PasswordForm>({ password: '', confirmPassword: '' });
@@ -243,8 +254,12 @@ export default function UserDetailPage() {
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location.hash === '#access') {
       setAdvancedAccessOpen(true);
+      // The post-invite deep link (/admin/users/{id}#access) also opens the Access tab.
+      if (!new URLSearchParams(window.location.search).has('tab')) {
+        router.replace(`${window.location.pathname}?tab=access#access`, { scroll: false });
+      }
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     if (!userId) return;
@@ -1106,6 +1121,9 @@ export default function UserDetailPage() {
               </div>
             </div>
 
+            <UserDetailTabs
+              tabs={[
+                { id: 'overview', label: 'Overview', content: (
             <div className="grid gap-6 lg:grid-cols-[280px,1fr]">
               <SettingsSection title="Identity" description="Primary account identity and role context.">
                 <div className="flex flex-col items-center gap-4 text-center">
@@ -1268,7 +1286,152 @@ export default function UserDetailPage() {
                     </div>
                   </SettingsSection>
                 ) : null}
+              </div>
+            </div>
+                ) },
+                { id: 'access', label: 'Access', show: user.role === 'learner' || Boolean(user.subscription), content: (
+            <div className="space-y-6">
+                {user.subscription ? (
+                  <SettingsSection title="Subscription" description="Current billing relationship for this learner.">
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <div className="rounded-2xl border border-border/60 bg-admin-bg-subtle p-4">
+                        <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Plan</p>
+                        <p className="mt-1 text-sm font-medium text-admin-fg-strong">{subscriptionLabel}</p>
+                      </div>
+                      <div className="rounded-2xl border border-border/60 bg-admin-bg-subtle p-4">
+                        <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Status</p>
+                        <p className="mt-1 text-sm font-medium text-admin-fg-strong">{user.subscription.status}</p>
+                      </div>
+                      <div className="rounded-2xl border border-border/60 bg-admin-bg-subtle p-4">
+                        <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Started</p>
+                        <p className="mt-1 text-sm font-medium text-admin-fg-strong">{formatDate(user.subscription.startedAt)}</p>
+                      </div>
+                      <div className="rounded-2xl border border-border/60 bg-admin-bg-subtle p-4">
+                        <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Access ends</p>
+                        <p className="mt-1 text-sm font-medium text-admin-fg-strong">
+                          {formatDate(user.subscription.expiresAt ?? user.subscription.nextRenewalAt)}
+                        </p>
+                        <p className="mt-1 text-xs text-muted">
+                          {user.subscription.expiresAt
+                            ? 'Real access cutoff. Billing renewal (renewable plans only) is shown on the billing page.'
+                            : 'No explicit end date — mirrors the billing renewal date.'}
+                        </p>
+                      </div>
+                    </div>
+                  </SettingsSection>
+                ) : user.role === 'learner' ? (
+                  <SettingsSection title="Subscription" description="No active subscription found for this learner.">
+                    <p className="text-sm text-admin-fg-muted">This learner has not subscribed to a paid plan yet.</p>
+                  </SettingsSection>
+                ) : null}
 
+                {user.role === 'learner' ? (
+                  <SettingsSection
+                    id="access"
+                    title="Access & Allocation"
+                    description="Packages, add-ons, module access, and content scope for this learner."
+                    actions={
+                      <div className="flex items-center gap-2">
+                        <Button size="sm" variant="outline" onClick={() => setIsQuickGrantOpen(true)}>
+                          <Zap className="h-4 w-4" />
+                          Quick Grant
+                        </Button>
+                        {access && advancedAccessOpen ? (
+                          <Button size="sm" onClick={handleSaveAccess} loading={isSavingAccess}>
+                            Save Access
+                          </Button>
+                        ) : null}
+                      </div>
+                    }
+                  >
+                    <div className="space-y-3">
+                      {aiCreditsError ? (
+                        <InlineAlert
+                          variant="error"
+                          title="Could not load AI credits"
+                          action={(
+                            <Button size="sm" variant="outline" onClick={() => void refreshAiCredits(user.id)}>
+                              Retry
+                            </Button>
+                          )}
+                        >
+                          {aiCreditsError}
+                        </InlineAlert>
+                      ) : (
+                        <AiCreditSummary snapshot={aiCredits} loading={aiCreditsLoading} />
+                      )}
+                      {/* Disabled until balances have loaded, so a failed fetch is not mistaken for an empty wallet. */}
+                      <CreditBucketAdjuster
+                        userId={user.id}
+                        snapshot={aiCredits}
+                        disabled={!aiCredits || aiCreditsLoading}
+                        onAdjusted={(snapshot) => setAiCredits(snapshot)}
+                      />
+                    </div>
+                    <button
+                     type="button"
+                     onClick={() => setAdvancedAccessOpen((current) => !current)}
+                     className="flex items-center gap-1 text-sm font-medium text-primary"
+                    >
+                      {advancedAccessOpen ? 'Hide advanced' : 'Advanced (full manual control)'}
+                      {advancedAccessOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                    </button>
+                    {advancedAccessOpen ? (
+                      <div className="mt-3">
+                        {access ? (
+                           <ManageAccessPanel
+                             userId={user.id}
+                             value={access}
+                             onChange={setAccess}
+                             learnerProfessionId={user.professionId ?? user.profession ?? ''}
+                             learnerProfessionLabel={displayedProfession}
+                             disabled={isSavingAccess}
+                             onImmediateMutation={() => {
+                               void refreshAiCredits(user.id);
+                               void reloadUser();
+                             }}
+                           />
+                        ) : (
+                          <p className="text-sm text-muted">Unable to load access details for this learner.</p>
+                        )}
+                      </div>
+                    ) : null}
+                  </SettingsSection>
+                ) : null}
+
+                {user.role === 'learner' ? (
+                  <SettingsSection
+                    id="sami"
+                    title="Sami AI Companion"
+                    description="Turn Sami on or off for this learner, and see whether their package already includes it."
+                  >
+                    <SamiAccessCard userId={user.id} />
+                  </SettingsSection>
+                ) : null}
+            </div>
+                ) },
+                { id: 'activity', label: 'Activity', content: (
+                <SettingsSection title="Recent activity" description="Last 20 audit events touching this account.">
+                  {user.recentActivity && user.recentActivity.length > 0 ? (
+                    <ol className="space-y-2">
+                      {user.recentActivity.map((event) => (
+                        <li key={event.id} className="rounded-xl border border-border/60 bg-admin-bg-subtle px-3 py-2">
+                          <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <p className="text-sm font-medium text-admin-fg-strong">{event.action}</p>
+                            <p className="text-xs text-muted">{formatDate(event.occurredAt)}</p>
+                          </div>
+                          <p className="text-xs text-muted">By {event.actorName}</p>
+                          {event.details ? <p className="mt-1 text-xs text-muted">{event.details}</p> : null}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="text-sm text-muted">No audit events yet for this account.</p>
+                  )}
+                </SettingsSection>
+                ) },
+                { id: 'security', label: 'Security', content: (
+            <div className="space-y-6">
                 <SettingsSection title="Security" description="MFA, lockout, and active sessions for this account.">
                   {user.security ? (
                     <div className="grid gap-3 md:grid-cols-2">
@@ -1492,145 +1655,10 @@ export default function UserDetailPage() {
                     </div>
                   </SettingsSection>
                 ) : null}
-
-                {user.subscription ? (
-                  <SettingsSection title="Subscription" description="Current billing relationship for this learner.">
-                    <div className="grid gap-3 md:grid-cols-2">
-                      <div className="rounded-2xl border border-border/60 bg-admin-bg-subtle p-4">
-                        <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Plan</p>
-                        <p className="mt-1 text-sm font-medium text-admin-fg-strong">{subscriptionLabel}</p>
-                      </div>
-                      <div className="rounded-2xl border border-border/60 bg-admin-bg-subtle p-4">
-                        <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Status</p>
-                        <p className="mt-1 text-sm font-medium text-admin-fg-strong">{user.subscription.status}</p>
-                      </div>
-                      <div className="rounded-2xl border border-border/60 bg-admin-bg-subtle p-4">
-                        <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Started</p>
-                        <p className="mt-1 text-sm font-medium text-admin-fg-strong">{formatDate(user.subscription.startedAt)}</p>
-                      </div>
-                      <div className="rounded-2xl border border-border/60 bg-admin-bg-subtle p-4">
-                        <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Access ends</p>
-                        <p className="mt-1 text-sm font-medium text-admin-fg-strong">
-                          {formatDate(user.subscription.expiresAt ?? user.subscription.nextRenewalAt)}
-                        </p>
-                        <p className="mt-1 text-xs text-muted">
-                          {user.subscription.expiresAt
-                            ? 'Real access cutoff. Billing renewal (renewable plans only) is shown on the billing page.'
-                            : 'No explicit end date — mirrors the billing renewal date.'}
-                        </p>
-                      </div>
-                    </div>
-                  </SettingsSection>
-                ) : user.role === 'learner' ? (
-                  <SettingsSection title="Subscription" description="No active subscription found for this learner.">
-                    <p className="text-sm text-admin-fg-muted">This learner has not subscribed to a paid plan yet.</p>
-                  </SettingsSection>
-                ) : null}
-
-                {user.role === 'learner' ? (
-                  <SettingsSection
-                    id="access"
-                    title="Access & Allocation"
-                    description="Packages, add-ons, module access, and content scope for this learner."
-                    actions={
-                      <div className="flex items-center gap-2">
-                        <Button size="sm" variant="outline" onClick={() => setIsQuickGrantOpen(true)}>
-                          <Zap className="h-4 w-4" />
-                          Quick Grant
-                        </Button>
-                        {access && advancedAccessOpen ? (
-                          <Button size="sm" onClick={handleSaveAccess} loading={isSavingAccess}>
-                            Save Access
-                          </Button>
-                        ) : null}
-                      </div>
-                    }
-                  >
-                    <div className="space-y-3">
-                      {aiCreditsError ? (
-                        <InlineAlert
-                          variant="error"
-                          title="Could not load AI credits"
-                          action={(
-                            <Button size="sm" variant="outline" onClick={() => void refreshAiCredits(user.id)}>
-                              Retry
-                            </Button>
-                          )}
-                        >
-                          {aiCreditsError}
-                        </InlineAlert>
-                      ) : (
-                        <AiCreditSummary snapshot={aiCredits} loading={aiCreditsLoading} />
-                      )}
-                      {/* Disabled until balances have loaded, so a failed fetch is not mistaken for an empty wallet. */}
-                      <CreditBucketAdjuster
-                        userId={user.id}
-                        snapshot={aiCredits}
-                        disabled={!aiCredits || aiCreditsLoading}
-                        onAdjusted={(snapshot) => setAiCredits(snapshot)}
-                      />
-                    </div>
-                    <button
-                     type="button"
-                     onClick={() => setAdvancedAccessOpen((current) => !current)}
-                     className="flex items-center gap-1 text-sm font-medium text-primary"
-                    >
-                      {advancedAccessOpen ? 'Hide advanced' : 'Advanced (full manual control)'}
-                      {advancedAccessOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                    </button>
-                    {advancedAccessOpen ? (
-                      <div className="mt-3">
-                        {access ? (
-                           <ManageAccessPanel
-                             userId={user.id}
-                             value={access}
-                             onChange={setAccess}
-                             learnerProfessionId={user.professionId ?? user.profession ?? ''}
-                             learnerProfessionLabel={displayedProfession}
-                             disabled={isSavingAccess}
-                             onImmediateMutation={() => {
-                               void refreshAiCredits(user.id);
-                               void reloadUser();
-                             }}
-                           />
-                        ) : (
-                          <p className="text-sm text-muted">Unable to load access details for this learner.</p>
-                        )}
-                      </div>
-                    ) : null}
-                  </SettingsSection>
-                ) : null}
-
-                {user.role === 'learner' ? (
-                  <SettingsSection
-                    id="sami"
-                    title="Sami AI Companion"
-                    description="Turn Sami on or off for this learner, and see whether their package already includes it."
-                  >
-                    <SamiAccessCard userId={user.id} />
-                  </SettingsSection>
-                ) : null}
-
-                <SettingsSection title="Recent activity" description="Last 20 audit events touching this account.">
-                  {user.recentActivity && user.recentActivity.length > 0 ? (
-                    <ol className="space-y-2">
-                      {user.recentActivity.map((event) => (
-                        <li key={event.id} className="rounded-xl border border-border/60 bg-admin-bg-subtle px-3 py-2">
-                          <div className="flex flex-wrap items-baseline justify-between gap-2">
-                            <p className="text-sm font-medium text-admin-fg-strong">{event.action}</p>
-                            <p className="text-xs text-muted">{formatDate(event.occurredAt)}</p>
-                          </div>
-                          <p className="text-xs text-muted">By {event.actorName}</p>
-                          {event.details ? <p className="mt-1 text-xs text-muted">{event.details}</p> : null}
-                        </li>
-                      ))}
-                    </ol>
-                  ) : (
-                    <p className="text-sm text-muted">No audit events yet for this account.</p>
-                  )}
-                </SettingsSection>
-              </div>
             </div>
+                ) },
+              ]}
+            />
           </>
         ) : null}
       </AsyncStateWrapper>
@@ -1756,7 +1784,8 @@ export default function UserDetailPage() {
                       Quick Specialty Select (Tick to add/remove)
                     </p>
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                      {['medicine', 'nursing', 'dentistry', 'pharmacy', 'physiotherapy', 'radiography', 'veterinary', 'optometry', 'other-allied', 'general-english'].map((profKey) => {
+                      {registryProfessions.filter((p) => p.examTypeIds.includes('oet')).map((p) => {
+                        const profKey = p.id;
                         const currentList = profileForm.specialties
                           ? profileForm.specialties.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
                           : [];
@@ -1777,7 +1806,7 @@ export default function UserDetailPage() {
                               }}
                               className="h-3.5 w-3.5 rounded border-border text-primary"
                             />
-                            <span className="capitalize">{profKey.replace('-', ' ')}</span>
+                            <span>{p.label}</span>
                           </label>
                         );
                       })}

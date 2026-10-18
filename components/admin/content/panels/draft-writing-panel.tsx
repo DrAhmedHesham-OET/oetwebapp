@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Wand2, AlertTriangle, CheckCircle2, ExternalLink } from 'lucide-react';
 import { adminGenerateWritingAiDraft, isApiError } from '@/lib/api';
+import { useProfessions } from '@/lib/hooks/use-professions';
 import { AdminSettingsLayout, SettingsSection } from '@/components/admin/layout/admin-settings-layout';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
@@ -16,22 +17,6 @@ const BREADCRUMBS = [
   { label: 'Admin', href: '/admin' },
   { label: 'Writing', href: '/admin/writing' },
   { label: 'AI Draft' },
-];
-
-const PROFESSIONS: { value: string; label: string }[] = [
-  { value: 'medicine', label: 'Medicine' },
-  { value: 'nursing', label: 'Nursing' },
-  { value: 'dentistry', label: 'Dentistry' },
-  { value: 'dietetics', label: 'Dietetics' },
-  { value: 'occupational-therapy', label: 'Occupational therapy' },
-  { value: 'optometry', label: 'Optometry' },
-  { value: 'pharmacy', label: 'Pharmacy' },
-  { value: 'physiotherapy', label: 'Physiotherapy' },
-  { value: 'podiatry', label: 'Podiatry' },
-  { value: 'radiography', label: 'Radiography' },
-  { value: 'speech-pathology', label: 'Speech pathology' },
-  { value: 'veterinary', label: 'Veterinary' },
-  { value: 'other-allied-health', label: 'Other allied health' },
 ];
 
 const LETTER_TYPES: { value: string; label: string }[] = [
@@ -74,6 +59,7 @@ const INITIAL_FORM = {
 };
 
 export default function AdminWritingAiDraftPage() {
+  const { options: professionOptions } = useProfessions();
   const [form, setForm] = useState(INITIAL_FORM);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<DraftResult | null>(null);
@@ -144,7 +130,7 @@ export default function AdminWritingAiDraftPage() {
               id="profession"
               value={form.profession}
               onChange={(e) => setForm((f) => ({ ...f, profession: e.target.value }))}
-              options={PROFESSIONS}
+              options={professionOptions}
             />
 
             <Select

@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   ChevronRight,
   ChevronDown,
@@ -21,6 +22,9 @@ import {
 } from 'lucide-react';
 
 import { AdminCatalogLayout } from '@/components/admin/layout/admin-catalog-layout';
+import { AdminPageShell } from '@/components/admin/layout/admin-page-shell';
+import { HubTabs, type HubTab } from '@/components/admin/hub-tabs';
+import { PageHeader } from '@/components/admin/ui/page-header';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
 import { Badge } from '@/components/admin/ui/badge';
@@ -50,6 +54,7 @@ import {
 import { uploadFileChunked, type PaperAssetRole } from '@/lib/content-upload-api';
 import { CourseMaterialsMap } from '@/components/domain/materials/course-materials-map';
 import { titleFromFilename } from '@/lib/filename-utils';
+import { useProfessions } from '@/lib/hooks/use-professions';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -236,7 +241,26 @@ function folderVisibilityHint(
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function AdminMaterialsPage() {
-  const [viewMode, setViewMode] = useState<'course' | 'tree'>('course');
+  // HubTabs reads the open tab from ?tab= through useSearchParams, which needs a Suspense boundary.
+  return (
+    <Suspense fallback={null}>
+      <AdminMaterialsPageInner />
+    </Suspense>
+  );
+}
+
+function AdminMaterialsPageInner() {
+  const { options: professionOptions } = useProfessions();
+  const router = useRouter();
+  const pathname = usePathname();
+  // The two views are the Course and Folders tabs. The in-page links that used to flip the view mode
+  // (Advanced / Folder Tree, Course Materials, the "refresh and try again" fallbacks) switch tabs the way the strip does.
+  const setViewMode = useCallback(
+    (mode: 'course' | 'tree') => {
+      router.replace(`${pathname ?? '/admin/content/materials'}?tab=${mode === 'tree' ? 'folders' : 'course'}`, { scroll: false });
+    },
+    [pathname, router],
+  );
   const [tree, setTree] = useState<MaterialFolderDto[]>([]);
   const [selectedFolder, setSelectedFolder] = useState<MaterialFolderDto | null>(null);
   const [files, setFiles] = useState<MaterialFileDto[]>([]);
@@ -750,7 +774,7 @@ export default function AdminMaterialsPage() {
 
 
   // Folder/file/audience modals and the toast render regardless of
-  // viewMode, so editing from Course Materials (or the new Browse view)
+  // the open tab, so editing from Course Materials (or the new Browse view)
   // opens the modal in place instead of navigating away.
   const modals = (
     <>
@@ -794,12 +818,7 @@ export default function AdminMaterialsPage() {
             onChange={(e) => setFolderForm((f) => ({ ...f, professionId: e.target.value }))}
             options={[
               { value: '', label: 'Select a profession' },
-              { value: 'medicine', label: 'Medicine' },
-              { value: 'nursing', label: 'Nursing' },
-              { value: 'pharmacy', label: 'Pharmacy' },
-              { value: 'physiotherapy', label: 'Physiotherapy' },
-              { value: 'dentistry', label: 'Dentistry' },
-              { value: 'radiography', label: 'Radiography' },
+              ...professionOptions,
             ]}
           /> : null}
           <div className="flex justify-end gap-2 pt-2">
@@ -926,22 +945,20 @@ export default function AdminMaterialsPage() {
     </>
   );
 
-  if (viewMode === 'course') {
-    return (
-      <>
-        <CourseMaterialsMap
-          onAdvanced={() => setViewMode('tree')}
-          onCreateFolder={openCourseCreateFolder}
-          onAddFile={openCourseAddFile}
-          onEditFolder={openCourseEditFolder}
-          onEditFile={openCourseEditFile}
-        />
-        {modals}
-      </>
-    );
-  }
+  // Course tab: the profession map. Its own drill-down browser stays inside it.
+  const renderCourse = () => (
+    <CourseMaterialsMap
+      onAdvanced={() => setViewMode('tree')}
+      onCreateFolder={openCourseCreateFolder}
+      onAddFile={openCourseAddFile}
+      onEditFolder={openCourseEditFolder}
+      onEditFile={openCourseEditFile}
+    />
+  );
 
-  return (
+  // Folders tab: the advanced folder tree beside the file list, exactly as the old tree view.
+  // The modals and toast render once, below the tabs, so they work from both tabs.
+  const renderFolders = () => (
     <AdminCatalogLayout
       title="Advanced Material Folder Tree"
       description="Upload and organise downloadable study materials for candidates. Assign folders to specific plans or cohorts to control access."
@@ -1090,9 +1107,27 @@ export default function AdminMaterialsPage() {
           )}
         </div>
       </div>
-
-      {modals}
     </AdminCatalogLayout>
+  );
+
+  const tabs: HubTab[] = [
+    { id: 'course', label: 'Course', render: renderCourse },
+    { id: 'folders', label: 'Folders', render: renderFolders },
+  ];
+
+  return (
+    <>
+      <AdminPageShell>
+        <PageHeader
+          title="Materials"
+          description="Choose a profession first. Listening and Reading project the same canonical records; Writing and Speaking stay profession-specific. Upload and organise downloadable study materials for candidates. Assign folders to specific plans or cohorts to control access."
+          breadcrumbs={BREADCRUMBS}
+          eyebrow="CMS"
+        />
+        <HubTabs tabs={tabs} param="tab" />
+      </AdminPageShell>
+      {modals}
+    </>
   );
 }
 

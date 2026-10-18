@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { Activity, AlertTriangle, CheckCircle2, Users } from 'lucide-react';
 import { AdminOperationsLayout, KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
@@ -169,7 +168,6 @@ function SetsTable({
             <th scope="col" className="px-4 py-3 text-right">Tutors scored</th>
             <th scope="col" className="px-4 py-3 text-right">Mean σ</th>
             <th scope="col" className="px-4 py-3">Status</th>
-            <th scope="col" className="px-4 py-3 text-right">Detail</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-admin-border/70">
@@ -201,14 +199,6 @@ function SetsTable({
                   >
                     {set.status}
                   </Badge>
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <Link
-                    href={`/admin/calibration/speaking/${encodeURIComponent(set.sampleId)}`}
-                    className="text-xs font-semibold text-[var(--admin-primary)] hover:text-[var(--admin-primary-hover)]"
-                  >
-                    View detail
-                  </Link>
                 </td>
               </tr>
             );

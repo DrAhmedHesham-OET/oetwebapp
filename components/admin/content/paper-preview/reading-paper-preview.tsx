@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, CheckCircle2, Clock3, Eye, KeyRound, Play, RotateCcw, ShieldCheck } from 'lucide-react';
 
@@ -101,10 +100,7 @@ function getSectionsForPart(part: ReadingLearnerStructureDto['parts'][number]) {
   }));
 }
 
-export default function ReadingPreviewAsStudentPage() {
-  const params = useParams<{ paperId: string }>();
-  const paperId = params?.paperId ?? '';
-
+export function ReadingPaperPreview({ paperId }: { paperId: string }) {
   const [structure, setStructure] = useState<ReadingLearnerStructureDto | null>(null);
   const [markingStructure, setMarkingStructure] = useState<ReadingStructureAdminDto | null>(null);
   const [loading, setLoading] = useState(true);
