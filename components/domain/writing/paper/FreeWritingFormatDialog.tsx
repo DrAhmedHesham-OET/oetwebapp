@@ -148,10 +148,8 @@ export function FreeWritingFormatDialog({ open, scenarioId, computerHref, onClos
         scenarioId={scenarioId}
         caseTitle={t('writing.hub.freeSample.title')}
         freeSample
-        onClose={() => {
-          setPaperOpen(false);
-          onClose();
-        }}
+        // Cancel goes back to the format choice (owner answer, 18 Oct 2026), so the candidate can switch format.
+        onClose={() => setPaperOpen(false)}
       />
     </>
   );
