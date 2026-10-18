@@ -125,20 +125,6 @@ public record ExpertSpeakingFeedbackCommentRequest(
     string Body,
     string? CriterionCode = null);
 
-// ── Taxonomy ──
-
-public record AdminTaxonomyCreateRequest(
-    string Label,
-    string Code,
-    string? Type,
-    string? Description);
-
-public record AdminTaxonomyUpdateRequest(
-    string? Label,
-    string? Code,
-    string? Type,
-    string? Status);
-
 // ── Signup Catalog ──
 
 public record AdminSignupExamTypeCatalogRequest(

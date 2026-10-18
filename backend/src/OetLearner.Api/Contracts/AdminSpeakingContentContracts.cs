@@ -236,34 +236,6 @@ public record AdminRolePlayCardDetail(
     // the ADMIN projection only — never on AdminRolePlayCardLearnerDetail.
     string? SourceAttribution = null);
 
-// ── Classification preview (2026-09-09 classifier repair) ─────────────────
-
-/// <summary>Request for `POST …/role-play-cards/classification-preview` —
-/// the classifiable subset of AdminRolePlayCardCreateRequest. Preview only:
-/// the server never persists anything from this call.</summary>
-public record AdminRolePlayCardClassificationPreviewRequest(
-    string? ScenarioTitle = null,
-    string? Setting = null,
-    string? Background = null,
-    string[]? Tasks = null,
-    string? ClinicalTopic = null,
-    string? PatientEmotion = null,
-    string? PatientName = null,
-    string? CandidateRole = null,
-    string? InterlocutorRole = null,
-    string? CommunicationGoal = null);
-
-/// <summary>Result of a classification preview: the same category/tags/
-/// review-flag a create or update would compute, plus the §8B rule code and
-/// matched-phrase evidence for admin auditing.</summary>
-public record AdminRolePlayCardClassificationPreviewResponse(
-    string PrimaryCategory,
-    string[] SecondaryTags,
-    bool CategoryNeedsReview,
-    string RuleCode,
-    string? Evidence,
-    string ClassifierVersion);
-
 /// <summary>Admin projection of the hidden interlocutor card. Holds every
 /// field that drives the AI patient persona and the tutor cue panel.</summary>
 public record AdminInterlocutorScriptDetail(

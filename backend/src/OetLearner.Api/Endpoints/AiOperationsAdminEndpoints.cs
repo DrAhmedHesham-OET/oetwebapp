@@ -53,9 +53,6 @@ public static class AiOperationsAdminEndpoints
         group.MapGet("/benchmark-runs", ListBenchmarkRunsAsync);
         group.MapPost("/benchmark-runs/run", RunBenchmarkAsync)
             .RequireRateLimiting("PerUserWrite");
-        group.MapGet("/ledger-reconciliation", ListLedgerReconciliationAsync);
-        group.MapGet("/vocabulary-duplicates", ListVocabularyDuplicatesAsync);
-        group.MapPost("/speaking-duplicates/mark", MarkSpeakingDuplicatesAsync);
         group.MapGet("/budgets", ListBudgetsAsync);
         group.MapPost("/budgets/override", CreateBudgetOverrideAsync);
         group.MapGet("/circuits", ListCircuitsAsync);
@@ -323,21 +320,6 @@ public static class AiOperationsAdminEndpoints
     public sealed record RunRouteBenchmarkRequest(string FeatureCode, string ProviderCode, string Model);
 
     public sealed record AiCreditCostUpsertDto(int Credits, bool Enabled, string Description);
-
-    private static async Task<IResult> ListLedgerReconciliationAsync(
-        IAiLedgerReconciliationService recon,
-        CancellationToken ct)
-        => Results.Ok(await recon.BuildReportAsync(ct));
-
-    private static async Task<IResult> ListVocabularyDuplicatesAsync(
-        OetLearner.Api.Services.Reading.IVocabularyMergeReportService report,
-        CancellationToken ct)
-        => Results.Ok(await report.BuildReportAsync(ct));
-
-    private static async Task<IResult> MarkSpeakingDuplicatesAsync(
-        OetLearner.Api.Services.Speaking.ISpeakingDuplicateMarker marker,
-        CancellationToken ct)
-        => Results.Ok(new { marked = await marker.MarkDuplicatesAsync(ct) });
 
     private static async Task<IResult> ListBudgetsAsync(LearnerDbContext db, CancellationToken ct)
     {

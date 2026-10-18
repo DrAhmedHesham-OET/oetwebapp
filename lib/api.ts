@@ -1410,7 +1410,6 @@ export {
   archiveAdminContent,
   archiveAdminSignupExamType,
   archiveAdminSignupProfession,
-  archiveAdminTaxonomy,
   activateAdminSignupExamType,
   activateAdminSignupProfession,
   createAdminAIConfig,
@@ -1419,7 +1418,6 @@ export {
   createAdminFlag,
   createAdminSignupExamType,
   createAdminSignupProfession,
-  createAdminTaxonomy,
   exportAdminAuditLogs,
   fetchAdminAIConfig,
   fetchAdminAlerts,
@@ -1431,10 +1429,8 @@ export {
   fetchAdminDashboard,
   fetchAdminFlags,
   fetchAdminSignupCatalog,
-  fetchAdminTaxonomy,
   forceDeleteAdminSignupExamType,
   forceDeleteAdminSignupProfession,
-  forceDeleteAdminTaxonomy,
   publishAdminContent,
   restoreAdminContentRevision,
   updateAdminAIConfig,
@@ -1443,7 +1439,6 @@ export {
   updateAdminFlag,
   updateAdminSignupExamType,
   updateAdminSignupProfession,
-  updateAdminTaxonomy,
 } from './api/admin-platform';
 
 export {

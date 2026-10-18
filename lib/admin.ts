@@ -12,7 +12,6 @@ import {
   fetchAdminBillingAddOns,
   fetchAdminBillingAddOnVersions,
   fetchAdminBillingCouponRedemptions,
-  fetchAdminBillingCoupons,
   fetchAdminBillingCouponVersions,
   fetchAdminBillingEntitlementDiagnostics,
   fetchAdminBillingInvoiceEvidence,
@@ -35,7 +34,6 @@ import {
   fetchAdminReviewFailures,
   fetchAdminReviewOpsQueue,
   fetchAdminReviewOpsSummary,
-  fetchAdminTaxonomy,
   fetchAdminTaxonomyImpact,
   fetchAdminSubscriptionHealth,
   fetchAdminUserDetail,
@@ -64,7 +62,6 @@ import type {
   AdminBillingPaymentTransactionResponse,
   AdminBillingProviderLifecycleSignal,
   AdminBillingProviderLifecycleSignalsResponse,
-  AdminBillingCoupon,
   AdminBillingCouponRedemption,
   AdminBillingPlan,
   AdminBillingSubscription,
@@ -88,7 +85,6 @@ import type {
   AdminReviewQueueItem,
   AdminSubscriptionHealthData,
   AdminTaxonomyImpact,
-  AdminTaxonomyNode,
   AdminUserDetail,
   AdminUserRow,
   AdminUsersPageData,
@@ -338,18 +334,6 @@ export async function getAdminContentRevisionData(contentId: string): Promise<Ad
     author: toStringValue(revision.author),
     state: toStringValue(revision.state),
     note: toStringValue(revision.note),
-  }));
-}
-
-export async function getAdminTaxonomyData(params?: Parameters<typeof fetchAdminTaxonomy>[0]): Promise<AdminTaxonomyNode[]> {
-  const raw = await fetchAdminTaxonomy(params);
-  return asArray(raw).map((item) => ({
-    id: toStringValue(item.id),
-    label: toStringValue(item.label),
-    slug: toStringValue(item.slug),
-    type: toStringValue(item.type, 'profession') === 'category' ? 'category' : 'profession',
-    status: normalizeCriterionStatus(item.status),
-    contentCount: toNumberValue(item.contentCount),
   }));
 }
 
@@ -778,37 +762,6 @@ export async function getAdminBillingAddOnData(params?: Parameters<typeof fetchA
     lettersGranted: toNumberValue(item.lettersGranted),
     sessionsGranted: toNumberValue(item.sessionsGranted),
     packageManaged: toBooleanValue(item.packageManaged),
-  }));
-}
-
-export async function getAdminBillingCouponData(params?: Parameters<typeof fetchAdminBillingCoupons>[0]): Promise<AdminBillingCoupon[]> {
-  const raw = await fetchAdminBillingCoupons(params);
-  return asArray(raw).map((item) => ({
-    id: toStringValue(item.id),
-    code: toStringValue(item.code),
-    activeVersionId: toNullableString(item.activeVersionId),
-    activeVersionNumber: toNullableNumber(item.activeVersionNumber),
-    latestVersionId: toNullableString(item.latestVersionId),
-    latestVersionNumber: toNullableNumber(item.latestVersionNumber),
-    versionCount: toNumberValue(item.versionCount),
-    name: toStringValue(item.name),
-    description: toStringValue(item.description),
-    discountType: toStringValue(item.discountType, 'percentage') as 'percentage' | 'fixed',
-    discountValue: toNumberValue(item.discountValue),
-    currency: toStringValue(item.currency, 'AUD'),
-    startsAt: toNullableString(item.startsAt),
-    endsAt: toNullableString(item.endsAt),
-    usageLimitTotal: item.usageLimitTotal == null ? null : toNumberValue(item.usageLimitTotal),
-    usageLimitPerUser: item.usageLimitPerUser == null ? null : toNumberValue(item.usageLimitPerUser),
-    minimumSubtotal: item.minimumSubtotal == null ? null : toNumberValue(item.minimumSubtotal),
-    isStackable: toBooleanValue(item.isStackable),
-    status: toStringValue(item.status),
-    applicablePlanCodes: parseJsonArray(item.applicablePlanCodes),
-    applicableAddOnCodes: parseJsonArray(item.applicableAddOnCodes),
-    redemptionCount: toNumberValue(item.redemptionCount),
-    notes: toNullableString(item.notes),
-    createdAt: toStringValue(item.createdAt),
-    updatedAt: toStringValue(item.updatedAt),
   }));
 }
 

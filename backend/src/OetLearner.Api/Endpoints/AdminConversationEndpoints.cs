@@ -140,6 +140,7 @@ internal static class AdminConversationEndpoints
                 OetLearner.Api.Services.Conversation.IConversationOptionsProvider provider,
                 ILaunchReadinessService launchReadinessService,
                 IOptions<ConversationOptions> baseConversationOptions,
+                OetLearner.Api.Services.Rulebook.IAiProviderRegistry providerRegistry,
                 IWebHostEnvironment environment,
                 IConfiguration configuration,
                 CancellationToken ct) =>
@@ -255,8 +256,11 @@ internal static class AdminConversationEndpoints
                     var effectiveRegion = row.RealtimeSttRegionId ?? baseConversationOptions.Value.RealtimeSttRegionId;
                     var effectiveAdultAssumption = row.RealtimeSttAssumeLearnersAdult ?? baseConversationOptions.Value.RealtimeSttAssumeLearnersAdult;
                     var effectiveManagedLearnerRealProvider = row.RealtimeSttAllowManagedLearnerRealProvider ?? baseConversationOptions.Value.RealtimeSttAllowManagedLearnerRealProvider;
+                    // The runtime key is registry-first (ConversationOptionsProvider.ApplyRegistryVoiceOverridesAsync):
+                    // an active, keyed "elevenlabs-stt" row on AI Providers counts as credentials here too.
                     var effectiveElevenLabsSttKeyPresent = row.ElevenLabsSttApiKeyEncrypted is not null
-                                                           || !string.IsNullOrWhiteSpace(baseConversationOptions.Value.ElevenLabsSttApiKey);
+                                                           || !string.IsNullOrWhiteSpace(baseConversationOptions.Value.ElevenLabsSttApiKey)
+                                                           || !string.IsNullOrEmpty(await providerRegistry.GetPlatformKeyAsync("elevenlabs-stt", ct));
                     if (effectiveBudgetCap <= 0 || effectiveDailySeconds <= 0 || effectiveCostPerMinute <= 0)
                     {
                         throw ApiException.Validation(

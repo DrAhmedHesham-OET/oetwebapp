@@ -83,26 +83,6 @@ internal static class AdminContentCatalogEndpoints
 
         // ── Taxonomy (Professions) ──────────────────────────
 
-        admin.MapGet("/taxonomy", async (AdminService service, CancellationToken ct, string? type, string? status)
-            => Results.Ok(await service.GetTaxonomyListAsync(type, status, ct)))
-            .WithAdminRead("AdminContentRead");
-
-        admin.MapPost("/taxonomy", async (HttpContext http, AdminTaxonomyCreateRequest request, AdminService service, CancellationToken ct)
-            => Results.Ok(await service.CreateTaxonomyNodeAsync(http.AdminId(), http.AdminName(), request, ct)))
-            .WithAdminWrite("AdminContentWrite");
-
-        admin.MapPut("/taxonomy/{professionId}", async (string professionId, HttpContext http, AdminTaxonomyUpdateRequest request, AdminService service, CancellationToken ct)
-            => Results.Ok(await service.UpdateTaxonomyNodeAsync(http.AdminId(), http.AdminName(), professionId, request, ct)))
-            .WithAdminWrite("AdminContentWrite");
-
-        admin.MapPost("/taxonomy/{professionId}/archive", async (string professionId, HttpContext http, AdminService service, CancellationToken ct)
-            => Results.Ok(await service.ArchiveTaxonomyNodeAsync(http.AdminId(), http.AdminName(), professionId, ct)))
-            .WithAdminWrite("AdminContentWrite");
-
-        admin.MapPost("/taxonomy/{professionId}/force-delete", async (string professionId, HttpContext http, AdminService service, CancellationToken ct)
-            => Results.Ok(await service.ForceDeleteTaxonomyNodeAsync(http.AdminId(), http.AdminName(), professionId, ct)))
-            .WithAdminWrite("AdminSystemAdmin");
-
         admin.MapGet("/taxonomy/{professionId}/impact", async (string professionId, AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetTaxonomyImpactSummaryAsync(professionId, ct)))
             .WithAdminRead("AdminContentRead");

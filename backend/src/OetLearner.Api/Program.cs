@@ -3511,7 +3511,6 @@ app.MapLearningContentEndpoints();
 app.MapCommunityEndpoints();
 app.MapPlacementEndpoints();
 app.MapPeerReviewEndpoints();
-app.MapNotificationRuleEndpoints();
 app.MapSocialEndpoints();
 
 // ── Phase 2 new endpoints ──

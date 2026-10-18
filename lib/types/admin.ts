@@ -123,15 +123,6 @@ export interface AdminRevisionRow {
   note: string;
 }
 
-export interface AdminTaxonomyNode {
-  id: string;
-  label: string;
-  slug: string;
-  type: 'profession' | 'category';
-  status: 'active' | 'archived';
-  contentCount: number;
-}
-
 export interface AdminTaxonomyImpact {
   professionId: string;
   label: string;

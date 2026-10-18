@@ -1011,35 +1011,6 @@ public partial class AdminService
         return JsonSerializer.Serialize(clean);
     }
 
-    /// <summary>Server-authoritative classification preview: runs the same
-    /// §8B classifier a create/update would use, without persisting
-    /// anything. Replaces the admin editor's old client-side (TS regex)
-    /// "Suggest" button so the server is the only classification authority.</summary>
-    public Task<AdminRolePlayCardClassificationPreviewResponse> PreviewSpeakingCardClassificationAsync(
-        AdminRolePlayCardClassificationPreviewRequest req,
-        CancellationToken ct)
-    {
-        var classification = SpeakingCardClassifier.Classify(new SpeakingCardClassifiable(
-            ScenarioTitle: req.ScenarioTitle,
-            Setting: req.Setting,
-            Background: req.Background,
-            Tasks: req.Tasks,
-            ClinicalTopic: req.ClinicalTopic,
-            PatientEmotion: req.PatientEmotion,
-            PatientName: req.PatientName,
-            CandidateRole: req.CandidateRole,
-            InterlocutorRole: req.InterlocutorRole,
-            CommunicationGoal: req.CommunicationGoal));
-
-        return Task.FromResult(new AdminRolePlayCardClassificationPreviewResponse(
-            PrimaryCategory: classification.Primary,
-            SecondaryTags: classification.SecondaryTags,
-            CategoryNeedsReview: classification.NeedsReview,
-            RuleCode: classification.RuleCode,
-            Evidence: classification.Evidence,
-            ClassifierVersion: SpeakingCardClassifier.ClassifierVersion));
-    }
-
     internal static string[] DeserializeSecondaryTags(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return Array.Empty<string>();

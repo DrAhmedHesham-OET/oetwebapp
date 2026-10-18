@@ -55,31 +55,6 @@ export async function restoreAdminContentRevision(contentId: string, revisionId:
   return apiRequest(`/v1/admin/content/${encodeURIComponent(contentId)}/revisions/${encodeURIComponent(revisionId)}/restore`, { method: 'POST' });
 }
 
-export async function fetchAdminTaxonomy(params?: { type?: string; status?: string }) {
-  const qs = new URLSearchParams();
-  if (params?.type) qs.set('type', params.type);
-  if (params?.status) qs.set('status', params.status);
-  const q = qs.toString();
-  return apiRequest(`/v1/admin/taxonomy${q ? `?${q}` : ''}`);
-}
-
-export async function createAdminTaxonomy(payload: { code: string; label: string }) {
-  return apiRequest('/v1/admin/taxonomy', { method: 'POST', body: JSON.stringify(payload) });
-}
-
-export async function updateAdminTaxonomy(professionId: string, payload: { label?: string; code?: string; status?: string }) {
-  return apiRequest(`/v1/admin/taxonomy/${encodeURIComponent(professionId)}`, { method: 'PUT', body: JSON.stringify(payload) });
-}
-
-export async function archiveAdminTaxonomy(professionId: string) {
-  return apiRequest(`/v1/admin/taxonomy/${encodeURIComponent(professionId)}/archive`, { method: 'POST' });
-}
-
-/** Permanently deletes an archived profession/taxonomy node. system_admin only. */
-export async function forceDeleteAdminTaxonomy(professionId: string) {
-  return apiRequest(`/v1/admin/taxonomy/${encodeURIComponent(professionId)}/force-delete`, { method: 'POST' });
-}
-
 export interface AdminSignupExamTypePayload {
   id: string;
   code: string;

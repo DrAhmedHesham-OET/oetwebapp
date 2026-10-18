@@ -176,19 +176,6 @@ public static class AdminSpeakingContentEndpoints
             .RequireRateLimiting("PerUserWrite")
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Classification preview (2026-09-09 classifier repair) ──────────
-        //
-        // Read-only: replaces the admin editor's old client-side (TS regex)
-        // "Suggest" button so the server is the sole classification
-        // authority. Never persists — just runs SpeakingCardClassifier over
-        // the supplied draft fields. Gated by the group's base
-        // AdminContentRead auth (no write permission needed).
-        group.MapPost("/classification-preview", async (
-            AdminRolePlayCardClassificationPreviewRequest request,
-            AdminService service,
-            CancellationToken ct) =>
-            Results.Ok(await service.PreviewSpeakingCardClassificationAsync(request, ct)));
-
         // ── Hidden interlocutor script ────────────────────────────────────
         //
         // GET returns the script, or 404 when none exists yet — the
