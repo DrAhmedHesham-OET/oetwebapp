@@ -5,7 +5,7 @@
  * Admin-only: follows Hallmark admin token system.
  */
 
-import { use, useCallback, useEffect, useState } from 'react';
+import { Suspense, use, useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
   CalendarPlus,
@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 
 import { AdminPageShell } from '@/components/admin/layout/admin-page-shell';
+import { HubTabs } from '@/components/admin/hub-tabs';
 import { PageHeader } from '@/components/admin/ui/page-header';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/admin/ui/card';
 import { Badge } from '@/components/admin/ui/badge';
@@ -202,7 +203,7 @@ function AddSessionModal({ open, defaultDuration, defaultCapacity, onClose, onSu
       <DialogContent size="md">
         <DlgHeader>
           <DialogTitle>Add session</DialogTitle>
-          <DialogDescription>Schedule a new Zoom session for this class.</DialogDescription>
+          <DialogDescription>New Zoom session.</DialogDescription>
         </DlgHeader>
 
         {err ? <InlineAlert variant="warning">{err}</InlineAlert> : null}
@@ -403,7 +404,7 @@ export default function AdminLiveClassDetailPage({ params }: { params: Promise<{
                     loading={publishing}
                   >
                     <CheckCircle2 className="h-4 w-4" />
-                    Publish class
+                    Publish
                   </Button>
                 ) : null}
                 <Button
@@ -451,208 +452,206 @@ export default function AdminLiveClassDetailPage({ params }: { params: Promise<{
             </div>
           </div>
 
-          {/* ── Info + sessions grid ── */}
-          <div className="grid gap-5 xl:grid-cols-[320px_1fr]">
-            {/* Class info card */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Class info</CardTitle>
-                {detail.tutorDisplayName ? (
-                  <CardDescription>Tutor: {detail.tutorDisplayName}</CardDescription>
-                ) : (
-                  <CardDescription className="text-admin-fg-muted/70 italic">Tutor: to confirm</CardDescription>
-                )}
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <p className="text-xs font-semibold text-admin-fg-muted mb-1">Description (EN)</p>
-                  <p className="text-sm text-admin-fg-default leading-relaxed">{detail.description}</p>
-                </div>
+          <Suspense fallback={null}>
+            <HubTabs
+              param="tab"
+              tabs={[
+                {
+                  id: 'sessions',
+                  label: 'Sessions',
+                  render: () => (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                          <Radio className="h-4 w-4 text-[var(--admin-primary)]" aria-hidden />
+                          Sessions
+                        </CardTitle>
+                        <div className="ml-auto">
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => setAddOpen(true)}
+                          >
+                            <CalendarPlus className="h-4 w-4" />
+                            Add session
+                          </Button>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="overflow-x-auto p-0">
+                        <table className="w-full min-w-[640px] text-left text-sm">
+                          <thead className="border-b border-admin-border bg-admin-bg-subtle text-xs uppercase tracking-wide text-admin-fg-muted">
+                            <tr>
+                              <th scope="col" className="px-4 py-3">Date / Time</th>
+                              <th scope="col" className="px-4 py-3">Status</th>
+                              <th scope="col" className="px-4 py-3">Seats</th>
+                              <th scope="col" className="px-4 py-3">Zoom</th>
+                              <th scope="col" className="px-4 py-3 text-right">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-admin-border">
+                            {sessions.length === 0 ? (
+                              <tr>
+                                <td colSpan={5} className="px-4 py-10 text-center text-admin-fg-muted">
+                                  No sessions yet.
+                                </td>
+                              </tr>
+                            ) : null}
+                            {sessions.map((session) => {
+                              const isLive = session.status === 'Live';
+                              const isCancelled = session.status === 'Cancelled';
+                              const hasZoomError = Boolean(session.zoomError);
+                              const isRetrying = retrying[session.id];
 
-                {detail.descriptionAr ? (
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => setShowAr((v) => !v)}
-                      className="flex items-center gap-1 text-xs font-semibold text-[var(--admin-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-primary)] rounded-admin-sm"
-                    >
-                      {showAr ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                      {showAr ? 'Hide Arabic' : 'Show Arabic'}
-                    </button>
-                    {showAr ? (
-                      <p className="mt-2 text-sm text-admin-fg-default leading-relaxed" dir="rtl">
-                        {detail.descriptionAr}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
+                              return (
+                                <tr
+                                  key={session.id}
+                                  className="align-top"
+                                >
+                                  {/* Date/time */}
+                                  <td className="px-4 py-3">
+                                    <p className="font-medium text-admin-fg-strong">{fmtDateTime(session.scheduledStartAt)}</p>
+                                    <p className="text-xs text-admin-fg-muted mt-0.5">
+                                      {session.scheduledStartAt !== session.scheduledEndAt
+                                        ? `→ ${fmtDateTime(session.scheduledEndAt)}`
+                                        : null}
+                                    </p>
+                                  </td>
 
-                <div className="border-t border-admin-border pt-4 grid grid-cols-2 gap-3 text-sm">
-                  <div>
-                    <p className="text-xs text-admin-fg-muted mb-0.5">Default duration</p>
-                    <p className="font-medium text-admin-fg-strong">{detail.defaultDurationMinutes} min</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-admin-fg-muted mb-0.5">Default capacity</p>
-                    <p className="font-medium text-admin-fg-strong">{detail.defaultCapacity}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-admin-fg-muted mb-0.5">Track</p>
-                    <p className="font-medium text-admin-fg-strong">{detail.professionTrack}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-admin-fg-muted mb-0.5">Level</p>
-                    <p className="font-medium text-admin-fg-strong">{detail.level}</p>
-                  </div>
-                </div>
+                                  {/* Status */}
+                                  <td className="px-4 py-3">
+                                    <Badge
+                                      variant={sessionBadge(session.status)}
+                                      startIcon={isLive ? (
+                                        <span className="inline-block h-1.5 w-1.5 rounded-full bg-current animate-pulse" aria-hidden />
+                                      ) : undefined}
+                                    >
+                                      {session.status}
+                                    </Badge>
+                                  </td>
 
-                {detail.coverImageUrl ? (
-                  <div className="border-t border-admin-border pt-4">
-                    <p className="text-xs text-admin-fg-muted mb-2">Cover image</p>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={detail.coverImageUrl}
-                      alt="Class cover"
-                      className="rounded-admin-md w-full object-cover aspect-video border border-admin-border"
-                    />
-                  </div>
-                ) : null}
-              </CardContent>
-            </Card>
+                                  {/* Seats */}
+                                  <td className="px-4 py-3 tabular-nums text-admin-fg-default">
+                                    {session.enrolledCount} / {session.capacity}
+                                  </td>
 
-            {/* Sessions card */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Radio className="h-4 w-4 text-[var(--admin-primary)]" aria-hidden />
-                  Sessions
-                </CardTitle>
-                <div className="ml-auto">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => setAddOpen(true)}
-                  >
-                    <CalendarPlus className="h-4 w-4" />
-                    Add session
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent className="overflow-x-auto p-0">
-                <table className="w-full min-w-[820px] text-left text-sm">
-                  <thead className="border-b border-admin-border bg-admin-bg-subtle text-xs uppercase tracking-wide text-admin-fg-muted">
-                    <tr>
-                      <th scope="col" className="px-4 py-3">Date / Time</th>
-                      <th scope="col" className="px-4 py-3">Status</th>
-                      <th scope="col" className="px-4 py-3">Seats</th>
-                      <th scope="col" className="px-4 py-3">Zoom meeting</th>
-                      <th scope="col" className="px-4 py-3">Zoom error</th>
-                      <th scope="col" className="px-4 py-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-admin-border">
-                    {sessions.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="px-4 py-10 text-center text-admin-fg-muted">
-                          No sessions yet. Add the first one.
-                        </td>
-                      </tr>
-                    ) : null}
-                    {sessions.map((session) => {
-                      const isLive = session.status === 'Live';
-                      const isCancelled = session.status === 'Cancelled';
-                      const hasZoomError = Boolean(session.zoomError);
-                      const isRetrying = retrying[session.id];
+                                  {/* Zoom meeting + error */}
+                                  <td className="px-4 py-3 max-w-[240px]">
+                                    <ZoomCell session={session} />
+                                    {hasZoomError ? (
+                                      <div className="mt-1.5 space-y-1.5">
+                                        <p className="text-xs text-[var(--admin-danger)] line-clamp-2" title={session.zoomError ?? undefined}>
+                                          <AlertCircle className="inline h-3.5 w-3.5 mr-1 shrink-0 align-text-bottom" aria-hidden />
+                                          {session.zoomError}
+                                        </p>
+                                        <Button
+                                          variant="outline"
+                                          size="sm"
+                                          onClick={() => void handleRetryZoom(session.id)}
+                                          disabled={isRetrying || isCancelled}
+                                        >
+                                          {isRetrying ? (
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                                          ) : (
+                                            <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+                                          )}
+                                          Retry Zoom
+                                        </Button>
+                                      </div>
+                                    ) : null}
+                                  </td>
 
-                      return (
-                        <tr
-                          key={session.id}
-                          className="align-top"
-                        >
-                          {/* Date/time */}
-                          <td className="px-4 py-3">
-                            <p className="font-medium text-admin-fg-strong">{fmtDateTime(session.scheduledStartAt)}</p>
-                            <p className="text-xs text-admin-fg-muted mt-0.5">
-                              {session.scheduledStartAt !== session.scheduledEndAt
-                                ? `→ ${fmtDateTime(session.scheduledEndAt)}`
-                                : null}
-                            </p>
-                          </td>
+                                  {/* Actions */}
+                                  <td className="px-4 py-3">
+                                    <div className="flex justify-end gap-2">
+                                      {!isCancelled ? (
+                                        <Button
+                                          variant="destructive"
+                                          size="sm"
+                                          onClick={() => setCancelTarget(session)}
+                                        >
+                                          <XCircle className="h-4 w-4" />
+                                          Cancel
+                                        </Button>
+                                      ) : (
+                                        <span className="text-xs text-admin-fg-muted italic">Cancelled</span>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </CardContent>
+                    </Card>
+                  ),
+                },
+                {
+                  id: 'details',
+                  label: 'Details',
+                  render: () => (
+                    <Card className="max-w-2xl">
+                      <CardHeader>
+                        <CardTitle>Class info</CardTitle>
+                        {detail.tutorDisplayName ? (
+                          <CardDescription>Tutor: {detail.tutorDisplayName}</CardDescription>
+                        ) : (
+                          <CardDescription className="text-admin-fg-muted/70 italic">Tutor: to confirm</CardDescription>
+                        )}
+                      </CardHeader>
+                      <CardContent className="space-y-4">
+                        <div>
+                          <p className="text-xs font-semibold text-admin-fg-muted mb-1">Description</p>
+                          <p className="text-sm text-admin-fg-default leading-relaxed">{detail.description}</p>
+                        </div>
 
-                          {/* Status */}
-                          <td className="px-4 py-3">
-                            <Badge
-                              variant={sessionBadge(session.status)}
-                              startIcon={isLive ? (
-                                <span className="inline-block h-1.5 w-1.5 rounded-full bg-current animate-pulse" aria-hidden />
-                              ) : undefined}
+                        {detail.descriptionAr ? (
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => setShowAr((v) => !v)}
+                              className="flex items-center gap-1 text-xs font-semibold text-[var(--admin-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-primary)] rounded-admin-sm"
                             >
-                              {session.status}
-                            </Badge>
-                          </td>
+                              {showAr ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                              {showAr ? 'Hide Arabic' : 'Show Arabic'}
+                            </button>
+                            {showAr ? (
+                              <p className="mt-2 text-sm text-admin-fg-default leading-relaxed" dir="rtl">
+                                {detail.descriptionAr}
+                              </p>
+                            ) : null}
+                          </div>
+                        ) : null}
 
-                          {/* Seats */}
-                          <td className="px-4 py-3 tabular-nums text-admin-fg-default">
-                            {session.enrolledCount} / {session.capacity}
-                          </td>
+                        <div className="border-t border-admin-border pt-4 grid grid-cols-2 gap-3 text-sm">
+                          <div>
+                            <p className="text-xs text-admin-fg-muted mb-0.5">Default duration</p>
+                            <p className="font-medium text-admin-fg-strong">{detail.defaultDurationMinutes} min</p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-admin-fg-muted mb-0.5">Default capacity</p>
+                            <p className="font-medium text-admin-fg-strong">{detail.defaultCapacity}</p>
+                          </div>
+                        </div>
 
-                          {/* Zoom meeting */}
-                          <td className="px-4 py-3">
-                            <ZoomCell session={session} />
-                          </td>
-
-                          {/* Zoom error */}
-                          <td className="px-4 py-3 max-w-[200px]">
-                            {hasZoomError ? (
-                              <div className="space-y-1.5">
-                                <p className="text-xs text-[var(--admin-danger)] line-clamp-2" title={session.zoomError ?? undefined}>
-                                  <AlertCircle className="inline h-3.5 w-3.5 mr-1 shrink-0 align-text-bottom" aria-hidden />
-                                  {session.zoomError}
-                                </p>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => void handleRetryZoom(session.id)}
-                                  disabled={isRetrying || isCancelled}
-                                >
-                                  {isRetrying ? (
-                                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-                                  ) : (
-                                    <RefreshCw className="h-3.5 w-3.5" aria-hidden />
-                                  )}
-                                  Retry Zoom
-                                </Button>
-                              </div>
-                            ) : (
-                              <span className="text-xs text-admin-fg-muted">-</span>
-                            )}
-                          </td>
-
-                          {/* Actions */}
-                          <td className="px-4 py-3">
-                            <div className="flex justify-end gap-2">
-                              {!isCancelled ? (
-                                <Button
-                                  variant="destructive"
-                                  size="sm"
-                                  onClick={() => setCancelTarget(session)}
-                                >
-                                  <XCircle className="h-4 w-4" />
-                                  Cancel
-                                </Button>
-                              ) : (
-                                <span className="text-xs text-admin-fg-muted italic">Cancelled</span>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </CardContent>
-            </Card>
-          </div>
+                        {detail.coverImageUrl ? (
+                          <div className="border-t border-admin-border pt-4">
+                            <p className="text-xs text-admin-fg-muted mb-2">Cover image</p>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={detail.coverImageUrl}
+                              alt="Class cover"
+                              className="rounded-admin-md w-full object-cover aspect-video border border-admin-border"
+                            />
+                          </div>
+                        ) : null}
+                      </CardContent>
+                    </Card>
+                  ),
+                },
+              ]}
+            />
+          </Suspense>
         </AdminPageShell>
       </AdminRouteWorkspace>
 

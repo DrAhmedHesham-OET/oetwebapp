@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import type { ColumnDef } from '@tanstack/react-table';
 import { ArrowLeft, History as HistoryIcon, Save, Ticket } from 'lucide-react';
 
 import { AdminPageShell } from '@/components/admin/layout/admin-page-shell';
+import { HubTabs, type HubTab } from '@/components/admin/hub-tabs';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { DataTable } from '@/components/admin/ui/data-table';
@@ -69,8 +70,8 @@ function parseUsageLimit(raw: string): { value: number | null; valid: boolean } 
 
 /**
  * Coupon editor. Routes to `new` create a new coupon, all other codes
- * edit an existing one. The coupon's redemption history sits at the bottom of this page,
- * filtered to this coupon's code.
+ * edit an existing one. An existing coupon has two tabs: Details (the form) and Redemptions
+ * (its redemption history, filtered to this coupon's code). All state stays in this component.
  */
 export default function AdminCouponEditorPage() {
   const params = useParams<{ code: string }>();
@@ -350,37 +351,7 @@ export default function AdminCouponEditorPage() {
   if (!user) return null;
   if (!canRead) return <NoBillingPermission />;
 
-  return (
-    <AdminPageShell>
-      <PageHeader
-        eyebrow="Billing"
-        title={isNew ? 'New coupon' : (existing?.name ?? code)}
-        description={isNew ? 'Create a promotional code.' : 'Edit an existing coupon.'}
-        icon={<Ticket aria-hidden className="h-5 w-5" />}
-        breadcrumbs={breadcrumbs}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {existing ? (
-              <Button
-                variant="outline"
-                size="sm"
-                aria-label={`View version history for ${existing.code}`}
-                onClick={() => setHistoryTarget({ kind: 'coupon', id: existing.id, name: existing.name, code: existing.code })}
-              >
-                <HistoryIcon className="mr-1.5 h-4 w-4" /> History
-              </Button>
-            ) : null}
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/admin/billing/coupons">
-                <ArrowLeft className="mr-1.5 h-4 w-4" /> Back to coupons
-              </Link>
-            </Button>
-          </div>
-        }
-      />
-
-      {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
-
+  const detailsPanel = (
       <Card>
         <CardHeader>
           <CardTitle>Coupon details</CardTitle>
@@ -495,13 +466,13 @@ export default function AdminCouponEditorPage() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Input
-              label="Applicable plan codes (comma separated)"
+              label="Plan codes (comma separated)"
               value={form.applicablePlanCodes}
               onChange={(event) => setForm((s) => ({ ...s, applicablePlanCodes: event.target.value }))}
               disabled={!canWrite || saving}
             />
             <Input
-              label="Applicable add-on codes (comma separated)"
+              label="Add-on codes (comma separated)"
               value={form.applicableAddOnCodes}
               onChange={(event) => setForm((s) => ({ ...s, applicableAddOnCodes: event.target.value }))}
               disabled={!canWrite || saving}
@@ -554,17 +525,18 @@ export default function AdminCouponEditorPage() {
           </div>
         </CardContent>
       </Card>
+  );
 
+  const redemptionsPanel = (
+    <>
       {existing ? (
         <Card>
-          <CardHeader>
-            <CardTitle>Redemptions</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-sm text-admin-fg-muted">
-              Who used this coupon and how much discount was granted
-              {redemptionTotal > redemptions.length ? ` (latest ${redemptions.length} of ${redemptionTotal} shown)` : ''}.
-            </p>
+          <CardContent className="space-y-4 pt-4 sm:pt-5">
+            {redemptionTotal > redemptions.length ? (
+              <p className="text-xs text-admin-fg-muted">
+                Latest {redemptions.length} of {redemptionTotal} shown.
+              </p>
+            ) : null}
             {redemptionsError ? <InlineAlert variant="error">{redemptionsError}</InlineAlert> : null}
             <div className="flex items-center gap-2">
               <Label htmlFor="redemption-status">Status</Label>
@@ -591,6 +563,51 @@ export default function AdminCouponEditorPage() {
           </CardContent>
         </Card>
       ) : null}
+    </>
+  );
+
+  const tabs: HubTab[] = [
+    { id: 'details', label: 'Details', render: () => detailsPanel },
+    { id: 'redemptions', label: 'Redemptions', render: () => redemptionsPanel },
+  ];
+
+  return (
+    <AdminPageShell>
+      <PageHeader
+        eyebrow="Billing"
+        title={isNew ? 'New coupon' : (existing?.name ?? code)}
+        icon={<Ticket aria-hidden className="h-5 w-5" />}
+        breadcrumbs={breadcrumbs}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {existing ? (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`View version history for ${existing.code}`}
+                onClick={() => setHistoryTarget({ kind: 'coupon', id: existing.id, name: existing.name, code: existing.code })}
+              >
+                <HistoryIcon className="mr-1.5 h-4 w-4" /> History
+              </Button>
+            ) : null}
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/admin/billing/coupons">
+                <ArrowLeft className="mr-1.5 h-4 w-4" /> Back to coupons
+              </Link>
+            </Button>
+          </div>
+        }
+      />
+
+      {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+
+      {existing ? (
+        <Suspense fallback={null}>
+          <HubTabs tabs={tabs} param="tab" />
+        </Suspense>
+      ) : (
+        detailsPanel
+      )}
 
       {loading ? <p className="text-sm text-admin-fg-muted">Loading...</p> : null}
 

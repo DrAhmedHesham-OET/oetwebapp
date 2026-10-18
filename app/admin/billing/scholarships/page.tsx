@@ -5,9 +5,11 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { Gift, Plus, XCircle } from 'lucide-react';
 
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
+import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { DataTable } from '@/components/admin/ui/data-table';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import {
   Dialog,
   DialogContent,
@@ -107,8 +109,18 @@ export default function AdminScholarshipsPage() {
       header: 'Granted',
       cell: ({ row }) => formatDate(row.original.grantedAt),
     },
-    { id: 'user', accessorKey: 'userId', header: 'User' },
-    { id: 'reason', accessorKey: 'reason', header: 'Reason' },
+    {
+      id: 'user',
+      // Reason sits under the user id; both stay searchable and sortable by user id first.
+      accessorFn: (row) => `${row.userId} ${row.reason}`,
+      header: 'User',
+      cell: ({ row }) => (
+        <div className="min-w-0">
+          <span className="block truncate font-medium text-admin-fg-strong">{row.original.userId}</span>
+          <span className="block text-xs text-admin-fg-muted">{row.original.reason}</span>
+        </div>
+      ),
+    },
     { id: 'tier', accessorKey: 'accessTier', header: 'Tier' },
     {
       id: 'expires',
@@ -138,6 +150,11 @@ export default function AdminScholarshipsPage() {
     },
   ];
 
+  const activeCount = rows.filter((r) => r.status === 'active').length;
+  const expiringCount = rows.filter(
+    (r) => r.status === 'active' && r.expiresAt && new Date(r.expiresAt).getTime() - Date.now() < 30 * 24 * 60 * 60 * 1000,
+  ).length;
+
   return (
     <AdminTableLayout
       title="Scholarships"
@@ -149,17 +166,26 @@ export default function AdminScholarshipsPage() {
       ]}
       actions={
         <Button onClick={() => setOpen(true)} startIcon={<Plus className="h-4 w-4" />}>
-          Grant scholarship
+          Grant
         </Button>
       }
-      banner={error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+      banner={
+        <div className="space-y-4">
+          {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+          <KpiStrip className="sm:grid-cols-3 lg:grid-cols-3">
+            <KpiTile label="Active" value={activeCount} tone="success" />
+            <KpiTile label="Expiring in 30 days" value={expiringCount} tone={expiringCount > 0 ? 'warning' : 'default'} />
+            <KpiTile label="Ended" value={rows.length - activeCount} />
+          </KpiStrip>
+        </div>
+      }
     >
       <DataTable
         columns={columns}
         data={rows}
         loading={loading}
         emptyMessage="No scholarships granted."
-        searchPlaceholder="Search scholarships…"
+        searchPlaceholder="Search…"
       />
 
       <Dialog open={open} onOpenChange={setOpen}>

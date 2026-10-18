@@ -1,11 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RotateCcw, Save, Trash2 } from 'lucide-react';
+import { ChevronDown, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Textarea } from '@/components/ui/form-controls';
 import { InlineAlert } from '@/components/ui/alert';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { BillingConfirmDialog } from './confirm-dialog';
 import { deleteAdminBillingContentEntry, fetchAdminBillingContent, replaceAdminBillingContent } from '@/lib/api';
 import {
@@ -161,11 +162,11 @@ export function BillingCopyEditor({ canWrite = true }: BillingCopyEditorProps) {
 
   return (
     <div className="space-y-4" data-testid="billing-copy-editor">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-2xl text-sm text-muted">
-          Every static label, heading, badge, and button on the learner billing page. Blank/default values fall back to
-          the built-in copy, so nothing ever renders empty. Changes apply on the learner’s next page load.
-        </p>
+      <div className="flex flex-wrap items-center justify-end gap-1">
+        <InfoTip label="About billing copy">
+          Every static label, heading, badge and button on the learner billing page. Blank or default values fall back to the
+          built-in copy, so nothing renders empty. Changes apply on the learner’s next page load.
+        </InfoTip>
         <Button variant="primary" onClick={handleSave} disabled={!canWrite || saving} data-testid="billing-copy-save">
           <Save className="mr-1 h-4 w-4" /> {saving ? 'Saving…' : `Save all copy${dirtyCount > 0 ? ` (${dirtyCount})` : ''}`}
         </Button>
@@ -173,7 +174,7 @@ export function BillingCopyEditor({ canWrite = true }: BillingCopyEditorProps) {
 
       {!canWrite ? (
         <InlineAlert variant="info" title="Read-only access">
-          You can review billing copy, but saving requires Billing catalog write permission.
+          Saving needs Billing catalog write permission.
         </InlineAlert>
       ) : null}
 
@@ -183,71 +184,80 @@ export function BillingCopyEditor({ canWrite = true }: BillingCopyEditorProps) {
         </InlineAlert>
       ) : null}
 
-      {BILLING_COPY_SECTIONS.map((section) => {
+      {BILLING_COPY_SECTIONS.map((section, sectionIndex) => {
         const fields = fieldsBySection.get(section) ?? [];
         if (fields.length === 0) return null;
+        const customised = fields.filter((field) => (values[field.key] ?? field.default).trim() !== field.default.trim()).length;
         return (
           <Card key={section} className="p-5">
-            <h3 className="mb-4 text-sm font-semibold uppercase tracking-[0.12em] text-muted">{section}</h3>
-            <div className="grid gap-4 md:grid-cols-2">
-              {fields.map((field) => {
-                const current = values[field.key] ?? field.default;
-                const isOverridden = current.trim() !== field.default.trim();
-                const control = field.multiline ? (
-                  <Textarea
-                    label={field.label}
-                    value={current}
-                    onChange={(e) => setValue(field.key, e.target.value)}
-                    disabled={!canWrite}
-                  />
-                ) : (
-                  <Input
-                    label={field.label}
-                    value={current}
-                    onChange={(e) => setValue(field.key, e.target.value)}
-                    disabled={!canWrite}
-                  />
-                );
-                const hasStoredOverride = Object.prototype.hasOwnProperty.call(stored, field.key);
-                return (
-                  <div key={field.key} className={field.multiline ? 'md:col-span-2' : undefined}>
-                    {control}
-                    <div className="mt-1 flex items-center justify-between gap-2">
-                      <span className="font-mono text-3xs text-muted/70">{field.key}</span>
-                      {isOverridden || hasStoredOverride ? (
-                        <div className="flex items-center gap-3">
-                          {isOverridden ? (
-                            <button
-                              type="button"
-                              onClick={() => resetField(field)}
-                              disabled={!canWrite}
-                              className="inline-flex items-center gap-1 text-2xs font-medium text-primary transition-colors hover:text-primary/80 disabled:opacity-50"
-                            >
-                              <RotateCcw className="h-3 w-3" /> Reset to default
-                            </button>
-                          ) : null}
-                          {hasStoredOverride ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDeleteTarget(field);
-                                setDeleteConfirmInput('');
-                              }}
-                              disabled={!canWrite}
-                              className="inline-flex items-center gap-1 text-2xs font-semibold text-danger-strong transition-colors hover:text-danger-strong/80 disabled:opacity-50"
-                            >
-                              <Trash2 className="h-3 w-3" /> Delete override
-                            </button>
-                          ) : null}
-                        </div>
-                      ) : (
-                        <span className="text-3xs text-muted/60">default</span>
-                      )}
+            <details className="group" open={sectionIndex === 0}>
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold uppercase tracking-[0.12em] text-muted">{section}</h3>
+                <span className="flex items-center gap-2 text-xs text-muted">
+                  {fields.length} fields{customised > 0 ? ` · ${customised} customised` : ''}
+                  <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+                </span>
+              </summary>
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
+                {fields.map((field) => {
+                  const current = values[field.key] ?? field.default;
+                  const isOverridden = current.trim() !== field.default.trim();
+                  const control = field.multiline ? (
+                    <Textarea
+                      label={field.label}
+                      value={current}
+                      onChange={(e) => setValue(field.key, e.target.value)}
+                      disabled={!canWrite}
+                    />
+                  ) : (
+                    <Input
+                      label={field.label}
+                      value={current}
+                      onChange={(e) => setValue(field.key, e.target.value)}
+                      disabled={!canWrite}
+                    />
+                  );
+                  const hasStoredOverride = Object.prototype.hasOwnProperty.call(stored, field.key);
+                  return (
+                    <div key={field.key} className={field.multiline ? 'md:col-span-2' : undefined}>
+                      {control}
+                      <div className="mt-1 flex items-center justify-between gap-2">
+                        <span className="font-mono text-3xs text-muted/70">{field.key}</span>
+                        {isOverridden || hasStoredOverride ? (
+                          <div className="flex items-center gap-3">
+                            {isOverridden ? (
+                              <button
+                                type="button"
+                                onClick={() => resetField(field)}
+                                disabled={!canWrite}
+                                className="inline-flex items-center gap-1 text-2xs font-medium text-primary transition-colors hover:text-primary/80 disabled:opacity-50"
+                              >
+                                <RotateCcw className="h-3 w-3" /> Reset to default
+                              </button>
+                            ) : null}
+                            {hasStoredOverride ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDeleteTarget(field);
+                                  setDeleteConfirmInput('');
+                                }}
+                                disabled={!canWrite}
+                                className="inline-flex items-center gap-1 text-2xs font-semibold text-danger-strong transition-colors hover:text-danger-strong/80 disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3 w-3" /> Delete override
+                              </button>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <span className="text-3xs text-muted/60">default</span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            </details>
           </Card>
         );
       })}

@@ -10,6 +10,7 @@ import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
 import { DataTable } from '@/components/admin/ui/data-table';
 import { Input } from '@/components/admin/ui/input';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { InlineAlert } from '@/components/ui/alert';
 import { NoBillingPermission } from '@/components/admin/billing/no-billing-permission';
 import { useAuth } from '@/contexts/auth-context';
@@ -124,10 +125,12 @@ export default function AdminProductsPage() {
   if (!user) return null;
   if (!canRead) return <NoBillingPermission />;
 
+  const countByStatus = (status: string) => products.filter((p) => p.status === status).length;
+
   return (
     <AdminTableLayout
       title="Products"
-      description="Every BillingProduct in the catalog with price snapshots and quick edit links."
+      description="Catalog products with their prices."
       icon={<Package aria-hidden className="h-5 w-5" />}
       breadcrumbs={[
         { label: 'Admin', href: '/admin' },
@@ -140,27 +143,35 @@ export default function AdminProductsPage() {
         </Button>
       }
       banner={
-        <Card>
-          <CardContent className="space-y-3 pt-6">
-            {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Input
-                label="Search"
-                placeholder="Code, name, or description..."
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                startIcon={<Search className="h-4 w-4" />}
-              />
-            </div>
-          </CardContent>
-        </Card>
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <KpiTile size="sm" label="Products" value={products.length} loading={loading} />
+            <KpiTile size="sm" label="Active" value={countByStatus('active')} tone="success" loading={loading} />
+            <KpiTile size="sm" label="Draft" value={countByStatus('draft')} tone="warning" loading={loading} />
+            <KpiTile size="sm" label="Archived" value={countByStatus('archived')} loading={loading} />
+          </div>
+          <Card>
+            <CardContent className="space-y-3 pt-6">
+              {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Input
+                  label="Search"
+                  placeholder="Code, name, or description..."
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  startIcon={<Search className="h-4 w-4" />}
+                />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       }
     >
       <DataTable
         columns={columns}
         data={filtered}
         loading={loading}
-        emptyMessage="No billing products are visible. Reseed the catalog or check filters."
+        emptyMessage="No products found."
         searchPlaceholder="Filter products..."
       />
     </AdminTableLayout>

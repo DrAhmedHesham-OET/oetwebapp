@@ -116,7 +116,7 @@ export function ReadingUserOverrideForm() {
               value={userId}
               onChange={(e) => setUserId(e.target.value)}
               placeholder="e.g. usr_2NQ8…"
-              hint="Copy from the learner support page. Email-based lookup is not yet wired."
+              hint="Paste the user ID (no email lookup)."
             />
           </div>
           <Button
@@ -134,12 +134,12 @@ export function ReadingUserOverrideForm() {
         {found === true ? (
           <InlineAlert variant="info" className="mt-3">
             <CheckCircle2 className="mr-1.5 inline h-4 w-4" aria-hidden />
-            Existing override loaded. Edit and save to update.
+            Override loaded.
           </InlineAlert>
         ) : null}
         {found === false ? (
           <InlineAlert variant="info" className="mt-3">
-            No override exists for this learner. Fill the form below to grant one.
+            No override yet. Fill in the form to grant one.
           </InlineAlert>
         ) : null}
       </div>
@@ -154,14 +154,14 @@ export function ReadingUserOverrideForm() {
           label="Extra-time entitlement (%)"
           value={String(extraTimePct)}
           onChange={(e) => setExtraTimePct(Number(e.target.value) || 0)}
-          hint="0–200%. Applied to both Part A and Part B/C timers. Capped server-side."
+          hint="0–200%. Applies to Part A and B/C timers."
         />
         <Input
           type="datetime-local"
           label="Expires at (optional)"
           value={expiresAt ? expiresAt.slice(0, 16) : ''}
           onChange={(e) => setExpiresAt(e.target.value ? new Date(e.target.value).toISOString() : '')}
-          hint="Override is ignored once expired. Leave blank for no expiry."
+          hint="Ignored once expired. Blank = no expiry."
         />
       </div>
 
@@ -185,18 +185,18 @@ export function ReadingUserOverrideForm() {
       ) : null}
 
       <Textarea
-        label="Reason (audit trail)"
+        label="Reason"
         rows={3}
         value={reason}
         onChange={(e) => setReason(e.target.value)}
-        hint="Captured in the AuditEvent row. Make it specific (e.g. an accessibility entitlement ticket id)."
+        hint="Saved in the audit trail. Be specific (e.g. a ticket ID)."
       />
 
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted">
           {savedSnapshot
             ? `Saved at ${new Date(savedSnapshot.updatedAt).toLocaleString()}.`
-            : 'Changes are written under the AdminContentWrite policy.'}
+            : 'Needs AdminContentWrite.'}
         </p>
         <Button
           type="button"

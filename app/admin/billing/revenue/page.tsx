@@ -28,7 +28,7 @@ export default function AdminBillingRevenueHubPage() {
     <AdminPageShell>
       <PageHeader
         title="Revenue"
-        description="Billing analytics and metrics, subscription health and churn, and revenue against AI cost on one cash-basis window."
+        description="Revenue, churn and subscription health against AI cost."
       />
       <Suspense fallback={null}>
         <HubTabs tabs={TABS} />

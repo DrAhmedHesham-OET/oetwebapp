@@ -172,7 +172,7 @@ export default function AdminLiveClassesPage() {
       <AdminPageShell>
         <PageHeader
           title="Live Classes"
-          description="Manage Zoom-backed group classes, control enrollment capacity, and track attendance."
+          description="Zoom group classes, enrollment and attendance."
           breadcrumbs={[{ label: 'Admin', href: '/admin' }, { label: 'Live Classes' }]}
           actions={
             <div className="flex items-center gap-2">
@@ -188,7 +188,7 @@ export default function AdminLiveClassesPage() {
               <Button variant="primary" size="sm" asChild>
                 <Link href="/admin/live-classes/new">
                   <Plus className="h-4 w-4" aria-hidden="true" />
-                  New Class
+                  New class
                 </Link>
               </Button>
             </div>
@@ -404,8 +404,8 @@ export default function AdminLiveClassesPage() {
                         className="px-4 py-12 text-center text-sm text-admin-fg-muted"
                       >
                         {classes.length === 0
-                          ? 'No live classes have been created yet.'
-                          : 'No classes match the current filters.'}
+                          ? 'No live classes yet.'
+                          : 'No classes match.'}
                       </td>
                     </tr>
                   ) : null}

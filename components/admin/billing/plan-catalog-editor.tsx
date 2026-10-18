@@ -9,6 +9,8 @@ import { Badge } from '@/components/ui/badge';
 import { Input, Select, Textarea, Checkbox } from '@/components/ui/form-controls';
 import { InlineAlert } from '@/components/ui/alert';
 import { Modal } from '@/components/ui/modal';
+import { TabPanel, Tabs, type Tab } from '@/components/ui/tabs';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { ContentScopePanel } from '@/components/domain/ContentScopePanel';
 import { BillingArchiveDialog, BillingConfirmDialog, needsArchiveConfirmation } from './confirm-dialog';
 import {
@@ -24,6 +26,8 @@ import {
   fetchAdminBillingPlans,
 } from '@/lib/api';
 import {
+  BlockHeading,
+  CatalogStatusTiles,
   MANAGED_COPY_HINT,
   ORIGINAL_PRICE_ERROR,
   READ_ONLY_BILLING_MESSAGE,
@@ -94,9 +98,18 @@ interface AdminPlanRow {
   versionCount?: number;
   activeVersionNumber?: number | null;
   latestVersionNumber?: number | null;
-  // Server flag: Name/Description are owned by Subscriptions & Packages.
+  // Server flag: Name/Description are owned by the Packages tab.
   packageManaged?: boolean;
 }
+
+// Local tabs of the plan modal. All form state stays in PlanCatalogEditor; a tab only decides what is shown.
+const PLAN_TABS: Tab[] = [
+  { id: 'plan-basics', label: 'Basics' },
+  { id: 'plan-access', label: 'Access' },
+  { id: 'plan-delivery', label: 'Delivery' },
+  { id: 'plan-overrides', label: 'Overrides' },
+  { id: 'plan-catalog', label: 'OET 2026' },
+];
 
 const SUBTESTS = ['listening', 'reading', 'writing', 'speaking'] as const;
 const NO_PLATFORM_ACCESS = 'none';
@@ -247,7 +260,7 @@ interface FormState {
   isDraft: boolean;
   extensionAllowed: boolean;
   recallUpdatesEnabled: boolean;
-  // Edit mode only: Name/Description are derived from Subscriptions & Packages and read-only here.
+  // Edit mode only: Name/Description are derived from the Packages tab and read-only here.
   packageManaged: boolean;
 }
 
@@ -415,6 +428,7 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
     link?: { href: string; label: string };
   } | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [planTab, setPlanTab] = useState('plan-basics');
   const [form, setForm] = useState<FormState>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<AdminPlanRow | null>(null);
@@ -527,25 +541,27 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
     });
   }, []);
 
-  const openCreate = useCallback(() => { setForm(emptyForm()); setFeedback(null); setModalOpen(true); }, []);
-  const openEdit = useCallback((row: AdminPlanRow) => { setForm(toForm(row)); setFeedback(null); setModalOpen(true); }, []);
+  const openCreate = useCallback(() => { setForm(emptyForm()); setPlanTab('plan-basics'); setFeedback(null); setModalOpen(true); }, []);
+  const openEdit = useCallback((row: AdminPlanRow) => { setForm(toForm(row)); setPlanTab('plan-basics'); setFeedback(null); setModalOpen(true); }, []);
 
   const handleSave = useCallback(async (archiveConfirmed = false) => {
     if (!canWrite) { setFeedback({ tone: 'error', message: READ_ONLY_BILLING_MESSAGE }); return; }
+    // A validation error opens the tab that holds the field, so it is never hidden behind another tab.
+    const fail = (tab: string, message: string) => { setPlanTab(tab); setFeedback({ tone: 'error', message }); };
     const basics = validateNameAndPrice(form.name, form.price);
-    if (!basics.ok) { setFeedback({ tone: 'error', message: basics.message }); return; }
+    if (!basics.ok) { fail('plan-basics', basics.message); return; }
     const { name, price } = basics;
 
     // Invalid JSON must never reach the API: the backend silently ignores overrides it cannot
     // parse, so a typo here would look saved but grant nothing.
     const overridesProblem = materialOverridesError(form.materialOverridesJson);
-    if (overridesProblem) { setFeedback({ tone: 'error', message: `Material folder overrides: ${overridesProblem}` }); return; }
+    if (overridesProblem) { fail('plan-overrides', `Material folder overrides: ${overridesProblem}`); return; }
 
     // Validated rather than defaulted: intOr('') is 0, and a silent 0 would expire every new
     // buyer's access the instant they paid.
     const accessDurationDays = Number(form.accessDurationDays.trim());
     if (!Number.isInteger(accessDurationDays) || accessDurationDays < 1) {
-      setFeedback({ tone: 'error', message: 'Access duration must be a whole number of days, 1 or more.' });
+      fail('plan-basics', 'Access duration must be a whole number of days, 1 or more.');
       return;
     }
 
@@ -554,25 +570,25 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
         ? DEFAULT_WHATSAPP_ACCESS_URL
         : '');
     if (form.subtests.includes(NO_PLATFORM_ACCESS) && form.deliveryMethod !== 'manual_material') {
-      setFeedback({ tone: 'error', message: 'No platform access requires Manual Material Delivery.' });
+      fail('plan-delivery', 'No platform access requires Manual Material Delivery.');
       return;
     }
     if ((form.deliveryMethod === 'whatsapp' || form.deliveryMethod === 'telegram') && !telegramInviteUrl) {
-      setFeedback({ tone: 'error', message: 'WhatsApp Access needs a wa.me link so the candidate can contact the team.' });
+      fail('plan-delivery', 'WhatsApp Access needs a wa.me link so the candidate can contact the team.');
       return;
     }
     if (telegramInviteUrl && !/^https:\/\//i.test(telegramInviteUrl)) {
-      setFeedback({ tone: 'error', message: 'WhatsApp access link must start with https://.' });
+      fail('plan-delivery', 'WhatsApp access link must start with https://.');
       return;
     }
 
     // A plan with no platform access discards its entitlements, so a typo there cannot matter.
     const entitlementsCheck = noPlatformAccess ? { value: {}, error: null } : parseEntitlementsJson(form.entitlementsJson);
-    if (entitlementsCheck.error) { setFeedback({ tone: 'error', message: `Entitlements JSON: ${entitlementsCheck.error}` }); return; }
+    if (entitlementsCheck.error) { fail('plan-access', `Entitlements JSON: ${entitlementsCheck.error}`); return; }
 
     // Blank means "no strikethrough" and is sent as 0 (see parseOriginalPriceGbp).
     const originalPriceGbp = parseOriginalPriceGbp(form.originalPriceGbp);
-    if (originalPriceGbp === null) { setFeedback({ tone: 'error', message: ORIGINAL_PRICE_ERROR }); return; }
+    if (originalPriceGbp === null) { fail('plan-catalog', ORIGINAL_PRICE_ERROR); return; }
 
     // Preserve unknown entitlement keys; the invoice-downloads checkbox owns its own key.
     const entitlements = {
@@ -647,9 +663,9 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
         const createdCode = (typeof created?.code === 'string' && created.code) || form.code.trim();
         setFeedback({
           tone: 'success',
-          message: 'Plan created and linked to Subscriptions & Packages. Set its learner-facing name, description and features there.',
+          message: 'Plan created and linked to Packages. Set its learner-facing name, description and features there.',
           link: createdCode
-            ? { href: `/admin/billing/pricing?tab=packages&code=${encodeURIComponent(createdCode)}`, label: 'Open in Subscriptions & Packages' }
+            ? { href: `/admin/billing/pricing?tab=packages&code=${encodeURIComponent(createdCode)}`, label: 'Open in Packages' }
             : undefined,
         });
       }
@@ -694,13 +710,12 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
 
   return (
     <div className="space-y-4" data-testid="plan-catalog-editor">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">Subscription plans shown on the learner <strong>Plans</strong> tab.</p>
+      <div className="flex justify-end">
         <Button variant="primary" onClick={openCreate} disabled={!canWrite}><Plus className="mr-1 h-4 w-4" /> New plan</Button>
       </div>
 
       {!canWrite ? (
-        <InlineAlert variant="info" title="Read-only access">Saving changes requires Billing catalog write permission.</InlineAlert>
+        <InlineAlert variant="info" title="Read-only access">Saving needs Billing catalog write permission.</InlineAlert>
       ) : null}
       {feedback ? (
         <InlineAlert variant={feedback.tone === 'success' ? 'success' : 'error'} title={feedback.tone === 'success' ? 'Saved' : 'Error'}>
@@ -716,6 +731,8 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
       {status === 'error' ? (
         <InlineAlert variant="error" title="Couldn’t load plans">{loadError ?? 'An unexpected error occurred.'}</InlineAlert>
       ) : null}
+
+      <CatalogStatusTiles rows={rows} label="Plans" />
 
       <Card className="overflow-hidden p-0">
         <div className="overflow-x-auto">
@@ -781,175 +798,210 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
         <div className="space-y-5">
           {feedback && feedback.tone === 'error' ? <InlineAlert variant="error" title="Error">{feedback.message}</InlineAlert> : null}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              label="Name"
-              value={form.name}
-              onChange={(e) => setField('name', e.target.value)}
-              placeholder="Premium Monthly"
+          <Tabs tabs={PLAN_TABS} activeTab={planTab} onChange={setPlanTab} ariaLabel="Plan sections" />
+
+          <TabPanel id="plan-basics" activeTab={planTab} className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label="Name"
+                value={form.name}
+                onChange={(e) => setField('name', e.target.value)}
+                placeholder="Premium Monthly"
+                readOnly={copyManaged}
+                className={copyManaged ? READ_ONLY_FIELD_CLASS : undefined}
+                hint={copyManaged ? MANAGED_COPY_HINT : undefined}
+              />
+              <Input label="Code" value={form.code} onChange={(e) => setField('code', e.target.value)} disabled={!!form.id} hint={form.id ? 'Immutable after creation.' : 'Leave blank to auto-generate.'} />
+            </div>
+            <Textarea
+              label="Description"
+              value={form.description}
+              onChange={(e) => setField('description', e.target.value)}
               readOnly={copyManaged}
               className={copyManaged ? READ_ONLY_FIELD_CLASS : undefined}
               hint={copyManaged ? MANAGED_COPY_HINT : undefined}
             />
-            <Input label="Code" value={form.code} onChange={(e) => setField('code', e.target.value)} disabled={!!form.id} hint={form.id ? 'Immutable after creation.' : 'Leave blank to auto-generate.'} />
-          </div>
-          <Textarea
-            label="Description"
-            value={form.description}
-            onChange={(e) => setField('description', e.target.value)}
-            readOnly={copyManaged}
-            className={copyManaged ? READ_ONLY_FIELD_CLASS : undefined}
-            hint={copyManaged ? MANAGED_COPY_HINT : undefined}
-          />
-          {copyManaged ? (
-            <p className="text-xs leading-5 text-muted" data-testid="plan-package-managed-note">
-              The learner-facing name and description are derived from the package record.{' '}
-              <Link
-                href={`/admin/billing/pricing?tab=packages&code=${encodeURIComponent(form.code)}`}
-                className="font-medium text-primary hover:underline"
-              >
-                Edit them in Subscriptions &amp; Packages
-              </Link>
-              . Price, currency, interval and status stay editable here.
-            </p>
-          ) : null}
+            {copyManaged ? (
+              <p className="text-xs leading-5 text-muted" data-testid="plan-package-managed-note">
+                Name and description come from the package record.{' '}
+                <Link
+                  href={`/admin/billing/pricing?tab=packages&code=${encodeURIComponent(form.code)}`}
+                  className="font-medium text-primary hover:underline"
+                >
+                  Edit in Packages
+                </Link>
+                . Price, currency, interval and status stay editable here.
+              </p>
+            ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Input label="Price" inputMode="decimal" value={form.price} onChange={(e) => setField('price', e.target.value)} />
-            <Input label="Currency" value={form.currency} maxLength={3} onChange={(e) => setField('currency', e.target.value.toUpperCase())} className="uppercase" />
-            <Select label="Interval" value={form.interval} onChange={(e) => setField('interval', e.target.value)} options={INTERVAL_OPTIONS} />
-            <Input label="Duration (months)" inputMode="numeric" value={form.durationMonths} onChange={(e) => setField('durationMonths', e.target.value)} />
-            <Input label="Trial days" inputMode="numeric" value={form.trialDays} onChange={(e) => setField('trialDays', e.target.value)} />
-            <Input label="Display order" inputMode="numeric" value={form.displayOrder} onChange={(e) => setField('displayOrder', e.target.value)} />
-            <Select label="Status" value={form.status} onChange={(e) => setField('status', e.target.value)} options={STATUS_OPTIONS} />
-            <Select label="Profession" value={form.profession} onChange={(e) => setField('profession', e.target.value)} options={professionOptions} hint="Discipline tab this plan appears under, and the profession a buyer must be registered as. “All disciplines” shows it under every tab." />
-            <Input
-              label="Access duration (days)"
-              inputMode="numeric"
-              value={form.accessDurationDays}
-              onChange={(e) => setField('accessDurationDays', e.target.value)}
-              hint="How long access lasts from the start date. 180 = 6 months."
-            />
-          </div>
-
-          <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4">
-            <Input
-              label="Gifted Shared AI Credits"
-              inputMode="numeric"
-              value={form.bundledAiCredits}
-              onChange={(e) => setField('bundledAiCredits', e.target.value)}
-              hint="Gifted Shared AI Credits land in the candidate's universal Shared pool when this Full Course is purchased or assigned. Full Courses use 5. No extra checkbox."
-            />
-          </div>
-
-          <div className="rounded-2xl border border-border bg-background-light/50 p-4">
-            <p className="mb-1 text-sm font-semibold text-navy">Included subtests</p>
-            <p className="mb-3 text-xs text-muted">
-              The subtest half of the content model: a buyer sees content for these subtests, in their own
-              registered profession. Leave every box unticked for <strong>all four subtests</strong> — that is how a
-              generic “Speaking Crash Course” auto-maps to whichever profession the buyer registered under.
-            </p>
-            <div className="mb-4 rounded-xl border border-warning/40 bg-warning/5 p-3">
-              <Checkbox
-                label="No platform or subtest access (external/manual product only)"
-                checked={form.subtests.includes(NO_PLATFORM_ACCESS)}
-                onChange={toggleNoPlatformAccess}
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Input label="Price" inputMode="decimal" value={form.price} onChange={(e) => setField('price', e.target.value)} />
+              <Input label="Currency" value={form.currency} maxLength={3} onChange={(e) => setField('currency', e.target.value.toUpperCase())} className="uppercase" />
+              <Select label="Interval" value={form.interval} onChange={(e) => setField('interval', e.target.value)} options={INTERVAL_OPTIONS} />
+              <Input label="Duration (months)" inputMode="numeric" value={form.durationMonths} onChange={(e) => setField('durationMonths', e.target.value)} />
+              <Input label="Trial days" inputMode="numeric" value={form.trialDays} onChange={(e) => setField('trialDays', e.target.value)} />
+              <Input label="Display order" inputMode="numeric" value={form.displayOrder} onChange={(e) => setField('displayOrder', e.target.value)} />
+              <Select label="Status" value={form.status} onChange={(e) => setField('status', e.target.value)} options={STATUS_OPTIONS} />
+              <Select label="Profession" value={form.profession} onChange={(e) => setField('profession', e.target.value)} options={professionOptions} hint="Discipline tab, and the profession a buyer must be registered as." />
+              <Input
+                label="Access duration (days)"
+                inputMode="numeric"
+                value={form.accessDurationDays}
+                onChange={(e) => setField('accessDurationDays', e.target.value)}
+                hint="Days from the start date. 180 = 6 months."
               />
-              <p className="mt-1 text-xs text-muted">
-                Use this for a product delivered entirely outside the platform, such as a Tutor Book sent manually by WhatsApp.
-                It also clears every student content module and content override.
+            </div>
+
+            <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4">
+              <Input
+                label="Gifted Shared AI Credits"
+                inputMode="numeric"
+                value={form.bundledAiCredits}
+                onChange={(e) => setField('bundledAiCredits', e.target.value)}
+                hint="Added to the candidate's universal Shared pool when the plan is purchased or assigned. Full Courses use 5."
+              />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Checkbox label="Visible to learners" checked={form.isVisible} onChange={(e) => setField('isVisible', e.target.checked)} />
+              <Checkbox label="Auto-renewing" checked={form.isRenewable} onChange={(e) => setField('isRenewable', e.target.checked)} />
+              <Checkbox label="Invoice downloads" checked={form.invoiceDownloads} onChange={(e) => setField('invoiceDownloads', e.target.checked)} />
+            </div>
+          </TabPanel>
+
+          <TabPanel id="plan-access" activeTab={planTab} className="space-y-5">
+            <div className="rounded-2xl border border-border bg-background-light/50 p-4">
+              <BlockHeading
+                title="Included subtests"
+                tip="A buyer sees content for these subtests, in their own registered profession. Leave every box unticked for all four subtests: that is how a generic “Speaking Crash Course” maps to whichever profession the buyer registered under."
+              />
+              <div className="mb-4 rounded-xl border border-warning/40 bg-warning/5 p-3">
+                <Checkbox
+                  label="No platform or subtest access (external/manual product only)"
+                  checked={form.subtests.includes(NO_PLATFORM_ACCESS)}
+                  onChange={toggleNoPlatformAccess}
+                />
+                <p className="mt-1 text-xs text-muted">Also clears every content module and override.</p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-4">
+                {SUBTESTS.map((subtest) => (
+                  <Checkbox
+                    key={subtest}
+                    label={subtest[0].toUpperCase() + subtest.slice(1)}
+                    checked={form.subtests.includes(subtest)}
+                    onChange={() => toggleSubtest(subtest)}
+                    disabled={form.subtests.includes(NO_PLATFORM_ACCESS)}
+                  />
+                ))}
+              </div>
+              <p className="mt-3 text-xs font-medium text-navy">
+                {form.subtests.includes(NO_PLATFORM_ACCESS)
+                  ? 'No platform content or subtest access will be granted.'
+                  : form.subtests.length === 0
+                  ? 'Nothing ticked → all subtests included (Listening, Reading, Writing, Speaking).'
+                  : `Only ${form.subtests.map((s) => s[0].toUpperCase() + s.slice(1)).join(', ')} included.`}
               </p>
             </div>
-            <div className="grid gap-3 sm:grid-cols-4">
-              {SUBTESTS.map((subtest) => (
-                <Checkbox
-                  key={subtest}
-                  label={subtest[0].toUpperCase() + subtest.slice(1)}
-                  checked={form.subtests.includes(subtest)}
-                  onChange={() => toggleSubtest(subtest)}
-                  disabled={form.subtests.includes(NO_PLATFORM_ACCESS)}
-                />
-              ))}
-            </div>
-            <p className="mt-3 text-xs font-medium text-navy">
-              {form.subtests.includes(NO_PLATFORM_ACCESS)
-                ? 'No platform content or subtest access will be granted.'
-                : form.subtests.length === 0
-                ? 'Nothing ticked → all subtests included (Listening, Reading, Writing, Speaking).'
-                : `Only ${form.subtests.map((s) => s[0].toUpperCase() + s.slice(1)).join(', ')} included.`}
-            </p>
-          </div>
 
-          <div className="rounded-2xl border border-border bg-background-light/50 p-4">
-            <p className="mb-1 text-sm font-semibold text-navy">Content access scope</p>
-            {noPlatformAccess ? (
-              <p className="text-xs text-muted">Not used: a plan with no platform access grants no content and keeps no extra entitlements.</p>
-            ) : (
-              <div className="space-y-3">
-                {entitlementsParsed.error ? (
-                  <InlineAlert variant="error" title="Entitlements JSON is not valid">
-                    {entitlementsParsed.error} The scope controls are hidden until it is fixed in “Advanced: raw entitlements JSON” below.
-                  </InlineAlert>
-                ) : (
-                  <ContentScopePanel
-                    entitlementsJson={form.entitlementsJson}
-                    onChange={(next) => setField('entitlementsJson', next)}
-                  />
-                )}
-                {hasContentScope ? (
-                  <InlineAlert variant="warning" title="Content scope is set">
-                    This plan has a content scope, so the server uses it for access and ignores the Included subtests
-                    checkboxes above.
-                  </InlineAlert>
-                ) : (
-                  <p className="text-xs text-muted">
-                    No content scope is set, so the Included subtests checkboxes decide access. The controls above show
-                    defaults only; changing any of them creates a scope, and the server then ignores the checkboxes.
-                  </p>
-                )}
-                <details>
-                  <summary className="cursor-pointer text-xs font-semibold text-navy">Advanced: raw entitlements JSON</summary>
-                  <div className="mt-2">
-                    <Textarea
-                      label="Entitlements JSON"
-                      value={form.entitlementsJson}
-                      onChange={(e) => setField('entitlementsJson', e.target.value)}
-                      rows={8}
-                      spellCheck={false}
-                      className="font-mono text-xs"
-                      error={entitlementsParsed.error ?? undefined}
-                      hint="Other keys are kept as written. Invoice downloads is set by its own checkbox below, not here."
-                    />
-                  </div>
-                </details>
-              </div>
-            )}
-          </div>
-
-          <div className="rounded-2xl border border-border bg-background-light/50 p-4">
-            <p className="mb-1 text-sm font-semibold text-navy">Delivery</p>
-            <p className="mb-3 text-xs text-muted">
-              How the buyer receives this package. Anything other than Automatic Web Access holds the order at
-              <strong> Pending manual fulfilment</strong> after payment — access and any invite link stay hidden until an
-              admin marks it fulfilled.
-            </p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Select
-                label="Delivery method"
-                value={form.deliveryMethod}
-                onChange={(e) => setField('deliveryMethod', e.target.value)}
-                options={DELIVERY_METHOD_OPTIONS}
+            <div className="rounded-2xl border border-border bg-background-light/50 p-4">
+              <BlockHeading
+                title="Content access scope"
+                tip="With no scope set, the Included subtests boxes decide access and the controls here show defaults only. Changing any control creates a scope, and the server then ignores the boxes."
               />
+              {noPlatformAccess ? (
+                <p className="text-xs text-muted">Not used: a plan with no platform access grants no content and keeps no extra entitlements.</p>
+              ) : (
+                <div className="space-y-3">
+                  {entitlementsParsed.error ? (
+                    <InlineAlert variant="error" title="Entitlements JSON is not valid">
+                      {entitlementsParsed.error} The scope controls are hidden until it is fixed in “Advanced: raw entitlements JSON” below.
+                    </InlineAlert>
+                  ) : (
+                    <ContentScopePanel
+                      entitlementsJson={form.entitlementsJson}
+                      onChange={(next) => setField('entitlementsJson', next)}
+                    />
+                  )}
+                  {hasContentScope ? (
+                    <InlineAlert variant="warning" title="Content scope is set">
+                      The server uses this scope and ignores the Included subtests boxes.
+                    </InlineAlert>
+                  ) : null}
+                  <details>
+                    <summary className="cursor-pointer text-xs font-semibold text-navy">Advanced: raw entitlements JSON</summary>
+                    <div className="mt-2">
+                      <Textarea
+                        label="Entitlements JSON"
+                        value={form.entitlementsJson}
+                        onChange={(e) => setField('entitlementsJson', e.target.value)}
+                        rows={8}
+                        spellCheck={false}
+                        className="font-mono text-xs"
+                        error={entitlementsParsed.error ?? undefined}
+                        hint="Other keys are kept as written. Invoice downloads is set by its checkbox on Basics, not here."
+                      />
+                    </div>
+                  </details>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-border bg-background-light/50 p-4">
+              <BlockHeading
+                title="Candidate subscription modules"
+                tip="Disabling a module hides it from the learner’s dashboard and navigation and blocks access on the server. Mock access is always sold separately through the 1, 3, or 5 Full Mocks packages. Recalls can only be enabled for products that include the Recalls module in the approved pricing list."
+              />
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {MODULE_TOGGLES.map((module) => (
+                  <Select
+                    key={module.key}
+                    label={module.label}
+                    value={
+                      module.key === 'Recalls' && !allowsRecalls(form.code.toLowerCase())
+                        ? 'disabled'
+                        : planHasModule(form.modules, module.key) ? 'enabled' : 'disabled'
+                    }
+                    onChange={(e) => setModuleEnabled(module.key, e.target.value === 'enabled')}
+                    options={MODULE_STATUS_OPTIONS}
+                    disabled={!canWrite || (module.key === 'Recalls' && !allowsRecalls(form.code.toLowerCase()))}
+                  />
+                ))}
+                <Select
+                  label="Mocks"
+                  value="disabled"
+                  options={MODULE_STATUS_OPTIONS}
+                  disabled
+                />
+              </div>
+            </div>
+          </TabPanel>
+
+          <TabPanel id="plan-delivery" activeTab={planTab} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex items-end gap-1">
+                <div className="min-w-0 flex-1">
+                  <Select
+                    label="Delivery method"
+                    value={form.deliveryMethod}
+                    onChange={(e) => setField('deliveryMethod', e.target.value)}
+                    options={DELIVERY_METHOD_OPTIONS}
+                  />
+                </div>
+                <InfoTip label="About delivery method">
+                  Anything other than Automatic Web Access holds the order at Pending manual fulfilment after payment.
+                  Access and any invite link stay hidden until an admin marks it fulfilled.
+                </InfoTip>
+              </div>
             </div>
             {isManualDelivery ? (
-              <div className="mt-4 space-y-4">
+              <div className="space-y-4">
                 {form.deliveryMethod === 'whatsapp' || form.deliveryMethod === 'telegram' ? (
                   <Input
                     label="WhatsApp number and access link"
                     value={form.telegramInviteUrl || DEFAULT_WHATSAPP_ACCESS_URL}
                     onChange={(e) => setField('telegramInviteUrl', e.target.value)}
                     placeholder="https://wa.me/447961725989"
-                    hint="Revealed on the learner’s order page only after an admin marks the order fulfilled."
+                    hint="Shown on the learner’s order page only after the order is fulfilled."
                   />
                 ) : null}
                 <Textarea
@@ -958,82 +1010,50 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
                   onChange={(e) => setField('deliveryInstructions', e.target.value)}
                   rows={3}
                   maxLength={2000}
-                  hint="Shown to the learner once the order is fulfilled — e.g. what was sent, or what to do next."
+                  hint="Shown to the learner once the order is fulfilled."
                 />
               </div>
             ) : null}
-          </div>
+          </TabPanel>
 
-          <div className="rounded-2xl border border-border bg-background-light/50 p-4">
-            <p className="mb-1 text-sm font-semibold text-navy">Candidate subscription modules</p>
-            <p className="mb-3 text-xs text-muted">Enable or disable these modules for learners on this plan. Disabling hides the module from the learner’s dashboard &amp; navigation and blocks access on the server.</p>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {MODULE_TOGGLES.map((module) => (
-                <Select
-                  key={module.key}
-                  label={module.label}
-                  value={
-                    module.key === 'Recalls' && !allowsRecalls(form.code.toLowerCase())
-                      ? 'disabled'
-                      : planHasModule(form.modules, module.key) ? 'enabled' : 'disabled'
-                  }
-                  onChange={(e) => setModuleEnabled(module.key, e.target.value === 'enabled')}
-                  options={MODULE_STATUS_OPTIONS}
-                  disabled={!canWrite || (module.key === 'Recalls' && !allowsRecalls(form.code.toLowerCase()))}
-                />
-              ))}
-              <Select
-                label="Mocks"
-                value="disabled"
-                options={MODULE_STATUS_OPTIONS}
-                disabled
+          <TabPanel id="plan-overrides" activeTab={planTab} className="space-y-5">
+            <div className="rounded-2xl border border-border bg-background-light/50 p-4">
+              <BlockHeading
+                title="Video overrides"
+                tip="Adds or removes specific videos on top of the plan’s subtests and the buyer’s profession. It never overrides the Videos module toggle on the Access tab: if that is disabled, nothing here unlocks anything."
+              />
+              <PlanVideoOverrides
+                value={form.videoOverrides}
+                onChange={(videoOverrides) => setField('videoOverrides', videoOverrides)}
+                disabled={!canWrite}
               />
             </div>
-            <p className="mt-3 text-xs text-muted">
-              Mock access is always sold separately through the 1, 3, or 5 Full Mocks packages.
-              Recalls can only be enabled for products that include the Recalls module in the approved pricing list.
-            </p>
-          </div>
 
-          <div className="rounded-2xl border border-border bg-background-light/50 p-4">
-            <p className="mb-1 text-sm font-semibold text-navy">Video overrides</p>
-            <p className="mb-3 text-xs text-muted">
-              The subtests above and the buyer’s profession already decide which videos this plan reaches; use this to
-              add or remove specific videos on top — e.g. give this plan a genuinely different video set from another
-              plan that shares the same subtests. Never overrides the Videos module toggle above: if that’s disabled,
-              nothing here unlocks anything.
-            </p>
-            <PlanVideoOverrides
-              value={form.videoOverrides}
-              onChange={(videoOverrides) => setField('videoOverrides', videoOverrides)}
-              disabled={!canWrite}
-            />
-          </div>
+            <div className="rounded-2xl border border-border bg-background-light/50 p-4">
+              <BlockHeading
+                title="Material folder overrides (advanced)"
+                tip={
+                  <>
+                    Escape hatch only; leave blank for none. An <code>include</code> wins over both the subtest/profession
+                    scope and an <code>exclude</code>, but never over a module disabled on the Access tab.
+                  </>
+                }
+              />
+              <Textarea
+                label="Overrides JSON"
+                value={form.materialOverridesJson}
+                onChange={(e) => setField('materialOverridesJson', e.target.value)}
+                rows={5}
+                spellCheck={false}
+                className="font-mono text-xs"
+                placeholder={MATERIAL_OVERRIDES_PLACEHOLDER}
+                error={materialsOverridesError ?? undefined}
+                hint={materialsOverridesError ? undefined : 'Valid. Ids are material folder ids.'}
+              />
+            </div>
+          </TabPanel>
 
-          <div className="rounded-2xl border border-border bg-background-light/50 p-4">
-            <p className="mb-1 text-sm font-semibold text-navy">Material folder overrides (advanced)</p>
-            <p className="mb-3 text-xs text-muted">
-              Escape hatch only. Leave blank for no overrides. An <code>include</code> wins over both the
-              subtest/profession scope and an <code>exclude</code>, but never over a module disabled above.
-            </p>
-            <Textarea
-              label="Overrides JSON"
-              value={form.materialOverridesJson}
-              onChange={(e) => setField('materialOverridesJson', e.target.value)}
-              rows={5}
-              spellCheck={false}
-              className="font-mono text-xs"
-              placeholder={MATERIAL_OVERRIDES_PLACEHOLDER}
-              error={materialsOverridesError ?? undefined}
-              hint={materialsOverridesError ? undefined : 'Valid. Ids are material folder ids.'}
-            />
-          </div>
-
-          <div className="rounded-2xl border border-border bg-background-light/50 p-4">
-            <p className="mb-1 text-sm font-semibold text-navy">OET 2026 catalog</p>
-            <p className="mb-3 text-xs text-muted">
-              Public catalogue layout, the add-on eligibility flags, and the grants applied when the plan activates.
-            </p>
+          <TabPanel id="plan-catalog" activeTab={planTab} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-3">
               <Input
                 label="Original price £ (was)"
@@ -1057,23 +1077,25 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
               />
             </div>
 
-            <div className="mt-4 rounded-xl border border-border bg-surface p-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Add-on eligibility &amp; access flags</p>
+            <div className="rounded-xl border border-border bg-surface p-3">
+              <div className="flex items-center gap-1">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted">Add-on eligibility &amp; access flags</p>
+                <InfoTip label="About add-on eligibility flags" className="h-7 w-7">
+                  “Human Tutor Speaking” (bookable live-tutor sessions) and AI Speaking Credits (self-practice and the full mock exam,
+                  sold separately as AI packages) are distinct quotas. Speaking Practice Card Access gates ai_self_practice for this
+                  plan; turning it off blocks self-practice whatever AI credit balance the learner holds. Plans without the Human
+                  Tutor Speaking flag cannot book live-tutor sessions at all (server-enforced).
+                </InfoTip>
+              </div>
               <div className="mt-2 grid gap-3 sm:grid-cols-2">
                 <Checkbox label="W: Writing letter assessment add-ons" checked={form.writingAddonsEnabled} onChange={(e) => setField('writingAddonsEnabled', e.target.checked)} />
                 <Checkbox label="S: Human Tutor Speaking session add-ons" checked={form.speakingAddonsEnabled} onChange={(e) => setField('speakingAddonsEnabled', e.target.checked)} />
                 <Checkbox label="Speaking Practice Card Access" checked={form.speakingPracticeAccessEnabled} onChange={(e) => setField('speakingPracticeAccessEnabled', e.target.checked)} />
                 <Checkbox label="TB £32: Discounted Tutor Book add-on" checked={form.tutorBookDiscountEnabled} onChange={(e) => setField('tutorBookDiscountEnabled', e.target.checked)} />
               </div>
-              <p className="mt-2 text-xs text-muted">
-                “Human Tutor Speaking” (bookable live-tutor sessions) and AI Speaking Credits (self-practice and the full mock exam,
-                sold separately as AI packages) are distinct quotas. Speaking Practice Card Access gates ai_self_practice for this
-                plan; turning it off blocks self-practice whatever AI credit balance the learner holds. Plans without the Human
-                Tutor Speaking flag cannot book live-tutor sessions at all (server-enforced).
-              </p>
             </div>
 
-            <div className="mt-4">
+            <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-muted">Bundled grants on activation</p>
               <div className="mt-2 grid gap-3 sm:grid-cols-2">
                 <Input label="Writing assessments" inputMode="numeric" value={form.bundledWritingAssessments} onChange={(e) => setField('bundledWritingAssessments', e.target.value)} />
@@ -1091,18 +1113,12 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
               </div>
             </div>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-3">
               <Checkbox label="Draft (hidden from public catalogue)" checked={form.isDraft} onChange={(e) => setField('isDraft', e.target.checked)} />
               <Checkbox label="Extension allowed" checked={form.extensionAllowed} onChange={(e) => setField('extensionAllowed', e.target.checked)} />
               <Checkbox label="Recall updates enabled" checked={form.recallUpdatesEnabled} onChange={(e) => setField('recallUpdatesEnabled', e.target.checked)} />
             </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Checkbox label="Visible to learners" checked={form.isVisible} onChange={(e) => setField('isVisible', e.target.checked)} />
-            <Checkbox label="Auto-renewing" checked={form.isRenewable} onChange={(e) => setField('isRenewable', e.target.checked)} />
-            <Checkbox label="Invoice downloads" checked={form.invoiceDownloads} onChange={(e) => setField('invoiceDownloads', e.target.checked)} />
-          </div>
+          </TabPanel>
 
           <div className="flex items-center justify-end gap-3 pt-2">
             <Button variant="secondary" onClick={() => setModalOpen(false)} disabled={saving}>Cancel</Button>

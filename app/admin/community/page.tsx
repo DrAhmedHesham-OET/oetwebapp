@@ -225,7 +225,7 @@ export default function AdminCommunityPage() {
     <AdminRouteWorkspace role="main" aria-label="Community moderation">
       <AdminTableLayout
         title="Community moderation"
-        description="Pin, lock, or delete forum threads to keep discussions on-topic."
+        description="Pin, lock or delete forum threads."
         eyebrow="Moderation"
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
@@ -234,8 +234,8 @@ export default function AdminCommunityPage() {
         banner={
           <KpiStrip>
             <KpiTile label="Total threads" value={total} />
-            <KpiTile label="Pinned" value={threads.filter((t) => t.isPinned).length} tone="warning" />
-            <KpiTile label="Locked" value={threads.filter((t) => t.isLocked).length} tone="danger" />
+            <KpiTile label="Pinned" value={threads.filter((t) => t.isPinned).length} hint="on this page" tone="warning" />
+            <KpiTile label="Locked" value={threads.filter((t) => t.isLocked).length} hint="on this page" tone="danger" />
           </KpiStrip>
         }
         footer={
@@ -261,7 +261,7 @@ export default function AdminCommunityPage() {
             <EmptyState
               illustration={<MessageSquareText className="h-10 w-10" />}
               title={total === 0 ? 'No threads' : 'No threads on this page'}
-              description={total === 0 ? 'No community threads have been created yet.' : 'Move to another page to continue moderation.'}
+              description={total === 0 ? undefined : 'Try another page.'}
             />
           ) : (
             <DataTable<ForumThreadSummary>

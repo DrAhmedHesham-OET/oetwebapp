@@ -231,7 +231,7 @@ export default function AdminLiveClassNewPage() {
       <AdminPageShell>
         <PageHeader
           title="New Live Class"
-          description="Schedule a Zoom-backed class. Fill in the details below and optionally publish immediately."
+          description="Schedule a Zoom class."
           breadcrumbs={[
             { label: 'Admin', href: '/admin' },
             { label: 'Live Classes', href: '/admin/live-classes' },
@@ -252,7 +252,7 @@ export default function AdminLiveClassNewPage() {
               {/* Core details */}
               <Card>
                 <CardHeader>
-                  <CardTitle>Class Details</CardTitle>
+                  <CardTitle>Details</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <FieldWrapper label="Title" required error={fieldErrors.title}>
@@ -270,7 +270,6 @@ export default function AdminLiveClassNewPage() {
                   <FieldWrapper
                     label="Title (Arabic)"
                     error={fieldErrors.titleAr}
-                    hint="Optional. Will be displayed to Arabic-speaking learners."
                   >
                     <input
                       className={inputClass}
@@ -298,7 +297,6 @@ export default function AdminLiveClassNewPage() {
                   <FieldWrapper
                     label="Description (Arabic)"
                     error={fieldErrors.descriptionAr}
-                    hint="Optional."
                   >
                     <textarea
                       className={textareaClass}
@@ -362,7 +360,7 @@ export default function AdminLiveClassNewPage() {
 
                   <FieldWrapper
                     label="Tags"
-                    hint="Comma-separated list, e.g. speaking, medicine, advanced"
+                    hint="Comma-separated."
                     error={fieldErrors.tags}
                   >
                     <input
@@ -388,10 +386,9 @@ export default function AdminLiveClassNewPage() {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <FieldWrapper
-                    label="Start Date & Time"
+                    label="Start (date & time)"
                     required
                     error={fieldErrors.scheduledStartAt}
-                    hint="Must be in the future."
                   >
                     <input
                       type="datetime-local"
@@ -426,7 +423,6 @@ export default function AdminLiveClassNewPage() {
                     label="Capacity"
                     required
                     error={fieldErrors.capacity}
-                    hint="Maximum number of enrolled learners."
                   >
                     <input
                       type="number"
@@ -452,7 +448,7 @@ export default function AdminLiveClassNewPage() {
                     label="Credit Cost"
                     required
                     error={fieldErrors.creditCost}
-                    hint="Credits deducted from learner at enrollment."
+                    hint="Credits charged at enrollment."
                   >
                     <input
                       type="number"
@@ -468,7 +464,7 @@ export default function AdminLiveClassNewPage() {
 
                   <FieldWrapper
                     label="Tutor Profile ID"
-                    hint="Optional. Leave blank if no specific tutor is assigned yet."
+                    hint="Leave blank if unassigned."
                     error={fieldErrors.tutorProfileId}
                   >
                     <input
@@ -490,7 +486,7 @@ export default function AdminLiveClassNewPage() {
                 <CardContent className="space-y-4">
                   <FieldWrapper
                     label="Cover Image URL"
-                    hint="Optional. Absolute URL to a JPG or PNG image."
+                    hint="Absolute JPG or PNG URL."
                     error={fieldErrors.coverImageUrl}
                   >
                     <input
@@ -524,7 +520,7 @@ export default function AdminLiveClassNewPage() {
                         Publish immediately
                       </span>
                       <p className="mt-0.5 text-xs text-admin-fg-muted">
-                        If unchecked, the class will be saved as a Draft and published manually.
+                        Unchecked saves it as a Draft.
                       </p>
                     </div>
                   </label>

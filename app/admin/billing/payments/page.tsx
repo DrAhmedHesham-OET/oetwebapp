@@ -28,7 +28,7 @@ export default function AdminPaymentsHubPage() {
     <AdminPageShell>
       <PageHeader
         title="Payments"
-        description="Payment gateways and their credentials, learner payment methods, Stripe accounts, bank accounts and gateway routing."
+        description="Gateways, payment methods, Stripe, bank accounts and routing."
       />
       <Suspense fallback={null}>
         <HubTabs tabs={TABS} />

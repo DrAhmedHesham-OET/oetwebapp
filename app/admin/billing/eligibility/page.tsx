@@ -4,10 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Download, ShieldCheck } from 'lucide-react';
 
+import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { AdminPageShell } from '@/components/admin/layout/admin-page-shell';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Label } from '@/components/admin/ui/label';
 import { PageHeader } from '@/components/admin/ui/page-header';
 import {
@@ -85,6 +87,16 @@ export default function AdminEligibilityMatrixPage() {
     return Array.from(set).sort();
   }, [data]);
 
+  const counts = useMemo(() => {
+    const plans = data?.plans ?? [];
+    return {
+      total: plans.length,
+      live: plans.filter((row) => !row.isDraft && row.isVisible).length,
+      draft: plans.filter((row) => row.isDraft).length,
+      hidden: plans.filter((row) => !row.isVisible).length,
+    };
+  }, [data]);
+
   const handleExportCsv = () => {
     if (!data?.plans) return;
     exportToCsv(
@@ -111,8 +123,8 @@ export default function AdminEligibilityMatrixPage() {
     <AdminPageShell>
       <PageHeader
         eyebrow="Billing"
-        title="OET 2026 Add-on Eligibility Matrix"
-        description="Audit the three independent eligibility flags (writing_addons, speaking_addons, tutor_book_discount) across every plan, and inspect which add-on SKUs each plan unlocks."
+        title="Add-on eligibility"
+        description="Plan flags for Writing (W), Speaking (S) and Tutor Book (TB) add-ons."
         icon={<ShieldCheck aria-hidden className="h-5 w-5" />}
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
@@ -132,6 +144,15 @@ export default function AdminEligibilityMatrixPage() {
           </div>
         }
       />
+
+      {status === 'success' ? (
+        <KpiStrip>
+          <KpiTile label="Plans" value={counts.total} tone="info" />
+          <KpiTile label="Live" value={counts.live} tone="success" />
+          <KpiTile label="Drafts" value={counts.draft} tone={counts.draft > 0 ? 'warning' : 'default'} />
+          <KpiTile label="Hidden" value={counts.hidden} />
+        </KpiStrip>
+      ) : null}
 
       <Card>
         <CardContent className="pt-6">
@@ -205,17 +226,15 @@ export default function AdminEligibilityMatrixPage() {
                   <th scope="col" className="px-4 py-3">Plan</th>
                   <th scope="col" className="px-4 py-3">Profession</th>
                   <th scope="col" className="px-4 py-3">Category</th>
-                  <th scope="col" className="px-4 py-3 text-center">W</th>
-                  <th scope="col" className="px-4 py-3 text-center">S</th>
-                  <th scope="col" className="px-4 py-3 text-center">TB £32</th>
+                  <th scope="col" className="px-4 py-3">Flags</th>
                   <th scope="col" className="px-4 py-3">Eligible add-ons</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-admin-border">
                 {filteredRows.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-admin-fg-muted">
-                      No plans match the current filters.
+                    <td colSpan={5} className="px-4 py-8 text-center text-admin-fg-muted">
+                      No plans match these filters.
                     </td>
                   </tr>
                 ) : (
@@ -239,14 +258,12 @@ export default function AdminEligibilityMatrixPage() {
                       </td>
                       <td className="px-4 py-3 capitalize text-admin-fg-default">{row.profession}</td>
                       <td className="px-4 py-3 text-admin-fg-default">{row.productCategory}</td>
-                      <td className="px-4 py-3 text-center">
-                        <FlagDot enabled={row.writingAddonsEnabled} />
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <FlagDot enabled={row.speakingAddonsEnabled} />
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <FlagDot enabled={row.tutorBookDiscountEnabled} />
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <FlagDot short="W" label="Writing add-ons" enabled={row.writingAddonsEnabled} />
+                          <FlagDot short="S" label="Speaking add-ons" enabled={row.speakingAddonsEnabled} />
+                          <FlagDot short="TB £32" label="Tutor Book discount" enabled={row.tutorBookDiscountEnabled} />
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         {row.eligibleAddOnCodes.length === 0 ? (
@@ -268,7 +285,7 @@ export default function AdminEligibilityMatrixPage() {
             </table>
           </div>
           <div className="border-t border-admin-border bg-admin-bg-subtle px-4 py-2 text-xs text-admin-fg-muted">
-            {filteredRows.length} of {data?.plans.length ?? 0} plans • Gold dot = enabled, grey = hidden
+            {filteredRows.length} of {data?.plans.length ?? 0} plans • Gold dot = on, grey = off
           </div>
         </Card>
       )}
@@ -276,15 +293,19 @@ export default function AdminEligibilityMatrixPage() {
   );
 }
 
-function FlagDot({ enabled }: { enabled: boolean }) {
+function FlagDot({ short, label, enabled }: { short: string; label: string; enabled: boolean }) {
   return (
-    <span
-      aria-label={enabled ? 'enabled' : 'disabled'}
-      className={`inline-block h-3 w-3 rounded-full ${
-        enabled
-          ? 'bg-[var(--admin-warning)] ring-2 ring-[var(--admin-warning-tint)]'
-          : 'bg-admin-bg-subtle'
-      }`}
-    />
+    <span className="inline-flex items-center gap-1.5 text-xs text-admin-fg-muted" title={label}>
+      {short}
+      <span
+        role="img"
+        aria-label={`${label} ${enabled ? 'enabled' : 'disabled'}`}
+        className={`inline-block h-3 w-3 rounded-full ${
+          enabled
+            ? 'bg-[var(--admin-warning)] ring-2 ring-[var(--admin-warning-tint)]'
+            : 'bg-admin-bg-subtle'
+        }`}
+      />
+    </span>
   );
 }

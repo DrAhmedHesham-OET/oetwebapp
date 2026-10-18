@@ -9,7 +9,7 @@ import { Input } from '@/components/admin/ui/input';
 import { Textarea } from '@/components/admin/ui/textarea';
 import { forceRegenerateLearnerStudyPlan, overrideLearnerStudyPlanItem } from '@/lib/study-plan-admin-api';
 import { AdminOperationsLayout, KpiStrip } from '@/components/admin/layout/admin-operations-layout';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { Card, CardContent } from '@/components/admin/ui/card';
 import { Button } from '@/components/admin/ui/button';
 import { Badge } from '@/components/admin/ui/badge';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
@@ -246,7 +246,7 @@ export default function AdminLearnerStudyPlanPage() {
         <Card surface="tinted-success">
           <CardContent className="p-3 text-sm text-admin-success flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4" />
-            Regeneration job queued. Plan will refresh shortly.
+            Regeneration queued.
           </CardContent>
         </Card>
       )}
@@ -308,38 +308,26 @@ export default function AdminLearnerStudyPlanPage() {
                 value={stats.overdue}
                 color="text-admin-danger"
               />
-              <StatChip
-                icon={<Calendar className="w-4 h-4" />}
-                label="Total"
-                value={stats.total}
-                color="text-admin-fg-muted"
-              />
             </div>
           )}
 
           {/* Filter tabs */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Filter</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex gap-1 border-b border-admin-border">
-                {(['all', 'today', 'overdue', 'completed'] as const).map((f) => (
-                  <button
-                    key={f}
-                    onClick={() => setFilter(f)}
-                    className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors capitalize ${
-                      filter === f
-                        ? 'border-[var(--admin-primary)] text-[var(--admin-primary)]'
-                        : 'border-transparent text-admin-fg-muted hover:text-admin-fg-strong'
-                    }`}
-                  >
-                    {f}
-                  </button>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          <div className="flex gap-1 border-b border-admin-border" role="group" aria-label="Filter tasks">
+            {(['all', 'today', 'overdue', 'completed'] as const).map((f) => (
+              <button
+                key={f}
+                onClick={() => setFilter(f)}
+                aria-pressed={filter === f}
+                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors capitalize ${
+                  filter === f
+                    ? 'border-[var(--admin-primary)] text-[var(--admin-primary)]'
+                    : 'border-transparent text-admin-fg-muted hover:text-admin-fg-strong'
+                }`}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
 
           {/* Items table */}
           <div className="overflow-x-auto rounded-admin-lg border border-admin-border bg-admin-bg-surface">
@@ -348,11 +336,8 @@ export default function AdminLearnerStudyPlanPage() {
                 <tr className="bg-admin-bg-subtle text-left">
                   <th scope="col" className="px-4 py-3 font-medium">Task</th>
                   <th scope="col" className="px-4 py-3 font-medium">Subtest</th>
-                  <th scope="col" className="px-4 py-3 font-medium">Section</th>
                   <th scope="col" className="px-4 py-3 font-medium">Status</th>
-                  <th scope="col" className="px-4 py-3 font-medium">Week</th>
                   <th scope="col" className="px-4 py-3 font-medium">Due</th>
-                  <th scope="col" className="px-4 py-3 font-medium">Min</th>
                   <th scope="col" className="px-4 py-3 font-medium">Feedback</th>
                   <th scope="col" className="px-4 py-3 font-medium">Actions</th>
                 </tr>
@@ -360,7 +345,7 @@ export default function AdminLearnerStudyPlanPage() {
               <tbody className="divide-y">
                 {filteredItems.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground">
+                    <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
                       No items match this filter.
                     </td>
                   </tr>
@@ -370,6 +355,9 @@ export default function AdminLearnerStudyPlanPage() {
                     <tr className="hover:bg-[var(--admin-state-hover)] transition-colors">
                       <td className="px-4 py-3 max-w-xs">
                         <p className="font-medium truncate">{item.title}</p>
+                        <p className="text-xs text-muted-foreground capitalize">
+                          Week {item.weekIndex + 1} · {item.durationMinutes} min · {item.section.replace(/-/g, ' ')}
+                        </p>
                         {item.rationale && (
                           <p className="text-xs text-muted-foreground truncate mt-0.5">
                             {item.rationale}
@@ -394,9 +382,6 @@ export default function AdminLearnerStudyPlanPage() {
                           {item.subtestCode}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-muted-foreground capitalize">
-                        {item.section.replace(/-/g, ' ')}
-                      </td>
                       <td className="px-4 py-3">
                         <span
                           className={`px-2 py-0.5 rounded-full text-xs font-medium ${
@@ -409,13 +394,7 @@ export default function AdminLearnerStudyPlanPage() {
                           <span className="ml-1 text-xs text-muted-foreground">(replaced)</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-center text-muted-foreground">
-                        {item.weekIndex + 1}
-                      </td>
                       <td className="px-4 py-3 text-muted-foreground text-xs">{item.dueDate}</td>
-                      <td className="px-4 py-3 text-center text-muted-foreground">
-                        {item.durationMinutes}
-                      </td>
                       <td className="px-4 py-3 text-center text-muted-foreground">
                         {item.feedbackRating === 1
                           ? '😊 Easy'
@@ -441,13 +420,13 @@ export default function AdminLearnerStudyPlanPage() {
                     </tr>
                     {editingItemId === item.id && draft ? (
                       <tr id={`study-plan-edit-${item.id}`} className="bg-admin-bg-subtle">
-                        <td colSpan={9} className="px-4 py-4">
+                        <td colSpan={6} className="px-4 py-4">
                           <form
                             className="grid gap-4 md:grid-cols-2"
                             onSubmit={(event) => { event.preventDefault(); void saveItem(item.id); }}
                           >
                             <Input
-                              label="Recommendation title"
+                              label="Title"
                               value={draft.title}
                               onChange={(event) => setDraft({ ...draft, title: event.target.value })}
                               required
@@ -460,7 +439,7 @@ export default function AdminLearnerStudyPlanPage() {
                               required
                             />
                             <Input
-                              label="Duration (minutes)"
+                              label="Minutes"
                               type="number"
                               min={1}
                               value={draft.durationMinutes}
@@ -474,7 +453,7 @@ export default function AdminLearnerStudyPlanPage() {
                               hint="Use an internal learner route, such as /reading/practice."
                             />
                             <Input
-                              label="Plan section"
+                              label="Section"
                               value={draft.section}
                               onChange={(event) => setDraft({ ...draft, section: event.target.value })}
                             />
@@ -487,7 +466,7 @@ export default function AdminLearnerStudyPlanPage() {
                             />
                             <div className="flex items-center gap-2 md:col-span-2">
                               <Button type="submit" size="sm" loading={savingItemId === item.id} disabled={savingItemId !== null}>
-                                Save recommendation
+                                Save
                               </Button>
                               <Button type="button" variant="ghost" size="sm" onClick={cancelEdit} disabled={savingItemId !== null}>
                                 Cancel

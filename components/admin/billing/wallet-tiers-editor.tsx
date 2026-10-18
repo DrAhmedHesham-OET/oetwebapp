@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
-import { Plus, Save, Trash2 } from 'lucide-react';
+import { Fragment, useCallback, useMemo, useState } from 'react';
+import { ChevronDown, Plus, Save, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -118,6 +118,8 @@ export function WalletTiersEditor({ initialTiers, defaultCurrency, source, onSav
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
   const [pendingRemoveKey, setPendingRemoveKey] = useState<string | null>(null);
+  // Rows whose detail line (currency, order, popular) is open. A row with an error in a detail field opens by itself.
+  const [openDetails, setOpenDetails] = useState<string[]>([]);
 
   const errorsByKey = useMemo(() => {
     const map = new Map<string, RowErrors>();
@@ -166,11 +168,19 @@ export function WalletTiersEditor({ initialTiers, defaultCurrency, source, onSav
 
   const updateRow = useCallback((key: string, patch: Partial<DraftRow>) => {
     setDrafts((prev) => prev.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+    // Editing a field inside the More row keeps it open, even when it was opened by a validation error.
+    if ('currency' in patch || 'displayOrder' in patch) {
+      setOpenDetails((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    }
   }, []);
 
   const addRow = useCallback(() => {
     setDrafts((prev) => [...prev, emptyDraft(defaultCurrency, prev.length)]);
   }, [defaultCurrency]);
+
+  const toggleDetails = useCallback((key: string) => {
+    setOpenDetails((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  }, []);
 
   const requestRemoveRow = useCallback((key: string) => {
     setPendingRemoveKey(key);
@@ -225,15 +235,15 @@ export function WalletTiersEditor({ initialTiers, defaultCurrency, source, onSav
     <div className="space-y-4" data-testid="wallet-tiers-editor">
       {source === 'appsettings' ? (
         <InlineAlert variant="info" title="Showing appsettings fallback">
-          No DB-backed tiers exist yet. These rows reflect the current{' '}
-          <code className="rounded bg-admin-bg-surface/60 px-1 py-0.5 font-mono text-xs">Billing__Wallet__TopUpTiers</code>{' '}
-          values. Save to persist them in the database (the UI then becomes the source of truth).
+          No saved tiers yet. These rows come from{' '}
+          <code className="rounded bg-admin-bg-surface/60 px-1 py-0.5 font-mono text-xs">Billing__Wallet__TopUpTiers</code>.
+          Save to store them in the database; the UI then becomes the source of truth.
         </InlineAlert>
       ) : null}
 
       {!canWrite ? (
         <InlineAlert variant="info" title="Read-only access">
-          You can review wallet top-up tiers, but saving changes requires Billing write permission.
+          Saving needs Billing write permission.
         </InlineAlert>
       ) : null}
 
@@ -272,12 +282,9 @@ export function WalletTiersEditor({ initialTiers, defaultCurrency, source, onSav
             <thead className="bg-admin-bg-subtle">
               <tr className="text-left text-xs font-semibold uppercase tracking-[0.12em] text-muted">
                 <th scope="col" className="px-3 py-3">Amount</th>
-                <th scope="col" className="px-3 py-3">Currency</th>
                 <th scope="col" className="px-3 py-3">Credits</th>
                 <th scope="col" className="px-3 py-3">Bonus</th>
                 <th scope="col" className="px-3 py-3">Label</th>
-                <th scope="col" className="px-3 py-3">Order</th>
-                <th scope="col" className="px-3 py-3">Popular</th>
                 <th scope="col" className="px-3 py-3">Active</th>
                 <th scope="col" className="px-3 py-3 sr-only">Actions</th>
               </tr>
@@ -285,120 +292,143 @@ export function WalletTiersEditor({ initialTiers, defaultCurrency, source, onSav
             <tbody className="divide-y divide-border bg-surface">
               {drafts.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-muted">
-                    No tiers configured. Add at least one active tier before saving.
+                  <td colSpan={6} className="px-4 py-8 text-center text-muted">
+                    No tiers. Add at least one active tier before saving.
                   </td>
                 </tr>
               ) : (
                 drafts.map((row, index) => {
                   const rowErrors = errorsByKey.get(row.key) ?? {};
                   const amountIsDup = duplicateAmounts.has(Number(row.amount));
+                  const detailsOpen = openDetails.includes(row.key) || Boolean(rowErrors.currency || rowErrors.displayOrder);
                   return (
-                    <tr key={row.key} data-testid="wallet-tier-row" className="align-top">
-                      <td className="px-3 py-3">
-                        <Input
-                          id={fieldId(row, 'amount')}
-                          aria-label={`Tier ${index + 1} amount`}
-                          inputMode="decimal"
-                          value={row.amount}
-                          error={rowErrors.amount ?? (amountIsDup ? 'Duplicate' : undefined)}
-                          disabled={!canWrite}
-                          onChange={(e) => updateRow(row.key, { amount: e.target.value })}
-                          className="w-24"
-                        />
-                      </td>
-                      <td className="px-3 py-3">
-                        <Input
-                          id={fieldId(row, 'currency')}
-                          aria-label={`Tier ${index + 1} currency`}
-                          value={row.currency}
-                          error={rowErrors.currency}
-                          maxLength={3}
-                          disabled={!canWrite}
-                          onChange={(e) => updateRow(row.key, { currency: e.target.value.toUpperCase() })}
-                          className="w-20 uppercase"
-                        />
-                      </td>
-                      <td className="px-3 py-3">
-                        <Input
-                          id={fieldId(row, 'credits')}
-                          aria-label={`Tier ${index + 1} credits`}
-                          inputMode="numeric"
-                          value={row.credits}
-                          error={rowErrors.credits}
-                          disabled={!canWrite}
-                          onChange={(e) => updateRow(row.key, { credits: e.target.value })}
-                          className="w-24"
-                        />
-                      </td>
-                      <td className="px-3 py-3">
-                        <Input
-                          id={fieldId(row, 'bonus')}
-                          aria-label={`Tier ${index + 1} bonus credits`}
-                          inputMode="numeric"
-                          value={row.bonus}
-                          error={rowErrors.bonus}
-                          disabled={!canWrite}
-                          onChange={(e) => updateRow(row.key, { bonus: e.target.value })}
-                          className="w-24"
-                        />
-                      </td>
-                      <td className="px-3 py-3">
-                        <Input
-                          id={fieldId(row, 'label')}
-                          aria-label={`Tier ${index + 1} label`}
-                          value={row.label}
-                          maxLength={80}
-                          disabled={!canWrite}
-                          onChange={(e) => updateRow(row.key, { label: e.target.value })}
-                          className="w-40"
-                        />
-                      </td>
-                      <td className="px-3 py-3">
-                        <Input
-                          id={fieldId(row, 'display-order')}
-                          aria-label={`Tier ${index + 1} display order`}
-                          inputMode="numeric"
-                          value={row.displayOrder}
-                          error={rowErrors.displayOrder}
-                          disabled={!canWrite}
-                          onChange={(e) => updateRow(row.key, { displayOrder: e.target.value })}
-                          className="w-20"
-                        />
-                      </td>
-                      <td className="px-3 py-3">
-                        <input
-                          type="checkbox"
-                          aria-label={`Tier ${index + 1} popular`}
-                          checked={row.isPopular}
-                          disabled={!canWrite}
-                          onChange={(e) => updateRow(row.key, { isPopular: e.target.checked })}
-                          className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
-                        />
-                        {row.isPopular ? <Badge variant="info" className="ml-2">Popular</Badge> : null}
-                      </td>
-                      <td className="px-3 py-3">
-                        <input
-                          type="checkbox"
-                          aria-label={`Tier ${index + 1} active`}
-                          checked={row.isActive}
-                          disabled={!canWrite}
-                          onChange={(e) => updateRow(row.key, { isActive: e.target.checked })}
-                          className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
-                        />
-                      </td>
-                      <td className="px-3 py-3 text-right">
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          aria-label={`Remove tier ${row.amount}`}
-                          disabled={!canWrite}
-                          onClick={() => requestRemoveRow(row.key)}
-                        >
-                          <Trash2 className="h-4 w-4" /> Delete
-                        </Button>
-                      </td>
-                    </tr>
+                    <Fragment key={row.key}>
+                      <tr data-testid="wallet-tier-row" className="align-top">
+                        <td className="px-3 py-3">
+                          <Input
+                            id={fieldId(row, 'amount')}
+                            aria-label={`Tier ${index + 1} amount`}
+                            inputMode="decimal"
+                            value={row.amount}
+                            error={rowErrors.amount ?? (amountIsDup ? 'Duplicate' : undefined)}
+                            disabled={!canWrite}
+                            onChange={(e) => updateRow(row.key, { amount: e.target.value })}
+                            className="w-24"
+                          />
+                        </td>
+                        <td className="px-3 py-3">
+                          <Input
+                            id={fieldId(row, 'credits')}
+                            aria-label={`Tier ${index + 1} credits`}
+                            inputMode="numeric"
+                            value={row.credits}
+                            error={rowErrors.credits}
+                            disabled={!canWrite}
+                            onChange={(e) => updateRow(row.key, { credits: e.target.value })}
+                            className="w-24"
+                          />
+                        </td>
+                        <td className="px-3 py-3">
+                          <Input
+                            id={fieldId(row, 'bonus')}
+                            aria-label={`Tier ${index + 1} bonus credits`}
+                            inputMode="numeric"
+                            value={row.bonus}
+                            error={rowErrors.bonus}
+                            disabled={!canWrite}
+                            onChange={(e) => updateRow(row.key, { bonus: e.target.value })}
+                            className="w-24"
+                          />
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="flex items-start gap-2">
+                            <Input
+                              id={fieldId(row, 'label')}
+                              aria-label={`Tier ${index + 1} label`}
+                              value={row.label}
+                              maxLength={80}
+                              disabled={!canWrite}
+                              onChange={(e) => updateRow(row.key, { label: e.target.value })}
+                              className="w-40"
+                            />
+                            {row.isPopular ? <Badge variant="info" className="mt-3">Popular</Badge> : null}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3">
+                          <input
+                            type="checkbox"
+                            aria-label={`Tier ${index + 1} active`}
+                            checked={row.isActive}
+                            disabled={!canWrite}
+                            onChange={(e) => updateRow(row.key, { isActive: e.target.checked })}
+                            className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                          />
+                        </td>
+                        <td className="px-3 py-3 text-right">
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              aria-expanded={detailsOpen}
+                              aria-label={`Tier ${index + 1} details: currency, order, popular`}
+                              onClick={() => toggleDetails(row.key)}
+                            >
+                              <ChevronDown className={`h-4 w-4 transition-transform ${detailsOpen ? 'rotate-180' : ''}`} /> More
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              aria-label={`Remove tier ${row.amount}`}
+                              disabled={!canWrite}
+                              onClick={() => requestRemoveRow(row.key)}
+                            >
+                              <Trash2 className="h-4 w-4" /> Delete
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                      {detailsOpen ? (
+                        <tr className="bg-admin-bg-subtle/40 align-top">
+                          <td colSpan={6} className="px-3 pb-3 pt-1">
+                            <div className="flex flex-wrap items-start gap-4">
+                              <Input
+                                id={fieldId(row, 'currency')}
+                                label="Currency"
+                                aria-label={`Tier ${index + 1} currency`}
+                                value={row.currency}
+                                error={rowErrors.currency}
+                                maxLength={3}
+                                disabled={!canWrite}
+                                onChange={(e) => updateRow(row.key, { currency: e.target.value.toUpperCase() })}
+                                className="w-20 uppercase"
+                              />
+                              <Input
+                                id={fieldId(row, 'display-order')}
+                                label="Order"
+                                aria-label={`Tier ${index + 1} display order`}
+                                inputMode="numeric"
+                                value={row.displayOrder}
+                                error={rowErrors.displayOrder}
+                                disabled={!canWrite}
+                                onChange={(e) => updateRow(row.key, { displayOrder: e.target.value })}
+                                className="w-20"
+                              />
+                              <label className="flex items-center gap-2 pt-8 text-sm text-navy">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Tier ${index + 1} popular`}
+                                  checked={row.isPopular}
+                                  disabled={!canWrite}
+                                  onChange={(e) => updateRow(row.key, { isPopular: e.target.checked })}
+                                  className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                                />
+                                Popular
+                              </label>
+                            </div>
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
                   );
                 })
               )}

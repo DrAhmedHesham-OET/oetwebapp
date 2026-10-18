@@ -24,7 +24,7 @@ export default function AdminSponsorsHubPage() {
     <AdminPageShell>
       <PageHeader
         title="Sponsors"
-        description="Sponsor, employer and institution accounts, and the enterprise cohort management (held until the sponsor portal is enabled)."
+        description="Sponsor and institution accounts. Enterprise is held until the sponsor portal is on."
       />
       <Suspense fallback={null}>
         <HubTabs tabs={TABS} />

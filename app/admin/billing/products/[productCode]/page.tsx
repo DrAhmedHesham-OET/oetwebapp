@@ -139,13 +139,13 @@ export default function AdminProductEditorPage() {
       <PageHeader
         eyebrow="Billing"
         title={loading ? 'Loading...' : (product?.name ?? productCode)}
-        description="Edit product metadata. Detailed price versioning is managed under Catalog tools."
+        description="Product details and current prices."
         icon={<Package aria-hidden className="h-5 w-5" />}
         breadcrumbs={breadcrumbs}
         actions={
           <Button asChild variant="ghost" size="sm">
             <Link href="/admin/billing/products">
-              <ArrowLeft className="mr-1.5 h-4 w-4" /> Back to products
+              <ArrowLeft className="mr-1.5 h-4 w-4" /> Products
             </Link>
           </Button>
         }
@@ -156,7 +156,7 @@ export default function AdminProductEditorPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>Product metadata</CardTitle>
+            <CardTitle>Details</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <Input
@@ -215,7 +215,7 @@ export default function AdminProductEditorPage() {
             ) : null}
             <div className="flex justify-end">
               <Button onClick={() => void submit()} loading={saving} disabled={!canWrite || saving} startIcon={<Save className="h-4 w-4" />}>
-                Save changes
+                Save
               </Button>
             </div>
           </CardContent>
@@ -229,7 +229,7 @@ export default function AdminProductEditorPage() {
             {!product ? (
               <p className="text-sm text-admin-fg-muted">Loading...</p>
             ) : product.prices.length === 0 ? (
-              <p className="text-sm text-admin-fg-muted">No prices configured.</p>
+              <p className="text-sm text-admin-fg-muted">No prices.</p>
             ) : (
               <ul className="space-y-2 text-sm">
                 {product.prices.map((price) => (

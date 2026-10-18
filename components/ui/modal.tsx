@@ -215,7 +215,7 @@ function useOverlayLifecycle(
     restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     restoreFocusDescriptorRef.current = describeFocusTarget(restoreFocusRef.current);
     const handler = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCloseRef.current();
+      if (event.key === 'Escape' && !event.defaultPrevented) onCloseRef.current();
       if (event.key !== 'Tab' || !containerRef.current) return;
       const focusable = containerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
       if (focusable.length === 0) return;

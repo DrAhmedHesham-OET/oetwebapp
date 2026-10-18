@@ -8,7 +8,7 @@ import { apiClient } from '@/lib/api';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 
 import { AdminOperationsLayout } from '@/components/admin/layout/admin-operations-layout';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/admin/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { Badge } from '@/components/admin/ui/badge';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Skeleton } from '@/components/admin/ui/skeleton';
@@ -55,7 +55,7 @@ export default function CreditLifecyclePage() {
   return (
     <AdminOperationsLayout
       title="Credit lifecycle policy"
-      description="Manage review credit expiry, rollover, refund rules, and monitor credit circulation."
+      description="Credit expiry and refund rules, and credits in circulation."
       breadcrumbs={[
         { label: 'Admin', href: '/admin' },
         { label: 'Credit lifecycle' },
@@ -83,10 +83,7 @@ export default function CreditLifecyclePage() {
         <>
           <Card>
             <CardHeader>
-              <div>
-                <CardTitle>Current policy</CardTitle>
-                <CardDescription>Active rules governing credit issuance and lifecycle.</CardDescription>
-              </div>
+              <CardTitle>Current policy</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
@@ -176,11 +173,7 @@ export default function CreditLifecyclePage() {
       ) : (
         <Card>
           <CardContent>
-            <EmptyState
-              size="md"
-              title="No credit policy data"
-              description="Unable to load credit lifecycle data."
-            />
+            <EmptyState size="md" title="No credit policy data" />
           </CardContent>
         </Card>
       )}

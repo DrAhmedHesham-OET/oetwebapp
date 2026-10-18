@@ -109,7 +109,7 @@ export default function AdminFxRatesPage() {
         <div className="flex flex-wrap items-end gap-3">
           <div className="w-40">
             <Input
-              label="From currency"
+              label="From"
               value={from}
               onChange={(e) => setFrom(e.target.value.toUpperCase())}
               maxLength={3}
@@ -117,7 +117,7 @@ export default function AdminFxRatesPage() {
           </div>
           <div className="w-40">
             <Input
-              label="To currency"
+              label="To"
               value={to}
               onChange={(e) => setTo(e.target.value.toUpperCase())}
               maxLength={3}
@@ -131,7 +131,7 @@ export default function AdminFxRatesPage() {
           >
             Reload
           </Button>
-          <Button onClick={handleRefresh}>Refresh from provider</Button>
+          <Button onClick={handleRefresh} title="Fetch new rates from the provider">Refresh rates</Button>
         </div>
       </CardContent>
     </Card>
@@ -140,7 +140,7 @@ export default function AdminFxRatesPage() {
   return (
     <AdminTableLayout
       title="FX rates"
-      description="Live foreign-exchange rates used by dynamic-pricing experiments and multi-currency invoicing."
+      description="Exchange rates for pricing experiments and multi-currency invoices."
       breadcrumbs={[
         { label: 'Admin', href: '/admin' },
         { label: 'FX rates' },
@@ -151,8 +151,8 @@ export default function AdminFxRatesPage() {
         columns={columns as ColumnDef<ExchangeRateDto, unknown>[]}
         data={rows}
         loading={loading}
-        emptyMessage="No FX rate rows. Click ‘Refresh from provider’."
-        searchPlaceholder="Search currencies…"
+        emptyMessage="No rates. Click ‘Refresh rates’."
+        searchPlaceholder="Search…"
       />
     </AdminTableLayout>
   );

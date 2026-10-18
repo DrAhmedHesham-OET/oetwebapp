@@ -32,14 +32,14 @@ export default function AdminReadingUserPolicyPage() {
   return (
     <AdminSettingsLayout
       title="Reading per-user overrides"
-      description="Grant accessibility extra-time entitlements or block individual learners from starting new Reading attempts. The global Reading policy is unaffected."
+      description="Grant extra time or block one learner from new Reading attempts."
       breadcrumbs={BREADCRUMBS}
       eyebrow="Policies"
       icon={<Sliders className="h-5 w-5" />}
     >
       <SettingsSection
-        title="Override a single learner"
-        description="Look up the learner by userId to load any existing override, then edit and save. Every save writes an AuditEvent under Action=ReadingUserOverrideUpsert."
+        title="Learner override"
+        description="Every save is audited (ReadingUserOverrideUpsert). The global policy is unaffected."
       >
         <ReadingUserOverrideForm />
       </SettingsSection>

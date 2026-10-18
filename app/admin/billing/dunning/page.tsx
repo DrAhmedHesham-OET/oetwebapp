@@ -1,14 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { CheckCircle2, RefreshCw } from 'lucide-react';
 
+import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { DataTable } from '@/components/admin/ui/data-table';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Label } from '@/components/admin/ui/label';
 import {
   Select,
@@ -56,6 +58,11 @@ export default function AdminDunningPage() {
 
   useEffect(() => { void load(); }, [load]);
 
+  const counts = useMemo(() => {
+    const by = (s: string) => rows.filter((r) => r.status === s).length;
+    return { active: by('active'), paused: by('paused'), recovered: by('recovered'), cancelled: by('cancelled') };
+  }, [rows]);
+
   const columns: ColumnDef<DunningCampaignDto>[] = [
     {
       id: 'started',
@@ -63,15 +70,27 @@ export default function AdminDunningPage() {
       cell: ({ row }) => new Date(row.original.startedAt).toLocaleString(),
     },
     {
-      id: 'sub',
-      header: 'Subscription',
-      cell: ({ row }) => row.original.subscriptionId.slice(0, 12) + '…',
+      id: 'user',
+      accessorKey: 'userId',
+      header: 'User',
+      cell: ({ row }) => (
+        <div>
+          <div>{row.original.userId}</div>
+          <div className="text-xs text-admin-fg-muted">Sub {row.original.subscriptionId.slice(0, 12)}…</div>
+        </div>
+      ),
     },
-    { id: 'user', accessorKey: 'userId', header: 'User' },
     {
       id: 'attempts',
       header: 'Attempts',
-      cell: ({ row }) => row.original.attemptCount.toString(),
+      cell: ({ row }) => (
+        <div>
+          <div>{row.original.attemptCount.toString()}</div>
+          <div className="text-xs text-admin-fg-muted">
+            {row.original.stepsCompletedCsv.split(',').filter(Boolean).length} steps done
+          </div>
+        </div>
+      ),
     },
     {
       id: 'next',
@@ -82,12 +101,6 @@ export default function AdminDunningPage() {
       id: 'failure',
       header: 'Last failure',
       cell: ({ row }) => row.original.lastFailureCode ?? row.original.lastFailureReason ?? '-',
-    },
-    {
-      id: 'steps',
-      header: 'Steps done',
-      cell: ({ row }) =>
-        row.original.stepsCompletedCsv.split(',').filter(Boolean).length.toString(),
     },
     {
       id: 'status',
@@ -101,7 +114,7 @@ export default function AdminDunningPage() {
   return (
     <AdminTableLayout
       title="Dunning campaigns"
-      description="Failed renewal recovery. Day 0 to 21 retry schedule plus access state."
+      description="Failed-renewal recovery on a day 0 to 21 retry schedule."
       breadcrumbs={[
         { label: 'Admin', href: '/admin' },
         { label: 'Billing', href: '/admin/billing' },
@@ -113,25 +126,33 @@ export default function AdminDunningPage() {
         </Button>
       }
       banner={
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
-          {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
-          <div className="flex items-end gap-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="dunning-status" className="text-xs text-admin-fg-muted">
-                Status
-              </Label>
-              <Select value={status} onValueChange={setStatus}>
-                <SelectTrigger id="dunning-status" className="w-[180px]">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  {STATUS_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+        <div className="space-y-4">
+          <KpiStrip>
+            <KpiTile label="Active" value={counts.active} hint="in this view" tone="info" loading={loading} />
+            <KpiTile label="Paused" value={counts.paused} hint="in this view" tone={counts.paused > 0 ? 'warning' : 'default'} loading={loading} />
+            <KpiTile label="Recovered" value={counts.recovered} hint="in this view" tone="success" loading={loading} />
+            <KpiTile label="Cancelled" value={counts.cancelled} hint="in this view" tone={counts.cancelled > 0 ? 'danger' : 'default'} loading={loading} />
+          </KpiStrip>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
+            {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+            <div className="flex items-end gap-2">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="dunning-status" className="text-xs text-admin-fg-muted">
+                  Status
+                </Label>
+                <Select value={status} onValueChange={setStatus}>
+                  <SelectTrigger id="dunning-status" className="w-[180px]">
+                    <SelectValue placeholder="Status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STATUS_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
         </div>
@@ -141,8 +162,7 @@ export default function AdminDunningPage() {
         <div className="px-6 py-12">
           <EmptyState
             illustration={<CheckCircle2 />}
-            title="No active dunning campaigns"
-            description="Nothing to recover right now. All renewals are healthy."
+            title="No campaigns in this view"
           />
         </div>
       ) : (

@@ -6,12 +6,14 @@
  * package fields themselves stay in their own editors because they differ per product.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { History as HistoryIcon, Trash2 } from 'lucide-react';
+import { AlertTriangle, Archive, CheckCircle2, History as HistoryIcon, Layers, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input, Textarea } from '@/components/ui/form-controls';
+import { InfoTip } from '@/components/admin/ui/info-tip';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { BillingConfirmDialog } from './confirm-dialog';
 import type { CatalogHistoryTarget } from './catalog-version-history-drawer';
 import { deleteAdminBillingAddOn, fetchAdminBillingAddOns } from '@/lib/api';
@@ -21,12 +23,53 @@ import { parseBillingPrice } from '@/lib/api/admin-users';
 // Constants and plain helpers (plans, add-ons and AI packages)
 // ---------------------------------------------------------------------------
 
-export const MANAGED_COPY_HINT = 'Managed in Subscriptions & Packages.';
+export const MANAGED_COPY_HINT = 'Managed in Packages.';
 export const READ_ONLY_FIELD_CLASS = 'cursor-not-allowed text-muted';
 export const READ_ONLY_BILLING_MESSAGE = 'You have read-only billing access.';
 export const ORIGINAL_PRICE_ERROR = 'Original price must be 0 or more, for example 59 or 59.99, or blank for none.';
 
 export type CatalogFeedback = { tone: 'success' | 'error'; message: string };
+
+/** A block title with its rule behind a small "i", so each block stays one line of chrome. */
+export function BlockHeading({ title, tip, action }: { title: string; tip?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="flex items-center gap-1">
+        <p className="text-sm font-semibold text-navy">{title}</p>
+        {tip ? <InfoTip label={`About ${title}`} className="h-7 w-7">{tip}</InfoTip> : null}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/** One row of status tiles above a catalog table, counted from the rows the editor already loaded. */
+export function CatalogStatusTiles({ rows, label }: { rows: { status?: string }[]; label: string }) {
+  if (rows.length === 0) return null;
+  let active = 0;
+  let archived = 0;
+  for (const row of rows) {
+    const value = (row.status ?? 'active').toLowerCase();
+    if (value === 'active') active += 1;
+    else if (value === 'archived') archived += 1;
+  }
+  const notLive = rows.length - active - archived;
+  return (
+    <div role="group" aria-label={`${label} status summary`} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <KpiTile size="sm" label={label} value={rows.length} tone="info" icon={<Layers className="h-4 w-4" />} />
+      <KpiTile size="sm" label="Active" value={active} tone="success" icon={<CheckCircle2 className="h-4 w-4" />} />
+      <KpiTile
+        size="sm"
+        label="Not live"
+        value={notLive}
+        hint="Draft, inactive or legacy"
+        tone={notLive > 0 ? 'warning' : 'default'}
+        icon={<AlertTriangle className="h-4 w-4" />}
+      />
+      <KpiTile size="sm" label="Archived" value={archived} icon={<Archive className="h-4 w-4" />} />
+    </div>
+  );
+}
 
 // Keep an unknown stored value selectable, so opening a legacy row and pressing Save never
 // silently changes it.
@@ -105,7 +148,7 @@ export interface AdminAddOnBaseRow {
   versionCount?: number;
   activeVersionNumber?: number | null;
   latestVersionNumber?: number | null;
-  // Server flag: Name/Description are owned by Subscriptions & Packages.
+  // Server flag: Name/Description are owned by the Packages tab.
   packageManaged?: boolean;
 }
 
@@ -286,11 +329,11 @@ export interface AddOnIdentityCopy {
   codeHintOnCreate: string;
   codeHintOnEdit: string;
   managedNoteTestId: string;
-  /** Last sentence of the note shown when Name and Description are managed in Subscriptions & Packages. */
+  /** Last sentence of the note shown when Name and Description are managed in the Packages tab. */
   managedNoteTail: string;
 }
 
-/** Name, Code and Description fields plus the "managed in Subscriptions & Packages" note. */
+/** Name, Code and Description fields plus the "managed in Packages" note. */
 export function AddOnIdentityFields({
   form,
   copyManaged,
@@ -334,12 +377,12 @@ export function AddOnIdentityFields({
       />
       {copyManaged ? (
         <p className="text-xs leading-5 text-muted" data-testid={copy.managedNoteTestId}>
-          The learner-facing name and description are derived from the package record.{' '}
+          Name and description come from the package record.{' '}
           <Link
             href={`/admin/billing/pricing?tab=packages&code=${encodeURIComponent(form.code)}`}
             className="font-medium text-primary hover:underline"
           >
-            Edit them in Subscriptions &amp; Packages
+            Edit in Packages
           </Link>
           . {copy.managedNoteTail}
         </p>

@@ -579,16 +579,7 @@ function BillingPageInner() {
         <div className="space-y-1 text-muted">
           <p>{subscription.planName}</p>
           <p className="text-xs uppercase tracking-[0.12em] text-muted">{subscription.planId}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'price',
-      header: 'Billing',
-      render: (subscription) => (
-        <div className="space-y-1 text-muted">
-          <p>{formatCurrency(subscription.price, subscription.currency)} / {subscription.interval}</p>
-          <p className="text-xs">{subscription.addOnCount} add-ons</p>
+          <p className="text-xs">{formatCurrency(subscription.price, subscription.currency)} / {subscription.interval} · {subscription.addOnCount} add-ons</p>
         </div>
       ),
     },
@@ -846,6 +837,7 @@ function BillingPageInner() {
         <div className="space-y-1 text-muted">
           <p>{paymentTypeLabel(payment.transactionType)}</p>
           <p className="text-xs">{paymentProductLabel(payment)}</p>
+          {payment.quoteId ? <p className="font-mono text-xs">Quote {payment.quoteId}</p> : null}
         </div>
       ),
     },
@@ -858,11 +850,6 @@ function BillingPageInner() {
       key: 'status',
       header: 'Status',
       render: (payment) => <Badge variant={paymentStatusVariant(payment.status)}>{payment.status || 'unknown'}</Badge>,
-    },
-    {
-      key: 'quoteId',
-      header: 'Quote',
-      render: (payment) => <span className="font-mono text-xs text-muted">{payment.quoteId ?? 'N/A'}</span>,
     },
   ];
 
@@ -1337,7 +1324,7 @@ function BillingPageInner() {
         <EmptyState
           illustration={<Receipt />}
           title="No billing records found"
-          description="Create a plan in Pricing or wait for invoices to populate the admin billing workspace."
+          description="Create a plan in Pricing."
           primaryAction={{ label: 'Open Pricing', href: '/admin/billing/pricing' }}
         />
       }
@@ -1346,10 +1333,17 @@ function BillingPageInner() {
     </AsyncStateWrapper>
   );
 
+  // One row of up to four tiles above a tab's table, counted from rows already loaded for that tab.
+  const tileRow = (tiles: { label: string; value: number; tone?: KpiTone; hint?: string }[]) => (
+    <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {tiles.map((tile) => <KpiTile key={tile.label} size="sm" {...tile} />)}
+    </div>
+  );
+
   const diagnosticsPanel = (
         <AdminRoutePanel
           title="Entitlement diagnostics"
-          description="Read-only checks for billing plans, subscriptions, AI quota mapping, and legacy entitlement data."
+          description="Read-only plan and entitlement checks."
           actions={
             entitlementDiagnostics ? (
               <Badge variant={entitlementDiagnostics.summary.totalWarnings > 0 ? 'warning' : 'success'}>
@@ -1374,7 +1368,7 @@ function BillingPageInner() {
             {entitlementDiagnosticsStatus === 'success' && entitlementDiagnostics ? (
               entitlementDiagnostics.summary.totalWarnings === 0 ? (
                 <InlineAlert variant="success" title="No entitlement warnings detected">
-                  Billing plans, active subscriptions, and AI quota mappings are aligned with the current diagnostics checks.
+                  Plans, subscriptions and AI quota mappings are aligned.
                 </InlineAlert>
               ) : (
                 <>
@@ -1437,9 +1431,15 @@ function BillingPageInner() {
   const subscriptionsPanel = (
         <AdminRoutePanel
           title="Subscriptions"
-          description="Manage active learner subscriptions: change plan, extend renewal, cancel, reactivate, or override status. Every action is audited."
+          description="Every action is audited."
           actions={<Button variant="outline" size="sm" onClick={() => openSubscriptionAction({ kind: 'create' })} disabled={!canWriteSubscriptions}>Create Subscription</Button>}
         >
+          {tileRow([
+            { label: 'Freeze requests', value: subscriptions.filter((s) => s.status === 'freeze_requested').length, tone: 'warning', hint: 'In this list' },
+            { label: 'Frozen', value: subscriptions.filter((s) => s.status === 'frozen').length, tone: 'info', hint: 'In this list' },
+            { label: 'Past due', value: subscriptions.filter((s) => s.status === 'past_due').length, tone: 'warning', hint: 'In this list' },
+            { label: 'Ended', value: subscriptions.filter((s) => s.status === 'cancelled' || s.status === 'expired').length, hint: 'Cancelled or expired' },
+          ])}
           <div className="max-w-md">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-admin-fg-muted" />
@@ -1454,8 +1454,13 @@ function BillingPageInner() {
   const redemptionsPanel = (
         <AdminRoutePanel
           title="Coupon Redemptions"
-          description="Track which coupons were used and how much discount was granted."
         >
+          {tileRow([
+            { label: 'Redemptions', value: redemptions.length, hint: 'In this list' },
+            { label: 'Applied', value: redemptions.filter((r) => r.status === 'applied').length, tone: 'success' },
+            { label: 'Pending', value: redemptions.filter((r) => r.status === 'pending').length, tone: 'warning' },
+            { label: 'Rejected', value: redemptions.filter((r) => r.status === 'rejected').length, tone: 'danger' },
+          ])}
           <div className="max-w-md">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-admin-fg-muted" />
@@ -1468,7 +1473,13 @@ function BillingPageInner() {
   );
 
   const invoicesPanel = (
-        <AdminRoutePanel title="Invoices" description="Search and filter real invoice records by status and learner reference.">
+        <AdminRoutePanel title="Invoices">
+          {tileRow([
+            { label: 'Invoices', value: invoices.length, hint: 'In this list' },
+            { label: 'Paid', value: invoices.filter((i) => i.status.trim().toLowerCase() === 'paid').length, tone: 'success' },
+            { label: 'Pending', value: invoices.filter((i) => !['paid', 'failed'].includes(i.status.trim().toLowerCase())).length, tone: 'warning' },
+            { label: 'Failed', value: invoices.filter((i) => i.status.trim().toLowerCase() === 'failed').length, tone: 'danger' },
+          ])}
           <div className="max-w-md">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-admin-fg-muted" />
@@ -1481,7 +1492,13 @@ function BillingPageInner() {
   );
 
   const transactionsPanel = (
-        <AdminRoutePanel title="Payment Transactions" description="Read-only payment activity from checkout and wallet top-up attempts.">
+        <AdminRoutePanel title="Payment Transactions" description="Read-only payment activity.">
+          {tileRow([
+            { label: 'Transactions', value: paymentTotal, hint: 'Matching filters' },
+            { label: 'Completed', value: paymentTransactions.filter((p) => p.status === 'completed').length, tone: 'success', hint: 'On this page' },
+            { label: 'Pending', value: paymentTransactions.filter((p) => p.status === 'pending').length, tone: 'warning', hint: 'On this page' },
+            { label: 'Failed', value: paymentTransactions.filter((p) => p.status === 'failed' || p.status === 'disputed').length, tone: 'danger', hint: 'Failed or disputed, on this page' },
+          ])}
           <div className="max-w-md">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-admin-fg-muted" />
@@ -1500,7 +1517,7 @@ function BillingPageInner() {
             data={paymentTransactions}
             keyExtractor={(payment) => payment.id}
             mobileCardRender={paymentMobileCardRender}
-            emptyMessage={paymentSearch || selectedPaymentStatus || selectedPaymentGateway || selectedPaymentTransactionType ? 'No payment transactions match the current filters.' : 'No payment transactions recorded yet.'}
+            emptyMessage={paymentSearch || selectedPaymentStatus || selectedPaymentGateway || selectedPaymentTransactionType ? 'No matching transactions.' : 'No transactions yet.'}
           />
           <Pagination
             page={paymentPage}
@@ -1516,7 +1533,7 @@ function BillingPageInner() {
   );
 
   const signalsPanel = (
-        <AdminRoutePanel title="Provider Lifecycle Signals" description="Read-only provider webhook lifecycle signals correlated against local billing evidence.">
+        <AdminRoutePanel title="Provider Lifecycle Signals" description="Read-only provider webhooks matched to local records.">
           <div className="max-w-md">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-admin-fg-muted" />
@@ -1532,7 +1549,7 @@ function BillingPageInner() {
 
           {providerSignalStatus === 'loading' ? (
             <div className="rounded-lg border border-dashed border-border bg-admin-bg-subtle px-4 py-5 text-sm text-muted" role="status" aria-live="polite">
-              Loading provider lifecycle signals...
+              Loading signals...
             </div>
           ) : null}
 
@@ -1581,7 +1598,7 @@ function BillingPageInner() {
                 data={providerSignals}
                 keyExtractor={(signal) => signal.id}
                 mobileCardRender={providerSignalMobileCardRender}
-                emptyMessage={providerSignalSearch || selectedProviderSignalCategory || selectedProviderSignalGateway || selectedProviderSignalProcessingStatus || selectedProviderSignalVerificationStatus ? 'No provider lifecycle signals match the current filters.' : 'No provider lifecycle signals recorded yet.'}
+                emptyMessage={providerSignalSearch || selectedProviderSignalCategory || selectedProviderSignalGateway || selectedProviderSignalProcessingStatus || selectedProviderSignalVerificationStatus ? 'No matching signals.' : 'No signals yet.'}
               />
               <Pagination
                 page={providerSignalPage}
@@ -1614,7 +1631,7 @@ function BillingPageInner() {
 
       <AdminOperationsLayout
         title="Billing Operations"
-        description="Manage subscriptions, invoices, payments, and provider signals with live backend data. Plans, add-ons and coupons are edited in Pricing."
+        description="Subscriptions, invoices, payments and provider signals. Plans and coupons are in Pricing."
         breadcrumbs={[{ label: 'Admin', href: '/admin' }, { label: 'Billing Operations' }]}
         actions={
           <>
@@ -1808,8 +1825,7 @@ function BillingPageInner() {
             {subscriptionAction.kind === 'entitlements' ? (
               <>
                 <p className="text-sm text-muted">
-                  Absolute set of the legacy remaining-counters and unlock entitlements on this subscription.
-                  Leave a counter blank to keep its current value; counters are clamped to 0 or more.
+                  Sets the legacy counters and unlocks directly. Blank keeps the current value.
                 </p>
                 <InlineAlert variant="info">
                   These counters are not the learner&apos;s AI package credits. AI Writing / Speaking / Shared

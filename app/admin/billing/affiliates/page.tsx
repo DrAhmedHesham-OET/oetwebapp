@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Plus, Save } from 'lucide-react';
 
+import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
@@ -16,6 +17,7 @@ import {
   DialogTitle,
 } from '@/components/admin/ui/dialog';
 import { Input } from '@/components/admin/ui/input';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Label } from '@/components/admin/ui/label';
 import {
   Select,
@@ -68,6 +70,11 @@ export default function AdminAffiliatesPage() {
 
   useEffect(() => { void load(); }, [load]);
 
+  const counts = useMemo(() => {
+    const by = (status: string) => rows.filter((r) => r.status === status).length;
+    return { active: by('active'), paused: by('paused'), terminated: by('terminated') };
+  }, [rows]);
+
   async function handleSave() {
     if (!editing) return;
     if (!editing.form.code.trim() || !editing.form.ownerName.trim()) {
@@ -96,8 +103,11 @@ export default function AdminAffiliatesPage() {
   const columns: ColumnDef<AffiliateDto>[] = [
     { id: 'code', accessorKey: 'code', header: 'Code' },
     { id: 'owner', accessorKey: 'ownerName', header: 'Owner' },
-    { id: 'commission', header: 'Commission', cell: ({ row }) => `${row.original.commissionPercent}%` },
-    { id: 'cookie', header: 'Cookie', cell: ({ row }) => `${row.original.cookieDays}d` },
+    {
+      id: 'commission',
+      header: 'Commission',
+      cell: ({ row }) => `${row.original.commissionPercent}% · ${row.original.cookieDays}d cookie`,
+    },
     {
       id: 'payout',
       header: 'Payout',
@@ -150,7 +160,7 @@ export default function AdminAffiliatesPage() {
   return (
     <AdminTableLayout
       title="Affiliates"
-      description="Agent / institute partners with referral codes, commission rates, and payout schedules."
+      description="Partner referral codes, commission and payouts."
       breadcrumbs={[
         { label: 'Admin', href: '/admin' },
         { label: 'Billing', href: '/admin/billing' },
@@ -161,7 +171,17 @@ export default function AdminAffiliatesPage() {
           New affiliate
         </Button>
       }
-      banner={error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+      banner={
+        <div className="space-y-4">
+          {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+          <KpiStrip>
+            <KpiTile label="Affiliates" value={rows.length} tone="info" loading={loading} />
+            <KpiTile label="Active" value={counts.active} tone="success" loading={loading} />
+            <KpiTile label="Paused" value={counts.paused} tone={counts.paused > 0 ? 'warning' : 'default'} loading={loading} />
+            <KpiTile label="Terminated" value={counts.terminated} loading={loading} />
+          </KpiStrip>
+        </div>
+      }
     >
       <DataTable
         columns={columns}

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -15,10 +16,12 @@ import {
 
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
+import { HubTabs, type HubTab } from '@/components/admin/hub-tabs';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { Input } from '@/components/admin/ui/input';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Skeleton } from '@/components/admin/ui/skeleton';
@@ -81,8 +84,10 @@ function toSearchableText(value: string | null | undefined): string {
   return value?.toLowerCase() ?? '';
 }
 
-export default function FreeTierStrategyPage() {
+function FreeTierStrategyPageInner() {
   useAdminAuth();
+  // The sticky save bar belongs to the Featured tab only (Featured is the default tab).
+  const onFlagsTab = useSearchParams()?.get('tab') === 'flags';
   /* state */
   const [flags, setFlags] = useState<FeatureFlag[]>([]);
   const [loading, setLoading] = useState(true);
@@ -200,13 +205,14 @@ export default function FreeTierStrategyPage() {
     { label: 'Admin', href: '/admin' },
     { label: 'Free Tier Strategy' },
   ];
+  const description = 'Feature access for free-tier and premium learners.';
 
   /* ── render ────────────────────────────────── */
   if (loading) {
     return (
       <AdminTableLayout
         title="Free Tier Strategy"
-        description="Configure feature access limits for free-tier learners vs premium subscribers."
+        description={description}
         breadcrumbs={breadcrumbs}
         banner={
           <KpiStrip>
@@ -225,173 +231,122 @@ export default function FreeTierStrategyPage() {
     );
   }
 
-  return (
-    <AdminTableLayout
-      title="Free Tier Strategy"
-      description="Configure feature access limits for free-tier learners vs premium subscribers."
-      eyebrow="Admin Workspace"
-      breadcrumbs={breadcrumbs}
-      banner={
-        <div className="space-y-4">
-          <KpiStrip>
-            <KpiTile
-              label="Total Flags"
-              value={flags.length}
-              icon={<Layers className="h-4 w-4" />}
-              tone="primary"
-            />
-            <KpiTile
-              label="Active"
-              value={enabledCount}
-              icon={<CheckCircle2 className="h-4 w-4" />}
-              tone="success"
-            />
-            <KpiTile
-              label="Blocked for Free Tier"
-              value={freeTierBlockedCount}
-              icon={<AlertTriangle className="h-4 w-4" />}
-              tone="warning"
-            />
-          </KpiStrip>
-
-          <Card surface="tinted-warning">
-            <CardContent className="p-4 pt-4 text-sm text-admin-fg-default">
-              Tier-limit editing is read-only until a backend persistence endpoint
-              is available. Feature flag toggles, rollout percentages, and the
-              featured free-content selectors below use persisted admin APIs.
-            </CardContent>
-          </Card>
-
-          {/* search + filters */}
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <div className="relative flex-1">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-admin-fg-muted"
-                aria-hidden="true"
-              />
-              <Input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search flags…"
-                aria-label="Search flags"
-                className="pl-9"
-              />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant={!filterType ? 'primary' : 'secondary'}
-                size="sm"
-                onClick={() => setFilterType(null)}
-              >
-                All
-              </Button>
-              {flagTypes.map((t) => (
-                <Button
-                  key={t}
-                  variant={filterType === t.toLowerCase() ? 'primary' : 'secondary'}
-                  size="sm"
-                  onClick={() =>
-                    setFilterType(filterType === t.toLowerCase() ? null : t.toLowerCase())
-                  }
-                  className="capitalize"
-                >
-                  {t}
-                </Button>
-              ))}
-            </div>
-          </div>
+  // Tabs: Featured (free Writing/Speaking picks) and Flags (rollout + tier limits). All state,
+  // loading and handlers stay in this one component; the panels below only group the JSX.
+  const featuredPanel = (
+    <Card>
+      <CardContent className="space-y-4 p-4 pt-4">
+        <div className="flex items-center gap-1">
+          <h2 className="text-sm font-semibold text-admin-fg-strong">Featured activities</h2>
+          <InfoTip label="About featured activities">
+            One published Writing case note and one published Speaking card per profession. Left blank, the first eligible item is used.
+          </InfoTip>
         </div>
-      }
-      footer={
-        <div className="sticky bottom-0 -mx-4 border-t border-admin-border bg-admin-bg-surface/95 px-4 py-4 backdrop-blur">
-          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
-            <p className="text-xs text-admin-fg-muted">
-              Changes are applied in real-time for toggles and rollout. Tier
-              limits remain read-only; featured free content saves above.
-            </p>
-            <Button variant="secondary" onClick={saveFeaturedContent} disabled={!freeContent || freeContentSaving}>
-              {freeContentSaving ? 'Saving…' : 'Save featured content'}
-            </Button>
-          </div>
-        </div>
-      }
-    >
-      <Card className="m-4 mb-0">
-        <CardContent className="space-y-4 p-4 pt-4">
-          <div>
-            <h2 className="text-sm font-semibold text-admin-fg-strong">Featured free activities</h2>
-            <p className="mt-1 text-xs text-admin-fg-muted">
-              Choose one published Writing case note and one published Speaking card per profession.
-              Auto fallback uses the first eligible item when left blank.
-            </p>
-          </div>
-          {freeContentLoading ? (
-            <Skeleton className="h-32" variant="bare" />
-          ) : !freeContent || freeContent.professions.length === 0 ? (
-            <p className="text-sm text-admin-fg-muted">No active professions or eligible published activities are available.</p>
-          ) : (
-            <div className="space-y-3">
-              {freeContent.professions.map(profession => (
-                <div key={profession.professionId} className="grid gap-3 rounded-admin-sm border border-admin-border p-3 lg:grid-cols-2">
-                  <div className="lg:col-span-2">
-                    <p className="text-sm font-medium text-admin-fg-strong">{profession.professionLabel}</p>
-                    <p className="text-2xs uppercase tracking-wider text-admin-fg-muted">{profession.professionId}</p>
-                  </div>
-                  <label className="text-xs text-admin-fg-muted">
-                    Free Writing case note
-                    <select
-                      value={profession.selectedWritingScenarioId ?? ''}
-                      onChange={event => updateFeaturedSelection(profession.professionId, 'writing', event.target.value)}
-                      className="mt-1 w-full rounded-admin-sm border border-admin-border bg-admin-bg-subtle px-2 py-2 text-sm text-admin-fg-default"
-                    >
-                      <option value="">Auto: first eligible published item</option>
-                      {profession.writingItems.map(item => (
-                        <option key={item.id} value={item.id}>{item.title}</option>
-                      ))}
-                    </select>
-                    <span className="mt-1 block text-2xs text-admin-fg-muted">
-                      Resolved: {profession.writingItems.find(item => item.id === profession.resolvedWritingScenarioId)?.title ?? 'None'}
-                    </span>
-                  </label>
-                  <label className="text-xs text-admin-fg-muted">
-                    Free Speaking card
-                    <select
-                      value={profession.selectedSpeakingCardId ?? ''}
-                      onChange={event => updateFeaturedSelection(profession.professionId, 'speaking', event.target.value)}
-                      className="mt-1 w-full rounded-admin-sm border border-admin-border bg-admin-bg-subtle px-2 py-2 text-sm text-admin-fg-default"
-                    >
-                      <option value="">Auto: first eligible published item</option>
-                      {profession.speakingItems.map(item => (
-                        <option key={item.id} value={item.id}>{item.title}</option>
-                      ))}
-                    </select>
-                    <span className="mt-1 block text-2xs text-admin-fg-muted">
-                      Resolved: {profession.speakingItems.find(item => item.id === profession.resolvedSpeakingCardId)?.title ?? 'None'}
-                    </span>
-                  </label>
+        {freeContentLoading ? (
+          <Skeleton className="h-32" variant="bare" />
+        ) : !freeContent || freeContent.professions.length === 0 ? (
+          <p className="text-sm text-admin-fg-muted">No professions or published activities available.</p>
+        ) : (
+          <div className="space-y-3">
+            {freeContent.professions.map(profession => (
+              <div key={profession.professionId} className="grid gap-3 rounded-admin-sm border border-admin-border p-3 lg:grid-cols-2">
+                <div className="lg:col-span-2">
+                  <p className="text-sm font-medium text-admin-fg-strong">{profession.professionLabel}</p>
+                  <p className="text-2xs uppercase tracking-wider text-admin-fg-muted">{profession.professionId}</p>
                 </div>
-              ))}
-              <div className="flex justify-end">
-                <Button variant="primary" onClick={saveFeaturedContent} disabled={freeContentSaving}>
-                  {freeContentSaving ? 'Saving…' : 'Save featured content'}
-                </Button>
+                <label className="text-xs text-admin-fg-muted">
+                  Free Writing case note
+                  <select
+                    value={profession.selectedWritingScenarioId ?? ''}
+                    onChange={event => updateFeaturedSelection(profession.professionId, 'writing', event.target.value)}
+                    className="mt-1 w-full rounded-admin-sm border border-admin-border bg-admin-bg-subtle px-2 py-2 text-sm text-admin-fg-default"
+                  >
+                    <option value="">Auto: first eligible</option>
+                    {profession.writingItems.map(item => (
+                      <option key={item.id} value={item.id}>{item.title}</option>
+                    ))}
+                  </select>
+                  <span className="mt-1 block text-2xs text-admin-fg-muted">
+                    Resolved: {profession.writingItems.find(item => item.id === profession.resolvedWritingScenarioId)?.title ?? 'None'}
+                  </span>
+                </label>
+                <label className="text-xs text-admin-fg-muted">
+                  Free Speaking card
+                  <select
+                    value={profession.selectedSpeakingCardId ?? ''}
+                    onChange={event => updateFeaturedSelection(profession.professionId, 'speaking', event.target.value)}
+                    className="mt-1 w-full rounded-admin-sm border border-admin-border bg-admin-bg-subtle px-2 py-2 text-sm text-admin-fg-default"
+                  >
+                    <option value="">Auto: first eligible</option>
+                    {profession.speakingItems.map(item => (
+                      <option key={item.id} value={item.id}>{item.title}</option>
+                    ))}
+                  </select>
+                  <span className="mt-1 block text-2xs text-admin-fg-muted">
+                    Resolved: {profession.speakingItems.find(item => item.id === profession.resolvedSpeakingCardId)?.title ?? 'None'}
+                  </span>
+                </label>
               </div>
-            </div>
-          )}
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+
+  const flagsPanel = (
+    <div className="space-y-4">
+      <Card surface="tinted-warning">
+        <CardContent className="p-4 pt-4 text-sm text-admin-fg-default">
+          Tier limits are read-only until a save endpoint exists. Toggles and rollout apply immediately.
         </CardContent>
       </Card>
 
+      {/* search + filters */}
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="relative flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-admin-fg-muted"
+            aria-hidden="true"
+          />
+          <Input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search flags…"
+            aria-label="Search flags"
+            className="pl-9"
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant={!filterType ? 'primary' : 'secondary'}
+            size="sm"
+            onClick={() => setFilterType(null)}
+          >
+            All
+          </Button>
+          {flagTypes.map((t) => (
+            <Button
+              key={t}
+              variant={filterType === t.toLowerCase() ? 'primary' : 'secondary'}
+              size="sm"
+              onClick={() =>
+                setFilterType(filterType === t.toLowerCase() ? null : t.toLowerCase())
+              }
+              className="capitalize"
+            >
+              {t}
+            </Button>
+          ))}
+        </div>
+      </div>
+
       {/* flags list */}
       {filtered.length === 0 ? (
-        <EmptyState
-          illustration={<Tag />}
-          title="No flags match your search"
-          description="Try a different search term or clear the type filter to see more results."
-          size="sm"
-        />
+        <EmptyState illustration={<Tag />} title="No flags match" size="sm" />
       ) : (
-        <div className="space-y-3 p-4">
+        <div className="space-y-3">
           {filtered.map((flag) => {
             const limits = tierLimits[flag.id] || { freeLimit: -1, premiumLimit: -1 };
             const preset = FREE_TIER_DEFAULTS[flag.key];
@@ -536,6 +491,65 @@ export default function FreeTierStrategyPage() {
           })}
         </div>
       )}
+    </div>
+  );
+
+  const tabs: HubTab[] = [
+    { id: 'featured', label: 'Featured', render: () => featuredPanel },
+    { id: 'flags', label: 'Flags', render: () => flagsPanel },
+  ];
+
+  return (
+    <AdminTableLayout
+      title="Free Tier Strategy"
+      description={description}
+      breadcrumbs={breadcrumbs}
+      banner={
+        <KpiStrip>
+          <KpiTile
+            label="Total Flags"
+            value={flags.length}
+            icon={<Layers className="h-4 w-4" />}
+            tone="primary"
+          />
+          <KpiTile
+            label="Active"
+            value={enabledCount}
+            icon={<CheckCircle2 className="h-4 w-4" />}
+            tone="success"
+          />
+          <KpiTile
+            label="Blocked for Free Tier"
+            value={freeTierBlockedCount}
+            icon={<AlertTriangle className="h-4 w-4" />}
+            tone="warning"
+          />
+        </KpiStrip>
+      }
+      footer={
+        onFlagsTab ? undefined : (
+          <div className="sticky bottom-0 -mx-4 border-t border-admin-border bg-admin-bg-surface/95 px-4 py-4 backdrop-blur">
+            <div className="mx-auto flex max-w-5xl items-center justify-end gap-3">
+              <Button variant="primary" onClick={saveFeaturedContent} disabled={!freeContent || freeContentSaving}>
+                {freeContentSaving ? 'Saving…' : 'Save featured content'}
+              </Button>
+            </div>
+          </div>
+        )
+      }
+    >
+      <div className="p-4">
+        <HubTabs tabs={tabs} param="tab" />
+      </div>
     </AdminTableLayout>
+  );
+}
+
+export default function FreeTierStrategyPage() {
+  // HubTabs and useSearchParams read the ?tab= deep link, which needs a Suspense boundary.
+  return (
+    <Suspense fallback={null}>
+      <FreeTierStrategyPageInner />
+    </Suspense>
   );
 }

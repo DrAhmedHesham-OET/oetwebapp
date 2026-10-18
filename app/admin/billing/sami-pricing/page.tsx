@@ -6,6 +6,7 @@ import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Modal } from '@/components/ui/modal';
@@ -37,11 +38,11 @@ const STATE_LABELS: Record<string, { label: string; variant: 'success' | 'warnin
   pending: { label: 'Ready to apply', variant: 'info' },
   applied: { label: 'Applied', variant: 'success' },
   already_at_new_price: { label: 'Already at the new price', variant: 'success' },
-  owner_final: { label: 'Final price confirmed - already includes Sami', variant: 'success' },
-  differs_from_final: { label: 'Differs from the confirmed final price - not changed', variant: 'warning' },
-  differs_from_list: { label: 'Price differs from list — not changed', variant: 'warning' },
-  no_list_price: { label: 'No list price on record — not changed', variant: 'warning' },
-  not_gbp: { label: 'Not GBP — not changed', variant: 'warning' },
+  owner_final: { label: 'Final price, includes Sami', variant: 'success' },
+  differs_from_final: { label: 'Not changed: differs from final price', variant: 'warning' },
+  differs_from_list: { label: 'Not changed: differs from list price', variant: 'warning' },
+  no_list_price: { label: 'Not changed: no list price', variant: 'warning' },
+  not_gbp: { label: 'Not changed: not GBP', variant: 'warning' },
   no_increase: { label: 'No increase', variant: 'default' },
   archived: { label: 'Archived', variant: 'default' },
 };
@@ -110,7 +111,7 @@ export default function SamiPricingPage() {
       <AdminTableLayout title="Sami pricing" eyebrow="Billing" breadcrumbs={breadcrumbs}>
         <EmptyState
           title="Admin access required"
-          description="Sign in with an admin account to review the Sami price increase."
+          description="Sign in with an admin account."
           illustration={<ShieldCheck className="h-8 w-8" />}
         />
       </AdminTableLayout>
@@ -162,12 +163,25 @@ export default function SamiPricingPage() {
     },
   ];
 
+  const appliedCount = rows.filter((r) => ['applied', 'already_at_new_price', 'owner_final'].includes(r.state)).length;
+  const heldCount = rows.filter((r) => ['differs_from_final', 'differs_from_list', 'no_list_price', 'not_gbp'].includes(r.state)).length;
+
   return (
     <AdminTableLayout
       title="Sami pricing"
-      description="Packages that include Sami: +£5 for Full / core / Full Crash Course packages, +£3 for Mega Special and Double Special. Every other package is left alone."
+      description="+£5 Full, core and Full Crash Course; +£3 Mega and Double Special. Others unchanged."
       eyebrow="Billing"
       breadcrumbs={breadcrumbs}
+      banner={
+        status === 'success' ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <KpiTile size="sm" label="Ready to apply" value={pending} tone="info" />
+            <KpiTile size="sm" label="Applied" value={appliedCount} tone="success" />
+            <KpiTile size="sm" label="Not changed" value={heldCount} tone="warning" hint="Price differs or no list price" />
+            <KpiTile size="sm" label="Packages" value={rows.length} />
+          </div>
+        ) : undefined
+      }
       actions={
         <Button variant="primary" size="sm" disabled={pending === 0 || saving} onClick={() => setConfirmOpen(true)}>
           <Sparkles className="mr-1.5 h-4 w-4" aria-hidden="true" />

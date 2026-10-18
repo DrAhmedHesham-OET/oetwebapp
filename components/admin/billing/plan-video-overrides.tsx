@@ -41,7 +41,7 @@ export function PlanVideoOverrides({ value, onChange, disabled }: PlanVideoOverr
       .catch((error) => {
         if (cancelled) return;
         console.error('Failed to load videos for plan overrides', error);
-        setLoadError('Couldn’t load the video list. Any videos already selected below are kept, just not shown by title.');
+        setLoadError('Couldn’t load the video list. Selected videos are kept, just not shown by title.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -62,32 +62,26 @@ export function PlanVideoOverrides({ value, onChange, disabled }: PlanVideoOverr
 
       <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3">
         <p className="mb-2 text-sm font-semibold text-navy">Always include</p>
-        <p className="mb-2 text-xs text-muted">
-          These videos unlock for every buyer of this plan, even if their profession or the subtests above wouldn’t
-          normally show them.
-        </p>
+        <p className="mb-2 text-xs text-muted">Unlocked for every buyer of this plan, whatever their profession or subtests.</p>
         <VideoScopePicker
           videos={videos}
           selectedIds={value.include}
           onChange={(include) => onChange({ ...value, include })}
           disabled={disabled || loading}
-          emptyHint="No forced includes — this plan follows the subtest/profession scope as normal."
+          emptyHint="None forced. This plan follows the subtest/profession scope."
           selectedHint={(count) => `${count} video${count === 1 ? '' : 's'} force-included on this plan.`}
         />
       </div>
 
       <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-3">
         <p className="mb-2 text-sm font-semibold text-navy">Always exclude</p>
-        <p className="mb-2 text-xs text-muted">
-          These videos stay locked for every buyer of this plan, even if the subtest/profession scope above would
-          otherwise unlock them.
-        </p>
+        <p className="mb-2 text-xs text-muted">Locked for every buyer of this plan, even if the subtest/profession scope would unlock them.</p>
         <VideoScopePicker
           videos={videos}
           selectedIds={value.exclude}
           onChange={(exclude) => onChange({ ...value, exclude })}
           disabled={disabled || loading}
-          emptyHint="No forced excludes — this plan follows the subtest/profession scope as normal."
+          emptyHint="None forced. This plan follows the subtest/profession scope."
           selectedHint={(count) => `${count} video${count === 1 ? '' : 's'} force-excluded on this plan.`}
         />
       </div>

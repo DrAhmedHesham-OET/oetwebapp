@@ -9,10 +9,10 @@ import { Button } from '@/components/admin/ui/button';
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from '@/components/admin/ui/card';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { PageHeader } from '@/components/admin/ui/page-header';
 import { InlineAlert } from '@/components/ui/alert';
 import { NoBillingPermission } from '@/components/admin/billing/no-billing-permission';
@@ -53,8 +53,8 @@ export default function AdminCatalogToolsPage() {
     <AdminPageShell>
       <PageHeader
         eyebrow="Billing"
-        title="OET 2026 Catalog Tools"
-        description="Re-run the canonical seeder against the live database. Idempotent UPSERT on Code: existing rows refresh, missing rows insert, nothing is deleted."
+        title="Catalog seeder"
+        description="Re-run the OET 2026 seeder. Existing rows refresh, nothing is deleted."
         icon={<Database aria-hidden className="h-5 w-5" />}
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
@@ -70,76 +70,63 @@ export default function AdminCatalogToolsPage() {
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Re-seed OET 2026 catalog</CardTitle>
-            <CardDescription>
-              Loads <code>backend/src/OetLearner.Api/Data/Seeds/oet-2026-catalog.json</code> and writes 20
-              BillingPlans + 7 BillingAddOns + matching ContentPackages. Use this after editing the manifest or
-              if an admin accidentally archives a SKU.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-xs text-admin-fg-muted">
-              Safe to run repeatedly. Existing rows are updated in place. The seeder never deletes a row.
-            </p>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            Re-seed catalog
+            <InfoTip label="About the seeder" className="h-7 w-7">
+              <ul className="list-disc space-y-1 pl-4">
+                <li>
+                  Reads <code className="break-all">backend/src/OetLearner.Api/Data/Seeds/oet-2026-catalog.json</code>:
+                  20 plans, 7 add-ons and their packages.
+                </li>
+                <li>Upserts each plan and add-on by <code>Code</code>; nothing is deleted.</li>
+                <li>Refreshes the active plan and add-on version snapshots.</li>
+                <li>Pharmacy is created as draft and hidden.</li>
+                <li>Use it after editing the manifest or if a SKU was archived by mistake.</li>
+              </ul>
+            </InfoTip>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap gap-3">
+            <Button onClick={handleReseed} loading={seeding} disabled={seeding} startIcon={<RotateCcw className="h-4 w-4" />}>
+              {seeding ? 'Re-seeding…' : 'Re-seed now'}
+            </Button>
+          </div>
 
-            <div className="flex flex-wrap gap-3">
-              <Button onClick={handleReseed} loading={seeding} disabled={seeding} startIcon={<RotateCcw className="h-4 w-4" />}>
-                {seeding ? 'Re-seeding…' : 'Re-seed catalog now'}
-              </Button>
-            </div>
+          {errorMessage && (
+            <InlineAlert variant="error" title="Reseed failed">
+              {errorMessage}
+            </InlineAlert>
+          )}
 
-            {errorMessage && (
-              <InlineAlert variant="error" title="Reseed failed">
-                {errorMessage}
-              </InlineAlert>
-            )}
-
-            {result && (
-              <InlineAlert variant="success" title="Catalog seed result">
-                <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
-                  <li>
-                    Plans created: <strong>{result.plansCreated}</strong>
-                  </li>
-                  <li>
-                    Plans updated: <strong>{result.plansUpdated}</strong>
-                  </li>
-                  <li>
-                    Add-ons created: <strong>{result.addOnsCreated}</strong>
-                  </li>
-                  <li>
-                    Add-ons updated: <strong>{result.addOnsUpdated}</strong>
-                  </li>
-                  <li>
-                    Packages created: <strong>{result.packagesCreated}</strong>
-                  </li>
-                  <li>
-                    Packages updated: <strong>{result.packagesUpdated}</strong>
-                  </li>
-                </ul>
-              </InlineAlert>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">What the seeder does</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ul className="list-disc space-y-2 pl-5 text-sm text-admin-fg-default">
-              <li>Reads the canonical OET 2026 JSON manifest.</li>
-              <li>UPSERTs each plan by <code>Code</code>; copies all 16 OET 2026 fields.</li>
-              <li>UPSERTs each add-on by <code>Code</code>; copies eligibility flag + grant fields.</li>
-              <li>Creates / updates matching <code>ContentPackage</code> marketing rows.</li>
-              <li>Refreshes the active <code>BillingPlanVersion</code> / <code>BillingAddOnVersion</code> snapshots.</li>
-              <li>Pharmacy is created with <code>IsDraft=true</code> and <code>IsVisible=false</code>.</li>
-            </ul>
-          </CardContent>
-        </Card>
-      </div>
+          {result && (
+            <InlineAlert variant="success" title="Catalog seed result">
+              <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
+                <li>
+                  Plans created: <strong>{result.plansCreated}</strong>
+                </li>
+                <li>
+                  Plans updated: <strong>{result.plansUpdated}</strong>
+                </li>
+                <li>
+                  Add-ons created: <strong>{result.addOnsCreated}</strong>
+                </li>
+                <li>
+                  Add-ons updated: <strong>{result.addOnsUpdated}</strong>
+                </li>
+                <li>
+                  Packages created: <strong>{result.packagesCreated}</strong>
+                </li>
+                <li>
+                  Packages updated: <strong>{result.packagesUpdated}</strong>
+                </li>
+              </ul>
+            </InlineAlert>
+          )}
+        </CardContent>
+      </Card>
     </AdminPageShell>
   );
 }

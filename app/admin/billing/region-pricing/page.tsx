@@ -9,6 +9,7 @@ import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { DataTable } from '@/components/admin/ui/data-table';
 import { Input } from '@/components/admin/ui/input';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Label } from '@/components/admin/ui/label';
 import {
   Select,
@@ -138,19 +139,29 @@ export default function AdminRegionPricingPage() {
     },
   ];
 
+  const activeCount = rows.filter((r) => r.isActive).length;
+  const regionCount = new Set(rows.map((r) => r.region)).size;
+
   return (
     <AdminTableLayout
       title="Region pricing"
-      description="Per-region price overrides for plans, add-ons, and wallet top-up tiers."
+      description="Regional price overrides for plans, add-ons and wallet tiers."
       breadcrumbs={[
         { label: 'Admin', href: '/admin' },
         { label: 'Billing', href: '/admin/billing' },
         { label: 'Region pricing' },
       ]}
       banner={
+        <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <KpiTile size="sm" label="Price rows" value={rows.length} loading={loading} />
+          <KpiTile size="sm" label="Active" value={activeCount} tone="success" loading={loading} />
+          <KpiTile size="sm" label="Inactive" value={rows.length - activeCount} tone="warning" loading={loading} />
+          <KpiTile size="sm" label="Regions" value={regionCount} tone="info" loading={loading} />
+        </div>
         <Card>
           <CardHeader>
-            <CardTitle>Add or update row</CardTitle>
+            <CardTitle>Add or update</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4 pt-0">
             {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
@@ -215,11 +226,12 @@ export default function AdminRegionPricingPage() {
             </div>
             <div className="flex justify-end">
               <Button onClick={handleAdd} loading={saving} startIcon={<Plus className="h-4 w-4" />}>
-                Add / update row
+                Save row
               </Button>
             </div>
           </CardContent>
         </Card>
+        </div>
       }
     >
       <DataTable

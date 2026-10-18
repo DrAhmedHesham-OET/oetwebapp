@@ -138,7 +138,7 @@ export default function ExpertSpecialtiesPage() {
   return (
     <AdminSettingsLayout
       title="Expert specialties"
-      description="Curate per-expert profession lists. The auto-assigner uses these to route writing reviews to a competent reviewer. An empty list means 'generalist': the expert is eligible for every profession."
+      description="Routes writing reviews by profession. An empty list means generalist (all professions)."
       breadcrumbs={BREADCRUMBS}
       eyebrow="Experts"
       icon={<ShieldCheck className="h-5 w-5" />}
@@ -148,7 +148,7 @@ export default function ExpertSpecialtiesPage() {
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <KpiTile label="Total experts" value={summary.total} icon={<Users className="h-4 w-4" />} />
           <KpiTile label="With specialties" value={summary.withSpecialties} tone="success" />
-          <KpiTile label="Generalists (no list)" value={summary.generalists} tone="warning" />
+          <KpiTile label="Generalists" value={summary.generalists} tone="warning" />
         </div>
       </SettingsSection>
 

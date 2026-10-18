@@ -24,6 +24,7 @@ import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { Textarea } from '@/components/admin/ui/textarea';
 import { Badge } from '@/components/admin/ui/badge';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Card, CardContent } from '@/components/admin/ui/card';
 import {
   Select,
@@ -171,16 +172,12 @@ export default function AdminPricingExperimentsPage() {
     {
       id: 'target',
       header: 'Target',
+      accessorFn: (r) => `${r.targetType}:${r.targetId} ${r.region}`,
       cell: ({ row }) => (
         <span className="text-sm text-admin-fg-muted">
-          {row.original.targetType}:{row.original.targetId}
+          {row.original.targetType}:{row.original.targetId} · {row.original.region}
         </span>
       ),
-    },
-    {
-      accessorKey: 'region',
-      header: 'Region',
-      cell: ({ row }) => <span className="text-sm">{row.original.region}</span>,
     },
     {
       accessorKey: 'rolloutPercent',
@@ -276,7 +273,18 @@ export default function AdminPricingExperimentsPage() {
     setEditing({ ...editing, [k]: v });
   }
 
-  const banner = (
+  const countByStatus = (s: string) => rows.filter((r) => r.status === s).length;
+  const tileHint = statusFilter === '__all__' ? undefined : 'In this view';
+  const tiles = (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <KpiTile label="Running" value={String(countByStatus('running'))} tone="success" loading={loading} size="sm" hint={tileHint} />
+      <KpiTile label="Draft" value={String(countByStatus('draft'))} tone="info" loading={loading} size="sm" hint={tileHint} />
+      <KpiTile label="Paused" value={String(countByStatus('paused'))} tone="warning" loading={loading} size="sm" hint={tileHint} />
+      <KpiTile label="Completed" value={String(countByStatus('completed'))} loading={loading} size="sm" hint={tileHint} />
+    </div>
+  );
+
+  const filterCard = (
     <Card>
       <CardContent>
         {error && (
@@ -322,10 +330,17 @@ export default function AdminPricingExperimentsPage() {
     </Card>
   );
 
+  const banner = (
+    <div className="space-y-4">
+      {tiles}
+      {filterCard}
+    </div>
+  );
+
   return (
     <AdminTableLayout
       title="Pricing experiments"
-      description="A/B price tests with FX-aware variants. Deterministic per-user assignment by SHA-256 hash."
+      description="A/B price tests. Each user always gets the same variant."
       breadcrumbs={[
         { label: 'Admin', href: '/admin' },
         { label: 'Pricing experiments' },
@@ -419,7 +434,7 @@ export default function AdminPricingExperimentsPage() {
                 placeholder='[{"code":"control","weight":50,"priceMultiplier":1.0}]'
               />
               <p className="text-xs text-admin-fg-muted">
-                Each variant: <code className="font-mono">{`{ code, weight, priceMultiplier, currency? }`}</code>. Weight determines split; priceMultiplier scales base price; optional currency triggers FX conversion.
+                Per variant: <code className="font-mono">{`{ code, weight, priceMultiplier, currency? }`}</code>. Weight sets the split; priceMultiplier scales the base price; currency (optional) converts via FX.
               </p>
             </div>
             <DialogFooter>

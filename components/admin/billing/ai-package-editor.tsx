@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input, Select, Checkbox } from '@/components/ui/form-controls';
 import { InlineAlert } from '@/components/ui/alert';
 import { Modal } from '@/components/ui/modal';
+import { TabPanel, Tabs, type Tab } from '@/components/ui/tabs';
 import { BillingArchiveDialog, needsArchiveConfirmation } from './confirm-dialog';
 import {
   CatalogVersionHistoryDrawer,
@@ -19,6 +20,8 @@ import {
   AddOnIdentityFields,
   AddOnRowActions,
   AddOnStatusBadge,
+  BlockHeading,
+  CatalogStatusTiles,
   READ_ONLY_BILLING_MESSAGE,
   sortByDisplayOrder,
   useAddOnHardDelete,
@@ -50,6 +53,13 @@ const IDENTITY_COPY: AddOnIdentityCopy = {
   managedNoteTestId: 'ai-package-managed-note',
   managedNoteTail: 'Price, currency, validity, status and entitlements stay editable here.',
 };
+
+// Local tabs of the AI package modal. All form state stays in AiPackageEditor; a tab only decides what is shown.
+const AI_PACKAGE_TABS: Tab[] = [
+  { id: 'aipkg-basics', label: 'Basics' },
+  { id: 'aipkg-grants', label: 'Grants' },
+  { id: 'aipkg-features', label: 'Features' },
+];
 
 const describeDelete = (row: AddOnDeleteTarget) =>
   `Permanently removes "${row.name}" (${row.code}): the AI package add-on row, all its version history, and the linked content package. This cannot be undone. If the package has any historical subscription items or quotes, the server will refuse and ask you to archive instead.`;
@@ -240,6 +250,7 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
   const [feedback, setFeedback] = useState<CatalogFeedback | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [aiTab, setAiTab] = useState('aipkg-basics');
   const [form, setForm] = useState<FormState>(emptyForm);
   const [saving, setSaving] = useState(false);
   const deletion = useAddOnHardDelete({ canWrite, label: 'AI package', reload: load, setFeedback });
@@ -253,12 +264,14 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
 
   const openCreate = useCallback(() => {
     setForm(emptyForm());
+    setAiTab('aipkg-basics');
     setFeedback(null);
     setModalOpen(true);
   }, []);
 
   const openEdit = useCallback((row: AdminAddOnRow) => {
     setForm(toForm(row));
+    setAiTab('aipkg-basics');
     setFeedback(null);
     setModalOpen(true);
   }, []);
@@ -282,6 +295,8 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
     }
     const basics = validateNameAndPrice(form.name, form.price);
     if (!basics.ok) {
+      // The name and price live on Basics, so open that tab to show the field.
+      setAiTab('aipkg-basics');
       setFeedback({ tone: 'error', message: basics.message });
       return;
     }
@@ -339,11 +354,7 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
 
   return (
     <div className="space-y-4" data-testid="ai-package-editor">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">
-          AI grading packages shown on the learner <strong>AI Credits</strong> tab. Group, entitlements, and feature
-          bullets are fully editable — no raw JSON or code-naming conventions.
-        </p>
+      <div className="flex justify-end">
         <Button variant="primary" onClick={openCreate} disabled={!canWrite}>
           <Plus className="mr-1 h-4 w-4" /> New AI package
         </Button>
@@ -351,7 +362,7 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
 
       {!canWrite ? (
         <InlineAlert variant="info" title="Read-only access">
-          You can review AI packages, but saving changes requires Billing catalog write permission.
+          Saving needs Billing catalog write permission.
         </InlineAlert>
       ) : null}
 
@@ -367,13 +378,14 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
         </InlineAlert>
       ) : null}
 
+      <CatalogStatusTiles rows={rows} label="AI packages" />
+
       <Card className="overflow-hidden p-0">
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-border text-sm">
             <thead className="bg-admin-bg-subtle">
               <tr className="text-left text-xs font-semibold uppercase tracking-[0.12em] text-muted">
                 <th scope="col" className="px-3 py-3">Name</th>
-                <th scope="col" className="px-3 py-3">Group</th>
                 <th scope="col" className="px-3 py-3">Price</th>
                 <th scope="col" className="px-3 py-3">Includes</th>
                 <th scope="col" className="px-3 py-3">Validity</th>
@@ -383,9 +395,9 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
             </thead>
             <tbody className="divide-y divide-border bg-surface">
               {status === 'loading' ? (
-                <tr><td colSpan={7} className="px-4 py-8 text-center text-muted">Loading…</td></tr>
+                <tr><td colSpan={6} className="px-4 py-8 text-center text-muted">Loading…</td></tr>
               ) : sortedRows.length === 0 ? (
-                <tr><td colSpan={7} className="px-4 py-8 text-center text-muted">No AI packages yet. Create one to populate the learner AI Credits tab.</td></tr>
+                <tr><td colSpan={6} className="px-4 py-8 text-center text-muted">No AI packages yet.</td></tr>
               ) : (
                 sortedRows.map((row) => {
                   const includes = describeAiPackageIncludes(row.grantEntitlements);
@@ -395,8 +407,8 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
                         <div className="font-semibold text-navy">{row.name}</div>
                         <div className="text-xs text-muted">{row.code}</div>
                         <CatalogVersionMeta versionCount={row.versionCount} activeVersionNumber={row.activeVersionNumber} latestVersionNumber={row.latestVersionNumber} />
+                        <Badge variant="info" className="mt-1">{row.aiPackageGroup || 'full'}</Badge>
                       </td>
-                      <td className="px-3 py-3"><Badge variant="info">{row.aiPackageGroup || 'full'}</Badge></td>
                       <td className="px-3 py-3 tabular-nums">{row.currency} {row.price}</td>
                       <td className="px-3 py-3 text-xs" data-testid={`ai-package-includes-${row.code}`}>
                         {includes.length > 0
@@ -428,39 +440,42 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
             <InlineAlert variant="error" title="Error">{feedback.message}</InlineAlert>
           ) : null}
 
-          <AddOnIdentityFields
-            form={form}
-            copyManaged={copyManaged}
-            copy={IDENTITY_COPY}
-            onFieldChange={(field, value) => setField(field, value)}
-          />
+          <Tabs tabs={AI_PACKAGE_TABS} activeTab={aiTab} onChange={setAiTab} ariaLabel="AI package sections" />
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Input label="Price" inputMode="decimal" value={form.price} onChange={(e) => setField('price', e.target.value)} placeholder="19" />
-            <Input label="Currency" value={form.currency} maxLength={3} onChange={(e) => setField('currency', e.target.value.toUpperCase())} className="uppercase" />
-            <Input label="Validity (days)" inputMode="numeric" value={form.validityDays} onChange={(e) => setField('validityDays', e.target.value)} hint="180+ shows as “6-month”." />
-          </div>
+          <TabPanel id="aipkg-basics" activeTab={aiTab} className="space-y-5">
+            <AddOnIdentityFields
+              form={form}
+              copyManaged={copyManaged}
+              copy={IDENTITY_COPY}
+              onFieldChange={(field, value) => setField(field, value)}
+            />
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Select label="Group" value={form.group} onChange={(e) => setField('group', e.target.value)} options={GROUP_OPTIONS} />
-            <Select label="Status" value={form.status} onChange={(e) => setField('status', e.target.value)} options={STATUS_OPTIONS} />
-            <Input label="Display order" inputMode="numeric" value={form.displayOrder} onChange={(e) => setField('displayOrder', e.target.value)} />
-          </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Input label="Price" inputMode="decimal" value={form.price} onChange={(e) => setField('price', e.target.value)} placeholder="19" />
+              <Input label="Currency" value={form.currency} maxLength={3} onChange={(e) => setField('currency', e.target.value.toUpperCase())} className="uppercase" />
+              <Input label="Validity (days)" inputMode="numeric" value={form.validityDays} onChange={(e) => setField('validityDays', e.target.value)} hint="180+ shows as “6-month”." />
+            </div>
 
-          <div className="rounded-2xl border border-border bg-background-light/50 p-4">
-            <p className="mb-3 text-sm font-semibold text-navy">Entitlements granted on purchase</p>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Select label="Group" value={form.group} onChange={(e) => setField('group', e.target.value)} options={GROUP_OPTIONS} />
+              <Select label="Status" value={form.status} onChange={(e) => setField('status', e.target.value)} options={STATUS_OPTIONS} />
+              <Input label="Display order" inputMode="numeric" value={form.displayOrder} onChange={(e) => setField('displayOrder', e.target.value)} />
+            </div>
+          </TabPanel>
+
+          <TabPanel id="aipkg-grants" activeTab={aiTab} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-3">
               <Input label="Shared credits" inputMode="numeric" value={form.sharedCredits} onChange={(e) => setField('sharedCredits', e.target.value)} hint="Any sub-test. Writing/Speaking cost 2 Shared." />
-              <Input label="Flexible W/S credits" inputMode="numeric" value={form.flexibleCredits} onChange={(e) => setField('flexibleCredits', e.target.value)} hint="Writing or Speaking only. 1 letter/card = 2 credits. Cannot fund Listening/Reading." />
-              <Input label="Writing credits" inputMode="numeric" value={form.writingCredits} onChange={(e) => setField('writingCredits', e.target.value)} hint="1 letter = 2 credits (e.g. 6 credits = 3 letters)" />
-              <Input label="AI Speaking Credits (practice)" inputMode="numeric" value={form.speakingCredits} onChange={(e) => setField('speakingCredits', e.target.value)} hint="Self-practice cards + exam fallback; 1 card = 2 credits, full two-card exam = 4" />
-              <Input label="Full Mock Exam Credits" inputMode="numeric" value={form.mocks} onChange={(e) => setField('mocks', e.target.value)} hint="For Speaking: 1 credit = 1 whole two-card exam (Card A + B), separate from AI Speaking Credits above" />
-              <Input label="Listening tests" inputMode="numeric" value={form.listeningTests} onChange={(e) => setField('listeningTests', e.target.value)} hint="Blank = none. Use Unlimited Listening instead of a blank count." disabled={form.unlimitedListening} />
-              <Input label="Reading tests" inputMode="numeric" value={form.readingTests} onChange={(e) => setField('readingTests', e.target.value)} hint="Blank = none. Use Unlimited Reading instead of a blank count." disabled={form.unlimitedReading} />
+              <Input label="Flexible W/S credits" inputMode="numeric" value={form.flexibleCredits} onChange={(e) => setField('flexibleCredits', e.target.value)} hint="Writing/Speaking only, 2 per letter or card. Cannot fund Listening/Reading." />
+              <Input label="Writing credits" inputMode="numeric" value={form.writingCredits} onChange={(e) => setField('writingCredits', e.target.value)} hint="2 credits per letter (6 credits = 3 letters)." />
+              <Input label="AI Speaking Credits (practice)" inputMode="numeric" value={form.speakingCredits} onChange={(e) => setField('speakingCredits', e.target.value)} hint="Self-practice and exam fallback: 2 per card, 4 per two-card exam." />
+              <Input label="Full Mock Exam Credits" inputMode="numeric" value={form.mocks} onChange={(e) => setField('mocks', e.target.value)} hint="Speaking: 1 credit = 1 two-card exam (Card A + B), separate from AI Speaking Credits." />
+              <Input label="Listening tests" inputMode="numeric" value={form.listeningTests} onChange={(e) => setField('listeningTests', e.target.value)} hint="Blank = none. For no limit, use Unlimited Listening." disabled={form.unlimitedListening} />
+              <Input label="Reading tests" inputMode="numeric" value={form.readingTests} onChange={(e) => setField('readingTests', e.target.value)} hint="Blank = none. For no limit, use Unlimited Reading." disabled={form.unlimitedReading} />
               <Input label="Pass-guarantee (months)" inputMode="numeric" value={form.passGuaranteeMonths} onChange={(e) => setField('passGuaranteeMonths', e.target.value)} />
               <Input label="Package type (advanced)" value={form.packageType} onChange={(e) => setField('packageType', e.target.value)} hint="Defaults to the group." />
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-3">
               <Checkbox label="Unlimited Listening" checked={form.unlimitedListening} onChange={(e) => setField('unlimitedListening', e.target.checked)} />
               <Checkbox label="Unlimited Reading" checked={form.unlimitedReading} onChange={(e) => setField('unlimitedReading', e.target.checked)} />
               <Checkbox label="Unlimited Writing/Speaking grading" checked={form.unlimitedGrading} onChange={(e) => setField('unlimitedGrading', e.target.checked)} />
@@ -468,14 +483,14 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
               <Checkbox label="AI feedback reports" checked={form.feedbackReports} onChange={(e) => setField('feedbackReports', e.target.checked)} />
               <Checkbox label="Personalised study recs" checked={form.personalisedStudyRecs} onChange={(e) => setField('personalisedStudyRecs', e.target.checked)} />
             </div>
-          </div>
+          </TabPanel>
 
-          <div className="rounded-2xl border border-border bg-background-light/50 p-4">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-navy">Feature bullets</p>
-              <Button variant="secondary" size="sm" onClick={addFeature}><Plus className="mr-1 h-4 w-4" /> Add bullet</Button>
-            </div>
-            <p className="mb-3 text-xs text-muted">Shown on the package card. Leave empty to auto-generate from the entitlements above.</p>
+          <TabPanel id="aipkg-features" activeTab={aiTab}>
+            <BlockHeading
+              title="Feature bullets"
+              tip="Shown on the package card. Leave empty to auto-generate from the entitlements."
+              action={<Button variant="secondary" size="sm" onClick={addFeature}><Plus className="mr-1 h-4 w-4" /> Add bullet</Button>}
+            />
             <div className="space-y-2">
               {form.features.length === 0 ? (
                 <p className="text-xs italic text-muted">No custom bullets — features will be auto-generated.</p>
@@ -490,7 +505,7 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
                 ))
               )}
             </div>
-          </div>
+          </TabPanel>
 
           <div className="flex items-center justify-end gap-3 pt-2">
             <Button variant="secondary" onClick={() => setModalOpen(false)} disabled={saving}>Cancel</Button>

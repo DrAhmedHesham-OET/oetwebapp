@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card';
 import { Input, Select, Textarea, Checkbox } from '@/components/ui/form-controls';
 import { InlineAlert } from '@/components/ui/alert';
 import { Modal } from '@/components/ui/modal';
+import { TabPanel, Tabs, type Tab } from '@/components/ui/tabs';
 import { BillingArchiveDialog, needsArchiveConfirmation } from './confirm-dialog';
 import {
   CatalogVersionHistoryDrawer,
@@ -18,6 +19,8 @@ import {
   AddOnIdentityFields,
   AddOnRowActions,
   AddOnStatusBadge,
+  BlockHeading,
+  CatalogStatusTiles,
   ORIGINAL_PRICE_ERROR,
   READ_ONLY_BILLING_MESSAGE,
   intOr,
@@ -61,6 +64,13 @@ const IDENTITY_COPY: AddOnIdentityCopy = {
   managedNoteTestId: 'addon-package-managed-note',
   managedNoteTail: 'Price, currency, interval and status stay editable here.',
 };
+
+// Local tabs of the add-on modal. All form state stays in AddOnCatalogEditor; a tab only decides what is shown.
+const ADDON_TABS: Tab[] = [
+  { id: 'addon-basics', label: 'Basics' },
+  { id: 'addon-grants', label: 'Grants' },
+  { id: 'addon-catalog', label: 'OET 2026' },
+];
 
 const describeDelete = (row: AddOnDeleteTarget) =>
   `Permanently removes "${row.name}" (${row.code}): the add-on row, all its version history, and the linked content package. This cannot be undone. If the add-on has any historical subscription items or quotes, the server will refuse and ask you to archive instead.`;
@@ -187,6 +197,7 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
   const { rows, status, loadError, load } = useAddOnRows<AdminAddOnRow>({ aiPackages: false, failureMessage: 'Failed to load add-ons.' });
   const [feedback, setFeedback] = useState<CatalogFeedback | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [addOnTab, setAddOnTab] = useState('addon-basics');
   const [form, setForm] = useState<FormState>(emptyForm);
   const [saving, setSaving] = useState(false);
   const deletion = useAddOnHardDelete({ canWrite, label: 'add-on', reload: load, setFeedback });
@@ -209,32 +220,34 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
     setForm((prev) => ({ ...prev, [key]: value }));
   }, []);
 
-  const openCreate = useCallback(() => { setForm(emptyForm()); setFeedback(null); setModalOpen(true); }, []);
-  const openEdit = useCallback((row: AdminAddOnRow) => { setForm(toForm(row)); setFeedback(null); setModalOpen(true); }, []);
+  const openCreate = useCallback(() => { setForm(emptyForm()); setAddOnTab('addon-basics'); setFeedback(null); setModalOpen(true); }, []);
+  const openEdit = useCallback((row: AdminAddOnRow) => { setForm(toForm(row)); setAddOnTab('addon-basics'); setFeedback(null); setModalOpen(true); }, []);
 
   const handleSave = useCallback(async (archiveConfirmed = false) => {
     if (!canWrite) { setFeedback({ tone: 'error', message: READ_ONLY_BILLING_MESSAGE }); return; }
+    // A validation error opens the tab that holds the field, so it is never hidden behind another tab.
+    const fail = (tab: string, message: string) => { setAddOnTab(tab); setFeedback({ tone: 'error', message }); };
     const basics = validateNameAndPrice(form.name, form.price);
-    if (!basics.ok) { setFeedback({ tone: 'error', message: basics.message }); return; }
+    if (!basics.ok) { fail('addon-basics', basics.message); return; }
     const { name, price } = basics;
 
     // Blank means "no strikethrough" and is sent as 0 (see parseOriginalPriceGbp).
     const originalPriceGbp = parseOriginalPriceGbp(form.originalPriceGbp);
-    if (originalPriceGbp === null) { setFeedback({ tone: 'error', message: ORIGINAL_PRICE_ERROR }); return; }
+    if (originalPriceGbp === null) { fail('addon-catalog', ORIGINAL_PRICE_ERROR); return; }
 
     const quantityStep = Number(form.quantityStep.trim());
     if (!Number.isInteger(quantityStep) || quantityStep < 1) {
-      setFeedback({ tone: 'error', message: 'Quantity step must be a whole number, 1 or more.' });
+      fail('addon-grants', 'Quantity step must be a whole number, 1 or more.');
       return;
     }
     const compatibleCodes = form.compatiblePlanCodes.split(',').map((c) => c.trim()).filter(Boolean);
     const maxQ = form.maxQuantity.trim() === '' ? null : intOr(form.maxQuantity);
     if (maxQ !== null && maxQ < quantityStep) {
-      setFeedback({ tone: 'error', message: 'Max quantity must be at least the quantity step, or blank for unlimited.' });
+      fail('addon-grants', 'Max quantity must be at least the quantity step, or blank for unlimited.');
       return;
     }
     const grantProblem = grantEntitlementsError(form.grantEntitlementsJson);
-    if (grantProblem) { setFeedback({ tone: 'error', message: `Grant entitlements JSON: ${grantProblem}` }); return; }
+    if (grantProblem) { fail('addon-grants', `Grant entitlements JSON: ${grantProblem}`); return; }
 
     // Archiving needs a typed confirmation, but only when the stored add-on is not archived already.
     const storedStatus = form.id ? rows.find((row) => row.id === form.id)?.status : undefined;
@@ -291,13 +304,12 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
 
   return (
     <div className="space-y-4" data-testid="addon-catalog-editor">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">Add-ons shown on the learner <strong>Credits &amp; Add-ons</strong> tab (review credits, extras). AI packages have their own tab.</p>
+      <div className="flex justify-end">
         <Button variant="primary" onClick={openCreate} disabled={!canWrite}><Plus className="mr-1 h-4 w-4" /> New add-on</Button>
       </div>
 
       {!canWrite ? (
-        <InlineAlert variant="info" title="Read-only access">Saving changes requires Billing catalog write permission.</InlineAlert>
+        <InlineAlert variant="info" title="Read-only access">Saving needs Billing catalog write permission.</InlineAlert>
       ) : null}
       {feedback ? (
         <InlineAlert variant={feedback.tone === 'success' ? 'success' : 'error'} title={feedback.tone === 'success' ? 'Saved' : 'Error'}>{feedback.message}</InlineAlert>
@@ -305,6 +317,8 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
       {status === 'error' ? (
         <InlineAlert variant="error" title="Couldn’t load add-ons">{loadError ?? 'An unexpected error occurred.'}</InlineAlert>
       ) : null}
+
+      <CatalogStatusTiles rows={rows} label="Add-ons" />
 
       <Card className="overflow-hidden p-0">
         <div className="overflow-x-auto">
@@ -356,58 +370,69 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
         <div className="space-y-5">
           {feedback && feedback.tone === 'error' ? <InlineAlert variant="error" title="Error">{feedback.message}</InlineAlert> : null}
 
-          <AddOnIdentityFields
-            form={form}
-            copyManaged={copyManaged}
-            copy={IDENTITY_COPY}
-            onFieldChange={(field, value) => setField(field, value)}
-          />
+          <Tabs tabs={ADDON_TABS} activeTab={addOnTab} onChange={setAddOnTab} ariaLabel="Add-on sections" />
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Input label="Price" inputMode="decimal" value={form.price} onChange={(e) => setField('price', e.target.value)} />
-            <Input label="Currency" value={form.currency} maxLength={3} onChange={(e) => setField('currency', e.target.value.toUpperCase())} className="uppercase" />
-            <Select label="Interval" value={form.interval} onChange={(e) => setField('interval', e.target.value)} options={INTERVAL_OPTIONS} />
-            <Input
-              label="Grant credits"
-              inputMode="numeric"
-              value={form.grantCredits}
-              onChange={(e) => setField('grantCredits', e.target.value)}
-              hint="Review credits per purchase (the legacy AI-credit counter if the entitlement JSON has ai_credits). Not AI Writing/Speaking credits - those come only from AI packages."
+          <TabPanel id="addon-basics" activeTab={addOnTab} className="space-y-5">
+            <AddOnIdentityFields
+              form={form}
+              copyManaged={copyManaged}
+              copy={IDENTITY_COPY}
+              onFieldChange={(field, value) => setField(field, value)}
             />
-            <Input label="Duration (days)" inputMode="numeric" value={form.durationDays} onChange={(e) => setField('durationDays', e.target.value)} hint="0 = no expiry" />
-            <Select label="Add-on kind" value={form.addonKind} onChange={(e) => setField('addonKind', e.target.value)} options={addonKindOptions} hint="Blank keeps the stored kind." />
-            <Input label="Display order" inputMode="numeric" value={form.displayOrder} onChange={(e) => setField('displayOrder', e.target.value)} />
-            <Input label="Quantity step" inputMode="numeric" value={form.quantityStep} onChange={(e) => setField('quantityStep', e.target.value)} hint="Whole number, 1 or more." />
-            <Input label="Max quantity" inputMode="numeric" value={form.maxQuantity} onChange={(e) => setField('maxQuantity', e.target.value)} hint="Blank = unlimited. At least the quantity step." />
-            <Select label="Status" value={form.status} onChange={(e) => setField('status', e.target.value)} options={STATUS_OPTIONS} />
-          </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Checkbox label="Recurring" checked={form.isRecurring} onChange={(e) => setField('isRecurring', e.target.checked)} />
-            <Checkbox label="Applies to all plans" checked={form.appliesToAllPlans} onChange={(e) => setField('appliesToAllPlans', e.target.checked)} />
-            <Checkbox label="Stackable" checked={form.isStackable} onChange={(e) => setField('isStackable', e.target.checked)} />
-          </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Input label="Price" inputMode="decimal" value={form.price} onChange={(e) => setField('price', e.target.value)} />
+              <Input label="Currency" value={form.currency} maxLength={3} onChange={(e) => setField('currency', e.target.value.toUpperCase())} className="uppercase" />
+              <Select label="Interval" value={form.interval} onChange={(e) => setField('interval', e.target.value)} options={INTERVAL_OPTIONS} />
+              <Input label="Duration (days)" inputMode="numeric" value={form.durationDays} onChange={(e) => setField('durationDays', e.target.value)} hint="0 = no expiry" />
+              <Input label="Display order" inputMode="numeric" value={form.displayOrder} onChange={(e) => setField('displayOrder', e.target.value)} />
+              <Select label="Status" value={form.status} onChange={(e) => setField('status', e.target.value)} options={STATUS_OPTIONS} />
+            </div>
 
-          {!form.appliesToAllPlans ? (
-            <Input label="Compatible plan codes (comma-separated)" value={form.compatiblePlanCodes} onChange={(e) => setField('compatiblePlanCodes', e.target.value)} placeholder="premium-monthly, premium-yearly" />
-          ) : null}
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Checkbox label="Recurring" checked={form.isRecurring} onChange={(e) => setField('isRecurring', e.target.checked)} />
+              <Checkbox label="Applies to all plans" checked={form.appliesToAllPlans} onChange={(e) => setField('appliesToAllPlans', e.target.checked)} />
+              <Checkbox label="Stackable" checked={form.isStackable} onChange={(e) => setField('isStackable', e.target.checked)} />
+            </div>
 
-          <Textarea
-            label="Grant entitlements JSON"
-            value={form.grantEntitlementsJson}
-            onChange={(e) => setField('grantEntitlementsJson', e.target.value)}
-            rows={4}
-            spellCheck={false}
-            className="font-mono text-xs"
-            error={grantJsonError ?? undefined}
-            hint="Advanced. What a purchase grants, as a JSON object. Blank saves an empty object."
-          />
+            {!form.appliesToAllPlans ? (
+              <Input label="Compatible plan codes (comma-separated)" value={form.compatiblePlanCodes} onChange={(e) => setField('compatiblePlanCodes', e.target.value)} placeholder="premium-monthly, premium-yearly" />
+            ) : null}
+          </TabPanel>
 
-          <div className="rounded-2xl border border-border bg-background-light/50 p-4">
-            <p className="mb-1 text-sm font-semibold text-navy">OET 2026 catalog</p>
-            <p className="mb-3 text-xs text-muted">
-              The “was £X” strikethrough, parent-eligibility enforcement, and per-purchase entitlement increments.
-            </p>
+          <TabPanel id="addon-grants" activeTab={addOnTab} className="space-y-5">
+            <div>
+              <BlockHeading
+                title="Granted per purchase"
+                tip="Grant credits are review credits (the legacy AI-credit counter when the entitlement JSON has ai_credits). AI Writing/Speaking credits come only from AI packages."
+              />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input
+                  label="Grant credits"
+                  inputMode="numeric"
+                  value={form.grantCredits}
+                  onChange={(e) => setField('grantCredits', e.target.value)}
+                  hint="Review credits per purchase."
+                />
+                <Select label="Add-on kind" value={form.addonKind} onChange={(e) => setField('addonKind', e.target.value)} options={addonKindOptions} hint="Blank keeps the stored kind." />
+                <Input label="Quantity step" inputMode="numeric" value={form.quantityStep} onChange={(e) => setField('quantityStep', e.target.value)} hint="Whole number, 1 or more." />
+                <Input label="Max quantity" inputMode="numeric" value={form.maxQuantity} onChange={(e) => setField('maxQuantity', e.target.value)} hint="Blank = unlimited. At least the quantity step." />
+              </div>
+            </div>
+
+            <Textarea
+              label="Grant entitlements JSON"
+              value={form.grantEntitlementsJson}
+              onChange={(e) => setField('grantEntitlementsJson', e.target.value)}
+              rows={4}
+              spellCheck={false}
+              className="font-mono text-xs"
+              error={grantJsonError ?? undefined}
+              hint="Advanced. JSON object; blank saves an empty object."
+            />
+          </TabPanel>
+
+          <TabPanel id="addon-catalog" activeTab={addOnTab} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-3">
               <Input
                 label="Original price £ (was)"
@@ -431,7 +456,7 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
                 />
               </div>
             </div>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               <Input
                 label="Letters granted per purchase"
                 inputMode="numeric"
@@ -447,7 +472,7 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
                 hint="Adds to the learner's live speaking session counter. Not AI Speaking credits."
               />
             </div>
-          </div>
+          </TabPanel>
 
           <div className="flex items-center justify-end gap-3 pt-2">
             <Button variant="secondary" onClick={() => setModalOpen(false)} disabled={saving}>Cancel</Button>

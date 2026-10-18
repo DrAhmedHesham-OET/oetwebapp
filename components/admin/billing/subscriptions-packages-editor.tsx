@@ -7,10 +7,12 @@ import { Badge, statusToTone } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
 import { Input } from '@/components/admin/ui/input';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { LinesTextarea } from '@/components/admin/ui/lines-textarea';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { Textarea } from '@/components/admin/ui/textarea';
 import { InlineAlert } from '@/components/ui/alert';
+import { TabPanel, Tabs, type Tab } from '@/components/ui/tabs';
 import {
   fetchAdminBillingAddOns,
   fetchAdminCatalogPresentation,
@@ -43,8 +45,6 @@ const sectionTitle = 'text-base font-bold text-admin-fg-default';
 const fieldLabel = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-admin-fg-muted';
 const touchBtn = 'min-h-11 sm:min-h-0';
 const BILLING_PRICING_HREF = '/admin/billing/pricing';
-const DEFAULT_TEXT_HINT = 'Leave empty to use the default text.';
-const LIST_HINT = 'One per line. Clear the box to show none; use Reset this package to restore the default.';
 
 // Server limits (CatalogPresentationDocument). The server rejects over-limit input, so the
 // editor checks them first and keeps Save disabled instead of failing the whole request.
@@ -512,6 +512,8 @@ export function SubscriptionsPackagesEditor({ canWrite = true }: { canWrite?: bo
   const [selectedCode, setSelectedCode] = useState('');
   const [query, setQuery] = useState('');
   const [archiveOpen, setArchiveOpen] = useState(false);
+  // Local tab of the editor (Copy, Pricing, Headings). The overlay and billing drafts live in this component, not in a tab.
+  const [pkgTab, setPkgTab] = useState('pkg-copy');
   const aliveRef = useRef(true);
 
   const hydrate = useCallback(
@@ -880,16 +882,28 @@ export function SubscriptionsPackagesEditor({ canWrite = true }: { canWrite?: bo
       .join('; ')} off sale. Existing purchases are kept and you can set the status back to Active later. ` +
     'The server may refuse to archive a plan that still has active subscribers.';
 
+  // Field errors sit in their own tab, so the tab label says how many it holds.
+  const copyErrorCount = Object.keys(fieldErrors).length;
+  const pricingErrorCount = Object.keys(draftErrors).length;
+  const packageTabs: Tab[] = [
+    { id: 'pkg-copy', label: copyErrorCount > 0 ? `Copy · ${copyErrorCount} to fix` : 'Copy' },
+    { id: 'pkg-pricing', label: pricingErrorCount > 0 ? `Pricing · ${pricingErrorCount} to fix` : 'Pricing' },
+    { id: 'pkg-headings', label: 'Headings' },
+  ];
+
   return (
     <div className="space-y-6">
       <div className="sticky top-0 z-20 flex items-center justify-between gap-2 rounded-2xl border border-admin-border bg-admin-bg-surface/95 px-3 py-2 shadow-sm backdrop-blur sm:px-4 sm:py-3">
-        <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-1">
           <p aria-live="polite" className="truncate text-sm font-semibold text-admin-fg-default">
             {statusText}
           </p>
-          <p className="hidden text-xs text-admin-fg-muted sm:block">
-            Changes apply to every learner surface and to Billing/Pricing when saved.
-          </p>
+          <InfoTip label="About saving">
+            Saving updates the same package everywhere it appears: learner Subscriptions, Catalog, Marketplace packages and AI
+            packages, checkout and plan names, and Billing &amp; Pricing, where the plan name and description become read-only
+            copies of this text. Price, currency, interval and status are saved to the billing record that checkout reads. The
+            mobile apps pick the changes up the next time they refresh.
+          </InfoTip>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Button
@@ -917,16 +931,9 @@ export function SubscriptionsPackagesEditor({ canWrite = true }: { canWrite?: bo
         </div>
       </div>
 
-      <p className="text-sm text-admin-fg-muted">
-        Saving updates the same package everywhere it appears: learner Subscriptions, Catalog, Marketplace packages and AI
-        packages, checkout and plan names, and Billing &amp; Pricing, where the plan name and description become read-only
-        copies of this text. Price, currency, interval and status are saved to the billing record that checkout reads. The
-        mobile apps pick the changes up the next time they refresh.
-      </p>
-
       {!canWrite ? (
         <InlineAlert variant="warning">
-          You have read-only billing access. You can review package copy, but saving is disabled.
+          Read-only billing access: you can review package copy, but saving is disabled.
         </InlineAlert>
       ) : null}
 
@@ -967,7 +974,10 @@ export function SubscriptionsPackagesEditor({ canWrite = true }: { canWrite?: bo
             <button
               key={candidate.code}
               type="button"
-              onClick={() => setSelectedCode(candidate.code)}
+              onClick={() => {
+                setSelectedCode(candidate.code);
+                if (pkgTab === 'pkg-headings') setPkgTab('pkg-copy');
+              }}
               className="mr-3 min-h-11 font-semibold underline underline-offset-2 sm:min-h-0"
             >
               {candidate.base.name}
@@ -976,319 +986,329 @@ export function SubscriptionsPackagesEditor({ canWrite = true }: { canWrite?: bo
         </InlineAlert>
       ) : null}
 
-      <Card>
-        <CardContent className="space-y-4 pt-6">
-          <h2 className={sectionTitle}>Select a package</h2>
-          <Input
-            label="Search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search packages by name, code, or section..."
-            startIcon={<Search className="h-4 w-4" />}
-          />
-          <NativeSelect label="Package" value={entry.code} onChange={(e) => setSelectedCode(e.target.value)}>
-            {WEBSITE_SECTIONS.map((section) => {
-              const group = filteredEntries.filter((candidate) => !candidate.isCustom && candidate.base.section === section.key);
-              if (group.length === 0) return null;
-              return (
-                <optgroup key={section.key} label={section.title}>
-                  {group.map((candidate) => (
-                    <option key={candidate.code} value={candidate.code}>
-                      {optionLabel(candidate)}
+      <Tabs tabs={packageTabs} activeTab={pkgTab} onChange={setPkgTab} ariaLabel="Package sections" />
+
+      {pkgTab !== 'pkg-headings' ? (
+        <Card>
+          <CardContent className="space-y-4 pt-6">
+            <div className="grid gap-4 md:grid-cols-2">
+              <Input
+                label="Search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search by name, code or section"
+                startIcon={<Search className="h-4 w-4" />}
+              />
+              <NativeSelect label="Package" value={entry.code} onChange={(e) => setSelectedCode(e.target.value)}>
+                {WEBSITE_SECTIONS.map((section) => {
+                  const group = filteredEntries.filter((candidate) => !candidate.isCustom && candidate.base.section === section.key);
+                  if (group.length === 0) return null;
+                  return (
+                    <optgroup key={section.key} label={section.title}>
+                      {group.map((candidate) => (
+                        <option key={candidate.code} value={candidate.code}>
+                          {optionLabel(candidate)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  );
+                })}
+                {customGroup.length > 0 ? (
+                  <optgroup label="Other plans">
+                    {customGroup.map((candidate) => (
+                      <option key={candidate.code} value={candidate.code}>
+                        {optionLabel(candidate)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+              </NativeSelect>
+            </div>
+
+            <div className="flex flex-wrap items-start justify-between gap-2 border-t border-admin-border pt-4">
+              <div className="min-w-0">
+                <h2 className={sectionTitle}>{resolved.name}</h2>
+                <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-admin-fg-muted">
+                  <span className="font-medium">{entry.code}</span>
+                  {entry.isCustom ? <Badge variant="info" size="sm">Custom plan</Badge> : null}
+                  {hasOverrides ? <Badge variant="primary" size="sm">Customised</Badge> : null}
+                  {live ? <Badge variant={statusToTone(live.status)} size="sm">{live.status || 'no status'}</Badge> : null}
+                </p>
+              </div>
+              <div className="flex items-center gap-1">
+                {pkgTab === 'pkg-copy' ? (
+                  <InfoTip label="About package copy fields">
+                    Leave a text field empty to use the default text. List boxes take one entry per line: clear a box to
+                    show none, or use Reset this package to restore the default.
+                  </InfoTip>
+                ) : null}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className={touchBtn}
+                  onClick={resetPackage}
+                  disabled={!canWrite || saving}
+                  startIcon={<RotateCcw className="h-4 w-4" />}
+                >
+                  Reset this package
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <TabPanel id="pkg-copy" activeTab={pkgTab}>
+        <Card>
+          <CardContent className="space-y-4 pt-6">
+            <div className="grid gap-4 md:grid-cols-2">
+              <Input
+                label="Name"
+                required
+                value={overlay?.name ?? resolved.name}
+                onChange={(e) => updateOverlay(entry, { name: e.target.value })}
+                error={fieldErrors.name}
+              />
+              <Input
+                label="Package number"
+                inputMode="numeric"
+                value={packageNoValue}
+                placeholder={entry.base.packageNo > 0 ? String(entry.base.packageNo) : 'None'}
+                onChange={(e) => updatePackageNo(entry, e.target.value)}
+                error={fieldErrors.packageNo}
+                hint="Display label only."
+              />
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <Input
+                label="Category"
+                value={overlay?.category ?? resolved.category}
+                onChange={(e) => updateOverlay(entry, { category: e.target.value })}
+                error={fieldErrors.category}
+              />
+              {entry.isCustom ? (
+                <NativeSelect
+                  label="Section"
+                  value={effectiveSection}
+                  onChange={(e) => updateOverlay(entry, { section: e.target.value as WebsiteSectionKey })}
+                  hint={
+                    isWebsiteSectionKey(overlaySection)
+                      ? 'Learners see this plan under this heading.'
+                      : 'Not shown to learners yet. Saving any edit lists it under this section.'
+                  }
+                >
+                  {WEBSITE_SECTIONS.map((section) => (
+                    <option key={section.key} value={section.key}>
+                      {section.title}
                     </option>
                   ))}
-                </optgroup>
-              );
-            })}
-            {customGroup.length > 0 ? (
-              <optgroup label="Other plans">
-                {customGroup.map((candidate) => (
-                  <option key={candidate.code} value={candidate.code}>
-                    {optionLabel(candidate)}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-          </NativeSelect>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardContent className="space-y-4 pt-6">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h2 className={sectionTitle}>{resolved.name}</h2>
-              <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-admin-fg-muted">
-                <span className="font-medium">{entry.code}</span>
-                {entry.isCustom ? <Badge variant="info" size="sm">Custom plan</Badge> : null}
-                {hasOverrides ? <Badge variant="primary" size="sm">Customised</Badge> : null}
-                {live ? <Badge variant={statusToTone(live.status)} size="sm">{live.status || 'no status'}</Badge> : null}
-              </p>
+                </NativeSelect>
+              ) : (
+                <div>
+                  <span className={fieldLabel}>Section</span>
+                  <p className="text-sm text-admin-fg-default">{staticSection?.title ?? entry.base.section}</p>
+                </div>
+              )}
             </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              className={touchBtn}
-              onClick={resetPackage}
-              disabled={!canWrite || saving}
-              startIcon={<RotateCcw className="h-4 w-4" />}
-            >
-              Reset this package
-            </Button>
-          </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
             <Input
-              label="Name"
-              required
-              value={overlay?.name ?? resolved.name}
-              onChange={(e) => updateOverlay(entry, { name: e.target.value })}
-              error={fieldErrors.name}
+              label="Format line"
+              value={overlay?.formatLine ?? resolved.formatLine}
+              onChange={(e) => updateOverlay(entry, { formatLine: e.target.value })}
+              error={fieldErrors.formatLine}
             />
-            <Input
-              label="Package number"
-              inputMode="numeric"
-              value={packageNoValue}
-              placeholder={entry.base.packageNo > 0 ? String(entry.base.packageNo) : 'None'}
-              onChange={(e) => updatePackageNo(entry, e.target.value)}
-              error={fieldErrors.packageNo}
-              hint="Display label only. Leave empty to use the default."
+            <Textarea
+              label="Description"
+              value={overlay?.description ?? resolved.description}
+              onChange={(e) => updateOverlay(entry, { description: e.target.value })}
+              rows={4}
+              maxLength={MAX_DESCRIPTION}
+              enterKeyHint="enter"
+              className="scroll-my-24"
+              error={fieldErrors.description}
             />
-          </div>
+            <LinesTextarea
+              key={`${entry.code}:${resetNonce}:chips`}
+              label="Meta chips (one per line)"
+              lines={overlay?.metaChips ?? resolved.metaChips}
+              onLinesChange={(metaChips) => updateOverlay(entry, { metaChips })}
+              rows={3}
+              className="scroll-my-24"
+              error={fieldErrors.metaChips}
+            />
+            <LinesTextarea
+              key={`${entry.code}:${resetNonce}:badges`}
+              label="Badges (one per line)"
+              lines={overlay?.badges ?? resolved.badges}
+              onLinesChange={(badges) => updateOverlay(entry, { badges })}
+              rows={2}
+              className="scroll-my-24"
+              error={fieldErrors.badges}
+            />
+            <LinesTextarea
+              key={`${entry.code}:${resetNonce}:features`}
+              label="Feature bullets / ticks (one per line)"
+              lines={overlay?.features ?? resolved.features}
+              onLinesChange={(features) => updateOverlay(entry, { features })}
+              rows={6}
+              className="scroll-my-24"
+              error={fieldErrors.features}
+            />
+            <Textarea
+              label="Best for"
+              value={overlay?.bestFor ?? resolved.bestFor}
+              onChange={(e) => updateOverlay(entry, { bestFor: e.target.value })}
+              rows={3}
+              maxLength={MAX_BEST_FOR}
+              enterKeyHint="enter"
+              className="scroll-my-24"
+              error={fieldErrors.bestFor}
+            />
+            <Toggle
+              label="Featured (highlighted card)"
+              checked={overlay?.featured ?? resolved.featured}
+              onChange={(value) => updateOverlay(entry, { featured: value })}
+            />
+          </CardContent>
+        </Card>
+      </TabPanel>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <Input
-              label="Category"
-              value={overlay?.category ?? resolved.category}
-              onChange={(e) => updateOverlay(entry, { category: e.target.value })}
-              error={fieldErrors.category}
-              hint={DEFAULT_TEXT_HINT}
-            />
-            {entry.isCustom ? (
-              <NativeSelect
-                label="Section"
-                value={effectiveSection}
-                onChange={(e) => updateOverlay(entry, { section: e.target.value as WebsiteSectionKey })}
-                hint={
-                  isWebsiteSectionKey(overlaySection)
-                    ? 'Learners see this plan under this heading.'
-                    : 'Not shown to learners yet: saving any edit to this package lists it under this section.'
-                }
+      <TabPanel id="pkg-pricing" activeTab={pkgTab}>
+        <Card>
+          <CardContent className="space-y-4 pt-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1">
+                <h2 className={sectionTitle}>Pricing &amp; status</h2>
+                <InfoTip label="About pricing and status">
+                  Price, currency, interval and status are saved to the billing record that checkout reads, not to the package copy.
+                </InfoTip>
+              </div>
+              <Link
+                href={BILLING_PRICING_HREF}
+                className="inline-flex min-h-11 items-center text-sm font-medium text-admin-primary underline-offset-4 hover:underline sm:min-h-0"
               >
-                {WEBSITE_SECTIONS.map((section) => (
-                  <option key={section.key} value={section.key}>
-                    {section.title}
-                  </option>
-                ))}
-              </NativeSelect>
-            ) : (
-              <div>
-                <span className={fieldLabel}>Section</span>
-                <p className="text-sm text-admin-fg-default">{staticSection?.title ?? entry.base.section}</p>
-              </div>
-            )}
-          </div>
-
-          <Input
-            label="Format line"
-            value={overlay?.formatLine ?? resolved.formatLine}
-            onChange={(e) => updateOverlay(entry, { formatLine: e.target.value })}
-            error={fieldErrors.formatLine}
-            hint={DEFAULT_TEXT_HINT}
-          />
-          <Textarea
-            label="Description"
-            value={overlay?.description ?? resolved.description}
-            onChange={(e) => updateOverlay(entry, { description: e.target.value })}
-            rows={4}
-            maxLength={MAX_DESCRIPTION}
-            enterKeyHint="enter"
-            className="scroll-my-24"
-            error={fieldErrors.description}
-            hint={DEFAULT_TEXT_HINT}
-          />
-          <LinesTextarea
-            key={`${entry.code}:${resetNonce}:chips`}
-            label="Meta chips (one per line)"
-            lines={overlay?.metaChips ?? resolved.metaChips}
-            onLinesChange={(metaChips) => updateOverlay(entry, { metaChips })}
-            rows={3}
-            className="scroll-my-24"
-            error={fieldErrors.metaChips}
-            hint={LIST_HINT}
-          />
-          <LinesTextarea
-            key={`${entry.code}:${resetNonce}:badges`}
-            label="Badges (one per line)"
-            lines={overlay?.badges ?? resolved.badges}
-            onLinesChange={(badges) => updateOverlay(entry, { badges })}
-            rows={2}
-            className="scroll-my-24"
-            error={fieldErrors.badges}
-            hint={LIST_HINT}
-          />
-          <LinesTextarea
-            key={`${entry.code}:${resetNonce}:features`}
-            label="Feature bullets / ticks (one per line)"
-            lines={overlay?.features ?? resolved.features}
-            onLinesChange={(features) => updateOverlay(entry, { features })}
-            rows={6}
-            className="scroll-my-24"
-            error={fieldErrors.features}
-            hint={LIST_HINT}
-          />
-          <Textarea
-            label="Best for"
-            value={overlay?.bestFor ?? resolved.bestFor}
-            onChange={(e) => updateOverlay(entry, { bestFor: e.target.value })}
-            rows={3}
-            maxLength={MAX_BEST_FOR}
-            enterKeyHint="enter"
-            className="scroll-my-24"
-            error={fieldErrors.bestFor}
-            hint={DEFAULT_TEXT_HINT}
-          />
-          <Toggle
-            label="Featured (highlighted card)"
-            checked={overlay?.featured ?? resolved.featured}
-            onChange={(value) => updateOverlay(entry, { featured: value })}
-          />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardContent className="space-y-4 pt-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className={sectionTitle}>Pricing &amp; status</h2>
-            <Link
-              href={BILLING_PRICING_HREF}
-              className="inline-flex min-h-11 items-center text-sm font-medium text-admin-primary underline-offset-4 hover:underline sm:min-h-0"
-            >
-              Open Billing &amp; Pricing
-            </Link>
-          </div>
-          {live && draft ? (
-            <>
-              <p className="text-sm text-admin-fg-muted">
-                Linked billing record: {live.kind === 'plan' ? 'plan' : 'add-on'} code{' '}
-                <code className="rounded bg-admin-bg-subtle px-1 py-0.5 font-mono text-xs text-admin-fg-default">{live.code}</code>.
-                Price, currency, interval and status are saved to this same record, the one checkout reads.
-              </p>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <Input
-                  label="Price"
-                  inputMode="decimal"
-                  value={draft.price}
-                  onChange={(e) => updateCommercial(live, { price: e.target.value })}
-                  error={draftErrors.price}
-                />
-                <Input
-                  label="Currency"
-                  maxLength={3}
-                  autoCapitalize="characters"
-                  className="uppercase"
-                  value={draft.currency}
-                  onChange={(e) => updateCommercial(live, { currency: e.target.value.toUpperCase() })}
-                  error={draftErrors.currency}
-                />
-                <NativeSelect
-                  label="Interval"
-                  value={draft.interval}
-                  onChange={(e) => updateCommercial(live, { interval: e.target.value })}
-                  options={withCurrent(live.kind === 'plan' ? PLAN_INTERVAL_OPTIONS : ADDON_INTERVAL_OPTIONS, draft.interval)}
-                />
-                <NativeSelect
-                  label="Status"
-                  value={draft.status}
-                  onChange={(e) => updateCommercial(live, { status: e.target.value })}
-                  options={withCurrent(STATUS_OPTIONS, draft.status)}
-                />
-              </div>
-              {live.kind === 'plan' ? (
-                <Toggle
-                  label="Visible to learners"
-                  checked={draft.isVisible}
-                  onChange={(value) => updateCommercial(live, { isVisible: value })}
-                />
-              ) : null}
-              {live.isDraft ? (
-                <p className="text-xs text-admin-fg-muted">
-                  This plan carries the Draft flag in Billing &amp; Pricing, so learners cannot see it until that flag is cleared there.
+                Open Billing &amp; Pricing
+              </Link>
+            </div>
+            {live && draft ? (
+              <>
+                <p className="text-sm text-admin-fg-muted">
+                  Billing {live.kind === 'plan' ? 'plan' : 'add-on'}:{' '}
+                  <code className="rounded bg-admin-bg-subtle px-1 py-0.5 font-mono text-xs text-admin-fg-default">{live.code}</code>
                 </p>
-              ) : null}
-              {live.activeSubscribers > 0 ? (
-                <p className="text-xs text-admin-fg-muted">
-                  {live.activeSubscribers} active subscriber{live.activeSubscribers === 1 ? '' : 's'} on this plan.
-                </p>
-              ) : null}
-              {live.access.length > 0 ? (
-                <div className="space-y-3 border-t border-admin-border pt-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-admin-fg-default">
-                      Access &amp; quotas (from the linked billing record)
-                    </h3>
-                    <Link
-                      href={BILLING_PRICING_HREF}
-                      className="inline-flex min-h-11 items-center text-sm font-medium text-admin-primary underline-offset-4 hover:underline sm:min-h-0"
-                    >
-                      Open in Pricing
-                    </Link>
-                  </div>
-                  <dl className="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-                    {live.access.map((fact) => (
-                      <div key={fact.label} className="min-w-0">
-                        <dt className={fieldLabel}>{fact.label}</dt>
-                        <dd className="break-words text-admin-fg-default">{fact.value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  <p className="text-xs text-admin-fg-muted">
-                    Read-only here. Change entitlements, quotas and included sub-tests in Billing &amp; Pricing.
-                  </p>
-                </div>
-              ) : null}
-            </>
-          ) : (
-            <p className="text-sm text-admin-fg-muted">
-              No billing record found for this package, so it has no price or status to edit here. Create the plan or add-on in
-              Billing &amp; Pricing first.
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardContent className="space-y-4 pt-6">
-          <h2 className={sectionTitle}>Section headings</h2>
-          <p className="text-sm text-admin-fg-muted">
-            Override the title and description shown above each group of packages. {DEFAULT_TEXT_HINT}
-          </p>
-          <div className="space-y-5">
-            {WEBSITE_SECTIONS.map((section) => (
-              <fieldset key={section.key} className="min-w-0">
-                <legend className="mb-2 text-sm font-semibold text-admin-fg-default">{section.title}</legend>
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <Input
-                    label="Heading"
-                    maxLength={MAX_SECTION_TITLE}
-                    value={sections[section.key]?.title ?? section.title}
-                    onChange={(e) => updateSection(section.key, { title: e.target.value })}
+                    label="Price"
+                    inputMode="decimal"
+                    value={draft.price}
+                    onChange={(e) => updateCommercial(live, { price: e.target.value })}
+                    error={draftErrors.price}
                   />
-                  <Textarea
-                    label="Description"
-                    rows={2}
-                    maxLength={MAX_SECTION_DESCRIPTION}
-                    enterKeyHint="enter"
-                    className="scroll-my-24"
-                    value={sections[section.key]?.description ?? section.description}
-                    onChange={(e) => updateSection(section.key, { description: e.target.value })}
+                  <Input
+                    label="Currency"
+                    maxLength={3}
+                    autoCapitalize="characters"
+                    className="uppercase"
+                    value={draft.currency}
+                    onChange={(e) => updateCommercial(live, { currency: e.target.value.toUpperCase() })}
+                    error={draftErrors.currency}
+                  />
+                  <NativeSelect
+                    label="Interval"
+                    value={draft.interval}
+                    onChange={(e) => updateCommercial(live, { interval: e.target.value })}
+                    options={withCurrent(live.kind === 'plan' ? PLAN_INTERVAL_OPTIONS : ADDON_INTERVAL_OPTIONS, draft.interval)}
+                  />
+                  <NativeSelect
+                    label="Status"
+                    value={draft.status}
+                    onChange={(e) => updateCommercial(live, { status: e.target.value })}
+                    options={withCurrent(STATUS_OPTIONS, draft.status)}
                   />
                 </div>
-              </fieldset>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+                {live.kind === 'plan' ? (
+                  <Toggle
+                    label="Visible to learners"
+                    checked={draft.isVisible}
+                    onChange={(value) => updateCommercial(live, { isVisible: value })}
+                  />
+                ) : null}
+                {live.isDraft ? (
+                  <p className="text-xs text-admin-fg-muted">
+                    Draft flag is set in Billing &amp; Pricing: learners cannot see this plan until it is cleared there.
+                  </p>
+                ) : null}
+                {live.activeSubscribers > 0 ? (
+                  <p className="text-xs text-admin-fg-muted">
+                    {live.activeSubscribers} active subscriber{live.activeSubscribers === 1 ? '' : 's'} on this plan.
+                  </p>
+                ) : null}
+                {live.access.length > 0 ? (
+                  <div className="space-y-3 border-t border-admin-border pt-4">
+                    <div className="flex items-center gap-1">
+                      <h3 className="text-sm font-semibold text-admin-fg-default">Access &amp; quotas</h3>
+                      <InfoTip label="About access and quotas">
+                        From the linked billing record. Read-only here: change entitlements, quotas and included sub-tests in
+                        Billing &amp; Pricing.
+                      </InfoTip>
+                    </div>
+                    <dl className="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                      {live.access.map((fact) => (
+                        <div key={fact.label} className="min-w-0">
+                          <dt className={fieldLabel}>{fact.label}</dt>
+                          <dd className="break-words text-admin-fg-default">{fact.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <p className="text-sm text-admin-fg-muted">
+                No billing record for this package yet. Create the plan or add-on in Billing &amp; Pricing first.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </TabPanel>
+
+      <TabPanel id="pkg-headings" activeTab={pkgTab}>
+        <Card>
+          <CardContent className="space-y-4 pt-6">
+            <div className="flex items-center gap-1">
+              <h2 className={sectionTitle}>Section headings</h2>
+              <InfoTip label="About section headings">
+                The title and description shown above each group of packages. Leave a field empty to use the default text.
+              </InfoTip>
+            </div>
+            <div className="space-y-5">
+              {WEBSITE_SECTIONS.map((section) => (
+                <fieldset key={section.key} className="min-w-0">
+                  <legend className="mb-2 text-sm font-semibold text-admin-fg-default">{section.title}</legend>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <Input
+                      label="Heading"
+                      maxLength={MAX_SECTION_TITLE}
+                      value={sections[section.key]?.title ?? section.title}
+                      onChange={(e) => updateSection(section.key, { title: e.target.value })}
+                    />
+                    <Textarea
+                      label="Description"
+                      rows={2}
+                      maxLength={MAX_SECTION_DESCRIPTION}
+                      enterKeyHint="enter"
+                      className="scroll-my-24"
+                      value={sections[section.key]?.description ?? section.description}
+                      onChange={(e) => updateSection(section.key, { description: e.target.value })}
+                    />
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </TabPanel>
 
       <BillingConfirmDialog
         open={archiveOpen}

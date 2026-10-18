@@ -116,7 +116,7 @@ function PricingHubInner() {
     <AdminPageShell>
       <PageHeader
         title="Pricing"
-        description="Every learner-facing package in one place: plans, add-ons, AI grading packages, package copy and price, storefront layout, wallet top-up tiers, coupons and page copy."
+        description="Plans, add-ons, packages, storefront, wallet tiers, coupons and copy."
         actions={
           <Button asChild variant="ghost">
             <Link href="/admin/audit-logs?search=billing">
