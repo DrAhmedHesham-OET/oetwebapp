@@ -34,7 +34,7 @@ permissions:
   contents: read
 
 env:
-  NODE_VERSION: '22'
+  NODE_VERSION: '26'
   JAVA_VERSION: '21'
   JAVA_DISTRIBUTION: 'temurin'
 

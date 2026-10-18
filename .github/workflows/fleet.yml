@@ -87,7 +87,7 @@ jobs:
           fi
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
       - name: Assert the pipeline contract (the production rules are not relaxed by this workflow)
         run: node scripts/deploy/verify-pipeline-contract.mjs
       - name: Assert every VPS rollout is pull-only (a platform-only push does not run the Build images guards)

@@ -13,7 +13,7 @@ inputs:
   node-version:
     description: Node.js version
     required: false
-    default: "22"
+    default: "26"
   with-postgres:
     description: Set to "true" to spin up a local Postgres container.
     required: false
