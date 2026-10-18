@@ -83,8 +83,8 @@ export default function SlaHealthPage() {
 
   return (
     <AdminOperationsLayout
-      title="SLA Health Monitor"
-      description="Real-time view of review SLA compliance, alerts, and capacity."
+      title="SLA Health"
+      description="Review SLA compliance, alerts and capacity."
       breadcrumbs={[
         { label: 'Admin', href: '/admin' },
         { label: 'SLA Health' },
@@ -112,7 +112,7 @@ export default function SlaHealthPage() {
         <>
           <Card>
             <CardHeader>
-              <CardTitle>Overall SLA health</CardTitle>
+              <CardTitle>Overall</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-4">
@@ -237,11 +237,7 @@ export default function SlaHealthPage() {
       ) : (
         <Card>
           <CardContent>
-            <EmptyState
-              size="md"
-              title="No SLA data"
-              description="Unable to load SLA health data."
-            />
+            <EmptyState size="md" title="No SLA data" />
           </CardContent>
         </Card>
       )}

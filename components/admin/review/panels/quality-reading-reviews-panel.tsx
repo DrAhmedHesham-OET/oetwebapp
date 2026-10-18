@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { AdminPageShell } from '@/components/admin/layout/admin-page-shell';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { PageHeader } from '@/components/admin/ui/page-header';
 import { listContentPapers, type ContentPaperDto } from '@/lib/content-upload-api';
 import {
@@ -140,6 +141,10 @@ export default function AdminReadingAssignmentsPage() {
       setCancellingId(null);
     }
   }
+
+  const completedCount = items.filter((item) => item.status === 'completed').length;
+  const cancelledCount = items.filter((item) => item.status === 'cancelled').length;
+  const openCount = items.length - completedCount - cancelledCount;
 
   return (
     <AdminPageShell mainAriaLabel="Reading assignments">
@@ -308,9 +313,17 @@ export default function AdminReadingAssignmentsPage() {
           </p>
         ) : null}
 
+        {items.length > 0 ? (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <KpiTile size="sm" label="Open" value={openCount} tone="info" />
+            <KpiTile size="sm" label="Completed" value={completedCount} tone="success" />
+            <KpiTile size="sm" label="Cancelled" value={cancelledCount} />
+          </div>
+        ) : null}
+
         {items.length === 0 ? (
           <p className="rounded-admin-lg border border-dashed border-admin-border px-4 py-6 text-center text-sm text-admin-fg-muted">
-            {listLoading ? 'Loading…' : 'No assignments to show. Load a learner to view their assignments.'}
+            {listLoading ? 'Loading…' : 'No assignments. Load a learner to see theirs.'}
           </p>
         ) : (
           <div className="overflow-x-auto rounded-admin-lg border border-admin-border">

@@ -9,7 +9,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Shield } from 'lucide-react';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
+import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { Card, CardContent } from '@/components/admin/ui/card';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/ui/form-controls';
 import { Badge } from '@/components/admin/ui/badge';
@@ -67,14 +69,27 @@ export default function AdminSpeakingRecordingsAuditPage() {
     setFilter((f) => ({ ...f, [key]: value || undefined }));
   }
 
+  const deleted = rows?.filter((row) => row.action.endsWith('Deleted')).length ?? 0;
+  const learners = new Set((rows ?? []).map((row) => row.learnerUserId).filter(Boolean)).size;
+  const actors = new Set((rows ?? []).map((row) => row.actorId)).size;
+
   return (
     <AdminTableLayout
       title="Speaking recordings · access audit"
-      description="Every read of a learner's speaking recording is logged here. Each row maps to one AuditEvent."
+      description="Every read of a learner's speaking recording, one audit event per row."
       breadcrumbs={BREADCRUMBS}
       eyebrow="Compliance"
       icon={<Shield className="h-5 w-5" />}
       banner={(
+        <div className="space-y-4">
+        {rows && rows.length > 0 ? (
+          <KpiStrip aria-label="Access audit summary">
+            <KpiTile label="Entries" value={rows.length} hint="on this page" tone="primary" />
+            <KpiTile label="Deletions" value={deleted} hint="on this page" tone={deleted > 0 ? 'danger' : 'default'} />
+            <KpiTile label="Learners" value={learners} hint="on this page" tone="info" />
+            <KpiTile label="Actors" value={actors} hint="on this page" tone="default" />
+          </KpiStrip>
+        ) : null}
         <Card>
           <CardContent className="space-y-4 p-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -117,12 +132,13 @@ export default function AdminSpeakingRecordingsAuditPage() {
                 Reset
               </Button>
               <Button onClick={reload} disabled={loading}>
-                {loading ? 'Loading…' : 'Apply filters'}
+                {loading ? 'Loading…' : 'Apply'}
               </Button>
             </div>
             {error && <InlineAlert variant="error">{error}</InlineAlert>}
           </CardContent>
         </Card>
+        </div>
       )}
     >
       {!rows ? (

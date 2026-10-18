@@ -213,7 +213,7 @@ export default function SpeakingGraderCalibrationMockSamplePage() {
 
         <SettingsSection
           title={`Card ${slot} audio`}
-          description={clips.length > 0 ? 'Listen first: intelligibility and fluency are judged from the audio.' : 'No audio clips for this card.'}
+          description={clips.length > 0 ? 'Listen first: intelligibility and fluency come from the audio.' : 'No audio clips for this card.'}
         >
           {coverage ? (
             <p className="mb-3 text-sm text-admin-fg-muted" data-testid={`calibration-mock-audio-coverage-${slot.toLowerCase()}`}>
@@ -231,7 +231,7 @@ export default function SpeakingGraderCalibrationMockSamplePage() {
           )}
         </SettingsSection>
 
-        <SettingsSection title={`Card ${slot} transcript`} description="As the AI grader reads it: connection-check chatter at the start is left out.">
+        <SettingsSection title={`Card ${slot} transcript`} description="As the AI grader reads it (connection-check chatter removed).">
           <ol className="space-y-2 text-sm" data-testid={`calibration-mock-transcript-${slot.toLowerCase()}`}>
             {transcript.map((line, index) => (
               <li key={index} className="grid grid-cols-[3.5rem_5.5rem_1fr] gap-2">
@@ -258,7 +258,7 @@ export default function SpeakingGraderCalibrationMockSamplePage() {
   return (
     <AdminSettingsLayout
       title={`Full Mock: ${detail.cardA.title || 'Card A'} + ${detail.cardB.title || 'Card B'}`}
-      description="One test, one result: mark the whole two-card performance the way an OET assessor would — the nine criteria once, then your own overall result /500."
+      description="One test, one result: the nine criteria once, then your overall result /500."
       breadcrumbs={breadcrumbs}
       eyebrow="Speaking"
       icon={<Scale className="h-5 w-5" />}
@@ -267,7 +267,7 @@ export default function SpeakingGraderCalibrationMockSamplePage() {
       <InlineAlert variant="info">
         <span className="inline-flex items-center gap-2">
           <EyeOff className="h-4 w-4" aria-hidden="true" />
-          You are marking blind. The AI&apos;s score for this Full Mock is never shown on this page.
+          You are marking blind: the AI&apos;s score is never shown here.
         </span>
       </InlineAlert>
       {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
@@ -278,8 +278,8 @@ export default function SpeakingGraderCalibrationMockSamplePage() {
       ) : null}
       {!detail.hasAudio ? (
         <InlineAlert variant="warning">
-          At least one card has no stored audio, so the combined grader&apos;s Intelligibility cannot be judged from real
-          audio on this test — mark it anyway; the report records where Intelligibility came from.
+          At least one card has no stored audio, so Intelligibility cannot be judged from real audio on this test.
+          Mark it anyway; the report records where Intelligibility came from.
         </InlineAlert>
       ) : null}
 
@@ -288,7 +288,7 @@ export default function SpeakingGraderCalibrationMockSamplePage() {
 
       <SettingsSection
         title="Your marks for the WHOLE test"
-        description="One set of marks across both role-plays: linguistic criteria 0 to 6, clinical communication criteria 0 to 3."
+        description="One set of marks across both role-plays."
       >
         <div className="space-y-4">
           {detail.criteria.map((criterion) => (
@@ -328,7 +328,7 @@ export default function SpeakingGraderCalibrationMockSamplePage() {
 
           <div className="space-y-1.5">
             <label htmlFor="calibration-mock-overall" className="text-sm font-medium text-admin-fg-strong">
-              Your overall result for the whole test (0-500, in steps of 10)
+              Overall result, whole test (0-500, steps of 10)
             </label>
             <div className="flex items-center gap-3">
               <select
@@ -360,10 +360,10 @@ export default function SpeakingGraderCalibrationMockSamplePage() {
 
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="primary" onClick={() => void save()} disabled={!complete || saving} loading={saving}>
-              {detail.status === 'labelled' ? 'Update my marks' : 'Save my marks'}
+              {detail.status === 'labelled' ? 'Update marks' : 'Save marks'}
             </Button>
             <Button asChild variant="outline">
-              <Link href="/admin/speaking/grader-calibration">Back to the list</Link>
+              <Link href="/admin/speaking/grader-calibration">Back to list</Link>
             </Button>
           </div>
 
@@ -372,27 +372,27 @@ export default function SpeakingGraderCalibrationMockSamplePage() {
               Marks saved.{' '}
               {nextId ? (
                 <Link className="font-semibold underline" href={`/admin/speaking/grader-calibration/mock/${encodeURIComponent(nextId)}`}>
-                  Mark the next Full Mock
+                  Mark next
                 </Link>
               ) : (
-                'No other Full Mock is waiting to be marked.'
+                'No other Full Mock is waiting.'
               )}
             </InlineAlert>
           ) : null}
         </div>
       </SettingsSection>
 
-      <SettingsSection title="Cannot be used?" description="No speech, the wrong card or broken audio: exclude it instead of guessing. It stays on record but is never used.">
+      <SettingsSection title="Cannot be used?" description="No speech, wrong card or broken audio. Stays on record, never used.">
         <div className="space-y-3">
           <Textarea
-            label="Why can't it be used?"
+            label="Reason"
             value={excludeReason}
             onChange={(event) => setExcludeReason(event.target.value)}
             rows={2}
             maxLength={500}
           />
           <Button variant="outline" onClick={() => void exclude()} disabled={saving || excludeReason.trim().length === 0}>
-            Exclude this Full Mock
+            Exclude
           </Button>
         </div>
       </SettingsSection>

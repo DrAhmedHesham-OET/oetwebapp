@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Download, FileText, Gauge, ListChecks, Target } from 'lucide-react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Skeleton } from '@/components/admin/ui/skeleton';
 import { AdminOperationsLayout, KpiStrip, BentoGrid, BentoCell } from '@/components/admin/layout/admin-operations-layout';
@@ -135,7 +136,7 @@ export default function ReadingAnalyticsPage() {
   return (
     <AdminOperationsLayout
       title="Reading Analytics"
-      description="Monitor paper readiness, score outcomes, weakest skills, and item-level quality signals from submitted Reading attempts."
+      description="Paper readiness, outcomes, weakest skills and item quality from submitted attempts."
       eyebrow="Analytics"
       breadcrumbs={breadcrumbs}
       actions={
@@ -176,8 +177,6 @@ export default function ReadingAnalyticsPage() {
       }
       primaryGrid={
         <div className="space-y-8">
-          {/* legacy body */}
-
       {status === 'loading' ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-32 rounded-admin" />)}
@@ -188,7 +187,7 @@ export default function ReadingAnalyticsPage() {
         <Card>
           <CardHeader><CardTitle>Reading analytics unavailable</CardTitle></CardHeader>
           <CardContent>
-            <p className="text-sm text-admin-fg-muted">The analytics service could not be loaded. Try again after the API is available.</p>
+            <p className="text-sm text-admin-fg-muted">Could not load Reading analytics. Try again shortly.</p>
           </CardContent>
         </Card>
       ) : null}
@@ -197,7 +196,7 @@ export default function ReadingAnalyticsPage() {
         <Card>
           <CardHeader><CardTitle>No Reading analytics yet</CardTitle></CardHeader>
           <CardContent>
-            <p className="text-sm text-admin-fg-muted">Create and publish Reading papers, then learner submissions will populate this dashboard.</p>
+            <p className="text-sm text-admin-fg-muted">Publish a Reading paper to start collecting data.</p>
           </CardContent>
         </Card>
       ) : null}
@@ -208,8 +207,10 @@ export default function ReadingAnalyticsPage() {
             <BentoCell span={{ default: 12, xl: 6 }}>
               <Card>
                 <CardHeader>
-                  <CardTitle>Part Performance</CardTitle>
-                  <CardDescription>Accuracy treats unanswered submitted items as missed opportunities, which keeps the signal honest for exam-style attempts.</CardDescription>
+                  <div className="flex items-center gap-1">
+                    <CardTitle>Part Performance</CardTitle>
+                    <InfoTip label="About accuracy">Accuracy counts unanswered submitted items as missed, so exam-style attempts are not flattered.</InfoTip>
+                  </div>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-3">
@@ -230,7 +231,6 @@ export default function ReadingAnalyticsPage() {
               <Card>
                 <CardHeader>
                   <CardTitle>Skill Breakdown</CardTitle>
-                  <CardDescription>Lowest-accuracy tags rise to the top so content editors can target remediation and question QA.</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-3">
@@ -254,7 +254,6 @@ export default function ReadingAnalyticsPage() {
               <Card>
                 <CardHeader>
                   <CardTitle>Hardest Questions</CardTitle>
-                  <CardDescription>Items are ranked by lowest accuracy, with answered evidence preferred over untouched items.</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-3">
@@ -276,7 +275,7 @@ export default function ReadingAnalyticsPage() {
                           </div>
                         </div>
                       </div>
-                    )) : <p className="text-sm text-admin-fg-muted">No submitted question evidence in this window.</p>}
+                    )) : <p className="text-sm text-admin-fg-muted">No submitted answers in this window.</p>}
                   </div>
                 </CardContent>
               </Card>
@@ -285,7 +284,6 @@ export default function ReadingAnalyticsPage() {
               <Card>
                 <CardHeader>
                   <CardTitle>Action Insights</CardTitle>
-                  <CardDescription>Operational cues generated from the current Reading evidence window.</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-3">
@@ -309,8 +307,10 @@ export default function ReadingAnalyticsPage() {
           {analytics.distractorTraps.length > 0 ? (
             <Card>
               <CardHeader>
-                <CardTitle>Distractor Traps</CardTitle>
-                <CardDescription>Wrong options ranked by how often the cohort fell for them. Categories (Opposite, TooBroad, etc.) come from each option&apos;s authored distractor metadata.</CardDescription>
+                <div className="flex items-center gap-1">
+                  <CardTitle>Distractor Traps</CardTitle>
+                  <InfoTip label="About distractor traps">Wrong options ranked by how often learners chose them. Categories come from each option&apos;s authored distractor metadata.</InfoTip>
+                </div>
               </CardHeader>
               <CardContent>
                 <div className="overflow-x-auto">
@@ -366,7 +366,6 @@ export default function ReadingAnalyticsPage() {
           <Card>
             <CardHeader>
               <CardTitle>Paper Quality</CardTitle>
-              <CardDescription>Per-paper readiness and outcome signals for authoring QA and content operations.</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
@@ -409,7 +408,6 @@ export default function ReadingAnalyticsPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Attempt Modes</CardTitle>
-                <CardDescription>Exam, learning, drill, mini-test, and error-bank activity in the selected window.</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">

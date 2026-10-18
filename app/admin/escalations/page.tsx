@@ -126,8 +126,7 @@ export default function EscalationsPage() {
 
   const columns: Column<AdminReviewEscalation>[] = [
     { key: 'subtestCode', header: 'Subtest', render: (e) => <Badge variant="default">{e.subtestCode}</Badge> },
-    { key: 'aiScore', header: 'AI Score', render: (e) => <span className="font-mono text-admin-fg-default">{e.aiScore}</span> },
-    { key: 'humanScore', header: 'Human Score', render: (e) => <span className="font-mono text-admin-fg-default">{e.humanScore}</span> },
+    { key: 'aiScore', header: 'AI / Human', render: (e) => <span className="font-mono text-admin-fg-default">{e.aiScore} / {e.humanScore}</span> },
     {
       key: 'divergence',
       header: 'Divergence',
@@ -175,14 +174,14 @@ export default function EscalationsPage() {
 
       <AdminTableLayout
         title="Review Escalations"
-        description="Manage cases where AI and human review scores significantly diverge."
+        description="Cases where AI and human scores diverge."
         breadcrumbs={[{ label: 'Admin', href: '/admin' }, { label: 'Review Escalations' }]}
         banner={
           <div className="space-y-6">
             <KpiStrip className="sm:grid-cols-3 lg:grid-cols-3">
               <KpiTile label="Total Escalations" value={total} icon={<Scale className="h-4 w-4" />} tone="info" />
-              <KpiTile label="Pending" value={pendingCount} icon={<UserRoundCheck className="h-4 w-4" />} tone={pendingCount > 0 ? 'warning' : 'default'} />
-              <KpiTile label="Resolved" value={resolvedCount} icon={<CheckCircle2 className="h-4 w-4" />} tone="success" />
+              <KpiTile label="Pending" value={pendingCount} hint="on this page" icon={<UserRoundCheck className="h-4 w-4" />} tone={pendingCount > 0 ? 'warning' : 'default'} />
+              <KpiTile label="Resolved" value={resolvedCount} hint="on this page" icon={<CheckCircle2 className="h-4 w-4" />} tone="success" />
             </KpiStrip>
             <FilterBar groups={filterGroups} selected={filters} onChange={(groupId, optionId) => setFilters(prev => { const arr = [...(prev[groupId] || [])]; const i = arr.indexOf(optionId); if (i >= 0) arr.splice(i, 1); else arr.push(optionId); return { ...prev, [groupId]: arr }; })} />
           </div>
@@ -192,7 +191,7 @@ export default function EscalationsPage() {
           status={pageStatus}
           emptyContent={
             <div className="p-6">
-              <EmptyState illustration={<Scale />} title="No escalations" description="No review escalations found." />
+              <EmptyState illustration={<Scale />} title="No escalations" />
             </div>
           }
           errorMessage="Unable to load escalations."
@@ -223,7 +222,7 @@ export default function EscalationsPage() {
         >
           <div className="space-y-4 p-4">
             <p className="text-sm text-admin-fg-muted">
-              Subtest: <Badge variant="default">{assignTarget.subtestCode}</Badge>
+              <Badge variant="default">{assignTarget.subtestCode}</Badge>
               {' '}AI: {assignTarget.aiScore} | Human: {assignTarget.humanScore} (Divergence: {assignTarget.divergence})
             </p>
             <Select

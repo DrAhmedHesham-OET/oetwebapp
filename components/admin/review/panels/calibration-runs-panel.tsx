@@ -13,6 +13,7 @@ import { Scale } from 'lucide-react';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { Skeleton } from '@/components/admin/ui/skeleton';
 import { InlineAlert } from '@/components/ui/alert';
 import { adminListGraderCalibrationRuns, type GraderCalibrationRunView } from '@/lib/api/speaking-grader-calibration';
@@ -45,10 +46,16 @@ export default function SpeakingGraderCalibrationRunsPage() {
   return (
     <AdminTableLayout
       title="Grader calibration runs"
-      description="The AI grader compared with your marks. A pilot is informational and can never pass; the score stays Provisional until a full validation run does. Do not re-mark a performance after reading its AI result: that anchors your marks."
+      description="The AI grader compared with your marks. Pilot runs can never pass; the score stays Provisional."
       breadcrumbs={BREADCRUMBS}
       eyebrow="Speaking"
       icon={<Scale className="h-5 w-5" />}
+      actions={(
+        <InfoTip label="About comparison runs">
+          A full validation run is needed before the score stops being Provisional.
+          Do not re-mark a performance after reading its AI result: that anchors your marks.
+        </InfoTip>
+      )}
       banner={error ? <InlineAlert variant="error">{error}</InlineAlert> : undefined}
     >
       {!runs ? (
@@ -67,25 +74,29 @@ export default function SpeakingGraderCalibrationRunsPage() {
             <thead className="bg-admin-bg-subtle text-left text-xs uppercase tracking-wide text-admin-fg-muted">
               <tr>
                 <th scope="col" className="p-3">Started</th>
-                <th scope="col" className="p-3">Graded</th>
-                <th scope="col" className="p-3">Kind</th>
+                <th scope="col" className="p-3">Run</th>
                 <th scope="col" className="p-3">Status</th>
                 <th scope="col" className="p-3">Progress</th>
-                <th scope="col" className="p-3">Grader version</th>
                 <th scope="col" className="p-3"><span className="sr-only">Action</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-admin-border">
               {runs.map((run) => (
                 <tr key={run.id} data-testid="calibration-run-row">
-                  <td className="p-3 tabular-nums">{new Date(run.createdAt).toLocaleString()}</td>
-                  <td className="p-3">{run.scope === 'mock' ? 'Full Mocks' : 'Single cards'}</td>
-                  <td className="p-3">{run.pilot ? <Badge variant="warning">Pilot</Badge> : <Badge variant="secondary">Validation</Badge>}</td>
+                  <td className="p-3">
+                    <p className="tabular-nums">{new Date(run.createdAt).toLocaleString()}</p>
+                    <p className="text-xs text-admin-fg-muted">Grader <code>{run.graderVersion || '-'}</code></p>
+                  </td>
+                  <td className="p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span>{run.scope === 'mock' ? 'Full Mocks' : 'Single cards'}</span>
+                      {run.pilot ? <Badge variant="warning">Pilot</Badge> : <Badge variant="secondary">Validation</Badge>}
+                    </div>
+                  </td>
                   <td className="p-3"><Badge variant={run.status === 'complete' ? 'success' : 'info'}>{run.status}</Badge></td>
                   <td className="p-3 tabular-nums">
                     {run.progress.done}/{run.progress.total}{run.progress.failed > 0 ? `, ${run.progress.failed} failed` : ''}
                   </td>
-                  <td className="p-3"><code className="text-xs">{run.graderVersion || '-'}</code></td>
                   <td className="p-3 text-right">
                     <Button asChild size="sm" variant="outline">
                       <Link href={`/admin/speaking/grader-calibration/runs/${encodeURIComponent(run.id)}`}>Open</Link>

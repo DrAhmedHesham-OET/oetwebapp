@@ -4,9 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, GraduationCap, Plus, RefreshCw, Save, Send, X, Archive } from 'lucide-react';
 import { AdminCatalogLayout } from '@/components/admin/layout/admin-catalog-layout';
+import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
 import { Badge } from '@/components/admin/ui/badge';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Input } from '@/components/admin/ui/input';
 import { Textarea } from '@/components/admin/ui/textarea';
 import { Checkbox } from '@/components/admin/ui/checkbox';
@@ -115,10 +117,12 @@ export default function AdminInterlocutorModulesPage() {
 
   useEffect(() => { void reload(); }, [reload]);
 
-  const publishedCount = useMemo(
-    () => items.filter((m) => m.status === 'Published').length,
-    [items],
-  );
+  const counts = useMemo(() => ({
+    published: items.filter((m) => m.status === 'Published').length,
+    draft: items.filter((m) => m.status === 'Draft').length,
+    archived: items.filter((m) => m.status === 'Archived').length,
+    required: items.filter((m) => m.requiredForCalibration).length,
+  }), [items]);
 
   function openCreate() {
     setEditing(null);
@@ -244,13 +248,13 @@ export default function AdminInterlocutorModulesPage() {
       <AdminCatalogLayout
         eyebrow="Onboarding"
         title="Interlocutor training modules"
-        description="Author the markdown training modules tutors work through before they join the live calibration pool. Modules stay in Draft until published; modules marked required for calibration gate live-room eligibility once published."
+        description="Training modules tutors complete before joining live calibration."
         breadcrumbs={BREADCRUMBS}
         actions={(
           <>
             <Button variant="secondary" size="sm" asChild>
               <Link href="/admin/onboarding/interlocutor">
-                <ArrowLeft className="mr-1.5 h-4 w-4" />Back to trainees
+                <ArrowLeft className="mr-1.5 h-4 w-4" />Trainees
               </Link>
             </Button>
             <Button variant="primary" size="sm" onClick={openCreate}>
@@ -270,16 +274,22 @@ export default function AdminInterlocutorModulesPage() {
           <EmptyState
             illustration={<GraduationCap />}
             title="No training modules yet"
-            description='Tutors see an empty checklist until at least one module is published. Click "New module" to author the first one.'
+            description="Tutors see an empty checklist until one is published."
             primaryAction={{ label: 'New module', onClick: openCreate }}
           />
         ) : (
           <>
-            {publishedCount === 0 ? (
-              <p className="text-xs text-admin-fg-muted">
-                Nothing is published yet — tutors still see an empty training checklist.
-              </p>
-            ) : null}
+            <KpiStrip>
+              <KpiTile
+                label="Published"
+                value={counts.published}
+                hint={statusFilter || stageFilter ? 'shown' : counts.published === 0 ? 'tutors see an empty checklist' : 'shown'}
+                tone={counts.published > 0 || statusFilter || stageFilter ? 'success' : 'warning'}
+              />
+              <KpiTile label="Draft" value={counts.draft} hint="shown" tone={counts.draft > 0 ? 'warning' : 'default'} />
+              <KpiTile label="Archived" value={counts.archived} hint="shown" tone="default" />
+              <KpiTile label="Required" value={counts.required} hint="gate live rooms once published" tone="info" />
+            </KpiStrip>
             {items.map((row) => (
               <Card key={row.id}>
                 <CardContent className="p-4 pt-4">
@@ -367,7 +377,7 @@ export default function AdminInterlocutorModulesPage() {
               />
               <Input
                 type="number"
-                label="Order index (lower shows first)"
+                label="Order (lower first)"
                 value={String(form.orderIndex)}
                 onChange={(e) => setForm({ ...form, orderIndex: Number.parseInt(e.target.value || '0', 10) || 0 })}
               />
@@ -377,7 +387,6 @@ export default function AdminInterlocutorModulesPage() {
               value={form.contentMarkdown}
               onChange={(e) => setForm({ ...form, contentMarkdown: e.target.value })}
               rows={10}
-              hint="Rendered as markdown in the tutor training checklist."
             />
             <label className="inline-flex items-start gap-2 text-sm text-admin-fg-default">
               <Checkbox

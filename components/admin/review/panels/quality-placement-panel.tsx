@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Activity, Download, RefreshCw } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { InfoTip } from '@/components/admin/ui/info-tip';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { PageHeader } from '@/components/admin/ui/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -120,7 +122,13 @@ function InventoryCard({ inventory, error }: { inventory: PlacementInventory | n
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-        <CardTitle>Item bank inventory</CardTitle>
+        <div className="flex items-center gap-2">
+          <CardTitle>Item bank</CardTitle>
+          <InfoTip label="About the item bank" className="h-7 w-7">
+            Active / total items per CEFR band. Below {CONFIRMATION_BLOCK} active items a band cannot supply one
+            confirmation block; empty bands cannot be served at all.
+          </InfoTip>
+        </div>
         {inventory ? (
           <Button variant="outline" size="sm" onClick={() => downloadInventoryCsv(inventory)}>
             <Download className="mr-2 h-4 w-4" aria-hidden /> Download CSV
@@ -135,9 +143,8 @@ function InventoryCard({ inventory, error }: { inventory: PlacementInventory | n
         ) : (
           <>
             <p className="text-xs text-muted">
-              Active / total items per CEFR band. Generated {inventory.generatedAt ? new Date(inventory.generatedAt).toLocaleString() : 'now'} ·
-              ruleset {inventory.rulesetVersion}. Cells below {CONFIRMATION_BLOCK} active items cannot supply one confirmation
-              block; empty cells cannot be served at all.
+              Generated {inventory.generatedAt ? new Date(inventory.generatedAt).toLocaleString() : 'now'} · ruleset{' '}
+              {inventory.rulesetVersion}
             </p>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] border-collapse text-sm">
@@ -284,7 +291,7 @@ export default function AdminPlacementReviewPage() {
         taskId: selected.taskId,
         reason: 'Rescored from the placement review console',
       });
-      setNotice('Rescore requested — the session re-enters the rating pipeline.');
+      setNotice('Rescore requested.');
       await openSession(selected.sessionId, selected.taskId);
     } catch (err) {
       setError(readErrorMessage(err, 'Could not rescore the session.'));
@@ -326,6 +333,19 @@ export default function AdminPlacementReviewPage() {
 
   const traits = selected ? traitsFor(selected) : [];
 
+  // Same rule the inventory matrix colours by: a band under one confirmation block of active items.
+  const thinBands = inventory
+    ? OBJECTIVE_MODULES.reduce(
+        (sum, module) =>
+          sum +
+          BANDS.filter((band) => {
+            const row = inventory.objective.find((entry) => entry.module === module.key && entry.band === band);
+            return (row?.active ?? 0) < CONFIRMATION_BLOCK;
+          }).length,
+        0,
+      )
+    : null;
+
   if (!isReady) return null;
 
   return (
@@ -345,15 +365,39 @@ export default function AdminPlacementReviewPage() {
       {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
       {notice ? <InlineAlert variant="success">{notice}</InlineAlert> : null}
 
+      <div className="grid gap-3 sm:grid-cols-3">
+        <KpiTile
+          size="sm"
+          label="Pending reviews"
+          value={queue?.length ?? '-'}
+          tone={queue ? (queue.length > 0 ? 'warning' : 'success') : 'default'}
+          loading={!queue && !error}
+        />
+        <KpiTile
+          size="sm"
+          label="Engine"
+          value={health ? (health.ready ? 'Ready' : 'Not ready') : 'Unknown'}
+          tone={health ? (health.ready ? 'success' : 'danger') : 'default'}
+        />
+        <KpiTile
+          size="sm"
+          label="Thin bands"
+          value={thinBands ?? '-'}
+          tone={thinBands === null ? 'default' : thinBands > 0 ? 'warning' : 'success'}
+          hint={`Under ${CONFIRMATION_BLOCK} active items`}
+          loading={!inventory && !inventoryError}
+        />
+      </div>
+
       <Card>
         <CardHeader>
-          <CardTitle>Pending reviews ({queue?.length ?? 0})</CardTitle>
+          <CardTitle>Pending reviews</CardTitle>
         </CardHeader>
         <CardContent>
           {!queue ? (
             <p className="text-sm text-muted">Loading…</p>
           ) : queue.length === 0 ? (
-            <EmptyState title="Queue empty" description="No placement submissions are waiting for review." />
+            <EmptyState title="Queue empty" />
           ) : (
             <ul className="divide-y divide-border">
               {queue.map((entry, index) => (
@@ -473,7 +517,7 @@ export default function AdminPlacementReviewPage() {
                     rows={2}
                     value={rationale}
                     onChange={(event) => setRationale(event.target.value)}
-                    placeholder="Why the human judgement differs from (or replaces) the automated rating…"
+                    placeholder="Why this differs from the automated rating…"
                   />
                 </div>
                 <div className="flex gap-2">

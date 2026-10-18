@@ -35,7 +35,7 @@ export default function AdminReviewAnalyticsHubPage() {
     <AdminPageShell>
       <PageHeader
         title="Analytics"
-        description="Business intelligence overview, learner cohorts, content effectiveness, tutor efficiency, and Listening, Reading, Speaking and mock analytics. Revenue and churn are on the Revenue page."
+        description="Learners, content, tutors and every subtest. Revenue and churn are on Revenue."
       />
       <Suspense fallback={null}>
         <HubTabs tabs={TABS} />

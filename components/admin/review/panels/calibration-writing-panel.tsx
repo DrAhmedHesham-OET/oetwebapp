@@ -17,6 +17,7 @@ import { Beaker, Plus, Play, RefreshCcw, AlertCircle, CheckCircle2 } from 'lucid
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { PageHeader } from '@/components/admin/ui/page-header';
 import { apiClient } from '@/lib/api';
 
@@ -124,6 +125,8 @@ function rawTotal(g: { c1: number; c2: number; c3: number; c4: number; c5: numbe
   return g.c1 + g.c2 + g.c3 + g.c4 + g.c5 + g.c6;
 }
 
+type SectionTab = 'release' | 'corpus' | 'run';
+
 export default function AdminWritingCalibrationPage() {
   const [letters, setLetters] = useState<CalibrationLetterDto[]>([]);
   const [latestRun, setLatestRun] = useState<CalibrationRunDto | null>(null);
@@ -133,6 +136,7 @@ export default function AdminWritingCalibrationPage() {
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'load' | 'add' | 'run' | null>(null);
+  const [tab, setTab] = useState<SectionTab>('release');
 
   const load = useCallback(async () => {
     setBusy('load');
@@ -184,6 +188,7 @@ export default function AdminWritingCalibrationPage() {
       setForm(EMPTY_FORM);
       setShowForm(false);
       await load();
+      setTab('corpus');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not add the calibration letter.');
     } finally {
@@ -200,6 +205,7 @@ export default function AdminWritingCalibrationPage() {
     try {
       await apiClient.post('/v1/admin/writing/calibration/run', {});
       await load();
+      setTab('run');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Run failed.');
     } finally {
@@ -214,11 +220,11 @@ export default function AdminWritingCalibrationPage() {
   const benchmarkPassed = within2Pct >= 90;
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6">
       <PageHeader
         className="mb-0 sm:mb-0"
         title="Writing calibration harness"
-        description="Benchmark evidence and the governed v1.1 candidate-release controls. The historical raw-38 harness below never enables candidate scores by itself."
+        description="Benchmark evidence and v1.1 release controls. Raw-38 results never enable candidate scores."
         icon={<Beaker className="h-5 w-5" />}
         actions={
           <>
@@ -241,23 +247,44 @@ export default function AdminWritingCalibrationPage() {
         </div>
       ) : null}
 
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Calibration sections">
+        {([
+          ['release', 'Release'],
+          ['corpus', `Corpus (${letters.length})`],
+          ['run', 'Latest run'],
+        ] as Array<[SectionTab, string]>).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            aria-pressed={tab === id}
+            className={`rounded-admin-md px-3 py-1.5 text-sm font-semibold transition-colors ${
+              tab === id ? 'bg-admin-primary text-white' : 'border border-admin-border text-admin-fg-muted hover:text-admin-fg-strong'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'release' ? (
       <Card>
         <CardContent className="p-6">
           <header className="mb-4 flex items-start justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-bold">v1.1 candidate release control</h2>
-              <p className="mt-1 max-w-3xl text-sm text-muted">
+            <div className="flex items-center gap-1">
+              <h2 className="text-lg font-bold">Release control (v1.1)</h2>
+              <InfoTip label="About release control">
                 Candidate numeric output is fail-closed until an owner-approved profession/letter
                 pack and a calibration gate meet the reviewer, human-rating, error, grounding, and
                 criterion-priority requirements. No legacy raw-38 result can bypass this gate.
-              </p>
+              </InfoTip>
             </div>
             <Badge variant="warning">Owner approval required</Badge>
           </header>
 
           <div className="grid gap-5 lg:grid-cols-2">
             <section aria-labelledby="v11-packs-heading">
-              <h3 id="v11-packs-heading" className="mb-2 text-sm font-bold">Profession and letter packs</h3>
+              <h3 id="v11-packs-heading" className="mb-2 text-sm font-bold">Letter packs</h3>
               {v11Packs.length === 0 ? (
                 <p className="text-sm text-muted">No approved v1.1 packs. Candidate scoring remains blocked.</p>
               ) : (
@@ -288,7 +315,7 @@ export default function AdminWritingCalibrationPage() {
             </section>
 
             <section aria-labelledby="v11-gates-heading">
-              <h3 id="v11-gates-heading" className="mb-2 text-sm font-bold">Model calibration gates</h3>
+              <h3 id="v11-gates-heading" className="mb-2 text-sm font-bold">Calibration gates</h3>
               {v11Gates.length === 0 ? (
                 <p className="text-sm text-muted">No approved calibration gate. Candidate scores are not released.</p>
               ) : (
@@ -324,6 +351,7 @@ export default function AdminWritingCalibrationPage() {
           </div>
         </CardContent>
       </Card>
+      ) : null}
 
       {/* Add form */}
       {showForm ? (
@@ -421,6 +449,7 @@ export default function AdminWritingCalibrationPage() {
       ) : null}
 
       {/* Letter corpus */}
+      {tab === 'corpus' ? (
       <Card>
         <CardContent className="p-6">
           <header className="mb-3 flex items-center justify-between">
@@ -447,8 +476,10 @@ export default function AdminWritingCalibrationPage() {
           )}
         </CardContent>
       </Card>
+      ) : null}
 
       {/* Latest run report */}
+      {tab === 'run' ? (
       <Card>
         <CardContent className="p-6">
           <header className="mb-3 flex items-center justify-between">
@@ -519,6 +550,7 @@ export default function AdminWritingCalibrationPage() {
           )}
         </CardContent>
       </Card>
+      ) : null}
     </div>
   );
 }

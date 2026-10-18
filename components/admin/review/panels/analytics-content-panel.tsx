@@ -47,7 +47,7 @@ export default function ContentEffectivenessPage() {
   return (
     <AdminOperationsLayout
       title="Content effectiveness"
-      description="Which content produces the most improvement and engagement?"
+      description="Engagement and effectiveness of the top 50 items."
       eyebrow="Analytics"
       breadcrumbs={breadcrumbs}
       actions={
@@ -80,7 +80,6 @@ export default function ContentEffectivenessPage() {
             <KpiTile label="Total items" value={data.items.length} icon={<BarChart3 className="h-4 w-4" />} tone="primary" />
             <KpiTile label="Total attempts" value={totalAttempts.toLocaleString()} tone="info" />
             <KpiTile label="Avg completion" value={`${avgCompletion}%`} tone="success" />
-            <KpiTile label="Filter" value={subtest || 'All'} tone="default" />
           </KpiStrip>
         ) : null
       }
@@ -92,6 +91,7 @@ export default function ContentEffectivenessPage() {
                 key={s}
                 size="sm"
                 variant={subtest === s ? 'primary' : 'secondary'}
+                aria-pressed={subtest === s}
                 onClick={() => load(s)}
                 className="capitalize"
               >

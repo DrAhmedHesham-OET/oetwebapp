@@ -3,20 +3,19 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
-  BarChart3,
-  BookOpen,
   CheckCircle2,
   Clock,
   DollarSign,
-  FileWarning,
   Gauge,
   Target,
   Users,
 } from 'lucide-react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Skeleton } from '@/components/admin/ui/skeleton';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/admin/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
+import { TabPanel, Tabs, type Tab } from '@/components/ui/tabs';
 import { AdminOperationsLayout, KpiStrip, BentoGrid, BentoCell } from '@/components/admin/layout/admin-operations-layout';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import {
@@ -33,6 +32,12 @@ import {
 } from '@/lib/api';
 
 type PageStatus = 'loading' | 'success' | 'empty' | 'error';
+
+const MOCK_TABS: Tab[] = [
+  { id: 'bundles', label: 'Bundles' },
+  { id: 'tutors', label: 'Tutors' },
+  { id: 'readiness', label: 'Readiness' },
+];
 
 function formatRevenue(amount: number, currency: string) {
   try {
@@ -72,7 +77,7 @@ function RevenuePanel({ rows }: { rows: AdminMocksAnalyticsRevenueRow[] }) {
   if (rows.length === 0) {
     return (
       <p className="text-sm text-admin-fg-muted">
-        No mock package revenue recorded yet. Once learners purchase mock bundles, totals will appear here.
+        No mock package revenue yet.
       </p>
     );
   }
@@ -113,7 +118,7 @@ function WorkloadPanel({ rows }: { rows: AdminMocksAnalyticsTutorWorkloadRow[] }
   if (rows.length === 0) {
     return (
       <p className="text-sm text-admin-fg-muted">
-        No tutor activity in the current window. Workload appears once mock bookings flow through.
+        No tutor activity in this window.
       </p>
     );
   }
@@ -158,7 +163,7 @@ function LowQualityPanel({ rows }: { rows: AdminMocksAnalyticsLowQualityRow[] })
   if (rows.length === 0) {
     return (
       <p className="text-sm text-admin-fg-muted">
-        No bundles have been flagged. Item analysis raises a flag when discrimination or distractor signals fall outside policy.
+        No bundles flagged.
       </p>
     );
   }
@@ -206,7 +211,7 @@ function AttemptsCompletionPanel({ data }: { data: AdminMocksAnalyticsAttemptsCo
   if (data.started === 0) {
     return (
       <p className="text-sm text-admin-fg-muted">
-        No mock sub-test attempts in the current window. Once learners start sitting mocks the completion rate will populate.
+        No mock sub-test attempts in this window.
       </p>
     );
   }
@@ -235,7 +240,7 @@ function AverageReadinessPanel({ data }: { data: AdminMocksAnalyticsAverageReadi
   if (data.sampleSize === 0) {
     return (
       <p className="text-sm text-admin-fg-muted">
-        No mock reports were generated in the current window. Average readiness fills once reports are aggregated.
+        No mock reports in this window.
       </p>
     );
   }
@@ -284,7 +289,7 @@ function PassPredictionPanel({ data }: { data: AdminMocksAnalyticsPassPrediction
   if (data.sampleSize === 0) {
     return (
       <p className="text-sm text-admin-fg-muted">
-        No mock reports with overall scores in the current window. Pass-rate trends populate once reports are generated.
+        No scored mock reports in this window.
       </p>
     );
   }
@@ -334,7 +339,7 @@ function MarkingDelayPanel({ data }: { data: AdminMocksAnalyticsMarkingDelay }) 
   if (data.perSubtest.length === 0) {
     return (
       <p className="text-sm text-admin-fg-muted">
-        No tutor-reviewed mocks closed inside the current window. Delay metrics appear once reviewers consume reservations.
+        No tutor-reviewed mocks closed in this window.
       </p>
     );
   }
@@ -384,8 +389,7 @@ function ReadingSectionPanel({ data }: { data: AdminMocksAnalyticsReadingSection
   if (data.started === 0) {
     return (
       <p className="text-sm text-admin-fg-muted">
-        No Reading sub-test attempts inside mocks yet. Once learners launch
-        Reading from a mock booking, the cross-reference populates.
+        No Reading attempts inside mocks yet.
       </p>
     );
   }
@@ -432,6 +436,7 @@ export default function AdminMocksAnalyticsPage() {
   const { isAuthenticated, role } = useAdminAuth();
   const [status, setStatus] = useState<PageStatus>('loading');
   const [analytics, setAnalytics] = useState<AdminMocksAnalyticsResponse | null>(null);
+  const [tab, setTab] = useState('bundles');
 
   useEffect(() => {
     if (!isAuthenticated || role !== 'admin') {
@@ -486,7 +491,7 @@ export default function AdminMocksAnalyticsPage() {
   return (
     <AdminOperationsLayout
       title="Mocks Analytics"
-      description="Revenue by mock package, tutor workload, item-analysis flags, completion rate, readiness, pass-rate, and tutor marking turnaround."
+      description="Mock revenue, tutors, quality, readiness and marking turnaround."
       eyebrow="Analytics"
       breadcrumbs={breadcrumbs}
       kpis={
@@ -542,9 +547,7 @@ export default function AdminMocksAnalyticsPage() {
                 <CardTitle>Mocks analytics unavailable</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-sm text-admin-fg-muted">
-                  The mocks analytics service could not be loaded. Try again after the API is available.
-                </p>
+                <p className="text-sm text-admin-fg-muted">Could not load analytics. Try again later.</p>
               </CardContent>
             </Card>
           ) : null}
@@ -554,174 +557,178 @@ export default function AdminMocksAnalyticsPage() {
               <CardHeader>
                 <CardTitle>No mocks analytics yet</CardTitle>
               </CardHeader>
-              <CardContent>
-                <p className="text-sm text-admin-fg-muted">
-                  Mock revenue, tutor workload, and low-quality flags will populate once mock bundles see traffic.
-                </p>
-              </CardContent>
             </Card>
           ) : null}
 
           {status === 'success' && analytics ? (
             <>
-              <BentoGrid>
-                <BentoCell span={{ default: 12, xl: 6 }}>
-                  <Card>
-                    <CardHeader>
+              <Tabs tabs={MOCK_TABS} activeTab={tab} onChange={setTab} ariaLabel="Mocks analytics sections" />
+
+              <TabPanel id="bundles" activeTab={tab} className="space-y-6">
+                <Card>
+                  <CardHeader>
+                    <div className="flex items-center gap-1">
                       <CardTitle>Revenue by package</CardTitle>
-                      <CardDescription>Totals are aggregated from BillingAddOn purchases tied to mock entitlement codes.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <RevenuePanel rows={analytics.revenueByPackage} />
-                    </CardContent>
-                  </Card>
-                </BentoCell>
-                <BentoCell span={{ default: 12, xl: 6 }}>
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Tutor workload</CardTitle>
-                      <CardDescription>Pending Speaking bookings and completed sessions in the last seven days.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <WorkloadPanel rows={analytics.tutorWorkload} />
-                    </CardContent>
-                  </Card>
-                </BentoCell>
-              </BentoGrid>
-
-              <Card>
-                <CardHeader>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <CardTitle>Low-quality flagged bundles</CardTitle>
-                      <CardDescription>Bundles whose item analysis surfaced low discrimination, weak distractors, or other quality signals.</CardDescription>
+                      <InfoTip label="About revenue by package">
+                        Totals come from add-on purchases tied to mock entitlement codes.
+                      </InfoTip>
                     </div>
-                    <span className="inline-flex items-center gap-1 text-xs text-admin-fg-muted">
-                      <FileWarning className="h-3.5 w-3.5" />
-                      MockItemAnalysisSnapshot.Flag
-                    </span>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <LowQualityPanel rows={analytics.lowQualityFlags} />
-                </CardContent>
-              </Card>
+                  </CardHeader>
+                  <CardContent>
+                    <RevenuePanel rows={analytics.revenueByPackage} />
+                  </CardContent>
+                </Card>
 
-              <KpiStrip>
-                <KpiTile
-                  label="Avg readiness (30d)"
-                  value={
-                    analytics.averageReadiness.averageScore !== null
-                      ? analytics.averageReadiness.averageScore.toFixed(0)
-                      : '-'
-                  }
-                  icon={<Gauge className="h-4 w-4" />}
-                  tone={
-                    analytics.averageReadiness.averageScore !== null && analytics.averageReadiness.averageScore < 350
-                      ? 'warning'
-                      : 'default'
-                  }
-                />
-                <KpiTile
-                  label="Predicted pass rate (30d)"
-                  value={formatPercent(analytics.passPrediction.predictedPassRate)}
-                  icon={<Target className="h-4 w-4" />}
-                  tone={
-                    analytics.passPrediction.predictedPassRate !== null
-                    && analytics.passPrediction.predictedPassRate < 0.5
-                      ? 'warning'
-                      : 'success'
-                  }
-                />
-                <KpiTile
-                  label="Marking turnaround (avg)"
-                  value={
-                    analytics.markingDelay.perSubtest.length > 0
-                      ? formatHours(
-                          analytics.markingDelay.perSubtest.reduce(
-                            (acc, row) => acc + row.avgDelayHours * row.sampleSize,
-                            0,
-                          ) /
-                            Math.max(
-                              1,
-                              analytics.markingDelay.perSubtest.reduce((acc, row) => acc + row.sampleSize, 0),
-                            ),
-                        )
-                      : '-'
-                  }
-                  icon={<Clock className="h-4 w-4" />}
-                  tone={
-                    analytics.markingDelay.perSubtest.some((row) => row.p95DelayHours > 48)
-                      ? 'warning'
-                      : 'default'
-                  }
-                />
-              </KpiStrip>
-
-              <BentoGrid>
-                <BentoCell span={{ default: 12, xl: 6 }}>
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Attempts completion</CardTitle>
-                      <CardDescription>Sub-test attempts started vs. submitted/completed within the 30-day window.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <AttemptsCompletionPanel data={analytics.attemptsCompletion} />
-                    </CardContent>
-                  </Card>
-                </BentoCell>
-                <BentoCell span={{ default: 12, xl: 6 }}>
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Average readiness</CardTitle>
-                      <CardDescription>Distribution of overallScore across mock reports generated in the last 30 days.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <AverageReadinessPanel data={analytics.averageReadiness} />
-                    </CardContent>
-                  </Card>
-                </BentoCell>
-                <BentoCell span={{ default: 12, xl: 6 }}>
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Pass prediction by profession</CardTitle>
-                      <CardDescription>Reports with overall ≥ 350 (OET Grade-B anchor) counted as predicted pass.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <PassPredictionPanel data={analytics.passPrediction} />
-                    </CardContent>
-                  </Card>
-                </BentoCell>
-                <BentoCell span={{ default: 12, xl: 6 }}>
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Tutor marking delay</CardTitle>
-                      <CardDescription>Hours from review reservation to marker consumption, per sub-test.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <MarkingDelayPanel data={analytics.markingDelay} />
-                    </CardContent>
-                  </Card>
-                </BentoCell>
-              </BentoGrid>
-
-              <Card>
-                <CardHeader>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <CardTitle>Reading inside mocks</CardTitle>
-                      <CardDescription>Reading subtest performance across all mock sessions. Cross-reference of MockSectionAttempt rows where subtest code is reading.</CardDescription>
+                <Card>
+                  <CardHeader>
+                    <div className="flex items-center gap-1">
+                      <CardTitle>Flagged bundles</CardTitle>
+                      <InfoTip label="About flagged bundles">
+                        Item analysis flags a bundle when discrimination or distractor signals fall outside policy.
+                      </InfoTip>
                     </div>
-                    <span className="inline-flex items-center gap-1 text-xs text-admin-fg-muted">
-                      <BookOpen className="h-3.5 w-3.5" />
-                      /admin/analytics/reading
-                    </span>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <ReadingSectionPanel data={analytics.readingSection} />
-                </CardContent>
-              </Card>
+                  </CardHeader>
+                  <CardContent>
+                    <LowQualityPanel rows={analytics.lowQualityFlags} />
+                  </CardContent>
+                </Card>
+              </TabPanel>
+
+              <TabPanel id="tutors" activeTab={tab}>
+                <BentoGrid>
+                  <BentoCell span={{ default: 12, xl: 6 }}>
+                    <Card>
+                      <CardHeader>
+                        <div className="flex items-center gap-1">
+                          <CardTitle>Tutor workload</CardTitle>
+                          <InfoTip label="About tutor workload">
+                            Pending Speaking bookings and sessions completed in the last seven days.
+                          </InfoTip>
+                        </div>
+                      </CardHeader>
+                      <CardContent>
+                        <WorkloadPanel rows={analytics.tutorWorkload} />
+                      </CardContent>
+                    </Card>
+                  </BentoCell>
+                  <BentoCell span={{ default: 12, xl: 6 }}>
+                    <Card>
+                      <CardHeader>
+                        <div className="flex items-center gap-1">
+                          <CardTitle>Marking delay</CardTitle>
+                          <InfoTip label="About marking delay">
+                            Hours from review reservation to marker consumption, per sub-test.
+                          </InfoTip>
+                        </div>
+                      </CardHeader>
+                      <CardContent>
+                        <MarkingDelayPanel data={analytics.markingDelay} />
+                      </CardContent>
+                    </Card>
+                  </BentoCell>
+                </BentoGrid>
+              </TabPanel>
+
+              <TabPanel id="readiness" activeTab={tab} className="space-y-6">
+                <KpiStrip>
+                  <KpiTile
+                    label="Avg readiness (30d)"
+                    value={
+                      analytics.averageReadiness.averageScore !== null
+                        ? analytics.averageReadiness.averageScore.toFixed(0)
+                        : '-'
+                    }
+                    icon={<Gauge className="h-4 w-4" />}
+                    tone={
+                      analytics.averageReadiness.averageScore !== null && analytics.averageReadiness.averageScore < 350
+                        ? 'warning'
+                        : 'default'
+                    }
+                  />
+                  <KpiTile
+                    label="Predicted pass rate (30d)"
+                    value={formatPercent(analytics.passPrediction.predictedPassRate)}
+                    icon={<Target className="h-4 w-4" />}
+                    tone={
+                      analytics.passPrediction.predictedPassRate !== null
+                      && analytics.passPrediction.predictedPassRate < 0.5
+                        ? 'warning'
+                        : 'success'
+                    }
+                  />
+                  <KpiTile
+                    label="Marking turnaround (avg)"
+                    value={
+                      analytics.markingDelay.perSubtest.length > 0
+                        ? formatHours(
+                            analytics.markingDelay.perSubtest.reduce(
+                              (acc, row) => acc + row.avgDelayHours * row.sampleSize,
+                              0,
+                            ) /
+                              Math.max(
+                                1,
+                                analytics.markingDelay.perSubtest.reduce((acc, row) => acc + row.sampleSize, 0),
+                              ),
+                          )
+                        : '-'
+                    }
+                    icon={<Clock className="h-4 w-4" />}
+                    tone={
+                      analytics.markingDelay.perSubtest.some((row) => row.p95DelayHours > 48)
+                        ? 'warning'
+                        : 'default'
+                    }
+                  />
+                </KpiStrip>
+
+                <BentoGrid>
+                  <BentoCell span={{ default: 12, xl: 6 }}>
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>Attempts completion (30d)</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <AttemptsCompletionPanel data={analytics.attemptsCompletion} />
+                      </CardContent>
+                    </Card>
+                  </BentoCell>
+                  <BentoCell span={{ default: 12, xl: 6 }}>
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>Average readiness (30d)</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <AverageReadinessPanel data={analytics.averageReadiness} />
+                      </CardContent>
+                    </Card>
+                  </BentoCell>
+                  <BentoCell span={{ default: 12, xl: 6 }}>
+                    <Card>
+                      <CardHeader>
+                        <div className="flex items-center gap-1">
+                          <CardTitle>Pass prediction</CardTitle>
+                          <InfoTip label="About pass prediction">
+                            Reports with overall ≥ 350 (OET Grade-B anchor) are counted as a predicted pass.
+                          </InfoTip>
+                        </div>
+                      </CardHeader>
+                      <CardContent>
+                        <PassPredictionPanel data={analytics.passPrediction} />
+                      </CardContent>
+                    </Card>
+                  </BentoCell>
+                  <BentoCell span={{ default: 12, xl: 6 }}>
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>Reading inside mocks</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <ReadingSectionPanel data={analytics.readingSection} />
+                      </CardContent>
+                    </Card>
+                  </BentoCell>
+                </BentoGrid>
+              </TabPanel>
             </>
           ) : null}
         </div>

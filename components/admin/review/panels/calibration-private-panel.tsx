@@ -1,12 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, RefreshCw } from 'lucide-react';
+import { Activity, CheckCircle2, ClipboardList, RefreshCw, Users } from 'lucide-react';
 
-import { AdminOperationsLayout } from '@/components/admin/layout/admin-operations-layout';
+import { AdminOperationsLayout, KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/form-controls';
 import { Skeleton } from '@/components/admin/ui/skeleton';
@@ -101,49 +102,44 @@ export default function AdminSpeakingCalibrationPage() {
   return (
     <AdminOperationsLayout
       title="Speaking calibration drift"
-      description="Per-tutor mean absolute error against the gold rubric for every published calibration sample."
+      description="Per-tutor mean absolute error against the gold rubric."
       breadcrumbs={BREADCRUMBS}
       eyebrow="Quality control"
       icon={<Activity className="h-5 w-5" />}
+      kpis={report ? (
+        <KpiStrip className="lg:grid-cols-3">
+          <KpiTile label="Tutors" value={report.tutors.length} icon={<Users className="h-4 w-4" />} tone="primary" />
+          <KpiTile label="Score rows" value={report.sampleSize} icon={<ClipboardList className="h-4 w-4" />} tone="info" />
+          <KpiTile label="Published samples" value={report.samplesPublished} icon={<CheckCircle2 className="h-4 w-4" />} tone="success" />
+        </KpiStrip>
+      ) : undefined}
       primaryGrid={(
         <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Filters</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap items-end gap-3">
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs uppercase tracking-widest text-admin-fg-muted" htmlFor="minSubmissions">
-                    Min submissions
-                  </label>
-                  <Input
-                    id="minSubmissions"
-                    type="number"
-                    min={1}
-                    max={50}
-                    value={minSubmissions}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMinSubmissions(Math.max(1, Number(e.target.value) || 1))}
-                    className="w-32"
-                  />
-                </div>
-                <Button variant="outline" onClick={() => void load()}>
-                  <RefreshCw className="h-3.5 w-3.5" /> Refresh
-                </Button>
-                {report && (
-                  <span className="text-xs text-admin-fg-muted">
-                    {report.tutors.length} tutors · {report.sampleSize} score rows · {report.samplesPublished} published samples
-                  </span>
-                )}
-              </div>
-            </CardContent>
-          </Card>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs uppercase tracking-widest text-admin-fg-muted" htmlFor="minSubmissions">
+                Min submissions
+              </label>
+              <Input
+                id="minSubmissions"
+                type="number"
+                min={1}
+                max={50}
+                value={minSubmissions}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMinSubmissions(Math.max(1, Number(e.target.value) || 1))}
+                className="w-32"
+              />
+            </div>
+            <Button variant="outline" onClick={() => void load()}>
+              <RefreshCw className="h-3.5 w-3.5" /> Refresh
+            </Button>
+          </div>
 
           {error && <InlineAlert variant="error">{error}</InlineAlert>}
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">Tutor drift table</CardTitle>
+              <CardTitle className="text-sm">Tutor drift</CardTitle>
             </CardHeader>
             <CardContent>
               {loading ? (
@@ -155,7 +151,7 @@ export default function AdminSpeakingCalibrationPage() {
                   keyExtractor={(row) => row.tutorId}
                 />
               ) : (
-                <p className="text-sm text-admin-fg-muted">No tutors meet the minimum submission threshold.</p>
+                <p className="text-sm text-admin-fg-muted">No tutors meet the minimum.</p>
               )}
             </CardContent>
           </Card>
@@ -168,7 +164,7 @@ export default function AdminSpeakingCalibrationPage() {
           </CardHeader>
           <CardContent>
             {samples.length === 0 ? (
-              <p className="text-sm text-admin-fg-muted">No samples yet. Create one in the speaking content workspace.</p>
+              <p className="text-sm text-admin-fg-muted">No samples yet. Create one in Speaking content.</p>
             ) : (
               <ul className="flex flex-col gap-2">
                 {samples.map((s) => (

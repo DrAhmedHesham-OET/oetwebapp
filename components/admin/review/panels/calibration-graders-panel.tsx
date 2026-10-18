@@ -61,6 +61,16 @@ function StatusBadge({ status, usable = true }: { status: GraderCalibrationSampl
   return <Badge variant="warning">To mark</Badge>;
 }
 
+function MockCell({ cardA, cardB, profession }: { cardA: string; cardB: string; profession: string }) {
+  return (
+    <td className="p-3">
+      <p className="font-medium text-admin-fg-strong"><span className="text-admin-fg-muted">A </span>{cardA || '(untitled)'}</p>
+      <p className="font-medium text-admin-fg-strong"><span className="text-admin-fg-muted">B </span>{cardB || '(untitled)'}</p>
+      <p className="text-xs capitalize text-admin-fg-muted">{profession}</p>
+    </td>
+  );
+}
+
 function CoveragePanel({ coverage, pilotNote }: { coverage: GraderCalibrationCoverage; pilotNote?: boolean }) {
   return (
     <Card>
@@ -81,9 +91,8 @@ function CoveragePanel({ coverage, pilotNote }: { coverage: GraderCalibrationCov
 
         {pilotNote ? (
           <p className="rounded-admin-md border border-admin-border bg-admin-bg-subtle px-3 py-2 text-xs text-admin-fg-muted" data-testid="coverage-pilot-note">
-            This coverage is what the approved <strong>validation</strong> run needs — an <strong>owner pilot</strong> needs none of it.
-            As soon as the performances you want to compare are marked, the harness can grade them and show the comparison
-            (a pilot&apos;s report is informational and its verdict cannot pass; the Speaking score stays Provisional).
+            This coverage is for the approved <strong>validation</strong> run only; an <strong>owner pilot</strong> needs none of it.
+            A pilot&apos;s report is informational and cannot pass; the Speaking score stays Provisional.
           </p>
         ) : null}
 
@@ -265,24 +274,24 @@ export default function SpeakingGraderCalibrationPage() {
   return (
     <AdminTableLayout
       title="Speaking grader calibration"
-      description="Mark real role-plays yourself, without seeing the AI's score. The AI grader stays provisional until its marks have been compared with yours."
+      description="Mark role-plays blind. The AI grader stays Provisional until compared with your marks."
       breadcrumbs={BREADCRUMBS}
       eyebrow="Speaking"
       icon={<Scale className="h-5 w-5" />}
       actions={(
         <>
           <Button asChild variant="outline" size="sm">
-            <Link href="/admin/speaking/grader-calibration/runs">Comparison runs (shows AI results)</Link>
+            <Link href="/admin/speaking/grader-calibration/runs">Comparison runs (AI results)</Link>
           </Button>
           {kind === 'cards'
             ? (nextToMark ? (
               <Button asChild variant="primary" size="sm">
-                <Link href={`/admin/speaking/grader-calibration/${encodeURIComponent(nextToMark.id)}`}>Mark the next performance</Link>
+                <Link href={`/admin/speaking/grader-calibration/${encodeURIComponent(nextToMark.id)}`}>Mark next</Link>
               </Button>
             ) : null)
             : (nextMockToMark ? (
               <Button asChild variant="primary" size="sm">
-                <Link href={`/admin/speaking/grader-calibration/mock/${encodeURIComponent(nextMockToMark.id)}`}>Mark the next Full Mock</Link>
+                <Link href={`/admin/speaking/grader-calibration/mock/${encodeURIComponent(nextMockToMark.id)}`}>Mark next Full Mock</Link>
               </Button>
             ) : null)}
         </>
@@ -312,7 +321,7 @@ export default function SpeakingGraderCalibrationPage() {
             <div className="p-6"><Skeleton className="h-48 w-full rounded-admin-lg" /></div>
           ) : samples.length === 0 ? (
             <div className="p-8 text-center text-sm text-admin-fg-muted">
-              Nothing here yet. Open the Candidates tab and add finished AI role-plays to mark.
+              Nothing here yet. Add finished role-plays from Candidates.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -320,7 +329,6 @@ export default function SpeakingGraderCalibrationPage() {
                 <thead className="bg-admin-bg-subtle text-left text-xs uppercase tracking-wide text-admin-fg-muted">
                   <tr>
                     <th scope="col" className="p-3">Role-play</th>
-                    <th scope="col" className="p-3">Profession</th>
                     <th scope="col" className="p-3">Audio</th>
                     <th scope="col" className="p-3">Status</th>
                     <th scope="col" className="p-3">Your result</th>
@@ -331,8 +339,10 @@ export default function SpeakingGraderCalibrationPage() {
                 <tbody className="divide-y divide-admin-border">
                   {samples.map((sample) => (
                     <tr key={sample.id} data-testid="calibration-sample-row">
-                      <td className="p-3 font-medium text-admin-fg-strong">{sample.cardTitle || '(untitled)'}</td>
-                      <td className="p-3 capitalize">{sample.professionId}</td>
+                      <td className="p-3">
+                        <p className="font-medium text-admin-fg-strong">{sample.cardTitle || '(untitled)'}</p>
+                        <p className="text-xs capitalize text-admin-fg-muted">{sample.professionId}</p>
+                      </td>
                       <td className="p-3">{sample.hasAudio ? 'Yes' : 'No'}</td>
                       <td className="p-3"><StatusBadge status={sample.status} usable={sample.usable} /></td>
                       <td className="p-3 tabular-nums">
@@ -365,7 +375,6 @@ export default function SpeakingGraderCalibrationPage() {
               <thead className="bg-admin-bg-subtle text-left text-xs uppercase tracking-wide text-admin-fg-muted">
                 <tr>
                   <th scope="col" className="p-3">Role-play</th>
-                  <th scope="col" className="p-3">Profession</th>
                   <th scope="col" className="p-3">Finished</th>
                   <th scope="col" className="p-3">Length</th>
                   <th scope="col" className="p-3">Audio</th>
@@ -375,8 +384,10 @@ export default function SpeakingGraderCalibrationPage() {
               <tbody className="divide-y divide-admin-border">
                 {candidates.map((candidate) => (
                   <tr key={candidate.sessionId} data-testid="calibration-candidate-row">
-                    <td className="p-3 font-medium text-admin-fg-strong">{candidate.cardTitle || '(untitled)'}</td>
-                    <td className="p-3 capitalize">{candidate.professionId}</td>
+                    <td className="p-3">
+                      <p className="font-medium text-admin-fg-strong">{candidate.cardTitle || '(untitled)'}</p>
+                      <p className="text-xs capitalize text-admin-fg-muted">{candidate.professionId}</p>
+                    </td>
                     <td className="p-3">{formatDate(candidate.finishedAt)}</td>
                     <td className="p-3 tabular-nums">{formatMinutes(candidate.elapsedSeconds)}</td>
                     <td className="p-3">{candidate.hasAudio ? 'Yes' : 'No'}</td>
@@ -402,17 +413,14 @@ export default function SpeakingGraderCalibrationPage() {
           <div className="p-6"><Skeleton className="h-48 w-full rounded-admin-lg" /></div>
         ) : mockSamples.length === 0 ? (
           <div className="p-8 text-center text-sm text-admin-fg-muted">
-            No Full Mocks in the calibration set yet. Open the Candidates tab and add completed two-card Full Mocks to mark
-            each as ONE test.
+            No Full Mocks here yet. Add completed two-card Full Mocks from Candidates; each is marked as ONE test.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-admin-bg-subtle text-left text-xs uppercase tracking-wide text-admin-fg-muted">
                 <tr>
-                  <th scope="col" className="p-3">Card A</th>
-                  <th scope="col" className="p-3">Card B</th>
-                  <th scope="col" className="p-3">Profession</th>
+                  <th scope="col" className="p-3">Full Mock</th>
                   <th scope="col" className="p-3">Audio</th>
                   <th scope="col" className="p-3">Status</th>
                   <th scope="col" className="p-3">Your result</th>
@@ -423,9 +431,7 @@ export default function SpeakingGraderCalibrationPage() {
               <tbody className="divide-y divide-admin-border">
                 {mockSamples.map((sample) => (
                   <tr key={sample.id} data-testid="calibration-mock-row">
-                    <td className="p-3 font-medium text-admin-fg-strong">{sample.cardATitle || '(untitled)'}</td>
-                    <td className="p-3 font-medium text-admin-fg-strong">{sample.cardBTitle || '(untitled)'}</td>
-                    <td className="p-3 capitalize">{sample.professionId}</td>
+                    <MockCell cardA={sample.cardATitle} cardB={sample.cardBTitle} profession={sample.professionId} />
                     <td className="p-3">{sample.hasAudio ? 'Both cards' : 'Not both'}</td>
                     <td className="p-3"><StatusBadge status={sample.status} usable={sample.usable} /></td>
                     <td className="p-3 tabular-nums">
@@ -458,9 +464,7 @@ export default function SpeakingGraderCalibrationPage() {
           <table className="w-full text-sm">
             <thead className="bg-admin-bg-subtle text-left text-xs uppercase tracking-wide text-admin-fg-muted">
               <tr>
-                <th scope="col" className="p-3">Card A</th>
-                <th scope="col" className="p-3">Card B</th>
-                <th scope="col" className="p-3">Profession</th>
+                <th scope="col" className="p-3">Full Mock</th>
                 <th scope="col" className="p-3">Finished</th>
                 <th scope="col" className="p-3">Audio</th>
                 <th scope="col" className="p-3"><span className="sr-only">Action</span></th>
@@ -469,9 +473,7 @@ export default function SpeakingGraderCalibrationPage() {
             <tbody className="divide-y divide-admin-border">
               {mockCandidates.map((candidate) => (
                 <tr key={candidate.examId} data-testid="calibration-mock-candidate-row">
-                  <td className="p-3 font-medium text-admin-fg-strong">{candidate.cardATitle || '(untitled)'}</td>
-                  <td className="p-3 font-medium text-admin-fg-strong">{candidate.cardBTitle || '(untitled)'}</td>
-                  <td className="p-3 capitalize">{candidate.professionId}</td>
+                  <MockCell cardA={candidate.cardATitle} cardB={candidate.cardBTitle} profession={candidate.professionId} />
                   <td className="p-3">{formatDate(candidate.finishedAt)}</td>
                   <td className="p-3">{candidate.hasAudio ? 'Both cards' : 'Not both'}</td>
                   <td className="p-3 text-right">

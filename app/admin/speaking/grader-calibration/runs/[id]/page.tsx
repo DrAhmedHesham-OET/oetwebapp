@@ -229,8 +229,8 @@ export default function SpeakingGraderCalibrationRunPage() {
       </SettingsSection>
 
       {!report || (report.detail ?? []).length === 0 ? (
-        <SettingsSection title="Performances" description="No grade has finished yet.">
-          <p className="text-sm text-admin-fg-muted">Refresh once the first grade completes.</p>
+        <SettingsSection title="Performances">
+          <p className="text-sm text-admin-fg-muted">No grade has finished yet.</p>
         </SettingsSection>
       ) : (
         (report.detail ?? []).map((performance) => (

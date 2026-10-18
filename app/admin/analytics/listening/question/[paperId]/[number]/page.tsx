@@ -94,7 +94,7 @@ export default function ListeningQuestionDeepDivePage() {
     return (
       <AdminOperationsLayout
         title="Question deep-dive"
-        description="Drill into a single Listening question to see accuracy, distractor heat, and common misspellings."
+        description="Accuracy, distractors and misspellings for one question."
         eyebrow="Analytics"
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
@@ -124,7 +124,7 @@ export default function ListeningQuestionDeepDivePage() {
   return (
     <AdminOperationsLayout
       title={`Q${drill.questionNumber} · ${hardest?.paperTitle ?? 'Listening question'}`}
-      description={`Per-question deep-dive over the last ${days} days. Class-wide signal filtered to this single item.`}
+      description={`Last ${days} days, this question only.`}
       eyebrow="Analytics"
       breadcrumbs={breadcrumbs}
       actions={
@@ -158,7 +158,7 @@ export default function ListeningQuestionDeepDivePage() {
           <div className="flex items-center gap-3">
             <Button variant="ghost" size="sm" asChild>
               <Link href="/admin/review/analytics?view=listening">
-                <ArrowLeft className="h-4 w-4" /> Back to Listening analytics
+                <ArrowLeft className="h-4 w-4" /> Listening analytics
               </Link>
             </Button>
             <p className="text-xs text-admin-fg-muted">paperId · {drill.paperId}</p>
@@ -174,16 +174,16 @@ export default function ListeningQuestionDeepDivePage() {
             <InlineAlert variant="error">Could not load Listening analytics.</InlineAlert>
           ) : status === 'empty' || (!hardest && !distractor && misspellings.length === 0) ? (
             <InlineAlert variant="info">
-              No class data for this question in the last {days} days. Try a longer window, or confirm the question id is correct.
+              No data in the last {days} days. Try a longer window.
             </InlineAlert>
           ) : (
             <BentoGrid>
               <BentoCell span={{ default: 12, xl: 6 }}>
                 <Card>
-                  <CardHeader><CardTitle>Distractor heatmap &amp; wrong-answer histogram</CardTitle></CardHeader>
+                  <CardHeader><CardTitle>Wrong answers</CardTitle></CardHeader>
                   <CardContent>
                     {wrongHistogramRows.length === 0 ? (
-                      <p className="text-sm text-admin-fg-muted">No wrong answers recorded for this question in the window.</p>
+                      <p className="text-sm text-admin-fg-muted">No wrong answers.</p>
                     ) : (
                       <div className="space-y-4">
                         {/* WORK-STREAM 7a — per-option heat for this single item. */}
@@ -207,11 +207,11 @@ export default function ListeningQuestionDeepDivePage() {
 
               <BentoCell span={{ default: 12, xl: 6 }}>
                 <Card>
-                  <CardHeader><CardTitle>Common misspellings of the correct answer</CardTitle></CardHeader>
+                  <CardHeader><CardTitle>Misspellings</CardTitle></CardHeader>
                   <CardContent>
                     {misspellings.length === 0 ? (
                       <p className="text-sm text-admin-fg-muted">
-                        <AlertTriangle className="mr-1 inline h-4 w-4" /> No spelling-near-miss patterns detected for &ldquo;{distractor?.correctAnswer ?? '-'}&rdquo; in the last {days} days.
+                        <AlertTriangle className="mr-1 inline h-4 w-4" /> No misspellings of &ldquo;{distractor?.correctAnswer ?? '-'}&rdquo;.
                       </p>
                     ) : (
                       <div className="grid gap-2 md:grid-cols-2" data-testid="listening-question-misspellings">

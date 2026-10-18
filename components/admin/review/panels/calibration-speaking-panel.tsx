@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/
 import { Badge } from '@/components/admin/ui/badge';
 import { Skeleton } from '@/components/admin/ui/skeleton';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { InlineAlert } from '@/components/ui/alert';
 import { MotionSection } from '@/components/ui/motion-primitives';
 
@@ -100,10 +101,7 @@ function bucketBadge(bucket: DriftBucket) {
 function TutorTable({ tutors }: { tutors: BucketedTutor[] }) {
   if (tutors.length === 0) {
     return (
-      <p className="text-sm text-admin-fg-muted">
-        No tutors have submitted calibration rubrics yet. Once they score the published gold samples,
-        their drift will appear here.
-      </p>
+      <p className="text-sm text-admin-fg-muted">No tutor submissions yet.</p>
     );
   }
   return (
@@ -152,10 +150,7 @@ function SetsTable({
 }) {
   if (sets.length === 0) {
     return (
-      <p className="text-sm text-admin-fg-muted">
-        No calibration sets exist yet. Curate gold-marked recordings to seed the calibration
-        pipeline.
-      </p>
+      <p className="text-sm text-admin-fg-muted">No calibration sets yet.</p>
     );
   }
   return (
@@ -276,7 +271,7 @@ export default function AdminSpeakingCalibrationPage() {
   return (
     <AdminOperationsLayout
       title="Speaking calibration"
-      description="Tutor-vs-gold drift across published calibration samples. Lower σ = closer to the gold rubric; tutors over the retrain threshold should be reseated."
+      description="Tutor drift against gold samples. Lower σ is closer to the gold rubric."
       breadcrumbs={BREADCRUMBS}
       eyebrow="Calibration"
       icon={<Activity className="h-5 w-5" />}
@@ -323,10 +318,7 @@ export default function AdminSpeakingCalibrationPage() {
                 <CardTitle className="text-sm">No calibration data yet</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-sm text-admin-fg-muted">
-                  Calibration metrics will appear once admins publish gold samples and tutors submit their
-                  rubric scores.
-                </p>
+                <p className="text-sm text-admin-fg-muted">Publish gold samples and have tutors score them.</p>
               </CardContent>
             </Card>
           ) : null}
@@ -336,10 +328,14 @@ export default function AdminSpeakingCalibrationPage() {
               <MotionSection delayIndex={1}>
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-sm">Per-tutor agreement</CardTitle>
+                    <div className="flex items-center gap-1">
+                      <CardTitle className="text-sm">Per-tutor agreement</CardTitle>
+                      <InfoTip label="About tutor drift">
+                        Mean absolute error vs the gold rubric across all 9 OET Speaking criteria. Trained &lt; 0.5, Drifting 0.5–1.0, Retrain &gt; 1.0.
+                      </InfoTip>
+                    </div>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-xs text-admin-fg-muted mb-3">Mean absolute error vs the gold rubric across all 9 OET Speaking criteria. Trained &lt; 0.5, Drifting 0.5–1.0, Retrain &gt; 1.0.</p>
                     <TutorTable tutors={bucketedTutors} />
                   </CardContent>
                 </Card>
@@ -348,10 +344,14 @@ export default function AdminSpeakingCalibrationPage() {
               <MotionSection delayIndex={2}>
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-sm">Calibration sets</CardTitle>
+                    <div className="flex items-center gap-1">
+                      <CardTitle className="text-sm">Calibration sets</CardTitle>
+                      <InfoTip label="About calibration sets">
+                        Curated gold-marked recordings. The mean σ column shows the average tutor drift across submissions on each set.
+                      </InfoTip>
+                    </div>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-xs text-admin-fg-muted mb-3">Curated gold-marked recordings. The mean σ column shows the average tutor drift across submissions on each set.</p>
                     <SetsTable sets={sets} tutors={drift.tutors} />
                   </CardContent>
                 </Card>

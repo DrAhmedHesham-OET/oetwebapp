@@ -4,8 +4,9 @@ import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } fr
 import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { InlineAlert } from '@/components/ui/alert';
@@ -31,7 +32,7 @@ import {
 const PERCENT_PRESETS: readonly number[] = [25, 50, 75, 100];
 const REFERENCE_MAX = 200;
 const REASON_MAX = 200;
-const TABLE_COLUMNS = 7;
+const TABLE_COLUMNS = 6;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REFERENCE_WARNING_ID = 'placement-accommodation-reference-warning';
 
@@ -235,12 +236,12 @@ export function PlacementAccommodationsCard() {
   return (
     <Card role="region" aria-labelledby="placement-accommodations-title">
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="flex items-center gap-2">
           <CardTitle id="placement-accommodations-title">Extra-time accommodations</CardTitle>
-          <CardDescription>
-            Extra time is approved by an administrator only; candidates cannot switch it on for themselves. Each grant
-            records who approved it, when, the percentage, and which attempts used it.
-          </CardDescription>
+          <InfoTip label="About extra-time accommodations" className="h-7 w-7">
+            Granted by administrators only; candidates cannot switch it on. Every grant records the approver, date,
+            percentage and attempts used.
+          </InfoTip>
         </div>
         <Button
           variant="secondary"
@@ -391,12 +392,14 @@ export function PlacementAccommodationsCard() {
                 description={
                   grants.length > 0
                     ? 'Try a different name, email or user ID.'
-                    : `Grants you approve appear here with who approved them and which attempts used them.${showRevoked ? '' : ' Turn on Show revoked to see past grants.'}`
+                    : showRevoked
+                      ? undefined
+                      : 'Turn on Show revoked to see past grants.'
                 }
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] border-collapse text-sm text-admin-fg-default">
+                <table className="w-full min-w-[680px] border-collapse text-sm text-admin-fg-default">
                   <caption className="sr-only">Extra-time accommodations, newest first</caption>
                   <thead>
                     <tr className="border-b border-admin-border text-left text-xs text-admin-fg-muted">
@@ -404,7 +407,6 @@ export function PlacementAccommodationsCard() {
                       <th scope="col" className="py-2 pr-3 font-medium">Extra time</th>
                       <th scope="col" className="py-2 pr-3 font-medium">Status</th>
                       <th scope="col" className="py-2 pr-3 font-medium">Approved by</th>
-                      <th scope="col" className="py-2 pr-3 font-medium">Reference</th>
                       <th scope="col" className="py-2 pr-3 font-medium">Attempts used</th>
                       {canWrite ? <th scope="col" className="py-2 font-medium">Action</th> : null}
                     </tr>
@@ -447,9 +449,9 @@ export function PlacementAccommodationsCard() {
                                 {grant.approvedByName || grant.approvedByUserId || '—'}
                               </p>
                               <p className="text-xs text-admin-fg-muted">{formatWhen(grant.approvedAt)}</p>
-                            </td>
-                            <td className="max-w-[16rem] break-words py-2 pr-3">
-                              {grant.reference ?? <span className="text-admin-fg-muted">—</span>}
+                              {grant.reference ? (
+                                <p className="max-w-[16rem] break-words text-xs text-admin-fg-muted">Ref: {grant.reference}</p>
+                              ) : null}
                             </td>
                             <td className="py-2 pr-3">
                               {grant.uses.length === 0 ? (

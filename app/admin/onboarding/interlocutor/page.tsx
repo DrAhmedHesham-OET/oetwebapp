@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/admin/ui/skeleton';
 import { Button } from '@/components/admin/ui/button';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { InlineAlert } from '@/components/ui/alert';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { MotionSection } from '@/components/ui/motion-primitives';
 
 const BREADCRUMBS = [
@@ -195,14 +196,14 @@ export default function AdminInterlocutorOnboardingPage() {
   return (
     <AdminOperationsLayout
       title="Interlocutor onboarding"
-      description="Track tutors moving through the calibration pipeline. Start a practice role-play with any trainee or fast-track them to Trained once their drift falls within policy."
+      description="Tutors moving through calibration. Start a practice role-play or mark them Trained."
       breadcrumbs={BREADCRUMBS}
       eyebrow="Onboarding"
       icon={<GraduationCap className="h-5 w-5" />}
       actions={(
         <Button variant="primary" size="sm" asChild>
           <Link href="/admin/onboarding/interlocutor/modules">
-            <BookOpen className="mr-1.5 h-4 w-4" />Manage training modules
+            <BookOpen className="mr-1.5 h-4 w-4" />Training modules
           </Link>
         </Button>
       )}
@@ -227,7 +228,7 @@ export default function AdminInterlocutorOnboardingPage() {
             icon={<UserMinus className="h-4 w-4" />}
           />
           <KpiTile
-            label="Recordings under review"
+            label="Under review"
             value={practicePending}
             tone={practicePending > 0 ? 'warning' : 'default'}
             icon={<ClipboardList className="h-4 w-4" />}
@@ -261,9 +262,7 @@ export default function AdminInterlocutorOnboardingPage() {
                 <CardTitle className="text-sm">No trainees in onboarding</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-sm text-admin-fg-muted">
-                  Onboarding metrics populate as new tutors begin submitting calibration rubrics.
-                </p>
+                <p className="text-sm text-admin-fg-muted">Trainees appear once tutors submit calibration rubrics.</p>
               </CardContent>
             </Card>
           ) : null}
@@ -273,10 +272,12 @@ export default function AdminInterlocutorOnboardingPage() {
               <MotionSection delayIndex={1}>
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-sm">Trainees</CardTitle>
+                    <div className="flex items-center gap-1">
+                      <CardTitle className="text-sm">Trainees</CardTitle>
+                      <InfoTip label="About trainees">Progress comes from the drift report. Mark a trainee Trained once σ falls below the policy threshold.</InfoTip>
+                    </div>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-xs text-admin-fg-muted mb-3">Per-trainee calibration progress derived from the drift report. Start a practice session, or mark a trainee Trained once σ falls below the policy threshold.</p>
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-admin-border text-sm">
                   <thead>
@@ -318,7 +319,7 @@ export default function AdminInterlocutorOnboardingPage() {
                                   void handleStartPractice(trainee);
                                 }}
                               >
-                                {rowState === 'starting' ? 'Starting…' : 'Start practice session'}
+                                {rowState === 'starting' ? 'Starting…' : 'Start practice'}
                               </Button>
                               {trainee.status !== 'Trained' ? (
                                 <Button
@@ -350,7 +351,6 @@ export default function AdminInterlocutorOnboardingPage() {
                     <CardTitle className="text-sm">Practice queue</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-xs text-admin-fg-muted mb-3">Pending interlocutor practice recordings awaiting calibration team review. The dedicated backend endpoint lands in a follow-up; until then this panel renders any rows the API surfaces and otherwise stays empty.</p>
                     <PracticeQueueList rows={practiceQueue?.recordings ?? []} />
                   </CardContent>
                 </Card>
@@ -366,10 +366,7 @@ export default function AdminInterlocutorOnboardingPage() {
 function PracticeQueueList({ rows }: { rows: InterlocutorPracticeQueueRow[] }) {
   if (rows.length === 0) {
     return (
-      <p className="text-sm text-admin-fg-muted">
-        No practice recordings are pending review. Submitted role-plays appear here once the
-        practice-queue endpoint ships.
-      </p>
+      <p className="text-sm text-admin-fg-muted">No recordings pending review.</p>
     );
   }
   return (

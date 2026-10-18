@@ -28,7 +28,7 @@ export default function AdminReviewQualityHubPage() {
     <AdminPageShell>
       <PageHeader
         title="Quality"
-        description="AI and human marking quality, Reading tutor reviews and cohort analytics, and the placement review queue."
+        description="Marking quality, Reading reviews and cohorts, placement queue."
       />
       <Suspense fallback={null}>
         <HubTabs tabs={TABS} />

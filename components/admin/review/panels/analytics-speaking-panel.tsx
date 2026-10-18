@@ -135,7 +135,7 @@ export default function AdminSpeakingAnalyticsPage() {
   return (
     <AdminOperationsLayout
       title="Speaking · analytics console"
-      description="Aggregated cohort, tutor-consistency, and content-difficulty metrics. All data is sourced from server-authoritative endpoints; no client-side scoring is performed."
+      description="Cohort, tutor and content metrics from the server; nothing is scored in the browser."
       eyebrow="Analytics"
       breadcrumbs={breadcrumbs}
       actions={
@@ -153,16 +153,11 @@ export default function AdminSpeakingAnalyticsPage() {
       }
       primaryGrid={
         <div className="space-y-6">
-          <Card>
-            <CardHeader><CardTitle>Filters</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Input placeholder="Cohort ID (optional)" value={cohortId} onChange={(e) => setCohortId(e.target.value)} />
-                <Input placeholder="Profession (e.g. doctor)" value={professionId} onChange={(e) => setProfessionId(e.target.value)} />
-                <Input placeholder="Tutor ID (optional)" value={tutorId} onChange={(e) => setTutorId(e.target.value)} />
-              </div>
-            </CardContent>
-          </Card>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Input aria-label="Cohort ID" placeholder="Cohort ID" value={cohortId} onChange={(e) => setCohortId(e.target.value)} />
+            <Input aria-label="Profession" placeholder="Profession (e.g. doctor)" value={professionId} onChange={(e) => setProfessionId(e.target.value)} />
+            <Input aria-label="Tutor ID" placeholder="Tutor ID" value={tutorId} onChange={(e) => setTutorId(e.target.value)} />
+          </div>
 
           {error && <InlineAlert variant="error">{error}</InlineAlert>}
 
@@ -179,7 +174,7 @@ export default function AdminSpeakingAnalyticsPage() {
                   {loading && !classData ? (
                     <Skeleton className="h-32 w-full rounded-admin" />
                   ) : (
-                    <RowsTable payload={classData} emptyLabel="No cohort rows for the current filter." />
+                    <RowsTable payload={classData} emptyLabel="No cohort rows." />
                   )}
                 </CardContent>
               </Card>
@@ -197,7 +192,7 @@ export default function AdminSpeakingAnalyticsPage() {
                   {loading && !tutorData ? (
                     <Skeleton className="h-32 w-full rounded-admin" />
                   ) : (
-                    <RowsTable payload={tutorData} emptyLabel="No tutor drift detected for the filter." />
+                    <RowsTable payload={tutorData} emptyLabel="No tutor rows." />
                   )}
                 </CardContent>
               </Card>
@@ -215,10 +210,7 @@ export default function AdminSpeakingAnalyticsPage() {
                   {loading && !contentData ? (
                     <Skeleton className="h-32 w-full rounded-admin" />
                   ) : (
-                    <RowsTable
-                      payload={contentData}
-                      emptyLabel="No content-difficulty signal yet. Need more attempts per card."
-                    />
+                    <RowsTable payload={contentData} emptyLabel="Needs more attempts per card." />
                   )}
                 </CardContent>
               </Card>

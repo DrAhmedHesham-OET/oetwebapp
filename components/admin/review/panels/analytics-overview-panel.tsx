@@ -74,11 +74,6 @@ function formatDurationSeconds(value: number | null) {
   return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
 }
 
-function truncate(value: string, maxLength = 40) {
-  if (value.length <= maxLength) return value;
-  return `${value.slice(0, maxLength - 1)}…`;
-}
-
 function barWidth(value: number, maxValue: number) {
   if (maxValue <= 0) return '0%';
   return `${Math.max(0, Math.min(100, (value / maxValue) * 100))}%`;
@@ -157,9 +152,7 @@ export default function BusinessIntelligencePage() {
   const cohorts = cohortData?.cohorts ?? [];
   const contentItems = contentData?.items ?? [];
   const experts = expertData?.experts ?? [];
-  const topCohort = cohorts[0];
   const topContent = contentItems[0];
-  const topExpert = experts[0];
 
   const unavailableSections: string[] = [];
   if (data && !subscription) unavailableSections.push('Subscription health');
@@ -174,7 +167,7 @@ export default function BusinessIntelligencePage() {
     <AdminRouteWorkspace role="main" aria-label="Business intelligence">
       <AdminOperationsLayout
         title="Business Intelligence"
-        description="Live backend aggregates for subscription health, learner cohorts, content effectiveness, and tutor throughput."
+        description="Subscriptions, learner cohorts, content and tutor throughput."
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
           { label: 'Business Intelligence' },
@@ -192,11 +185,9 @@ export default function BusinessIntelligencePage() {
             {unavailableSections.length > 0 ? (
               <Card surface="tinted-warning" role="status" aria-live="polite">
                 <CardContent className="px-4 py-3 text-sm pt-3">
-                  <p className="font-semibold text-[var(--admin-warning)]">Some panels are temporarily unavailable</p>
+                  <p className="font-semibold text-[var(--admin-warning)]">Some panels are unavailable</p>
                   <p className="mt-1 text-admin-fg-default">
-                    {unavailableSections.join(', ')} {unavailableSections.length === 1 ? 'is' : 'are'} offline. The
-                    remaining sections are still live and the page will recover automatically once the backend
-                    responds.
+                    {unavailableSections.join(', ')} {unavailableSections.length === 1 ? 'is' : 'are'} offline. The rest is live.
                   </p>
                 </CardContent>
               </Card>
@@ -242,10 +233,7 @@ export default function BusinessIntelligencePage() {
               <BentoCell span={{ default: 12, xl: 6 }}>
                 <Card>
                   <CardHeader>
-                    <div>
-                      <CardTitle>Subscription Health</CardTitle>
-                      <p className="text-sm text-admin-fg-muted mt-1">{`ARPU ${formatCurrency(subscription?.arpu ?? 0, 2)}, trial conversion ${formatPercent(subscription?.trialConversionRate ?? 0)}, and six-month movement.`}</p>
-                    </div>
+                    <CardTitle>Subscription Health</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-6">
                 <div className="grid gap-4 md:grid-cols-3">
@@ -278,14 +266,14 @@ export default function BusinessIntelligencePage() {
                       </div>
                     </div>
                   )) : (
-                    <p className="text-sm text-admin-fg-muted">No subscription plan revenue is available yet.</p>
+                    <p className="text-sm text-admin-fg-muted">No plan revenue yet.</p>
                   )}
                 </div>
 
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <h3 className="text-sm font-semibold text-admin-fg-strong">Monthly trend</h3>
-                    <p className="text-xs text-admin-fg-muted">New subscriptions and cancellations</p>
+                    <p className="text-xs text-admin-fg-muted">New vs cancelled</p>
                   </div>
 
                   <div className="space-y-3">
@@ -305,7 +293,7 @@ export default function BusinessIntelligencePage() {
                         </div>
                       );
                     }) : (
-                      <p className="text-sm text-admin-fg-muted">No monthly trend data is available yet.</p>
+                      <p className="text-sm text-admin-fg-muted">No monthly trend yet.</p>
                     )}
                   </div>
                 </div>
@@ -318,33 +306,15 @@ export default function BusinessIntelligencePage() {
                   <CardHeader>
                     <div>
                       <CardTitle>Learner Cohorts</CardTitle>
-                      <p className="text-sm text-admin-fg-muted mt-1">{`Grouped by ${cohortData?.groupBy ?? 'profession'}. ${formatNumber(cohortData?.totalLearners ?? 0)} learners are in view.`}</p>
+                      <p className="text-sm text-admin-fg-muted mt-1">{`By ${cohortData?.groupBy ?? 'profession'}`}</p>
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-6">
-                <div className="grid gap-3 md:grid-cols-3">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-admin-fg-muted">Top cohort</p>
-                    <p className="text-lg font-semibold text-admin-fg-strong">{topCohort ? topCohort.cohortName : 'No data'}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-admin-fg-muted">Learners</p>
-                    <p className="text-lg font-semibold text-admin-fg-strong">{topCohort ? formatNumber(topCohort.learnerCount) : '--'}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-admin-fg-muted">Avg score</p>
-                    <p className="text-lg font-semibold text-admin-fg-strong">{formatDecimal(topCohort?.averageScore ?? null)}</p>
-                  </div>
-                </div>
-
                 <div className="space-y-3">
                   {cohorts.length ? cohorts.map((cohort) => (
                     <div key={cohort.cohortKey} className="rounded-admin-lg border border-admin-border bg-admin-bg-subtle p-4">
                       <div className="flex items-start justify-between gap-4">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-admin-fg-strong">{cohort.cohortName}</p>
-                          <p className="text-xs text-admin-fg-muted">{formatNumber(cohort.evaluationCount)} evaluations, {formatNumber(cohort.activeLastMonth)} active in the last 30 days</p>
-                        </div>
+                        <p className="min-w-0 truncate text-sm font-semibold text-admin-fg-strong">{cohort.cohortName}</p>
                         <Badge variant="default" intensity="tinted" size="sm">
                           {formatNumber(cohort.learnerCount)} learners
                         </Badge>
@@ -366,7 +336,7 @@ export default function BusinessIntelligencePage() {
                       </div>
                     </div>
                   )) : (
-                    <p className="text-sm text-admin-fg-muted">No cohort data is available yet.</p>
+                    <p className="text-sm text-admin-fg-muted">No cohort data yet.</p>
                   )}
                 </div>
                 </CardContent>
@@ -376,27 +346,9 @@ export default function BusinessIntelligencePage() {
               <BentoCell span={{ default: 12, xl: 6 }}>
                 <Card>
                   <CardHeader>
-                    <div>
-                      <CardTitle>Content Effectiveness</CardTitle>
-                      <p className="text-sm text-admin-fg-muted mt-1">{`Top ${contentItems.length || 0} published items ranked by effectiveness.`}</p>
-                    </div>
+                    <CardTitle>Content Effectiveness</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-6">
-                <div className="grid gap-3 md:grid-cols-3">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-admin-fg-muted">Top item</p>
-                    <p className="text-lg font-semibold text-admin-fg-strong">{topContent ? truncate(topContent.title) : 'No data'}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-admin-fg-muted">Top score</p>
-                    <p className="text-lg font-semibold text-admin-fg-strong">{formatDecimal(topContent?.effectivenessScore ?? null)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-admin-fg-muted">Completion</p>
-                    <p className="text-lg font-semibold text-admin-fg-strong">{topContent ? formatPercent(topContent.completionRate) : '--'}</p>
-                  </div>
-                </div>
-
                 <div className="space-y-3">
                   {contentItems.length ? contentItems.map((item) => (
                     <div key={item.contentId} className="rounded-admin-lg border border-admin-border bg-admin-bg-subtle p-4">
@@ -434,7 +386,7 @@ export default function BusinessIntelligencePage() {
                       </div>
                     </div>
                   )) : (
-                    <p className="text-sm text-admin-fg-muted">No content effectiveness data is available yet.</p>
+                    <p className="text-sm text-admin-fg-muted">No content data yet.</p>
                   )}
                 </div>
                 </CardContent>
@@ -446,25 +398,10 @@ export default function BusinessIntelligencePage() {
                   <CardHeader>
                     <div>
                       <CardTitle>Tutor Efficiency</CardTitle>
-                      <p className="text-sm text-admin-fg-muted mt-1">{`${formatNumber(expertData?.summary.activeExperts ?? 0)} active of ${formatNumber(expertData?.summary.totalExperts ?? 0)} tutors over the last ${expertData?.period ?? 30} days.`}</p>
+                      <p className="text-sm text-admin-fg-muted mt-1">{`${formatNumber(expertData?.summary.activeExperts ?? 0)} of ${formatNumber(expertData?.summary.totalExperts ?? 0)} active · ${formatNumber(expertData?.summary.totalReviewsCompleted ?? 0)} reviews · last ${expertData?.period ?? 30} days`}</p>
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-6">
-                <div className="grid gap-3 md:grid-cols-3">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-admin-fg-muted">Reviews completed</p>
-                    <p className="text-lg font-semibold text-admin-fg-strong">{formatNumber(expertData?.summary.totalReviewsCompleted ?? 0)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-admin-fg-muted">Reviews per tutor</p>
-                    <p className="text-lg font-semibold text-admin-fg-strong">{formatDecimal(expertData?.summary.averageReviewsPerExpertPerDay ?? null)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-admin-fg-muted">Top tutor</p>
-                    <p className="text-lg font-semibold text-admin-fg-strong">{topExpert ? truncate(topExpert.expertName) : 'No data'}</p>
-                  </div>
-                </div>
-
                 <div className="space-y-3">
                   {experts.length ? experts.map((expert) => {
                     const badgeVariant = efficiencyBadgeVariant[expert.efficiency] ?? efficiencyBadgeVariant['no-data'];
@@ -484,7 +421,7 @@ export default function BusinessIntelligencePage() {
                           <Badge variant={badgeVariant} intensity="tinted">{expert.efficiency}</Badge>
                         </div>
 
-                        <div className="mt-4 grid gap-3 sm:grid-cols-5">
+                        <div className="mt-4 grid gap-3 sm:grid-cols-4">
                           <div>
                             <p className="text-xs uppercase tracking-[0.12em] text-admin-fg-muted">Done</p>
                             <p className="text-sm font-semibold text-admin-fg-strong">{formatNumber(expert.reviewsCompleted)}</p>
@@ -501,15 +438,11 @@ export default function BusinessIntelligencePage() {
                             <p className="text-xs uppercase tracking-[0.12em] text-admin-fg-muted">AI align</p>
                             <p className="text-sm font-semibold text-admin-fg-strong">{formatDecimal(expert.aiAlignmentScore)}</p>
                           </div>
-                          <div>
-                            <p className="text-xs uppercase tracking-[0.12em] text-admin-fg-muted">Period</p>
-                            <p className="text-sm font-semibold text-admin-fg-strong">{expert.period} days</p>
-                          </div>
                         </div>
                       </div>
                     );
                   }) : (
-                    <p className="text-sm text-admin-fg-muted">No tutor efficiency data is available yet.</p>
+                    <p className="text-sm text-admin-fg-muted">No tutor data yet.</p>
                   )}
                 </div>
                 </CardContent>
@@ -519,10 +452,7 @@ export default function BusinessIntelligencePage() {
 
             <Card>
               <CardHeader>
-                <div>
-                  <CardTitle>Analytics Routes</CardTitle>
-                  <p className="text-sm text-admin-fg-muted mt-1">Open the dedicated slices when you need to drill beyond the summary view.</p>
-                </div>
+                <CardTitle>Drill down</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">

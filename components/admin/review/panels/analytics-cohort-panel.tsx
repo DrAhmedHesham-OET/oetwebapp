@@ -41,7 +41,7 @@ export default function CohortAnalysisPage() {
   return (
     <AdminOperationsLayout
       title="Learner cohort analysis"
-      description="Compare outcomes across professions and subscription tiers."
+      description="Outcomes by profession or plan."
       eyebrow="Analytics"
       breadcrumbs={breadcrumbs}
       actions={
@@ -70,15 +70,14 @@ export default function CohortAnalysisPage() {
           <KpiStrip>
             <KpiTile label="Total learners" value={data.totalLearners} icon={<Users className="h-4 w-4" />} tone="primary" />
             <KpiTile label="Cohorts" value={data.cohorts.length} tone="info" />
-            <KpiTile label="Grouped by" value={data.groupBy} tone="default" />
           </KpiStrip>
         ) : null
       }
       primaryGrid={
         <div className="space-y-6">
           <div className="flex gap-2">
-            <Button variant={groupBy === 'profession' ? 'primary' : 'secondary'} size="sm" onClick={() => load('profession')}>By Profession</Button>
-            <Button variant={groupBy === 'plan' ? 'primary' : 'secondary'} size="sm" onClick={() => load('plan')}>By Plan</Button>
+            <Button variant={groupBy === 'profession' ? 'primary' : 'secondary'} size="sm" aria-pressed={groupBy === 'profession'} onClick={() => load('profession')}>Profession</Button>
+            <Button variant={groupBy === 'plan' ? 'primary' : 'secondary'} size="sm" aria-pressed={groupBy === 'plan'} onClick={() => load('plan')}>Plan</Button>
           </div>
 
           {loading ? (

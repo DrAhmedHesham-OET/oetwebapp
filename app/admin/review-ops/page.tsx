@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { MotionConfig, motion, useReducedMotionConfig } from 'motion/react';
 import type { Transition } from 'motion/react';
 import { AlertTriangle, CheckCircle2, Clock, FileAudio, FileText, Inbox, UserRoundCheck } from 'lucide-react';
@@ -16,7 +16,8 @@ import { getAdminReviewFailureData, getAdminReviewOpsSummaryData, getAdminReview
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import type { AdminReviewFailures, AdminReviewOpsSummary, AdminReviewQueueItem, AdminUserRow } from '@/lib/types/admin';
 
-import { AdminOperationsLayout, KpiStrip, BentoGrid, BentoCell } from '@/components/admin/layout/admin-operations-layout';
+import { AdminOperationsLayout, KpiStrip } from '@/components/admin/layout/admin-operations-layout';
+import { HubTabs, type HubTab } from '@/components/admin/hub-tabs';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/admin/ui/card';
 import { Button } from '@/components/admin/ui/button';
 import { Badge } from '@/components/admin/ui/badge';
@@ -27,6 +28,14 @@ type PageStatus = 'loading' | 'success' | 'empty' | 'error';
 type ToastState = { variant: 'success' | 'error'; message: string } | null;
 
 export default function ReviewOpsPage() {
+  return (
+    <Suspense fallback={null}>
+      <ReviewOpsPageInner />
+    </Suspense>
+  );
+}
+
+function ReviewOpsPageInner() {
   const { isAuthenticated, role } = useAdminAuth();
   const prefersReducedMotion = useReducedMotionConfig();
   const [pageStatus, setPageStatus] = useState<PageStatus>('loading');
@@ -114,7 +123,7 @@ export default function ReviewOpsPage() {
   const queueColumns: Column<AdminReviewQueueItem>[] = [
     {
       key: 'id',
-      header: 'Review Request',
+      header: 'Review',
       render: (item) => <span className="font-mono text-xs text-admin-fg-muted">{item.id}</span>,
     },
     {
@@ -128,16 +137,11 @@ export default function ReviewOpsPage() {
       ),
     },
     {
-      key: 'subtestCode',
-      header: 'Subtest',
-      render: (item) => <span className="capitalize text-admin-fg-muted">{item.subtestCode}</span>,
-    },
-    {
       key: 'submissionMode',
-      header: 'Submission',
+      header: 'Subtest',
       render: (item) => (
         <div className="space-y-1 text-xs text-admin-fg-muted">
-          <div className="flex items-center gap-1.5 capitalize"><FileText className="h-3.5 w-3.5" /> {item.submissionMode ?? 'computer'} / {item.assessorType ?? 'instructor'}</div>
+          <div className="flex items-center gap-1.5 capitalize"><FileText className="h-3.5 w-3.5" /> {item.subtestCode} · {item.submissionMode ?? 'computer'} / {item.assessorType ?? 'instructor'}</div>
           {item.subtestCode === 'writing' ? (
             <div className="flex flex-wrap gap-1">
               <Badge variant={(item.paperAssetCount ?? 0) > 0 ? 'info' : 'default'} size="sm">Paper {item.paperAssetsExtracted ?? 0}/{item.paperAssetCount ?? 0}</Badge>
@@ -158,17 +162,15 @@ export default function ReviewOpsPage() {
     },
     {
       key: 'status',
-      header: 'Status',
+      header: 'Status / expert',
       render: (item) => (
-        <Badge variant={item.status === 'completed' ? 'success' : item.status === 'in_progress' ? 'warning' : 'default'}>
-          {item.status.replace('_', ' ')}
-        </Badge>
+        <div className="space-y-1">
+          <Badge variant={item.status === 'completed' ? 'success' : item.status === 'in_progress' ? 'warning' : 'default'}>
+            {item.status.replace('_', ' ')}
+          </Badge>
+          <p className="text-xs text-admin-fg-muted">{item.assignedExpertId ?? 'Unassigned'}</p>
+        </div>
       ),
-    },
-    {
-      key: 'assignedExpertId',
-      header: 'Assigned Expert',
-      render: (item) => <span className="text-sm text-admin-fg-muted">{item.assignedExpertId ?? 'Unassigned'}</span>,
     },
     {
       key: 'actions',
@@ -196,7 +198,7 @@ export default function ReviewOpsPage() {
   const failedReviewColumns: Column<AdminReviewFailures['failedReviews'][number]>[] = [
     {
       key: 'id',
-      header: 'Failed Review',
+      header: 'Failed review',
       render: (review) => <span className="font-mono text-xs text-admin-fg-muted">{review.id}</span>,
     },
     {
@@ -231,7 +233,7 @@ export default function ReviewOpsPage() {
   const stuckReviewColumns: Column<AdminReviewFailures['stuckReviews'][number]>[] = [
     {
       key: 'id',
-      header: 'Stuck Review',
+      header: 'Stuck review',
       render: (review) => <span className="font-mono text-xs text-admin-fg-muted">{review.id}</span>,
     },
     {
@@ -241,7 +243,7 @@ export default function ReviewOpsPage() {
     },
     {
       key: 'createdAt',
-      header: 'Queued Since',
+      header: 'Queued since',
       render: (review) => <span className="text-sm text-admin-fg-muted">{new Date(review.createdAt).toLocaleString()}</span>,
     },
     {
@@ -474,7 +476,7 @@ export default function ReviewOpsPage() {
       await reloadReviewOps();
       setCancelTarget(null);
       setCancelReason('');
-      setToast({ variant: 'success', message: 'Review cancelled successfully.' });
+      setToast({ variant: 'success', message: 'Review cancelled.' });
     } catch (error) {
       console.error(error);
       setToast({ variant: 'error', message: 'Unable to cancel this review.' });
@@ -488,7 +490,7 @@ export default function ReviewOpsPage() {
     try {
       await reopenAdminReview(reviewId, { reason: 'Reopened from admin review failure workspace' });
       await reloadReviewOps();
-      setToast({ variant: 'success', message: 'Review reopened successfully.' });
+      setToast({ variant: 'success', message: 'Review reopened.' });
     } catch (error) {
       console.error(error);
       setToast({ variant: 'error', message: 'Unable to reopen this review.' });
@@ -516,37 +518,113 @@ export default function ReviewOpsPage() {
   const failurePanels = failures
     ? [
         {
-          title: 'Failed Reviews',
-          description: `${failures.summary.failedReviewCount} failed review requests currently need recovery.`,
+          id: 'failed',
+          title: 'Failed reviews',
+          description: `${failures.summary.failedReviewCount} need recovery.`,
           content:
             failures.failedReviews.length === 0 ? (
-              <p className="text-sm text-admin-fg-muted">No failed review requests at the moment.</p>
+              <p className="text-sm text-admin-fg-muted">No failed reviews.</p>
             ) : (
               <DataTable columns={failedReviewColumns} data={failures.failedReviews} keyExtractor={(item) => item.id} mobileCardRender={failedReviewMobileCardRender} />
             ),
         },
         {
-          title: 'Stuck Reviews',
-          description: `${failures.summary.stuckReviewCount} reviews have been in review too long and may need intervention.`,
+          id: 'stuck',
+          title: 'Stuck reviews',
+          description: `${failures.summary.stuckReviewCount} in review too long.`,
           content:
             failures.stuckReviews.length === 0 ? (
-              <p className="text-sm text-admin-fg-muted">No stuck reviews detected.</p>
+              <p className="text-sm text-admin-fg-muted">No stuck reviews.</p>
             ) : (
               <DataTable columns={stuckReviewColumns} data={failures.stuckReviews} keyExtractor={(item) => item.id} mobileCardRender={stuckReviewMobileCardRender} />
             ),
         },
         {
-          title: 'Failed Jobs',
-          description: `${failures.summary.failedJobCount} background jobs failed in the review pipeline.`,
+          id: 'jobs',
+          title: 'Failed jobs',
+          description: `${failures.summary.failedJobCount} background jobs failed.`,
           content:
             failures.failedJobs.length === 0 ? (
-              <p className="text-sm text-admin-fg-muted">No failed background jobs detected.</p>
+              <p className="text-sm text-admin-fg-muted">No failed jobs.</p>
             ) : (
               <DataTable columns={failedJobColumns} data={failures.failedJobs} keyExtractor={(item) => item.id} mobileCardRender={failedJobMobileCardRender} />
             ),
         },
       ]
     : [];
+
+  const renderFailurePanel = (id: string) => {
+    const panel = failurePanels.find((candidate) => candidate.id === id);
+    if (!panel) return null;
+    return (
+      <Card>
+        <CardHeader className="flex-col items-start gap-1">
+          <CardTitle>{panel.title}</CardTitle>
+          <CardDescription>{panel.description}</CardDescription>
+        </CardHeader>
+        <CardContent>{panel.content}</CardContent>
+      </Card>
+    );
+  };
+
+  const queuePanel = (
+    <div className="space-y-6">
+      {summary && totalReviews > 0 ? (
+        <Card>
+          <CardHeader className="flex-col items-start gap-1">
+            <CardTitle>Distribution</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              <div className="flex h-3 overflow-hidden rounded-full bg-admin-bg-subtle">
+                <motion.div
+                  className="bg-admin-border"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${(summary.statusDistribution.pending / totalReviews) * 100}%` }}
+                  transition={cardTransition}
+                />
+                <motion.div
+                  className="bg-[var(--admin-warning)]"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${(summary.statusDistribution.inProgress / totalReviews) * 100}%` }}
+                  transition={cardTransition}
+                />
+                <motion.div
+                  className="bg-[var(--admin-success)]"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${(summary.statusDistribution.completed / totalReviews) * 100}%` }}
+                  transition={cardTransition}
+                />
+              </div>
+              <div className="flex flex-wrap gap-4 text-sm text-admin-fg-muted">
+                <span>Pending: {summary.statusDistribution.pending}</span>
+                <span>In progress: {summary.statusDistribution.inProgress}</span>
+                <span>Completed: {summary.statusDistribution.completed}</span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <Card>
+        <CardHeader className="flex-col items-start gap-1">
+          <CardTitle>Live queue</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <FilterBar groups={filterGroups} selected={filters} onChange={handleFilterChange} onClear={() => setFilters({ status: [], priority: [] })} />
+          <DataTable columns={queueColumns} data={queue} keyExtractor={(item) => item.id} mobileCardRender={queueMobileCardRender} />
+        </CardContent>
+      </Card>
+    </div>
+  );
+
+  const countLabel = (label: string, count: number | undefined) => (count ? `${label} (${count})` : label);
+  const tabs: HubTab[] = [
+    { id: 'queue', label: 'Queue', render: () => queuePanel },
+    { id: 'failed', label: countLabel('Failed', failures?.summary.failedReviewCount), render: () => renderFailurePanel('failed') },
+    { id: 'stuck', label: countLabel('Stuck', failures?.summary.stuckReviewCount), render: () => renderFailurePanel('stuck') },
+    { id: 'jobs', label: countLabel('Jobs', failures?.summary.failedJobCount), render: () => renderFailurePanel('jobs') },
+  ];
 
   return (
     <MotionConfig reducedMotion="user">
@@ -555,7 +633,7 @@ export default function ReviewOpsPage() {
 
         <AdminOperationsLayout
           title="Review Operations"
-          description="Manage productive-skill review queue health, tutor assignment, and failure recovery from one operational view."
+          description="Review queue health, tutor assignment and failure recovery."
           breadcrumbs={[{ label: 'Admin', href: '/admin' }, { label: 'Review Operations' }]}
           kpis={
             summary ? (
@@ -573,77 +651,12 @@ export default function ReviewOpsPage() {
               emptyContent={
                 <EmptyState
                   illustration={<Inbox />}
-                  title="No review work is currently visible"
-                  description="Adjust the filters or wait for queued, failed, or stuck reviews to appear."
+                  title="No review work visible"
+                  description="No queued, failed or stuck reviews."
                 />
               }
             >
-              <div className="space-y-6">
-                {summary && totalReviews > 0 ? (
-                  <Card>
-                    <CardHeader className="flex-col items-start gap-1">
-                      <CardTitle>Queue Distribution</CardTitle>
-                      <CardDescription>The distribution bar below is computed from live review summary data.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="space-y-3">
-                        <div className="flex h-3 overflow-hidden rounded-full bg-admin-bg-subtle">
-                          <motion.div
-                            className="bg-admin-border"
-                            initial={{ width: 0 }}
-                            animate={{ width: `${(summary.statusDistribution.pending / totalReviews) * 100}%` }}
-                            transition={cardTransition}
-                          />
-                          <motion.div
-                            className="bg-[var(--admin-warning)]"
-                            initial={{ width: 0 }}
-                            animate={{ width: `${(summary.statusDistribution.inProgress / totalReviews) * 100}%` }}
-                            transition={cardTransition}
-                          />
-                          <motion.div
-                            className="bg-[var(--admin-success)]"
-                            initial={{ width: 0 }}
-                            animate={{ width: `${(summary.statusDistribution.completed / totalReviews) * 100}%` }}
-                            transition={cardTransition}
-                          />
-                        </div>
-                        <div className="flex flex-wrap gap-4 text-sm text-admin-fg-muted">
-                          <span>Pending: {summary.statusDistribution.pending}</span>
-                          <span>In progress: {summary.statusDistribution.inProgress}</span>
-                          <span>Completed: {summary.statusDistribution.completed}</span>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ) : null}
-
-                <Card>
-                  <CardHeader className="flex-col items-start gap-1">
-                    <CardTitle>Live Queue</CardTitle>
-                    <CardDescription>Assign or cancel queued reviews with real backend mutations.</CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <FilterBar groups={filterGroups} selected={filters} onChange={handleFilterChange} onClear={() => setFilters({ status: [], priority: [] })} />
-                    <DataTable columns={queueColumns} data={queue} keyExtractor={(item) => item.id} mobileCardRender={queueMobileCardRender} />
-                  </CardContent>
-                </Card>
-
-                {failures ? (
-                  <BentoGrid>
-                    {failurePanels.map((panel) => (
-                      <BentoCell key={panel.title} span={{ default: 12, xl: 4 }}>
-                        <Card className="h-full">
-                          <CardHeader className="flex-col items-start gap-1">
-                            <CardTitle>{panel.title}</CardTitle>
-                            <CardDescription>{panel.description}</CardDescription>
-                          </CardHeader>
-                          <CardContent>{panel.content}</CardContent>
-                        </Card>
-                      </BentoCell>
-                    ))}
-                  </BentoGrid>
-                ) : null}
-              </div>
+              <HubTabs tabs={tabs} param="tab" />
             </AsyncStateWrapper>
           }
         />
@@ -664,7 +677,7 @@ export default function ReviewOpsPage() {
                 Cancel
               </Button>
               <Button onClick={handleAssignReview} loading={isMutating} startIcon={<UserRoundCheck className="h-4 w-4" />}>
-                Assign Expert
+                Assign
               </Button>
             </div>
           </div>

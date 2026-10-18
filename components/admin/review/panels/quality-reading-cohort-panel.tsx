@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { BarChart3, Loader2 } from 'lucide-react';
 import { AdminPageShell } from '@/components/admin/layout/admin-page-shell';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { PageHeader } from '@/components/admin/ui/page-header';
 import { ReadingCohortTable } from '@/components/domain/reading/reading-cohort-table';
 import { listContentPapers, type ContentPaperDto } from '@/lib/content-upload-api';
@@ -75,12 +76,17 @@ export default function AdminReadingCohortPage() {
     }
   }
 
+  const students = analytics?.students ?? [];
+  const noAttempt = students.filter((student) => !student.hasAttempt).length;
+  const assignmentsAssigned = students.reduce((sum, student) => sum + student.assignmentsAssigned, 0);
+  const assignmentsCompleted = students.reduce((sum, student) => sum + student.assignmentsCompleted, 0);
+
   return (
     <AdminPageShell mainAriaLabel="Reading cohort analytics">
       <PageHeader
         eyebrow="Reading"
         title="Cohort analytics"
-        description="Compare a group of learners on a single reading paper: class averages, hardest questions, common distractors, and per-student RAG verdicts."
+        description="Compare learners on one reading paper."
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
           { label: 'Reading', href: '/admin/content/reading' },
@@ -124,7 +130,7 @@ export default function AdminReadingCohortPage() {
               id="cohort-users"
               rows={3}
               value={userIdsText}
-              placeholder="Paste learner ids separated by spaces, commas, or new lines"
+              placeholder="Learner ids (space, comma or new line)"
               onChange={(event) => setUserIdsText(event.target.value)}
               className="rounded-admin-lg border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm text-admin-fg-default focus:outline-none focus:ring-2 focus:ring-[var(--admin-primary)]"
             />
@@ -149,13 +155,15 @@ export default function AdminReadingCohortPage() {
 
       {analytics ? (
         <div className="space-y-6">
-          <p className="text-sm text-admin-fg-muted">
-            {analytics.studentCount} learner{analytics.studentCount === 1 ? '' : 's'} analysed.
-          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <KpiTile size="sm" label="Learners analysed" value={analytics.studentCount} />
+            <KpiTile size="sm" label="No attempt" value={noAttempt} tone={noAttempt > 0 ? 'warning' : 'success'} />
+            <KpiTile size="sm" label="Assignments done" value={`${assignmentsCompleted}/${assignmentsAssigned}`} />
+          </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
             <section className="space-y-2">
-              <h2 className="text-sm font-semibold text-admin-fg-strong">Class averages by part</h2>
+              <h2 className="text-sm font-semibold text-admin-fg-strong">Averages by part</h2>
               <div className="overflow-x-auto rounded-admin-lg border border-admin-border">
                 <table className="w-full border-collapse text-sm">
                   <thead>
@@ -191,7 +199,7 @@ export default function AdminReadingCohortPage() {
             </section>
 
             <section className="space-y-2">
-              <h2 className="text-sm font-semibold text-admin-fg-strong">Class averages by skill</h2>
+              <h2 className="text-sm font-semibold text-admin-fg-strong">Averages by skill</h2>
               <div className="overflow-x-auto rounded-admin-lg border border-admin-border">
                 <table className="w-full border-collapse text-sm">
                   <thead>
@@ -292,7 +300,7 @@ export default function AdminReadingCohortPage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-admin-fg-strong">Per-student results</h2>
+            <h2 className="text-sm font-semibold text-admin-fg-strong">Learners</h2>
             <ReadingCohortTable students={analytics.students} />
           </section>
         </div>

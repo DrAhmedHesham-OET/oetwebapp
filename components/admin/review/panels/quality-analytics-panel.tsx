@@ -20,6 +20,7 @@ import { Button } from '@/components/admin/ui/button';
 import { EmptyState } from '@/components/admin/ui/empty-state';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { ChartCard } from '@/components/admin/ui/chart-card';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 
 type PageStatus = 'loading' | 'success' | 'empty' | 'error';
 
@@ -160,7 +161,7 @@ export default function QualityAnalyticsPage() {
     <AdminRouteWorkspace role="main" aria-label="Quality analytics">
       <AdminOperationsLayout
         title="Quality Analytics"
-        description="Track grading agreement, appeals, turnaround, and risk signals from the live quality analytics service."
+        description="Grading agreement, appeals, turnaround and risk signals."
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
           { label: 'Analytics', href: '/admin/analytics' },
@@ -180,8 +181,7 @@ export default function QualityAnalyticsPage() {
           emptyContent={
             <EmptyState
               icon={<BarChart3 />}
-              title="No quality analytics are available for this filter set"
-              description="Try a broader time range or clear the current subtest and profession filters."
+              title="No analytics for these filters"
             />
           }
         >
@@ -236,11 +236,7 @@ export default function QualityAnalyticsPage() {
               <MotionSection delayIndex={2}>
                 <BentoGrid>
                   <BentoCell span={{ default: 12, xl: 6 }}>
-                    <ChartCard
-                      title="Quality Rates Trend"
-                      subtitle="Agreement and appeals trends from the current analytics window."
-                      height={320}
-                    >
+                    <ChartCard title="Quality rates" height={320}>
                       <ResponsiveContainer width="100%" height={320}>
                         <LineChart data={rateChartData}>
                           <CartesianGrid strokeDasharray="3 3" stroke="var(--admin-border-default)" />
@@ -256,11 +252,7 @@ export default function QualityAnalyticsPage() {
                   </BentoCell>
 
                   <BentoCell span={{ default: 12, xl: 6 }}>
-                    <ChartCard
-                      title="Operations Trend"
-                      subtitle="Review time and risk case trend lines from the live analytics response."
-                      height={320}
-                    >
+                    <ChartCard title="Operations" height={320}>
                       <ResponsiveContainer width="100%" height={320}>
                         <LineChart data={operationsChartData}>
                           <CartesianGrid strokeDasharray="3 3" stroke="var(--admin-border-default)" />
@@ -280,23 +272,25 @@ export default function QualityAnalyticsPage() {
               <MotionSection delayIndex={3}>
                 <Card>
                   <CardHeader>
-                    <div>
-                      <CardTitle>Sample Coverage</CardTitle>
-                      <p className="text-sm text-admin-fg-muted mt-1">Quality analytics are only as trustworthy as the evidence window behind them.</p>
+                    <div className="flex items-center gap-2">
+                      <CardTitle>Sample coverage</CardTitle>
+                      <InfoTip label="About sample coverage" className="h-7 w-7">
+                        Analytics are only as reliable as the samples behind them.
+                      </InfoTip>
                     </div>
                   </CardHeader>
                   <CardContent>
                     <div className="grid gap-4 md:grid-cols-3">
                       <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-admin-fg-muted">Evaluation Samples</p>
+                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-admin-fg-muted">Evaluation samples</p>
                         <p className="text-xl font-semibold text-admin-fg-strong">{analytics.freshness.evaluationSampleCount}</p>
                       </div>
                       <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-admin-fg-muted">Review Samples</p>
+                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-admin-fg-muted">Review samples</p>
                         <p className="text-xl font-semibold text-admin-fg-strong">{analytics.freshness.reviewSampleCount}</p>
                       </div>
                       <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-admin-fg-muted">Applied Filters</p>
+                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-admin-fg-muted">Filters</p>
                         <p className="text-sm text-admin-fg-muted">Subtest: {analytics.filters.subtest}</p>
                         <p className="text-sm text-admin-fg-muted">Profession: {analytics.filters.profession}</p>
                       </div>

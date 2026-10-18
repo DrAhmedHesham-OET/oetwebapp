@@ -30,7 +30,7 @@ export default function AdminReviewCalibrationHubPage() {
     <AdminPageShell>
       <PageHeader
         title="Calibration"
-        description="How tutors and AI graders compare with gold-standard marks: Speaking tutor drift, grader calibration and comparison runs, private speaking tutors, and Writing letters."
+        description="How tutors and graders compare with gold-standard marks."
       />
       <Suspense fallback={null}>
         <HubTabs tabs={TABS} />

@@ -188,7 +188,7 @@ export default function SpeakingGraderCalibrationSamplePage() {
   return (
     <AdminSettingsLayout
       title={detail.card.title || 'Mark a performance'}
-      description="Mark it the way an OET assessor would: the nine criteria, then your own overall result."
+      description="The nine criteria, then your own overall result."
       breadcrumbs={breadcrumbs}
       eyebrow="Speaking"
       icon={<Scale className="h-5 w-5" />}
@@ -197,7 +197,7 @@ export default function SpeakingGraderCalibrationSamplePage() {
       <InlineAlert variant="info">
         <span className="inline-flex items-center gap-2">
           <EyeOff className="h-4 w-4" aria-hidden="true" />
-          You are marking blind. The AI&apos;s score for this performance is never shown on this page.
+          You are marking blind: the AI&apos;s score is never shown here.
         </span>
       </InlineAlert>
       {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
@@ -222,7 +222,7 @@ export default function SpeakingGraderCalibrationSamplePage() {
 
       <SettingsSection
         title="Audio"
-        description={detail.hasAudio ? 'Listen first: intelligibility and fluency are judged from the audio.' : 'No audio was kept for this performance, so Intelligibility is judged from the transcript only.'}
+        description={detail.hasAudio ? 'Listen first: intelligibility and fluency come from the audio.' : 'No audio kept: Intelligibility is judged from the transcript only.'}
       >
         {coverage ? (
           <p className="mb-3 text-sm text-admin-fg-muted" data-testid="calibration-audio-coverage">
@@ -240,7 +240,7 @@ export default function SpeakingGraderCalibrationSamplePage() {
         )}
       </SettingsSection>
 
-      <SettingsSection title="Transcript" description="As the AI grader reads it: connection-check chatter at the start is left out.">
+      <SettingsSection title="Transcript" description="As the AI grader reads it (connection-check chatter removed).">
         <ol className="space-y-2 text-sm" data-testid="calibration-transcript">
           {detail.transcript.map((line, index) => (
             <li key={index} className="grid grid-cols-[3.5rem_5.5rem_1fr] gap-2">
@@ -253,7 +253,7 @@ export default function SpeakingGraderCalibrationSamplePage() {
         </ol>
       </SettingsSection>
 
-      <SettingsSection title="Your marks" description="Linguistic criteria are marked 0 to 6, clinical communication criteria 0 to 3.">
+      <SettingsSection title="Your marks">
         <div className="space-y-4">
           {detail.criteria.map((criterion) => (
             <fieldset key={criterion.code} className="space-y-1.5" data-testid={`criterion-${criterion.code}`}>
@@ -292,7 +292,7 @@ export default function SpeakingGraderCalibrationSamplePage() {
 
           <div className="space-y-1.5">
             <label htmlFor="calibration-overall" className="text-sm font-medium text-admin-fg-strong">
-              Your overall result (0-500, in steps of 10)
+              Overall result (0-500, steps of 10)
             </label>
             <div className="flex items-center gap-3">
               <select
@@ -324,10 +324,10 @@ export default function SpeakingGraderCalibrationSamplePage() {
 
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="primary" onClick={() => void save()} disabled={!complete || saving} loading={saving}>
-              {detail.status === 'labelled' ? 'Update my marks' : 'Save my marks'}
+              {detail.status === 'labelled' ? 'Update marks' : 'Save marks'}
             </Button>
             <Button asChild variant="outline">
-              <Link href="/admin/speaking/grader-calibration">Back to the list</Link>
+              <Link href="/admin/speaking/grader-calibration">Back to list</Link>
             </Button>
           </div>
 
@@ -336,27 +336,27 @@ export default function SpeakingGraderCalibrationSamplePage() {
               Marks saved.{' '}
               {nextId ? (
                 <Link className="font-semibold underline" href={`/admin/speaking/grader-calibration/${encodeURIComponent(nextId)}`}>
-                  Mark the next performance
+                  Mark next
                 </Link>
               ) : (
-                'No other performance is waiting to be marked.'
+                'No other performance is waiting.'
               )}
             </InlineAlert>
           ) : null}
         </div>
       </SettingsSection>
 
-      <SettingsSection title="Cannot be used?" description="No speech, the wrong card or broken audio: exclude it instead of guessing. It stays on record but is never used.">
+      <SettingsSection title="Cannot be used?" description="No speech, wrong card or broken audio. Stays on record, never used.">
         <div className="space-y-3">
           <Textarea
-            label="Why can't it be used?"
+            label="Reason"
             value={excludeReason}
             onChange={(event) => setExcludeReason(event.target.value)}
             rows={2}
             maxLength={500}
           />
           <Button variant="outline" onClick={() => void exclude()} disabled={saving || excludeReason.trim().length === 0}>
-            Exclude this performance
+            Exclude
           </Button>
         </div>
       </SettingsSection>

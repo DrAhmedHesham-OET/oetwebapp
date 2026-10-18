@@ -120,7 +120,7 @@ export default function ListeningAnalyticsPage() {
   return (
     <AdminOperationsLayout
       title="Listening Analytics"
-      description="Class-wide signal from submitted Listening attempts: per-part accuracy, hardest items, distractor heat, and common misspellings."
+      description="Class-wide results from submitted Listening attempts."
       eyebrow="Analytics"
       breadcrumbs={breadcrumbs}
       actions={
@@ -168,7 +168,7 @@ export default function ListeningAnalyticsPage() {
                 <CardTitle>Listening analytics unavailable</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-sm text-admin-fg-muted">The analytics service could not be loaded. Try again after the API is available.</p>
+                <p className="text-sm text-admin-fg-muted">Could not load analytics. Try again later.</p>
               </CardContent>
             </Card>
           ) : null}
@@ -178,9 +178,6 @@ export default function ListeningAnalyticsPage() {
               <CardHeader>
                 <CardTitle>No Listening submissions yet</CardTitle>
               </CardHeader>
-              <CardContent>
-                <p className="text-sm text-admin-fg-muted">Once learners submit Listening attempts, this dashboard will populate.</p>
-              </CardContent>
             </Card>
           ) : null}
 
@@ -208,7 +205,7 @@ export default function ListeningAnalyticsPage() {
                 <CardHeader><CardTitle>Hardest questions</CardTitle></CardHeader>
                 <CardContent>
                   {analytics.hardestQuestions.length === 0 ? (
-                    <p className="text-sm text-admin-fg-muted">Not enough attempts yet. At least 3 attempts are required for an item to qualify.</p>
+                    <p className="text-sm text-admin-fg-muted">Not enough attempts yet: an item needs at least 3.</p>
                   ) : (
                     <div className="space-y-2">
                       {analytics.hardestQuestions.map((q) => (
@@ -236,7 +233,7 @@ export default function ListeningAnalyticsPage() {
               <BentoGrid>
                 <BentoCell span={{ default: 12, xl: 6 }}>
                   <Card>
-                    <CardHeader><CardTitle>MCQ distractor heatmap (top 10 noisiest items)</CardTitle></CardHeader>
+                    <CardHeader><CardTitle>Distractor heatmap (top 10)</CardTitle></CardHeader>
                     <CardContent>
                       <DistractorHeatmap rows={analytics.distractorHeat} />
                     </CardContent>
@@ -244,11 +241,11 @@ export default function ListeningAnalyticsPage() {
                 </BentoCell>
                 <BentoCell span={{ default: 12, xl: 6 }}>
                   <Card>
-                    <CardHeader><CardTitle>Common misspellings (Part A short-answer)</CardTitle></CardHeader>
+                    <CardHeader><CardTitle>Misspellings (Part A)</CardTitle></CardHeader>
                     <CardContent>
                       {analytics.commonMisspellings.length === 0 ? (
                         <p className="text-sm text-admin-fg-muted">
-                          <AlertTriangle className="mr-1 inline h-4 w-4" /> No spelling-near-miss patterns detected in the window.
+                          <AlertTriangle className="mr-1 inline h-4 w-4" /> No near-miss spellings in this window.
                         </p>
                       ) : (
                         <div className="grid gap-2 md:grid-cols-2">
@@ -274,7 +271,7 @@ export default function ListeningAnalyticsPage() {
             <CardHeader><CardTitle>Audit export</CardTitle></CardHeader>
             <CardContent>
               <p className="text-sm text-admin-fg-muted">
-                Download the full normalized + legacy JSON for a single Listening attempt. The export is recorded as an audit event.
+                Downloads one attempt as JSON. Recorded as an audit event.
               </p>
               <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
                 <div className="flex-1">
