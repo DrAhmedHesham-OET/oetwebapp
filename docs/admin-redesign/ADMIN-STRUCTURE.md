@@ -55,22 +55,38 @@ A hub page renders existing pages as tabs, so nothing was rewritten:
 
 ## What was deliberately left alone (needs a decision or a careful port)
 
-- **Billing Ops page** (`app/admin/billing/page.tsx`, 3,446 lines) still has its own plan, add-on and
-  coupon editors. They expose content scope, version history and hard delete that the Pricing editors
-  lack, so those must be ported into Pricing before the duplicates are removed.
-- **Provider key table inside `/admin/ai-pipelines`** and **AI keys in Runtime Settings** duplicate the
-  Providers page; both write secrets, so they need a field-by-field check first. `/admin/ai-pipelines`
-  stays a standalone page (backend alerts link to its `#ai-monitoring` anchor).
-- **Kill-switches** are in three places (AI usage budget tab, Writing options, Runtime Settings).
-- **Professions:** `/admin/taxonomy` and `/admin/signup-catalog` both edit professions. Data parity of
-  their two backends is unverified, so they are not merged. Hard-coded profession lists in 8 files should
-  move to `useProfessions` after that.
+- **Billing Ops page** (`app/admin/billing/page.tsx`) no longer has plan, add-on or coupon editors: the
+  Pricing editors are the only ones. What they gained from the old page: version history drawer
+  (`catalog-version-history-drawer.tsx`), the OET 2026 field blocks, the content scope panel, typed `ARCHIVE`
+  confirmation, a Redemptions card on the coupon page, and `diagnosticMockEntitlement` carried through plan
+  saves. The coupon-variant field and the dead 409 conflict banner were dropped.
+- **Provider keys have one home, AI Providers.** `/admin/ai-pipelines` shows a read-only summary (Test only)
+  and stays a standalone page (backend alerts link to its `#ai-monitoring` anchor). Runtime Settings, Voice
+  Design, Conversation settings and the Whisper block show key status and link to AI Providers; the dead
+  Speaking AI Providers section and the AI Assistant master switch were removed. AI Providers has presets for
+  the voice rows, and switching a `writing-claude-sub*` row off needs the typed `DISABLE CLAUDE MAX`.
+- **Kill-switches** live on AI Usage > Budget; Writing options and Runtime Settings only point there. The
+  Writing "AI Grading" toggle was removed (its server check is unreachable); the two coach switches are
+  labelled legacy coach-check vs coach hints (V2).
+- **Owner ruling pending:** limit-like controls remain on AI Usage > Quota Plans (rollover, overage policy,
+  token-cap fields), Runtime Settings (coach cost cap, tool-call caps, assistant context limits) and
+  Conversation settings (realtime STT budget and per-user caps, free-tier session limit). AGENTS.md forbids
+  new caps; whether these existing ones go is the owner's call.
+- **Professions:** merged into Signup Catalog (`/admin/signup-catalog?tab=professions`); `/admin/taxonomy`
+  redirects there. They were different tables: `SignupProfessionCatalog` is canonical and `Professions` is a
+  mirror kept in sync on boot. Force-delete now needs the profession archived first and removes the mirror
+  row too. Hard-coded profession lists in 8 files should still move to `useProfessions`.
 - **Papers:** the three preview pages and the Reading/Listening/Writing paper lists were not merged.
 - **Permission tables:** `adminRoutePermissionMap` stays the single gate. Its dead keys are not pruned,
   because removing a key changes prefix inheritance for the routes under it.
-- **Backend:** duplicate admin routes (coupons x3, products x5, notification templates x2, mock
-  analytics x2, the 2,503-line `AdminEndpoints.cs`) are untouched; some may serve the mobile apps.
-- **Not built:** the user/paper search endpoint, Home sparklines (needs trend data).
+- **Backend:** only the no-caller duplicates were deleted (`/v1/admin/coupons`, `/v1/admin/products`,
+  `PUT /billing/catalog/presentation`, `POST /ai/credits/sweep-expired`, the escalation-stats file,
+  notification-template GET/DELETE by id). Stripe promo codes, IAP, support cases, free samples, remote
+  workers, notification rules and the AI data-repair tools were kept (some serve the mobile apps).
+  `AdminEndpoints.cs` is now a 51-line shell plus six capability files (`AdminPeopleAccessEndpoints`,
+  `AdminBillingOpsEndpoints`, `AdminContentCatalogEndpoints`, `AdminModuleAuthoringEndpoints`,
+  `AdminConversationEndpoints`, `AdminPlatformOpsEndpoints`); routes, policies and handlers are unchanged.
+- **Built since:** `GET /v1/admin/search` (people and papers in Ctrl+K) and the Home 7-day sparklines.
 - The Speaking calibration list links to `/admin/calibration/speaking/<id>`, a page that does not exist.
 
 ## Known divergence

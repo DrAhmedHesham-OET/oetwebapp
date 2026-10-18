@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Edit, Plus, RefreshCw, Ticket } from 'lucide-react';
+import { Edit, History as HistoryIcon, Plus, RefreshCw, Ticket } from 'lucide-react';
 
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Button } from '@/components/admin/ui/button';
@@ -19,6 +19,11 @@ import {
 import { Label } from '@/components/admin/ui/label';
 import { InlineAlert } from '@/components/ui/alert';
 import { NoBillingPermission } from '@/components/admin/billing/no-billing-permission';
+import {
+  CatalogVersionHistoryDrawer,
+  CatalogVersionMeta,
+  type CatalogHistoryTarget,
+} from '@/components/admin/billing/catalog-version-history-drawer';
 import { useAuth } from '@/contexts/auth-context';
 import { AdminPermission, hasPermission } from '@/lib/admin-permissions';
 import { fetchAdminBillingCoupons } from '@/lib/api';
@@ -39,6 +44,7 @@ export default function AdminCouponsPage() {
   const [coupons, setCoupons] = useState<AdminBillingCoupon[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<CatalogHistoryTarget | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -68,6 +74,11 @@ export default function AdminCouponsPage() {
         <div>
           <p className="font-mono text-sm font-semibold text-admin-fg-default">{row.original.code}</p>
           <p className="text-xs text-admin-fg-muted">{row.original.name}</p>
+          <CatalogVersionMeta
+            versionCount={row.original.versionCount}
+            activeVersionNumber={row.original.activeVersionNumber}
+            latestVersionNumber={row.original.latestVersionNumber}
+          />
         </div>
       ),
     },
@@ -114,7 +125,15 @@ export default function AdminCouponsPage() {
       id: 'actions',
       header: '',
       cell: ({ row }) => (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label={`View version history for ${row.original.code}`}
+            onClick={() => setHistoryTarget({ kind: 'coupon', id: row.original.id, name: row.original.name, code: row.original.code })}
+          >
+            <HistoryIcon className="mr-1 h-3.5 w-3.5" /> History
+          </Button>
           <Button asChild size="sm" variant="outline" disabled={!canWrite}>
             <Link href={`/admin/billing/coupons/${encodeURIComponent(row.original.code)}`}>
               <Edit className="mr-1 h-3.5 w-3.5" /> Edit
@@ -162,7 +181,10 @@ export default function AdminCouponsPage() {
                   <SelectContent>
                     <SelectItem value="__all">All statuses</SelectItem>
                     <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="scheduled">Scheduled</SelectItem>
+                    <SelectItem value="draft">Draft</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                    <SelectItem value="expired">Expired</SelectItem>
+                    <SelectItem value="exhausted">Exhausted</SelectItem>
                     <SelectItem value="archived">Archived</SelectItem>
                   </SelectContent>
                 </Select>
@@ -179,6 +201,7 @@ export default function AdminCouponsPage() {
         emptyMessage="No coupons match the current filters."
         searchPlaceholder="Search by code or name..."
       />
+      <CatalogVersionHistoryDrawer target={historyTarget} onClose={() => setHistoryTarget(null)} />
     </AdminTableLayout>
   );
 }

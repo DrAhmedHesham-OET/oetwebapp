@@ -1,8 +1,8 @@
 /**
  * Catalog version drawer field allowlist.
  *
- * The catalog version history drawer in `app/admin/billing/page.tsx` shows a
- * `summary` map per version. The map is `Record<string, unknown>` server-side
+ * The catalog version history drawer (`catalog-version-history-drawer.tsx`, used by the Pricing
+ * editors and the coupon pages) shows a `summary` map per version. The map is `Record<string, unknown>` server-side
  * which means a future API change could leak operational data such as
  * redemption counts, invoices, checkout sessions, payment transaction IDs, or
  * subscriber counts into a surface that is meant to display **catalog

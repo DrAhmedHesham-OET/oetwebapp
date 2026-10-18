@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Save, Ticket } from 'lucide-react';
+import type { ColumnDef } from '@tanstack/react-table';
+import { ArrowLeft, History as HistoryIcon, Save, Ticket } from 'lucide-react';
 
 import { AdminPageShell } from '@/components/admin/layout/admin-page-shell';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { DataTable } from '@/components/admin/ui/data-table';
 import { PageHeader } from '@/components/admin/ui/page-header';
 import { Input } from '@/components/admin/ui/input';
 import { Textarea } from '@/components/admin/ui/textarea';
@@ -22,21 +24,53 @@ import {
 import { Switch } from '@/components/admin/ui/switch';
 import { toast } from '@/components/ui/toaster';
 import { InlineAlert } from '@/components/ui/alert';
+import { BillingArchiveDialog, needsArchiveConfirmation } from '@/components/admin/billing/confirm-dialog';
+import {
+  CatalogVersionHistoryDrawer,
+  CatalogVersionMeta,
+  type CatalogHistoryTarget,
+} from '@/components/admin/billing/catalog-version-history-drawer';
 import { NoBillingPermission } from '@/components/admin/billing/no-billing-permission';
 import { useAuth } from '@/contexts/auth-context';
 import { AdminPermission, hasPermission } from '@/lib/admin-permissions';
+import { getAdminBillingCouponRedemptionData } from '@/lib/admin';
 import {
   createAdminBillingCoupon,
   fetchAdminBillingCoupons,
   updateAdminBillingCoupon,
 } from '@/lib/api';
-import type { AdminBillingCoupon } from '@/lib/types/admin';
-import { isDateRangeInvalid } from '@/lib/domain/datetime';
+import type { AdminBillingCoupon, AdminBillingCouponRedemption } from '@/lib/types/admin';
+import { formatDateTime, isDateRangeInvalid } from '@/lib/domain/datetime';
+
+// The statuses an admin may choose. The server also knows Expired and Exhausted; those are only
+// shown while a coupon already holds one (see statusOptions below), so saving never changes them
+// by accident. 'scheduled' is not a server status and is rejected, so it is not offered.
+const STATUS_OPTIONS = [
+  { value: 'active', label: 'Active' },
+  { value: 'draft', label: 'Draft' },
+  { value: 'inactive', label: 'Inactive' },
+  { value: 'archived', label: 'Archived' },
+];
+
+const REDEMPTION_STATUS_OPTIONS = [
+  { value: 'pending', label: 'Pending' },
+  { value: 'applied', label: 'Applied' },
+  { value: 'rejected', label: 'Rejected' },
+  { value: 'reversed', label: 'Reversed' },
+];
+
+/** Blank is "unlimited" (null). Anything else must be a whole number of 1 or more, as the server requires. */
+function parseUsageLimit(raw: string): { value: number | null; valid: boolean } {
+  const text = raw.trim();
+  if (text === '') return { value: null, valid: true };
+  const parsed = Number(text);
+  return Number.isInteger(parsed) && parsed >= 1 ? { value: parsed, valid: true } : { value: null, valid: false };
+}
 
 /**
  * Coupon editor. Routes to `new` create a new coupon, all other codes
- * edit an existing one. Detailed redemption history lives on the legacy
- * `/admin/billing` aggregate page; we link there from the footer.
+ * edit an existing one. The coupon's redemption history sits at the bottom of this page,
+ * filtered to this coupon's code.
  */
 export default function AdminCouponEditorPage() {
   const params = useParams<{ code: string }>();
@@ -53,6 +87,13 @@ export default function AdminCouponEditorPage() {
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [existing, setExisting] = useState<AdminBillingCoupon | null>(null);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [historyTarget, setHistoryTarget] = useState<CatalogHistoryTarget | null>(null);
+  const [redemptions, setRedemptions] = useState<AdminBillingCouponRedemption[]>([]);
+  const [redemptionTotal, setRedemptionTotal] = useState(0);
+  const [redemptionStatus, setRedemptionStatus] = useState('__all');
+  const [redemptionsLoading, setRedemptionsLoading] = useState(false);
+  const [redemptionsError, setRedemptionsError] = useState<string | null>(null);
   const [form, setForm] = useState({
     code: '',
     name: '',
@@ -115,28 +156,158 @@ export default function AdminCouponEditorPage() {
     void load();
   }, [load]);
 
-  const submit = useCallback(async () => {
-    setSaving(true);
+  // Redemptions are matched on the stored code, so the filter uses the coupon's own code verbatim.
+  const existingCode = existing?.code;
+  useEffect(() => {
+    if (!existingCode) {
+      setRedemptions([]);
+      setRedemptionTotal(0);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setRedemptionsLoading(true);
+    setRedemptionsError(null);
+    getAdminBillingCouponRedemptionData({ couponCode: existingCode, pageSize: 100 })
+      .then((result) => {
+        if (cancelled) return;
+        setRedemptions(result.items);
+        setRedemptionTotal(result.total);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error(err);
+        setRedemptionsError(err instanceof Error ? err.message : 'Failed to load redemptions.');
+      })
+      .finally(() => {
+        if (!cancelled) setRedemptionsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [existingCode]);
+
+  const statusOptions = useMemo(() => {
+    if (STATUS_OPTIONS.some((option) => option.value === form.status)) return STATUS_OPTIONS;
+    return [...STATUS_OPTIONS, { value: form.status, label: form.status.charAt(0).toUpperCase() + form.status.slice(1) }];
+  }, [form.status]);
+
+  const visibleRedemptions = useMemo(
+    () => (redemptionStatus === '__all' ? redemptions : redemptions.filter((item) => item.status === redemptionStatus)),
+    [redemptions, redemptionStatus],
+  );
+
+  const redemptionColumns: ColumnDef<AdminBillingCouponRedemption>[] = useMemo(() => [
+    {
+      accessorKey: 'userId',
+      header: 'User',
+      cell: ({ row }) => <span className="text-sm text-admin-fg-default">{row.original.userId}</span>,
+    },
+    {
+      accessorKey: 'discountAmount',
+      header: 'Discount',
+      cell: ({ row }) => (
+        <span className="text-sm text-admin-fg-default">
+          {row.original.currency} {row.original.discountAmount.toFixed(2)}
+        </span>
+      ),
+    },
+    {
+      accessorKey: 'status',
+      header: 'Status',
+      cell: ({ row }) => (
+        <span className="text-xs uppercase tracking-wider text-admin-fg-muted">{row.original.status}</span>
+      ),
+    },
+    {
+      accessorKey: 'redeemedAt',
+      header: 'Redeemed',
+      cell: ({ row }) => (
+        <span className="text-xs text-admin-fg-muted">{formatDateTime(row.original.redeemedAt)}</span>
+      ),
+    },
+  ], []);
+
+  const submit = useCallback(async (archiveConfirmed = false) => {
+    const fail = (message: string) => {
+      setSaveError(message);
+      toast.error(message, { id: 'coupon-save-error' });
+    };
     setSaveError(null);
-    try {
-      if (isDateRangeInvalid(form.startsAt, form.endsAt)) {
-        const message = 'End date must be on or after the start date.';
-        setSaveError(message);
-        toast.error(message, { id: 'coupon-date-range' });
+
+    if (isDateRangeInvalid(form.startsAt, form.endsAt)) {
+      const message = 'End date must be on or after the start date.';
+      setSaveError(message);
+      toast.error(message, { id: 'coupon-date-range' });
+      return;
+    }
+    if (!existing && !form.code.trim()) {
+      fail('Code is required.');
+      return;
+    }
+    if (!form.name.trim()) {
+      fail('Name is required.');
+      return;
+    }
+
+    const discountValue = Number(form.discountValue);
+    if (!form.discountValue.trim() || !Number.isFinite(discountValue) || discountValue <= 0) {
+      fail('Discount value must be greater than zero.');
+      return;
+    }
+    if (form.discountType === 'percentage' && discountValue > 100) {
+      fail('Percentage discounts cannot exceed 100%.');
+      return;
+    }
+
+    // A limit of 0 is refused here instead of being sent or silently turned into "unlimited".
+    const usageTotal = parseUsageLimit(form.usageLimitTotal);
+    if (!usageTotal.valid) {
+      fail('Usage limit (total) must be a whole number of 1 or more, or blank for unlimited.');
+      return;
+    }
+    const usagePerUser = parseUsageLimit(form.usageLimitPerUser);
+    if (!usagePerUser.valid) {
+      fail('Usage limit (per user) must be a whole number of 1 or more, or blank for unlimited.');
+      return;
+    }
+    if (usageTotal.value !== null && usagePerUser.value !== null && usagePerUser.value > usageTotal.value) {
+      fail('Usage limit (per user) cannot exceed the total usage limit.');
+      return;
+    }
+
+    let minimumSubtotal: number | null = null;
+    if (form.minimumSubtotal.trim()) {
+      minimumSubtotal = Number(form.minimumSubtotal);
+      if (!Number.isFinite(minimumSubtotal) || minimumSubtotal < 0) {
+        fail('Minimum subtotal must be 0 or more, or blank for none.');
         return;
       }
+    }
+
+    // Archiving needs a typed confirmation, but only when the stored coupon is not archived already.
+    if (!archiveConfirmed && needsArchiveConfirmation(form.status, existing?.status)) {
+      setArchiveOpen(true);
+      return;
+    }
+
+    setSaving(true);
+    try {
       const payload = {
-        code: form.code.trim().toUpperCase(),
+        // An update sends the stored code verbatim (the server refuses any change to it, so
+        // upper-casing a lower-case stored code would be rejected). A new code is upper-cased.
+        code: existing ? existing.code : form.code.trim().toUpperCase(),
         name: form.name.trim(),
         description: form.description.trim() || undefined,
         discountType: form.discountType,
-        discountValue: Number(form.discountValue) || 0,
+        discountValue,
         currency: form.currency,
         startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : null,
         endsAt: form.endsAt ? new Date(form.endsAt).toISOString() : null,
-        usageLimitTotal: form.usageLimitTotal ? Number(form.usageLimitTotal) : null,
-        usageLimitPerUser: form.usageLimitPerUser ? Number(form.usageLimitPerUser) : null,
-        minimumSubtotal: form.minimumSubtotal ? Number(form.minimumSubtotal) : null,
+        usageLimitTotal: usageTotal.value,
+        usageLimitPerUser: usagePerUser.value,
+        minimumSubtotal,
         isStackable: form.isStackable,
         status: form.status,
         applicablePlanCodesJson: JSON.stringify(splitList(form.applicablePlanCodes)),
@@ -145,11 +316,16 @@ export default function AdminCouponEditorPage() {
       };
       if (existing) {
         await updateAdminBillingCoupon(existing.id, payload);
-        toast.success(`Coupon "${form.code}" updated.`, { id: `coupon-save-${form.code}` });
+        toast.success(`Coupon "${existing.code}" updated.`, { id: `coupon-save-${existing.code}` });
+        // Reload so the version badge and the form show what the server stored.
+        await load();
       } else {
-        await createAdminBillingCoupon(payload);
-        toast.success(`Coupon "${form.code}" created.`, { id: `coupon-create-${form.code}` });
-        router.push(`/admin/billing/coupons/${encodeURIComponent(form.code)}`);
+        const created = await createAdminBillingCoupon(payload);
+        // The page looks a coupon up by its exact stored code, so redirect with the code the
+        // server returned (the upper-cased one), never with what was typed.
+        const storedCode = (typeof created?.code === 'string' && created.code) || payload.code;
+        toast.success(`Coupon "${storedCode}" created.`, { id: `coupon-create-${storedCode}` });
+        router.push(`/admin/billing/coupons/${encodeURIComponent(storedCode)}`);
       }
     } catch (err) {
       console.error(err);
@@ -159,7 +335,7 @@ export default function AdminCouponEditorPage() {
     } finally {
       setSaving(false);
     }
-  }, [existing, form, router]);
+  }, [existing, form, load, router]);
 
   const breadcrumbs = useMemo(
     () => [
@@ -183,11 +359,23 @@ export default function AdminCouponEditorPage() {
         icon={<Ticket aria-hidden className="h-5 w-5" />}
         breadcrumbs={breadcrumbs}
         actions={
-          <Button asChild variant="ghost" size="sm">
-            <Link href="/admin/billing/coupons">
-              <ArrowLeft className="mr-1.5 h-4 w-4" /> Back to coupons
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {existing ? (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`View version history for ${existing.code}`}
+                onClick={() => setHistoryTarget({ kind: 'coupon', id: existing.id, name: existing.name, code: existing.code })}
+              >
+                <HistoryIcon className="mr-1.5 h-4 w-4" /> History
+              </Button>
+            ) : null}
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/admin/billing/coupons">
+                <ArrowLeft className="mr-1.5 h-4 w-4" /> Back to coupons
+              </Link>
+            </Button>
+          </div>
         }
       />
 
@@ -196,6 +384,13 @@ export default function AdminCouponEditorPage() {
       <Card>
         <CardHeader>
           <CardTitle>Coupon details</CardTitle>
+          {existing ? (
+            <CatalogVersionMeta
+              versionCount={existing.versionCount}
+              activeVersionNumber={existing.activeVersionNumber}
+              latestVersionNumber={existing.latestVersionNumber}
+            />
+          ) : null}
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -276,6 +471,7 @@ export default function AdminCouponEditorPage() {
             <Input
               label="Usage limit (total)"
               type="number"
+              min={1}
               value={form.usageLimitTotal}
               onChange={(event) => setForm((s) => ({ ...s, usageLimitTotal: event.target.value }))}
               disabled={!canWrite || saving}
@@ -283,6 +479,7 @@ export default function AdminCouponEditorPage() {
             <Input
               label="Usage limit (per user)"
               type="number"
+              min={1}
               value={form.usageLimitPerUser}
               onChange={(event) => setForm((s) => ({ ...s, usageLimitPerUser: event.target.value }))}
               disabled={!canWrite || saving}
@@ -326,9 +523,9 @@ export default function AdminCouponEditorPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="scheduled">Scheduled</SelectItem>
-                  <SelectItem value="archived">Archived</SelectItem>
+                  {statusOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -358,7 +555,54 @@ export default function AdminCouponEditorPage() {
         </CardContent>
       </Card>
 
+      {existing ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Redemptions</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-admin-fg-muted">
+              Who used this coupon and how much discount was granted
+              {redemptionTotal > redemptions.length ? ` (latest ${redemptions.length} of ${redemptionTotal} shown)` : ''}.
+            </p>
+            {redemptionsError ? <InlineAlert variant="error">{redemptionsError}</InlineAlert> : null}
+            <div className="flex items-center gap-2">
+              <Label htmlFor="redemption-status">Status</Label>
+              <Select value={redemptionStatus} onValueChange={setRedemptionStatus}>
+                <SelectTrigger id="redemption-status" className="w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all">All statuses</SelectItem>
+                  {REDEMPTION_STATUS_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <DataTable
+              columns={redemptionColumns}
+              data={visibleRedemptions}
+              loading={redemptionsLoading}
+              enableColumnVisibility={false}
+              emptyMessage="No redemptions recorded for this coupon."
+              searchPlaceholder="Search by user..."
+            />
+          </CardContent>
+        </Card>
+      ) : null}
+
       {loading ? <p className="text-sm text-admin-fg-muted">Loading...</p> : null}
+
+      <BillingArchiveDialog
+        open={archiveOpen}
+        entity="coupon"
+        loading={saving}
+        onConfirm={() => { setArchiveOpen(false); void submit(true); }}
+        onCancel={() => setArchiveOpen(false)}
+      />
+
+      <CatalogVersionHistoryDrawer target={historyTarget} onClose={() => setHistoryTarget(null)} />
     </AdminPageShell>
   );
 }

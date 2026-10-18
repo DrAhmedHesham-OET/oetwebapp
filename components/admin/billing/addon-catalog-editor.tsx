@@ -2,14 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Plus, Trash2 } from 'lucide-react';
+import { History as HistoryIcon, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input, Select, Textarea, Checkbox } from '@/components/ui/form-controls';
 import { InlineAlert } from '@/components/ui/alert';
 import { Modal } from '@/components/ui/modal';
-import { BillingConfirmDialog } from './confirm-dialog';
+import { BillingArchiveDialog, BillingConfirmDialog, needsArchiveConfirmation } from './confirm-dialog';
+import {
+  CatalogVersionHistoryDrawer,
+  CatalogVersionMeta,
+  type CatalogHistoryTarget,
+} from './catalog-version-history-drawer';
 import { resolveWebsitePackageByCode } from '@/lib/catalog-website-packages';
 import {
   createAdminBillingAddOn,
@@ -39,6 +44,16 @@ interface AdminAddOnRow {
   addonKind?: string;
   grantEntitlements?: Record<string, unknown> | null;
   compatiblePlanCodes?: string[];
+  // OET 2026 catalog fields.
+  originalPriceGbp?: number | null;
+  eligibilityFlag?: string | null;
+  requiresEligibleParent?: boolean;
+  lettersGranted?: number;
+  sessionsGranted?: number;
+  // Catalog version metadata.
+  versionCount?: number;
+  activeVersionNumber?: number | null;
+  latestVersionNumber?: number | null;
   // Server flag: Name/Description are owned by Subscriptions & Packages.
   packageManaged?: boolean;
 }
@@ -57,6 +72,29 @@ const STATUS_OPTIONS = [
   { value: 'draft', label: 'Draft' },
   { value: 'archived', label: 'Archived' },
 ];
+
+// A blank kind keeps the stored one (the server ignores a blank). AI packages are managed on their own tab.
+const ADDON_KIND_OPTIONS = [
+  { value: '', label: 'Not set' },
+  { value: 'review_credits', label: 'Review credits' },
+  { value: 'writing_assessments', label: 'Writing assessments' },
+  { value: 'speaking_sessions', label: 'Speaking sessions' },
+  { value: 'tutor_book', label: 'Tutor Book' },
+  { value: 'other', label: 'Other' },
+];
+const ELIGIBILITY_FLAG_OPTIONS = [
+  { value: '', label: 'None' },
+  { value: 'writing_addons', label: 'writing_addons' },
+  { value: 'speaking_addons', label: 'speaking_addons' },
+  { value: 'tutor_book_discount', label: 'tutor_book_discount' },
+];
+
+// Keep an unknown stored value selectable, so opening a legacy add-on and pressing Save never
+// silently changes it.
+function withCurrentOption(options: { value: string; label: string }[], current: string) {
+  if (!current || options.some((option) => option.value === current)) return options;
+  return [...options, { value: current, label: `${current} (current)` }];
+}
 
 interface FormState {
   id: string | null;
@@ -77,9 +115,14 @@ interface FormState {
   addonKind: string;
   compatiblePlanCodes: string;
   packageManaged: boolean;
-  // Not edited here, but a save is a full PUT: carried through so it is never reset to a default.
   grantEntitlementsJson: string;
-  quantityStep: number;
+  quantityStep: string;
+  // OET 2026 catalog fields.
+  originalPriceGbp: string;
+  eligibilityFlag: string;
+  requiresEligibleParent: boolean;
+  lettersGranted: string;
+  sessionsGranted: string;
 }
 
 function emptyForm(): FormState {
@@ -88,7 +131,9 @@ function emptyForm(): FormState {
     interval: 'one_time', durationDays: '0', grantCredits: '0', displayOrder: '0',
     isRecurring: false, appliesToAllPlans: true, isStackable: true, maxQuantity: '',
     status: 'active', addonKind: 'review_credits', compatiblePlanCodes: '', packageManaged: false,
-    grantEntitlementsJson: '{}', quantityStep: 1,
+    grantEntitlementsJson: '{}', quantityStep: '1',
+    originalPriceGbp: '', eligibilityFlag: '', requiresEligibleParent: false,
+    lettersGranted: '0', sessionsGranted: '0',
   };
 }
 
@@ -117,12 +162,34 @@ function toForm(row: AdminAddOnRow): FormState {
     isStackable: row.isStackable ?? true,
     maxQuantity: row.maxQuantity != null ? String(row.maxQuantity) : '',
     status: (row.status || 'active').toLowerCase(),
-    addonKind: row.addonKind || 'review_credits',
+    // A stored blank stays blank (the server then keeps it) instead of becoming review_credits.
+    addonKind: row.addonKind || '',
     compatiblePlanCodes: Array.isArray(row.compatiblePlanCodes) ? row.compatiblePlanCodes.join(', ') : '',
     packageManaged: isCopyManaged(row),
-    grantEntitlementsJson: JSON.stringify(row.grantEntitlements ?? {}),
-    quantityStep: typeof row.quantityStep === 'number' && row.quantityStep >= 1 ? row.quantityStep : 1,
+    grantEntitlementsJson: JSON.stringify(row.grantEntitlements ?? {}, null, 2),
+    quantityStep: String(typeof row.quantityStep === 'number' && row.quantityStep >= 1 ? row.quantityStep : 1),
+    originalPriceGbp: row.originalPriceGbp == null ? '' : String(row.originalPriceGbp),
+    eligibilityFlag: row.eligibilityFlag ?? '',
+    requiresEligibleParent: row.requiresEligibleParent ?? false,
+    lettersGranted: String(row.lettersGranted ?? 0),
+    sessionsGranted: String(row.sessionsGranted ?? 0),
   };
+}
+
+/** Blank is valid and means "no entitlements"; anything else must be a JSON object. */
+function grantEntitlementsError(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch (error) {
+    return error instanceof Error ? `Invalid JSON — ${error.message}` : 'Invalid JSON.';
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return 'Must be a JSON object, for example {"ai_credits":5}.';
+  }
+  return null;
 }
 
 function intOr(v: string, fallback = 0): number {
@@ -145,6 +212,8 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
   const [deleteTarget, setDeleteTarget] = useState<AdminAddOnRow | null>(null);
   const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [historyTarget, setHistoryTarget] = useState<CatalogHistoryTarget | null>(null);
 
   const load = useCallback(async () => {
     setStatus('loading');
@@ -171,6 +240,13 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
   // Edit mode only: a new add-on's code is not known yet, so its fields stay editable.
   const copyManaged = !!form.id && form.packageManaged;
 
+  const grantJsonError = useMemo(() => grantEntitlementsError(form.grantEntitlementsJson), [form.grantEntitlementsJson]);
+  const addonKindOptions = useMemo(() => withCurrentOption(ADDON_KIND_OPTIONS, form.addonKind), [form.addonKind]);
+  const eligibilityFlagOptions = useMemo(
+    () => withCurrentOption(ELIGIBILITY_FLAG_OPTIONS, form.eligibilityFlag),
+    [form.eligibilityFlag],
+  );
+
   const setField = useCallback(<K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
   }, []);
@@ -178,7 +254,7 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
   const openCreate = useCallback(() => { setForm(emptyForm()); setFeedback(null); setModalOpen(true); }, []);
   const openEdit = useCallback((row: AdminAddOnRow) => { setForm(toForm(row)); setFeedback(null); setModalOpen(true); }, []);
 
-  const handleSave = useCallback(async () => {
+  const handleSave = useCallback(async (archiveConfirmed = false) => {
     if (!canWrite) { setFeedback({ tone: 'error', message: 'You have read-only billing access.' }); return; }
     const name = form.name.trim();
     if (!name) { setFeedback({ tone: 'error', message: 'Name is required.' }); return; }
@@ -186,8 +262,38 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
     const price = parseBillingPrice(form.price);
     if (price === null) { setFeedback({ tone: 'error', message: 'Enter a price of 0 or more, for example 49 or 49.99.' }); return; }
 
+    // Blank means "no strikethrough". The server only clears the stored price when it receives 0
+    // (a missing value keeps it), so a blank box is sent as 0.
+    let originalPriceGbp = 0;
+    if (form.originalPriceGbp.trim()) {
+      const parsedOriginalPrice = parseBillingPrice(form.originalPriceGbp);
+      if (parsedOriginalPrice === null) {
+        setFeedback({ tone: 'error', message: 'Original price must be 0 or more, for example 59 or 59.99, or blank for none.' });
+        return;
+      }
+      originalPriceGbp = parsedOriginalPrice;
+    }
+
+    const quantityStep = Number(form.quantityStep.trim());
+    if (!Number.isInteger(quantityStep) || quantityStep < 1) {
+      setFeedback({ tone: 'error', message: 'Quantity step must be a whole number, 1 or more.' });
+      return;
+    }
     const compatibleCodes = form.compatiblePlanCodes.split(',').map((c) => c.trim()).filter(Boolean);
     const maxQ = form.maxQuantity.trim() === '' ? null : intOr(form.maxQuantity);
+    if (maxQ !== null && maxQ < quantityStep) {
+      setFeedback({ tone: 'error', message: 'Max quantity must be at least the quantity step, or blank for unlimited.' });
+      return;
+    }
+    const grantProblem = grantEntitlementsError(form.grantEntitlementsJson);
+    if (grantProblem) { setFeedback({ tone: 'error', message: `Grant entitlements JSON: ${grantProblem}` }); return; }
+
+    // Archiving needs a typed confirmation, but only when the stored add-on is not archived already.
+    const storedStatus = form.id ? rows.find((row) => row.id === form.id)?.status : undefined;
+    if (!archiveConfirmed && needsArchiveConfirmation(form.status, storedStatus)) {
+      setArchiveOpen(true);
+      return;
+    }
 
     const payload = {
       name,
@@ -201,12 +307,20 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
       isRecurring: form.isRecurring,
       appliesToAllPlans: form.appliesToAllPlans,
       isStackable: form.isStackable,
-      quantityStep: form.quantityStep,
+      quantityStep,
       maxQuantity: maxQ,
       status: form.status,
       compatiblePlanCodesJson: JSON.stringify(compatibleCodes),
-      grantEntitlementsJson: form.grantEntitlementsJson,
+      // Blank is sent as an empty object, so clearing the box clears the entitlements on purpose.
+      grantEntitlementsJson: form.grantEntitlementsJson.trim() || '{}',
+      // A blank kind or flag is left out: the server keeps the stored value when it gets none.
       addonKind: form.addonKind.trim() || undefined,
+      // OET 2026 catalog fields.
+      originalPriceGbp,
+      eligibilityFlag: form.eligibilityFlag.trim() || undefined,
+      requiresEligibleParent: form.requiresEligibleParent,
+      lettersGranted: intOr(form.lettersGranted),
+      sessionsGranted: intOr(form.sessionsGranted),
     };
 
     setSaving(true);
@@ -225,7 +339,7 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
     } finally {
       setSaving(false);
     }
-  }, [canWrite, form, load]);
+  }, [canWrite, form, load, rows]);
 
   const requestDelete = useCallback((row: AdminAddOnRow) => {
     setDeleteTarget(row);
@@ -295,13 +409,25 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
               ) : (
                 sortedRows.map((row) => (
                   <tr key={row.id} className="align-middle">
-                    <td className="px-3 py-3"><div className="font-semibold text-navy">{row.name}</div><div className="text-xs text-muted">{row.code}</div></td>
+                    <td className="px-3 py-3">
+                      <div className="font-semibold text-navy">{row.name}</div>
+                      <div className="text-xs text-muted">{row.code}</div>
+                      <CatalogVersionMeta versionCount={row.versionCount} activeVersionNumber={row.activeVersionNumber} latestVersionNumber={row.latestVersionNumber} />
+                    </td>
                     <td className="px-3 py-3">{row.addonKind || '—'}</td>
                     <td className="px-3 py-3 tabular-nums">{row.currency} {row.price}</td>
                     <td className="px-3 py-3 tabular-nums">{row.grantCredits ?? 0}</td>
                     <td className="px-3 py-3"><Badge variant={(row.status ?? 'active').toLowerCase() === 'active' ? 'success' : 'default'}>{(row.status ?? 'active').toLowerCase()}</Badge></td>
                     <td className="px-3 py-3 text-right">
                       <div className="flex justify-end gap-2">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setHistoryTarget({ kind: 'add_on', id: row.id, name: row.name, code: row.code })}
+                          aria-label={`View version history for ${row.name}`}
+                        >
+                          <HistoryIcon className="h-4 w-4" /> History
+                        </Button>
                         <Button variant="secondary" size="sm" onClick={() => openEdit(row)}>Edit</Button>
                         <Button
                           variant="destructive"
@@ -372,9 +498,10 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
               hint="Review credits per purchase (the legacy AI-credit counter if the entitlement JSON has ai_credits). Not AI Writing/Speaking credits - those come only from AI packages."
             />
             <Input label="Duration (days)" inputMode="numeric" value={form.durationDays} onChange={(e) => setField('durationDays', e.target.value)} hint="0 = no expiry" />
-            <Input label="Add-on kind" value={form.addonKind} onChange={(e) => setField('addonKind', e.target.value)} hint="e.g. review_credits" />
+            <Select label="Add-on kind" value={form.addonKind} onChange={(e) => setField('addonKind', e.target.value)} options={addonKindOptions} hint="Blank keeps the stored kind." />
             <Input label="Display order" inputMode="numeric" value={form.displayOrder} onChange={(e) => setField('displayOrder', e.target.value)} />
-            <Input label="Max quantity" inputMode="numeric" value={form.maxQuantity} onChange={(e) => setField('maxQuantity', e.target.value)} hint="Blank = unlimited" />
+            <Input label="Quantity step" inputMode="numeric" value={form.quantityStep} onChange={(e) => setField('quantityStep', e.target.value)} hint="Whole number, 1 or more." />
+            <Input label="Max quantity" inputMode="numeric" value={form.maxQuantity} onChange={(e) => setField('maxQuantity', e.target.value)} hint="Blank = unlimited. At least the quantity step." />
             <Select label="Status" value={form.status} onChange={(e) => setField('status', e.target.value)} options={STATUS_OPTIONS} />
           </div>
 
@@ -388,17 +515,79 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
             <Input label="Compatible plan codes (comma-separated)" value={form.compatiblePlanCodes} onChange={(e) => setField('compatiblePlanCodes', e.target.value)} placeholder="premium-monthly, premium-yearly" />
           ) : null}
 
-          <p className="text-xs text-muted">
-            Advanced eligibility fields live on{' '}
-            <Link href="/admin/billing" className="font-medium text-primary hover:underline">Billing Ops</Link>.
-          </p>
+          <Textarea
+            label="Grant entitlements JSON"
+            value={form.grantEntitlementsJson}
+            onChange={(e) => setField('grantEntitlementsJson', e.target.value)}
+            rows={4}
+            spellCheck={false}
+            className="font-mono text-xs"
+            error={grantJsonError ?? undefined}
+            hint="Advanced. What a purchase grants, as a JSON object. Blank saves an empty object."
+          />
+
+          <div className="rounded-2xl border border-border bg-background-light/50 p-4">
+            <p className="mb-1 text-sm font-semibold text-navy">OET 2026 catalog</p>
+            <p className="mb-3 text-xs text-muted">
+              The “was £X” strikethrough, parent-eligibility enforcement, and per-purchase entitlement increments.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Input
+                label="Original price £ (was)"
+                inputMode="decimal"
+                value={form.originalPriceGbp}
+                onChange={(e) => setField('originalPriceGbp', e.target.value)}
+                hint="Blank removes the strikethrough."
+              />
+              <Select
+                label="Eligibility flag (parent must have)"
+                value={form.eligibilityFlag}
+                onChange={(e) => setField('eligibilityFlag', e.target.value)}
+                options={eligibilityFlagOptions}
+                hint="The server keeps the stored flag when this is None."
+              />
+              <div className="flex items-end pb-1">
+                <Checkbox
+                  label="Requires eligible parent enrolment"
+                  checked={form.requiresEligibleParent}
+                  onChange={(e) => setField('requiresEligibleParent', e.target.checked)}
+                />
+              </div>
+            </div>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <Input
+                label="Letters granted per purchase"
+                inputMode="numeric"
+                value={form.lettersGranted}
+                onChange={(e) => setField('lettersGranted', e.target.value)}
+                hint="Adds to the learner's tutor writing review counter. Not AI Writing credits."
+              />
+              <Input
+                label="Sessions granted per purchase"
+                inputMode="numeric"
+                value={form.sessionsGranted}
+                onChange={(e) => setField('sessionsGranted', e.target.value)}
+                hint="Adds to the learner's live speaking session counter. Not AI Speaking credits."
+              />
+            </div>
+          </div>
 
           <div className="flex items-center justify-end gap-3 pt-2">
             <Button variant="secondary" onClick={() => setModalOpen(false)} disabled={saving}>Cancel</Button>
-            <Button variant="primary" onClick={handleSave} disabled={!canWrite || saving}>{saving ? 'Saving…' : form.id ? 'Save add-on' : 'Create add-on'}</Button>
+            <Button variant="primary" onClick={() => { void handleSave(); }} disabled={!canWrite || saving}>{saving ? 'Saving…' : form.id ? 'Save add-on' : 'Create add-on'}</Button>
           </div>
         </div>
       </Modal>
+
+      <BillingArchiveDialog
+        open={archiveOpen}
+        entity="add-on"
+        loading={saving}
+        onConfirm={() => { setArchiveOpen(false); void handleSave(true); }}
+        onCancel={() => setArchiveOpen(false)}
+      />
+
+      <CatalogVersionHistoryDrawer target={historyTarget} onClose={() => setHistoryTarget(null)} />
 
       <BillingConfirmDialog
         open={deleteTarget !== null}

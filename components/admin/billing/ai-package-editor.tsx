@@ -2,14 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Plus, Sparkles, Trash2 } from 'lucide-react';
+import { History as HistoryIcon, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input, Select, Textarea, Checkbox } from '@/components/ui/form-controls';
 import { InlineAlert } from '@/components/ui/alert';
 import { Modal } from '@/components/ui/modal';
-import { BillingConfirmDialog } from './confirm-dialog';
+import { BillingArchiveDialog, BillingConfirmDialog, needsArchiveConfirmation } from './confirm-dialog';
+import {
+  CatalogVersionHistoryDrawer,
+  CatalogVersionMeta,
+  type CatalogHistoryTarget,
+} from './catalog-version-history-drawer';
 import { resolveWebsitePackageByCode } from '@/lib/catalog-website-packages';
 import {
   createAdminBillingAddOn,
@@ -36,6 +41,10 @@ interface AdminAddOnRow {
   grantEntitlements?: Record<string, unknown> | null;
   aiPackageGroup?: string | null;
   aiFeatures?: string[] | null;
+  // Catalog version metadata.
+  versionCount?: number;
+  activeVersionNumber?: number | null;
+  latestVersionNumber?: number | null;
   // Server flag: Name/Description are owned by Subscriptions & Packages.
   packageManaged?: boolean;
 }
@@ -236,6 +245,8 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
   const [deleteTarget, setDeleteTarget] = useState<AdminAddOnRow | null>(null);
   const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [historyTarget, setHistoryTarget] = useState<CatalogHistoryTarget | null>(null);
 
   const load = useCallback(async () => {
     setStatus('loading');
@@ -287,7 +298,7 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
     setForm((prev) => ({ ...prev, features: prev.features.filter((_, i) => i !== index) }));
   }, []);
 
-  const handleSave = useCallback(async () => {
+  const handleSave = useCallback(async (archiveConfirmed = false) => {
     if (!canWrite) {
       setFeedback({ tone: 'error', message: 'You have read-only billing access.' });
       return;
@@ -301,6 +312,13 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
     const price = parseBillingPrice(form.price);
     if (price === null) {
       setFeedback({ tone: 'error', message: 'Enter a price of 0 or more, for example 49 or 49.99.' });
+      return;
+    }
+
+    // Archiving needs a typed confirmation, but only when the stored package is not archived already.
+    const storedStatus = form.id ? rows.find((row) => row.id === form.id)?.status : undefined;
+    if (!archiveConfirmed && needsArchiveConfirmation(form.status, storedStatus)) {
+      setArchiveOpen(true);
       return;
     }
 
@@ -345,7 +363,7 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
     } finally {
       setSaving(false);
     }
-  }, [canWrite, form, load]);
+  }, [canWrite, form, load, rows]);
 
   const requestDelete = useCallback((row: AdminAddOnRow) => {
     setDeleteTarget(row);
@@ -437,6 +455,7 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
                       <td className="px-3 py-3">
                         <div className="font-semibold text-navy">{row.name}</div>
                         <div className="text-xs text-muted">{row.code}</div>
+                        <CatalogVersionMeta versionCount={row.versionCount} activeVersionNumber={row.activeVersionNumber} latestVersionNumber={row.latestVersionNumber} />
                       </td>
                       <td className="px-3 py-3"><Badge variant="info">{row.aiPackageGroup || 'full'}</Badge></td>
                       <td className="px-3 py-3 tabular-nums">{row.currency} {row.price}</td>
@@ -453,6 +472,14 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
                       </td>
                       <td className="px-3 py-3 text-right">
                         <div className="flex justify-end gap-2">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setHistoryTarget({ kind: 'add_on', id: row.id, name: row.name, code: row.code })}
+                            aria-label={`View version history for ${row.name}`}
+                          >
+                            <HistoryIcon className="h-4 w-4" /> History
+                          </Button>
                           <Button variant="secondary" size="sm" onClick={() => openEdit(row)}>Edit</Button>
                           <Button
                             variant="destructive"
@@ -574,12 +601,22 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
 
           <div className="flex items-center justify-end gap-3 pt-2">
             <Button variant="secondary" onClick={() => setModalOpen(false)} disabled={saving}>Cancel</Button>
-            <Button variant="primary" onClick={handleSave} disabled={!canWrite || saving}>
+            <Button variant="primary" onClick={() => { void handleSave(); }} disabled={!canWrite || saving}>
               <Sparkles className="mr-1 h-4 w-4" /> {saving ? 'Saving…' : form.id ? 'Save package' : 'Create package'}
             </Button>
           </div>
         </div>
       </Modal>
+
+      <BillingArchiveDialog
+        open={archiveOpen}
+        entity="AI package"
+        loading={saving}
+        onConfirm={() => { setArchiveOpen(false); void handleSave(true); }}
+        onCancel={() => setArchiveOpen(false)}
+      />
+
+      <CatalogVersionHistoryDrawer target={historyTarget} onClose={() => setHistoryTarget(null)} />
 
       <BillingConfirmDialog
         open={deleteTarget !== null}

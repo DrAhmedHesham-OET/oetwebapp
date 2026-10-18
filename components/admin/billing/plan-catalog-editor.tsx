@@ -2,14 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Plus, Trash2 } from 'lucide-react';
+import { History as HistoryIcon, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input, Select, Textarea, Checkbox } from '@/components/ui/form-controls';
 import { InlineAlert } from '@/components/ui/alert';
 import { Modal } from '@/components/ui/modal';
-import { BillingConfirmDialog } from './confirm-dialog';
+import { ContentScopePanel } from '@/components/domain/ContentScopePanel';
+import { BillingArchiveDialog, BillingConfirmDialog, needsArchiveConfirmation } from './confirm-dialog';
+import {
+  CatalogVersionHistoryDrawer,
+  CatalogVersionMeta,
+  type CatalogHistoryTarget,
+} from './catalog-version-history-drawer';
 import { isUltimatePackageCode, resolveWebsitePackageByCode } from '@/lib/catalog-website-packages';
 import {
   createAdminBillingPlan,
@@ -56,6 +62,27 @@ interface AdminPlanRow {
   deliveryInstructions?: string | null;
   contentOverridesJson?: string | null;
   entitlements?: Record<string, unknown> | null;
+  // The server rewrites this on every save (a missing value resets it to one_per_lifetime),
+  // so it is read here and sent back unchanged.
+  diagnosticMockEntitlement?: string | null;
+  // OET 2026 catalog fields.
+  originalPriceGbp?: number | null;
+  productCategory?: string | null;
+  writingAddonsEnabled?: boolean;
+  speakingAddonsEnabled?: boolean;
+  speakingPracticeAccessEnabled?: boolean;
+  tutorBookDiscountEnabled?: boolean;
+  bundledWritingAssessments?: number;
+  bundledSpeakingSessions?: number;
+  bundledTutorBook?: boolean;
+  bundledBasicEnglish?: boolean;
+  isDraft?: boolean;
+  extensionAllowed?: boolean;
+  recallUpdatesEnabled?: boolean;
+  // Catalog version metadata.
+  versionCount?: number;
+  activeVersionNumber?: number | null;
+  latestVersionNumber?: number | null;
   // Server flag: Name/Description are owned by Subscriptions & Packages.
   packageManaged?: boolean;
 }
@@ -138,7 +165,41 @@ const STATUS_OPTIONS = [
   { value: 'inactive', label: 'Inactive' },
   { value: 'draft', label: 'Draft' },
   { value: 'archived', label: 'Archived' },
+  { value: 'legacy', label: 'Legacy' },
 ];
+
+// Mirrors the backend DiagnosticMockEntitlementValues.
+const DEFAULT_DIAGNOSTIC_MOCK = 'one_per_lifetime';
+const DIAGNOSTIC_MOCK_OPTIONS = [
+  { value: 'one_per_lifetime', label: 'One per lifetime' },
+  { value: 'one_per_renewal_period', label: 'One per renewal period' },
+  { value: 'unlimited', label: 'Unlimited' },
+  { value: 'paid_per_use', label: 'Paid per use' },
+  { value: 'disabled', label: 'Disabled' },
+];
+
+const PRODUCT_CATEGORY_OPTIONS = [
+  { value: '', label: 'Not set' },
+  { value: 'full_course', label: 'Full course' },
+  { value: 'full_course_bundle', label: 'Full course bundle' },
+  { value: 'crash_course', label: 'Crash course' },
+  { value: 'crash_course_bundle', label: 'Crash course bundle' },
+  { value: 'writing_crash', label: 'Writing crash course' },
+  { value: 'writing_crash_bundle', label: 'Writing crash bundle' },
+  { value: 'speaking_crash', label: 'Speaking crash course' },
+  { value: 'speaking_session', label: 'Speaking session' },
+  { value: 'combo_double', label: 'Combo: Double Special' },
+  { value: 'combo_mega', label: 'Combo: Mega Special' },
+  { value: 'foundation', label: 'Foundation' },
+  { value: 'book', label: 'Book' },
+];
+
+// Keep an unknown stored value selectable, so opening a legacy plan and pressing Save never
+// silently changes it.
+function withCurrentOption(options: { value: string; label: string }[], current: string) {
+  if (!current || options.some((option) => option.value === current)) return options;
+  return [...options, { value: current, label: `${current} (current)` }];
+}
 
 interface FormState {
   id: string | null;
@@ -166,7 +227,24 @@ interface FormState {
   videoOverrides: PlanVideoOverridesValue;
   materialOverridesJson: string;
   invoiceDownloads: boolean;
-  entitlements: Record<string, unknown>;
+  // The stored entitlements as editable JSON, WITHOUT invoiceDownloadsAvailable (the checkbox owns
+  // that key and handleSave merges it back), so unknown keys survive a save.
+  entitlementsJson: string;
+  diagnosticMockEntitlement: string;
+  // OET 2026 catalog fields.
+  originalPriceGbp: string;
+  productCategory: string;
+  writingAddonsEnabled: boolean;
+  speakingAddonsEnabled: boolean;
+  speakingPracticeAccessEnabled: boolean;
+  tutorBookDiscountEnabled: boolean;
+  bundledWritingAssessments: string;
+  bundledSpeakingSessions: string;
+  bundledTutorBook: boolean;
+  bundledBasicEnglish: boolean;
+  isDraft: boolean;
+  extensionAllowed: boolean;
+  recallUpdatesEnabled: boolean;
   // Edit mode only: Name/Description are derived from Subscriptions & Packages and read-only here.
   packageManaged: boolean;
 }
@@ -180,12 +258,22 @@ function emptyForm(): FormState {
     accessDurationDays: String(DEFAULT_ACCESS_DURATION_DAYS), deliveryMethod: 'automatic_web',
     telegramInviteUrl: '', deliveryInstructions: '',
     videoOverrides: { ...EMPTY_PLAN_VIDEO_OVERRIDES }, materialOverridesJson: '',
-    invoiceDownloads: false, entitlements: {}, packageManaged: false,
+    invoiceDownloads: false, entitlementsJson: '{}', packageManaged: false,
+    diagnosticMockEntitlement: DEFAULT_DIAGNOSTIC_MOCK,
+    originalPriceGbp: '', productCategory: '',
+    writingAddonsEnabled: false, speakingAddonsEnabled: false,
+    speakingPracticeAccessEnabled: true, tutorBookDiscountEnabled: false,
+    bundledWritingAssessments: '0', bundledSpeakingSessions: '0',
+    bundledTutorBook: false, bundledBasicEnglish: false,
+    isDraft: false, extensionAllowed: true, recallUpdatesEnabled: false,
   };
 }
 
 function toForm(row: AdminPlanRow): FormState {
   const ent = (row.entitlements ?? {}) as Record<string, unknown>;
+  const editableEntitlements = Object.fromEntries(
+    Object.entries(ent).filter(([key]) => key !== 'invoiceDownloadsAvailable'),
+  );
   const { videoOverrides, materialOverridesJson } = parseContentOverrides(row.contentOverridesJson);
   return {
     id: row.id,
@@ -215,9 +303,23 @@ function toForm(row: AdminPlanRow): FormState {
     videoOverrides,
     materialOverridesJson,
     invoiceDownloads: ent.invoiceDownloadsAvailable === true,
-    entitlements: ent,
+    entitlementsJson: JSON.stringify(editableEntitlements, null, 2),
     packageManaged: row.packageManaged === true
       || (!!row.code && resolveWebsitePackageByCode(row.code) !== undefined),
+    diagnosticMockEntitlement: (row.diagnosticMockEntitlement && row.diagnosticMockEntitlement.trim()) || DEFAULT_DIAGNOSTIC_MOCK,
+    originalPriceGbp: row.originalPriceGbp == null ? '' : String(row.originalPriceGbp),
+    productCategory: row.productCategory ?? '',
+    writingAddonsEnabled: row.writingAddonsEnabled ?? false,
+    speakingAddonsEnabled: row.speakingAddonsEnabled ?? false,
+    speakingPracticeAccessEnabled: row.speakingPracticeAccessEnabled ?? true,
+    tutorBookDiscountEnabled: row.tutorBookDiscountEnabled ?? false,
+    bundledWritingAssessments: String(row.bundledWritingAssessments ?? 0),
+    bundledSpeakingSessions: String(row.bundledSpeakingSessions ?? 0),
+    bundledTutorBook: row.bundledTutorBook ?? false,
+    bundledBasicEnglish: row.bundledBasicEnglish ?? false,
+    isDraft: row.isDraft ?? false,
+    extensionAllowed: row.extensionAllowed ?? true,
+    recallUpdatesEnabled: row.recallUpdatesEnabled ?? false,
   };
 }
 
@@ -306,6 +408,22 @@ function buildContentOverridesJson(videoOverrides: PlanVideoOverridesValue, mate
   return Object.keys(overrides).length > 0 ? JSON.stringify(overrides) : '';
 }
 
+/** Blank is valid and means "no extra entitlements"; anything else must be a JSON object. */
+function parseEntitlementsJson(raw: string): { value: Record<string, unknown>; error: string | null } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { value: {}, error: null };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch (error) {
+    return { value: {}, error: error instanceof Error ? `Invalid JSON — ${error.message}` : 'Invalid JSON.' };
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { value: {}, error: 'Must be a JSON object, for example {"content":{"tier":"premium","subtests":["writing"]}}.' };
+  }
+  return { value: parsed as Record<string, unknown>, error: null };
+}
+
 export interface PlanCatalogEditorProps {
   canWrite?: boolean;
 }
@@ -325,6 +443,8 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
   const [deleteTarget, setDeleteTarget] = useState<AdminPlanRow | null>(null);
   const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [historyTarget, setHistoryTarget] = useState<CatalogHistoryTarget | null>(null);
   const [professionCatalog, setProfessionCatalog] = useState<ProfessionCatalogEntry[]>(PROFESSION_CATALOG_FALLBACK);
 
   const load = useCallback(async () => {
@@ -363,6 +483,7 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
   );
 
   const isManualDelivery = MANUAL_DELIVERY_METHODS.includes(form.deliveryMethod);
+  const noPlatformAccess = form.subtests.includes(NO_PLATFORM_ACCESS);
 
   // Edit mode only: a new plan's code is not known yet, so its fields stay editable.
   const copyManaged = !!form.id && form.packageManaged;
@@ -371,6 +492,23 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
   const materialsOverridesError = useMemo(
     () => materialOverridesError(form.materialOverridesJson),
     [form.materialOverridesJson],
+  );
+
+  const entitlementsParsed = useMemo(
+    () => parseEntitlementsJson(form.entitlementsJson),
+    [form.entitlementsJson],
+  );
+  const contentScopeNode = entitlementsParsed.value.content;
+  const hasContentScope = entitlementsParsed.error === null
+    && contentScopeNode !== null && typeof contentScopeNode === 'object' && !Array.isArray(contentScopeNode);
+
+  const diagnosticMockOptions = useMemo(
+    () => withCurrentOption(DIAGNOSTIC_MOCK_OPTIONS, form.diagnosticMockEntitlement),
+    [form.diagnosticMockEntitlement],
+  );
+  const productCategoryOptions = useMemo(
+    () => withCurrentOption(PRODUCT_CATEGORY_OPTIONS, form.productCategory),
+    [form.productCategory],
   );
 
   const setField = useCallback(<K extends keyof FormState>(key: K, value: FormState[K]) => {
@@ -396,7 +534,7 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
         deliveryMethod: enabled ? prev.deliveryMethod : 'manual_material',
         includedCredits: enabled ? prev.includedCredits : '0',
         trialDays: enabled ? prev.trialDays : '0',
-        entitlements: enabled ? prev.entitlements : {},
+        entitlementsJson: enabled ? prev.entitlementsJson : '{}',
         videoOverrides: enabled ? prev.videoOverrides : EMPTY_PLAN_VIDEO_OVERRIDES,
         materialOverridesJson: enabled ? prev.materialOverridesJson : MATERIAL_OVERRIDES_PLACEHOLDER,
       };
@@ -418,7 +556,7 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
   const openCreate = useCallback(() => { setForm(emptyForm()); setFeedback(null); setModalOpen(true); }, []);
   const openEdit = useCallback((row: AdminPlanRow) => { setForm(toForm(row)); setFeedback(null); setModalOpen(true); }, []);
 
-  const handleSave = useCallback(async () => {
+  const handleSave = useCallback(async (archiveConfirmed = false) => {
     if (!canWrite) { setFeedback({ tone: 'error', message: 'You have read-only billing access.' }); return; }
     const name = form.name.trim();
     if (!name) { setFeedback({ tone: 'error', message: 'Name is required.' }); return; }
@@ -456,11 +594,34 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
       return;
     }
 
-    // Preserve unknown entitlement keys; just toggle the invoice-downloads flag.
+    // A plan with no platform access discards its entitlements, so a typo there cannot matter.
+    const entitlementsCheck = noPlatformAccess ? { value: {}, error: null } : parseEntitlementsJson(form.entitlementsJson);
+    if (entitlementsCheck.error) { setFeedback({ tone: 'error', message: `Entitlements JSON: ${entitlementsCheck.error}` }); return; }
+
+    // Blank means "no strikethrough". The server only clears the stored price when it receives 0
+    // (a missing value keeps it), so a blank box is sent as 0.
+    let originalPriceGbp = 0;
+    if (form.originalPriceGbp.trim()) {
+      const parsedOriginalPrice = parseBillingPrice(form.originalPriceGbp);
+      if (parsedOriginalPrice === null) {
+        setFeedback({ tone: 'error', message: 'Original price must be 0 or more, for example 59 or 59.99, or blank for none.' });
+        return;
+      }
+      originalPriceGbp = parsedOriginalPrice;
+    }
+
+    // Preserve unknown entitlement keys; the invoice-downloads checkbox owns its own key.
     const entitlements = {
-      ...(form.subtests.includes(NO_PLATFORM_ACCESS) ? {} : form.entitlements),
+      ...entitlementsCheck.value,
       invoiceDownloadsAvailable: form.invoiceDownloads,
     };
+
+    // Archiving needs a typed confirmation, but only when the stored plan is not archived already.
+    const storedStatus = form.id ? rows.find((row) => row.id === form.id)?.status : undefined;
+    if (!archiveConfirmed && needsArchiveConfirmation(form.status, storedStatus)) {
+      setArchiveOpen(true);
+      return;
+    }
 
     const payload = {
       name,
@@ -476,8 +637,24 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
       isVisible: form.isVisible,
       isRenewable: form.isRenewable,
       status: form.status,
+      // Sent back as read: the server resets a missing value to one_per_lifetime.
+      diagnosticMockEntitlement: form.diagnosticMockEntitlement,
       profession: form.profession,
       accessDurationDays,
+      // OET 2026 catalog fields.
+      originalPriceGbp,
+      productCategory: form.productCategory,
+      writingAddonsEnabled: form.writingAddonsEnabled,
+      speakingAddonsEnabled: form.speakingAddonsEnabled,
+      speakingPracticeAccessEnabled: form.speakingPracticeAccessEnabled,
+      tutorBookDiscountEnabled: form.tutorBookDiscountEnabled,
+      bundledWritingAssessments: intOr(form.bundledWritingAssessments),
+      bundledSpeakingSessions: intOr(form.bundledSpeakingSessions),
+      bundledTutorBook: form.bundledTutorBook,
+      bundledBasicEnglish: form.bundledBasicEnglish,
+      isDraft: form.isDraft,
+      extensionAllowed: form.extensionAllowed,
+      recallUpdatesEnabled: form.recallUpdatesEnabled,
       deliveryMethod: form.deliveryMethod,
       // Empty string, not undefined: clearing a stale invite link has to be expressible.
       telegramInviteUrl,
@@ -519,7 +696,7 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
     } finally {
       setSaving(false);
     }
-  }, [canWrite, form, load]);
+  }, [canWrite, form, load, noPlatformAccess, rows]);
 
   const requestDelete = useCallback((row: AdminPlanRow) => {
     setDeleteTarget(row);
@@ -597,13 +774,25 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
               ) : (
                 sortedRows.map((row) => (
                   <tr key={row.id} className="align-middle">
-                    <td className="px-3 py-3"><div className="font-semibold text-navy">{row.name}</div><div className="text-xs text-muted">{row.code}</div></td>
+                    <td className="px-3 py-3">
+                      <div className="font-semibold text-navy">{row.name}</div>
+                      <div className="text-xs text-muted">{row.code}</div>
+                      <CatalogVersionMeta versionCount={row.versionCount} activeVersionNumber={row.activeVersionNumber} latestVersionNumber={row.latestVersionNumber} />
+                    </td>
                     <td className="px-3 py-3 tabular-nums">{row.currency} {row.price}</td>
                     <td className="px-3 py-3">{row.interval ?? 'month'}</td>
                     <td className="px-3 py-3 tabular-nums">{row.bundledAiCredits ?? 0}</td>
                     <td className="px-3 py-3"><Badge variant={(row.status ?? 'active').toLowerCase() === 'active' ? 'success' : 'default'}>{(row.status ?? 'active').toLowerCase()}</Badge></td>
                     <td className="px-3 py-3 text-right">
                       <div className="flex justify-end gap-2">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setHistoryTarget({ kind: 'plan', id: row.id, name: row.name, code: row.code })}
+                          aria-label={`View version history for ${row.name}`}
+                        >
+                          <HistoryIcon className="h-4 w-4" /> History
+                        </Button>
                         <Button variant="secondary" size="sm" onClick={() => openEdit(row)}>Edit</Button>
                         <Button
                           variant="destructive"
@@ -728,6 +917,52 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
           </div>
 
           <div className="rounded-2xl border border-border bg-background-light/50 p-4">
+            <p className="mb-1 text-sm font-semibold text-navy">Content access scope</p>
+            {noPlatformAccess ? (
+              <p className="text-xs text-muted">Not used: a plan with no platform access grants no content and keeps no extra entitlements.</p>
+            ) : (
+              <div className="space-y-3">
+                {entitlementsParsed.error ? (
+                  <InlineAlert variant="error" title="Entitlements JSON is not valid">
+                    {entitlementsParsed.error} The scope controls are hidden until it is fixed in “Advanced: raw entitlements JSON” below.
+                  </InlineAlert>
+                ) : (
+                  <ContentScopePanel
+                    entitlementsJson={form.entitlementsJson}
+                    onChange={(next) => setField('entitlementsJson', next)}
+                  />
+                )}
+                {hasContentScope ? (
+                  <InlineAlert variant="warning" title="Content scope is set">
+                    This plan has a content scope, so the server uses it for access and ignores the Included subtests
+                    checkboxes above.
+                  </InlineAlert>
+                ) : (
+                  <p className="text-xs text-muted">
+                    No content scope is set, so the Included subtests checkboxes decide access. The controls above show
+                    defaults only; changing any of them creates a scope, and the server then ignores the checkboxes.
+                  </p>
+                )}
+                <details>
+                  <summary className="cursor-pointer text-xs font-semibold text-navy">Advanced: raw entitlements JSON</summary>
+                  <div className="mt-2">
+                    <Textarea
+                      label="Entitlements JSON"
+                      value={form.entitlementsJson}
+                      onChange={(e) => setField('entitlementsJson', e.target.value)}
+                      rows={8}
+                      spellCheck={false}
+                      className="font-mono text-xs"
+                      error={entitlementsParsed.error ?? undefined}
+                      hint="Other keys are kept as written. Invoice downloads is set by its own checkbox below, not here."
+                    />
+                  </div>
+                </details>
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-border bg-background-light/50 p-4">
             <p className="mb-1 text-sm font-semibold text-navy">Delivery</p>
             <p className="mb-3 text-xs text-muted">
               How the buyer receives this package. Anything other than Automatic Web Access holds the order at
@@ -830,23 +1065,97 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
             />
           </div>
 
+          <div className="rounded-2xl border border-border bg-background-light/50 p-4">
+            <p className="mb-1 text-sm font-semibold text-navy">OET 2026 catalog</p>
+            <p className="mb-3 text-xs text-muted">
+              Public catalogue layout, the add-on eligibility flags, and the grants applied when the plan activates.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Input
+                label="Original price £ (was)"
+                inputMode="decimal"
+                value={form.originalPriceGbp}
+                onChange={(e) => setField('originalPriceGbp', e.target.value)}
+                hint="Strikethrough price. Blank removes it."
+              />
+              <Select
+                label="Product category"
+                value={form.productCategory}
+                onChange={(e) => setField('productCategory', e.target.value)}
+                options={productCategoryOptions}
+                hint="Blank keeps the stored category."
+              />
+              <Select
+                label="Diagnostic mock entitlement"
+                value={form.diagnosticMockEntitlement}
+                onChange={(e) => setField('diagnosticMockEntitlement', e.target.value)}
+                options={diagnosticMockOptions}
+              />
+            </div>
+
+            <div className="mt-4 rounded-xl border border-border bg-surface p-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Add-on eligibility &amp; access flags</p>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                <Checkbox label="W: Writing letter assessment add-ons" checked={form.writingAddonsEnabled} onChange={(e) => setField('writingAddonsEnabled', e.target.checked)} />
+                <Checkbox label="S: Human Tutor Speaking session add-ons" checked={form.speakingAddonsEnabled} onChange={(e) => setField('speakingAddonsEnabled', e.target.checked)} />
+                <Checkbox label="Speaking Practice Card Access" checked={form.speakingPracticeAccessEnabled} onChange={(e) => setField('speakingPracticeAccessEnabled', e.target.checked)} />
+                <Checkbox label="TB £32: Discounted Tutor Book add-on" checked={form.tutorBookDiscountEnabled} onChange={(e) => setField('tutorBookDiscountEnabled', e.target.checked)} />
+              </div>
+              <p className="mt-2 text-xs text-muted">
+                “Human Tutor Speaking” (bookable live-tutor sessions) and AI Speaking Credits (self-practice and the full mock exam,
+                sold separately as AI packages) are distinct quotas. Speaking Practice Card Access gates ai_self_practice for this
+                plan; turning it off blocks self-practice whatever AI credit balance the learner holds. Plans without the Human
+                Tutor Speaking flag cannot book live-tutor sessions at all (server-enforced).
+              </p>
+            </div>
+
+            <div className="mt-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Bundled grants on activation</p>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                <Input label="Writing assessments" inputMode="numeric" value={form.bundledWritingAssessments} onChange={(e) => setField('bundledWritingAssessments', e.target.value)} />
+                <Input
+                  label="Human Tutor Speaking sessions"
+                  inputMode="numeric"
+                  value={form.bundledSpeakingSessions}
+                  onChange={(e) => setField('bundledSpeakingSessions', e.target.value)}
+                  hint="Bookable live-tutor sessions, distinct from AI Speaking Credits."
+                />
+              </div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <Checkbox label="Bundle includes Tutor Book" checked={form.bundledTutorBook} onChange={(e) => setField('bundledTutorBook', e.target.checked)} />
+                <Checkbox label="Bundle includes Basic English foundation" checked={form.bundledBasicEnglish} onChange={(e) => setField('bundledBasicEnglish', e.target.checked)} />
+              </div>
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <Checkbox label="Draft (hidden from public catalogue)" checked={form.isDraft} onChange={(e) => setField('isDraft', e.target.checked)} />
+              <Checkbox label="Extension allowed" checked={form.extensionAllowed} onChange={(e) => setField('extensionAllowed', e.target.checked)} />
+              <Checkbox label="Recall updates enabled" checked={form.recallUpdatesEnabled} onChange={(e) => setField('recallUpdatesEnabled', e.target.checked)} />
+            </div>
+          </div>
+
           <div className="grid gap-3 sm:grid-cols-3">
             <Checkbox label="Visible to learners" checked={form.isVisible} onChange={(e) => setField('isVisible', e.target.checked)} />
             <Checkbox label="Auto-renewing" checked={form.isRenewable} onChange={(e) => setField('isRenewable', e.target.checked)} />
             <Checkbox label="Invoice downloads" checked={form.invoiceDownloads} onChange={(e) => setField('invoiceDownloads', e.target.checked)} />
           </div>
 
-          <p className="text-xs text-muted">
-            Advanced catalog fields (bundles, eligibility, version history) live on{' '}
-            <Link href="/admin/billing" className="font-medium text-primary hover:underline">Billing Ops</Link>.
-          </p>
-
           <div className="flex items-center justify-end gap-3 pt-2">
             <Button variant="secondary" onClick={() => setModalOpen(false)} disabled={saving}>Cancel</Button>
-            <Button variant="primary" onClick={handleSave} disabled={!canWrite || saving}>{saving ? 'Saving…' : form.id ? 'Save plan' : 'Create plan'}</Button>
+            <Button variant="primary" onClick={() => { void handleSave(); }} disabled={!canWrite || saving}>{saving ? 'Saving…' : form.id ? 'Save plan' : 'Create plan'}</Button>
           </div>
         </div>
       </Modal>
+
+      <BillingArchiveDialog
+        open={archiveOpen}
+        entity="plan"
+        loading={saving}
+        onConfirm={() => { setArchiveOpen(false); void handleSave(true); }}
+        onCancel={() => setArchiveOpen(false)}
+      />
+
+      <CatalogVersionHistoryDrawer target={historyTarget} onClose={() => setHistoryTarget(null)} />
 
       <BillingConfirmDialog
         open={deleteTarget !== null}
