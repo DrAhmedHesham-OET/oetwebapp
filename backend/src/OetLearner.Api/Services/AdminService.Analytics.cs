@@ -227,13 +227,13 @@ public partial class AdminService
         if (db.Database.IsSqlite())
         {
             reviewStamps = (await db.ReviewRequests.AsNoTracking().Select(r => r.CreatedAt).ToListAsync(ct)).Where(s => s >= firstDay).ToList();
-            evaluationStamps = (await db.Evaluations.AsNoTracking().Select(e => e.GeneratedAt).ToListAsync(ct)).Where(s => s >= firstDay).ToList();
+            evaluationStamps = (await db.Evaluations.AsNoTracking().Select(e => e.GeneratedAt).ToListAsync(ct)).Where(s => s != null && s >= firstDay).Select(s => s!.Value).ToList();
             subscriptionStamps = (await db.Subscriptions.AsNoTracking().Select(s => s.StartedAt).ToListAsync(ct)).Where(s => s >= firstDay).ToList();
         }
         else
         {
             reviewStamps = await db.ReviewRequests.AsNoTracking().Where(r => r.CreatedAt >= firstDay).Select(r => r.CreatedAt).ToListAsync(ct);
-            evaluationStamps = await db.Evaluations.AsNoTracking().Where(e => e.GeneratedAt >= firstDay).Select(e => e.GeneratedAt).ToListAsync(ct);
+            evaluationStamps = await db.Evaluations.AsNoTracking().Where(e => e.GeneratedAt != null && e.GeneratedAt >= firstDay).Select(e => e.GeneratedAt!.Value).ToListAsync(ct);
             subscriptionStamps = await db.Subscriptions.AsNoTracking().Where(s => s.StartedAt >= firstDay).Select(s => s.StartedAt).ToListAsync(ct);
         }
 
