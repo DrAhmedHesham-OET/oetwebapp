@@ -527,11 +527,11 @@ export default function BusinessIntelligencePage() {
               <CardContent>
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                   {[
-                    { href: '/admin/analytics/subscription-health', label: 'Subscription health' },
-                    { href: '/admin/analytics/cohort', label: 'Learner cohorts' },
-                    { href: '/admin/analytics/content-effectiveness', label: 'Content effectiveness' },
-                    { href: '/admin/analytics/expert-efficiency', label: 'Tutor efficiency' },
-                    { href: '/admin/analytics/reading', label: 'Reading analytics' },
+                    { href: '/admin/billing/revenue?view=subscriptions', label: 'Subscription health' },
+                    { href: '/admin/review/analytics?view=cohort', label: 'Learner cohorts' },
+                    { href: '/admin/review/analytics?view=content', label: 'Content effectiveness' },
+                    { href: '/admin/review/analytics?view=tutors', label: 'Tutor efficiency' },
+                    { href: '/admin/review/analytics?view=reading', label: 'Reading analytics' },
                   ].map((link) => (
                     <AdminQuickAction key={link.href} href={link.href} label={link.label} />
                   ))}

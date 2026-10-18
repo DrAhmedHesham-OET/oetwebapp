@@ -181,7 +181,7 @@ function DashboardContent({
         hint="All time"
         tone={d.reviewOps.failedJobs > 0 ? 'warning' : 'success'}
         icon={<AlertTriangle className="h-4 w-4" />}
-        href="/admin/alerts"
+        href="/admin/system/health?view=alerts"
       />,
     );
   }

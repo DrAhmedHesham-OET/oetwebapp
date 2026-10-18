@@ -98,7 +98,7 @@ export default function ListeningQuestionDeepDivePage() {
         eyebrow="Analytics"
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
-          { label: 'Listening', href: '/admin/analytics/listening' },
+          { label: 'Listening', href: '/admin/review/analytics?view=listening' },
           { label: 'Question' },
         ]}
         primaryGrid={
@@ -117,7 +117,7 @@ export default function ListeningQuestionDeepDivePage() {
 
   const breadcrumbs = [
     { label: 'Admin', href: '/admin' },
-    { label: 'Listening', href: '/admin/analytics/listening' },
+    { label: 'Listening', href: '/admin/review/analytics?view=listening' },
     { label: `Q${drill.questionNumber}` },
   ];
 
@@ -157,7 +157,7 @@ export default function ListeningQuestionDeepDivePage() {
         <div className="space-y-6" data-testid="listening-question-deep-dive">
           <div className="flex items-center gap-3">
             <Button variant="ghost" size="sm" asChild>
-              <Link href="/admin/analytics/listening">
+              <Link href="/admin/review/analytics?view=listening">
                 <ArrowLeft className="h-4 w-4" /> Back to Listening analytics
               </Link>
             </Button>

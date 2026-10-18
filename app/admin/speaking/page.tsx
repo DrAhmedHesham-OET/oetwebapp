@@ -74,7 +74,7 @@ const operationsLinks: AdminHubLink[] = [
     badgeVariant: 'info',
   },
   {
-    href: '/admin/analytics/speaking',
+    href: '/admin/review/analytics?view=speaking',
     title: 'Speaking analytics',
     description: 'Review class, tutor-consistency, and content-difficulty metrics for the Speaking module.',
     icon: <BarChart3 className="h-5 w-5" />,

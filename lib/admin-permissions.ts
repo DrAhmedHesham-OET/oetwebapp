@@ -181,6 +181,12 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   // be the prefix match for these sub-routes.
   '/admin/ai/sami': [AdminPermission.AiConfig],
   '/admin/ai/routing': [AdminPermission.AiConfig],
+  // Phase 5 hubs: explicit (the overview/section prefixes are broader); unions of their tab permissions.
+  '/admin/system/health': [AdminPermission.SystemAdmin],
+  '/admin/review/analytics': [AdminPermission.QualityAnalytics],
+  '/admin/billing/revenue': [AdminPermission.BillingRead, AdminPermission.QualityAnalytics],
+  '/admin/people/sponsors': [AdminPermission.UsersRead, AdminPermission.SystemAdmin],
+  '/admin/notifications/templates': [AdminPermission.Notifications, AdminPermission.BillingRead],
   // Review hubs: explicit for the same prefix reason, and the union of the tab permissions (HubTabs
   // then shows each viewer only the tabs the old pages would have allowed).
   '/admin/review/calibration': [AdminPermission.ReviewOps, AdminPermission.ContentWrite, AdminPermission.QualityAnalytics],

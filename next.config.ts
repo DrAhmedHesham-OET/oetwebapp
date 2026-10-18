@@ -149,6 +149,27 @@ const nextConfig: NextConfig = {
       { source: '/admin/content/pronunciation/ai-draft', destination: '/admin/content/ai-draft?view=pronunciation', permanent: false },
       { source: '/admin/content/speaking/drills/ai-draft', destination: '/admin/content/ai-draft?view=drills', permanent: false },
       { source: '/admin/content/speaking/role-play-cards/ai-draft', destination: '/admin/content/ai-draft?view=cards', permanent: false },
+      // Admin People + System consolidation: Health (alerts, launch, ultimate readiness), learning analytics,
+      // revenue, sponsors and notification templates are hub tabs. Exact paths only, so the Listening
+      // question deep-dive pages are not moved.
+      { source: '/admin/alerts', destination: '/admin/system/health?view=alerts', permanent: false },
+      { source: '/admin/launch-readiness', destination: '/admin/system/health?view=launch', permanent: false },
+      { source: '/admin/ultimate-readiness', destination: '/admin/system/health?view=ultimate', permanent: false },
+      { source: '/admin/business-intelligence', destination: '/admin/review/analytics?view=overview', permanent: false },
+      { source: '/admin/analytics/cohort', destination: '/admin/review/analytics?view=cohort', permanent: false },
+      { source: '/admin/analytics/content-effectiveness', destination: '/admin/review/analytics?view=content', permanent: false },
+      { source: '/admin/analytics/expert-efficiency', destination: '/admin/review/analytics?view=tutors', permanent: false },
+      { source: '/admin/analytics/listening', destination: '/admin/review/analytics?view=listening', permanent: false },
+      { source: '/admin/analytics/reading', destination: '/admin/review/analytics?view=reading', permanent: false },
+      { source: '/admin/analytics/speaking', destination: '/admin/review/analytics?view=speaking', permanent: false },
+      { source: '/admin/analytics/mocks', destination: '/admin/review/analytics?view=mocks', permanent: false },
+      { source: '/admin/billing/analytics', destination: '/admin/billing/revenue?view=analytics', permanent: false },
+      { source: '/admin/billing/metrics', destination: '/admin/billing/revenue?view=metrics', permanent: false },
+      { source: '/admin/analytics/subscription-health', destination: '/admin/billing/revenue?view=subscriptions', permanent: false },
+      { source: '/admin/billing/contribution', destination: '/admin/billing/revenue?view=contribution', permanent: false },
+      { source: '/admin/institutions', destination: '/admin/people/sponsors?view=institutions', permanent: false },
+      { source: '/admin/enterprise', destination: '/admin/people/sponsors?view=enterprise', permanent: false },
+      { source: '/admin/billing/notification-templates', destination: '/admin/notifications/templates?view=billing', permanent: false },
     ]);
   },
   async headers() {
