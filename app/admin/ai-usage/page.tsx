@@ -455,8 +455,6 @@ function PlansPanel({ onToast }: { onToast: (t: ToastState) => void }) {
   const columns: Column<AiQuotaPlan>[] = [
     { key: 'code', header: 'Code', render: (p) => <span className="font-mono">{p.code}</span> },
     { key: 'name', header: 'Name', render: (p) => p.name },
-    { key: 'ro', header: 'Rollover', render: (p) => p.rolloverPolicy },
-    { key: 'ov', header: 'Overage', render: (p) => p.overagePolicy },
     { key: 'a', header: 'Active', render: (p) => <Badge variant={p.isActive ? 'success' : 'muted'}>{p.isActive ? 'Yes' : 'No'}</Badge> },
     {
       key: 'acts', header: 'Actions', render: (p) => (
@@ -501,6 +499,8 @@ function PlansPanel({ onToast }: { onToast: (t: ToastState) => void }) {
   );
 }
 
+// No rollover, overage, token-cap or allowed-feature controls here (owner ruling 2026-10-18, no AI quotas):
+// usage is counted only, and an existing plan's stored values are sent back unchanged on save.
 function PlanEditor({ value, onChange }: { value: AiQuotaPlan; onChange: (p: AiQuotaPlan) => void }) {
   return (
     <div className="grid grid-cols-2 gap-4">
@@ -515,24 +515,6 @@ function PlanEditor({ value, onChange }: { value: AiQuotaPlan; onChange: (p: AiQ
           { value: 'Rolling30d', label: 'Rolling 30 days' },
           { value: 'NeverExpire', label: 'Never expire' },
         ]} />
-      <Select label="Rollover" value={value.rolloverPolicy}
-        onChange={(e) => onChange({ ...value, rolloverPolicy: e.target.value as AiQuotaPlan['rolloverPolicy'] })}
-        options={[
-          { value: 'Expire', label: 'Expire at period end' },
-          { value: 'RolloverCapped', label: 'Rollover (capped %)' },
-          { value: 'RolloverFull', label: 'Rollover (full)' },
-        ]} />
-      <Input type="number" label="Rollover cap %" value={value.rolloverCapPct} onChange={(e) => onChange({ ...value, rolloverCapPct: Number(e.target.value) })} />
-      <Select label="Overage policy" value={value.overagePolicy}
-        onChange={(e) => onChange({ ...value, overagePolicy: e.target.value as AiQuotaPlan['overagePolicy'] })}
-        options={[
-          { value: 'Deny', label: 'Deny (recommended)' },
-          { value: 'AllowWithCharge', label: 'Allow with charge' },
-          { value: 'AutoUpgrade', label: 'Auto-upgrade plan' },
-          { value: 'DegradeToSmallerModel', label: 'Degrade to smaller model' },
-        ]} />
-      <Input label="Allowed features CSV" value={value.allowedFeaturesCsv} onChange={(e) => onChange({ ...value, allowedFeaturesCsv: e.target.value })} />
-      <Input label="Allowed models CSV" value={value.allowedModelsCsv} onChange={(e) => onChange({ ...value, allowedModelsCsv: e.target.value })} />
       <label className="col-span-2 flex items-center gap-2">
         <input type="checkbox" checked={value.isActive} onChange={(e) => onChange({ ...value, isActive: e.target.checked })} />
         Active

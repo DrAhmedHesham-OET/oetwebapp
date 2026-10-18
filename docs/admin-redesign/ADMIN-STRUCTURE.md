@@ -68,10 +68,11 @@ A hub page renders existing pages as tabs, so nothing was rewritten:
 - **Kill-switches** live on AI Usage > Budget; Writing options and Runtime Settings only point there. The
   Writing "AI Grading" toggle was removed (its server check is unreachable); the two coach switches are
   labelled legacy coach-check vs coach hints (V2).
-- **Owner ruling pending:** limit-like controls remain on AI Usage > Quota Plans (rollover, overage policy,
-  token-cap fields), Runtime Settings (coach cost cap, tool-call caps, assistant context limits) and
-  Conversation settings (realtime STT budget and per-user caps, free-tier session limit). AGENTS.md forbids
-  new caps; whether these existing ones go is the owner's call.
+- **Owner ruling (18 Oct 2026):** the Quota Plans editor lost its rollover, overage, allowed-features and
+  allowed-models controls (stored values are sent back unchanged; usage is only counted). The Runtime
+  Settings caps (coach cost cap and hint limits, AI tool-call and response-size caps, assistant context
+  limits) and the Conversation realtime-STT budget, concurrency and free-tier limits were kept: they are
+  safety limits, request-rate guards, dollar-spend guards or commercial limits, which AGENTS.md allows.
 - **Professions:** merged into Signup Catalog (`/admin/signup-catalog?tab=professions`); `/admin/taxonomy`
   redirects there. They were different tables: `SignupProfessionCatalog` is canonical and `Professions` is a
   mirror kept in sync on boot. Force-delete now needs the profession archived first and removes the mirror
