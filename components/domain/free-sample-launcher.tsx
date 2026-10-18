@@ -75,12 +75,14 @@ export function FreeSampleLauncher({
         setOption(Array.isArray(rows) && rows.length > 0 ? rows[0] : null);
         setFailed(false);
       })
-      .catch(() => {
-        // Never a silent dead end: say so, and let the learner retry or reach support.
-        if (!cancelled) {
-          setOption(null);
-          setFailed(true);
-        }
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setOption(null);
+        // 401 / 403 / 404 mean "no free sample for this account" (an admin or tutor previewing the page, a signed-out
+        // session): hide the card. Anything else (network, 5xx) is a real failure: never a silent dead end, so say so
+        // and let the learner retry or reach support.
+        const status = (err as { status?: number } | null)?.status;
+        setFailed(!(status === 401 || status === 403 || status === 404));
       })
       .finally(() => {
         if (!cancelled) setLoaded(true);
