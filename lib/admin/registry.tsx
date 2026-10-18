@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { ClipboardCheck, Cog, LayoutDashboard, Library, Sparkles, Users } from 'lucide-react';
-import { adminNavItems } from '@/lib/admin-navigation';
 import { getAdminRoutePermissions, hasPermission } from '@/lib/admin-permissions';
 
 /**
@@ -104,9 +103,6 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   // Prefixes kept so the dynamic detail pages stay inside Review.
   hid('review', '/admin/speaking/grader-calibration'),
   hid('review', '/admin/analytics/listening'),
-  hid('review', '/admin/calibration'),
-  hid('review', '/admin/analytics'),
-  hid('review', '/admin/onboarding'),
   hid('review', '/admin/reading/papers'),
   hid('review', '/admin/reading/attempts'),
 
@@ -181,7 +177,6 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   page('content', '/admin/content/writing', 'Writing papers'),
   page('content', '/admin/conformance', 'Rulebook conformance'),
   page('content', '/admin/marketplace-review', 'Marketplace review'),
-  page('content', '/admin/recalls/bulk-upload', 'Recalls bulk upload'),
   page('content', '/admin/speaking/cards/new', 'New role-play card'),
   page('content', '/admin/speaking/mock-sets/new', 'New speaking mock set'),
   page('content', '/admin/speaking/result-visibility', 'Speaking result visibility'),
@@ -202,11 +197,6 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   page('content', '/admin/writing/tasks', 'Writing tasks'),
   page('content', '/admin/writing/tasks/case-note-audit', 'Case note audit'),
   page('content', '/admin/writing/tasks/new', 'New writing task'),
-  hid('content', '/admin/content/speaking/mock-sets'),
-  hid('content', '/admin/content/speaking/role-play-cards'),
-  hid('content', '/admin/content/speaking/role-play-cards/new'),
-  hid('content', '/admin/content/speaking/shared-resources'),
-  hid('content', '/admin/recalls'),
   hid('content', '/admin/speaking/cards'),
   hid('content', '/admin/speaking/mock-sets'),
 
@@ -258,13 +248,9 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   page('people', '/admin/billing/payments?view=bank', 'Bank accounts'),
   page('people', '/admin/billing/payments?view=routes', 'Gateway routes'),
   page('people', '/admin/billing/orders?view=refunds', 'Refunds'),
-  hid('people', '/admin/billing/wallet-tiers'),
   // The coupon list is now a Pricing tab; this prefix keeps /admin/billing/coupons/:code in People & Billing.
   hid('people', '/admin/billing/coupons'),
-  hid('people', '/admin/experts'),
   hid('people', '/admin/learners'),
-  hid('people', '/admin/permissions'),
-  hid('people', '/admin/roles'),
 
   // ── AI ──
   ov('ai', '/admin/ai', 'AI overview'),
@@ -334,14 +320,9 @@ export function resolveAdminPage(pathname: string | null | undefined): AdminPage
   return best;
 }
 
-// The old sidebar carried hand-tuned permission lists for its 60 items; keep them
-// authoritative so a page's visibility does not change when it moves section.
-const navPermissions = new Map<string, string[] | undefined>(
-  adminNavItems.map((item) => [item.href, item.requiredPermissions] as const),
-);
-
+/** A page's permissions are always the route gate's (`adminRoutePermissionMap`), so the menu can never disagree with it. */
 export function adminPagePermissions(entry: AdminPage): string[] {
-  return navPermissions.get(entry.href) ?? getAdminRoutePermissions(entry.href);
+  return getAdminRoutePermissions(entry.href);
 }
 
 export function canSeeAdminPage(entry: AdminPage, permissions: string[] | null | undefined, isOwner: boolean): boolean {

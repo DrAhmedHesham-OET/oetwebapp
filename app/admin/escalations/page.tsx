@@ -13,7 +13,6 @@ import { assignEscalationReviewer, resolveEscalation } from '@/lib/api';
 import { getAdminEscalationsData, getAdminUsersPageData } from '@/lib/admin';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import type { AdminReviewEscalation, AdminUserRow } from '@/lib/types/admin';
-import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
@@ -46,7 +45,6 @@ export default function EscalationsPage() {
   const [resolutionNote, setResolutionNote] = useState('');
   const [isMutating, setIsMutating] = useState(false);
   const [toast, setToast] = useState<ToastState>(null);
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
 
   const selectedStatus = filters.status?.[0];
 
@@ -213,16 +211,6 @@ export default function EscalationsPage() {
                 {e.finalScore != null && <p className="text-xs font-semibold text-admin-fg-strong">Final: {e.finalScore}</p>}
               </div>
             )}
-            selectable
-            selectedKeys={selectedKeys}
-            onSelectionChange={setSelectedKeys}
-          />
-          <BulkActionBar
-            selectedCount={selectedKeys.size}
-            onClearSelection={() => setSelectedKeys(new Set())}
-            actions={[
-              { key: 'resolve', label: 'Resolve selected', onClick: () => setToast({ variant: 'error', message: 'Bulk resolve coming soon.' }) },
-            ]}
           />
         </AsyncStateWrapper>
       </AdminTableLayout>

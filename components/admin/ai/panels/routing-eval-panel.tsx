@@ -20,7 +20,6 @@ import { getAdminAIConfigData } from '@/lib/admin';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import type { AdminAIConfig } from '@/lib/types/admin';
 import { fetchAiProviders, type AiProviderRow } from '@/lib/ai-management-api';
-import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 
 type PageStatus = 'loading' | 'success' | 'empty' | 'error';
 type ToastState = { variant: 'success' | 'error'; message: string } | null;
@@ -81,7 +80,6 @@ export default function AIConfigPage() {
     { value: 'anthropic', label: 'Anthropic' },
     { value: 'google', label: 'Google' },
   ]);
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
 
   const selectedStatus = filters.status?.[0];
 
@@ -407,14 +405,7 @@ export default function AIConfigPage() {
               <CardDescription>Live model metadata, thresholds, routing rules, and activation controls all come from the admin AI config endpoints.</CardDescription>
             </CardHeader>
             <CardContent className="pt-0">
-              <DataTable columns={columns} data={configs} keyExtractor={(config) => config.id} selectable selectedKeys={selectedKeys} onSelectionChange={setSelectedKeys} />
-              <BulkActionBar
-                selectedCount={selectedKeys.size}
-                onClearSelection={() => setSelectedKeys(new Set())}
-                actions={[
-                  { key: 'delete', label: 'Delete selected', variant: 'danger', onClick: () => {} },
-                ]}
-              />
+              <DataTable columns={columns} data={configs} keyExtractor={(config) => config.id} />
             </CardContent>
           </Card>
         </AsyncStateWrapper>

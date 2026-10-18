@@ -15,7 +15,6 @@ import { assignAdminReview, cancelAdminReview, reopenAdminReview } from '@/lib/a
 import { getAdminReviewFailureData, getAdminReviewOpsSummaryData, getAdminReviewQueueData, getAdminUsersPageData } from '@/lib/admin';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import type { AdminReviewFailures, AdminReviewOpsSummary, AdminReviewQueueItem, AdminUserRow } from '@/lib/types/admin';
-import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 
 import { AdminOperationsLayout, KpiStrip, BentoGrid, BentoCell } from '@/components/admin/layout/admin-operations-layout';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/admin/ui/card';
@@ -43,7 +42,6 @@ export default function ReviewOpsPage() {
   const [cancelReason, setCancelReason] = useState('');
   const [isMutating, setIsMutating] = useState(false);
   const [toast, setToast] = useState<ToastState>(null);
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
 
   const selectedStatus = filters.status?.[0];
   const selectedPriority = filters.priority?.[0];
@@ -626,14 +624,7 @@ export default function ReviewOpsPage() {
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <FilterBar groups={filterGroups} selected={filters} onChange={handleFilterChange} onClear={() => setFilters({ status: [], priority: [] })} />
-                    <DataTable columns={queueColumns} data={queue} keyExtractor={(item) => item.id} mobileCardRender={queueMobileCardRender} selectable selectedKeys={selectedKeys} onSelectionChange={setSelectedKeys} />
-                    <BulkActionBar
-                      selectedCount={selectedKeys.size}
-                      onClearSelection={() => setSelectedKeys(new Set())}
-                      actions={[
-                        { key: 'cancel', label: 'Cancel selected', variant: 'danger', onClick: () => setToast({ variant: 'error', message: 'Bulk cancel coming soon.' }) },
-                      ]}
-                    />
+                    <DataTable columns={queueColumns} data={queue} keyExtractor={(item) => item.id} mobileCardRender={queueMobileCardRender} />
                   </CardContent>
                 </Card>
 

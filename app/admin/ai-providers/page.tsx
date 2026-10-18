@@ -26,7 +26,6 @@ import {
 } from '@/lib/ai-management-api';
 import { AiProviderAccountsModal } from '@/components/domain/ai-provider-accounts-modal';
 import { AiProviderCapabilityPanel } from '@/components/domain/ai-provider-capability-panel';
-import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 type PageStatus = 'loading' | 'success' | 'error';
 type ToastState = { variant: 'success' | 'error'; message: string } | null;
 
@@ -412,7 +411,6 @@ export default function AiProvidersPage() {
   const [categoryFilter, setCategoryFilter] = useState<AiProviderRow['category'] | 'All'>('All');
   const [discoveringModels, setDiscoveringModels] = useState(false);
   const [discoveredModels, setDiscoveredModels] = useState<string[] | null>(null);
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     try { setRows(await fetchAiProviders()); setStatus('success'); } catch { setStatus('error'); }
@@ -644,16 +642,6 @@ export default function AiProvidersPage() {
                 data={categoryFilter === 'All' ? rows : rows.filter((r) => r.category === categoryFilter)}
                 columns={columns}
                 keyExtractor={(p) => p.id || p.code}
-                selectable
-                selectedKeys={selectedKeys}
-                onSelectionChange={setSelectedKeys}
-              />
-              <BulkActionBar
-                selectedCount={selectedKeys.size}
-                onClearSelection={() => setSelectedKeys(new Set())}
-                actions={[
-                  { key: 'delete', label: 'Delete selected', variant: 'danger', onClick: () => {} },
-                ]}
               />
             </CardContent>
           </Card>

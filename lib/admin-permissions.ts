@@ -52,124 +52,6 @@ export function hasPermission(
   return required.some((p) => userPermissions.includes(p));
 }
 
-/**
- * Map from admin navigation `href` to the permission(s) required to see it.
- * Items not listed here are always visible (e.g. the dashboard).
- */
-export const sidebarPermissionMap: Record<string, string[]> = {
-  '/admin/alerts': [AdminPermission.SystemAdmin],
-  '/admin/security': [AdminPermission.SecurityRead],
-  '/admin/content': [
-    AdminPermission.ContentRead,
-    AdminPermission.ContentWrite,
-    AdminPermission.ContentPublish,
-    AdminPermission.ContentEditorReview,
-    AdminPermission.ContentPublisherApproval,
-  ],
-  '/admin/content/library': [AdminPermission.ContentRead],
-  '/admin/content/new': [AdminPermission.ContentWrite],
-  '/admin/content/mocks': [AdminPermission.ContentRead],
-  '/admin/content/videos': [AdminPermission.ContentRead],
-  '/admin/content/videos/collections': [AdminPermission.ContentRead],
-  '/admin/content/scoring-system': [AdminPermission.AssessmentGovernanceRead],
-  '/admin/content/result-templates': [AdminPermission.ContentRead, AdminPermission.ContentWrite, AdminPermission.ContentPublish],
-  '/admin/content/speaking/shared-resources': [AdminPermission.ContentRead, AdminPermission.ContentWrite, AdminPermission.ContentPublish],
-  '/admin/content/imports/real-content-folder': [AdminPermission.ContentWrite, AdminPermission.ContentPublish],
-  '/admin/content/vocabulary/recall-set-tags': [AdminPermission.ContentRead, AdminPermission.ContentWrite],
-  '/admin/recalls': [AdminPermission.ContentWrite],
-  '/admin/content/analytics': [AdminPermission.ContentRead],
-  '/admin/content/quality': [AdminPermission.ContentRead],
-  '/admin/content/papers': [AdminPermission.ContentRead],
-  '/admin/content/reading': [AdminPermission.ContentRead],
-  '/admin/content/listening': [AdminPermission.ContentRead],
-  '/admin/content/writing': [AdminPermission.ContentRead],
-  '/admin/content/writing/ai-draft': [AdminPermission.ContentWrite],
-  '/admin/content/papers/import': [AdminPermission.ContentWrite],
-  '/admin/content/vocabulary': [AdminPermission.ContentRead],
-  '/admin/content/conversation': [AdminPermission.ContentRead],
-  '/admin/content/grammar': [AdminPermission.ContentRead],
-  '/admin/content/grammar/topics': [AdminPermission.ContentWrite],
-  '/admin/content/grammar/ai-draft': [AdminPermission.ContentWrite],
-  '/admin/content/grammar/lessons/new': [AdminPermission.ContentWrite],
-  '/admin/content/pronunciation': [AdminPermission.ContentRead],
-  '/admin/taxonomy': [AdminPermission.ContentRead],
-  '/admin/signup-catalog': [AdminPermission.ContentRead],
-  '/admin/criteria': [AdminPermission.ContentRead],
-  '/admin/rulebooks': [AdminPermission.ContentRead],
-  '/admin/conformance': [AdminPermission.ContentRead],
-  '/admin/ai-config': [AdminPermission.AiConfig],
-  '/admin/ai-providers': [AdminPermission.AiConfig],
-  '/admin/ai-providers/typesafe': [AdminPermission.AiConfig],
-  '/admin/ai-usage': [AdminPermission.AiConfig],
-  '/admin/ai-pipelines': [AdminPermission.AiConfig],
-  '/admin/writing-ai': [AdminPermission.AiConfig],
-  '/admin/voice-design': [AdminPermission.AiConfig],
-  '/admin/companion': [AdminPermission.AiConfig],
-  '/admin/companion/access': [AdminPermission.AiConfig],
-  // SAMI §13.2 operator dashboards (F-127/F-128/F-129) — same AI-config
-  // permission as the companion access surface they sit beside.
-  '/admin/companion/quality': [AdminPermission.AiConfig],
-  '/admin/companion/content-gaps': [AdminPermission.AiConfig],
-  '/admin/companion/teaching-gaps': [AdminPermission.AiConfig],
-  // Sami navigation and intent registry (routes, unresolved questions, wrong-link reports).
-  '/admin/companion/navigation': [AdminPermission.AiConfig],
-  // Owner Agent Console — additionally owner-only (nav hidden unless
-  // GET /v1/owner-agent/me says isOwner; the API enforces the allow-list).
-  '/admin/agent-console': [AdminPermission.SystemAdmin],
-  '/admin/launch-readiness': [AdminPermission.SystemAdmin],
-  '/admin/review-ops': [AdminPermission.ReviewOps],
-  '/admin/notifications': [AdminPermission.Notifications],
-  '/admin/analytics/quality': [AdminPermission.QualityAnalytics],
-  '/admin/users': [AdminPermission.UsersRead],
-  '/admin/experts': [AdminPermission.UsersRead],
-  '/admin/community': [AdminPermission.SystemAdmin],
-  '/admin/billing': [AdminPermission.BillingRead],
-  '/admin/billing/pricing': [AdminPermission.BillingRead],
-  '/admin/billing/storefront': [AdminPermission.BillingRead],
-  '/admin/billing/subscriptions-packages': [AdminPermission.BillingRead],
-  '/admin/billing/wallet-tiers': [AdminPermission.BillingRead],
-  '/admin/billing/manual-payments': [AdminPermission.BillingRead],
-  '/admin/billing/payment-methods': [AdminPermission.BillingRead],
-  '/admin/billing/payment-gateways': [AdminPermission.BillingRead],
-  '/admin/billing/stripe-accounts': [AdminPermission.BillingRead],
-  '/admin/billing/contribution': [AdminPermission.BillingRead],
-  '/admin/flags': [AdminPermission.FeatureFlags],
-  '/admin/audit-logs': [AdminPermission.AuditLogs],
-  '/admin/documentation-center': [AdminPermission.SystemAdmin],
-  '/admin/content/import': [AdminPermission.ContentWrite],
-  '/admin/content/dedup': [AdminPermission.ContentWrite],
-  '/admin/content/materials': [AdminPermission.ContentRead],
-  '/admin/content/answer-reports': [AdminPermission.ContentRead],
-  '/admin/content/media': [AdminPermission.ContentRead],
-  '/admin/content/generation': [AdminPermission.ContentWrite],
-  '/admin/content/strategies': [AdminPermission.ContentRead],
-  '/admin/marketplace-review': [AdminPermission.ContentPublish],
-  '/admin/freeze': [AdminPermission.BillingRead, AdminPermission.BillingWrite, AdminPermission.UsersRead, AdminPermission.UsersWrite],
-  '/admin/content/hierarchy': [AdminPermission.ContentRead],
-  '/admin/permissions': [AdminPermission.ManagePermissions],
-  '/admin/roles': [AdminPermission.ManagePermissions],
-  '/admin/content/publish-requests': [AdminPermission.ContentEditorReview, AdminPermission.ContentPublisherApproval, AdminPermission.ContentPublish],
-  '/admin/pending-review': [AdminPermission.ContentEditorReview, AdminPermission.ContentPublisherApproval, AdminPermission.ContentPublish],
-  '/admin/placement': [AdminPermission.ReviewOps],
-  '/admin/webhooks': [AdminPermission.SystemAdmin],
-  '/admin/escalations': [AdminPermission.SystemAdmin],
-  '/admin/live-classes': [AdminPermission.ReviewOps],
-  '/admin/private-speaking': [AdminPermission.ReviewOps],
-  '/admin/speaking': [AdminPermission.ContentRead, AdminPermission.ContentWrite, AdminPermission.ReviewOps, AdminPermission.QualityAnalytics, AdminPermission.ContentPublish],
-  '/admin/speaking/result-visibility': [AdminPermission.ContentWrite],
-  '/admin/speaking/grader-calibration': [AdminPermission.ContentWrite],
-  '/admin/recalls/bulk-upload': [AdminPermission.ContentWrite],
-  '/admin/settings': [AdminPermission.SystemAdmin],
-  // Phase 3 — per-user Reading policy overrides
-  '/admin/policies/reading/users': [AdminPermission.UsersWrite],
-  // Study Planner admin surfaces
-  '/admin/study-plan-templates': [AdminPermission.ContentRead],
-  '/admin/learners': [AdminPermission.UsersRead],
-  '/admin/readiness': [AdminPermission.LearnerRead],
-  '/admin/writing': [AdminPermission.ContentRead, AdminPermission.ContentWrite, AdminPermission.QualityAnalytics, AdminPermission.AiConfig],
-  '/admin/writing/result-visibility': [AdminPermission.ContentWrite],
-};
-
 export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin': [],
   // Section overview pages: open to every admin; each card is filtered by the card's own page permission.
@@ -436,13 +318,6 @@ export function getAdminRoutePermissions(pathname: string | null | undefined): s
 
   if (bestPrefix) return adminRoutePermissionMap[bestPrefix];
   return [AdminPermission.SystemAdmin];
-}
-
-export function hasExplicitAdminRoutePermission(pathname: string | null | undefined): boolean {
-  const normalized = normalizeAdminPath(pathname);
-  return Boolean(adminRoutePermissionMap[normalized])
-    || Boolean(getDynamicRouteMatch(normalized))
-    || Object.keys(adminRoutePermissionMap).some((route) => route !== '/admin' && normalized.startsWith(`${route}/`));
 }
 
 export function canAccessAdminRoute(

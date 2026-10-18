@@ -49,7 +49,7 @@ const BREADCRUMBS = [
   { label: 'Admin', href: '/admin' },
   { label: 'Content', href: '/admin/content' },
   { label: 'Speaking', href: '/admin/content/speaking' },
-  { label: 'Role-play cards', href: '/admin/content/speaking/role-play-cards' },
+  { label: 'Speaking', href: '/admin/speaking' },
   { label: 'AI-assisted draft' },
 ];
 
@@ -99,7 +99,7 @@ export default function AdminSpeakingRolePlayAiDraftPage() {
 
   function openCardEditor() {
     if (!result) return;
-    router.push(`/admin/content/speaking/role-play-cards/${encodeURIComponent(result.cardId)}`);
+    router.push(`/admin/speaking/cards/${encodeURIComponent(result.cardId)}`);
   }
 
   return (
@@ -108,7 +108,7 @@ export default function AdminSpeakingRolePlayAiDraftPage() {
       description="Generate a Draft scenario from a profession + topic + patient-emotion seed. The backend builds a grounded prompt against the canonical rulebook + scoring, persists the card and its hidden interlocutor script, and returns the saved draft for review. The admin remains accountable for accuracy, clinical safety, and rulebook alignment before publishing."
       breadcrumbs={BREADCRUMBS}
       eyebrow="CMS · AI"
-      backHref="/admin/content/speaking/role-play-cards"
+      backHref="/admin/speaking"
       hideViewModeToggle
     >
       <Card className="col-span-full">

@@ -8,7 +8,7 @@
  * roleplayer bullets, and the backend stores them unbounded (`TasksJson` /
  * `PatientTasksJson`), so a five-slot form silently truncated real content.
  *
- * Used by StepTasks (wizard), RolePlayCardEditor (candidate face) and
+ * Used by StepTasks (wizard) and
  * InterlocutorScriptEditor (roleplayer face).
  */
 

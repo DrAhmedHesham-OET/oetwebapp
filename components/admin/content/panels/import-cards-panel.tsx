@@ -40,7 +40,7 @@ const BREADCRUMBS = [
   { label: 'Admin', href: '/admin' },
   { label: 'Content', href: '/admin/content' },
   { label: 'Speaking', href: '/admin/content/speaking' },
-  { label: 'Role-play cards', href: '/admin/content/speaking/role-play-cards' },
+  { label: 'Speaking', href: '/admin/speaking' },
   { label: 'Import PDF' },
 ];
 
@@ -220,12 +220,9 @@ export default function AdminSpeakingRolePlayCardImportPage() {
     }
   }
 
-  function enterManually(sourceMediaId: string | null) {
-    const sp = new URLSearchParams();
-    if (professionId.trim()) sp.set('professionId', professionId.trim());
-    if (sourceMediaId) sp.set('sourceMediaId', sourceMediaId);
-    const qs = sp.toString();
-    router.push(`/admin/content/speaking/role-play-cards/new${qs ? `?${qs}` : ''}`);
+  // Starts a blank card in the Speaking wizard (it asks for the profession itself).
+  function enterManually() {
+    router.push('/admin/speaking/cards/new');
   }
 
   return (
@@ -234,7 +231,7 @@ export default function AdminSpeakingRolePlayCardImportPage() {
       description="Import a scanned or text source paper. The source is saved for provenance, text is extracted (OCR fallback for scanned pages), and a builder-validation report shows which structured fields are present before a draft is created. The admin remains accountable for the published card."
       breadcrumbs={BREADCRUMBS}
       eyebrow="Content · Import"
-      backHref="/admin/content/speaking/role-play-cards"
+      backHref="/admin/speaking"
       hideViewModeToggle
     >
       <Card className="col-span-full">
@@ -304,7 +301,7 @@ export default function AdminSpeakingRolePlayCardImportPage() {
           entry={entry}
           professionId={professionId}
           onEnterManually={enterManually}
-          onOpenDraft={(draftCardId) => router.push(`/admin/content/speaking/role-play-cards/${encodeURIComponent(draftCardId)}`)}
+          onOpenDraft={(draftCardId) => router.push(`/admin/speaking/cards/${encodeURIComponent(draftCardId)}`)}
         />
       ))}
     </AdminCatalogLayout>

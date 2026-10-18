@@ -84,7 +84,6 @@ import type {
   AdminBillingPlan,
   AdminBillingSubscription,
 } from '@/lib/types/admin';
-import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 import type { PageStatus, ToastState, CatalogHistoryTarget, CatalogVersionMetadata, BillingPlanFormState, BillingAddOnFormState, BillingCouponFormState } from './billing-page-types';
 import { defaultPlanForm, defaultAddOnForm, defaultCouponForm, emptyProviderLifecycleSummary, formatCurrency, fromLocalDateTimeValue, toOptionalNumber, toNumber, loadEntitlementDiagnostics, formatSummaryValue, formatDateTime, paymentStatusVariant, paymentTypeLabel, paymentProductLabel, providerSignalStatusVariant, providerSignalVerificationVariant, providerSignalCorrelationVariant, providerSignalCategoryVariant, labelSummaryKey, jsonList, jsonLineList, safeJsonObject, normalizedCode, toPlanForm, toAddOnForm, toCouponForm, FALLBACK_GATEWAY_OPTIONS } from './billing-page-helpers';
 
@@ -284,7 +283,6 @@ export default function BillingPage() {
     reason: '',
   });
   const [isSubmittingSubscriptionAction, setIsSubmittingSubscriptionAction] = useState(false);
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
 
   function openSubscriptionAction(state: SubscriptionActionState) {
     setSubscriptionActionForm({
@@ -2446,14 +2444,7 @@ export default function BillingPage() {
             </div>
           </div>
           <FilterBar groups={subscriptionFilterGroups} selected={subscriptionFilters} onChange={(groupId, optionId) => handleSingleFilterChange(setSubscriptionFilters, groupId, optionId)} onClear={() => setSubscriptionFilters({ status: [] })} />
-          <DataTable columns={subscriptionColumns} data={subscriptions} keyExtractor={(subscription) => subscription.id} mobileCardRender={subscriptionMobileCardRender} selectable selectedKeys={selectedKeys} onSelectionChange={setSelectedKeys} />
-          <BulkActionBar
-            selectedCount={selectedKeys.size}
-            onClearSelection={() => setSelectedKeys(new Set())}
-            actions={[
-              { key: 'cancel', label: 'Cancel selected', variant: 'danger', onClick: () => {} },
-            ]}
-          />
+          <DataTable columns={subscriptionColumns} data={subscriptions} keyExtractor={(subscription) => subscription.id} mobileCardRender={subscriptionMobileCardRender} />
         </AdminRoutePanel>
 
         <AdminRoutePanel

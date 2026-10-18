@@ -170,6 +170,26 @@ const nextConfig: NextConfig = {
       { source: '/admin/institutions', destination: '/admin/people/sponsors?view=institutions', permanent: false },
       { source: '/admin/enterprise', destination: '/admin/people/sponsors?view=enterprise', permanent: false },
       { source: '/admin/billing/notification-templates', destination: '/admin/notifications/templates?view=billing', permanent: false },
+      // Admin cleanup: pages that only redirected are now plain config redirects.
+      { source: '/admin/analytics', destination: '/admin/review/quality', permanent: false },
+      { source: '/admin/calibration', destination: '/admin/review/calibration', permanent: false },
+      { source: '/admin/recalls', destination: '/admin/content/import?view=vocabulary', permanent: false },
+      { source: '/admin/recalls/bulk-upload', destination: '/admin/content/import?view=vocabulary', permanent: false },
+      { source: '/admin/billing/wallet-tiers', destination: '/admin/billing/pricing?tab=wallet', permanent: false },
+      { source: '/admin/experts', destination: '/admin/users?tab=tutors', permanent: false },
+      { source: '/admin/learners', destination: '/admin/users?tab=learners', permanent: false },
+      { source: '/admin/permissions', destination: '/admin/users?tab=admins', permanent: false },
+      { source: '/admin/roles', destination: '/admin/users?tab=admins', permanent: false },
+      { source: '/admin/onboarding', destination: '/admin/onboarding/interlocutor', permanent: false },
+      { source: '/admin/content/speaking/mock-sets', destination: '/admin/speaking', permanent: false },
+      { source: '/admin/content/speaking/shared-resources', destination: '/admin/speaking', permanent: false },
+      // The old role-play card editor is retired: cards open in the Speaking wizard (same cards, same API),
+      // which now also has Archive, Duplicate and Preview. Static siblings above (ai-draft, import) match first.
+      { source: '/admin/content/speaking/role-play-cards', destination: '/admin/speaking', permanent: false },
+      { source: '/admin/content/speaking/role-play-cards/new', destination: '/admin/speaking/cards/new', permanent: false },
+      { source: '/admin/content/speaking/role-play-cards/:id/preview', destination: '/admin/speaking/card-preview/:id', permanent: false },
+      { source: '/admin/content/speaking/role-play-cards/:id/interlocutor', destination: '/admin/speaking/cards/:id/interlocutor', permanent: false },
+      { source: '/admin/content/speaking/role-play-cards/:id', destination: '/admin/speaking/cards/:id', permanent: false },
     ]);
   },
   async headers() {

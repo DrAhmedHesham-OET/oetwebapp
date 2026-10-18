@@ -8,12 +8,18 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, X, AlertTriangle, ExternalLink } from 'lucide-react';
+import { Archive, Check, Copy, Eye, X, AlertTriangle, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
 import { useAdminWizard } from '@/components/domain/wizard/useAdminWizard';
-import { adminPublishRolePlayCard, type RolePlayCardDetail } from '@/lib/api/speaking-role-play-cards';
+import {
+  adminArchiveRolePlayCard,
+  adminDuplicateRolePlayCard,
+  adminPublishRolePlayCard,
+  type RolePlayCardDetail,
+} from '@/lib/api/speaking-role-play-cards';
+import { buildCardStepHref } from './card-wizard-config';
 import { getCardReadiness } from './use-card-readiness';
 
 export function StepCardReview() {
@@ -23,6 +29,7 @@ export function StepCardReview() {
   const readiness = getCardReadiness(card);
 
   const [publishing, setPublishing] = useState(false);
+  const [busy, setBusy] = useState<'archive' | 'duplicate' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const status = (card.status ?? '').toLowerCase();
@@ -39,6 +46,32 @@ export function StepCardReview() {
       setError(e instanceof Error ? e.message : 'Could not publish this card.');
     } finally {
       setPublishing(false);
+    }
+  }
+
+  async function handleArchive() {
+    if (!window.confirm('Archive this card? Archived cards are read-only.')) return;
+    setBusy('archive');
+    setError(null);
+    try {
+      await adminArchiveRolePlayCard(card.cardId);
+      await wizard.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not archive this card.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleDuplicate() {
+    setBusy('duplicate');
+    setError(null);
+    try {
+      const copy = await adminDuplicateRolePlayCard(card.cardId);
+      router.push(buildCardStepHref(copy.cardId, 'classification'));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not duplicate this card.');
+      setBusy(null);
     }
   }
 
@@ -118,7 +151,18 @@ export function StepCardReview() {
         </div>
       )}
 
-      <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" size="sm" onClick={() => router.push(`/admin/speaking/card-preview/${encodeURIComponent(card.cardId)}`)}>
+          <Eye className="mr-1 h-4 w-4" /> Preview as learner / tutor
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => void handleDuplicate()} loading={busy === 'duplicate'} disabled={busy !== null}>
+          <Copy className="mr-1 h-4 w-4" /> Duplicate
+        </Button>
+        {!isArchived ? (
+          <Button variant="secondary" size="sm" onClick={() => void handleArchive()} loading={busy === 'archive'} disabled={busy !== null}>
+            <Archive className="mr-1 h-4 w-4" /> Archive
+          </Button>
+        ) : null}
         <Button variant="ghost" size="sm" onClick={() => router.push('/admin/speaking')}>
           <ExternalLink className="mr-1 h-4 w-4" /> Back to Speaking hub
         </Button>

@@ -13,7 +13,6 @@ import { createAdminCriterion, updateAdminCriterion } from '@/lib/api';
 import { getAdminCriteriaData } from '@/lib/admin';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import type { AdminCriterion } from '@/lib/types/admin';
-import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 // New admin DS imports
 import { AdminCatalogLayout } from '@/components/admin/layout/admin-catalog-layout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/admin/ui/card';
@@ -60,7 +59,6 @@ export default function CriteriaPage() {
   const [form, setForm] = useState<CriterionFormState>(defaultFormState);
   const [isSaving, setIsSaving] = useState(false);
   const [toast, setToast] = useState<ToastState>(null);
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
 
   const selectedStatus = filters.status?.[0];
 
@@ -284,21 +282,6 @@ export default function CriteriaPage() {
                 columns={columns}
                 data={criteria}
                 keyExtractor={(criterion) => criterion.id}
-                selectable
-                selectedKeys={selectedKeys}
-                onSelectionChange={setSelectedKeys}
-              />
-              <BulkActionBar
-                selectedCount={selectedKeys.size}
-                onClearSelection={() => setSelectedKeys(new Set())}
-                actions={[
-                  {
-                    key: 'delete',
-                    label: 'Delete selected',
-                    variant: 'danger',
-                    onClick: () => setToast({ variant: 'error', message: 'Bulk delete coming soon.' }),
-                  },
-                ]}
               />
             </CardContent>
           </Card>

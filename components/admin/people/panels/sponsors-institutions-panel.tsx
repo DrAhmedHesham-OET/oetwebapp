@@ -16,7 +16,6 @@ import { TableSkeleton } from '@/components/admin/ui/skeleton';
 import { EmptyState } from '@/components/admin/ui/empty-state';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { fetchAdminSponsors, type AdminSponsorDto } from '@/lib/api';
-import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 
 type Sponsor = AdminSponsorDto;
 
@@ -25,7 +24,6 @@ export default function AdminInstitutionsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     fetchAdminSponsors()
@@ -141,16 +139,6 @@ export default function AdminInstitutionsPage() {
               keyExtractor={(sponsor) => sponsor.id}
               emptyMessage="No institutions found."
               aria-label="Institutions"
-              selectable
-              selectedKeys={selectedKeys}
-              onSelectionChange={setSelectedKeys}
-            />
-            <BulkActionBar
-              selectedCount={selectedKeys.size}
-              onClearSelection={() => setSelectedKeys(new Set())}
-              actions={[
-                { key: 'archive', label: 'Archive selected', variant: 'danger', onClick: () => {} },
-              ]}
             />
           </>
         )}

@@ -598,7 +598,7 @@ Load the named docs before editing these surfaces.
 
 ## Admin UI
 
-For `app/admin/**`, `components/domain/admin/**`, or `components/admin/**`, load `.github/instructions/admin-hallmark.instructions.md` and preserve the admin design discipline. Do not apply generic landing-page treatment to admin tools.
+For `app/admin/**`, `components/domain/admin/**`, or `components/admin/**`, load `.github/instructions/admin-hallmark.instructions.md` and preserve the admin design discipline. Do not apply generic landing-page treatment to admin tools. Also load `docs/admin-redesign/ADMIN-STRUCTURE.md`: every admin page needs one entry in `lib/admin/registry.tsx` (`ship:gate` fails without it), and pages that belong together are tabs of a hub, never new menu items.
 
 ## Validation
 

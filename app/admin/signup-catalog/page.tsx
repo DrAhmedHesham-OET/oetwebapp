@@ -29,7 +29,6 @@ import type {
   AdminSignupExamTypeCatalogItem,
   AdminSignupProfessionCatalogItem,
 } from '@/lib/types/admin';
-import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 // New admin DS imports
 import { AdminCatalogLayout } from '@/components/admin/layout/admin-catalog-layout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/admin/ui/card';
@@ -73,7 +72,6 @@ export default function AdminSignupCatalogPage() {
   const [editingProfession, setEditingProfession] = useState<AdminSignupProfessionCatalogItem | null>(null);
   const [examForm, setExamForm] = useState<AdminSignupExamTypePayload>(blankExamForm);
   const [professionForm, setProfessionForm] = useState<AdminSignupProfessionPayload>(blankProfessionForm);
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     let cancelled = false;
@@ -349,16 +347,6 @@ export default function AdminSignupCatalogPage() {
                   columns={examColumns}
                   data={catalog.examTypes}
                   keyExtractor={(row) => row.id}
-                  selectable
-                  selectedKeys={selectedKeys}
-                  onSelectionChange={setSelectedKeys}
-                />
-                <BulkActionBar
-                  selectedCount={selectedKeys.size}
-                  onClearSelection={() => setSelectedKeys(new Set())}
-                  actions={[
-                    { key: 'delete', label: 'Delete selected', variant: 'danger', onClick: () => {} },
-                  ]}
                 />
               </CardContent>
             </Card>
@@ -380,16 +368,6 @@ export default function AdminSignupCatalogPage() {
                   columns={professionColumns}
                   data={catalog.professions}
                   keyExtractor={(row) => row.id}
-                  selectable
-                  selectedKeys={selectedKeys}
-                  onSelectionChange={setSelectedKeys}
-                />
-                <BulkActionBar
-                  selectedCount={selectedKeys.size}
-                  onClearSelection={() => setSelectedKeys(new Set())}
-                  actions={[
-                    { key: 'delete', label: 'Delete selected', variant: 'danger', onClick: () => {} },
-                  ]}
                 />
               </CardContent>
             </Card>

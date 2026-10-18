@@ -57,7 +57,6 @@ import type {
   AdminUsersPageData,
   PermissionTemplate,
 } from '@/lib/types/admin';
-import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 
 type PageStatus = 'loading' | 'success' | 'empty' | 'error';
 type ToastState = { variant: 'success' | 'error'; message: string } | null;
@@ -145,7 +144,6 @@ export default function UsersPage() {
   const [isAddUserOpen, setIsAddUserOpen] = useState(false);
   const [quickGrantUser, setQuickGrantUser] = useState<AdminUserRow | null>(null);
   const [toast, setToast] = useState<ToastState>(null);
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const hasLoadedOnceRef = useRef(false);
   const { options: professionOptions } = useProfessions();
 
@@ -545,15 +543,7 @@ export default function UsersPage() {
               }
             >
               <div className="space-y-4">
-                <DataTable columns={columns} data={users} keyExtractor={(user) => user.id} mobileCardRender={mobileCardRender} selectable selectedKeys={selectedKeys} onSelectionChange={setSelectedKeys} />
-                <BulkActionBar
-                  selectedCount={selectedKeys.size}
-                  onClearSelection={() => setSelectedKeys(new Set())}
-                  actions={[
-                    { key: 'suspend', label: 'Suspend selected', variant: 'danger', onClick: () => setToast({ variant: 'error', message: 'Bulk suspend coming soon.' }) },
-                    { key: 'export', label: 'Export selected', onClick: () => setToast({ variant: 'error', message: 'Bulk export coming soon.' }) },
-                  ]}
-                />
+                <DataTable columns={columns} data={users} keyExtractor={(user) => user.id} mobileCardRender={mobileCardRender} />
               </div>
             </AsyncStateWrapper>
           </div>

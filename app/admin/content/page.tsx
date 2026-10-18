@@ -26,7 +26,7 @@ import { AdminCatalogLayout } from '@/components/admin/layout/admin-catalog-layo
 import { Button } from '@/components/admin/ui/button';
 import { EmptyState } from '@/components/admin/ui/empty-state';
 import { AdminHubSection, type AdminHubLink } from '@/components/admin/ui/hub-card';
-import { hasPermission, sidebarPermissionMap } from '@/lib/admin-permissions';
+import { canAccessAdminRoute } from '@/lib/admin-permissions';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import { useCurrentUser } from '@/lib/hooks/use-current-user';
 
@@ -100,8 +100,7 @@ const hubSections: HubSection[] = [
 ];
 
 function canAccessHubHref(href: string, userPermissions: string[] | null | undefined) {
-  const required = sidebarPermissionMap[href];
-  return !required || hasPermission(userPermissions, ...required);
+  return canAccessAdminRoute(userPermissions, href);
 }
 
 export default function AdminContentHubPage() {

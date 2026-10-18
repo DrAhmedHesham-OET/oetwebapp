@@ -24,5 +24,8 @@ and fast to scan.
 - Keep destructive and high-impact admin actions explicit, confirmable, and clearly labeled.
 - Meet accessibility basics: keyboard navigation, focus states, sufficient contrast, and labeled controls.
 - Do not apply generic landing-page treatment to admin tools.
+- Admin structure: six menu items with a tab strip, one registry (`lib/admin/registry.tsx`) for every page, and hubs that
+  render related pages as tabs. A new page needs a registry entry (enforced by `ship:gate`); a hub route needs an explicit
+  entry in `adminRoutePermissionMap`. See `docs/admin-redesign/ADMIN-STRUCTURE.md`.
 
 Admin endpoints and permissions are high-risk — see `security-ai.instructions.md`.

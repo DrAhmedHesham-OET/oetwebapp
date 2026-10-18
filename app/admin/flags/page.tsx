@@ -13,7 +13,6 @@ import { activateAdminFlag, createAdminFlag, deactivateAdminFlag, updateAdminFla
 import { getAdminFlagData } from '@/lib/admin';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import type { AdminFlag } from '@/lib/types/admin';
-import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
@@ -58,7 +57,6 @@ export default function FlagsPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState>(null);
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
 
   const selectedType = filters.type?.[0];
 
@@ -358,15 +356,7 @@ export default function FlagsPage() {
             </div>
           }
         >
-          <DataTable columns={columns} data={flags} keyExtractor={(flag) => flag.id} mobileCardRender={mobileCardRender} selectable selectedKeys={selectedKeys} onSelectionChange={setSelectedKeys} />
-          <BulkActionBar
-            selectedCount={selectedKeys.size}
-            onClearSelection={() => setSelectedKeys(new Set())}
-            actions={[
-              { key: 'enable', label: 'Enable selected', onClick: () => setToast({ variant: 'error', message: 'Bulk enable coming soon.' }) },
-              { key: 'disable', label: 'Disable selected', variant: 'danger', onClick: () => setToast({ variant: 'error', message: 'Bulk disable coming soon.' }) },
-            ]}
-          />
+          <DataTable columns={columns} data={flags} keyExtractor={(flag) => flag.id} mobileCardRender={mobileCardRender} />
         </AsyncStateWrapper>
       </AdminTableLayout>
 

@@ -36,7 +36,7 @@ const BREADCRUMBS_BASE = [
   { label: 'Admin', href: '/admin' },
   { label: 'Content', href: '/admin/content' },
   { label: 'Speaking', href: '/admin/content/speaking' },
-  { label: 'Role-play cards', href: '/admin/content/speaking/role-play-cards' },
+  { label: 'Speaking', href: '/admin/speaking' },
 ];
 
 export default function PreviewSpeakingRolePlayCardPage() {
@@ -73,7 +73,7 @@ export default function PreviewSpeakingRolePlayCardPage() {
 
   const breadcrumbs = [
     ...BREADCRUMBS_BASE,
-    { label: card?.scenarioTitle ?? 'Card', href: `/admin/content/speaking/role-play-cards/${encodeURIComponent(cardId)}` },
+    { label: card?.scenarioTitle ?? 'Card', href: `/admin/speaking/cards/${encodeURIComponent(cardId)}` },
     { label: 'Preview' },
   ];
 
@@ -83,14 +83,14 @@ export default function PreviewSpeakingRolePlayCardPage() {
       description="Compare what a learner sees against what a tutor sees. The learner view confirms no interlocutor data leaks."
       breadcrumbs={breadcrumbs}
       eyebrow="CMS · Preview"
-      backHref={`/admin/content/speaking/role-play-cards/${encodeURIComponent(cardId)}`}
+      backHref={`/admin/speaking/cards/${encodeURIComponent(cardId)}`}
       hideViewModeToggle
       actions={
         <Button
           variant="outline"
           onClick={() =>
             router.push(
-              `/admin/content/speaking/role-play-cards/${encodeURIComponent(cardId)}`,
+              `/admin/speaking/cards/${encodeURIComponent(cardId)}`,
             )
           }
         >
