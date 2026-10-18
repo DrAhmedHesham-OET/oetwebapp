@@ -1,0 +1,9 @@
+allowBuilds:
+  '@firebase/util': false
+  '@parcel/watcher': true
+  '@sentry/cli': true
+  '@tailwindcss/oxide': true
+  '@zoom/meetingsdk': true
+  protobufjs: true
+  sharp: true
+  unrs-resolver: true
