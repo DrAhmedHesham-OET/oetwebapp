@@ -89,7 +89,7 @@ export default function AiUsagePage() {
       )}
       <AdminOperationsLayout
         title="AI/API Usage & Billing"
-        description="Platform-level provider token capacity, spend, quota plans, and refill/renewal monitoring. Candidate-facing balances use Credits / Attempts / Unlimited only — this is the only surface where raw provider tokens appear. See docs/AI-USAGE-POLICY.md."
+        description="Provider usage, spend and capacity. Candidates see Credits / Attempts / Unlimited, never raw tokens."
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
           { label: 'AI/API Usage & Billing' },
@@ -165,24 +165,38 @@ function UsagePanel({ onToast }: { onToast: (t: ToastState) => void }) {
 
   const logColumns: Column<AiUsagePage['rows'][number]>[] = [
     { key: 't', header: 'Time', render: (r) => new Date(r.createdAt).toLocaleString() },
-    { key: 'f', header: 'Feature', render: (r) => <span className="font-mono text-xs">{r.featureCode}</span> },
-    { key: 'p', header: 'Provider', render: (r) => r.providerId ?? '-' },
+    {
+      key: 'f', header: 'Feature', render: (r) => (
+        <div>
+          <span className="font-mono text-xs">{r.featureCode}</span>
+          <div className="text-3xs text-admin-fg-muted">{r.providerId ?? '-'}</div>
+        </div>
+      ),
+    },
     {
       key: 'a',
       header: 'Account',
       render: (r) => (
-        <span className="font-mono text-xs">
-          {r.accountId ? r.accountId.slice(0, 8) : '-'}
-          {r.failoverTrace && (
-            <span className="ml-1 text-3xs text-admin-fg-muted">⤳</span>
-          )}
-        </span>
+        <div className="flex flex-col items-start gap-1">
+          <span className="font-mono text-xs">
+            {r.accountId ? r.accountId.slice(0, 8) : '-'}
+            {r.failoverTrace && (
+              <span className="ml-1 text-3xs text-admin-fg-muted">⤳</span>
+            )}
+          </span>
+          <Badge variant={r.keySource === 'Byok' ? 'info' : 'muted'}>{r.keySource}</Badge>
+        </div>
       ),
     },
-    { key: 'k', header: 'Key', render: (r) => <Badge variant={r.keySource === 'Byok' ? 'info' : 'muted'}>{r.keySource}</Badge> },
     { key: 'tk', header: 'Tokens', render: (r) => fmt(r.totalTokens) },
-    { key: 'o', header: 'Outcome', render: (r) => <Badge variant={r.outcome === 'Success' ? 'success' : 'danger'}>{r.outcome}</Badge> },
-    { key: 'l', header: 'Latency', render: (r) => `${r.latencyMs}ms` },
+    {
+      key: 'o', header: 'Outcome', render: (r) => (
+        <div className="flex flex-col items-start gap-1">
+          <Badge variant={r.outcome === 'Success' ? 'success' : 'danger'}>{r.outcome}</Badge>
+          <span className="text-3xs text-admin-fg-muted">{r.latencyMs}ms</span>
+        </div>
+      ),
+    },
     {
       key: 'tr',
       header: 'Trace',
@@ -231,9 +245,9 @@ function UsagePanel({ onToast }: { onToast: (t: ToastState) => void }) {
       <Panel title="By feature">
         <DataTable data={summary} columns={summaryColumns} keyExtractor={(r) => r.key} />
       </Panel>
-      <Panel title="By account (multi-account providers)">
+      <Panel title="By account">
         {accountSummary.length === 0 ? (
-          <EmptyState title="No multi-account usage yet" description="Records appear once a multi-account provider (e.g. Copilot) serves a request." />
+          <EmptyState title="No multi-account usage yet" description="Appears once a multi-account provider serves a call." />
         ) : (
           <DataTable data={accountSummary} columns={accountColumns} keyExtractor={(r) => `${r.providerId ?? ''}/${r.key}`} />
         )}
@@ -242,7 +256,7 @@ function UsagePanel({ onToast }: { onToast: (t: ToastState) => void }) {
         <Panel title={`Recent calls (${log.total} total)`}>
           <div className="flex items-end gap-2 mb-3">
             <Input
-              label="Filter by account ID"
+              label="Account ID"
               value={accountFilter}
               onChange={(e) => setAccountFilter(e.target.value)}
               placeholder="paste account id…"
@@ -298,7 +312,7 @@ function BudgetPanel({ onToast }: { onToast: (t: ToastState) => void }) {
         <div className="space-y-6 mt-4">
           <Panel
             title="Kill-switch"
-            description="The one home for the global kill-switch and the per-feature kill list below. Writing > AI Options and Runtime Settings only point here."
+            description="The only home for the kill-switch and the per-feature kill list."
           >
             <div className="flex flex-wrap items-end gap-4">
               <Badge variant={policy.killSwitchEnabled ? 'danger' : 'success'}>
@@ -336,9 +350,9 @@ function BudgetPanel({ onToast }: { onToast: (t: ToastState) => void }) {
               </Badge>
             </div>
             <p id="enforce-spend-caps-help" className="text-sm text-admin-fg-muted mt-1 mb-4">
-              Off (default): the monthly budget below and the built-in daily and per-class USD caps never block an AI call;
-              spend is still recorded. On: platform-key calls are refused once a cap is reached. The kill-switch,
-              per-feature kill list, per-user AI disable and learner credits work either way.
+              Off (default): the budget and built-in USD caps never block a call; spend is still recorded.
+              On: platform-key calls are refused once a cap is reached. Kill-switches, per-user AI disable
+              and learner credits work either way.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <Input type="number" step="0.01" label="Monthly budget (USD)" value={policy.monthlyBudgetUsd}
@@ -357,9 +371,8 @@ function BudgetPanel({ onToast }: { onToast: (t: ToastState) => void }) {
 
           <Panel title="Per-feature kill list">
             <p className="text-sm text-admin-fg-muted mb-2">
-              Comma-separated list of AI feature codes to disable without flipping the global kill-switch.
-              Calls to a disabled feature are refused with <code className="font-mono">feature_disabled</code> before any quota / BYOK check.
-              Example: <code className="font-mono">conversation.evaluation,speaking.grade</code>.
+              Feature codes to disable without the global kill-switch. Calls are refused with{' '}
+              <code className="font-mono">feature_disabled</code> before any usage or BYOK check.
             </p>
             <Input
               label="Disabled feature codes (CSV)"
@@ -398,8 +411,8 @@ function BudgetPanel({ onToast }: { onToast: (t: ToastState) => void }) {
                 />
               </div>
               <p className="text-xs text-admin-fg-muted">
-                After {policy.byokErrorCooldownHours || 0}h of auth errors on a user&apos;s BYOK key, the gateway falls back to the platform key.
-                Transient (5xx / timeout) failures retry up to {policy.byokTransientRetryCount || 0}× before giving up.
+                After {policy.byokErrorCooldownHours || 0}h of auth errors on a BYOK key, calls fall back to the platform key.
+                Transient (5xx / timeout) failures retry up to {policy.byokTransientRetryCount || 0}×.
               </p>
             </div>
           </Panel>
@@ -483,6 +496,10 @@ function PlansPanel({ onToast }: { onToast: (t: ToastState) => void }) {
           });
         }}>+ New plan</Button>
       </div>
+      <KpiStrip className="mt-4">
+        <KpiTile label="Active plans" value={fmt(plans.filter((p) => p.isActive).length)} tone="success" size="sm" />
+        <KpiTile label="Inactive plans" value={fmt(plans.filter((p) => !p.isActive).length)} size="sm" />
+      </KpiStrip>
       <Panel title="Quota plans">
         <DataTable data={plans} columns={columns} keyExtractor={(p) => p.id || p.code} />
       </Panel>
@@ -608,8 +625,14 @@ function ProviderCapacitySection({ onToast }: { onToast: (t: ToastState) => void
   };
 
   const columns: Column<CapacityRow>[] = [
-    { key: 'label', header: 'Account', render: (r) => <span className="font-medium">{r.label}</span> },
-    { key: 'provider', header: 'Provider', render: (r) => r.providerName },
+    {
+      key: 'label', header: 'Account', render: (r) => (
+        <div>
+          <span className="font-medium">{r.label}</span>
+          <div className="text-3xs text-admin-fg-muted">{r.providerName} · {r.periodMonthKey}</div>
+        </div>
+      ),
+    },
     { key: 'used', header: 'Used this period', render: (r) => fmt(r.requestsUsedThisMonth) },
     {
       key: 'cap',
@@ -627,11 +650,6 @@ function ProviderCapacitySection({ onToast }: { onToast: (t: ToastState) => void
             {fmt(Math.max(0, r.monthlyRequestCap - r.requestsUsedThisMonth))}
           </span>
         ),
-    },
-    {
-      key: 'period',
-      header: 'Billing period',
-      render: (r) => r.periodMonthKey,
     },
     {
       key: 'state',
@@ -654,11 +672,24 @@ function ProviderCapacitySection({ onToast }: { onToast: (t: ToastState) => void
     },
   ];
 
+  const isExhausted = (r: CapacityRow) => !!r.exhaustedUntil && new Date(r.exhaustedUntil) > new Date();
+  const exhaustedCount = rows.filter(isExhausted).length;
+  const lowCount = rows.filter((r) => r.monthlyRequestCap !== null && !isExhausted(r)
+    && r.monthlyRequestCap - r.requestsUsedThisMonth <= r.monthlyRequestCap * 0.1).length;
+
   return (
     <AsyncStateWrapper status={status}>
+      {rows.length > 0 && (
+        <KpiStrip className="mt-4">
+          <KpiTile label="Accounts" value={fmt(rows.length)} size="sm" />
+          <KpiTile label="Active" value={fmt(rows.filter((r) => r.isActive && !isExhausted(r)).length)} tone="success" size="sm" />
+          <KpiTile label="Exhausted" value={fmt(exhaustedCount)} tone={exhaustedCount > 0 ? 'danger' : 'success'} size="sm" />
+          <KpiTile label="Low capacity" value={fmt(lowCount)} tone={lowCount > 0 ? 'warning' : 'success'} size="sm" hint="10% or less left" />
+        </KpiStrip>
+      )}
       <Panel
         title="Provider capacity & refill"
-        description="Requests used against each provider account's purchased capacity this billing period. Reset the counter after topping up or renewing the provider plan."
+        description="Requests used per provider account this period. Reset the counter after topping up or renewing."
       >
         {rows.length === 0 ? (
           <p className="text-sm text-admin-fg-muted">No provider accounts configured.</p>

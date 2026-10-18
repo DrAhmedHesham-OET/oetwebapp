@@ -343,8 +343,8 @@ function RateEditor({ rate, onSaved }: { rate: LiveVoiceRateView; onSaved: () =>
         </Button>
       </div>
       <p className="text-2xs text-admin-fg-muted">
-        Token rates are blended (audio and text together). When both are set, sessions whose provider-reported usage
-        was received are priced from tokens; every other session is priced from connected minutes.
+        Token rates are blended (audio and text). When both are set, sessions with provider-reported usage are priced
+        from tokens; the rest from connected minutes.
       </p>
     </div>
   );
@@ -424,13 +424,12 @@ export function CostBreakdownPanel() {
 
   const b = data?.selected ?? null;
   const anyAssumed = !!data?.liveVoiceRates.some((r) => !r.ownerSet);
-  const primaryGrant = b?.money.grants[0] ?? null;
 
   return (
     <SettingsSection
       id="cost-breakdown"
       title="Cost by stage — Writing and Speaking"
-      description="Each Writing letter and Speaking assessment split into the stages that spend money: Writing grading + reviewer, Speaking live voice + grading + reviewer. All figures are internally tracked estimates, not provider invoices."
+      description="Writing and Speaking cost split by stage. All figures are internal estimates, not provider invoices."
       actions={
         <Tabs
           tabs={WINDOWS}
@@ -454,7 +453,7 @@ export function CostBreakdownPanel() {
           {/* Legend: what each label means. */}
           <div className="flex flex-wrap items-center gap-2 text-2xs text-admin-fg-muted">
             <Badge variant="info">{SUBSCRIPTION_LABEL}</Badge>
-            <span>= served by a Claude Max or ChatGPT/Codex subscription. It is not an API call that never happened and not a missing measurement.</span>
+            <span>= served by a Claude Max or ChatGPT/Codex subscription (not a missing measurement).</span>
             <Badge variant="muted">Paid API</Badge>
             <span>= billed per token (estimated here at list price).</span>
             <Badge variant="warning">Assumed estimate</Badge>
@@ -500,9 +499,9 @@ export function CostBreakdownPanel() {
           {anyAssumed && (
             <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="status">
               <strong className="font-semibold">Live voice is priced with an assumed starting rate.</strong>{' '}
-              The realtime audio does not pass through this server, so OpenAI/Gemini do not report a per-session cost
-              here. Divide the provider&apos;s invoice for live voice by the metered minutes below and enter that rate in
-              &ldquo;Live voice rate&rdquo; to replace the assumption.
+              Realtime audio does not pass through this server, so no per-session cost is reported. Divide the
+              provider&apos;s live voice invoice by the metered minutes and enter that rate in &ldquo;Live voice
+              rate&rdquo;.
             </p>
           )}
 
@@ -579,16 +578,9 @@ export function CostBreakdownPanel() {
                 <KpiTile label="Estimated out-of-pocket" value={usd(b.money.outOfPocketUsd)} hint="gross − credits consumed" />
                 <KpiTile label="Subscription API-equivalent" value={usd(b.money.subscriptionApiEquivalentUsd)} hint="not charged" />
               </div>
-              <p className="text-sm text-admin-fg-default">
-                {primaryGrant
-                  ? `Example from your data: the ${primaryGrant.providerCode} grant of ${usd(primaryGrant.grantUsd)} has had ${usd(primaryGrant.consumedTotalUsd)} of API usage so far — that is ${usd(primaryGrant.consumedTotalUsd)} consumed from credits, ${usd(primaryGrant.remainingUsd)} estimated remaining and ${usd(primaryGrant.overflowUsd)} paid out of pocket on this provider.`
-                  : 'Example: with a $200 promotional grant, consuming $20 of grading through the Claude API is $20 of gross API consumption, $20 of credits consumed, $180 remaining and $0 out of pocket.'}
-              </p>
               <p className="text-2xs text-admin-fg-muted">
-                Credits are tracked against the provider of the grant (for example <code>anthropic</code>). The
-                remaining balance is computed from internally tracked usage; Anthropic does not publish a balance API,
-                so check Anthropic&apos;s console for the authoritative number. Prices are Anthropic list prices verified
-                on {data.rateCardVerifiedOn}.
+                Remaining is computed from internally tracked usage; Anthropic publishes no balance API, so its console
+                is authoritative. List prices verified on {data.rateCardVerifiedOn}.
               </p>
             </CardContent>
           </Card>

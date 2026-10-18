@@ -223,7 +223,7 @@ export default function AiAssistantThreadDetailPage() {
   return (
     <AdminOperationsLayout
       title={thread?.title || 'Untitled Thread'}
-      description={thread ? `Conversation transcript for ${thread.userName}` : 'Loading thread…'}
+      description={thread ? `Chat with ${thread.userName}` : 'Loading thread…'}
       eyebrow="AI Assistant"
       breadcrumbs={breadcrumbs}
       actions={
@@ -277,7 +277,7 @@ export default function AiAssistantThreadDetailPage() {
                 <div className="space-y-4">
                   <Card>
                     <CardHeader>
-                      <CardTitle className="text-xs uppercase tracking-wider text-admin-fg-muted">User Info</CardTitle>
+                      <CardTitle className="text-xs uppercase tracking-wider text-admin-fg-muted">User</CardTitle>
                     </CardHeader>
                     <CardContent>
                       <div className="space-y-2">
@@ -299,7 +299,7 @@ export default function AiAssistantThreadDetailPage() {
 
                   <Card>
                     <CardHeader>
-                      <CardTitle className="text-xs uppercase tracking-wider text-admin-fg-muted">Thread Info</CardTitle>
+                      <CardTitle className="text-xs uppercase tracking-wider text-admin-fg-muted">Thread</CardTitle>
                     </CardHeader>
                     <CardContent>
                       <div className="space-y-2">
@@ -318,11 +318,11 @@ export default function AiAssistantThreadDetailPage() {
                           <p className="text-sm text-admin-fg-strong">{new Date(thread.createdAt).toLocaleString()}</p>
                         </div>
                         <div>
-                          <p className="text-xs text-admin-fg-muted">Last Active</p>
+                          <p className="text-xs text-admin-fg-muted">Last active</p>
                           <p className="text-sm text-admin-fg-strong">{new Date(thread.lastActiveAt).toLocaleString()}</p>
                         </div>
                         <div>
-                          <p className="text-xs text-admin-fg-muted">Thread ID</p>
+                          <p className="text-xs text-admin-fg-muted">ID</p>
                           <p className="truncate font-mono text-xs text-admin-fg-muted">{thread.id}</p>
                         </div>
                       </div>

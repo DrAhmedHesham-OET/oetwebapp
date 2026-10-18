@@ -8,6 +8,7 @@ import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import {
   NotInstrumentedPanel,
@@ -170,7 +171,10 @@ export default function CompanionContentGapsPage() {
           {row.noRetrievableSource && (
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
           )}
-          <span className="text-sm text-admin-fg-strong">{scopeLabel(row)}</span>
+          <div>
+            <span className="block text-sm text-admin-fg-strong">{scopeLabel(row)}</span>
+            <span className="block text-xs tabular-nums text-admin-fg-muted">{fmtInt(row.totalSources)} sources</span>
+          </div>
         </div>
       ),
     },
@@ -205,18 +209,12 @@ export default function CompanionContentGapsPage() {
     },
     {
       key: 'draft',
-      header: 'Draft',
-      render: (row) => <span className="tabular-nums text-admin-fg-muted">{fmtInt(row.draft)}</span>,
-    },
-    {
-      key: 'superseded',
-      header: 'Superseded',
-      render: (row) => <span className="tabular-nums text-admin-fg-muted">{fmtInt(row.superseded)}</span>,
-    },
-    {
-      key: 'totalSources',
-      header: 'Total',
-      render: (row) => <span className="tabular-nums text-admin-fg-muted">{fmtInt(row.totalSources)}</span>,
+      header: 'Draft / superseded',
+      render: (row) => (
+        <span className="tabular-nums text-admin-fg-muted">
+          {fmtInt(row.draft)} / {fmtInt(row.superseded)}
+        </span>
+      ),
     },
   ];
 
@@ -232,7 +230,7 @@ export default function CompanionContentGapsPage() {
     },
     {
       key: 'uncitedAnswers',
-      header: 'Answers with no citation',
+      header: 'Uncited',
       render: (row) => (
         <Badge variant={row.uncitedAnswers > 0 ? 'warning' : 'default'} intensity="tinted" size="sm">
           {fmtInt(row.uncitedAnswers)}
@@ -241,7 +239,7 @@ export default function CompanionContentGapsPage() {
     },
     {
       key: 'totalAnswers',
-      header: 'Answers in total',
+      header: 'Total answers',
       render: (row) => <span className="tabular-nums text-admin-fg-muted">{fmtInt(row.totalAnswers)}</span>,
     },
     {
@@ -254,7 +252,7 @@ export default function CompanionContentGapsPage() {
   const handoffColumns: Column<HandoffRow>[] = [
     {
       key: 'issue',
-      header: 'What the learner asked',
+      header: 'Question',
       render: (row) => (
         <span className="block max-w-xl whitespace-pre-wrap text-sm text-admin-fg-strong">{row.issue}</span>
       ),
@@ -278,14 +276,14 @@ export default function CompanionContentGapsPage() {
       ),
     },
     {
-      key: 'ageDays',
-      header: 'Age',
-      render: (row) => <span className="tabular-nums text-admin-fg-muted">{row.ageDays}d</span>,
-    },
-    {
       key: 'createdAt',
       header: 'Raised',
-      render: (row) => <span className="text-xs text-admin-fg-muted">{fmtTimestamp(row.createdAt)}</span>,
+      render: (row) => (
+        <div>
+          <span className="block tabular-nums text-admin-fg-muted">{row.ageDays}d ago</span>
+          <span className="block text-xs text-admin-fg-muted">{fmtTimestamp(row.createdAt)}</span>
+        </div>
+      ),
     },
   ];
 
@@ -295,7 +293,7 @@ export default function CompanionContentGapsPage() {
   return (
     <AdminOperationsLayout
       title="Companion Content Gaps"
-      description="Which topics have no supporting source. Corpus coverage is measured from the knowledge store; uncited answers and learner-raised issues are the observed symptoms. The two are shown separately because an uncited answer is not proof that content is missing."
+      description="Topics with no supporting source: measured coverage and observed symptoms."
       eyebrow="Learning Companion"
       breadcrumbs={breadcrumbs}
     >
@@ -307,8 +305,8 @@ export default function CompanionContentGapsPage() {
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-admin-fg-muted">
-            Window: last {windowDays} days
-            {coverage ? ` · read at ${fmtTimestamp(coverage.generatedAt)}` : ''}
+            Last {windowDays} days
+            {coverage ? ` · read ${fmtTimestamp(coverage.generatedAt)}` : ''}
           </p>
           <div className="flex items-center gap-1" role="group" aria-label="Reporting window">
             {WINDOW_OPTIONS.map((option) => (
@@ -331,25 +329,25 @@ export default function CompanionContentGapsPage() {
 
         <KpiStrip className="mt-4">
           <KpiTile
-            label="Scopes with no retrievable source"
+            label="Scopes with no source"
             value={fmtInt(emptyScopeCount)}
             tone={emptyScopeCount > 0 ? 'danger' : 'success'}
             icon={<Layers className="h-4 w-4" />}
-            hint="Profession × subtest with zero approved, in-window sources"
+            hint="Profession × subtest, no approved source"
           />
           <KpiTile
-            label="Answers with no citation"
+            label="Uncited answers"
             value={fmtInt(totalUncited)}
             tone={totalUncited > 0 ? 'warning' : 'default'}
             icon={<Quote className="h-4 w-4" />}
             hint={`Last ${windowDays} days, all professions`}
           />
           <KpiTile
-            label="Unresolved learner issues"
+            label="Open learner issues"
             value={fmtInt(handoffs?.unresolvedCount ?? 0)}
             tone={(handoffs?.unresolvedCount ?? 0) > 0 ? 'danger' : 'default'}
             icon={<FileQuestion className="h-4 w-4" />}
-            hint="Questions Sami could not settle"
+            hint="Sami could not settle"
           />
           <KpiTile
             label="Retrieval flag"
@@ -359,7 +357,7 @@ export default function CompanionContentGapsPage() {
             hint={
               coverage?.retrievalEnabled
                 ? 'Answers can be grounded'
-                : 'Off — every answer is ungrounded by design'
+                : 'Off: every answer is ungrounded'
             }
           />
         </KpiStrip>
@@ -367,60 +365,67 @@ export default function CompanionContentGapsPage() {
         <div className="mt-5 grid gap-4">
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">Corpus coverage by profession and subtest</CardTitle>
+              <div className="flex items-center gap-1">
+                <CardTitle className="text-sm">Corpus coverage</CardTitle>
+                <InfoTip label="About corpus coverage">
+                  Retrievable counts only Approved, non-superseded sources inside their effective window, the same
+                  filter retrieval applies. None is a measured content gap: nothing can be cited there. Draft and
+                  awaiting-approval counts show the remedy.
+                </InfoTip>
+              </div>
             </CardHeader>
             <CardContent className="p-0 pt-0">
               <DataTable
                 columns={coverageColumns}
                 data={coverage?.corpusCoverage ?? []}
                 keyExtractor={(row) => `${row.professionId ?? 'all'}|${row.subtestCode ?? 'all'}`}
-                emptyMessage="No companion knowledge source is registered, so no scope can be scored."
+                emptyMessage="No knowledge source registered, so no scope can be scored."
                 aria-label="Companion corpus coverage by scope"
               />
-              <p className="px-4 pb-4 pt-3 text-xs leading-relaxed text-admin-fg-muted">
-                <strong className="font-semibold text-admin-fg-strong">Retrievable</strong> counts only sources that are
-                Approved, not superseded and inside their effective window — the same filter retrieval applies before any
-                search runs. A scope showing <em>None</em> is a measured content gap: nothing can be cited there. Draft and
-                awaiting-approval counts are shown beside it so the remedy is visible.
-                {emptyScopeCount === 0 && ' No scope is currently without a retrievable source.'}
-              </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">Companion answers that cited nothing, by profession</CardTitle>
+              <div className="flex items-center gap-1">
+                <CardTitle className="text-sm">Uncited answers by profession</CardTitle>
+                <InfoTip label="About uncited answers">
+                  Profession is the learner&apos;s current profession, not the one at answer time (that is not
+                  recorded). An answer can cite nothing because retrieval found nothing, the retrieval flag is off, or
+                  prompt composition failed; this table cannot tell which. Compare it with Corpus coverage before
+                  calling anything a content gap.
+                </InfoTip>
+              </div>
             </CardHeader>
             <CardContent className="p-0 pt-0">
               <DataTable
                 columns={uncitedColumns}
                 data={coverage?.uncitedTopics ?? []}
                 keyExtractor={(row) => row.professionId}
-                emptyMessage={`No companion answer was recorded in the last ${windowDays} days.`}
+                emptyMessage={`No answers recorded in the last ${windowDays} days.`}
                 aria-label="Uncited companion answers by profession"
               />
-              <p className="px-4 pb-4 pt-3 text-xs leading-relaxed text-admin-fg-muted">
-                Profession is the learner&apos;s <em>current</em> active profession, not the value at answer time — that is
-                not recorded, so read this as an attribution rather than a historical fact. An answer can cite nothing
-                because retrieval found nothing, because the retrieval flag is off, or because prompt composition failed
-                before retrieval ran; this table cannot separate those. Compare it with the coverage table above before
-                calling anything a content gap.
-              </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">
-                Questions Sami could not settle ({fmtInt(handoffs?.unresolvedCount ?? 0)})
-              </CardTitle>
+              <div className="flex items-center gap-1">
+                <CardTitle className="text-sm">
+                  Unsettled questions ({fmtInt(handoffs?.unresolvedCount ?? 0)})
+                </CardTitle>
+                <InfoTip label="About unsettled questions">
+                  The learner&apos;s own words, filed for a human to read. Chat message content is deliberately not
+                  mined for this report.
+                </InfoTip>
+              </div>
             </CardHeader>
             <CardContent className="p-0 pt-0">
               <DataTable
                 columns={handoffColumns}
                 data={handoffs?.rows ?? []}
                 keyExtractor={(row) => row.id}
-                emptyMessage={`No unresolved learner handoff was raised in the last ${windowDays} days.`}
+                emptyMessage={`No unresolved handoffs in the last ${windowDays} days.`}
                 aria-label="Unresolved companion handoffs"
                 mobileCardRender={(row) => (
                   <div className="space-y-1">
@@ -431,14 +436,10 @@ export default function CompanionContentGapsPage() {
                   </div>
                 )}
               />
-              <p className="px-4 pb-4 pt-3 text-xs leading-relaxed text-admin-fg-muted">
-                These are the learner&apos;s own words, filed expressly for a human to read — the closest thing to a real
-                topic list the platform has. Chat message content is deliberately not mined for this report.
-              </p>
               {handoffs && handoffs.repeatedIssues.length > 0 && (
                 <div className="border-t border-admin-border px-4 py-3">
                   <p className="text-xs font-medium text-admin-fg-muted">
-                    The same issue raised more than once (strongest signal of a real gap)
+                    Raised more than once (strongest gap signal)
                   </p>
                   <ul className="mt-1.5 space-y-1">
                     {handoffs.repeatedIssues.map((row) => (

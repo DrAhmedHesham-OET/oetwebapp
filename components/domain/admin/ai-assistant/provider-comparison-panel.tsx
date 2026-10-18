@@ -138,13 +138,10 @@ export function ProviderComparisonPanel() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Run a provider comparison</CardTitle>
+        <CardTitle>Compare providers</CardTitle>
         <CardDescription>
-          Sends one fixed pack of ten test categories (planning, memory and re-planning, OET reasoning, Arabic-English,
-          image, document, voice note, scope boundaries, hallucination trap, admin question) to each chosen route and
-          shows the answers side by side with exact provider, model, latency, tokens and cost. It makes real provider
-          calls only when you press Run. A route that silently fell back to another provider is reported as
-          failed_over, not as a pass.
+          Sends the same ten test categories to each chosen route and shows the answers side by side. Makes real
+          provider calls only when you press Run. A silent fallback is reported as failed_over, not a pass.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -214,8 +211,7 @@ export function ProviderComparisonPanel() {
                     <th className="py-2 pr-4 font-semibold">Route</th>
                     <th className="py-2 pr-4 font-semibold">Provider</th>
                     <th className="py-2 pr-4 font-semibold">Success</th>
-                    <th className="py-2 pr-4 font-semibold">Avg latency</th>
-                    <th className="py-2 pr-4 font-semibold">p95</th>
+                    <th className="py-2 pr-4 font-semibold">Latency avg / p95</th>
                     <th className="py-2 pr-4 font-semibold">Tokens in / out</th>
                     <th className="py-2 pr-4 font-semibold">Cost</th>
                   </tr>
@@ -228,8 +224,9 @@ export function ProviderComparisonPanel() {
                       <td className="py-2 pr-4 tabular-nums">
                         {m.successes}/{m.done} ({rate(m.successRate)})
                       </td>
-                      <td className="py-2 pr-4 tabular-nums">{ms(m.avgLatencyMs)}</td>
-                      <td className="py-2 pr-4 tabular-nums">{ms(m.p95LatencyMs)}</td>
+                      <td className="py-2 pr-4 tabular-nums">
+                        {ms(m.avgLatencyMs)} / {ms(m.p95LatencyMs)}
+                      </td>
                       <td className="py-2 pr-4 tabular-nums">
                         {count(m.inputTokens)} / {count(m.outputTokens)}
                       </td>
@@ -297,9 +294,8 @@ export function ProviderComparisonPanel() {
             })}
 
             <p className="text-xs text-[var(--admin-fg-muted)]">
-              The image test sends a generated screenshot with two deliberately blurred regions; the document test
-              sends a six-page synthetic text with page markers (the platform&apos;s PDF extraction itself does not
-              depend on the model). Real traffic is tagged in the recent-calls table above with{' '}
+              The image test uses a generated screenshot with two blurred regions; the document test uses a six-page
+              synthetic text. Real traffic is tagged in the Providers tab&apos;s recent calls with{' '}
               <span className="font-mono">in=voice</span>, <span className="font-mono">in=img N</span> and{' '}
               <span className="font-mono">in=pdf N</span>.
             </p>

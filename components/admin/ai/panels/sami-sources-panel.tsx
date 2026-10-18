@@ -11,10 +11,13 @@ import {
   X,
 } from 'lucide-react';
 
+import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Badge, type BadgeTone } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { InfoTip } from '@/components/admin/ui/info-tip';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
@@ -167,7 +170,7 @@ export default function CompanionSourcesPage() {
       render: (row) => (
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-admin-fg-strong">{row.title}</p>
-          <p className="truncate font-mono text-xs text-admin-fg-muted">{row.sourceKey}</p>
+          <p className="truncate font-mono text-xs text-admin-fg-muted">{row.sourceKey} · {row.version}</p>
         </div>
       ),
     },
@@ -201,30 +204,17 @@ export default function CompanionSourcesPage() {
       ),
     },
     {
-      key: 'version',
-      header: 'Version',
-      hideOnMobile: true,
-      render: (row) => <span className="font-mono text-xs text-admin-fg-muted">{row.version}</span>,
-    },
-    {
       key: 'effectiveWindow',
       header: 'Effective window',
       hideOnMobile: true,
       render: (row) => (
-        <span className="text-xs text-admin-fg-muted">
-          {windowLabel(row.effectiveFrom, row.effectiveTo)}
-        </span>
-      ),
-    },
-    {
-      key: 'approved',
-      header: 'Approved',
-      hideOnMobile: true,
-      render: (row) => (
-        <span className="text-xs text-admin-fg-muted">
-          {row.approvedAt ? fmtDate(row.approvedAt) : '—'}
-          {row.approvedByUserId ? ` · ${row.approvedByUserId}` : ''}
-        </span>
+        <div className="text-xs text-admin-fg-muted">
+          <p>{windowLabel(row.effectiveFrom, row.effectiveTo)}</p>
+          <p>
+            Approved {row.approvedAt ? fmtDate(row.approvedAt) : '—'}
+            {row.approvedByUserId ? ` · ${row.approvedByUserId}` : ''}
+          </p>
+        </div>
       ),
     },
     {
@@ -329,7 +319,7 @@ export default function CompanionSourcesPage() {
       <AdminTableLayout title="Companion Knowledge Sources" eyebrow="Learning Companion" breadcrumbs={breadcrumbs}>
         <EmptyState
           title="Admin access required"
-          description="Sign in with an admin account to read the knowledge corpus register."
+          description="Sign in as an admin."
           illustration={<ShieldCheck className="h-8 w-8" />}
         />
       </AdminTableLayout>
@@ -339,49 +329,55 @@ export default function CompanionSourcesPage() {
   return (
     <AdminTableLayout
       title="Companion Knowledge Sources"
-      description="Every ingested knowledge source with its effective window, plus the effective-dated override audit view: which version was live when, and why each approval or retirement was taken."
+      description="Ingested knowledge sources, their effective windows and override history."
       eyebrow="Learning Companion"
       breadcrumbs={breadcrumbs}
       banner={
-        <div className="rounded-admin border border-admin-border bg-admin-bg-surface p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="text-sm font-bold text-admin-fg-strong">
-              <Library className="mr-2 inline-block h-4 w-4 text-admin-fg-muted" />
-              {counts.total} sources · {counts.live} live now · {counts.pending} pending ·{' '}
-              {counts.overrides} override class
-            </h2>
-            <p className="text-xs text-admin-fg-muted">
-              Only approved, non-superseded sources inside their effective window answer a learner.
-            </p>
-          </div>
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Filter sources">
-              {FILTERS.map((f) => (
-                <Button
-                  key={f.key}
-                  variant={filter === f.key ? 'primary' : 'outline'}
-                  size="sm"
-                  className="h-7 px-2.5 text-xs"
-                  aria-pressed={filter === f.key}
-                  onClick={() => setFilter(f.key)}
-                >
-                  {f.label}
-                </Button>
-              ))}
+        <div className="space-y-4">
+          <KpiStrip>
+            <KpiTile label="Sources" value={counts.total} icon={<Library className="h-4 w-4" />} loading={status === 'loading'} />
+            <KpiTile label="Live now" value={counts.live} tone="success" loading={status === 'loading'} />
+            <KpiTile
+              label="Pending"
+              value={counts.pending}
+              tone={counts.pending > 0 ? 'warning' : 'default'}
+              loading={status === 'loading'}
+            />
+            <KpiTile label="Overrides" value={counts.overrides} tone="info" loading={status === 'loading'} />
+          </KpiStrip>
+          <div className="rounded-admin border border-admin-border bg-admin-bg-surface p-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter sources">
+                {FILTERS.map((f) => (
+                  <Button
+                    key={f.key}
+                    variant={filter === f.key ? 'primary' : 'outline'}
+                    size="sm"
+                    className="h-7 px-2.5 text-xs"
+                    aria-pressed={filter === f.key}
+                    onClick={() => setFilter(f.key)}
+                  >
+                    {f.label}
+                  </Button>
+                ))}
+                <InfoTip label="Which sources answer learners">
+                  Only approved, non-superseded sources inside their effective window answer a learner.
+                </InfoTip>
+              </div>
+              <label className="sm:ml-auto sm:w-64">
+                <span className="sr-only">Search sources</span>
+                <span className="relative block">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-admin-fg-muted" aria-hidden="true" />
+                  <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Filter by key or title"
+                    className="w-full rounded-admin border border-admin-border bg-admin-bg-surface py-1.5 pl-8 pr-3 text-sm text-admin-fg-strong"
+                  />
+                </span>
+              </label>
             </div>
-            <label className="sm:ml-auto sm:w-64">
-              <span className="sr-only">Search sources</span>
-              <span className="relative block">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-admin-fg-muted" aria-hidden="true" />
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Filter by key or title"
-                  className="w-full rounded-admin border border-admin-border bg-admin-bg-surface py-1.5 pl-8 pr-3 text-sm text-admin-fg-strong"
-                />
-              </span>
-            </label>
           </div>
         </div>
       }
@@ -450,7 +446,7 @@ export default function CompanionSourcesPage() {
               </h3>
               {history.events.length === 0 ? (
                 <p className="mt-2 text-sm text-admin-fg-muted">
-                  No governance acts recorded against this source yet.
+                  No governance acts yet.
                 </p>
               ) : (
                 <ul className="mt-2 divide-y divide-admin-border">
@@ -488,7 +484,7 @@ export default function CompanionSourcesPage() {
         <details className="mt-6 rounded-admin border border-admin-border bg-admin-bg-surface p-4">
           <summary className="cursor-pointer text-sm font-bold text-admin-fg-strong">
             <BookOpen className="mr-2 inline-block h-4 w-4 text-admin-fg-muted" />
-            Deliberately not ingested ({notIngested.length})
+            Not ingested ({notIngested.length})
           </summary>
           <dl className="mt-3 space-y-2">
             {notIngested.map((entry) => (

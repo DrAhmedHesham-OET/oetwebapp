@@ -8,6 +8,7 @@ import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import {
   NotInstrumentedPanel,
@@ -16,6 +17,7 @@ import {
 import { CompanionReportEmptyState } from '@/components/domain/admin/companion/companion-report-empty-state';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { DataTable, type Column } from '@/components/ui/data-table';
+import { TabPanel, Tabs, type Tab } from '@/components/ui/tabs';
 import { apiClient } from '@/lib/api';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 
@@ -88,6 +90,12 @@ interface DimensionsReport {
   sourceKinds: { sourceKind: string | null; rows: number }[];
 }
 
+const GAP_TABS: Tab[] = [
+  { id: 'teaching-patterns', label: 'Patterns' },
+  { id: 'teaching-breakdown', label: 'Breakdown' },
+  { id: 'teaching-evidence', label: 'Evidence' },
+];
+
 const STALE_OPTIONS: { label: string; days: number }[] = [
   { label: 'Still seen in 7d', days: 7 },
   { label: 'Still seen in 30d', days: 30 },
@@ -137,6 +145,7 @@ export default function CompanionTeachingGapsPage() {
   const [sourceKind, setSourceKind] = useState<string>('');
   const [report, setReport] = useState<TeachingGapReport | null>(null);
   const [dimensions, setDimensions] = useState<DimensionsReport | null>(null);
+  const [tab, setTab] = useState('teaching-patterns');
 
   const query = useMemo(() => {
     const params = new URLSearchParams({ staleDays: String(staleDays) });
@@ -180,7 +189,7 @@ export default function CompanionTeachingGapsPage() {
       <AdminTableLayout title="Companion Teaching Gaps" eyebrow="Learning Companion" breadcrumbs={breadcrumbs}>
         <EmptyState
           title="Admin access required"
-          description="Sign in with an admin account to read the teaching-gap report."
+          description="Sign in as an admin."
           illustration={<ShieldCheck className="h-8 w-8" />}
         />
       </AdminTableLayout>
@@ -190,7 +199,7 @@ export default function CompanionTeachingGapsPage() {
   const patternColumns: Column<TeachingGapPattern>[] = [
     {
       key: 'pattern',
-      header: 'Recurring error pattern',
+      header: 'Pattern',
       render: (row) => (
         <div className="min-w-0">
           <p className="text-sm text-admin-fg-strong">{row.pattern}</p>
@@ -206,6 +215,7 @@ export default function CompanionTeachingGapsPage() {
                 via {source.sourceKind} ({fmtInt(source.rows)})
               </span>
             ))}
+            <span className="text-xs text-admin-fg-muted">last seen {fmtDate(row.lastSeenAt)}</span>
           </p>
         </div>
       ),
@@ -255,18 +265,18 @@ export default function CompanionTeachingGapsPage() {
         </span>
       ),
     },
-    {
-      key: 'lastSeenAt',
-      header: 'Last seen',
-      render: (row) => <span className="text-xs text-admin-fg-muted">{fmtDate(row.lastSeenAt)}</span>,
-    },
   ];
 
   const categoryColumns: Column<TeachingGapCategory>[] = [
     {
       key: 'category',
       header: 'Category',
-      render: (row) => <span className="text-sm text-admin-fg-strong">{row.category}</span>,
+      render: (row) => (
+        <div>
+          <p className="text-sm text-admin-fg-strong">{row.category}</p>
+          <p className="text-xs text-admin-fg-muted">last seen {fmtDate(row.lastSeenAt)}</p>
+        </div>
+      ),
     },
     {
       key: 'distinctPatterns',
@@ -294,13 +304,12 @@ export default function CompanionTeachingGapsPage() {
     },
     {
       key: 'patternsWithUnaddressedRows',
-      header: 'Patterns with unaddressed rows',
-      render: (row) => <span className="tabular-nums text-admin-fg-muted">{fmtInt(row.patternsWithUnaddressedRows)}</span>,
-    },
-    {
-      key: 'lastSeenAt',
-      header: 'Last seen',
-      render: (row) => <span className="text-xs text-admin-fg-muted">{fmtDate(row.lastSeenAt)}</span>,
+      header: 'Unaddressed',
+      render: (row) => (
+        <span className="tabular-nums text-admin-fg-muted" title="Patterns with unaddressed rows">
+          {fmtInt(row.patternsWithUnaddressedRows)}
+        </span>
+      ),
     },
   ];
 
@@ -351,7 +360,7 @@ export default function CompanionTeachingGapsPage() {
   return (
     <AdminOperationsLayout
       title="Companion Teaching Gaps"
-      description="What learners repeatedly get wrong, aggregated from evidenced Error DNA records — a surfaced writing finding, a missed listening word, a wrong reading answer. Every row is evidence, never a guess, and no learner is identifiable in this view."
+      description="Recurring learner errors from evidenced records. No learner is identifiable."
       eyebrow="Learning Companion"
       breadcrumbs={breadcrumbs}
     >
@@ -379,7 +388,7 @@ export default function CompanionTeachingGapsPage() {
               </select>
             </label>
             <label className="block">
-              <span className="block text-xs font-medium text-admin-fg-muted">Evidence source</span>
+              <span className="block text-xs font-medium text-admin-fg-muted">Source</span>
               <select
                 value={sourceKind}
                 onChange={(event) => setSourceKind(event.target.value)}
@@ -430,16 +439,14 @@ export default function CompanionTeachingGapsPage() {
             hint={`${fmtInt(report?.totalRows ?? 0)} learner-level rows`}
           />
           <KpiTile
-            label="Learners with evidenced errors"
+            label="Learners affected"
             value={fmtInt(report?.distinctLearners ?? 0)}
             icon={<Users className="h-4 w-4" />}
-            hint="Distinct learners behind these rows"
           />
           <KpiTile
             label="Total evidence"
             value={fmtInt(totalEvidence)}
             icon={<BookOpenCheck className="h-4 w-4" />}
-            hint="Times these patterns were observed"
           />
           <KpiTile
             label="Unaddressed rows"
@@ -450,44 +457,54 @@ export default function CompanionTeachingGapsPage() {
           />
         </KpiStrip>
 
-        {widestPattern && (
-          <Card className="mt-5">
-            <CardContent className="p-4 sm:p-5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">
-                Widest-reaching gap
-              </p>
-              <p className="mt-1 text-sm text-admin-fg-strong">{widestPattern.pattern}</p>
-              <p className="mt-1 text-xs text-admin-fg-muted">
-                {fmtInt(widestPattern.distinctLearners)} learners · {fmtInt(widestPattern.totalEvidence)} observations ·{' '}
-                {widestPattern.category} / {widestPattern.subtest} · average mastery {widestPattern.averageMasteryScore}/100
-              </p>
-            </CardContent>
-          </Card>
-        )}
+        <Tabs
+          tabs={GAP_TABS}
+          activeTab={tab}
+          onChange={setTab}
+          ariaLabel="Teaching gap sections"
+          className="mt-5"
+        />
 
-        <div className="mt-5 grid gap-4">
+        <TabPanel id="teaching-patterns" activeTab={tab} className="mt-5 grid gap-4">
+          {widestPattern && (
+            <Card>
+              <CardContent className="p-4 sm:p-5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">
+                  Widest-reaching gap
+                </p>
+                <p className="mt-1 text-sm text-admin-fg-strong">{widestPattern.pattern}</p>
+                <p className="mt-1 text-xs text-admin-fg-muted">
+                  {fmtInt(widestPattern.distinctLearners)} learners · {fmtInt(widestPattern.totalEvidence)} observations ·{' '}
+                  {widestPattern.category} / {widestPattern.subtest} · average mastery {widestPattern.averageMasteryScore}/100
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">Recurring error patterns</CardTitle>
+              <CardTitle className="flex items-center gap-1 text-sm">
+                Recurring patterns
+                <InfoTip label="About recurring patterns">
+                  Evidence is how often a pattern was observed; Learners is how many distinct learners made it, which
+                  separates one learner repeating a mistake from a teaching gap. Categories that share a pattern string
+                  are never merged.
+                </InfoTip>
+              </CardTitle>
             </CardHeader>
             <CardContent className="p-0 pt-0">
               <DataTable
                 columns={patternColumns}
                 data={report?.patterns ?? []}
                 keyExtractor={(row) => `${row.patternKey}|${row.subtest}`}
-                emptyMessage="No evidenced recurring-error row matches these filters."
+                emptyMessage="No recurring error matches these filters."
                 aria-label="Recurring evidenced error patterns"
               />
-              <p className="px-4 pb-4 pt-3 text-xs leading-relaxed text-admin-fg-muted">
-                A pattern is identified by the same SHA-256 key the recording path upserts on, so two categories that
-                happen to share a pattern string are never merged. <strong className="font-semibold text-admin-fg-strong">Evidence</strong>{' '}
-                is the number of times the pattern was observed; <strong className="font-semibold text-admin-fg-strong">Learners</strong>{' '}
-                is how many distinct learners it was observed in, which is what separates one learner repeating a mistake
-                from a teaching gap.
-              </p>
             </CardContent>
           </Card>
+        </TabPanel>
 
+        <TabPanel id="teaching-breakdown" activeTab={tab} className="mt-5">
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>
@@ -518,19 +535,26 @@ export default function CompanionTeachingGapsPage() {
                 />
                 {subtestsWithoutRows.length > 0 && (
                   <p className="px-4 pb-4 pt-3 text-xs leading-relaxed text-admin-fg-muted">
-                    No row exists for {subtestsWithoutRows.join(', ')}. That is an instrumentation gap, not a clean bill of
-                    health: only the writing grader feeds Error DNA today, so the other subtests have no evidenced data to
-                    report.
+                    No row for {subtestsWithoutRows.join(', ')}: an instrumentation gap, not a clean bill of health. Only
+                    the writing grader feeds Error DNA today.
                   </p>
                 )}
               </CardContent>
             </Card>
           </div>
+        </TabPanel>
 
+        <TabPanel id="teaching-evidence" activeTab={tab} className="mt-5 grid gap-4">
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm">Mastery distribution</CardTitle>
+                <CardTitle className="flex items-center gap-1 text-sm">
+                  Mastery distribution
+                  <InfoTip label="About mastery">
+                    Mastery is 0–100 per learner row. Below 30 means unaddressed; each successful spaced review raises it
+                    and new evidence of the same weakness lowers it by 10.
+                  </InfoTip>
+                </CardTitle>
               </CardHeader>
               <CardContent className="pt-0">
                 <ul className="space-y-2">
@@ -564,16 +588,13 @@ export default function CompanionTeachingGapsPage() {
                     );
                   })}
                 </ul>
-                <p className="mt-3 text-xs text-admin-fg-muted">
-                  Mastery is 0–100 per learner row. Below 30 means unaddressed; each successful spaced review raises it and
-                  new evidence of the same weakness lowers it by 10.
-                </p>
+                <p className="mt-3 text-xs text-admin-fg-muted">Below 30 means unaddressed.</p>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm">Where the evidence comes from</CardTitle>
+                <CardTitle className="text-sm">Evidence sources</CardTitle>
               </CardHeader>
               <CardContent className="pt-0">
                 <ul className="space-y-1.5">
@@ -584,15 +605,12 @@ export default function CompanionTeachingGapsPage() {
                     </li>
                   ))}
                 </ul>
-                <p className="mt-3 text-xs text-admin-fg-muted">
-                  This is the honest boundary of the report: it can only speak about the sources that actually feed it.
-                </p>
               </CardContent>
             </Card>
           </div>
 
           {report && <NotInstrumentedPanel signals={report.notInstrumented} />}
-        </div>
+        </TabPanel>
       </AsyncStateWrapper>
     </AdminOperationsLayout>
   );

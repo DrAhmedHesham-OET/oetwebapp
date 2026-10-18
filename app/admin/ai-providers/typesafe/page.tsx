@@ -16,6 +16,7 @@ import { AdminSettingsLayout, SettingsSection } from '@/components/admin/layout/
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Skeleton } from '@/components/admin/ui/skeleton';
 import {
   fetchTypeSafeStatus,
@@ -174,7 +175,7 @@ export default function TypeSafeStatusPage() {
   return (
     <AdminSettingsLayout
       {...layoutProps}
-      description="Read-only status of the typed-judgment layer beside Claude Max and Codex. Jev flags and advises; it never grades or changes a score."
+      description="Read-only Jev status. Jev flags and advises; it never grades or changes a score."
     >
       {error && (
         <Card surface="tinted-danger">
@@ -187,9 +188,21 @@ export default function TypeSafeStatusPage() {
         </Card>
       )}
 
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <KpiTile
+          label="Surfaces on"
+          value={`${status.surfaces.filter((s) => s.enabled).length} of ${status.surfaces.length}`}
+          tone={status.surfaces.some((s) => s.enabled) ? 'success' : 'default'}
+          size="sm"
+        />
+        <KpiTile label="Calls" value={fmtInt(totals.calls)} tone="info" size="sm" hint={`Last ${status.usageWindowDays} days`} />
+        <KpiTile label="Failures" value={fmtInt(totals.failures)} tone={totals.failures > 0 ? 'danger' : 'success'} size="sm" hint={`Last ${status.usageWindowDays} days`} />
+        <KpiTile label="Est. cost" value={fmtUsd(totals.costUsd)} size="sm" hint={`Last ${status.usageWindowDays} days`} />
+      </div>
+
       <SettingsSection
         title="Key and provider"
-        description="The key lives on the typesafe-jev provider row (or the server environment) and is never shown here."
+        description="Kept on the provider row or server environment; never shown here."
       >
         <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
           <Fact label="Master switch">
@@ -229,7 +242,7 @@ export default function TypeSafeStatusPage() {
 
       <SettingsSection
         title={`Surfaces (last ${status.usageWindowDays} days)`}
-        description="One row per Jev feature code, in the recommended flip order. Usage counts typesafe-jev calls only."
+        description="In flip order. Counts typesafe-jev calls only."
       >
         {flagsWithoutMaster && (
           <p role="status" className="mb-3 flex items-start gap-2 text-xs text-admin-warning">
@@ -243,9 +256,7 @@ export default function TypeSafeStatusPage() {
             <thead className="border-b border-admin-border">
               <tr>
                 <th scope="col" className={th}>Surface</th>
-                <th scope="col" className={th}>Flag</th>
                 <th scope="col" className={th}>State</th>
-                <th scope="col" className={th}>Feature code</th>
                 <th scope="col" className={thNum}>Calls</th>
                 <th scope="col" className={thNum}>Failures</th>
                 <th scope="col" className={thNum}>Avg latency</th>
@@ -255,10 +266,12 @@ export default function TypeSafeStatusPage() {
             <tbody className="divide-y divide-admin-border">
               {usageRows.map((r) => (
                 <tr key={r.featureCode}>
-                  <td className={`${td} font-medium text-admin-fg-strong`}>{r.name}</td>
-                  <td className={`${td} font-mono text-xs text-admin-fg-muted`}>{r.envVar ?? '-'}</td>
+                  <td className={td}>
+                    <div className="font-medium text-admin-fg-strong">{r.name}</div>
+                    <div className="font-mono text-xs text-admin-fg-muted">{r.featureCode}</div>
+                    {r.envVar ? <div className="font-mono text-xs text-admin-fg-muted">{r.envVar}</div> : null}
+                  </td>
                   <td className={td}>{r.enabled === null ? <span className="text-admin-fg-muted">-</span> : <OnOff on={r.enabled} />}</td>
-                  <td className={`${td} font-mono text-xs text-admin-fg-default`}>{r.featureCode}</td>
                   <td className={tdNum}>{fmtInt(r.calls)}</td>
                   <td className={`${tdNum} ${r.failures > 0 ? 'text-admin-danger' : ''}`}>{fmtInt(r.failures)}</td>
                   <td className={tdNum}>{fmtMs(r.avgLatencyMs)}</td>
@@ -268,7 +281,7 @@ export default function TypeSafeStatusPage() {
             </tbody>
             <tfoot className="border-t border-admin-border">
               <tr className="font-medium text-admin-fg-strong">
-                <td className={td} colSpan={4}>Total</td>
+                <td className={td} colSpan={2}>Total</td>
                 <td className={tdNum}>{fmtInt(totals.calls)}</td>
                 <td className={tdNum}>{fmtInt(totals.failures)}</td>
                 <td className={tdNum} />
@@ -280,26 +293,26 @@ export default function TypeSafeStatusPage() {
       </SettingsSection>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <SettingsSection title="Thresholds" description="Code-owned decisions (0 to 1). The model only supplies probabilities.">
+        <SettingsSection title="Thresholds" description="Set in code (0 to 1). The model only gives probabilities.">
           <SettingsTable caption="Jev thresholds" rows={status.thresholds} format={(n) => n.toFixed(2)} />
         </SettingsSection>
-        <SettingsSection title="Limits and circuit breaker" description="Timeouts, retries and the platform-wide breaker.">
+        <SettingsSection title="Limits" description="Timeouts, retries and the circuit breaker.">
           <SettingsTable caption="Jev limits" rows={status.limits} format={fmtInt} />
         </SettingsSection>
       </div>
 
       <SettingsSection
         title="Changing a flag"
-        description="Flags and thresholds are environment settings, read when the API starts. They cannot be toggled here."
+        description="Environment settings, read at API start. Not editable here."
       >
         <p className="text-sm text-admin-fg-default">
           Edit the value in <code className="font-mono text-xs">.env.production</code> on the VPS (through <code className="font-mono text-xs">oet-env-edit</code>),
-          then run Build &amp; Deploy; the change takes effect on the next API start. For a hot per-surface stop with no deploy, add the
-          surface&apos;s feature code to the disabled-features list under Budget &amp; Kill-switch on{' '}
+          then deploy; it applies on the next API start. To stop one surface without a deploy, add its feature code to the
+          disabled-features list under Budget &amp; Kill-switch on{' '}
           <Link href="/admin/ai-usage" className="font-medium text-[var(--admin-primary)] underline underline-offset-2">AI/API Usage &amp; Billing</Link>.
         </p>
         <h3 className="mt-4 text-xs font-semibold uppercase tracking-wider text-admin-fg-muted">Recommended flip order</h3>
-        <p className="mt-1 text-xs text-admin-fg-muted">One surface at a time, each after a green jev-calibrate run.</p>
+        <p className="mt-1 text-xs text-admin-fg-muted">One surface at a time, after a green jev-calibrate run.</p>
         <ol className="mt-2 list-decimal space-y-1 ps-5 text-sm text-admin-fg-default">
           {FLIP_ORDER.map((step) => (
             <li key={step}>{step}</li>

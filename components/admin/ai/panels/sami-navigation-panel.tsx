@@ -26,6 +26,7 @@ import { Badge, type BadgeTone } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { Input } from '@/components/admin/ui/input';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { NativeSelect } from '@/components/admin/ui/native-select';
@@ -186,13 +187,13 @@ const PROBE_METHOD_TONE: Record<NavigationProbeMethod, BadgeTone> = {
 };
 
 const PROBE_METHOD_MEANING: Record<NavigationProbeMethod, string> = {
-  exact: 'The fixed vocabulary matches this wording, so no remembered wording, embedding or model is needed.',
-  cached: 'A learner wording the matcher remembered resolves it, so the matcher does not run again.',
-  embedding: 'Multilingual similarity resolves it above the accept score and margin, without asking the model.',
+  exact: 'The fixed vocabulary matches; no remembered wording, embedding or model needed.',
+  cached: 'A remembered learner wording resolves it.',
+  embedding: 'Similarity resolves it above the accept score and margin, no model.',
   model_fallback:
-    'Nothing settled it by itself, so the live resolver would ask the Sami model to choose among the candidates below. The server verifies that pick before any link is shown.',
-  rejected: "A learner reported this wording's link as wrong, so the matcher no longer resolves it to that intent.",
-  unresolved: 'Nothing settled it: no fixed vocabulary, remembered wording or similarity match was strong enough.',
+    'Nothing settled it, so the Sami model would pick among the candidates below. The server verifies that pick before any link is shown.',
+  rejected: "A learner reported this wording's link as wrong, so it no longer resolves to that intent.",
+  unresolved: 'No fixed vocabulary, remembered wording or similarity match was strong enough.',
 };
 
 const PROBE_ACTION_LABEL: Record<NavigationProbeAction, string> = {
@@ -224,39 +225,39 @@ const THRESHOLD_ROWS: { key: keyof SemanticThresholds; label: string; meaning: s
   {
     key: 'acceptScore',
     label: 'Accept score',
-    meaning: 'Embedding similarity at or above which a wording is answered straight from the registry, without asking the model.',
+    meaning: 'Similarity at or above which a wording is answered from the registry, no model.',
   },
   {
     key: 'acceptMargin',
     label: 'Accept margin',
-    meaning: 'How far the best intent must lead the nearest rival that would give a different answer.',
+    meaning: 'How far the best intent must lead the nearest rival with a different answer.',
   },
   {
     key: 'modelBandFloor',
     label: 'Model band floor',
-    meaning: 'Below this the embedding result is treated as noise and nothing is offered to the model.',
+    meaning: 'Below this the result is noise and nothing is offered to the model.',
   },
   {
     key: 'modelAcceptConfidence',
     label: 'Model accept confidence',
-    meaning: "How confident the model's own answer must be before its choice is used. The server still verifies it.",
+    meaning: "Confidence the model's pick needs before it is used. The server still verifies it.",
   },
   {
     key: 'modelCandidates',
     label: 'Model candidates',
-    meaning: 'How many nearest intents the model chooses between.',
+    meaning: 'Nearest intents the model chooses between.',
     integer: true,
   },
   {
     key: 'promoteHits',
     label: 'Promote after hits',
-    meaning: 'A remembered wording that resolved this many learner turns with no wrong-link report is promoted to the registry.',
+    meaning: 'Learner turns a remembered wording must resolve, with no wrong-link report, to be promoted.',
     integer: true,
   },
   {
     key: 'promoteScore',
     label: 'Promote score',
-    meaning: 'The least similarity or confidence a wording must have had when first resolved to be promoted.',
+    meaning: 'Least similarity or confidence the wording needed when first resolved to be promoted.',
   },
 ];
 
@@ -330,6 +331,16 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
       <dt className="shrink-0 text-admin-fg-muted">{label}</dt>
       <dd className="min-w-0 break-words text-end text-admin-fg-strong">{children}</dd>
     </div>
+  );
+}
+
+/** Secondary row facts, folded under the primary cell so tables stay at 4-6 columns. */
+function RowMore({ children, label = 'Details' }: { children: ReactNode; label?: string }) {
+  return (
+    <details className="mt-1 text-xs text-admin-fg-muted">
+      <summary className="cursor-pointer select-none hover:text-admin-fg-strong">{label}</summary>
+      <div className="mt-1 space-y-0.5">{children}</div>
+    </details>
   );
 }
 
@@ -471,7 +482,7 @@ export default function CompanionNavigationPage() {
       <AdminTableLayout title="Sami Navigation & Intents" eyebrow="Learning Companion" breadcrumbs={breadcrumbs}>
         <EmptyState
           title="Admin access required"
-          description="Sign in with an admin account to manage Sami navigation and intents."
+          description="Sign in with an admin account."
           illustration={<ShieldCheck className="h-8 w-8" />}
         />
       </AdminTableLayout>
@@ -481,7 +492,7 @@ export default function CompanionNavigationPage() {
   return (
     <AdminOperationsLayout
       title="Sami Navigation & Intents"
-      description="The canonical intent bank and resource registry behind Sami's location, entitlement and boundary answers. Route and wording corrections apply immediately, with no deploy and no prompt change."
+      description="Sami's intent bank and route registry. Corrections apply at once, no deploy."
       eyebrow="Learning Companion"
       breadcrumbs={breadcrumbs}
       actions={(
@@ -635,7 +646,7 @@ function OverviewPanel({
     },
     {
       key: 'cached',
-      header: 'Remembered-wording hits',
+      header: 'Remembered',
       render: (row) => <span className="tabular-nums text-admin-fg-strong">{fmtInt(row.cached)}</span>,
     },
     {
@@ -679,52 +690,49 @@ function OverviewPanel({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-admin-fg-muted">
-          Window: last {windowDays} days · read at {fmtTimestamp(registry.generatedAt)}
-          {(stats?.sampleCapped || registry.sampleCapped) ? ' · event sample capped, counts are a floor' : ''}
-        </p>
-      </div>
+      <p className="text-xs text-admin-fg-muted">
+        Last {windowDays} days · read {fmtTimestamp(registry.generatedAt)}
+        {(stats?.sampleCapped || registry.sampleCapped) ? ' · sample capped, counts are a floor' : ''}
+      </p>
 
       <KpiStrip>
         <KpiTile
           label="Events"
           value={fmtInt(events)}
           icon={<Activity className="h-4 w-4" />}
-          hint={`Navigation turns in the last ${windowDays} days`}
         />
         <KpiTile
-          label="Deterministic share"
+          label="Deterministic"
           value={fmtShare(deterministic, events)}
           icon={<Compass className="h-4 w-4" />}
-          hint={`${fmtInt(deterministic)} answered from the registry`}
+          hint={`${fmtInt(deterministic)} from the registry`}
         />
         <KpiTile
           label="Unresolved"
           value={fmtInt(unresolved)}
           tone={unresolved > 0 ? 'warning' : 'default'}
           icon={<AlertTriangle className="h-4 w-4" />}
-          hint={`${fmtInt(hints)} low-confidence hints besides`}
+          hint={`${fmtInt(hints)} low-confidence hints`}
         />
         <KpiTile
           label="Locked"
           value={fmtInt(locked)}
           icon={<Lock className="h-4 w-4" />}
-          hint="Answered with an entitlement block"
+          hint="Entitlement block"
         />
         <KpiTile
           label="Unverified"
           value={fmtInt(unverified)}
           tone={unverified > 0 ? 'danger' : 'default'}
           icon={<XCircle className="h-4 w-4" />}
-          hint="Route not in the deployed build when answered"
+          hint="Route not in the build"
         />
         <KpiTile
           label="Routes verified"
           value={`${fmtInt(verified)} / ${fmtInt(live.length)}`}
           tone={missing > 0 ? 'danger' : manifest.available ? 'success' : 'warning'}
           icon={<CheckCircle2 className="h-4 w-4" />}
-          hint={missing > 0 ? `${fmtInt(missing)} missing in the build` : 'Live resources checked against the build'}
+          hint={missing > 0 ? `${fmtInt(missing)} missing in the build` : undefined}
         />
       </KpiStrip>
 
@@ -738,7 +746,7 @@ function OverviewPanel({
               columns={countColumns('Outcome')}
               data={outcomeRows}
               keyExtractor={(row) => row.label}
-              emptyMessage={`No navigation event was recorded in the last ${windowDays} days.`}
+              emptyMessage={`No events in the last ${windowDays} days.`}
               aria-label="Navigation events by outcome"
             />
           </CardContent>
@@ -753,7 +761,7 @@ function OverviewPanel({
               columns={countColumns('Source')}
               data={sourceRows}
               keyExtractor={(row) => row.label}
-              emptyMessage={`No navigation event was recorded in the last ${windowDays} days.`}
+              emptyMessage={`No events in the last ${windowDays} days.`}
               aria-label="Navigation events by source"
             />
           </CardContent>
@@ -762,18 +770,20 @@ function OverviewPanel({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">How questions were resolved</CardTitle>
+          <CardTitle className="flex items-center gap-1 text-sm">
+            Resolution stages
+            <InfoTip label="About resolution stages" className="h-7 w-7">
+              A question passes the fixed vocabulary, a remembered wording, embedding similarity, then the Sami model
+              fallback. A model pick is verified on the server before any link is shown.
+            </InfoTip>
+          </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-2 p-0 pt-0">
-          <p className="px-4 text-xs text-admin-fg-muted sm:px-5">
-            A question passes through the fixed vocabulary, a remembered wording, embedding similarity and then the Sami
-            model fallback; a model pick is verified on the server before any link is shown.
-          </p>
+        <CardContent className="p-0 pt-0">
           <DataTable
             columns={methodColumns}
             data={methodRows}
             keyExtractor={(row) => row.method}
-            emptyMessage={`No resolution method was recorded in the last ${windowDays} days.`}
+            emptyMessage={`No resolutions in the last ${windowDays} days.`}
             aria-label="Navigation events by resolution method"
           />
         </CardContent>
@@ -788,7 +798,7 @@ function OverviewPanel({
             columns={topIntentColumns}
             data={stats?.topIntents ?? []}
             keyExtractor={(row) => row.intentId}
-            emptyMessage={`No intent was resolved in the last ${windowDays} days.`}
+            emptyMessage={`No intents resolved in the last ${windowDays} days.`}
             aria-label="Most resolved intents"
           />
         </CardContent>
@@ -815,14 +825,14 @@ function OverviewPanel({
                 ))}
               </ul>
             ) : (
-              <p className="text-xs text-admin-fg-muted">The bank loaded with no validation problem.</p>
+              <p className="text-xs text-admin-fg-muted">No validation problems.</p>
             )}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Route manifest of the deployed web build</CardTitle>
+            <CardTitle className="text-sm">Route manifest</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -839,7 +849,7 @@ function OverviewPanel({
             </dl>
             {!manifest.available && (
               <p className="text-xs text-admin-fg-muted">
-                Without a manifest every route reads as not checked, and a route you map cannot be confirmed against the build.
+                No manifest: every route reads as not checked.
               </p>
             )}
           </CardContent>
@@ -884,6 +894,17 @@ function ResourcesPanel({
         <div className="min-w-0">
           <p className="max-w-[16rem] truncate text-sm font-medium text-admin-fg-strong" title={row.title}>{row.title}</p>
           <p className="font-mono text-xs text-admin-fg-muted">{row.id}</p>
+          <RowMore>
+            <p>
+              <span className="font-medium text-admin-fg-strong">Entitlement:</span>{' '}
+              {entitlementTags(row).length === 0 ? 'Open to every learner' : entitlementTags(row).join(', ')}
+            </p>
+            <p>
+              <span className="font-medium text-admin-fg-strong">Last verified:</span> {fmtTimestamp(row.lastVerifiedAt)}
+              {row.lastVerifiedBuild && <span className="font-mono"> · {row.lastVerifiedBuild}</span>}
+            </p>
+            <p>{fmtInt(row.intentCount)} intents</p>
+          </RowMore>
         </div>
       ),
     },
@@ -914,45 +935,16 @@ function ResourcesPanel({
       render: (row) => <RouteStatusBadge status={row.routeStatus} />,
     },
     {
-      key: 'entitlement',
-      header: 'Entitlement',
-      render: (row) => {
-        const tags = entitlementTags(row);
-        return tags.length === 0 ? (
-          <span className="text-xs text-admin-fg-muted">Open to every learner</span>
-        ) : (
-          <div className="flex max-w-[16rem] flex-wrap gap-1">
-            {tags.map((tag) => (
-              <Badge key={tag} variant="outline" intensity="tinted" size="sm">{tag}</Badge>
-            ))}
-          </div>
-        );
-      },
-    },
-    {
-      key: 'verified',
-      header: 'Last verified',
-      render: (row) => (
-        <div className="text-xs text-admin-fg-muted">
-          <p>{fmtTimestamp(row.lastVerifiedAt)}</p>
-          {row.lastVerifiedBuild && <p className="font-mono">{row.lastVerifiedBuild}</p>}
-        </div>
-      ),
-    },
-    {
       key: 'volume',
       header: 'Volume',
       render: (row) => (
-        <div className="text-xs tabular-nums text-admin-fg-muted">
-          <p>
-            <span className="text-admin-fg-strong">{fmtInt(row.answered)}</span> answered ·{' '}
-            {fmtInt(row.locked)} locked ·{' '}
-            <span className={row.unverified > 0 ? 'text-red-700 dark:text-red-300' : undefined}>
-              {fmtInt(row.unverified)} unverified
-            </span>
-          </p>
-          <p>{fmtInt(row.intentCount)} intents</p>
-        </div>
+        <p className="text-xs tabular-nums text-admin-fg-muted">
+          <span className="text-admin-fg-strong">{fmtInt(row.answered)}</span> answered ·{' '}
+          {fmtInt(row.locked)} locked ·{' '}
+          <span className={row.unverified > 0 ? 'text-red-700 dark:text-red-300' : undefined}>
+            {fmtInt(row.unverified)} unverified
+          </span>
+        </p>
       ),
     },
     {
@@ -988,11 +980,23 @@ function ResourcesPanel({
     },
   ];
 
+  const verifiedCount = resources.filter((resource) => resource.routeStatus === 'verified').length;
+  const missingCount = resources.filter((resource) => resource.routeStatus === 'missing').length;
+  const uncheckedCount = resources.filter((resource) => resource.routeStatus === 'unknown').length;
+  const overriddenCount = resources.filter((resource) => resource.routeOverride).length;
+
   return (
     <div className="space-y-4">
+      <KpiStrip>
+        <KpiTile label="Verified" value={fmtInt(verifiedCount)} tone="success" size="sm" />
+        <KpiTile label="Missing in build" value={fmtInt(missingCount)} tone={missingCount > 0 ? 'danger' : 'default'} size="sm" />
+        <KpiTile label="Not checked" value={fmtInt(uncheckedCount)} tone={uncheckedCount > 0 ? 'warning' : 'default'} size="sm" />
+        <KpiTile label="Overridden" value={fmtInt(overriddenCount)} tone="info" size="sm" />
+      </KpiStrip>
+
       <div className="grid gap-3 sm:grid-cols-2">
         <Input
-          label="Search resources"
+          label="Search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Id, title or route"
@@ -1006,11 +1010,13 @@ function ResourcesPanel({
         />
       </div>
 
-      <p className="text-xs text-admin-fg-muted">
-        {fmtInt(rows.length)} of {fmtInt(resources.length)} resources. An override replaces the registry default for
-        every answer straight away; Revert goes back to the default.
-        {!manifestAvailable && ' No route manifest is available, so routes cannot be confirmed against the build.'}
-      </p>
+      <div className="flex flex-wrap items-center gap-1 text-xs text-admin-fg-muted">
+        <span>{fmtInt(rows.length)} of {fmtInt(resources.length)} resources</span>
+        <InfoTip label="About route overrides" className="h-7 w-7">
+          An override replaces the registry default for every answer straight away. Revert goes back to the default.
+        </InfoTip>
+        {!manifestAvailable && <span>· No route manifest, routes cannot be confirmed against the build.</span>}
+      </div>
 
       <DataTable
         columns={columns}
@@ -1108,7 +1114,7 @@ function EditRouteModal({
           }}
           placeholder="/recalls/words"
           maxLength={280}
-          hint="A path inside the web app: one leading slash, no scheme, no spaces."
+          hint="In-app path: leading slash, no scheme, no spaces."
           error={trimmed.length > 0 && !valid ? 'Not a valid in-app path.' : undefined}
         />
 
@@ -1117,7 +1123,7 @@ function EditRouteModal({
           value={note}
           onChange={(event) => setNote(event.target.value)}
           maxLength={300}
-          hint="Kept with the audit entry."
+          hint="Kept in the audit log."
         />
 
         {error && (
@@ -1192,7 +1198,7 @@ function RevertRouteModal({
           <DetailRow label="Goes back to"><span className="font-mono">{resource.defaultPath || '—'}</span></DetailRow>
         </dl>
         <p className="text-xs text-admin-fg-muted">
-          Every answer that links this resource uses the registry default from the next turn. You can set an override again at any time.
+          Every answer linking this resource uses the registry default from the next turn.
         </p>
         {error && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{error}</p>}
         <div className="flex justify-end gap-2">
@@ -1256,17 +1262,16 @@ function IntentsPanel({
 
   const columns: Column<NavigationIntent>[] = [
     {
-      key: 'number',
-      header: '#',
-      render: (row) => <span className="tabular-nums text-admin-fg-muted">{row.number}</span>,
-    },
-    {
       key: 'intentId',
       header: 'Intent',
       render: (row) => (
-        <div className="flex items-center gap-1.5">
-          <span className="font-mono text-xs text-admin-fg-strong">{row.intentId}</span>
-          {row.p0 && <Badge variant="danger" intensity="tinted" size="sm">P0</Badge>}
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="tabular-nums text-xs text-admin-fg-muted">#{row.number}</span>
+            <span className="font-mono text-xs text-admin-fg-strong">{row.intentId}</span>
+            {row.p0 && <Badge variant="danger" intensity="tinted" size="sm">P0</Badge>}
+          </div>
+          <p className="font-mono text-xs text-admin-fg-muted">{row.answerKey || '—'}</p>
         </div>
       ),
     },
@@ -1293,11 +1298,6 @@ function IntentsPanel({
       render: (row) => <span className="font-mono text-xs text-admin-fg-muted">{row.resourceId ?? '—'}</span>,
     },
     {
-      key: 'answerKey',
-      header: 'Answer key',
-      render: (row) => <span className="font-mono text-xs text-admin-fg-muted">{row.answerKey || '—'}</span>,
-    },
-    {
       key: 'variants',
       header: 'Wordings',
       render: (row) => (
@@ -1316,9 +1316,16 @@ function IntentsPanel({
 
   return (
     <div className="space-y-4">
+      <KpiStrip>
+        <KpiTile label="Intents" value={fmtInt(intents.length)} size="sm" />
+        <KpiTile label="P0" value={fmtInt(intents.filter((intent) => intent.p0).length)} tone="danger" size="sm" />
+        <KpiTile label="Registry-answered" value={fmtInt(intents.filter((intent) => intent.deterministic).length)} tone="success" size="sm" />
+        <KpiTile label="Model-answered" value={fmtInt(intents.filter((intent) => !intent.deterministic).length)} tone="warning" size="sm" />
+      </KpiStrip>
+
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Input
-          label="Search intents"
+          label="Search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Number, id or question"
@@ -1337,7 +1344,7 @@ function IntentsPanel({
       </div>
 
       <p className="text-xs text-admin-fg-muted">
-        {fmtInt(rows.length)} of {fmtInt(intents.length)} intents. Select a row for the required behaviour and every wording.
+        {fmtInt(rows.length)} of {fmtInt(intents.length)} intents · select a row for details
       </p>
 
       <DataTable
@@ -1497,7 +1504,20 @@ function UnresolvedPanel({
       key: 'text',
       header: 'Question',
       render: (row) => (
-        <span className="block max-w-md whitespace-normal break-words text-sm text-admin-fg-strong">{row.text}</span>
+        <div className="min-w-0">
+          <span className="block max-w-md whitespace-normal break-words text-sm text-admin-fg-strong">{row.text}</span>
+          <RowMore>
+            <p>
+              <span className="font-medium text-admin-fg-strong">Language:</span> {row.language}
+            </p>
+            <p>
+              <span className="font-medium text-admin-fg-strong">Nearest when asked:</span>{' '}
+              {row.nearestIntentId ? (
+                <span className="font-mono">{row.nearestIntentId} · score {row.nearestScore.toFixed(2)}</span>
+              ) : '—'}
+            </p>
+          </RowMore>
+        </div>
       ),
     },
     {
@@ -1509,25 +1529,6 @@ function UnresolvedPanel({
       key: 'lastSeenAt',
       header: 'Last seen',
       render: (row) => <span className="text-xs text-admin-fg-muted">{fmtTimestamp(row.lastSeenAt)}</span>,
-    },
-    {
-      key: 'language',
-      header: 'Language',
-      render: (row) => <Badge variant="muted" intensity="tinted" size="sm">{row.language}</Badge>,
-    },
-    {
-      key: 'nearest',
-      header: 'Nearest intent when asked',
-      render: (row) => (
-        row.nearestIntentId ? (
-          <div className="text-xs">
-            <p className="font-mono text-admin-fg-strong">{row.nearestIntentId}</p>
-            <p className="tabular-nums text-admin-fg-muted">score {row.nearestScore.toFixed(2)}</p>
-          </div>
-        ) : (
-          <span className="text-xs text-admin-fg-muted">—</span>
-        )
-      ),
     },
     {
       key: 'tier',
@@ -1564,24 +1565,45 @@ function UnresolvedPanel({
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-admin-fg-muted">
-        Questions in the last {windowDays} days that Sami could not resolve, or resolved with low confidence, grouped by
-        wording. Mapping a wording adds it to an intent straight away, so the next learner who asks it is answered from
-        the registry. Only unresolved wording is kept here, and only after an identifying-detail screen.
-      </p>
+      <div className="flex items-center gap-1 text-xs text-admin-fg-muted">
+        <span>Last {windowDays} days, grouped by wording</span>
+        <InfoTip label="About unresolved questions" className="h-7 w-7">
+          Questions Sami could not resolve or resolved with low confidence. Mapping a wording adds it to an intent
+          straight away. Only unresolved wording is kept here, after an identifying-detail screen.
+        </InfoTip>
+      </div>
 
       <AsyncStateWrapper
         status={status}
         onRetry={() => void load()}
         errorMessage={error ?? undefined}
       >
-        <DataTable
-          columns={columns}
-          data={items}
-          keyExtractor={(row) => row.hash}
-          emptyMessage={`No unresolved or low-confidence question in the last ${windowDays} days.`}
-          aria-label="Unresolved Sami questions"
-        />
+        <div className="space-y-4">
+          <KpiStrip>
+            <KpiTile label="Wordings" value={fmtInt(items.length)} size="sm" />
+            <KpiTile label="Times asked" value={fmtInt(items.reduce((sum, item) => sum + item.count, 0))} size="sm" />
+            <KpiTile
+              label="Now resolved"
+              value={fmtInt(items.filter((item) => item.currentTier === 'confident').length)}
+              tone="success"
+              size="sm"
+            />
+            <KpiTile
+              label="Still unresolved"
+              value={fmtInt(items.filter((item) => item.currentTier === 'none').length)}
+              tone={items.some((item) => item.currentTier === 'none') ? 'warning' : 'default'}
+              size="sm"
+            />
+          </KpiStrip>
+
+          <DataTable
+            columns={columns}
+            data={items}
+            keyExtractor={(row) => row.hash}
+            emptyMessage={`Nothing unresolved in the last ${windowDays} days.`}
+            aria-label="Unresolved Sami questions"
+          />
+        </div>
       </AsyncStateWrapper>
 
       {mapping && (
@@ -1660,14 +1682,14 @@ function MapWordingModal({
           onChange={(event) => setText(event.target.value)}
           rows={3}
           maxLength={300}
-          hint="Edit out any name, email or number a learner typed before saving. 1 to 300 characters."
+          hint="Remove any name, email or number first. 1 to 300 characters."
           error={text.length > 0 && !textValid ? 'Wording must be 1 to 300 characters.' : undefined}
         />
 
         <fieldset className="min-w-0">
           <legend className="text-xs font-medium text-admin-fg-muted">Intent</legend>
           <Input
-            label="Search intents"
+            label="Search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Number, id or question"
@@ -1676,7 +1698,7 @@ function MapWordingModal({
           />
           <p className="mt-1 text-xs text-admin-fg-muted">
             {chosen ? `Selected: #${chosen.number} ${chosen.intentId}` : 'Pick the intent this wording means.'}
-            {candidates.length === 50 ? ' Showing the first 50 matches; narrow the search for more.' : ''}
+            {candidates.length === 50 ? ' First 50 matches shown.' : ''}
           </p>
           <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-admin border border-admin-border p-1">
             {candidates.length === 0 ? (
@@ -1712,7 +1734,7 @@ function MapWordingModal({
           value={note}
           onChange={(event) => setNote(event.target.value)}
           maxLength={300}
-          hint="Kept with the audit entry."
+          hint="Kept in the audit log."
         />
 
         {error && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{error}</p>}
@@ -1784,39 +1806,31 @@ function ReportsPanel() {
     {
       key: 'createdAt',
       header: 'Reported',
-      render: (row) => <span className="text-xs text-admin-fg-muted">{fmtTimestamp(row.createdAt)}</span>,
-    },
-    {
-      key: 'message',
-      header: 'Message',
       render: (row) => (
-        <span className="block max-w-[10rem] truncate font-mono text-xs text-admin-fg-muted" title={row.messageId}>
-          {row.messageId}
-        </span>
+        <div className="min-w-0">
+          <span className="text-xs text-admin-fg-muted">{fmtTimestamp(row.createdAt)}</span>
+          <RowMore>
+            <p>
+              <span className="font-medium text-admin-fg-strong">Message:</span>{' '}
+              <span className="break-all font-mono">{row.messageId}</span>
+            </p>
+            <p>
+              <span className="font-medium text-admin-fg-strong">Outcome:</span>{' '}
+              {row.outcome ? capitalise(row.outcome) : '—'}
+              {row.reason && <span className="font-mono"> · {row.reason}</span>}
+            </p>
+          </RowMore>
+        </div>
       ),
     },
     {
       key: 'intent',
       header: 'Intent',
-      render: (row) => <span className="font-mono text-xs text-admin-fg-strong">{row.intentId ?? '—'}</span>,
-    },
-    {
-      key: 'resource',
-      header: 'Resource',
-      render: (row) => <span className="font-mono text-xs text-admin-fg-muted">{row.resourceId ?? '—'}</span>,
-    },
-    {
-      key: 'route',
-      header: 'Route linked',
-      render: (row) => <span className="font-mono text-xs text-admin-fg-strong">{row.route ?? '—'}</span>,
-    },
-    {
-      key: 'outcome',
-      header: 'Outcome',
       render: (row) => (
-        <div className="text-xs">
-          <p className="text-admin-fg-strong">{row.outcome ? capitalise(row.outcome) : '—'}</p>
-          {row.reason && <p className="font-mono text-admin-fg-muted">{row.reason}</p>}
+        <div className="min-w-0 text-xs">
+          <p className="font-mono text-admin-fg-strong">{row.intentId ?? '—'}</p>
+          <p className="font-mono text-admin-fg-muted"><span className="font-sans">Resource </span>{row.resourceId ?? '—'}</p>
+          <p className="font-mono text-admin-fg-muted"><span className="font-sans">Route </span>{row.route ?? '—'}</p>
         </div>
       ),
     },
@@ -1876,11 +1890,37 @@ function ReportsPanel() {
           options={REPORT_FILTER_OPTIONS}
           wrapperClassName="w-48"
         />
-        <p className="max-w-xl text-xs text-admin-fg-muted">
-          Learners press Report wrong link under a Sami answer. Each report is joined to the intent, resource and route
-          Sami resolved for that message, so a wrong mapping can be corrected on the Resources or Intents tab.
-        </p>
+        <InfoTip label="About wrong-link reports">
+          Learners press Report wrong link under a Sami answer. Each report shows the intent, resource and route Sami
+          used, so a wrong mapping can be fixed on the Resources or Intents tab.
+        </InfoTip>
       </div>
+
+      {status === 'success' && (
+        <KpiStrip>
+          <KpiTile
+            label="Open"
+            value={fmtInt(items.filter((item) => item.triageStatus === 'open').length)}
+            tone={items.some((item) => item.triageStatus === 'open') ? 'danger' : 'default'}
+            hint="In this view"
+            size="sm"
+          />
+          <KpiTile
+            label="Triaged"
+            value={fmtInt(items.filter((item) => item.triageStatus === 'triaged').length)}
+            tone="warning"
+            hint="In this view"
+            size="sm"
+          />
+          <KpiTile
+            label="Resolved"
+            value={fmtInt(items.filter((item) => item.triageStatus === 'resolved').length)}
+            tone="success"
+            hint="In this view"
+            size="sm"
+          />
+        </KpiStrip>
+      )}
 
       {actionError && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{actionError}</p>}
 
@@ -1916,14 +1956,14 @@ function rebuildNotice(result: SemanticRebuildResult): string {
   if (!result.started) {
     return 'The server did not start a build. One may already be running, or nothing is missing.';
   }
-  return `${result.full ? 'Rebuild' : 'Build'} started; refresh in a minute. It runs in the background on the server, and ${fmtInt(result.missingBefore)} wordings were missing before it began.`;
+  return `${result.full ? 'Rebuild' : 'Build'} started in the background; refresh in a minute. ${fmtInt(result.missingBefore)} wordings were missing before it began.`;
 }
 
 function repairNotice(result: EmbeddingRepairResult): string {
   if (!result.started) {
     return 'The server did not start a re-embedding pass. One may already be running.';
   }
-  return 'Re-embedding started; refresh in a minute. It runs in the background on the server, and the counts update as it finishes.';
+  return 'Re-embedding started in the background; refresh in a minute. Counts update as it finishes.';
 }
 
 function clipText(value: string, max = 80): string {
@@ -1995,11 +2035,6 @@ function TryQuestionCard() {
         <CardTitle className="text-sm">Try a question</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <p className="text-xs text-admin-fg-muted">
-          Type a learner&apos;s wording to see how the live matcher would settle it: which stage decides, the intent,
-          the resource and route, and what Sami would do.
-        </p>
-
         <form
           className="flex flex-col gap-3 sm:flex-row sm:items-end"
           onSubmit={(event) => {
@@ -2156,7 +2191,7 @@ function ProbeResultView({ result, busy }: { result: NavigationProbeResult; busy
     },
     {
       key: 'deterministic',
-      header: 'Answered without a model',
+      header: 'No model needed',
       render: (row) => (
         <Badge variant={row.deterministic ? 'muted' : 'warning'} intensity="tinted" size="sm">
           {fmtYesNo(row.deterministic)}
@@ -2209,7 +2244,7 @@ function ProbeResultView({ result, busy }: { result: NavigationProbeResult; busy
               </DetailRow>
               <DetailRow label="Question">{result.question ?? '—'}</DetailRow>
               <DetailRow label="Kind">{result.kind ? capitalise(result.kind) : '—'}</DetailRow>
-              <DetailRow label="Answered without a model">{fmtYesNo(result.deterministic)}</DetailRow>
+              <DetailRow label="No model needed">{fmtYesNo(result.deterministic)}</DetailRow>
               <DetailRow label="Answer key"><span className="font-mono">{result.answer_key || '—'}</span></DetailRow>
             </dl>
           ) : (
@@ -2280,12 +2315,9 @@ function ProbeResultView({ result, busy }: { result: NavigationProbeResult; busy
 
       {candidates.length > 0 && (
         <div className="space-y-2">
-          <h3 className={sectionHeading}>Candidates</h3>
-          <p className="text-xs text-admin-fg-muted">
-            {method === 'model_fallback'
-              ? 'The Sami model would choose among these nearest intents.'
-              : 'The nearest intents the matcher considered.'}
-          </p>
+          <h3 className={sectionHeading}>
+            {method === 'model_fallback' ? 'Candidates (the Sami model would choose)' : 'Candidates'}
+          </h3>
           <DataTable
             columns={candidateColumns}
             data={candidates}
@@ -2319,11 +2351,49 @@ function ProbeResultView({ result, busy }: { result: NavigationProbeResult; busy
   );
 }
 
+type MatchSubId = 'match-try' | 'match-index' | 'match-learned';
+
+const MATCH_TABS: Tab[] = [
+  { id: 'match-try', label: 'Try a question' },
+  { id: 'match-index', label: 'Index' },
+  { id: 'match-learned', label: 'Learned wordings' },
+];
+
 /**
- * Hybrid matching: the multilingual embedding index behind the "embedding similarity" stage, its read-only
- * thresholds and calibration, and the wordings the matcher remembered from learner questions.
+ * Hybrid matching: the "Try a question" probe, the multilingual embedding index behind the "embedding
+ * similarity" stage (status, maintenance, read-only thresholds, calibration), and the wordings the matcher
+ * remembered from learner questions. The three sections stay mounted and are hidden, not unmounted, so a probe
+ * result, the index status and the learned-wording filter survive a switch between them. Sub-tab ids differ
+ * from the outer tab ids because `Tabs` derives element ids from them.
  */
 function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) {
+  const [sub, setSub] = useState<MatchSubId>('match-try');
+
+  return (
+    <div className="space-y-4">
+      <Tabs
+        tabs={MATCH_TABS}
+        activeTab={sub}
+        onChange={(id) => setSub(id as MatchSubId)}
+        ariaLabel="Matching sections"
+      />
+
+      <div role="tabpanel" id="tabpanel-match-try" aria-labelledby="tab-match-try" hidden={sub !== 'match-try'}>
+        <TryQuestionCard />
+      </div>
+
+      <div role="tabpanel" id="tabpanel-match-index" aria-labelledby="tab-match-index" hidden={sub !== 'match-index'}>
+        <MatchingIndexPanel />
+      </div>
+
+      <div role="tabpanel" id="tabpanel-match-learned" aria-labelledby="tab-match-learned" hidden={sub !== 'match-learned'}>
+        <LearnedWordingsSection onChanged={onChanged} />
+      </div>
+    </div>
+  );
+}
+
+function MatchingIndexPanel() {
   const [status, setStatus] = useState<PageStatus>('loading');
   const [error, setError] = useState<string | null>(null);
   const [semantic, setSemantic] = useState<SemanticStatus | null>(null);
@@ -2440,8 +2510,6 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
 
   return (
     <div className="space-y-4">
-      <TryQuestionCard />
-
       {notice && (
         <InlineNotice
           message={notice}
@@ -2467,6 +2535,26 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
       >
         {semantic && (
           <div className="space-y-4">
+            <KpiStrip>
+              <KpiTile label="Wordings indexed" value={fmtInt(semantic.wordings)} size="sm" />
+              <KpiTile label="Intents indexed" value={fmtInt(semantic.intents)} size="sm" />
+              <KpiTile
+                label="Missing"
+                value={fmtInt(semantic.missing)}
+                tone={semantic.missing > 0 ? 'warning' : 'success'}
+                size="sm"
+              />
+              {embeddingCalls && (
+                <KpiTile
+                  label="Embed calls, 30 days"
+                  value={fmtInt(embeddingCalls.success)}
+                  tone={embeddingCalls.failed > 0 ? 'warning' : 'default'}
+                  hint={`${fmtInt(embeddingCalls.failed)} failed`}
+                  size="sm"
+                />
+              )}
+            </KpiStrip>
+
             <div className="grid gap-4 lg:grid-cols-2">
               <Card>
                 <CardHeader>
@@ -2489,8 +2577,8 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
                     >
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
                       <p>
-                        No embedding provider is configured, so the embedding-similarity stage is inactive. The fixed
-                        vocabulary and the Sami model fallback still run.
+                        No embedding provider: the similarity stage is inactive. Fixed vocabulary and the Sami model
+                        fallback still run.
                       </p>
                     </div>
                   )}
@@ -2498,27 +2586,20 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
                   {embeddingRefused && (
                     <InlineNotice
                       tone="warning"
-                      message="No embedding call has succeeded in 30 days: the platform's embedding path is probably being refused; see the Sami query bank doc, section 3A."
+                      message="No embedding call has succeeded in 30 days: the embedding path is probably being refused (Sami query bank doc, section 3A)."
                     />
                   )}
 
                   {vectors && vectors.unverified > 0 && (
                     <InlineNotice
                       tone="info"
-                      message={`${fmtInt(vectors.unverified)} of ${fmtInt(vectors.chunks)} knowledge chunks await re-embedding; the background repair runs every 10 minutes.`}
+                      message={`${fmtInt(vectors.unverified)} of ${fmtInt(vectors.chunks)} knowledge chunks await re-embedding; repair runs every 10 minutes.`}
                     />
                   )}
 
                   <dl className="space-y-1 text-xs">
                     <DetailRow label="Embedding model">
                       <span className="font-mono">{semantic.modelId ?? '—'}</span>
-                    </DetailRow>
-                    <DetailRow label="Wordings indexed">{fmtInt(semantic.wordings)}</DetailRow>
-                    <DetailRow label="Intents indexed">{fmtInt(semantic.intents)}</DetailRow>
-                    <DetailRow label="Missing">
-                      <span className={semantic.missing > 0 ? 'text-amber-700 dark:text-amber-300' : undefined}>
-                        {fmtInt(semantic.missing)}
-                      </span>
                     </DetailRow>
                     <DetailRow label="Loaded">{fmtTimestamp(semantic.loadedAt)}</DetailRow>
                     {vectors && (
@@ -2532,14 +2613,6 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
                           {fmtInt(vectors.withoutVector)} without vector
                         </span>
                         {vectors.label && <span className="block text-admin-fg-muted">{vectors.label}</span>}
-                      </DetailRow>
-                    )}
-                    {embeddingCalls && (
-                      <DetailRow label="Embedding calls, 30 days">
-                        {fmtInt(embeddingCalls.success)} succeeded /{' '}
-                        <span className={embeddingCalls.failed > 0 ? 'text-amber-700 dark:text-amber-300' : undefined}>
-                          {fmtInt(embeddingCalls.failed)} failed
-                        </span>
                       </DetailRow>
                     )}
                   </dl>
@@ -2569,7 +2642,7 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
                       {otherStoresPending && semantic.providerConfigured && (
                         <InlineNotice
                           tone="info"
-                          message="Re-embedding runs automatically every 10 minutes; use Re-embed now to start a pass immediately."
+                          message="Re-embedding runs every 10 minutes; Re-embed now starts a pass at once."
                         />
                       )}
                     </section>
@@ -2587,16 +2660,17 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
 
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-sm">Maintain the index</CardTitle>
+                  <CardTitle className="flex items-center gap-1 text-sm">
+                    Maintain
+                    <InfoTip label="About index maintenance" className="h-7 w-7">
+                      Builds run in the background on the server. Build missing embeds only wordings with no vector
+                      yet; Rebuild all re-embeds every one. Re-embed now runs the background pass at once: knowledge
+                      chunks, codebase index, Writing scenario exemplars and recording chunks. Calibrate scores the
+                      index against past learner wordings.
+                    </InfoTip>
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  <p className="text-xs text-admin-fg-muted">
-                    Builds embed wordings through the embedding provider and run in the background on the server.
-                    Build missing embeds only the wordings with no vector yet; Rebuild all re-embeds every one.
-                    Re-embed now runs the background re-embedding pass at once: knowledge chunks, the codebase
-                    index, Writing scenario exemplars and recording chunks. Calibrate scores the index against past
-                    learner wordings.
-                  </p>
                   <div className="flex flex-wrap gap-2">
                     <Button
                       size="md"
@@ -2650,7 +2724,7 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
                   </div>
                   {!semantic.providerConfigured && (
                     <p className="text-xs text-admin-fg-muted">
-                      Building needs an embedding provider; the build buttons are off until one is configured.
+                      Build buttons are off until an embedding provider is configured.
                     </p>
                   )}
                   {actionError && (
@@ -2662,13 +2736,15 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
 
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm">Matching thresholds</CardTitle>
+                <CardTitle className="flex items-center gap-1 text-sm">
+                  Thresholds
+                  <InfoTip label="About matching thresholds" className="h-7 w-7">
+                    Read-only: the API fixes these values. Calibrate shows what each accept score would have done on
+                    past learner wordings.
+                  </InfoTip>
+                </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-2 p-0 pt-0">
-                <p className="px-4 text-xs text-admin-fg-muted sm:px-5">
-                  Read-only: the API fixes these values. Calibrate shows what each accept score would have done on past
-                  learner wordings.
-                </p>
+              <CardContent className="p-0 pt-0">
                 <DataTable
                   columns={thresholdColumns}
                   data={THRESHOLD_ROWS}
@@ -2683,8 +2759,6 @@ function MatchingPanel({ onChanged }: { onChanged: (message: string) => void }) 
           </div>
         )}
       </AsyncStateWrapper>
-
-      <LearnedWordingsSection onChanged={onChanged} />
 
       {confirmRebuild && semantic && (
         <RebuildAllModal
@@ -2749,15 +2823,21 @@ function CalibrationCard({ calibration }: { calibration: SemanticCalibration }) 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm">Calibration</CardTitle>
+        <CardTitle className="flex items-center gap-1 text-sm">
+          Calibration
+          <InfoTip label="About calibration" className="h-7 w-7">
+            Precision: share of accepted wordings that resolved to the right intent. Coverage: share of all scored
+            wordings the score accepts without asking the model.
+          </InfoTip>
+        </CardTitle>
       </CardHeader>
       <CardContent className="space-y-2 p-0 pt-0">
         <p className="px-4 text-xs text-admin-fg-strong sm:px-5">
-          {fmtInt(calibration.samples)} past wordings scored with an accept margin of {calibration.margin.toFixed(2)}.
-          The matcher currently accepts at {calibration.acceptScore.toFixed(2)}.{' '}
+          {fmtInt(calibration.samples)} past wordings, accept margin {calibration.margin.toFixed(2)}. Accepting at{' '}
+          {calibration.acceptScore.toFixed(2)}.{' '}
           {recommended !== null
-            ? `Recommended accept score: ${recommended.toFixed(2)}.`
-            : 'No score has enough accepted wordings at high precision to recommend yet.'}
+            ? `Recommended: ${recommended.toFixed(2)}.`
+            : 'Not enough high-precision wordings to recommend a score yet.'}
         </p>
         <DataTable
           columns={columns}
@@ -2766,10 +2846,6 @@ function CalibrationCard({ calibration }: { calibration: SemanticCalibration }) 
           emptyMessage="No calibration row was returned."
           aria-label="Calibration by accept score"
         />
-        <p className="px-4 pb-4 text-xs text-admin-fg-muted sm:px-5 sm:pb-5">
-          Precision is the share of accepted wordings that resolved to the right intent. Coverage is the share of all
-          scored wordings the score accepts without asking the model.
-        </p>
       </CardContent>
     </Card>
   );
@@ -2805,9 +2881,8 @@ function RebuildAllModal({
           Re-embed all <span className="font-semibold tabular-nums">{fmtInt(wordings)}</span> wordings?
         </p>
         <p className="text-xs text-admin-fg-muted">
-          Every wording is sent to the embedding provider again, which takes a while and uses provider calls. It runs
-          in the background on the server. Use it after the embedding model changes; Build missing is enough for new
-          wordings.
+          Every wording goes to the embedding provider again: it takes a while, uses provider calls and runs in the
+          background. Use it after the embedding model changes; Build missing is enough for new wordings.
         </p>
         {error && <p role="alert" className="break-words text-xs text-red-700 dark:text-red-300">{error}</p>}
         <div className="flex justify-end gap-2">
@@ -2886,7 +2961,18 @@ function LearnedWordingsSection({ onChanged }: { onChanged: (message: string) =>
       key: 'text',
       header: 'Wording',
       render: (row) => (
-        <span className="block max-w-md whitespace-normal break-words text-sm text-admin-fg-strong">{row.text}</span>
+        <div className="min-w-0">
+          <span className="block max-w-md whitespace-normal break-words text-sm text-admin-fg-strong">{row.text}</span>
+          <RowMore>
+            <p>
+              <span className="font-medium text-admin-fg-strong">Method:</span> {capitalise(row.method)}
+            </p>
+            <p>
+              <span className="font-medium text-admin-fg-strong">Score:</span>{' '}
+              <span className="tabular-nums">{row.score.toFixed(2)}</span>
+            </p>
+          </RowMore>
+        </div>
       ),
     },
     {
@@ -2903,16 +2989,6 @@ function LearnedWordingsSection({ onChanged }: { onChanged: (message: string) =>
           )}
         </div>
       ),
-    },
-    {
-      key: 'method',
-      header: 'Method',
-      render: (row) => <Badge variant="muted" intensity="tinted" size="sm">{capitalise(row.method)}</Badge>,
-    },
-    {
-      key: 'score',
-      header: 'Score',
-      render: (row) => <span className="tabular-nums text-admin-fg-strong">{row.score.toFixed(2)}</span>,
     },
     {
       key: 'hits',
@@ -2991,12 +3067,11 @@ function LearnedWordingsSection({ onChanged }: { onChanged: (message: string) =>
               Refresh
             </Button>
           </div>
-          <p className="max-w-xl text-xs text-admin-fg-muted">
+          <InfoTip label="About learned wordings">
             Active wordings are remembered answers: the next learner who asks the same thing is answered without
             running the matcher again. A wording that keeps resolving with no wrong-link report is promoted to the
-            registry automatically; promote one by hand once you have checked it, or reject one that points to the
-            wrong place.
-          </p>
+            registry automatically. Promote one by hand once checked, or reject one that points to the wrong place.
+          </InfoTip>
         </div>
 
         {actionError && (
@@ -3008,13 +3083,38 @@ function LearnedWordingsSection({ onChanged }: { onChanged: (message: string) =>
           onRetry={() => void load()}
           errorMessage={error ?? undefined}
         >
-          <DataTable
-            columns={columns}
-            data={items}
-            keyExtractor={(row) => row.id}
-            emptyMessage={filter === 'all' ? 'No wording has been learned yet.' : `No ${filter} learned wording.`}
-            aria-label="Learned wordings"
-          />
+          <div className="space-y-4">
+            <KpiStrip>
+              <KpiTile
+                label="Active"
+                value={fmtInt(items.filter((item) => item.status === 'active').length)}
+                tone="info"
+                hint="In this view"
+                size="sm"
+              />
+              <KpiTile
+                label="Promoted"
+                value={fmtInt(items.filter((item) => item.status === 'promoted').length)}
+                tone="success"
+                hint="In this view"
+                size="sm"
+              />
+              <KpiTile
+                label="Rejected"
+                value={fmtInt(items.filter((item) => item.status === 'rejected').length)}
+                hint="In this view"
+                size="sm"
+              />
+            </KpiStrip>
+
+            <DataTable
+              columns={columns}
+              data={items}
+              keyExtractor={(row) => row.id}
+              emptyMessage={filter === 'all' ? 'No wording has been learned yet.' : `No ${filter} learned wording.`}
+              aria-label="Learned wordings"
+            />
+          </div>
         </AsyncStateWrapper>
       </CardContent>
 
@@ -3109,20 +3209,22 @@ function SelfCheckPanel() {
     <div className="space-y-4">
       <Card>
         <CardContent className="space-y-3 pt-4 sm:pt-5">
-          <p className="text-xs text-admin-fg-muted">
-            On-demand, admin-only; runs on the server; never in CI. It replays the golden question pack through the live
-            matcher and checks every resource route against the deployed build. It calls no AI provider. A run also
-            records when and against which build each route was confirmed.
-          </p>
-          <Button
-            size="md"
-            loading={running}
-            loadingText="Running…"
-            startIcon={<Play className="h-4 w-4" />}
-            onClick={() => void run()}
-          >
-            Run regression pack
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="md"
+              loading={running}
+              loadingText="Running…"
+              startIcon={<Play className="h-4 w-4" />}
+              onClick={() => void run()}
+            >
+              Run regression pack
+            </Button>
+            <InfoTip label="About the self-check">
+              On demand, admin-only, runs on the server, never in CI. Replays the golden question pack through the live
+              matcher and checks every route against the deployed build. Calls no AI provider. A run records when and
+              against which build each route was confirmed.
+            </InfoTip>
+          </div>
           {error && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{error}</p>}
         </CardContent>
       </Card>

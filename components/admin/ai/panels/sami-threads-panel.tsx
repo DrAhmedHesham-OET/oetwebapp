@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { MessageSquare, Archive, Eye, ShieldCheck } from 'lucide-react';
+import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Input, Select } from '@/components/ui/form-controls';
@@ -138,7 +140,7 @@ export default function AiAssistantThreadsPage() {
       <AdminTableLayout title="AI Assistant Threads" eyebrow="AI Assistant" breadcrumbs={breadcrumbs}>
         <EmptyState
           title="Admin access required"
-          description="Sign in with an admin account to view this page."
+          description="Sign in as an admin."
           illustration={<ShieldCheck className="h-8 w-8" />}
         />
       </AdminTableLayout>
@@ -151,16 +153,26 @@ export default function AiAssistantThreadsPage() {
       header: 'User',
       render: (row) => (
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-admin-fg-strong">{row.userName}</p>
+          <p className="flex items-center gap-1.5">
+            <span className="truncate text-sm font-medium text-admin-fg-strong">{row.userName}</span>
+            <Badge variant="primary" intensity="tinted" size="sm">{row.userRole}</Badge>
+          </p>
           <p className="truncate text-xs text-admin-fg-muted">{row.userId}</p>
         </div>
       ),
     },
-    { key: 'userRole', header: 'Role', render: (row) => <Badge variant="primary" intensity="tinted" size="sm">{row.userRole}</Badge> },
     { key: 'title', header: 'Title', render: (row) => <span className="text-sm text-admin-fg-default">{row.title || 'Untitled'}</span> },
     { key: 'messageCount', header: 'Messages', render: (row) => <span className="text-sm tabular-nums text-admin-fg-default">{row.messageCount}</span> },
-    { key: 'createdAt', header: 'Created', render: (row) => <span className="text-xs text-admin-fg-muted">{new Date(row.createdAt).toLocaleDateString()}</span> },
-    { key: 'lastActiveAt', header: 'Last Active', render: (row) => <span className="text-xs text-admin-fg-muted">{new Date(row.lastActiveAt).toLocaleString()}</span> },
+    {
+      key: 'lastActiveAt',
+      header: 'Last active',
+      render: (row) => (
+        <div>
+          <p className="text-xs text-admin-fg-muted">{new Date(row.lastActiveAt).toLocaleString()}</p>
+          <p className="text-xs text-admin-fg-muted">Created {new Date(row.createdAt).toLocaleDateString()}</p>
+        </div>
+      ),
+    },
     { key: 'status', header: 'Status', render: (row) => <Badge variant={statusBadgeVariant(row.status)} intensity="tinted" size="sm">{row.status}</Badge> },
     {
       key: 'actions' as keyof ThreadRow,
@@ -183,19 +195,37 @@ export default function AiAssistantThreadsPage() {
   ];
 
   const totalPages = Math.ceil(totalCount / pageSize);
+  const activeCount = threads.filter((t) => t.status === 'active').length;
+  const archivedCount = threads.filter((t) => t.status === 'archived').length;
+  const terminatedCount = threads.filter((t) => t.status === 'terminated').length;
 
   return (
     <AdminTableLayout
       title="AI Assistant Threads"
-      description="Browse, filter, and archive conversation threads across all users and roles."
+      description="Browse, filter and archive Sami threads."
       eyebrow="AI Assistant"
       breadcrumbs={breadcrumbs}
       banner={
+        <div className="space-y-4">
+        {status === 'error' ? null : (
+          <KpiStrip>
+            <KpiTile label="Threads" value={totalCount.toLocaleString()} tone="primary" hint="Matching filters" loading={status === 'loading'} />
+            <KpiTile label="Active" value={activeCount} tone="success" hint="On this page" loading={status === 'loading'} />
+            <KpiTile label="Archived" value={archivedCount} hint="On this page" loading={status === 'loading'} />
+            <KpiTile
+              label="Terminated"
+              value={terminatedCount}
+              tone={terminatedCount > 0 ? 'danger' : 'default'}
+              hint="On this page"
+              loading={status === 'loading'}
+            />
+          </KpiStrip>
+        )}
         <div className="rounded-admin border border-admin-border bg-admin-bg-surface p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <h2 className="text-sm font-bold text-admin-fg-strong">
               <MessageSquare className="mr-2 inline-block h-4 w-4 text-admin-fg-muted" />
-              All Threads ({totalCount})
+              Threads
             </h2>
             <div className="flex flex-wrap items-center gap-2">
               <Select
@@ -229,6 +259,7 @@ export default function AiAssistantThreadsPage() {
               />
             </div>
           </div>
+        </div>
         </div>
       }
       footer={
@@ -276,7 +307,7 @@ export default function AiAssistantThreadsPage() {
       {toast && <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} />}
 
       {archiveTarget && (
-        <Modal open onClose={() => setArchiveTarget(null)} title="Archive Thread">
+        <Modal open onClose={() => setArchiveTarget(null)} title="Archive thread">
           <div className="p-4">
             <p className="text-sm text-admin-fg-strong">
               Are you sure you want to archive the thread <span className="font-semibold">&ldquo;{archiveTarget.title || 'Untitled'}&rdquo;</span> by {archiveTarget.userName}?
@@ -287,7 +318,7 @@ export default function AiAssistantThreadsPage() {
             <div className="mt-4 flex justify-end gap-2">
               <Button variant="ghost" size="sm" onClick={() => setArchiveTarget(null)}>Cancel</Button>
               <Button variant="destructive" size="sm" onClick={handleArchive} disabled={archiving}>
-                {archiving ? 'Archiving…' : 'Archive Thread'}
+                {archiving ? 'Archiving…' : 'Archive'}
               </Button>
             </div>
           </div>

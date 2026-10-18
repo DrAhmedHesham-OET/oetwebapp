@@ -124,12 +124,11 @@ export function VoiceNoteTests({
     <div className="space-y-3 rounded-admin border border-[var(--admin-border)] p-3">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-[var(--admin-fg-muted)]">
-          Test 7 - voice notes (English, Egyptian Arabic, mixed)
+          Test 7 - voice notes
         </p>
         <p className="mt-1 text-xs text-[var(--admin-fg-muted)]">
-          Each note is transcribed once with automatic language detection, then every route receives the identical
-          transcript. Upload a recording, or leave the file empty to have the platform speak the script (a known text
-          lets accuracy be measured; synthetic speech is cleaner than a real voice note).
+          Each note is transcribed once; every route gets the same transcript. Upload a recording, or leave the file
+          empty to have the platform speak the script (synthetic speech is cleaner than a real voice note).
         </p>
       </div>
 
@@ -137,7 +136,7 @@ export function VoiceNoteTests({
         <div key={slot.key} className="space-y-2 border-t border-[var(--admin-border)] pt-3 first:border-t-0 first:pt-0">
           <p className="text-xs font-medium text-[var(--admin-fg-strong)]">{slot.label}</p>
           <label className="block text-xs text-[var(--admin-fg-muted)]">
-            Script to speak (used when no file is chosen)
+            Script to speak (when no file is chosen)
             <textarea
               dir="auto"
               rows={2}
@@ -148,7 +147,7 @@ export function VoiceNoteTests({
             />
           </label>
           <label className="block text-xs text-[var(--admin-fg-muted)]">
-            Reference transcript (what was really said; optional)
+            Reference transcript (optional)
             <textarea
               dir="auto"
               rows={2}

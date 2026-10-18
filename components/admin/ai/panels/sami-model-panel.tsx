@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Save, ShieldCheck } from 'lucide-react';
-import { AdminSettingsLayout, SettingsSection } from '@/components/admin/layout/admin-settings-layout';
+import { AdminSettingsLayout } from '@/components/admin/layout/admin-settings-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
@@ -82,9 +82,9 @@ type ToastState = { variant: 'success' | 'error'; message: string } | null;
 
 const TABS = [
   { id: 'models', label: 'Models' },
-  { id: 'tools', label: 'Tool Access' },
-  { id: 'prompts', label: 'System Prompts' },
-  { id: 'rate-limits', label: 'Rate Limiting' },
+  { id: 'tools', label: 'Tools' },
+  { id: 'prompts', label: 'Prompts' },
+  { id: 'rate-limits', label: 'Rate limits' },
 ];
 
 export default function AiAssistantConfigPage() {
@@ -145,7 +145,7 @@ export default function AiAssistantConfigPage() {
       );
       setToast({
         variant: 'success',
-        message: result?.message ?? 'Configuration saved successfully',
+        message: result?.message ?? 'Saved.',
       });
     } catch (error) {
       setToast({
@@ -206,13 +206,13 @@ export default function AiAssistantConfigPage() {
   return (
     <AdminSettingsLayout
       title="AI Assistant Configuration"
-      description="Configure per-role model selection, tool access, system prompts, and rate limiting."
+      description="Model, tools, prompts and rate limits for each role."
       eyebrow="AI Assistant"
       breadcrumbs={breadcrumbs}
       actions={
         <Button variant="primary" onClick={handleSave} disabled={saving || !config || status === 'error'} size="sm">
           <Save className="h-4 w-4" />
-          {saving ? 'Saving…' : 'Save Configuration'}
+          {saving ? 'Saving…' : 'Save'}
         </Button>
       }
     >
@@ -220,25 +220,22 @@ export default function AiAssistantConfigPage() {
 
       <AsyncStateWrapper
         status={status}
-        errorMessage="AI Assistant configuration isn't available yet. This admin surface hasn't been built on the backend, so there's nothing to load or save here. Use the AI Assistant monitoring and safety pages in the meantime."
+        onRetry={loadConfig}
+        errorMessage="Could not load the Sami configuration. Try again."
       >
         {config && (
           <>
-            <SettingsSection title="Section" description="Choose what to configure.">
-              <Tabs tabs={TABS} activeTab={activeTab} onChange={setActiveTab} />
-            </SettingsSection>
+            <Tabs tabs={TABS} activeTab={activeTab} onChange={setActiveTab} ariaLabel="Sami settings sections" className="mb-4" />
 
             {activeTab === 'models' && (
               <div className="space-y-4">
                 <p className="text-xs text-admin-fg-muted">
-                  This is the global default: it applies to every candidate (and to admins and tutors under their own
-                  card) until a conversation is pinned to another model. There is no per-candidate model setting yet.
-                  Click Save Configuration after changing a model.
+                  Global default for every conversation until one is pinned to another model. Save after changing.
                 </p>
                 {config.openCode && (
                   <p className="rounded-admin border border-admin-border bg-admin-bg-subtle px-3 py-2 text-xs text-admin-fg-muted">
                     {config.openCode.ready
-                      ? `OpenCode Go is connected (${config.openCode.modelCount} models, ${config.openCode.verified ? 'verified by the live check' : 'not live-checked yet'}). The same models are offered for admins, tutors and candidates; candidates never see which model answers.`
+                      ? `OpenCode Go connected (${config.openCode.modelCount} models, ${config.openCode.verified ? 'verified by the live check' : 'not live-checked yet'}). Same models for admins, tutors and candidates; candidates never see which model answers.`
                       : `OpenCode Go is not available yet: ${config.openCode.message ?? 'not configured'}`}
                   </p>
                 )}
@@ -248,11 +245,11 @@ export default function AiAssistantConfigPage() {
                     <CardContent className="p-4">
                       <div className="mb-3 flex items-center gap-2">
                         <Badge variant="primary" intensity="tinted">{ROLE_LABELS[rc.role] ?? rc.role}</Badge>
-                        <span className="text-sm font-bold text-admin-fg-strong">Model / provider</span>
+                        <span className="text-sm font-bold text-admin-fg-strong">Model</span>
                       </div>
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         <div>
-                          <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Model</label>
+                          <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Main model</label>
                           <Select
                             value={splitEffort(rc.model).base}
                             onChange={(e) => {
@@ -291,7 +288,7 @@ export default function AiAssistantConfigPage() {
                           />
                           {effortOptions(config, rc.fallbackModel ?? '').length > 0 && (
                             <div className="mt-2">
-                              <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Fallback reasoning effort</label>
+                              <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Fallback effort</label>
                               <Select
                                 value={splitEffort(rc.fallbackModel ?? '').effort}
                                 onChange={(e) => {
@@ -303,7 +300,7 @@ export default function AiAssistantConfigPage() {
                               />
                             </div>
                           )}
-                          <p className="mt-1 text-3xs text-admin-fg-muted">Used only when the main model fails.</p>
+                          <p className="mt-1 text-3xs text-admin-fg-muted">Used only if the main model fails.</p>
                         </div>
                       </div>
                     </CardContent>
@@ -318,8 +315,8 @@ export default function AiAssistantConfigPage() {
                   <Card key={rc.role}>
                     <CardContent className="p-4">
                       <div className="mb-3 flex items-center gap-2">
-                        <Badge variant="primary" intensity="tinted">{rc.role}</Badge>
-                        <span className="text-sm font-bold text-admin-fg-strong">Available Tools</span>
+                        <Badge variant="primary" intensity="tinted">{ROLE_LABELS[rc.role] ?? rc.role}</Badge>
+                        <span className="text-sm font-bold text-admin-fg-strong">Tools</span>
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {config.availableTools.map((tool) => {
@@ -351,9 +348,9 @@ export default function AiAssistantConfigPage() {
                   <Card key={rc.role}>
                     <CardContent className="p-4">
                       <div className="mb-3 flex items-center gap-2">
-                        <Badge variant="primary" intensity="tinted">{rc.role}</Badge>
-                        <span className="text-sm font-bold text-admin-fg-strong">System Prompt</span>
-                        <Badge variant="warning" intensity="tinted" size="sm">Not yet implemented</Badge>
+                        <Badge variant="primary" intensity="tinted">{ROLE_LABELS[rc.role] ?? rc.role}</Badge>
+                        <span className="text-sm font-bold text-admin-fg-strong">Prompt</span>
+                        <Badge variant="warning" intensity="tinted" size="sm">Not implemented, not saved</Badge>
                       </div>
                       <textarea
                         value={rc.systemPrompt}
@@ -363,7 +360,7 @@ export default function AiAssistantConfigPage() {
                         className="w-full rounded-admin border border-admin-border bg-admin-bg-surface p-3 text-sm text-admin-fg-strong placeholder:text-admin-fg-muted focus:border-[var(--admin-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--admin-primary)] disabled:opacity-60"
                         placeholder={`System prompt for ${rc.role} role…`}
                       />
-                      <p className="mt-1 text-xs text-admin-fg-muted">{rc.systemPrompt.length} characters — editing here has no effect; this tab is not wired to storage yet.</p>
+                      <p className="mt-1 text-xs text-admin-fg-muted">{rc.systemPrompt.length} characters. Editing has no effect.</p>
                     </CardContent>
                   </Card>
                 ))}
@@ -376,13 +373,13 @@ export default function AiAssistantConfigPage() {
                   <Card key={rc.role}>
                     <CardContent className="p-4">
                       <div className="mb-3 flex items-center gap-2">
-                        <Badge variant="primary" intensity="tinted">{rc.role}</Badge>
-                        <span className="text-sm font-bold text-admin-fg-strong">Rate Limiting</span>
-                        <Badge variant="warning" intensity="tinted" size="sm">Not yet implemented</Badge>
+                        <Badge variant="primary" intensity="tinted">{ROLE_LABELS[rc.role] ?? rc.role}</Badge>
+                        <span className="text-sm font-bold text-admin-fg-strong">Rate limits</span>
+                        <Badge variant="warning" intensity="tinted" size="sm">Not implemented, not saved</Badge>
                       </div>
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div>
-                          <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Requests per Minute</label>
+                          <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Requests per minute</label>
                           <Input
                             type="number"
                             value={rc.rateLimitPerMinute}
@@ -390,10 +387,9 @@ export default function AiAssistantConfigPage() {
                             className="h-8 text-xs"
                             disabled
                           />
-                          <p className="mt-1 text-3xs text-admin-fg-muted">Not yet implemented — not saved.</p>
                         </div>
                         <div>
-                          <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Requests per Hour</label>
+                          <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Requests per hour</label>
                           <Input
                             type="number"
                             value={rc.rateLimitPerHour}
@@ -401,7 +397,6 @@ export default function AiAssistantConfigPage() {
                             className="h-8 text-xs"
                             disabled
                           />
-                          <p className="mt-1 text-3xs text-admin-fg-muted">Not yet implemented — not saved.</p>
                         </div>
                       </div>
                     </CardContent>

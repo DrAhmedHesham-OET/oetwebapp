@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Bot, RotateCcw, Search, ShieldCheck, UserCheck, UserCog, UserX } from 'lucide-react';
+import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Modal } from '@/components/ui/modal';
+import { TabPanel, Tabs, type Tab } from '@/components/ui/tabs';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import { apiClient } from '@/lib/api';
 
@@ -45,6 +48,11 @@ interface UserAccessRow {
 
 type PageStatus = 'loading' | 'success' | 'error';
 type UserStatus = 'idle' | 'loading' | 'success' | 'error';
+
+const ACCESS_TABS: Tab[] = [
+  { id: 'plans', label: 'Plans' },
+  { id: 'learners', label: 'Learners' },
+];
 
 const SOURCE_LABELS: Record<string, string> = {
   package_included: 'Included in package',
@@ -90,6 +98,7 @@ export default function CompanionAccessPage() {
   const [rows, setRows] = useState<PlanAccessRow[]>([]);
   const [revokeTarget, setRevokeTarget] = useState<PlanAccessRow | null>(null);
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState('plans');
 
   // ── Per-learner lookup (SAMI §9) ──────────────────────────────────────────
   const [userQuery, setUserQuery] = useState('');
@@ -198,6 +207,8 @@ export default function CompanionAccessPage() {
   }
 
   const grantedCount = rows.filter((row) => row.effective).length;
+  const grantedHere = rows.filter((row) => row.source === 'override' && row.overrideEnabled).length;
+  const revokedHere = rows.filter((row) => row.source === 'override' && !row.overrideEnabled).length;
 
   const columns: Column<PlanAccessRow>[] = [
     {
@@ -284,204 +295,215 @@ export default function CompanionAccessPage() {
   return (
     <AdminTableLayout
       title="Companion Plan Access"
-      description="Choose which plans unlock the AI Learning Companion. Catalog-managed plans survive deploys; changes here apply immediately and beat the catalog."
+      description="Plan changes apply at once and beat the catalog."
       eyebrow="Learning Companion"
       breadcrumbs={breadcrumbs}
       banner={
-        <div className="rounded-admin border border-admin-border bg-admin-bg-surface p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="text-sm font-bold text-admin-fg-strong">
-              <Bot className="mr-2 inline-block h-4 w-4 text-admin-fg-muted" />
-              {grantedCount} of {rows.length} plans grant access
-            </h2>
-            <p className="text-xs text-admin-fg-muted">
-              Disabling removes the companion for every learner on that plan.
-            </p>
-          </div>
-        </div>
+        rows.length > 0 ? (
+          <KpiStrip>
+            <KpiTile
+              label="Plans with Sami"
+              value={`${grantedCount} of ${rows.length}`}
+              tone={grantedCount > 0 ? 'success' : 'warning'}
+              icon={<Bot className="h-4 w-4" />}
+            />
+            <KpiTile label="Granted here" value={grantedHere} hint="override on" />
+            <KpiTile
+              label="Revoked here"
+              value={revokedHere}
+              tone={revokedHere > 0 ? 'warning' : 'default'}
+              hint="override off"
+            />
+          </KpiStrip>
+        ) : undefined
       }
     >
-      <AsyncStateWrapper status={status} onRetry={loadAccess}>
-        <DataTable
-          columns={columns}
-          data={rows}
-          keyExtractor={(row) => row.planCode}
-          emptyMessage="No plans found"
-        />
-      </AsyncStateWrapper>
+      <Tabs tabs={ACCESS_TABS} activeTab={tab} onChange={setTab} ariaLabel="Companion access sections" className="mb-4" />
 
-      {/* ── Per-learner access (SAMI §9) ────────────────────────────────────
-          Eligibility auto-enables from the package; this is the administrative
-          override for the cases the package rule cannot cover — a learner who
-          should have Sami without the package, or one who must be stopped
-          despite having it. */}
-      <div className="mt-6 rounded-admin border border-admin-border bg-admin-bg-surface p-4">
-        <h2 className="text-sm font-bold text-admin-fg-strong">
-          <UserCog className="mr-2 inline-block h-4 w-4 text-admin-fg-muted" />
-          Per-learner access
-        </h2>
-        <p className="mt-1 text-xs text-admin-fg-muted">
-          An eligible package enables Sami automatically. Use this to override a single
-          learner either way; the override beats the package rule in both directions.
-        </p>
+      <TabPanel id="plans" activeTab={tab}>
+        <AsyncStateWrapper status={status} onRetry={loadAccess}>
+          <DataTable
+            columns={columns}
+            data={rows}
+            keyExtractor={(row) => row.planCode}
+            emptyMessage="No plans found"
+          />
+        </AsyncStateWrapper>
+      </TabPanel>
 
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
-          <label className="min-w-0 flex-1">
-            <span className="block text-xs font-medium text-admin-fg-muted">Learner user ID</span>
-            <input
-              type="text"
-              value={userQuery}
-              onChange={(e) => setUserQuery(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') void lookupUser(userQuery); }}
-              placeholder="learner_…"
-              className="mt-1 w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm text-admin-fg-strong"
-            />
-          </label>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={userStatus === 'loading' || !userQuery.trim()}
-            onClick={() => void lookupUser(userQuery)}
-          >
-            <Search className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-            {userStatus === 'loading' ? 'Reading…' : 'Check access'}
-          </Button>
-        </div>
+      <TabPanel id="learners" activeTab={tab}>
+        {/* ── Per-learner access (SAMI §9) ────────────────────────────────────
+            Eligibility auto-enables from the package; this is the administrative
+            override for the cases the package rule cannot cover — a learner who
+            should have Sami without the package, or one who must be stopped
+            despite having it. */}
+        <div className="rounded-admin border border-admin-border bg-admin-bg-surface p-4">
+          <h2 className="text-sm font-bold text-admin-fg-strong">
+            <UserCog className="mr-2 inline-block h-4 w-4 text-admin-fg-muted" />
+            Learner access
+          </h2>
+          <p className="mt-1 text-xs text-admin-fg-muted">
+            An eligible package enables Sami automatically. An override beats the package rule either way.
+          </p>
 
-        {userError && (
-          <p className="mt-3 text-xs text-red-700 dark:text-red-300" role="alert">{userError}</p>
-        )}
-
-        {userRow && (
-          <div className="mt-4 border-t border-admin-border pt-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={userRow.effective ? 'success' : 'default'} intensity="tinted" size="sm">
-                {userRow.effective ? 'Sami available' : 'Sami blocked'}
-              </Badge>
-              <Badge variant="default" intensity="tinted" size="sm">
-                {SOURCE_LABELS[userRow.source ?? 'none'] ?? userRow.source ?? 'No access'}
-              </Badge>
-              <span className="text-xs text-admin-fg-muted">
-                {REASON_LABELS[userRow.reason] ?? userRow.reason}
-                {userRow.planName ? ` · ${userRow.planName}` : ''}
-              </span>
-            </div>
-
-            <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
-              <div className="flex justify-between gap-2">
-                <dt className="text-admin-fg-muted">User</dt>
-                <dd className="truncate text-admin-fg-strong">{userRow.userId}</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-admin-fg-muted">Manual override</dt>
-                <dd className="text-admin-fg-strong">
-                  {userRow.overrideEnabled === null
-                    ? 'None'
-                    : userRow.overrideEnabled ? 'Enabled' : 'Disabled'}
-                </dd>
-              </div>
-              {userRow.overrideSource && (
-                <div className="flex justify-between gap-2">
-                  <dt className="text-admin-fg-muted">Override source</dt>
-                  <dd className="text-admin-fg-strong">
-                    {SOURCE_LABELS[userRow.overrideSource] ?? userRow.overrideSource}
-                  </dd>
-                </div>
-              )}
-              {userRow.overrideExpiresAt && (
-                <div className="flex justify-between gap-2">
-                  <dt className="text-admin-fg-muted">Expires</dt>
-                  <dd className="text-admin-fg-strong">
-                    {new Date(userRow.overrideExpiresAt).toLocaleString()}
-                  </dd>
-                </div>
-              )}
-              {userRow.updatedByAdminId && (
-                <div className="flex justify-between gap-2">
-                  <dt className="text-admin-fg-muted">Last changed by</dt>
-                  <dd className="truncate text-admin-fg-strong">{userRow.updatedByAdminId}</dd>
-                </div>
-              )}
-              {userRow.overrideNote && (
-                <div className="flex justify-between gap-2 sm:col-span-2">
-                  <dt className="text-admin-fg-muted">Note</dt>
-                  <dd className="truncate text-admin-fg-strong">{userRow.overrideNote}</dd>
-                </div>
-              )}
-            </dl>
-
-            {userRow.overrideEnabled === null && (
-              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <label>
-                  <span className="block text-xs font-medium text-admin-fg-muted">
-                    Grant note (optional)
-                  </span>
-                  <input
-                    type="text"
-                    value={grantNote}
-                    onChange={(e) => setGrantNote(e.target.value)}
-                    placeholder="Why this learner is being granted access"
-                    className="mt-1 w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm text-admin-fg-strong"
-                  />
-                </label>
-                <label>
-                  <span className="block text-xs font-medium text-admin-fg-muted">
-                    Expires (optional)
-                  </span>
-                  <input
-                    type="date"
-                    value={grantExpiry}
-                    onChange={(e) => setGrantExpiry(e.target.value)}
-                    className="mt-1 w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm text-admin-fg-strong"
-                  />
-                </label>
-              </div>
-            )}
-
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              {userRow.overrideEnabled === null ? (
-                <>
-                  <Button
-                    size="sm"
-                    disabled={userSaving || userRow.effective}
-                    onClick={() => void applyUserOverride(userRow.userId, {
-                      enabled: true,
-                      source: 'admin_enabled',
-                      ...(grantExpiry ? { expiresAt: new Date(`${grantExpiry}T23:59:59Z`).toISOString() } : {}),
-                      ...(grantNote.trim() ? { note: grantNote.trim() } : {}),
-                    })}
-                  >
-                    <UserCheck className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                    Enable for this learner
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    disabled={userSaving || !userRow.effective}
-                    onClick={() => void applyUserOverride(userRow.userId, { enabled: false })}
-                  >
-                    <UserX className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                    Disable for this learner
-                  </Button>
-                </>
-              ) : (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={userSaving}
-                  onClick={() => void applyUserOverride(userRow.userId, null)}
-                >
-                  <RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                  Clear override (back to package rule)
-                </Button>
-              )}
-              <p className="text-xs text-admin-fg-muted">
-                A learner whose package already includes Sami needs no override.
-              </p>
-            </div>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+            <label className="min-w-0 flex-1">
+              <span className="block text-xs font-medium text-admin-fg-muted">Learner user ID</span>
+              <input
+                type="text"
+                value={userQuery}
+                onChange={(e) => setUserQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') void lookupUser(userQuery); }}
+                placeholder="learner_…"
+                className="mt-1 w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm text-admin-fg-strong"
+              />
+            </label>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={userStatus === 'loading' || !userQuery.trim()}
+              onClick={() => void lookupUser(userQuery)}
+            >
+              <Search className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+              {userStatus === 'loading' ? 'Reading…' : 'Check access'}
+            </Button>
           </div>
-        )}
-      </div>
+
+          {userError && (
+            <p className="mt-3 text-xs text-red-700 dark:text-red-300" role="alert">{userError}</p>
+          )}
+
+          {userRow && (
+            <div className="mt-4 border-t border-admin-border pt-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant={userRow.effective ? 'success' : 'default'} intensity="tinted" size="sm">
+                  {userRow.effective ? 'Sami available' : 'Sami blocked'}
+                </Badge>
+                <Badge variant="default" intensity="tinted" size="sm">
+                  {SOURCE_LABELS[userRow.source ?? 'none'] ?? userRow.source ?? 'No access'}
+                </Badge>
+                <span className="text-xs text-admin-fg-muted">
+                  {REASON_LABELS[userRow.reason] ?? userRow.reason}
+                  {userRow.planName ? ` · ${userRow.planName}` : ''}
+                </span>
+              </div>
+
+              <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
+                <div className="flex justify-between gap-2">
+                  <dt className="text-admin-fg-muted">User</dt>
+                  <dd className="truncate text-admin-fg-strong">{userRow.userId}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-admin-fg-muted">Manual override</dt>
+                  <dd className="text-admin-fg-strong">
+                    {userRow.overrideEnabled === null
+                      ? 'None'
+                      : userRow.overrideEnabled ? 'Enabled' : 'Disabled'}
+                  </dd>
+                </div>
+                {userRow.overrideSource && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-admin-fg-muted">Override source</dt>
+                    <dd className="text-admin-fg-strong">
+                      {SOURCE_LABELS[userRow.overrideSource] ?? userRow.overrideSource}
+                    </dd>
+                  </div>
+                )}
+                {userRow.overrideExpiresAt && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-admin-fg-muted">Expires</dt>
+                    <dd className="text-admin-fg-strong">
+                      {new Date(userRow.overrideExpiresAt).toLocaleString()}
+                    </dd>
+                  </div>
+                )}
+                {userRow.updatedByAdminId && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-admin-fg-muted">Last changed by</dt>
+                    <dd className="truncate text-admin-fg-strong">{userRow.updatedByAdminId}</dd>
+                  </div>
+                )}
+                {userRow.overrideNote && (
+                  <div className="flex justify-between gap-2 sm:col-span-2">
+                    <dt className="text-admin-fg-muted">Note</dt>
+                    <dd className="truncate text-admin-fg-strong">{userRow.overrideNote}</dd>
+                  </div>
+                )}
+              </dl>
+
+              {userRow.overrideEnabled === null && (
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <label>
+                    <span className="block text-xs font-medium text-admin-fg-muted">
+                      Note (optional)
+                    </span>
+                    <input
+                      type="text"
+                      value={grantNote}
+                      onChange={(e) => setGrantNote(e.target.value)}
+                      placeholder="Why access is granted"
+                      className="mt-1 w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm text-admin-fg-strong"
+                    />
+                  </label>
+                  <label>
+                    <span className="block text-xs font-medium text-admin-fg-muted">
+                      Expires (optional)
+                    </span>
+                    <input
+                      type="date"
+                      value={grantExpiry}
+                      onChange={(e) => setGrantExpiry(e.target.value)}
+                      className="mt-1 w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm text-admin-fg-strong"
+                    />
+                  </label>
+                </div>
+              )}
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {userRow.overrideEnabled === null ? (
+                  <>
+                    <Button
+                      size="sm"
+                      aria-label="Enable for this learner"
+                      disabled={userSaving || userRow.effective}
+                      onClick={() => void applyUserOverride(userRow.userId, {
+                        enabled: true,
+                        source: 'admin_enabled',
+                        ...(grantExpiry ? { expiresAt: new Date(`${grantExpiry}T23:59:59Z`).toISOString() } : {}),
+                        ...(grantNote.trim() ? { note: grantNote.trim() } : {}),
+                      })}
+                    >
+                      <UserCheck className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                      Enable
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      aria-label="Disable for this learner"
+                      disabled={userSaving || !userRow.effective}
+                      onClick={() => void applyUserOverride(userRow.userId, { enabled: false })}
+                    >
+                      <UserX className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                      Disable
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    title="Back to the package rule"
+                    disabled={userSaving}
+                    onClick={() => void applyUserOverride(userRow.userId, null)}
+                  >
+                    <RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                    Clear override
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </TabPanel>
 
       {revokeTarget && (
         <Modal open onClose={() => setRevokeTarget(null)} title="Disable companion access">

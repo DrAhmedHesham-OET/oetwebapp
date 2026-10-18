@@ -70,13 +70,12 @@ export function CreditEntitlementsPanel({
           <p className="text-sm text-admin-fg-default">
             {probeResult
               ? `${probeLabel((probeResult.status ?? '').toLowerCase())}${probeResult.detail ? ` — ${probeResult.detail}` : ''} (checked ${new Date(probeResult.checkedAt).toLocaleString()}${probeResult.httpStatus ? `, HTTP ${probeResult.httpStatus}` : ''})`
-              : 'Not probed yet. The probe sends one minimal request with the configured Anthropic key.'}
+              : 'Not probed yet.'}
           </p>
           <p className="text-2xs text-admin-fg-muted">
-            Anthropic exposes no credit-balance API, so this can only report <strong>available</strong>,{' '}
-            <strong>exhausted</strong> or <strong>unknown</strong> — never an amount. A successful probe costs a
-            negligible amount. When the credit cannot be verified, the runtime guard demotes the paid API behind
-            Claude Max rather than assuming the API is free.
+            Reports <strong>available</strong>, <strong>exhausted</strong> or <strong>unknown</strong>, never an
+            amount. A probe sends one minimal request and costs a negligible amount. If the credit cannot be
+            verified, the runtime guard demotes the paid API behind Claude Max rather than assuming it is free.
           </p>
         </CardContent>
       </Card>
@@ -121,7 +120,7 @@ function BucketCard({
         {tone === 'api' && bucket.allocatedUsd <= 0 && (
           <p className="text-2xs text-admin-danger">
             No API credit is recorded, so the paid API cannot be verified as funded. Until a grant is entered the
-            guard demotes the paid API behind Claude Max.
+            guard demotes it behind Claude Max.
           </p>
         )}
         {bucket.nextRenewalOrExpiryAt && new Date(bucket.nextRenewalOrExpiryAt) <= new Date() && (

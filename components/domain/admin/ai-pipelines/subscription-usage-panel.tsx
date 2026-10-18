@@ -33,10 +33,9 @@ export function SubscriptionUsagePanel({
   return (
     <div className="space-y-4">
       <p className="rounded-admin-lg border border-admin-border bg-admin-bg-subtle p-3 text-2xs text-admin-fg-muted">
-        Subscription calls are <strong>not charges</strong>: they show $0 incremental API cost. Any API-equivalent
-        value is a hypothetical saving, not expenditure, and fixed monthly subscription fees are kept separate from
-        usage-based API spend. A percentage is <strong>Unknown</strong> when the subscription publishes no measurable
-        window — it is never invented.
+        Subscription calls are <strong>not charges</strong>: $0 incremental API cost. An API-equivalent value is a
+        hypothetical saving, not expenditure; fixed subscription fees stay separate from API spend. A percentage is{' '}
+        <strong>Unknown</strong> when no window is measurable, never invented.
       </p>
 
       <div className="grid gap-4 lg:grid-cols-2">

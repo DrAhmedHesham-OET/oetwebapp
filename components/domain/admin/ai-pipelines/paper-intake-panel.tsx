@@ -53,7 +53,7 @@ export function PaperIntakePanel() {
     <SettingsSection
       id="paper-intake"
       title="Paper-Based Intake & OCR"
-      description="Handwritten Writing letters are read by OCR before they reach the Writing grader. This is not a pipeline stage and nothing here changes a provider order; it is a read-only summary of the last 7 days."
+      description="Read-only summary of handwriting OCR for the last 7 days. Not a pipeline stage; it changes no provider order."
       actions={
         <Link
           href="/admin/writing/paper"

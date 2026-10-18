@@ -65,7 +65,7 @@ export default function AdminSamiHubPage() {
     <AdminPageShell>
       <PageHeader
         title="Sami"
-        description="The assistant's model and provider, usage, conversations, who can use it, answer quality, content and teaching gaps, navigation, knowledge sources and the live response run."
+        description="Sami's model, usage, conversations, access, quality, gaps, navigation, sources and live run."
       />
       <Suspense fallback={null}>
         <HubTabs tabs={TABS} />

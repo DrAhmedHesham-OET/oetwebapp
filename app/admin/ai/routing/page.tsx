@@ -36,7 +36,7 @@ export default function AdminAiRoutingHubPage() {
     <AdminPageShell>
       <PageHeader
         title="Routing"
-        description="Which provider and model serves each AI feature: default candidates, per-feature routes, tool grants, the UBAG toggle board and evaluation settings. Grading order and fallbacks stay on Pipelines; provider keys stay on Providers."
+        description="Which provider and model serves each AI feature. Grading order is on Pipelines, keys on Providers."
       />
       <Suspense fallback={null}>
         <HubTabs tabs={TABS} />

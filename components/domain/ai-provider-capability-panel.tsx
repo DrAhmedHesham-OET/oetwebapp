@@ -73,7 +73,7 @@ export function AiProviderAutoSelectionPanel() {
   return (
     <SettingsSection
       title="Automatic provider selection"
-      description="Only providers marked here are candidates for a feature you never routed. Everyone else is reachable solely where a route points at it, so adding a vendor can never silently change who answers Reading explanations or vocabulary cards."
+      description="Only providers switched On can serve a feature with no route."
     >
       {toast && <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} />}
       <AsyncStateWrapper status={status}>
@@ -128,8 +128,7 @@ export function AiProviderAutoSelectionPanel() {
             </table>
           </div>
           <p className="text-xs text-admin-fg-muted">
-            Lower priority is tried first. Providers added after this feature landed start switched
-            OFF, so registering a vendor never changes live routing on its own.
+            Lower priority is tried first. New providers start Off, so adding one never changes live routing.
           </p>
         </div>
       </AsyncStateWrapper>
@@ -243,7 +242,7 @@ export function AiProviderCapabilityPanel() {
   return (
     <SettingsSection
       title="Model capability probe"
-      description="Calls the provider's live endpoint with its real key and records what each model actually does — tools, images, documents, JSON mode, streaming, embeddings, thinking. Feature routing is gated on these results and refuses anything unproven."
+      description="Tests each model on the live endpoint. Routing refuses anything unproven."
     >
       {toast && <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} />}
       <AsyncStateWrapper status={status}>
@@ -316,8 +315,8 @@ export function AiProviderCapabilityPanel() {
                                 </span>
                               )}
                               <p className="text-admin-fg-muted">
-                                This vendor documents thinking as always-on for this model, so there is
-                                no &quot;off&quot; to offer — every level still costs reasoning tokens.
+                                Thinking is always on for this model, so there is no &quot;off&quot;.
+                                Every level still costs reasoning tokens.
                               </p>
                             </div>
                           ) : (
@@ -349,9 +348,8 @@ export function AiProviderCapabilityPanel() {
           )}
 
           <p className="text-xs text-admin-fg-muted">
-            Probing spends a handful of very small requests against your own key. It runs only when
-            you press the button — never on a schedule and never in CI. Each probe re-reads the live
-            endpoint, so re-run it after a vendor changes its model lineup.
+            Costs a few tiny requests on your key. Runs only when you press the button; re-run it after a
+            vendor changes its models.
           </p>
         </div>
       </AsyncStateWrapper>

@@ -18,11 +18,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, ArrowDown, ArrowUp, CalendarClock, GripVertical, History, Plus, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
+import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { AdminSettingsLayout, SettingsSection } from '@/components/admin/layout/admin-settings-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
 import { Input } from '@/components/admin/ui/input';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { Skeleton } from '@/components/admin/ui/skeleton';
 import { Switch } from '@/components/admin/ui/switch';
@@ -442,7 +444,7 @@ export default function AiPipelinesPage() {
 
   const layoutProps = {
     title: 'AI Pipelines',
-    description: 'One page for the AI pipelines: provider order and ON/OFF per stage, subscription and API usage with costs, and credit grants. Provider keys, models and the global Active switch are edited on AI Providers. Changes apply to the next grade or session on every server, with no redeploy.',
+    description: 'Order, switch, fund and check the five AI pipelines. Changes apply to the next run.',
     breadcrumbs: BREADCRUMBS,
     actions: (
       <Button variant="outline" size="sm" onClick={() => void load()} aria-label="Refresh pipelines">
@@ -494,8 +496,44 @@ export default function AiPipelinesPage() {
     return false;
   });
 
+  const pendingSchedules = (data.schedules ?? []).filter((c) => c.status === 'pending' || c.status === 'applying').length;
+  const providersReady = data.providers.filter((p) => p.isActive && (p.hasKey || p.isSubscriptionBridge)).length;
+  const windowCostUsd = overview ? overview.providers.reduce((sum, p) => sum + p.costUsd, 0) : null;
+  const windowLabel = OVERVIEW_WINDOWS.find((w) => w.id === overviewWindow)?.label ?? '';
+
   return (
     <AdminSettingsLayout {...layoutProps}>
+      <KpiStrip className="sm:grid-cols-2 lg:grid-cols-4">
+        <KpiTile
+          label="Permanent order"
+          value={orderBanners.length === 0 ? 'In force' : `${orderBanners.length} stage${orderBanners.length === 1 ? '' : 's'} off`}
+          tone={orderBanners.length === 0 ? 'success' : 'danger'}
+          hint={orderBanners.length === 0 ? 'Paid API first, Max kept' : 'See the banner below'}
+        />
+        <KpiTile
+          label="Scheduled changes"
+          value={pendingSchedules}
+          tone={pendingSchedules > 0 ? 'info' : 'default'}
+          href="#schedules"
+          hint="Pending"
+        />
+        <KpiTile
+          label="Providers ready"
+          value={`${providersReady} of ${data.providers.length}`}
+          tone={providersReady === data.providers.length ? 'success' : 'warning'}
+          href="#providers"
+          hint="Active, with a key"
+        />
+        <KpiTile
+          label="Est. cost"
+          value={windowCostUsd === null ? '—' : fmtUsd(windowCostUsd)}
+          tone="primary"
+          loading={!overview && !overviewError}
+          href="#usage-cost"
+          hint={`${windowLabel}, internally tracked`}
+        />
+      </KpiStrip>
+
       {orderBanners.length > 0 && (
         <Card surface="tinted-danger">
           <CardContent className="space-y-1 p-4 text-sm" role="status">
@@ -534,7 +572,7 @@ export default function AiPipelinesPage() {
       <SettingsSection
         id="guide"
         title="How to manage AI pipelines"
-        description="A permanent, step-by-step guide to the five pipelines, the on/off switches, changing priorities, keys and benchmarks, and what every cost figure means. The diagrams show your live saved order. Hover or tap the (i) icons next to controls for a short explanation of each."
+        description="Step-by-step guide to the pipelines, switches, priorities and cost figures."
       >
         <PipelineGuide
           stages={data.stages}
@@ -564,10 +602,10 @@ export default function AiPipelinesPage() {
             title={stage.label}
             description={
               stage.kind === 'grading'
-                ? 'Steps are tried in this order. If a step fails, the same grade moves to the next enabled step, so the student never loses work.'
+                ? 'Steps run in this order; if one fails, the same grade moves to the next enabled step.'
                 : stage.kind === 'reviewer'
-                  ? 'The second reader of a finished grade. It has its own switch and order, independent of grading.'
-                  : 'New sessions use this order. Sessions already running are not interrupted.'
+                  ? 'Second reader of a finished grade, with its own switch and order.'
+                  : 'New sessions use this order; running sessions are not interrupted.'
             }
             actions={
               <div className="flex flex-wrap items-center gap-2">
@@ -582,8 +620,8 @@ export default function AiPipelinesPage() {
                 <dt className="flex items-center gap-1 text-2xs font-semibold uppercase tracking-wider text-admin-fg-muted">
                   Next run starts on
                   <InfoTip label="Next run starts on">
-                    The first step that is switched on and ready (active provider with a key). This is where the next
-                    submission or session begins. If it fails, the work moves down the list.
+                    The first step that is on and ready (active provider with a key). The next run starts here; if it
+                    fails, the work moves down the list.
                   </InfoTip>
                 </dt>
                 <dd className="mt-1 font-medium text-admin-fg-strong">{stage.nextRunStartsOn ? nameOf(stage.stageKey, stage.nextRunStartsOn) : 'Nothing usable'}</dd>
@@ -593,8 +631,8 @@ export default function AiPipelinesPage() {
                   <dt className="flex items-center gap-1 text-2xs font-semibold uppercase tracking-wider text-admin-fg-muted">
                     Last served by
                     <InfoTip label="Last served by">
-                      The provider and exact model of the most recent successful call, read from the call record. Use it
-                      to confirm a change really took effect after the next candidate run.
+                      Provider and model of the most recent successful call, from the call record. Use it to confirm a
+                      change took effect.
                     </InfoTip>
                   </dt>
                   <dd className="mt-1 text-admin-fg-default">
@@ -630,9 +668,8 @@ export default function AiPipelinesPage() {
                   {draft.stageEnabled ? 'Reviewer is on' : 'Reviewer is off: grades are published on the first grader alone'}
                 </span>
                 <InfoTip label="the reviewer switch">
-                  Switches the whole second-reader stage. Off: grades are published on the first grader alone and no
-                  review cost is spent. On: every finished grade is re-read by the first working step below. Press
-                  Save order for it to take effect.
+                  Off: grades publish on the first grader alone and no review cost is spent. On: every finished grade
+                  is re-read by the first working step below. Press Save order to apply.
                 </InfoTip>
               </div>
             )}
@@ -686,10 +723,9 @@ export default function AiPipelinesPage() {
                         <p className="flex items-center gap-1 text-2xs text-admin-fg-muted">
                           Model, attempts and time limit
                           <InfoTip label="model, attempts and time limit">
-                            Model is the exact model id sent to the provider (leave blank for the approved default of
-                            this route). Attempts is how many tries this step gets before the work moves to the next
-                            step (1 to 4). Seconds per attempt is the longest one try may take before it counts as a
-                            failure.
+                            Model: the exact id sent to the provider (blank = approved default). Attempts: tries before
+                            the work moves to the next step (1 to 4). Seconds per attempt: the longest one try may take
+                            before it counts as a failure.
                           </InfoTip>
                         </p>
                       )}
@@ -708,9 +744,8 @@ export default function AiPipelinesPage() {
                         aria-label={`${nameOf(stage.stageKey, hop.provider)} on or off`}
                       />
                       <InfoTip label="the step switch">
-                        Switches this provider on or off in THIS pipeline only. It stays available in other pipelines.
-                        An off step is skipped and never called. To switch a provider off everywhere, use Active on the
-                        AI Providers page. Press Save order to apply.
+                        Turns this provider on or off in THIS pipeline only; an off step is never called. To switch it
+                        off everywhere, use Active on AI Providers. Press Save order to apply.
                       </InfoTip>
                       <Button
                         variant="ghost"
@@ -772,8 +807,8 @@ export default function AiPipelinesPage() {
                   Save order
                 </Button>
                 <InfoTip label="Save order">
-                  Saves this order and the on/off switches as a new version. It applies to the next grade or session
-                  on every server, with no redeploy. Runs already in progress finish on the order they started with.
+                  Saves the order and switches as a new version. It applies to the next grade or session on every
+                  server; runs in progress finish on their old order.
                 </InfoTip>
                 <Button
                   variant="outline"
@@ -791,16 +826,16 @@ export default function AiPipelinesPage() {
                 Restore built-in order
               </Button>
               <InfoTip label="Restore built-in order">
-                Resets this stage to the factory order (Claude Max first) and saves it as a new version. Your previous
-                order stays in History, so this can be undone.
+                Resets this stage to its built-in order and saves it as a new version. The previous order stays in
+                History, so this can be undone.
               </InfoTip>
               <Button variant="ghost" size="sm" onClick={() => void showHistory(stage)}>
                 <History className="h-4 w-4" aria-hidden="true" />
                 {revisions ? 'Hide history' : 'History'}
               </Button>
               <InfoTip label="History and restore">
-                Every saved version with who changed it, when and why. Restore this brings any older order back as a
-                new version; nothing is deleted.
+                Every saved version with who, when and why. Restore this brings an older order back as a new version;
+                nothing is deleted.
               </InfoTip>
             </div>
 
@@ -834,7 +869,7 @@ export default function AiPipelinesPage() {
         index={1}
         tone="api"
         title="API Costs (USD)"
-        description="The monetary cost of every paid API request, by provider and pipeline stage. Every figure is an internally tracked estimate from provider-reported tokens at list prices — nothing here is a provider-verified invoice, and a subscription route shows $0 because it adds no per-request API charge."
+        description="Cost of every paid API request by provider and stage. Estimates from reported tokens at list prices, not invoices; a subscription route shows $0."
       />
 
       <CostBreakdownPanel />
@@ -842,7 +877,7 @@ export default function AiPipelinesPage() {
       <SettingsSection
         id="usage-cost"
         title="Usage by provider"
-        description="Every AI call is recorded with its provider, stage and a list-price cost estimate. Call counts are exact; USD is an internally tracked estimate. A subscription route shows $0 here because it adds no per-request API charge. This table covers the pipelines plus every other AI feature on the platform; the per-letter and per-assessment figures are in Cost by stage above."
+        description="Calls and list-price cost estimates for every AI feature. Call counts are exact; USD is an internal estimate and a subscription route shows $0."
         actions={
           <Tabs
             tabs={OVERVIEW_WINDOWS}
@@ -907,12 +942,12 @@ export default function AiPipelinesPage() {
             </div>
 
             <p className="text-2xs text-admin-fg-muted">
-              Live voice sessions in this window:{' '}
+              Live voice sessions:{' '}
               {overview.liveVoiceSessions.length === 0
                 ? 'none'
                 : overview.liveVoiceSessions.map((lv) => `${lv.provider === 'openai' ? 'OpenAI' : lv.provider === 'gemini' ? 'Gemini' : lv.provider}: ${lv.sessions.toLocaleString()}`).join(', ')}
-              . Live voice audio does not flow through the usage ledger: it is priced from connected minutes in Cost by
-              stage above. All USD figures are internally tracked estimates, not provider billing.
+              . Live voice audio is priced from connected minutes in Cost by stage above. All USD figures are internal
+              estimates, not provider billing.
             </p>
           </div>
         )}
@@ -922,7 +957,7 @@ export default function AiPipelinesPage() {
         index={2}
         tone="subscription"
         title="Subscription Usage (%)"
-        description="How much of each subscription we are consuming, so we know when to switch accounts or fall back to the paid API. Subscription calls are never a charge: they show $0 incremental API cost, and any API-equivalent value is a hypothetical saving, not expenditure. A percentage that cannot be measured is shown as Unknown rather than invented."
+        description="How much of each subscription we use, to decide when to switch accounts or fall back to the paid API. Never a charge; an unmeasurable percentage shows Unknown."
       />
 
       <SubscriptionUsagePanel
@@ -935,7 +970,7 @@ export default function AiPipelinesPage() {
       <SettingsSection
         id="subscriptions"
         title="Subscriptions"
-        description="Consumer subscriptions expose no official usage API. Claude Max figures come from our sidecar's weekly counter (or a local estimate), Codex reviewer figures from its sidecar plus live queue counters — all internally tracked."
+        description="Consumer subscriptions publish no usage API; figures come from our sidecar counters or an internal estimate."
       >
         {!overview ? (
           <Skeleton className="h-32 w-full" />
@@ -965,7 +1000,7 @@ export default function AiPipelinesPage() {
                 </dl>
                 <p className="text-2xs text-admin-fg-muted">
                   &ldquo;{overview.claudeMax.source === 'reported' ? 'Reported by our bridge' : overview.claudeMax.source === 'estimated' ? 'Estimated internally from usage rows' : 'Unknown — bridge unreachable'}&rdquo;.
-                  The weekly cap is the operator-set safety budget, not an Anthropic-published number.
+                  The weekly cap is an operator-set safety budget, not an Anthropic number.
                 </p>
               </CardContent>
             </Card>
@@ -1016,7 +1051,7 @@ export default function AiPipelinesPage() {
       <SettingsSection
         id="accounts"
         title="Subscription accounts"
-        description="One container per subscription account (owner directive 2026-10-10). Each engine group rotates between its own accounts: at the switch threshold of a rolling 5-hour or weekly window — and immediately after a real quota error — the next run starts on the account with the most quota left. The saved provider order above is never rewritten, and a Claude Max subscription is always the first thing a run tries."
+        description="Accounts rotate within their own group at the switch threshold or after a quota error. The saved order is never rewritten; Claude Max stays in every grading run."
         actions={
           <div className="flex flex-wrap items-end gap-2">
             <Input
@@ -1042,14 +1077,14 @@ export default function AiPipelinesPage() {
               <Badge variant={overview.subscriptionPool.switchPercent >= 90 ? 'danger' : 'warning'}>
                 switch at {overview.subscriptionPool.switchPercent}%
               </Badge>
-              <span>Quota failures park one account for {overview.subscriptionPool.cooldownFloorMinutes} minutes or until its own reset time.</span>
+              <span>A quota error parks one account for {overview.subscriptionPool.cooldownFloorMinutes} minutes or until its reset.</span>
               <span>State refreshed every {overview.subscriptionPool.refreshSeconds}s.</span>
             </div>
 
             {overview.subscriptionAccounts.length === 0 ? (
               <Card>
                 <CardContent className="p-4 text-sm text-admin-fg-muted">
-                  No subscription account reported state yet. The sidecars publish their counters once they are deployed.
+                  No subscription account has reported yet.
                 </CardContent>
               </Card>
             ) : (
@@ -1071,7 +1106,7 @@ export default function AiPipelinesPage() {
       <SettingsSection
         id="credits"
         title="Credits & grants"
-        description="Enter promotional credits or top-ups when they arrive (e.g. $200 Anthropic API credits). Remaining = grant minus internally-tracked spend on that provider since the grant start. Providers do not expose prepaid balances over an API, so this figure is computed, not read from the provider."
+        description="Enter promotional credits or top-ups. Remaining = grant minus tracked spend since the grant start; computed, not read from the provider."
         actions={
           <div className="flex flex-wrap items-end gap-2">
             <NativeSelect
@@ -1129,7 +1164,7 @@ export default function AiPipelinesPage() {
         {!overview ? (
           <Skeleton className="h-24 w-full" />
         ) : overview.credits.length === 0 ? (
-          <p className="text-sm text-admin-fg-muted">No credit grants recorded. Add one when promotional credits land.</p>
+          <p className="text-sm text-admin-fg-muted">No credit grants yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -1138,11 +1173,8 @@ export default function AiPipelinesPage() {
                   <th className="px-3 py-2 text-start">Provider</th>
                   <th className="px-3 py-2 text-start">Kind</th>
                   <th className="px-3 py-2 text-start">Grant</th>
-                  <th className="px-3 py-2 text-start">Spent since start</th>
                   <th className="px-3 py-2 text-start">Remaining</th>
-                  <th className="px-3 py-2 text-start">Since</th>
-                  <th className="px-3 py-2 text-start">Renewal / expiry</th>
-                  <th className="px-3 py-2 text-start">Note</th>
+                  <th className="px-3 py-2 text-start">Dates</th>
                   <th className="px-3 py-2 text-start"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
@@ -1151,26 +1183,32 @@ export default function AiPipelinesPage() {
                   const exhausted = c.remainingUsd !== null && c.remainingUsd <= 0;
                   return (
                     <tr key={c.id} className="border-t border-admin-border">
-                      <td className="px-3 py-2">{providerByCode.get(c.providerCode)?.name ?? c.providerCode}</td>
+                      <td className="px-3 py-2">
+                        {providerByCode.get(c.providerCode)?.name ?? c.providerCode}
+                        {c.note ? <span className="block text-2xs text-admin-fg-muted">{c.note}</span> : null}
+                      </td>
                       <td className="px-3 py-2">
                         <Badge variant={c.kind === 'session_credit' ? 'muted' : 'info'}>
                           {c.kind === 'session_credit' ? 'Cloud Session Credits' : 'API credit'}
                         </Badge>
                       </td>
-                      <td className="px-3 py-2 tabular-nums">{fmtUsd(c.grantUsd)}</td>
-                      <td className="px-3 py-2 tabular-nums">{fmtUsd(c.spentSinceStartUsd)}</td>
+                      <td className="px-3 py-2 tabular-nums">
+                        {fmtUsd(c.grantUsd)}
+                        <span className="block text-2xs text-admin-fg-muted">{fmtUsd(c.spentSinceStartUsd)} spent since start</span>
+                      </td>
                       <td className="px-3 py-2 tabular-nums">
                         {exhausted ? <Badge variant="warning">Exhausted</Badge> : <span>{fmtUsd(c.remainingUsd ?? 0)}</span>}
                       </td>
-                      <td className="px-3 py-2">{new Date(c.startsAt).toLocaleDateString()}</td>
                       <td className="px-3 py-2">
-                        {c.expiresAt
-                          ? `${new Date(c.expiresAt).toLocaleDateString()}${c.renewalMonths ? ` · every ${c.renewalMonths} mo` : ''}`
-                          : c.renewalMonths
-                            ? `every ${c.renewalMonths} mo`
-                            : '—'}
+                        Since {new Date(c.startsAt).toLocaleDateString()}
+                        <span className="block text-2xs text-admin-fg-muted">
+                          {c.expiresAt
+                            ? `Expires ${new Date(c.expiresAt).toLocaleDateString()}${c.renewalMonths ? ` · renews every ${c.renewalMonths} mo` : ''}`
+                            : c.renewalMonths
+                              ? `Renews every ${c.renewalMonths} mo`
+                              : 'No expiry'}
+                        </span>
                       </td>
-                      <td className="px-3 py-2 text-admin-fg-muted">{c.note ?? '—'}</td>
                       <td className="px-3 py-2">
                         <Button variant="ghost" size="sm" aria-label={`Remove ${c.providerCode} grant`} disabled={grantBusy} onClick={() => void removeGrant(c.id)}>
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -1224,7 +1262,7 @@ export default function AiPipelinesPage() {
       <SettingsSection
         id="entitlements"
         title="Credits & entitlements"
-        description="API credits and Cloud Session Credits are reported separately and never summed. Every figure is computed internally from the grants you enter minus tracked spend; no provider exposes a balance API, so nothing here is provider-verified and a renewal or expiry date is an expectation, not a confirmed issue."
+        description="API credits and Cloud Session Credits are reported separately and never summed. Figures are computed from your grants minus tracked spend, not provider-verified."
       >
         <CreditEntitlementsPanel
           entitlements={overview?.entitlements}
@@ -1235,13 +1273,13 @@ export default function AiPipelinesPage() {
       <SettingsSection
         id="providers"
         title="Keys & providers"
-        description="A read-only summary of each provider: whether it is active, whether a key is saved and which model it uses. Add or rotate keys, change the model and switch providers on or off on the AI Providers page. Subscription bridges have no API key; their auth lives in the sidecar containers."
+        description="Read-only summary of each provider. Add keys, change models and switch providers on AI Providers."
         actions={
           <div className="flex items-center gap-2">
             <InfoTip label="Keys and providers">
-              Active is the GLOBAL switch for a provider: off means every pipeline and every other AI feature skips
-              it. A step switch inside a pipeline only affects that pipeline. Test makes one cheap call to confirm
-              the key and model work; it changes nothing. Keys, models and Active are edited on AI Providers.
+              Active is the GLOBAL switch: off means every pipeline and AI feature skips the provider. A step switch
+              affects one pipeline only. Test makes one cheap call to confirm the key and model; it changes nothing.
+              Subscription bridges have no API key; their auth lives in the sidecar containers.
             </InfoTip>
             <Button asChild variant="primary" size="sm">
               <Link href="/admin/ai-providers">Manage on AI Providers</Link>
@@ -1260,7 +1298,6 @@ export default function AiPipelinesPage() {
                 <th className="px-3 py-2 text-start">Provider</th>
                 <th className="px-3 py-2 text-start">Key</th>
                 <th className="px-3 py-2 text-start">Model</th>
-                <th className="px-3 py-2 text-start">Active</th>
                 <th className="px-3 py-2 text-start">Connection</th>
                 <th className="px-3 py-2 text-start">Used in</th>
                 <th className="px-3 py-2 text-start"><span className="sr-only">Actions</span></th>
@@ -1268,7 +1305,7 @@ export default function AiPipelinesPage() {
             </thead>
             <tbody>
               {providerRows.length === 0 && (
-                <tr><td colSpan={7} className="px-3 py-3 text-admin-fg-muted">
+                <tr><td colSpan={6} className="px-3 py-3 text-admin-fg-muted">
                   {data.providers.length === 0 ? 'No providers registered yet.' : 'Loading full provider details…'}
                 </td></tr>
               )}
@@ -1294,7 +1331,7 @@ export default function AiPipelinesPage() {
       <SettingsSection
         id="daily-report"
         title="Daily AI Cost & Usage Report"
-        description="The automated report that reaches both owner addresses every day at the configured Cairo hour, covering the previous completed Cairo day with 7-day and 30-day comparisons. Each email carries the executive summary in the body plus the full PDF and the detailed CSV as attachments. Both recipients are sent independently and every attempt is logged."
+        description="Daily Cairo-time report to both owner addresses, with the summary in the email and PDF and CSV attached."
       >
         <DailyReportPanel />
       </SettingsSection>
@@ -1302,7 +1339,7 @@ export default function AiPipelinesPage() {
       <SettingsSection
         id="ai-monitoring"
         title="Reviewer & Sami monitoring"
-        description="Reviewer token and subscription usage (kept apart from real cash spend) and the production Candidate Sami routing: requests per model, failures, fallback rate, latency, tokens, cost, throttling and the subscription allowance. Read-only evidence that also feeds the daily 23:59 Cairo report and the alert list."
+        description="Read-only reviewer usage (apart from cash spend) and candidate Sami routing. Feeds the daily report and alerts."
       >
         <AiMonitoringPanel />
       </SettingsSection>
@@ -1315,13 +1352,12 @@ export default function AiPipelinesPage() {
       <SettingsSection
         id="self-check"
         title="Pipeline self-check"
-        description="Production evidence on demand: the next run follows the saved order, disabled steps were never called, and what actually served since the last change. The live probe makes one cheap connection test per enabled step."
+        description="On-demand evidence: the next run follows the saved order, disabled steps were never called, and what served since the last change."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <InfoTip label="Pipeline self-check">
-              Run check reads the saved order and the call records and confirms the plan follows it, that switched-off
-              steps were never called after your change, and what served since. Run with live probe also makes one
-              cheap connection test per enabled step.
+              Run check reads the saved order and call records. Run with live probe also makes one cheap connection
+              test per enabled step.
             </InfoTip>
             <Button variant="outline" size="sm" disabled={busy === 'self-check'} onClick={() => void check(false)}>
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
@@ -1486,12 +1522,11 @@ function ScheduleSection({
     <SettingsSection
       id="schedules"
       title="Scheduled changes"
-      description="Temporary routing, set once and applied automatically: for example the promotional-credit order until 24 Oct and Claude Max first from 25 Oct. A scheduled change does nothing until its time; then the server saves it as a normal new version (shown in History as “scheduled”), so you can still restore any earlier order."
+      description="Set a routing change once; at its time the server saves it as a normal new version (History shows “scheduled”), so any earlier order can be restored."
       actions={
         <InfoTip label="Scheduled changes">
-          The order, and which steps are on or off, becomes the saved order at the chosen time. Model, attempts and
-          time limit stay as saved for steps that already exist. Changing the order by hand before then does not cancel
-          a schedule: cancel it here if you no longer want it.
+          The order and on/off switches become the saved order at the chosen time; model, attempts and time limit stay
+          as saved. Changing the order by hand does not cancel a schedule: cancel it here.
         </InfoTip>
       }
     >
@@ -1553,9 +1588,8 @@ function ScheduleSection({
       <div className="mt-4 rounded-admin-lg border border-admin-border p-3">
         <p className="mb-1 text-sm font-semibold text-admin-fg-strong">Schedule a change</p>
         <p className="mb-3 text-2xs text-admin-fg-muted">
-          Arrange the order and switches you want in the pipeline card below (do not press Save order), then choose the
-          pipeline and the time here. The arrangement currently on screen for that pipeline is what is scheduled.
-          Times are in your time zone ({timeZone}).
+          Arrange the order in the pipeline card below (do not press Save order), then pick the pipeline and time.
+          The arrangement on screen is what is scheduled. Times are in {timeZone}.
         </p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 sm:items-end">
           <NativeSelect
@@ -1716,12 +1750,11 @@ function BenchmarkSection({
     <SettingsSection
       id="benchmarks"
       title="Benchmark a model"
-      description="A model that leaves Claude in a scoring stage must pass the benchmark before it can be switched on. The run sends a small test set to the candidate model through the real dispatch path and records the result; it costs a few cents."
+      description="A model that leaves Claude in a scoring stage must pass this benchmark before it can be switched on. A run costs a few cents."
       actions={
         <InfoTip label="benchmarks">
-          Pick the stage the model would serve, the provider and the model id, then Run. A passing run gives a run id.
-          Paste it into the step&apos;s Benchmark run id field and Save order. A failed run is recorded and blocks the
-          switch.
+          Pick the stage, provider and model id, then Run. A passing run gives a run id: paste it into the step&apos;s
+          Benchmark run id field and Save order. A failed run is recorded and blocks the switch.
         </InfoTip>
       }
     >
@@ -1982,7 +2015,10 @@ function ProviderKeyRow({
     <>
       <tr className="border-t border-admin-border align-top">
         <td className="px-3 py-2 font-medium text-admin-fg-strong">
-          {p.name}
+          <span className="flex flex-wrap items-center gap-2">
+            {p.name}
+            <Badge variant={p.isActive ? 'success' : 'muted'}>{p.isActive ? 'Active' : 'Inactive'}</Badge>
+          </span>
           <span className="block text-2xs text-admin-fg-muted">{p.code} · {p.dialect}</span>
         </td>
         <td className="px-3 py-2">
@@ -1995,9 +2031,6 @@ function ProviderKeyRow({
           )}
         </td>
         <td className="px-3 py-2">{p.defaultModel || '—'}</td>
-        <td className="px-3 py-2">
-          <Badge variant={p.isActive ? 'success' : 'muted'}>{p.isActive ? 'Active' : 'Inactive'}</Badge>
-        </td>
         <td className="px-3 py-2">
           {p.lastTestStatus ? (
             <span className="flex flex-col">

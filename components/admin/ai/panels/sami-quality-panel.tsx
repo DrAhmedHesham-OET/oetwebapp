@@ -17,6 +17,7 @@ import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import {
   NotInstrumentedPanel,
@@ -25,6 +26,7 @@ import {
 import { CompanionReportEmptyState } from '@/components/domain/admin/companion/companion-report-empty-state';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { DataTable, type Column } from '@/components/ui/data-table';
+import { TabPanel, Tabs, type Tab } from '@/components/ui/tabs';
 import { apiClient } from '@/lib/api';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 
@@ -177,6 +179,12 @@ const ERROR_CLASS_TONE: Record<string, 'danger' | 'warning' | 'default' | 'info'
   unclassified_no_code: 'default',
 };
 
+const QUALITY_TABS: Tab[] = [
+  { id: 'quality-calls', label: 'Calls' },
+  { id: 'quality-citations', label: 'Citations' },
+  { id: 'quality-learners', label: 'Learners' },
+];
+
 const WINDOW_OPTIONS: { label: string; days: number }[] = [
   { label: '7 days', days: 7 },
   { label: '30 days', days: 30 },
@@ -237,6 +245,7 @@ export default function CompanionQualityPage() {
   const [citations, setCitations] = useState<CitationReport | null>(null);
   const [turnQuality, setTurnQuality] = useState<TurnQuality | null>(null);
   const [topics, setTopics] = useState<TopicCluster | null>(null);
+  const [tab, setTab] = useState('quality-calls');
 
   const load = useCallback(async () => {
     setStatus('loading');
@@ -281,7 +290,7 @@ export default function CompanionQualityPage() {
       <AdminTableLayout title="Companion AI Quality" eyebrow="Learning Companion" breadcrumbs={breadcrumbs}>
         <EmptyState
           title="Admin access required"
-          description="Sign in with an admin account to read the companion quality report."
+          description="Sign in as an admin."
           illustration={<ShieldCheck className="h-8 w-8" />}
         />
       </AdminTableLayout>
@@ -447,7 +456,7 @@ export default function CompanionQualityPage() {
   return (
     <AdminOperationsLayout
       title="Companion AI Quality"
-      description="Refusals, provider failures and citation coverage for every companion call, read from the AI usage ledger. Nothing on this page is estimated: where a signal has no data source it is listed as not instrumented instead of shown as zero."
+      description="Refusals, failures and citation coverage for companion calls, from the usage ledger."
       eyebrow="Learning Companion"
       breadcrumbs={breadcrumbs}
     >
@@ -506,17 +515,30 @@ export default function CompanionQualityPage() {
             value={fmtInt(summary?.handoffs.unresolvedTotal ?? 0)}
             tone={(summary?.handoffs.unresolvedTotal ?? 0) > 0 ? 'danger' : 'default'}
             icon={<FileQuestion className="h-4 w-4" />}
-            hint="Learner escalations with no resolution, any age"
+            hint="Any age"
           />
         </KpiStrip>
 
-        {summary && (
-          <div className="mt-5 grid gap-4">
+        <Tabs
+          tabs={QUALITY_TABS}
+          activeTab={tab}
+          onChange={setTab}
+          ariaLabel="Quality sections"
+          className="mt-5"
+        />
+
+        <TabPanel id="quality-calls" activeTab={tab} className="mt-5 grid gap-4">
+          {summary && (
+            <>
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm">
-                  <Bot className="mr-2 inline-block h-4 w-4 text-admin-fg-muted" aria-hidden="true" />
-                  Companion feature flags at read time
+                <CardTitle className="flex items-center gap-1 text-sm">
+                  <Bot className="mr-1 h-4 w-4 text-admin-fg-muted" aria-hidden="true" />
+                  Feature flags
+                  <InfoTip label="About feature flags">
+                    With <span className="font-mono">companion_retrieval</span> off every answer is ungrounded and cites
+                    nothing by design, so an uncited-answer count taken while it is off measures the flag, not the corpus.
+                  </InfoTip>
                 </CardTitle>
               </CardHeader>
               <CardContent className="pt-0">
@@ -535,16 +557,12 @@ export default function CompanionQualityPage() {
                     companion_actions {summary.flags.actionsEnabled ? 'on' : 'off'}
                   </Badge>
                 </div>
-                <p className="mt-2 text-xs text-admin-fg-muted">
-                  With <span className="font-mono">companion_retrieval</span> off every answer is ungrounded and cites
-                  nothing by design, so an uncited-answer count taken while it is off measures the flag, not the corpus.
-                </p>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm">Calls and failures per feature code</CardTitle>
+                <CardTitle className="text-sm">Calls by feature</CardTitle>
               </CardHeader>
               <CardContent className="p-0 pt-0">
                 <DataTable
@@ -565,7 +583,7 @@ export default function CompanionQualityPage() {
                       className="mr-2 inline-block h-4 w-4 text-amber-700 dark:text-amber-300"
                       aria-hidden="true"
                     />
-                    No usage rows exist for these declared companion feature codes in this window
+                    No usage for these feature codes in this window
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1">
                     {missingFeatureCodes.map((code) => (
@@ -578,10 +596,8 @@ export default function CompanionQualityPage() {
                     ))}
                   </div>
                   <p className="mt-2 text-xs text-admin-fg-muted">
-                    A declared code with no rows means no call site writes it yet, which is different from a code that was
-                    called and failed. The learner companion turn is recorded under{' '}
-                    <span className="font-mono">ai_assistant.learner</span> — that is the feature code the assistant
-                    orchestrator resolves for the learner role.
+                    No rows means no call site writes the code yet, not that it failed. Learner turns are recorded under{' '}
+                    <span className="font-mono">ai_assistant.learner</span>.
                   </p>
                 </CardContent>
               </Card>
@@ -602,10 +618,34 @@ export default function CompanionQualityPage() {
               </CardContent>
             </Card>
 
+            </>
+          )}
+
+          {turnQuality !== null && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Tool outcomes</CardTitle>
+              </CardHeader>
+              <CardContent className="p-0 pt-0">
+                <DataTable
+                  columns={toolOutcomeColumns}
+                  data={turnQuality.tools}
+                  keyExtractor={(row) => row.tool}
+                  emptyMessage="No companion tool ran in this window."
+                  aria-label="Companion tool action outcomes"
+                />
+                <p className="px-4 pb-4 pt-3 text-xs text-admin-fg-muted">{turnQuality.note}</p>
+              </CardContent>
+            </Card>
+          )}
+        </TabPanel>
+
+        <TabPanel id="quality-citations" activeTab={tab} className="mt-5 grid gap-4">
+          {summary && (
             <div className="grid gap-4 lg:grid-cols-2">
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-sm">Citation coverage on companion answers</CardTitle>
+                  <CardTitle className="text-sm">Citation coverage</CardTitle>
                 </CardHeader>
                 <CardContent className="pt-0">
                   {coverage ? (
@@ -633,8 +673,7 @@ export default function CompanionQualityPage() {
                   {coverage && coverage.messagesByThreadRole.length > 0 && (
                     <div className="mt-3 border-t border-admin-border pt-3">
                       <p className="text-xs font-medium text-admin-fg-muted">
-                        Assistant messages in this window, by thread role (the companion rows above are the learner share
-                        only)
+                        Assistant messages by thread role (companion answers are the learner share)
                       </p>
                       <ul className="mt-1 space-y-0.5">
                         {coverage.messagesByThreadRole.map((row) => (
@@ -647,9 +686,8 @@ export default function CompanionQualityPage() {
                     </div>
                   )}
                   <p className="mt-3 text-xs leading-relaxed text-admin-fg-muted">
-                    &ldquo;No citation&rdquo; means the stored answer carried no citation entry. It can mean retrieval found
-                    nothing, or that the retrieval flag was off, or that prompt composition failed before retrieval ran —
-                    this number alone cannot tell those apart.
+                    &ldquo;No citation&rdquo; can mean retrieval found nothing, the retrieval flag was off, or prompt
+                    composition failed before retrieval ran. This number alone cannot tell those apart.
                   </p>
                 </CardContent>
               </Card>
@@ -678,8 +716,8 @@ export default function CompanionQualityPage() {
                         ))}
                       </ul>
                       <p className="mt-3 border-t border-admin-border pt-3 text-xs text-admin-fg-muted">
-                        {fmtInt(citations.citedSourceKeys)} distinct source keys were cited;{' '}
-                        {fmtInt(citations.neverCitedCount)} retrievable approved sources were never cited in this window.
+                        {fmtInt(citations.citedSourceKeys)} sources cited;{' '}
+                        {fmtInt(citations.neverCitedCount)} approved sources never cited in this window.
                         {citations.unparsableCitationRows > 0
                           ? ` ${fmtInt(citations.unparsableCitationRows)} stored citation row(s) could not be parsed and were skipped.`
                           : ''}
@@ -687,26 +725,49 @@ export default function CompanionQualityPage() {
                     </>
                   ) : (
                     <p className="text-xs text-admin-fg-muted">
-                      No companion answer in this window stored a citation, so there is nothing to rank. Check the
-                      retrieval flag above before reading this as a content problem.
+                      No answer in this window stored a citation. Check the retrieval flag (Calls tab) before reading
+                      this as a content problem.
                     </p>
                   )}
                 </CardContent>
               </Card>
             </div>
+          )}
 
+          {citations && citations.neverCited.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">
+                  Sources never cited ({fmtInt(citations.neverCitedCount)})
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-0 pt-0">
+                <DataTable
+                  columns={neverCitedColumns}
+                  data={citations.neverCited}
+                  keyExtractor={(row) => row.sourceKey}
+                  emptyMessage="Every retrievable approved source was cited at least once."
+                  aria-label="Retrievable sources never cited"
+                />
+                <p className="px-4 pb-4 pt-3 text-xs text-admin-fg-muted">{citations.note}</p>
+              </CardContent>
+            </Card>
+          )}
+        </TabPanel>
+
+        <TabPanel id="quality-learners" activeTab={tab} className="mt-5 grid gap-4">
+          {summary && (
             <Card>
               <CardHeader>
                 <CardTitle className="text-sm">
                   <Clock className="mr-2 inline-block h-4 w-4 text-admin-fg-muted" aria-hidden="true" />
-                  Unresolved learner handoffs
+                  Unresolved handoffs
                 </CardTitle>
               </CardHeader>
               <CardContent className="pt-0">
                 {summary.handoffs.unresolved.length === 0 ? (
                   <p className="text-xs text-admin-fg-muted">
-                    No unresolved handoff exists. Handoffs are learner-raised escalations; the full queue with the
-                    learner&apos;s own wording is on the content-gap dashboard.
+                    No unresolved handoffs. The full queue is under Gaps.
                   </p>
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -729,52 +790,12 @@ export default function CompanionQualityPage() {
                 )}
               </CardContent>
             </Card>
+          )}
 
-            {citations && citations.neverCited.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">
-                    Approved sources that answered nothing ({fmtInt(citations.neverCitedCount)})
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="p-0 pt-0">
-                  <DataTable
-                    columns={neverCitedColumns}
-                    data={citations.neverCited}
-                    keyExtractor={(row) => row.sourceKey}
-                    emptyMessage="Every retrievable approved source was cited at least once."
-                    aria-label="Retrievable sources never cited"
-                  />
-                  <p className="px-4 pb-4 pt-3 text-xs text-admin-fg-muted">{citations.note}</p>
-                </CardContent>
-              </Card>
-            )}
-
-            <NotInstrumentedPanel signals={summary.notInstrumented} />
-          </div>
-        )}
-
-        {turnQuality !== null && (
-          <div className="space-y-4">
+          {turnQuality !== null && (
             <Card>
               <CardHeader>
-                <CardTitle>Action outcomes (per companion tool)</CardTitle>
-              </CardHeader>
-              <CardContent className="p-0 pt-0">
-                <DataTable
-                  columns={toolOutcomeColumns}
-                  data={turnQuality.tools}
-                  keyExtractor={(row) => row.tool}
-                  emptyMessage="No companion tool ran in this window."
-                  aria-label="Companion tool action outcomes"
-                />
-                <p className="px-4 pb-4 pt-3 text-xs text-admin-fg-muted">{turnQuality.note}</p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Learner verdicts &amp; signals</CardTitle>
+                <CardTitle className="text-sm">Learner feedback</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 pt-4">
                 <div className="flex flex-wrap gap-2">
@@ -807,13 +828,12 @@ export default function CompanionQualityPage() {
                 )}
               </CardContent>
             </Card>
-          </div>
-        )}
+          )}
 
-        {topics !== null && (
+          {topics !== null && (
           <Card>
             <CardHeader>
-              <CardTitle>Evidenced topics by subtest (F-125 clustering)</CardTitle>
+              <CardTitle className="text-sm">Evidenced topics</CardTitle>
             </CardHeader>
             <CardContent className="p-0 pt-0">
               <DataTable
@@ -842,6 +862,13 @@ export default function CompanionQualityPage() {
               </div>
             </CardContent>
           </Card>
+          )}
+        </TabPanel>
+
+        {summary && (
+          <div className="mt-5">
+            <NotInstrumentedPanel signals={summary.notInstrumented} />
+          </div>
         )}
       </AsyncStateWrapper>
     </AdminOperationsLayout>

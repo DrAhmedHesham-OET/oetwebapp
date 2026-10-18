@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, AlertTriangle, RefreshCw, Users } from 'lucide-react';
 
 import { AdminOperationsLayout, KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { HubTabs } from '@/components/admin/hub-tabs';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Input, Select } from '@/components/ui/form-controls';
@@ -38,7 +39,7 @@ function bandVariant(band: string) {
   return 'success' as const;
 }
 
-export default function AdminAiAnalyticsPage() {
+function AdminAiAnalyticsInner() {
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const monthAgo = useMemo(() => {
     const d = new Date();
@@ -122,7 +123,7 @@ export default function AdminAiAnalyticsPage() {
     { key: 'tokens', header: 'Tokens', render: (r) => r.totalTokens.toLocaleString() },
     { key: 'cost', header: 'Cost USD', render: (r) => `$${r.costUsd.toFixed(2)}` },
     { key: 'api', header: 'API cost USD', render: (r) => `$${(r.apiCostUsd ?? r.costUsd).toFixed(2)}` },
-    { key: 'sub', header: 'Subscription-funded USD', render: (r) => `$${(r.subscriptionCostUsd ?? 0).toFixed(2)}` },
+    { key: 'sub', header: 'Subscription USD', render: (r) => `$${(r.subscriptionCostUsd ?? 0).toFixed(2)}` },
   ];
 
   const churnColumns: Column<ChurnRiskSnapshotDto>[] = [
@@ -151,6 +152,94 @@ export default function AdminAiAnalyticsPage() {
     { key: 'topup', header: 'Top-up suggested', render: (r) => (r.suggestedTopUpCredits ? `${r.suggestedTopUpCredits} cr` : '-') },
   ];
 
+  const usagePanel = (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>By feature</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <p className="text-sm text-admin-fg-muted">Loading…</p>
+          ) : (
+            <DataTable
+              data={summary?.byFeature ?? []}
+              columns={featureColumns}
+              keyExtractor={(r) => r.featureCode}
+              emptyMessage="No usage."
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>By provider</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <DataTable
+            data={summary?.byProvider ?? []}
+            columns={providerColumns}
+            keyExtractor={(r) => r.provider}
+            emptyMessage="No usage."
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Top users by spend</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <DataTable
+            data={summary?.topUsers ?? []}
+            columns={topUserColumns}
+            keyExtractor={(r) => r.userId}
+            emptyMessage="No users."
+          />
+        </CardContent>
+      </Card>
+    </div>
+  );
+
+  const churnPanel = (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 text-[var(--admin-danger)]" aria-hidden="true" />
+          Churn risk: {bandFilter || 'all bands'}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <DataTable
+          data={churn}
+          columns={churnColumns}
+          keyExtractor={(r) => r.id}
+          emptyMessage="No risk snapshots."
+        />
+      </CardContent>
+    </Card>
+  );
+
+  const forecastPanel = (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Users className="h-4 w-4 text-admin-fg-muted" aria-hidden="true" />
+          Top 50 by predicted cost
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <DataTable
+          data={forecast}
+          columns={forecastColumns}
+          keyExtractor={(r) => r.id}
+          emptyMessage="No forecast snapshots."
+        />
+      </CardContent>
+    </Card>
+  );
+
   const breadcrumbs = [
     { label: 'Admin', href: '/admin' },
     { label: 'AI Analytics' },
@@ -159,7 +248,7 @@ export default function AdminAiAnalyticsPage() {
   return (
     <AdminOperationsLayout
       title="AI analytics"
-      description="Usage, churn risk, and 30-day forecast across the learner base."
+      description="Usage, churn risk and forecast."
       eyebrow="AI"
       breadcrumbs={breadcrumbs}
       actions={
@@ -206,90 +295,24 @@ export default function AdminAiAnalyticsPage() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>By feature</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {loading ? (
-                <p className="text-sm text-admin-fg-muted">Loading…</p>
-              ) : (
-                <DataTable
-                  data={summary?.byFeature ?? []}
-                  columns={featureColumns}
-                  keyExtractor={(r) => r.featureCode}
-                  emptyMessage="No usage."
-                />
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>By provider</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DataTable
-                data={summary?.byProvider ?? []}
-                columns={providerColumns}
-                keyExtractor={(r) => r.provider}
-                emptyMessage="No usage."
-              />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Top users by spend</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DataTable
-                data={summary?.topUsers ?? []}
-                columns={topUserColumns}
-                keyExtractor={(r) => r.userId}
-                emptyMessage="No users."
-              />
-            </CardContent>
-          </Card>
-        </div>
-      }
-      secondaryGrid={
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 text-[var(--admin-danger)]" aria-hidden="true" />
-                Churn risk by band: {bandFilter || 'all'}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DataTable
-                data={churn}
-                columns={churnColumns}
-                keyExtractor={(r) => r.id}
-                emptyMessage="No risk snapshots."
-              />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-admin-fg-muted" aria-hidden="true" />
-                Usage forecast: top 50 by predicted cost
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DataTable
-                data={forecast}
-                columns={forecastColumns}
-                keyExtractor={(r) => r.id}
-                emptyMessage="No forecast snapshots."
-              />
-            </CardContent>
-          </Card>
+          <HubTabs
+            param="tab"
+            tabs={[
+              { id: 'usage', label: 'Usage', render: () => usagePanel },
+              { id: 'churn', label: 'Churn', render: () => churnPanel },
+              { id: 'forecast', label: 'Forecast', render: () => forecastPanel },
+            ]}
+          />
         </div>
       }
     />
+  );
+}
+
+export default function AdminAiAnalyticsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminAiAnalyticsInner />
+    </Suspense>
   );
 }

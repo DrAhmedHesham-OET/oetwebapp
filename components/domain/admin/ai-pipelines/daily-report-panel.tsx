@@ -123,9 +123,9 @@ export function DailyReportPanel() {
             <div className="flex items-center gap-3">
               <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Enable the daily report" />
               <div>
-                <p className="text-sm font-medium text-admin-fg-strong">Send the report automatically every day</p>
+                <p className="text-sm font-medium text-admin-fg-strong">Send the report every day</p>
                 <p className="text-2xs text-admin-fg-muted">
-                  Covers the same Cairo calendar day (00:00 to the reporting cutoff ~23:59), with 7-day and 30-day comparisons.
+                  Covers the Cairo day, with 7-day and 30-day comparisons.
                 </p>
               </div>
             </div>
@@ -213,10 +213,6 @@ export function DailyReportPanel() {
               Generate &amp; send now
             </Button>
           </div>
-          <p className="text-2xs text-admin-fg-muted">
-            Every email contains the executive summary in the body plus the full PDF report and the detailed CSV as
-            attachments, with the exact reporting period, timezone, generation timestamp and data freshness.
-          </p>
         </CardContent>
       </Card>
 

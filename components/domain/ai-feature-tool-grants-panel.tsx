@@ -233,9 +233,8 @@ export function AiFeatureToolGrantsPanel() {
       <div className="mb-4">
         <h2 className="text-lg font-semibold">AI tool grants</h2>
         <p className="text-sm text-muted">
-          Deny-by-default per-feature grant of AI tools. Without an active grant, the model is never
-          told the tool exists. <span className="font-mono text-xs">External</span> tools (e.g.
-          dictionary lookup) make outbound HTTP from the API.
+          Denied by default: without a grant the model never sees the tool.{' '}
+          <span className="font-mono text-xs">External</span> tools make outbound HTTP from the API.
         </p>
       </div>
 

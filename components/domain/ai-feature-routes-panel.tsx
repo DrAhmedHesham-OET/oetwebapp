@@ -181,8 +181,8 @@ export function AiFeatureRoutesPanel() {
         <div>
           <h2 className="text-lg font-semibold">Per-feature routing</h2>
           <p className="text-sm text-muted">
-            Pin a specific feature code (e.g. <code className="font-mono">vocabulary.gloss</code>) to a
-            provider. Unpinned features fall through to the global failover-priority order.
+            Pin a feature code (e.g. <code className="font-mono">vocabulary.gloss</code>) to a provider.
+            Unpinned features use the failover-priority order.
           </p>
         </div>
         <Button
@@ -197,8 +197,7 @@ export function AiFeatureRoutesPanel() {
 
       {!copilotActive && (
         <p className="mb-4 rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm text-warning-strong">
-          Copilot provider is not registered or not active. Add a row in the Providers table above to
-          enable bulk-route.
+          Copilot provider is not registered or active. Add it on Providers to enable bulk-route.
         </p>
       )}
 

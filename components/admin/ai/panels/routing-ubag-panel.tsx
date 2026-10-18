@@ -22,14 +22,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { assistantModelLabel } from '@/lib/ai-assistant/model-label';
 import { PlugZap } from 'lucide-react';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
+import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { InfoTip } from '@/components/admin/ui/info-tip';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/form-controls';
 import { Modal } from '@/components/ui/modal';
 import { Toast } from '@/components/ui/alert';
+import { TabPanel, Tabs, type Tab } from '@/components/ui/tabs';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import {
   deleteAiFeatureRoute,
@@ -71,6 +75,20 @@ interface BoardGroup {
 
 const UBAG_PROVIDER_CODE = 'ubag';
 
+const UBAG_TABS: Tab[] = [
+  { id: 'provider', label: 'Provider' },
+  { id: 'drafts', label: 'Admin & learner' },
+  { id: 'live', label: 'Conversation & scoring' },
+  { id: 'media', label: 'Media & other' },
+];
+
+/** Which feature groups each tab shows (the Provider tab shows none). */
+const TAB_GROUPS: Record<string, string[]> = {
+  drafts: ['admin', 'learner'],
+  live: ['conversation', 'scoring'],
+  media: ['media'],
+};
+
 // Chat models verified through OET's production credential. Discovery may
 // narrow this list, but cannot reintroduce settings, mocks or retired providers.
 const UBAG_MODEL_FALLBACK = [
@@ -85,8 +103,8 @@ const DEEPSEEK = 'deepseek_web';
 const GROUPS: BoardGroup[] = [
   {
     id: 'admin',
-    title: 'A · Admin & content drafts',
-    blurb: 'Internal users, async-tolerant, zero learner risk. Recommended first.',
+    title: 'A · Admin drafts',
+    blurb: 'Internal users only, no learner risk. Recommended first.',
     risk: 'standard',
     defaultModel: CHATGPT,
     features: [
@@ -106,8 +124,8 @@ const GROUPS: BoardGroup[] = [
   },
   {
     id: 'learner',
-    title: 'B · Learner, non-scoring',
-    blurb: 'Advisory features. Accept 10–60s latency before enabling each one.',
+    title: 'B · Learner',
+    blurb: 'Advisory, non-scoring features. Expect 10–60s latency before enabling each one.',
     risk: 'standard',
     defaultModel: DEEPSEEK,
     features: [
@@ -138,8 +156,8 @@ const GROUPS: BoardGroup[] = [
   },
   {
     id: 'conversation',
-    title: 'C · Conversation partner',
-    blurb: 'Works, but every reply waits on a 10–60s browser job. Enable only with UX acceptance.',
+    title: 'C · Conversation',
+    blurb: 'Every reply waits on a 10–60s browser job. Enable only with UX acceptance.',
     risk: 'latency',
     defaultModel: DEEPSEEK,
     features: [
@@ -153,8 +171,8 @@ const GROUPS: BoardGroup[] = [
   },
   {
     id: 'scoring',
-    title: 'D · Scoring-critical',
-    blurb: 'Affects score predictions. Browser-model grading is unverified vs Anthropic — confirm each enable, and run a parallel-evaluation window first.',
+    title: 'D · Scoring',
+    blurb: 'Affects score predictions. Browser-model grading is unverified vs Anthropic: confirm each enable and run a parallel-evaluation window first.',
     risk: 'scoring',
     defaultModel: CHATGPT,
     features: [
@@ -171,8 +189,8 @@ const GROUPS: BoardGroup[] = [
   },
   {
     id: 'media',
-    title: 'E · Media in/out via UBAG',
-    blurb: 'Audio, OCR, embeddings and strict-JSON rows served through the UBAG facade (attachments, audio/transcriptions, /embeddings, JSON coercion). Latency 10–60s per call; embeddings are deterministic hash vectors, not semantic.',
+    title: 'E · Media',
+    blurb: 'Audio, OCR, embeddings and strict-JSON rows served through the UBAG facade. 10–60s per call; embeddings are deterministic hash vectors, not semantic.',
     risk: 'latency',
     defaultModel: CHATGPT,
     features: [
@@ -181,9 +199,9 @@ const GROUPS: BoardGroup[] = [
       { code: 'ocr.content.pdf_fallback', label: 'Scanned-PDF OCR fallback', model: CHATGPT, note: 'PDF via ubag_attachments.' },
       { code: 'ocr.writing.handwriting', label: 'Handwriting OCR', model: CHATGPT, note: 'Image via ubag_attachments.' },
       { code: 'ocr.listening.partbc', label: 'Listening Part B/C OCR', model: CHATGPT, note: 'PDF/image via ubag_attachments.' },
-      { code: 'listening.parta.extract', label: 'Part A manifest structuring', model: CHATGPT, note: 'Route-aware: facade JSON coercion + forced-tool emulation.' },
-      { code: 'listening.parta.score', label: 'Part A per-gap marking', model: CHATGPT, note: 'Route-aware: facade JSON coercion + forced-tool emulation.' },
-      { code: 'listening.partbc.extract', label: 'Part B/C key structuring', model: CHATGPT, note: 'Route-aware: facade JSON coercion + forced-tool emulation.' },
+      { code: 'listening.parta.extract', label: 'Part A manifest structuring', model: CHATGPT, note: 'Facade JSON + forced-tool emulation.' },
+      { code: 'listening.parta.score', label: 'Part A per-gap marking', model: CHATGPT, note: 'Facade JSON + forced-tool emulation.' },
+      { code: 'listening.partbc.extract', label: 'Part B/C key structuring', model: CHATGPT, note: 'Facade JSON + forced-tool emulation.' },
       { code: 'stt.speaking.transcribe', label: 'Speaking transcription', model: 'whisper-1', note: 'Facade audio/transcriptions; provider listens.' },
       { code: 'stt.pronunciation.transcribe', label: 'Pronunciation transcription', model: 'whisper-1', note: 'Facade audio/transcriptions.' },
       { code: 'stt.conversation.transcribe', label: 'Conversation transcription', model: 'whisper-1', note: 'Facade audio/transcriptions.' },
@@ -205,21 +223,6 @@ function riskBadge(risk: Risk) {
       return <Badge variant="warning">latency-sensitive</Badge>;
     case 'scoring':
       return <Badge variant="danger">scoring-critical</Badge>;
-  }
-}
-
-function testStatusVariant(status: AiProviderTestStatus): 'success' | 'danger' | 'warning' | 'muted' {
-  switch (status) {
-    case 'ok':
-      return 'success';
-    case 'auth':
-      return 'danger';
-    case 'rate_limited':
-      return 'warning';
-    case 'network':
-    case 'unknown':
-    default:
-      return 'muted';
   }
 }
 
@@ -260,6 +263,7 @@ export default function UbagBoardPage() {
   const [rotatingKey, setRotatingKey] = useState(false);
   const [newPat, setNewPat] = useState('');
   const [testing, setTesting] = useState(false);
+  const [activeTab, setActiveTab] = useState('provider');
 
   // Full-pipeline model test state (right-side dropdown + Test button).
   const [testModel, setTestModel] = useState<string>('');
@@ -276,6 +280,16 @@ export default function UbagBoardPage() {
     }
     return map;
   }, [routes]);
+
+  const boardTotals = useMemo(() => {
+    const onUbag = (code: string) => routesByCode.get(code)?.providerCode === UBAG_PROVIDER_CODE;
+    const features = GROUPS.flatMap((g) => g.features.map((f) => ({ code: f.code, risk: g.risk })));
+    return {
+      total: features.length,
+      routed: features.filter((f) => onUbag(f.code)).length,
+      scoring: features.filter((f) => f.risk === 'scoring' && onUbag(f.code)).length,
+    };
+  }, [routesByCode]);
 
   const load = useCallback(async () => {
     setStatus('loading');
@@ -680,249 +694,280 @@ export default function UbagBoardPage() {
   return (
     <AdminTableLayout
       title="UBAG provider board"
-      description="Route OET AI features to the UBAG browser-AI facade with ON/OFF switches. Changes apply instantly — no deploy."
+      description="Route AI features to UBAG. Changes apply instantly."
     >
       {toast && <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} />}
       <AsyncStateWrapper
         status={status === 'loading' ? 'loading' : status === 'error' ? 'error' : 'success'}
         errorMessage={error ?? undefined}
       >
-        {!ubag ? (
-          <EmptyState
-            title="UBAG provider not seeded"
-            description="Deploy the backend containing UbagProviderSeeder, then restart the API so the ubag row is created. Paste the tenant PAT to activate."
-          />
-        ) : (
-          <Card className="mb-4">
-            <CardHeader>
-              <CardTitle>
-                <span className="inline-flex items-center gap-2">
-                  <PlugZap size={16} /> UBAG provider
-                </span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <Badge variant={ubag.isActive ? 'success' : 'muted'}>{ubag.isActive ? 'active' : 'inactive'}</Badge>
-                    <Badge variant={ubag.apiKeyHint ? 'success' : 'warning'}>
-                      {ubag.apiKeyHint ? `PAT ${ubag.apiKeyHint}` : 'no PAT'}
-                    </Badge>
-                    {ubag.lastTestStatus && <Badge variant={testStatusVariant(ubag.lastTestStatus)}>test: {ubag.lastTestStatus}</Badge>}
-                    <span className="text-muted-foreground font-mono text-xs">{ubag.baseUrl} · default {ubag.defaultModel}</span>
-                  </div>
-                  <div className="text-xs text-muted-foreground mt-2">
-                    UBAG usage figures are character-based estimates, not metered model tokens. Prompts flow into
-                    platform-owned provider browser sessions (approved).
-                  </div>
-                  <div className="flex flex-wrap gap-2 mt-3">
-                    <Button variant={ubag.isActive ? 'outline' : 'primary'} size="sm" disabled={busy === 'provider'} onClick={() => void toggleProvider()}>
-                      {ubag.isActive ? 'Deactivate provider' : 'Activate provider'}
-                    </Button>
-                    <Button variant="outline" size="sm" disabled={testing || !ubag.apiKeyHint} onClick={() => void runTest()}>
-                      {testing ? 'Testing…' : 'Test connection'}
-                    </Button>
-                    <Button variant="outline" size="sm" disabled={busy === 'models'} onClick={() => void discoverModels()}>
-                      Discover models
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={() => setRotatingKey(true)}>
-                      Rotate PAT
-                    </Button>
-                  </div>
-                </div>
+        {ubag && (
+          <KpiStrip className="mb-4">
+            <KpiTile
+              label="Provider"
+              value={ubag.isActive ? 'Active' : 'Inactive'}
+              tone={ubag.isActive ? 'success' : 'warning'}
+              hint={ubag.apiKeyHint ? `PAT ${ubag.apiKeyHint}` : 'No PAT'}
+            />
+            <KpiTile label="Features on UBAG" value={`${boardTotals.routed} of ${boardTotals.total}`} hint="routed here" />
+            <KpiTile
+              label="Scoring on UBAG"
+              value={boardTotals.scoring}
+              tone={boardTotals.scoring > 0 ? 'warning' : 'default'}
+            />
+            <KpiTile
+              label="Last test"
+              value={ubag.lastTestStatus ?? 'Never'}
+              tone={
+                ubag.lastTestStatus === 'ok'
+                  ? 'success'
+                  : ubag.lastTestStatus === 'rate_limited'
+                    ? 'warning'
+                    : ubag.lastTestStatus === 'auth'
+                      ? 'danger'
+                      : 'default'
+              }
+            />
+          </KpiStrip>
+        )}
 
-                {/* Right side — full-pipeline model test: pick a facade model and
-                    run a real chat completion through the whole UBAG pipeline. */}
-                <div className="rounded-md border border-border bg-surface p-3 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-navy">Facade model test</h3>
-                    <Badge variant={testingModel ? 'warning' : 'muted'}>{testingModel ? 'running' : 'idle'}</Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Select any UBAG provider/model below; Test runs the complete pipeline
-                    (connectivity → auth → model routing → chat completion) and reports a
-                    green/red/yellow signal.
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2 mt-3">
-                    <div className="min-w-[180px] flex-1">
-                      <Select
-                        aria-label="UBAG AI provider/model to test"
-                        className="w-full"
-                        value={testModel}
-                        disabled={testingModel || !ubagReady}
-                        options={facadeTestModelOptions}
-                        onChange={(e) => setTestModel(e.target.value)}
-                      />
+        <Tabs tabs={UBAG_TABS} activeTab={activeTab} onChange={setActiveTab} ariaLabel="UBAG board sections" className="mb-4" />
+
+        <TabPanel key={activeTab} id={activeTab} activeTab={activeTab}>
+          {activeTab !== 'provider' ? null : !ubag ? (
+            <EmptyState
+              title="UBAG provider not seeded"
+              description="Deploy the backend with UbagProviderSeeder and restart the API, then paste the tenant PAT."
+            />
+          ) : (
+            <Card className="mb-4">
+              <CardHeader>
+                <CardTitle>
+                  <span className="inline-flex items-center gap-2">
+                    <PlugZap size={16} /> UBAG provider
+                  </span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="text-muted-foreground font-mono text-xs">{ubag.baseUrl} · default {ubag.defaultModel}</span>
                     </div>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      disabled={testingModel || !ubagReady}
-                      title={!ubagReady ? 'Activate the UBAG provider and set its PAT first' : `Test the full pipeline for ${modelLabel(testModel || ubag?.defaultModel || 'mock')}`}
-                      onClick={() => void runModelTest()}
-                    >
-                      {testingModel ? 'Testing…' : 'Test'}
-                    </Button>
+                    <div className="text-xs text-muted-foreground mt-2">
+                      Usage is a character estimate, not metered tokens. Prompts go to platform-owned provider
+                      browser sessions (approved).
+                    </div>
+                    <div className="flex flex-wrap gap-2 mt-3">
+                      <Button variant={ubag.isActive ? 'outline' : 'primary'} size="sm" disabled={busy === 'provider'} onClick={() => void toggleProvider()}>
+                        {ubag.isActive ? 'Deactivate provider' : 'Activate provider'}
+                      </Button>
+                      <Button variant="outline" size="sm" disabled={testing || !ubag.apiKeyHint} onClick={() => void runTest()}>
+                        {testing ? 'Testing…' : 'Test connection'}
+                      </Button>
+                      <Button variant="outline" size="sm" disabled={busy === 'models'} onClick={() => void discoverModels()}>
+                        Discover models
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => setRotatingKey(true)}>
+                        Rotate PAT
+                      </Button>
+                    </div>
                   </div>
 
-                  {modelTestResult && (
-                    <div className="mt-3 space-y-2">
-                      <div className="flex items-center gap-2 text-sm">
-                        <Badge variant={modelTestSignalVariant(modelTestResult.status)}>
-                          {modelTestResult.status}
-                        </Badge>
-                        <span className="font-mono text-xs text-muted-foreground">{modelTestResult.latencyMs} ms</span>
+                  {/* Right side — full-pipeline model test: pick a facade model and
+                      run a real chat completion through the whole UBAG pipeline. */}
+                  <div className="rounded-md border border-border bg-surface p-3 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-semibold text-navy">Facade model test</h3>
+                      <Badge variant={testingModel ? 'warning' : 'muted'}>{testingModel ? 'running' : 'idle'}</Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Runs a real chat through the full pipeline.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2 mt-3">
+                      <div className="min-w-[180px] flex-1">
+                        <Select
+                          aria-label="UBAG AI provider/model to test"
+                          className="w-full"
+                          value={testModel}
+                          disabled={testingModel || !ubagReady}
+                          options={facadeTestModelOptions}
+                          onChange={(e) => setTestModel(e.target.value)}
+                        />
                       </div>
-                      {modelTestResult.status === 'rate_limited' && (
-                        <p className="text-xs text-amber-800 dark:text-amber-200 break-words">
-                          Provider busy or browser job still running — auth + connectivity passed. Retry the test or check the UBAG dashboard job queue.
-                        </p>
-                      )}
-                      {modelTestResult.errorMessage && (
-                        <p className="text-xs text-danger-strong break-words">{modelTestResult.errorMessage}</p>
-                      )}
-                      <ul className="space-y-1">
-                        {modelTestResult.steps.map((step) => (
-                          <li key={step.step} className="flex items-start gap-2 text-xs">
-                            <span className={step.ok ? 'text-success-strong' : step.step === 'model' ? 'text-warning-strong' : step.step === 'provider' ? 'text-warning-strong' : 'text-danger-strong'}>
-                              {step.ok ? '●' : step.step === 'model' ? '◐' : '○'}
-                            </span>
-                            <span className="font-mono font-semibold text-navy">{step.step}</span>
-                            <span className="text-muted-foreground break-all min-w-0">{step.detail}</span>
-                          </li>
-                        ))}
-                      </ul>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={testingModel || !ubagReady}
+                        title={!ubagReady ? 'Activate the UBAG provider and set its PAT first' : `Test the full pipeline for ${modelLabel(testModel || ubag?.defaultModel || 'mock')}`}
+                        onClick={() => void runModelTest()}
+                      >
+                        {testingModel ? 'Testing…' : 'Test'}
+                      </Button>
                     </div>
-                  )}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        )}
 
-        {GROUPS.map((group) => (
-          <Card key={group.id} className="mb-4">
-            <CardHeader>
-              <CardTitle>
-                <span className="inline-flex items-center gap-2">
-                  {group.title} {riskBadge(group.risk)}
-                </span>
-              </CardTitle>
-              <p className="text-sm text-muted-foreground mt-1">{group.blurb}</p>
-              {/* Per-part controls: one UBAG model selector for the whole part
-                  plus a single UBAG on/off that applies to everything under
-                  this heading. */}
-              <div className="flex flex-wrap items-end gap-2 mt-3">
-                <div className="min-w-[220px] max-w-[320px] flex-1">
-                  <Select
-                    aria-label={`UBAG model for ${group.title}`}
-                    value={groupModelFor(group)}
-                    disabled={busy === `group:${group.id}` || busy === `group-model:${group.id}` || !ubagReady}
-                    title={!ubagReady ? 'Activate the UBAG provider and set its PAT first' : `Model applied to every feature under ${group.title}`}
-                    options={modelOptionsFor(groupModelFor(group))}
-                    onChange={(e) => void applyGroupModel(group, e.target.value)}
-                  />
+                    {modelTestResult && (
+                      <div className="mt-3 space-y-2">
+                        <div className="flex items-center gap-2 text-sm">
+                          <Badge variant={modelTestSignalVariant(modelTestResult.status)}>
+                            {modelTestResult.status}
+                          </Badge>
+                          <span className="font-mono text-xs text-muted-foreground">{modelTestResult.latencyMs} ms</span>
+                        </div>
+                        {modelTestResult.status === 'rate_limited' && (
+                          <p className="text-xs text-amber-800 dark:text-amber-200 break-words">
+                            Provider busy or browser job still running — auth + connectivity passed. Retry the test or check the UBAG dashboard job queue.
+                          </p>
+                        )}
+                        {modelTestResult.errorMessage && (
+                          <p className="text-xs text-danger-strong break-words">{modelTestResult.errorMessage}</p>
+                        )}
+                        <ul className="space-y-1">
+                          {modelTestResult.steps.map((step) => (
+                            <li key={step.step} className="flex items-start gap-2 text-xs">
+                              <span className={step.ok ? 'text-success-strong' : step.step === 'model' ? 'text-warning-strong' : step.step === 'provider' ? 'text-warning-strong' : 'text-danger-strong'}>
+                                {step.ok ? '●' : step.step === 'model' ? '◐' : '○'}
+                              </span>
+                              <span className="font-mono font-semibold text-navy">{step.step}</span>
+                              <span className="text-muted-foreground break-all min-w-0">{step.detail}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
                 </div>
-                {(() => {
-                  const st = groupStatus(group);
-                  const on = st === 'on';
-                  return on ? (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      aria-pressed="true"
-                      aria-label={`UBAG for ${group.title}: on`}
-                      disabled={busy === `group:${group.id}`}
-                      onClick={() => void setGroupUbag(group, false)}
-                    >
-                      UBAG ON
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-pressed="false"
-                      aria-label={`UBAG for ${group.title}: off${st === 'mixed' ? ' (mixed)' : ''}`}
-                      disabled={busy === `group:${group.id}` || !ubagReady}
-                      title={!ubagReady ? 'Activate the UBAG provider and set its PAT first' : `Route everything under ${group.title} to UBAG`}
-                      onClick={() => void setGroupUbag(group, true)}
-                    >
-                      UBAG OFF{st === 'mixed' ? ' *' : ''}
-                    </Button>
-                  );
-                })()}
-                <Button variant="outline" size="sm" disabled={busy === `group:${group.id}`} onClick={() => void enableGroup(group)}>
-                  Enable group
-                </Button>
-                <Button variant="outline" size="sm" disabled={busy === `group:${group.id}`} onClick={() => void disableGroup(group)}>
-                  Disable group
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-muted-foreground">
-                    <th className="px-3 py-1 font-medium">Feature</th>
-                    <th className="px-3 py-1 font-medium">Effective route</th>
-                    <th className="px-3 py-1 font-medium">UBAG model</th>
-                    <th className="px-3 py-1 font-medium text-right">UBAG</th>
-                  </tr>
-                </thead>
-                <tbody>{group.features.map((f) => renderFeatureRow(f, group))}</tbody>
-              </table>
-            </CardContent>
-          </Card>
-        ))}
+              </CardContent>
+            </Card>
+          )}
 
-        {otherCodes.length > 0 && (
-          <Card className="mb-4">
-            <CardHeader>
-              <CardTitle>Other known features</CardTitle>
-              <p className="text-sm text-muted-foreground mt-1">
-                Recognised by the gateway but not classified for UBAG yet. Toggling routes them with the provider default model.
-              </p>
-            </CardHeader>
-            <CardContent className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <tbody>
-                  {otherCodes.map((code) => {
-                    const route = routesByCode.get(code);
-                    const onUbag = !!route && route.providerCode === UBAG_PROVIDER_CODE;
-                    return (
-                      <tr key={code} className="border-t border-admin-border">
-                        <td className="px-3 py-2 font-mono text-xs">{code}</td>
-                        <td className="px-3 py-2">
-                          <Badge variant={onUbag ? 'default' : 'muted'}>{route ? route.providerCode : 'default'}</Badge>
-                        </td>
-                        <td className="px-3 py-2 text-right">
-                          {onUbag ? (
-                            <Button variant="primary" size="sm" aria-pressed="true" disabled={busy === code} onClick={() => void disableFeature(code)}>
-                              ON
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              aria-pressed="false"
-                              disabled={busy === code || !ubagReady}
-                              onClick={() =>
-                                void enableFeature({ code, label: code, model: ubag?.defaultModel ?? 'mock' })
-                              }
-                            >
-                              OFF
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
+          {GROUPS.filter((g) => (TAB_GROUPS[activeTab] ?? []).includes(g.id)).map((group) => (
+            <Card key={group.id} className="mb-4">
+              <CardHeader>
+                <div className="flex items-center gap-1">
+                  <CardTitle>
+                    <span className="inline-flex items-center gap-2">
+                      {group.title} {riskBadge(group.risk)}
+                    </span>
+                  </CardTitle>
+                  <InfoTip label={`About ${group.title}`}>{group.blurb}</InfoTip>
+                </div>
+                {/* Per-part controls: one UBAG model selector for the whole part
+                    plus a single UBAG on/off that applies to everything under
+                    this heading. */}
+                <div className="flex flex-wrap items-end gap-2 mt-3">
+                  <div className="min-w-[220px] max-w-[320px] flex-1">
+                    <Select
+                      aria-label={`UBAG model for ${group.title}`}
+                      value={groupModelFor(group)}
+                      disabled={busy === `group:${group.id}` || busy === `group-model:${group.id}` || !ubagReady}
+                      title={!ubagReady ? 'Activate the UBAG provider and set its PAT first' : `Model applied to every feature under ${group.title}`}
+                      options={modelOptionsFor(groupModelFor(group))}
+                      onChange={(e) => void applyGroupModel(group, e.target.value)}
+                    />
+                  </div>
+                  {(() => {
+                    const st = groupStatus(group);
+                    const on = st === 'on';
+                    return on ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        aria-pressed="true"
+                        aria-label={`UBAG for ${group.title}: on`}
+                        disabled={busy === `group:${group.id}`}
+                        onClick={() => void setGroupUbag(group, false)}
+                      >
+                        UBAG ON
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-pressed="false"
+                        aria-label={`UBAG for ${group.title}: off${st === 'mixed' ? ' (mixed)' : ''}`}
+                        disabled={busy === `group:${group.id}` || !ubagReady}
+                        title={!ubagReady ? 'Activate the UBAG provider and set its PAT first' : `Route everything under ${group.title} to UBAG`}
+                        onClick={() => void setGroupUbag(group, true)}
+                      >
+                        UBAG OFF{st === 'mixed' ? ' *' : ''}
+                      </Button>
                     );
-                  })}
-                </tbody>
-              </table>
-            </CardContent>
-          </Card>
-        )}
+                  })()}
+                  <Button variant="outline" size="sm" disabled={busy === `group:${group.id}`} onClick={() => void enableGroup(group)}>
+                    Enable group
+                  </Button>
+                  <Button variant="outline" size="sm" disabled={busy === `group:${group.id}`} onClick={() => void disableGroup(group)}>
+                    Disable group
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-muted-foreground">
+                      <th className="px-3 py-1 font-medium">Feature</th>
+                      <th className="px-3 py-1 font-medium">Effective route</th>
+                      <th className="px-3 py-1 font-medium">UBAG model</th>
+                      <th className="px-3 py-1 font-medium text-right">UBAG</th>
+                    </tr>
+                  </thead>
+                  <tbody>{group.features.map((f) => renderFeatureRow(f, group))}</tbody>
+                </table>
+              </CardContent>
+            </Card>
+          ))}
+
+          {activeTab === 'media' && otherCodes.length > 0 && (
+            <Card className="mb-4">
+              <CardHeader>
+                <div className="flex items-center gap-1">
+                  <CardTitle>Other features</CardTitle>
+                  <InfoTip label="About other features">
+                    Known to the gateway but not classified for UBAG yet. Toggling routes them with the provider default model.
+                  </InfoTip>
+                </div>
+              </CardHeader>
+              <CardContent className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <tbody>
+                    {otherCodes.map((code) => {
+                      const route = routesByCode.get(code);
+                      const onUbag = !!route && route.providerCode === UBAG_PROVIDER_CODE;
+                      return (
+                        <tr key={code} className="border-t border-admin-border">
+                          <td className="px-3 py-2 font-mono text-xs">{code}</td>
+                          <td className="px-3 py-2">
+                            <Badge variant={onUbag ? 'default' : 'muted'}>{route ? route.providerCode : 'default'}</Badge>
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            {onUbag ? (
+                              <Button variant="primary" size="sm" aria-pressed="true" disabled={busy === code} onClick={() => void disableFeature(code)}>
+                                ON
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                aria-pressed="false"
+                                disabled={busy === code || !ubagReady}
+                                onClick={() =>
+                                  void enableFeature({ code, label: code, model: ubag?.defaultModel ?? 'mock' })
+                                }
+                              >
+                                OFF
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </CardContent>
+            </Card>
+          )}
+        </TabPanel>
       </AsyncStateWrapper>
 
       <Modal open={confirmScoring !== null} onClose={() => setConfirmScoring(null)} title="Enable scoring-critical UBAG routing?">

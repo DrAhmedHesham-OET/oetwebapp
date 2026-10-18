@@ -6,6 +6,8 @@ import { Server } from 'lucide-react';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { InfoTip } from '@/components/admin/ui/info-tip';
+import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -30,10 +32,6 @@ import { AiProviderAccountsModal } from '@/components/domain/ai-provider-account
 import { AiProviderCapabilityPanel } from '@/components/domain/ai-provider-capability-panel';
 type PageStatus = 'loading' | 'success' | 'error';
 type ToastState = { variant: 'success' | 'error'; message: string } | null;
-
-function fmtUsd(n: number): string {
-  return `$${n.toFixed(2)}`;
-}
 
 function testStatusVariant(status: AiProviderTestStatus): 'success' | 'danger' | 'warning' | 'muted' {
   switch (status) {
@@ -607,15 +605,32 @@ export default function AiProvidersPage() {
   };
 
   const columns: Column<AiProviderRow>[] = [
-    { key: 'code', header: 'Code', render: (p) => <span className="font-mono">{p.code}</span> },
-    { key: 'name', header: 'Name', render: (p) => p.code === 'opencode' ? 'Direct OpenCode gateway' : p.name },
-    { key: 'd', header: 'Dialect', render: (p) => p.dialect },
-    { key: 'cat', header: 'Category', render: (p) => <Badge variant={p.category === 'TextChat' ? 'info' : 'success'}>{p.category}</Badge> },
-    { key: 'u', header: 'Base URL', render: (p) => <span className="text-xs text-admin-fg-muted">{p.baseUrl}</span> },
-    { key: 'k', header: 'Key', render: (p) => <span className="font-mono text-xs">{p.apiKeyHint}</span> },
-    { key: 'pr', header: 'Price 1k in/out', render: (p) => `${fmtUsd(p.pricePer1kPromptTokens)}/${fmtUsd(p.pricePer1kCompletionTokens)}` },
-    { key: 'pri', header: 'Priority', render: (p) => p.failoverPriority },
-    { key: 'a', header: 'Active', render: (p) => <Badge variant={p.isActive ? 'success' : 'muted'}>{p.isActive ? 'Yes' : 'No'}</Badge> },
+    {
+      // Dialect, base URL and prices are in the Edit form (the row detail).
+      key: 'name', header: 'Provider', render: (p) => (
+        <div className="min-w-0">
+          <div className="font-medium">{p.code === 'opencode' ? 'Direct OpenCode gateway' : p.name}</div>
+          <div className="font-mono text-xs text-admin-fg-muted">{p.code}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'cat', header: 'Category', render: (p) => (
+        <div className="flex flex-col items-start gap-1">
+          <Badge variant={p.category === 'TextChat' ? 'info' : 'success'}>{p.category}</Badge>
+          <span className="text-3xs text-admin-fg-muted">{p.dialect}</span>
+        </div>
+      ),
+    },
+    { key: 'k', header: 'Key', render: (p) => p.apiKeyHint ? <span className="font-mono text-xs">{p.apiKeyHint}</span> : <span className="text-xs text-admin-fg-muted">None</span> },
+    {
+      key: 'a', header: 'Active', render: (p) => (
+        <div className="flex flex-col items-start gap-1">
+          <Badge variant={p.isActive ? 'success' : 'muted'}>{p.isActive ? 'Yes' : 'No'}</Badge>
+          <span className="text-3xs text-admin-fg-muted">Priority {p.failoverPriority}</span>
+        </div>
+      ),
+    },
     {
       key: 'last', header: 'Last test', render: (p) => p.lastTestStatus
         ? (
@@ -671,6 +686,11 @@ export default function AiProvidersPage() {
     );
   }
 
+  const activeCount = rows.filter((r) => r.isActive).length;
+  const keyedCount = rows.filter((r) => !!r.apiKeyHint).length;
+  const failingCount = rows.filter((r) => r.lastTestStatus && r.lastTestStatus !== 'ok').length;
+  const untestedCount = rows.filter((r) => r.isActive && !r.lastTestStatus).length;
+
   const registerButton = (
     <Button key="register-provider" variant="primary" onClick={() => {
       setCreating(true);
@@ -697,7 +717,7 @@ export default function AiProvidersPage() {
       {toast && <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} />}
       <AdminTableLayout
         title="AI Providers"
-        description="Register, rotate, and manage platform AI provider credentials. OpenAI-compatible endpoints (NVIDIA NIM, Groq, DeepSeek, Together, OpenRouter, Azure, …) are supported via the same dialect."
+        description="Register providers and manage their keys, models and prices."
         actions={[
           <Button key="routing" asChild variant="outline" size="sm">
             <Link href="/admin/ai/routing">Routing</Link>
@@ -709,18 +729,28 @@ export default function AiProvidersPage() {
           { label: 'AI Providers' },
         ]}
         banner={
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-admin-fg-muted">Filter by category:</span>
-            {(['All', 'TextChat', 'Tts', 'Asr', 'Phoneme', 'Ocr', 'PdfExtraction', 'Judgment'] as const).map((cat) => (
-              <Button
-                key={cat}
-                variant={categoryFilter === cat ? 'primary' : 'outline'}
-                size="sm"
-                onClick={() => setCategoryFilter(cat)}
-              >
-                {cat}
-              </Button>
-            ))}
+          <div className="space-y-4">
+            {status === 'success' && (
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <KpiTile label="Active" value={`${activeCount} of ${rows.length}`} tone={activeCount > 0 ? 'success' : 'default'} size="sm" />
+                <KpiTile label="With a key" value={keyedCount} tone="info" size="sm" />
+                <KpiTile label="Failing test" value={failingCount} tone={failingCount > 0 ? 'danger' : 'success'} size="sm" hint="Last test not OK" />
+                <KpiTile label="Active, untested" value={untestedCount} tone={untestedCount > 0 ? 'warning' : 'success'} size="sm" />
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-admin-fg-muted">Category:</span>
+              {(['All', 'TextChat', 'Tts', 'Asr', 'Phoneme', 'Ocr', 'PdfExtraction', 'Judgment'] as const).map((cat) => (
+                <Button
+                  key={cat}
+                  variant={categoryFilter === cat ? 'primary' : 'outline'}
+                  size="sm"
+                  onClick={() => setCategoryFilter(cat)}
+                >
+                  {cat}
+                </Button>
+              ))}
+            </div>
           </div>
         }
         footer={
@@ -733,7 +763,7 @@ export default function AiProvidersPage() {
         <AsyncStateWrapper status={status}>
           <Card>
             <CardHeader>
-              <CardTitle>Registered providers</CardTitle>
+              <CardTitle>Providers</CardTitle>
             </CardHeader>
             <CardContent className="pt-0">
               <DataTable
@@ -751,7 +781,7 @@ export default function AiProvidersPage() {
           <div className="space-y-4">
             {creating && (
               <div className="flex flex-wrap gap-2">
-                <span className="text-sm text-admin-fg-muted mr-1">Quick preset:</span>
+                <span className="text-sm text-admin-fg-muted mr-1">Preset:</span>
                 {Object.entries(PRESETS).map(([key, preset]) => (
                   <Button key={key} variant="outline" size="sm" onClick={() => applyPreset(key)} title={preset.name}>
                     {preset.name}{key === 'opencode-go' ? ' · Go' : key === 'opencode-zen' ? ' · Zen' : ''}
@@ -812,25 +842,25 @@ export default function AiProvidersPage() {
                     {discoveringModels ? 'Discovering…' : 'Discover models'}
                   </Button>
                   {creating && (
-                    <span className="text-xs text-admin-fg-muted">Save the provider first to enable discovery.</span>
+                    <span className="text-xs text-admin-fg-muted">Save first to enable discovery.</span>
                   )}
                   {discoveredModels && discoveredModels.length === 0 && !discoveringModels && (
-                    <span className="text-xs text-admin-fg-muted">No models returned by provider.</span>
+                    <span className="text-xs text-admin-fg-muted">No models returned.</span>
                   )}
                 </div>
               </div>
               <Select label="Reasoning effort" value={editing.reasoningEffort ?? ''}
                 onChange={(e) => setEditing({ ...editing, reasoningEffort: e.target.value || null })}
-                hint="OpenAI/Anthropic-style levels. Vendors with their own ladder (Z.AI) support different values and cannot always disable thinking — set those from the Model capability probe panel below, which only ever offers what the live endpoint accepted."
+                hint="OpenAI/Anthropic-style levels. For Z.AI and other vendors with their own ladder, set it in the capability probe below (it offers only what the endpoint accepted)."
                 options={[
                   { value: '', label: 'Inherit env default (AI__ReasoningEffort)' },
                   { value: 'low', label: 'low' },
                   { value: 'medium', label: 'medium' },
                   { value: 'high', label: 'high' },
                 ]} />
-              <Input label="Price / 1k prompt tokens (USD)" type="number" step="0.0001" value={editing.pricePer1kPromptTokens} onChange={(e) => setEditing({ ...editing, pricePer1kPromptTokens: Number(e.target.value) })} />
-              <Input label="Price / 1k completion tokens (USD)" type="number" step="0.0001" value={editing.pricePer1kCompletionTokens} onChange={(e) => setEditing({ ...editing, pricePer1kCompletionTokens: Number(e.target.value) })} />
-              <Input label="Retry count" type="number" value={editing.retryCount} onChange={(e) => setEditing({ ...editing, retryCount: Number(e.target.value) })} />
+              <Input label="Prompt price / 1k (USD)" type="number" step="0.0001" value={editing.pricePer1kPromptTokens} onChange={(e) => setEditing({ ...editing, pricePer1kPromptTokens: Number(e.target.value) })} />
+              <Input label="Completion price / 1k (USD)" type="number" step="0.0001" value={editing.pricePer1kCompletionTokens} onChange={(e) => setEditing({ ...editing, pricePer1kCompletionTokens: Number(e.target.value) })} />
+              <Input label="Retries" type="number" value={editing.retryCount} onChange={(e) => setEditing({ ...editing, retryCount: Number(e.target.value) })} />
               <Input label="Failover priority" type="number" value={editing.failoverPriority} onChange={(e) => setEditing({ ...editing, failoverPriority: Number(e.target.value) })} />
               <label className="col-span-2 flex items-center gap-2">
                 <input type="checkbox" checked={editing.isActive} onChange={(e) => setEditing({ ...editing, isActive: e.target.checked })} />
@@ -847,18 +877,19 @@ export default function AiProvidersPage() {
               )}
               {editing.category === 'Judgment' && (
                 <p className="col-span-2 text-xs text-admin-fg-muted">
-                  Typed-judgment provider (not chat): it never answers learners or becomes a default or route target.
-                  Paste the API key here only; it is stored encrypted and shown as its last four characters, so never
-                  put it in files. Save, run Test (a GET on /v1/models), and only then tick Active.
+                  Typed-judgment provider (not chat): never answers learners or becomes a default or route target.
+                  Paste the key here only (stored encrypted, never in files), Save, run Test, then tick Active.
                 </p>
               )}
               {editing.code === 'opencode' && (
-                <p className="col-span-2 text-xs text-admin-fg-muted">
-                  Direct OpenCode gateway is shared by admin chat, learner chat and the owner console.
-                  Manage its encrypted API key, default model and reasoning effort here. The models offered in the
-                  Sami picker are fixed in code, so there is no allowed-models list to edit. Go uses a subscription;
-                  Zen uses pay-as-you-go credits. The existing learner default remains DeepSeek v4.1 Flash/max.
-                  Owner-console inference uses this same configuration and never stores a provider key.
+                <p className="col-span-2 flex items-center gap-1 text-xs text-admin-fg-muted">
+                  Shared by admin chat, learner chat and the owner console.
+                  <InfoTip label="About the OpenCode gateway">
+                    Manage the encrypted API key, default model and reasoning effort here. The models offered in the
+                    Sami picker are fixed in code, so there is no allowed-models list to edit. Go uses a subscription;
+                    Zen uses pay-as-you-go credits. The existing learner default remains DeepSeek v4.1 Flash/max.
+                    Owner-console inference uses this same configuration and never stores a provider key.
+                  </InfoTip>
                 </p>
               )}
             </div>

@@ -5,7 +5,7 @@ import { Bot, Cpu, Edit3, PlayCircle, Plus, ShieldAlert, Trash2 } from 'lucide-r
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/admin/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { DataTable, type Column } from '@/components/ui/data-table';
@@ -126,7 +126,6 @@ export default function AIConfigPage() {
   const metrics = useMemo(() => {
     const active = configs.filter((config) => config.status === 'active').length;
     const testing = configs.filter((config) => config.status === 'testing').length;
-    const deprecated = configs.filter((config) => config.status === 'deprecated').length;
     const averageAccuracy = configs.length > 0
       ? Math.round((configs.reduce((sum, config) => sum + config.accuracy, 0) / configs.length) * 100)
       : 0;
@@ -134,7 +133,7 @@ export default function AIConfigPage() {
     const totalEscalations = configs.reduce((sum, config) => sum + (config.escalationStats?.escalationsTriggered ?? 0), 0);
     const overallEscalationRate = totalEvaluations > 0 ? (totalEscalations / totalEvaluations) * 100 : 0;
 
-    return { active, testing, deprecated, averageAccuracy, totalEvaluations, totalEscalations, overallEscalationRate };
+    return { active, testing, averageAccuracy, totalEvaluations, totalEscalations, overallEscalationRate };
   }, [configs]);
 
   const filterGroups: FilterGroup[] = [
@@ -156,24 +155,21 @@ export default function AIConfigPage() {
       render: (config) => (
         <div className="space-y-1">
           <p className="font-medium text-admin-fg-strong">{config.model}</p>
-          <p className="text-sm text-admin-fg-muted">{config.providerName ?? config.provider}</p>
+          <p className="text-sm text-admin-fg-muted">
+            {config.providerName ?? config.provider} · <span className="capitalize">{config.taskType}</span>
+          </p>
         </div>
       ),
     },
     {
-      key: 'taskType',
-      header: 'Task Type',
-      render: (config) => <span className="capitalize text-admin-fg-muted">{config.taskType}</span>,
-    },
-    {
-      key: 'promptLabel',
-      header: 'Prompt Label',
-      render: (config) => <span className="font-mono text-xs text-admin-fg-muted">{config.promptLabel || 'Not labeled'}</span>,
-    },
-    {
       key: 'routingRule',
-      header: 'Routing Rule',
-      render: (config) => <span className="text-sm text-admin-fg-muted">{config.routingRule || 'No routing override'}</span>,
+      header: 'Routing',
+      render: (config) => (
+        <div className="space-y-1">
+          <p className="text-sm text-admin-fg-muted">{config.routingRule || 'No routing override'}</p>
+          <p className="font-mono text-xs text-admin-fg-muted">{config.promptLabel || 'Not labeled'}</p>
+        </div>
+      ),
     },
     {
       key: 'metrics',
@@ -187,7 +183,7 @@ export default function AIConfigPage() {
     },
     {
       key: 'escalation',
-      header: 'Escalation Rate',
+      header: 'Escalation rate',
       render: (config) => {
         const stats = config.escalationStats;
         if (!stats) {
@@ -358,7 +354,7 @@ export default function AIConfigPage() {
       {toast ? <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} /> : null}
       <AdminTableLayout
         title="Evaluation settings"
-        description="Control live grading models, routing thresholds, and experiment linkages with real activation rules."
+        description="Grading models, thresholds and activation."
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
           { label: 'AI', href: '/admin/ai' },
@@ -374,12 +370,11 @@ export default function AIConfigPage() {
         banner={
           <div className="space-y-4">
             <KpiStrip>
-              <KpiTile label="Active Configs" value={metrics.active} icon={<PlayCircle className="h-4 w-4" />} tone="success" />
-              <KpiTile label="Testing Configs" value={metrics.testing} icon={<Bot className="h-4 w-4" />} tone={metrics.testing > 0 ? 'warning' : 'default'} />
-              <KpiTile label="Deprecated" value={metrics.deprecated} icon={<Cpu className="h-4 w-4" />} />
-              <KpiTile label="Average Accuracy" value={`${metrics.averageAccuracy}%`} icon={<Cpu className="h-4 w-4" />} />
+              <KpiTile label="Active" value={metrics.active} icon={<PlayCircle className="h-4 w-4" />} tone="success" />
+              <KpiTile label="Testing" value={metrics.testing} icon={<Bot className="h-4 w-4" />} tone={metrics.testing > 0 ? 'warning' : 'default'} />
+              <KpiTile label="Avg accuracy" value={`${metrics.averageAccuracy}%`} icon={<Cpu className="h-4 w-4" />} />
               <KpiTile
-                label="Escalation Rate"
+                label="Escalation rate"
                 value={metrics.totalEvaluations > 0 ? `${metrics.overallEscalationRate.toFixed(1)}%` : 'N/A'}
                 icon={<ShieldAlert className="h-4 w-4" />}
                 tone={metrics.overallEscalationRate > 15 ? 'danger' : metrics.overallEscalationRate > 5 ? 'warning' : 'default'}
@@ -396,15 +391,14 @@ export default function AIConfigPage() {
             <EmptyState
               illustration={<Cpu className="h-10 w-10" />}
               title="No AI configurations yet"
-              description="Create the first evaluation configuration so routing, experimentation, and activation are controlled from admin."
+              description="Add one to control routing and activation."
               primaryAction={{ label: 'New Configuration', onClick: openCreateModal }}
             />
           }
         >
           <Card>
             <CardHeader>
-              <CardTitle>Configuration Registry</CardTitle>
-              <CardDescription>Live model metadata, thresholds, routing rules, and activation controls all come from the admin AI config endpoints.</CardDescription>
+              <CardTitle>Configurations</CardTitle>
             </CardHeader>
             <CardContent className="pt-0">
               <DataTable columns={columns} data={configs} keyExtractor={(config) => config.id} />

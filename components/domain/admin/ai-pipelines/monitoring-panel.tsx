@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/admin/ui/card';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Skeleton } from '@/components/admin/ui/skeleton';
 import { Tabs } from '@/components/ui/tabs';
+import { InfoTip } from './info-tip';
 import { DASH, errorText, fmtCount, fmtPercent, fmtUsd } from '@/components/domain/admin/writing-paper/format';
 import {
   fetchAiMonitoring,
@@ -52,8 +53,8 @@ function ReviewerSection({ r }: { r: ReviewerUsageReport }) {
       <div>
         <h3 id="reviewer-usage-heading" className="text-sm font-semibold text-admin-fg-strong">Reviewer token and subscription usage</h3>
         <p className="mt-1 text-xs text-admin-fg-muted">
-          Reviews on a flat-rate subscription are NOT cash. Their dollar figure is an internal estimated equivalent and is never added to
-          paid-API spend. Measurement only: reviewer logic, scoring and grading priority are unchanged.
+          Flat-rate subscription reviews are NOT cash: their dollar figure is an internal estimate, never added to paid-API spend.
+          Measurement only; reviewer logic, scoring and grading priority are unchanged.
         </p>
       </div>
       <Alerts alerts={r.alerts} />
@@ -88,20 +89,15 @@ function ReviewerSection({ r }: { r: ReviewerUsageReport }) {
             <tr className="text-2xs uppercase tracking-wider text-admin-fg-muted">
               <th scope="col" className="px-3 py-2 text-start">Account</th>
               <th scope="col" className={th}>Calls</th>
-              <th scope="col" className={th}>Failed</th>
-              <th scope="col" className={th}>Retries</th>
-              <th scope="col" className={th}>Input tokens</th>
-              <th scope="col" className={th}>Output tokens</th>
-              <th scope="col" className={th}>Avg / review</th>
-              <th scope="col" className={th}>P95 / review</th>
-              <th scope="col" className={th}>Abnormal</th>
+              <th scope="col" className={th}>Tokens</th>
+              <th scope="col" className={th}>Per review</th>
               <th scope="col" className={th}>Estimate (not cash)</th>
               <th scope="col" className={th}>Cash</th>
             </tr>
           </thead>
           <tbody>
             {r.accounts.length === 0 ? (
-              <tr><td colSpan={11} className="px-3 py-3 text-admin-fg-muted">No reviewer runs in this window.</td></tr>
+              <tr><td colSpan={6} className="px-3 py-3 text-admin-fg-muted">No reviewer runs in this window.</td></tr>
             ) : r.accounts.map((a) => (
               <tr key={a.account} className="border-t border-admin-border">
                 <th scope="row" className="px-3 py-2 text-start font-medium text-admin-fg-strong">
@@ -110,14 +106,17 @@ function ReviewerSection({ r }: { r: ReviewerUsageReport }) {
                     {a.isSubscription ? 'subscription' : 'paid API'}
                   </Badge>
                 </th>
-                <td className={td}>{fmtCount(a.reviews)}</td>
-                <td className={td}>{fmtCount(a.failures)}</td>
-                <td className={td}>{fmtCount(a.retries)}</td>
-                <td className={td}>{fmtCount(a.inputTokens)}</td>
-                <td className={td}>{fmtCount(a.outputTokens)}</td>
-                <td className={td}>{fmtCount(a.avgTokensPerReview)}</td>
-                <td className={td}>{fmtCount(a.p95TokensPerReview)}</td>
-                <td className={td}>{fmtCount(a.abnormalReviews)}</td>
+                <td className={td}>
+                  {fmtCount(a.reviews)}
+                  <span className="block text-2xs text-admin-fg-muted">{fmtCount(a.failures)} failed · {fmtCount(a.retries)} retries</span>
+                </td>
+                <td className={td}>
+                  {fmtCount(a.inputTokens)} in / {fmtCount(a.outputTokens)} out
+                </td>
+                <td className={td}>
+                  {fmtCount(a.avgTokensPerReview)} avg / {fmtCount(a.p95TokensPerReview)} P95
+                  <span className="block text-2xs text-admin-fg-muted">{fmtCount(a.abnormalReviews)} abnormal</span>
+                </td>
                 <td className={td}>{a.isSubscription ? fmtUsd(a.estimatedEquivalentUsd) : DASH}</td>
                 <td className={td}>{a.isSubscription ? DASH : fmtUsd(a.cashUsd)}</td>
               </tr>
@@ -132,7 +131,7 @@ function ReviewerSection({ r }: { r: ReviewerUsageReport }) {
           {r.fallbacks
             .map((f) => `${f.assessmentType}: ${fmtCount(f.apiFallbacks)} of ${fmtCount(f.reviews)} review runs on the paid API (${fmtPercent(f.apiFallbackPct)}), paid fallback ${fmtUsd(f.apiFallbackSpendUsd)}; ledger ${fmtCount(f.providerCalls)} provider calls (${fmtCount(f.failedCalls)} failed, ${fmtCount(f.paidApiCalls)} on the paid API)`)
             .join('; ')}
-          . A review run is one reviewer pass; it can make several provider calls (each Codex account tried, each enhanced pass, the paid API step), so calls are always at least the runs.
+          . A run is one reviewer pass and can make several provider calls.
           {r.fallbacks.find((f) => f.runsRecordedSince)?.runsRecordedSince
             ? ` Runs are recorded only since ${new Date(r.fallbacks.find((f) => f.runsRecordedSince)!.runsRecordedSince!).toLocaleDateString()}.`
             : ''}
@@ -157,12 +156,17 @@ function SamiSection({ s }: { s: SamiMonitorReport }) {
   return (
     <section aria-labelledby="sami-monitor-heading" className="space-y-4">
       <div>
-        <h3 id="sami-monitor-heading" className="text-sm font-semibold text-admin-fg-strong">Candidate Sami routing</h3>
+        <h3 id="sami-monitor-heading" className="flex items-center gap-1 text-sm font-semibold text-admin-fg-strong">
+          Candidate Sami routing
+          <InfoTip label="failover">
+            A failover is a failed primary call answered by the fallback within two minutes. Rows marked other are
+            comparison, benchmark or pinned traffic and are never counted as a failover.
+          </InfoTip>
+        </h3>
         <p className="mt-1 text-xs text-admin-fg-muted">
           Primary <span className="font-mono">{s.configuredPrimary ?? 'Unknown'}</span>, fallback{' '}
-          <span className="font-mono">{s.configuredFallback ?? 'none'}</span>. Claude and Max are never used for candidate Sami. A failover is a
-          failed primary call answered by the fallback within two minutes; rows marked other are comparison, benchmark or pinned traffic and
-          are never counted as a failover. Alert-only: nothing here blocks a candidate (no AI token quotas).
+          <span className="font-mono">{s.configuredFallback ?? 'none'}</span>. Claude and Max are never used for candidate Sami.
+          Alert-only: nothing here blocks a candidate (no AI token quotas).
         </p>
       </div>
       <Alerts alerts={s.alerts} />
@@ -185,18 +189,15 @@ function SamiSection({ s }: { s: SamiMonitorReport }) {
             <tr className="text-2xs uppercase tracking-wider text-admin-fg-muted">
               <th scope="col" className="px-3 py-2 text-start">Model</th>
               <th scope="col" className={th}>Requests</th>
-              <th scope="col" className={th}>Success</th>
-              <th scope="col" className={th}>Avg</th>
-              <th scope="col" className={th}>P95</th>
-              <th scope="col" className={th}>Input tokens</th>
-              <th scope="col" className={th}>Output tokens</th>
+              <th scope="col" className={th}>Latency</th>
+              <th scope="col" className={th}>Tokens</th>
               <th scope="col" className={th}>Est. cost</th>
               <th scope="col" className={th}>Throttled</th>
             </tr>
           </thead>
           <tbody>
             {s.models.length === 0 ? (
-              <tr><td colSpan={9} className="px-3 py-3 text-admin-fg-muted">No candidate Sami calls in this window.</td></tr>
+              <tr><td colSpan={6} className="px-3 py-3 text-admin-fg-muted">No candidate Sami calls in this window.</td></tr>
             ) : s.models.map((m) => (
               <tr key={`${m.providerId}:${m.model}`} className="border-t border-admin-border">
                 <th scope="row" className="px-3 py-2 text-start font-medium text-admin-fg-strong">
@@ -209,12 +210,17 @@ function SamiSection({ s }: { s: SamiMonitorReport }) {
                     {m.role === 'Primary' ? 'primary' : m.role === 'Fallback' ? 'fallback' : 'other (comparison / pinned)'}
                   </Badge>
                 </th>
-                <td className={td}>{fmtCount(m.requests)}</td>
-                <td className={td}>{fmtPercent(m.successPct)}</td>
-                <td className={td}>{fmtMs(m.avgLatencyMs)}</td>
-                <td className={td}>{fmtMs(m.p95LatencyMs)}</td>
-                <td className={td}>{fmtCount(m.inputTokens)}</td>
-                <td className={td}>{fmtCount(m.outputTokens)}</td>
+                <td className={td}>
+                  {fmtCount(m.requests)}
+                  <span className="block text-2xs text-admin-fg-muted">{fmtPercent(m.successPct)} success</span>
+                </td>
+                <td className={td}>
+                  {fmtMs(m.avgLatencyMs)} avg
+                  <span className="block text-2xs text-admin-fg-muted">{fmtMs(m.p95LatencyMs)} P95</span>
+                </td>
+                <td className={td}>
+                  {fmtCount(m.inputTokens)} in / {fmtCount(m.outputTokens)} out
+                </td>
                 <td className={td}>{fmtUsd(m.costUsd)}</td>
                 <td className={td}>{fmtCount(m.throttled)}</td>
               </tr>
@@ -234,8 +240,8 @@ function SamiSection({ s }: { s: SamiMonitorReport }) {
           ))}
         </ul>
         <p className="mt-1 text-xs text-admin-fg-muted">
-          Estimated from recorded cost; OpenCode exposes no usage API, so the OpenCode console is the truth. A warning appears at 75% and a
-          critical alert at 90% of the tightest limit, on /admin/alerts and in the daily report.
+          Estimated from recorded cost; the OpenCode console is the truth. Warning at 75%, critical at 90% of the tightest limit
+          (on /admin/alerts and in the daily report).
         </p>
       </div>
     </section>

@@ -8,9 +8,11 @@ import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { DataTable, type ColumnDef } from '@/components/admin/ui/data-table';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { InfoTip } from '@/components/admin/ui/info-tip';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { TableSkeleton } from '@/components/admin/ui/skeleton';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
+import { TabPanel, Tabs, type Tab } from '@/components/ui/tabs';
 import { ProviderComparisonPanel } from '@/components/domain/admin/ai-assistant/provider-comparison-panel';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import { apiClient } from '@/lib/api';
@@ -48,6 +50,12 @@ interface AnalyticsData {
 }
 
 type PageStatus = 'loading' | 'success' | 'error';
+
+const USAGE_TABS: Tab[] = [
+  { id: 'usage-activity', label: 'Activity' },
+  { id: 'usage-providers', label: 'Providers' },
+  { id: 'usage-compare', label: 'Compare' },
+];
 
 function BarChart({ data, maxValue }: { data: DailyMessageCount[]; maxValue: number }) {
   return (
@@ -109,15 +117,11 @@ const providerColumns: ColumnDef<AssistantProviderTelemetryRow, unknown>[] = [
     id: 'provider',
     header: 'Provider',
     cell: ({ row }) => (
-      <span className="font-medium text-admin-fg-strong">
-        {row.original.providerId ?? 'Refused before provider'}
-      </span>
+      <div className="min-w-0">
+        <p className="font-medium text-admin-fg-strong">{row.original.providerId ?? 'Refused before provider'}</p>
+        <p className="font-mono text-xs text-admin-fg-muted">{row.original.model ?? DASH}</p>
+      </div>
     ),
-  },
-  {
-    id: 'model',
-    header: 'Model',
-    cell: ({ row }) => <span className="font-mono text-xs">{row.original.model ?? DASH}</span>,
   },
   {
     id: 'calls',
@@ -125,59 +129,47 @@ const providerColumns: ColumnDef<AssistantProviderTelemetryRow, unknown>[] = [
     cell: ({ row }) => <span className={numericCell}>{row.original.calls.toLocaleString()}</span>,
   },
   {
-    id: 'successFailed',
-    header: 'Success / failed',
+    id: 'success',
+    header: 'Success',
     cell: ({ row }) => (
-      <span className={numericCell}>
-        {row.original.successes.toLocaleString()} / {row.original.failures.toLocaleString()}
-      </span>
+      <div className={numericCell}>
+        <p>{formatRate(row.original.successRate)}</p>
+        <p className="text-xs text-admin-fg-muted">
+          {row.original.successes.toLocaleString()} ok / {row.original.failures.toLocaleString()} failed
+        </p>
+      </div>
     ),
   },
   {
-    id: 'successRate',
-    header: 'Success rate',
-    cell: ({ row }) => <span className={numericCell}>{formatRate(row.original.successRate)}</span>,
-  },
-  {
-    id: 'avgLatency',
-    header: 'Avg latency',
-    cell: ({ row }) => <span className={numericCell}>{formatMs(row.original.avgLatencyMs)}</span>,
-  },
-  {
-    id: 'p50Latency',
-    header: 'p50 latency',
-    cell: ({ row }) => <span className={numericCell}>{formatMs(row.original.p50LatencyMs)}</span>,
-  },
-  {
-    id: 'p95Latency',
-    header: 'p95 latency',
+    id: 'latency',
+    header: 'Latency',
     cell: ({ row }) => (
-      <span
+      <div
         className={numericCell}
-        title={`Computed from ${row.original.latencySamples.toLocaleString()} successful call(s)`}
+        title={`p95 computed from ${row.original.latencySamples.toLocaleString()} successful call(s)`}
       >
-        {formatMs(row.original.p95LatencyMs)}
-      </span>
+        <p>{formatMs(row.original.avgLatencyMs)} avg</p>
+        <p className="text-xs text-admin-fg-muted">
+          p50 {formatMs(row.original.p50LatencyMs)} / p95 {formatMs(row.original.p95LatencyMs)}
+        </p>
+      </div>
     ),
   },
   {
-    id: 'inputTokens',
-    header: 'Input tokens',
-    cell: ({ row }) => <span className={numericCell}>{formatCount(row.original.inputTokens)}</span>,
-  },
-  {
-    id: 'outputTokens',
-    header: 'Output tokens',
-    cell: ({ row }) => <span className={numericCell}>{formatCount(row.original.outputTokens)}</span>,
-  },
-  {
-    id: 'costUsd',
-    header: 'Cost (USD)',
-    cell: ({ row }) => <span className={numericCell}>{formatUsd(row.original.costUsd)}</span>,
+    id: 'tokensCost',
+    header: 'Tokens and cost',
+    cell: ({ row }) => (
+      <div className={numericCell}>
+        <p>
+          {formatCount(row.original.inputTokens)} in / {formatCount(row.original.outputTokens)} out
+        </p>
+        <p className="text-xs text-admin-fg-muted">{formatUsd(row.original.costUsd)}</p>
+      </div>
+    ),
   },
   {
     id: 'topErrors',
-    header: 'Top error codes',
+    header: 'Errors',
     cell: ({ row }) =>
       row.original.topErrors.length === 0 ? (
         <span className="text-admin-fg-muted">{DASH}</span>
@@ -206,19 +198,17 @@ const recentColumns: ColumnDef<AssistantRecentCall, unknown>[] = [
   // Nullable text columns use accessorFn so the table's search can index them:
   // TanStack decides a column is searchable from the first row's value, and a
   // null there would silently drop the whole column from the search.
+  // Provider + model share one cell and one searchable value, so searching a model name still works.
   {
     id: 'providerId',
-    accessorFn: (call) => call.providerId ?? '',
+    accessorFn: (call) => `${call.providerId ?? ''} ${call.model ?? ''}`.trim(),
     header: 'Provider',
     cell: ({ row }) => (
-      <span className="font-medium text-admin-fg-strong">{row.original.providerId ?? DASH}</span>
+      <div className="min-w-0">
+        <p className="font-medium text-admin-fg-strong">{row.original.providerId ?? DASH}</p>
+        <p className="font-mono text-xs text-admin-fg-muted">{row.original.model ?? DASH}</p>
+      </div>
     ),
-  },
-  {
-    id: 'model',
-    accessorFn: (call) => call.model ?? '',
-    header: 'Model',
-    cell: ({ row }) => <span className="font-mono text-xs">{row.original.model ?? DASH}</span>,
   },
   {
     accessorKey: 'featureCode',
@@ -226,40 +216,31 @@ const recentColumns: ColumnDef<AssistantRecentCall, unknown>[] = [
     cell: ({ row }) => <span className="font-mono text-xs">{row.original.featureCode}</span>,
   },
   {
-    accessorKey: 'latencyMs',
-    header: 'Latency',
-    cell: ({ row }) => <span className={numericCell}>{formatMs(row.original.latencyMs)}</span>,
-  },
-  {
-    accessorKey: 'inputTokens',
-    header: 'Tokens in',
-    cell: ({ row }) => <span className={numericCell}>{formatCount(row.original.inputTokens)}</span>,
-  },
-  {
-    accessorKey: 'outputTokens',
-    header: 'Tokens out',
-    cell: ({ row }) => <span className={numericCell}>{formatCount(row.original.outputTokens)}</span>,
-  },
-  {
-    accessorKey: 'costUsd',
-    header: 'Cost (USD)',
-    cell: ({ row }) => <span className={numericCell}>{formatUsd(row.original.costUsd)}</span>,
-  },
-  {
-    accessorKey: 'outcome',
-    header: 'Outcome',
+    id: 'usage',
+    header: 'Latency, tokens, cost',
     cell: ({ row }) => (
-      <Badge variant={row.original.success ? 'success' : 'danger'} intensity="tinted" size="sm">
-        {row.original.outcome}
-      </Badge>
+      <div className={numericCell}>
+        <p>{formatMs(row.original.latencyMs)}</p>
+        <p className="text-xs text-admin-fg-muted">
+          {formatCount(row.original.inputTokens)} in / {formatCount(row.original.outputTokens)} out
+          {' · '}
+          {formatUsd(row.original.costUsd)}
+        </p>
+      </div>
     ),
   },
+  // Outcome + error code share one searchable value for the same reason.
   {
-    id: 'errorCode',
-    accessorFn: (call) => call.errorCode ?? '',
-    header: 'Error code',
+    id: 'outcome',
+    accessorFn: (call) => `${call.outcome} ${call.errorCode ?? ''}`.trim(),
+    header: 'Outcome',
     cell: ({ row }) => (
-      <span className="font-mono text-xs">{row.original.errorCode ?? DASH}</span>
+      <div className="space-y-0.5">
+        <Badge variant={row.original.success ? 'success' : 'danger'} intensity="tinted" size="sm">
+          {row.original.outcome}
+        </Badge>
+        {row.original.errorCode ? <p className="font-mono text-xs">{row.original.errorCode}</p> : null}
+      </div>
     ),
   },
   {
@@ -278,7 +259,7 @@ const recentColumns: ColumnDef<AssistantRecentCall, unknown>[] = [
   },
 ];
 
-const RECENT_SEARCH_COLUMNS = ['providerId', 'model', 'featureCode', 'outcome', 'errorCode', 'routeTrace'];
+const RECENT_SEARCH_COLUMNS = ['providerId', 'featureCode', 'outcome', 'routeTrace'];
 
 function ProviderModelComparison({
   status,
@@ -294,12 +275,16 @@ function ProviderModelComparison({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Gauge className="h-4 w-4 text-admin-fg-muted" />
-          Provider and model comparison
+          Providers and models
+          <InfoTip label="About this table">
+            Recorded calls only. Latency uses successful calls. A dash means nothing was recorded, not a measured zero
+            or a free call. Cost is the recorded cost, else the estimate stored at call time.
+          </InfoTip>
         </CardTitle>
       </CardHeader>
       <CardContent>
         <div aria-live="polite" aria-busy={status === 'loading'}>
-          {status === 'loading' && <TableSkeleton rows={4} columns={8} showHeader />}
+          {status === 'loading' && <TableSkeleton rows={4} columns={6} showHeader />}
 
           {status === 'error' && (
             <div
@@ -316,16 +301,15 @@ function ProviderModelComparison({
           {status === 'success' && data && data.providers.length === 0 && (
             <EmptyState
               size="sm"
-              title="No assistant AI calls recorded"
-              description={`No usage records exist for the assistant in the last ${data.windowDays} days, so there is nothing to compare yet.`}
+              title="No assistant calls recorded"
+              description={`Nothing in the last ${data.windowDays} days.`}
             />
           )}
 
           {status === 'success' && data && data.providers.length > 0 && (
             <div className="space-y-6">
               <p className="text-xs text-admin-fg-muted">
-                Last {data.windowDays} days of recorded calls under {data.featureCodes.join(', ')}.
-                Latency uses successful calls only. A dash means nothing was recorded, not a measured zero.
+                Last {data.windowDays} days · {data.featureCodes.join(', ')}
               </p>
 
               {data.sampleCapped && (
@@ -336,7 +320,6 @@ function ProviderModelComparison({
               )}
 
               <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-admin-fg-strong">By provider and model</h3>
                 <DataTable
                   columns={providerColumns}
                   data={data.providers}
@@ -358,7 +341,7 @@ function ProviderModelComparison({
                 <h3 className="text-sm font-semibold text-admin-fg-strong">
                   Recent calls{' '}
                   <span className="font-normal text-admin-fg-muted">
-                    (latest {data.recent.length.toLocaleString()}, newest first)
+                    (latest {data.recent.length.toLocaleString()})
                   </span>
                 </h3>
                 <DataTable
@@ -371,11 +354,6 @@ function ProviderModelComparison({
                   emptyMessage="No recent calls."
                 />
               </div>
-
-              <p className="text-xs text-admin-fg-muted">
-                Cost is the recorded calculated cost when present, otherwise the estimate stored at call time.
-                A dash means no cost was recorded, which is not proof that a call was free.
-              </p>
             </div>
           )}
         </div>
@@ -390,6 +368,7 @@ export default function AiAssistantAnalyticsPage() {
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [telemetryStatus, setTelemetryStatus] = useState<PageStatus>('loading');
   const [telemetry, setTelemetry] = useState<AssistantProviderTelemetry | null>(null);
+  const [tab, setTab] = useState('usage-activity');
 
   const loadAnalytics = useCallback(async () => {
     try {
@@ -438,7 +417,7 @@ export default function AiAssistantAnalyticsPage() {
         primaryGrid={
           <EmptyState
             title="Admin access required"
-            description="Sign in with an admin account to view this page."
+            description="Sign in as an admin."
             illustration={<ShieldCheck className="h-8 w-8" />}
           />
         }
@@ -449,7 +428,7 @@ export default function AiAssistantAnalyticsPage() {
   return (
     <AdminOperationsLayout
       title="AI Assistant Analytics"
-      description="Latency, error rate, cost, tool usage, and user engagement signal for the in-app AI assistant."
+      description="Latency, errors, cost, tools and engagement for Sami."
       eyebrow="AI Assistant"
       breadcrumbs={breadcrumbs}
       actions={
@@ -467,14 +446,18 @@ export default function AiAssistantAnalyticsPage() {
       kpis={
         analytics ? (
           <KpiStrip>
-            <KpiTile label="Avg Response Time" value={`${analytics.avgResponseTimeMs}ms`} icon={<Clock className="h-4 w-4" />} tone="primary" />
-            <KpiTile label="Error Rate" value={`${(analytics.errorRate * 100).toFixed(2)}%`} icon={<AlertTriangle className="h-4 w-4" />} tone={analytics.errorRate > 0.05 ? 'danger' : 'success'} />
-            <KpiTile label="Token Cost (30d)" value={`$${analytics.tokenCostEstimate.toFixed(2)}`} icon={<DollarSign className="h-4 w-4" />} tone="warning" />
-            <KpiTile label="Active Users (7d)" value={analytics.activeUsers7d} icon={<Users className="h-4 w-4" />} tone="info" />
+            <KpiTile label="Avg response" value={`${analytics.avgResponseTimeMs}ms`} icon={<Clock className="h-4 w-4" />} tone="primary" />
+            <KpiTile label="Error rate" value={`${(analytics.errorRate * 100).toFixed(2)}%`} icon={<AlertTriangle className="h-4 w-4" />} tone={analytics.errorRate > 0.05 ? 'danger' : 'success'} />
+            <KpiTile label="Cost (30d)" value={`$${analytics.tokenCostEstimate.toFixed(2)}`} icon={<DollarSign className="h-4 w-4" />} tone="warning" />
+            <KpiTile label="Active users (7d)" value={analytics.activeUsers7d} icon={<Users className="h-4 w-4" />} tone="info" />
           </KpiStrip>
         ) : null
       }
       primaryGrid={
+        <div className="space-y-5">
+        <Tabs tabs={USAGE_TABS} activeTab={tab} onChange={setTab} ariaLabel="Usage sections" />
+
+        <TabPanel id="usage-activity" activeTab={tab}>
         <AsyncStateWrapper status={status} onRetry={loadAnalytics}>
           {analytics && (
             <div className="space-y-6">
@@ -482,7 +465,7 @@ export default function AiAssistantAnalyticsPage() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <BarChart3 className="h-4 w-4 text-admin-fg-muted" />
-                    Messages per Day (Last 30 Days)
+                    Messages (30 days)
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -495,7 +478,7 @@ export default function AiAssistantAnalyticsPage() {
                       </div>
                     </>
                   ) : (
-                    <p className="py-8 text-center text-sm text-admin-fg-muted">No message data available</p>
+                    <p className="py-8 text-center text-sm text-admin-fg-muted">No messages yet</p>
                   )}
                 </CardContent>
               </Card>
@@ -506,7 +489,7 @@ export default function AiAssistantAnalyticsPage() {
                     <CardHeader>
                       <CardTitle className="flex items-center gap-2">
                         <Wrench className="h-4 w-4 text-admin-fg-muted" />
-                        Tool Usage Breakdown
+                        Tools
                       </CardTitle>
                     </CardHeader>
                     <CardContent>
@@ -535,7 +518,7 @@ export default function AiAssistantAnalyticsPage() {
                             })}
                         </div>
                       ) : (
-                        <p className="py-8 text-center text-sm text-admin-fg-muted">No tool usage data</p>
+                        <p className="py-8 text-center text-sm text-admin-fg-muted">No tool calls yet</p>
                       )}
                     </CardContent>
                   </Card>
@@ -546,21 +529,21 @@ export default function AiAssistantAnalyticsPage() {
                     <CardHeader>
                       <CardTitle className="flex items-center gap-2">
                         <Users className="h-4 w-4 text-admin-fg-muted" />
-                        User Engagement
+                        Engagement
                       </CardTitle>
                     </CardHeader>
                     <CardContent>
                       <div className="space-y-3">
                         <div className="rounded-admin bg-admin-bg-subtle p-3">
-                          <p className="text-xs text-admin-fg-muted">Avg Threads per User</p>
+                          <p className="text-xs text-admin-fg-muted">Threads per user</p>
                           <p className="mt-1 text-xl font-bold tabular-nums text-admin-fg-strong">{analytics.threadsPerUser.toFixed(1)}</p>
                         </div>
                         <div className="rounded-admin bg-admin-bg-subtle p-3">
-                          <p className="text-xs text-admin-fg-muted">Avg Messages per Thread</p>
+                          <p className="text-xs text-admin-fg-muted">Messages per thread</p>
                           <p className="mt-1 text-xl font-bold tabular-nums text-admin-fg-strong">{analytics.messagesPerThread.toFixed(1)}</p>
                         </div>
                         <div className="rounded-admin bg-admin-bg-subtle p-3">
-                          <p className="text-xs text-admin-fg-muted">7-Day Retention</p>
+                          <p className="text-xs text-admin-fg-muted">7-day retention</p>
                           <p className="mt-1 text-xl font-bold tabular-nums text-admin-fg-strong">
                             {analytics.totalUsers > 0 ? `${((analytics.activeUsers7d / analytics.totalUsers) * 100).toFixed(1)}%` : '-'}
                           </p>
@@ -573,11 +556,21 @@ export default function AiAssistantAnalyticsPage() {
             </div>
           )}
         </AsyncStateWrapper>
-      }
-      secondaryGrid={
-        <div className="space-y-6">
+        </TabPanel>
+
+        <TabPanel id="usage-providers" activeTab={tab}>
           <ProviderModelComparison status={telemetryStatus} data={telemetry} onRetry={loadTelemetry} />
+        </TabPanel>
+
+        {/* Kept mounted (hidden, not unmounted): a comparison run polls and holds its results in this panel's state. */}
+        <div
+          role="tabpanel"
+          id="tabpanel-usage-compare"
+          aria-labelledby="tab-usage-compare"
+          hidden={tab !== 'usage-compare'}
+        >
           <ProviderComparisonPanel />
+        </div>
         </div>
       }
     />

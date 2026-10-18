@@ -438,7 +438,7 @@ function VoiceDesignPageInner() {
             >
               <div className="space-y-4 p-4">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs text-admin-fg-muted">Voices fetched live from your ElevenLabs account.</p>
+                  <p className="text-xs text-admin-fg-muted">Fetched live from ElevenLabs.</p>
                   <Button variant="secondary" size="sm" loading={probing} onClick={handleFetchVoices}>
                     <Sparkles className="mr-1.5 h-3.5 w-3.5" />
                     Fetch Voices
@@ -500,7 +500,7 @@ function VoiceDesignPageInner() {
 
                 {!voices && !probing && (
                   <p className="py-8 text-center text-sm text-admin-fg-muted">
-                    Click &quot;Fetch Voices&quot; to load your ElevenLabs voices. Selecting one sets the default voice — remember to Save on the Settings tab.
+                    Fetch voices, then Select one and Save on the Settings tab.
                   </p>
                 )}
               </div>
@@ -522,7 +522,7 @@ function VoiceDesignPageInner() {
             >
               <div className="space-y-4 p-4">
                 <p className="text-xs text-admin-fg-muted">
-                  Hear your selected voice (<span className="font-bold text-admin-fg-strong">{elevenSettings.voiceId || 'not set'}</span>) speak realistic OET clinical lines. Add a custom line to test specific words — e.g. drug names like &ldquo;Amlodipine&rdquo; — then press Generate. Each clip has full playback controls (replay, seek, volume) and an optional star rating to compare voices.
+                  Selected voice (<span className="font-bold text-admin-fg-strong">{elevenSettings.voiceId || 'not set'}</span>) reads OET clinical lines. Add a custom line to test words such as drug names.
                 </p>
                 <div className="space-y-2">
                   <label htmlFor="voice-field-1" className="text-xs font-bold text-admin-fg-muted">Custom Sample (optional)</label>
@@ -630,16 +630,15 @@ function VoiceDesignPageInner() {
                   <div className="space-y-1.5">
                     <span className="text-xs font-bold text-admin-fg-muted">ElevenLabs API Key</span>
                     <p className="text-sm text-admin-fg-default">
-                      {elevenSettings.apiKeyPresent ? 'A key is in effect.' : 'No key is in effect.'}{' '}
-                      The key is managed on{' '}
+                      Managed on{' '}
                       <Link href="/admin/ai-providers" className="font-semibold text-[var(--admin-primary)] underline underline-offset-2">
                         AI Providers (elevenlabs-tts)
                       </Link>
-                      ; it is not edited here.
+                      .
                     </p>
                   </div>
                   <label className="block space-y-1.5">
-                    <span className="text-xs font-bold text-admin-fg-muted">ElevenLabs API Base URL</span>
+                    <span className="text-xs font-bold text-admin-fg-muted">Base URL</span>
                     <input
                       type="url"
                       value={elevenSettings.baseUrl}
@@ -656,7 +655,7 @@ function VoiceDesignPageInner() {
                         onChange={(event) => updateElevenSettings('voiceId', event.target.value)}
                         className="w-full rounded-lg border border-admin-border bg-admin-bg-subtle px-3 py-2 text-sm text-admin-fg-strong focus:border-[var(--admin-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--admin-primary)]"
                       />
-                      <p className="text-2xs text-admin-fg-muted">Used for all ElevenLabs generations (recalls, vocabulary, conversation, listening) when no override is set.</p>
+                      <p className="text-2xs text-admin-fg-muted">Used for all ElevenLabs audio unless overridden.</p>
                     </label>
                     <label className="block space-y-1.5">
                       <span className="text-xs font-bold text-admin-fg-muted">Model</span>
@@ -743,7 +742,7 @@ function VoiceDesignPageInner() {
                     </Button>
                   </div>
                   <Button variant="primary" size="sm" loading={savingEleven} onClick={handleSaveElevenSettings}>
-                    Save ElevenLabs Settings
+                    Save settings
                   </Button>
                 </div>
               </div>
@@ -768,7 +767,7 @@ function VoiceDesignPageInner() {
             >
               <div className="space-y-6 p-4">
                 <fieldset className="space-y-2">
-                  <legend className="text-xs font-bold text-admin-fg-muted">Audio Type (all generated via ElevenLabs)</legend>
+                  <legend className="text-xs font-bold text-admin-fg-muted">Audio type</legend>
                   <div className="space-y-1.5">
                     {([
                       ['recalls', 'Recall Words Only'],
@@ -834,7 +833,7 @@ function VoiceDesignPageInner() {
                 </div>
 
                 {!settingsReady && (
-                  <p className="text-xs text-amber-700 dark:text-amber-400">Add the ElevenLabs API key on AI Providers, then save a valid voice, base URL and model before previewing or starting regeneration.</p>
+                  <p className="text-xs text-amber-700 dark:text-amber-400">Add the key on AI Providers, then save a valid voice, base URL and model first.</p>
                 )}
               </div>
             </motion.div>
@@ -918,7 +917,7 @@ function VoiceDesignPageInner() {
       <AdminPageShell>
         <PageHeader
           title="Voice Design Studio"
-          description="Browse ElevenLabs voices, configure the platform voice, and manage bulk audio regeneration."
+          description="Pick the platform voice, tune it and regenerate audio."
           breadcrumbs={[
             { label: 'Admin', href: '/admin' },
             { label: 'Voice Design' },
