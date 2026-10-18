@@ -1834,20 +1834,12 @@ public static class AdminEndpoints
             => Results.Ok(await service.GetNotificationTemplatesAsync(channel, category, page ?? 1, pageSize ?? 20, ct)))
             .WithAdminRead("AdminSystemAdmin");
 
-        admin.MapGet("/notification-templates/{templateId}", async (string templateId, AdminService service, CancellationToken ct)
-            => Results.Ok(await service.GetNotificationTemplateDetailAsync(templateId, ct)))
-            .WithAdminRead("AdminSystemAdmin");
-
         admin.MapPost("/notification-templates", async (HttpContext http, AdminNotificationTemplateCreateRequest request, AdminService service, CancellationToken ct)
             => Results.Ok(await service.CreateNotificationTemplateAsync(http.AdminId(), http.AdminName(), request, ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
         admin.MapPut("/notification-templates/{templateId}", async (string templateId, HttpContext http, AdminNotificationTemplateUpdateRequest request, AdminService service, CancellationToken ct)
             => Results.Ok(await service.UpdateNotificationTemplateAsync(http.AdminId(), http.AdminName(), templateId, request, ct)))
-            .WithAdminWrite("AdminSystemAdmin");
-
-        admin.MapDelete("/notification-templates/{templateId}", async (string templateId, HttpContext http, AdminService service, CancellationToken ct)
-            => Results.Ok(await service.DeleteNotificationTemplateAsync(http.AdminId(), http.AdminName(), templateId, ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
         admin.MapPatch("/notification-templates/{templateId}/status", async (string templateId, HttpContext http, AdminNotificationTemplateStatusRequest request, AdminService service, CancellationToken ct)

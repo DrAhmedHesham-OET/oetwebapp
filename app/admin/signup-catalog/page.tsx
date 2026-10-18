@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { ClipboardList, Edit2, Plus } from 'lucide-react';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { Toast } from '@/components/ui/alert';
@@ -23,6 +24,7 @@ import {
   type AdminSignupExamTypePayload,
   type AdminSignupProfessionPayload,
 } from '@/lib/api';
+import { getAdminTaxonomyImpactData } from '@/lib/admin';
 import { TARGET_COUNTRY_OPTIONS } from '@/lib/auth/target-countries';
 import type {
   AdminSignupCatalogResponse,
@@ -60,10 +62,20 @@ const blankProfessionForm: AdminSignupProfessionPayload = {
 };
 
 export default function AdminSignupCatalogPage() {
+  // useSearchParams (the ?tab= deep link from the retired Taxonomy page) needs a Suspense boundary.
+  return (
+    <Suspense fallback={null}>
+      <SignupCatalogPageInner />
+    </Suspense>
+  );
+}
+
+function SignupCatalogPageInner() {
   const { isAuthenticated, role } = useAdminAuth();
+  const searchParams = useSearchParams();
   const [pageStatus, setPageStatus] = useState<PageStatus>('loading');
   const [catalog, setCatalog] = useState<AdminSignupCatalogResponse>({ examTypes: [], professions: [] });
-  const [activeTab, setActiveTab] = useState<CatalogTab>('exam-types');
+  const [activeTab, setActiveTab] = useState<CatalogTab>(searchParams?.get('tab') === 'professions' ? 'professions' : 'exam-types');
   const [reloadNonce, setReloadNonce] = useState(0);
   const [toast, setToast] = useState<{ variant: 'success' | 'error'; message: string } | null>(null);
   const [examModalOpen, setExamModalOpen] = useState(false);
@@ -253,9 +265,34 @@ export default function AdminSignupCatalogPage() {
   }
 
   async function toggleProfession(row: AdminSignupProfessionCatalogItem) {
-    await (row.isActive ? archiveAdminSignupProfession(row.id) : activateAdminSignupProfession(row.id));
-    setToast({ variant: 'success', message: `${row.label} ${row.isActive ? 'archived' : 'activated'}.` });
-    setReloadNonce((current) => current + 1);
+    if (row.isActive) {
+      // Archiving checks what still uses the profession first (content, learners, goals), as the
+      // retired Taxonomy page did. If the check cannot run, nothing is archived.
+      try {
+        const impact = await getAdminTaxonomyImpactData(row.id);
+        if (!impact.safeToArchive) {
+          setToast({
+            variant: 'error',
+            message: `${row.label} still has ${impact.usage.contentCount} linked content items and cannot be archived safely.`,
+          });
+          return;
+        }
+        const { contentCount, learnerCount, goalCount } = impact.usage;
+        if (!confirm(`Archive "${row.label}"? Linked content: ${contentCount}, learners: ${learnerCount}, goal references: ${goalCount}.`)) return;
+      } catch (error) {
+        console.error(error);
+        setToast({ variant: 'error', message: `Could not check what uses ${row.label}, so it was not archived.` });
+        return;
+      }
+    }
+    try {
+      await (row.isActive ? archiveAdminSignupProfession(row.id) : activateAdminSignupProfession(row.id));
+      setToast({ variant: 'success', message: `${row.label} ${row.isActive ? 'archived' : 'activated'}.` });
+      setReloadNonce((current) => current + 1);
+    } catch (error) {
+      console.error(error);
+      setToast({ variant: 'error', message: (error as Error).message || `Unable to update ${row.label}.` });
+    }
   }
 
   async function forceDeleteExamType(row: AdminSignupExamTypeCatalogItem) {

@@ -187,12 +187,21 @@ public partial class AdminService
     }
 
     /// <summary>Permanently deletes a signup profession catalog row. No FK dependents
-    /// (references are JSON id lists); irreversible. system_admin only.</summary>
+    /// (references are JSON id lists); irreversible. system_admin only. Archive-first gated
+    /// (same rule the retired taxonomy page enforced), and the <c>Professions</c> mirror row
+    /// goes with it: the boot sync only re-inserts mirror rows from surviving catalog rows, so
+    /// a left-behind mirror would be an orphan nobody can edit.</summary>
     public async Task<object> ForceDeleteSignupProfessionAsync(string adminId, string adminName, string id, CancellationToken ct)
     {
         var item = await db.SignupProfessionCatalog.FirstOrDefaultAsync(row => row.Id == id, ct)
             ?? throw ApiException.NotFound("signup_profession_not_found", "Signup profession not found.");
+        if (item.IsActive)
+            throw ApiException.Validation("signup_profession_force_delete_not_archived",
+                "Only archived professions can be permanently deleted. Archive it first.");
+
         db.SignupProfessionCatalog.Remove(item);
+        var mirror = await db.Professions.FirstOrDefaultAsync(p => p.Id == item.Id, ct);
+        if (mirror is not null) db.Professions.Remove(mirror);
         await db.SaveChangesAsync(ct);
         InvalidateProfessionCatalogCache();
         await LogAuditAsync(adminId, adminName, "ForceDeleted", "SignupProfession", item.Id, $"Force-deleted signup profession: {item.Label}", ct);

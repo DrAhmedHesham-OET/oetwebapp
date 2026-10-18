@@ -1527,7 +1527,6 @@ export {
   fetchPublicCatalog,
   quoteAddonEligibility,
   reseedOet2026Catalog,
-  saveAdminCatalogPresentation,
   saveAdminStorefront,
   saveAdminWebsitePackages,
 } from './api/catalog';

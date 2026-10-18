@@ -49,12 +49,9 @@ public static class Oet2026CatalogEndpoints
         // Re-seed catalog button (Wave 3.4).
         admin.MapPost("/catalog/seed-oet-2026", AdminReseedOet2026Catalog).WithAdminWrite("AdminBillingCatalogWrite");
         admin.MapGet("/catalog/presentation", AdminGetCatalogPresentation).RequireAuthorization("AdminBillingRead");
-        // Section-scoped saves with a per-section revision check (replace the whole-document PUT below).
+        // Section-scoped saves with a per-section revision check.
         admin.MapPut("/catalog/website-packages", AdminSaveWebsitePackages).WithAdminWrite("AdminBillingCatalogWrite");
         admin.MapPut("/catalog/storefront", AdminSaveStorefront).WithAdminWrite("AdminBillingCatalogWrite");
-        // OBSOLETE: whole-document PUT kept for stale browser tabs for one release; see AdminUpdateCatalogPresentation.
-        admin.MapPut("/catalog/presentation", AdminUpdateCatalogPresentation).WithAdminWrite("AdminBillingCatalogWrite");
-
         return app;
     }
 
@@ -698,25 +695,6 @@ public static class Oet2026CatalogEndpoints
         http.Response.Headers.CacheControl = "private, no-store";
         return TypedResults.Ok(await service.SaveStorefrontAsync(
             CatalogAdminId(http), CatalogAdminName(http), request, ct));
-    }
-
-    /// <summary>
-    /// OBSOLETE: the old whole-document save. Kept for one release so a browser tab opened before the
-    /// section-scoped saves shipped cannot wipe the other editor's data: a section is replaced only when
-    /// the request carries a non-empty object for it, and only a null presentation clears everything.
-    /// Delete this route once no admin tab can still be running the old bundle.
-    /// </summary>
-    private static async Task<Ok> AdminUpdateCatalogPresentation(
-        UpdateCatalogPresentationRequest request,
-        HttpContext http,
-        AdminService service,
-        Oet2026CatalogSeeder seeder,
-        CancellationToken ct)
-    {
-        var seed = await seeder.LoadSeedCopyAsync(ct);
-        await service.SaveLegacyCatalogPresentationAsync(
-            CatalogAdminId(http), CatalogAdminName(http), request.Presentation, seed, ct);
-        return TypedResults.Ok();
     }
 
 }

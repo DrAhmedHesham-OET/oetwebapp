@@ -3419,7 +3419,6 @@ app.MapAiPipelineAdminEndpoints();
 app.MapAiCostReportAdminEndpoints();
 app.MapAiOperationsAdminEndpoints();
 app.MapAdminOpsSnapshotEndpoints();
-app.MapAiEscalationAdminEndpoints();
 app.MapAiToolsAdminEndpoints();
 app.MapTypeSafeAdminEndpoints();
 app.MapUserStateCacheAdminEndpoints();

@@ -85,19 +85,6 @@ export async function saveAdminStorefront(input: {
   );
 }
 
-/**
- * @deprecated Whole-document save kept for stale browser tabs. Use
- * `saveAdminWebsitePackages` or `saveAdminStorefront`; no callers remain.
- */
-export async function saveAdminCatalogPresentation(
-  presentation: CatalogPresentation | null,
-): Promise<void> {
-  await apiRequest('/v1/admin/billing/catalog/presentation', {
-    method: 'PUT',
-    body: JSON.stringify({ presentation }),
-  });
-}
-
 export async function quoteAddonEligibility(addOnCode: string): Promise<AddonQuoteResponse> {
   return apiRequest('/v1/billing/quote/addon', {
     method: 'POST',

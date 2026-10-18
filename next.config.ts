@@ -181,6 +181,7 @@ const nextConfig: NextConfig = {
       { source: '/admin/permissions', destination: '/admin/users?tab=admins', permanent: false },
       { source: '/admin/roles', destination: '/admin/users?tab=admins', permanent: false },
       { source: '/admin/onboarding', destination: '/admin/onboarding/interlocutor', permanent: false },
+      { source: '/admin/taxonomy', destination: '/admin/signup-catalog?tab=professions', permanent: false },
       { source: '/admin/content/speaking/mock-sets', destination: '/admin/speaking', permanent: false },
       { source: '/admin/content/speaking/shared-resources', destination: '/admin/speaking', permanent: false },
       // The old role-play card editor is retired: cards open in the Speaking wizard (same cards, same API),

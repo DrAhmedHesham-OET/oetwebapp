@@ -1653,15 +1653,6 @@ public static class AiUsageAdminEndpoints
             return Results.Ok(entry);
         }).RequireRateLimiting("PerUserWrite");
 
-        group.MapPost("/credits/sweep-expired", async (
-            IAiCreditService credits, HttpContext http, LearnerDbContext db, CancellationToken ct) =>
-        {
-            var count = await credits.SweepExpiredAsync(DateTimeOffset.UtcNow, ct);
-            await SaveWithAuditAsync(db, http, "AiCreditsSweptExpired", "global",
-                $"count={count}", ct);
-            return Results.Ok(new { expired = count });
-        }).RequireRateLimiting("PerUserWrite");
-
         // ═══ Analytics — daily trend, anomalies (Slice 7) ══════════════════
         group.MapGet("/usage/trend", async (
             LearnerDbContext db, CancellationToken ct,

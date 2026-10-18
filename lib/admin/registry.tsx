@@ -182,7 +182,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   page('content', '/admin/speaking/result-visibility', 'Speaking result visibility'),
   page('content', '/admin/speaking/simulation-v1.1', 'Speaking simulation'),
   page('content', '/admin/study-plan-templates/new', 'New study plan template'),
-  page('content', '/admin/taxonomy', 'Professions', 'taxonomy'),
+  page('content', '/admin/signup-catalog?tab=professions', 'Professions', 'taxonomy profession registry signup'),
   page('content', '/admin/writing/analytics', 'Writing analytics'),
   page('content', '/admin/writing/analytics/rule-violations', 'Writing rule violations'),
   page('content', '/admin/writing/audit', 'Writing audit'),
