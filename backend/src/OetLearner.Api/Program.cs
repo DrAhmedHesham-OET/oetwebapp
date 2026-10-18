@@ -3408,6 +3408,7 @@ app.MapExpertCompensationEndpoints();
 app.MapAdminEndpoints();
 app.MapVoiceDesignAdminEndpoints();
 app.MapAdminAlertEndpoints();
+app.MapAdminSearchEndpoints();
 app.MapAdminSecurityEndpoints();
 app.MapCustomerSupportAdminEndpoints();
 app.MapAnswerKeyReportAdminEndpoints();

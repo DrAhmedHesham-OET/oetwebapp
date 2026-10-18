@@ -253,6 +253,12 @@ export async function getAdminDashboardData(): Promise<AdminDashboardData> {
       riskCases: toNumberValue(asRecord(raw.quality).riskCases),
       evaluationCount: toNumberValue(asRecord(raw.quality).evaluationCount),
     },
+    trends: {
+      days: asArray(asRecord(raw.trends).days).map((day) => String(day)),
+      reviews: asArray(asRecord(raw.trends).reviews).map((value) => toNumberValue(value)),
+      evaluations: asArray(asRecord(raw.trends).evaluations).map((value) => toNumberValue(value)),
+      subscriptions: asArray(asRecord(raw.trends).subscriptions).map((value) => toNumberValue(value)),
+    },
   };
 }
 

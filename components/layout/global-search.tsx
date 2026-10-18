@@ -6,6 +6,7 @@ import { Bell, CornerDownLeft, FileText, HelpCircle, Loader2, Search, Settings, 
 import { Modal } from '@/components/ui/modal';
 import { useLearnerNavVisibility } from '@/hooks/use-learner-nav-visibility';
 import { searchContent } from '@/lib/api';
+import { searchAdmin, type AdminSearchResponse } from '@/lib/api/admin-search';
 import { triggerImpactHaptic } from '@/lib/mobile/haptics';
 import type { UserRole } from '@/lib/types/auth';
 import { cn } from '@/lib/utils';
@@ -130,14 +131,18 @@ function SearchPanel({
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [content, setContent] = useState<{ q: string; items: ContentSearchItem[]; failed: boolean } | null>(null);
+  const [people, setPeople] = useState<{ q: string; data: AdminSearchResponse | null; failed: boolean } | null>(null);
   const requestIdRef = useRef(0);
   const isLearner = workspaceRole === 'learner';
+  const isAdmin = workspaceRole === 'admin';
   const navItems = useMemo(() => sections.flatMap((section) => section.items), [sections]);
   // Learners see exactly what their sidebar shows; staff nav arrives filtered.
   const isNavItemVisible = useLearnerNavVisibility(navItems, isLearner);
   const trimmed = query.trim();
   // /v1/search is learner-only (403 for staff), so staff never call it.
   const searchable = isLearner && trimmed.length >= 2;
+  // Admins also find people and papers; the API returns only what the caller may open.
+  const adminSearchable = isAdmin && trimmed.length >= 2;
 
   useEffect(() => {
     if (!searchable) return undefined;
@@ -155,8 +160,22 @@ function SearchPanel({
     return () => clearTimeout(timer);
   }, [searchable, trimmed]);
 
-  const loading = searchable && content?.q !== trimmed;
-  const failed = searchable && Boolean(content?.failed);
+  useEffect(() => {
+    if (!adminSearchable) return undefined;
+    const timer = setTimeout(async () => {
+      try {
+        const data = await searchAdmin(trimmed);
+        setPeople({ q: trimmed, data, failed: false });
+      } catch {
+        // Convenience surface: fall back to pages only.
+        setPeople({ q: trimmed, data: null, failed: true });
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [adminSearchable, trimmed]);
+
+  const loading = (searchable && content?.q !== trimmed) || (adminSearchable && people?.q !== trimmed);
+  const failed = (searchable && Boolean(content?.failed)) || (adminSearchable && people?.q === trimmed && Boolean(people?.failed));
 
   const needle = trimmed.toLowerCase();
   const seen = new Set<string>();
@@ -176,12 +195,26 @@ function SearchPanel({
     hint: [item.subtestCode, item.contentType, item.difficulty].filter(Boolean).join(' · ') || undefined,
     href: hrefForContent(item),
   }));
+  const peopleRows: ResultRow[] = (adminSearchable && people?.q === trimmed ? people.data?.users ?? [] : []).map((user) => ({
+    key: `person:${user.id}`,
+    label: user.displayName || user.email,
+    hint: [user.email, user.role].filter(Boolean).join(' · ') || undefined,
+    href: `/admin/users/${encodeURIComponent(user.id)}`,
+  }));
+  const paperRows: ResultRow[] = (adminSearchable && people?.q === trimmed ? people.data?.papers ?? [] : []).map((paper) => ({
+    key: `paper:${paper.id}`,
+    label: paper.title,
+    hint: [paper.subtestCode, paper.slug].filter(Boolean).join(' · ') || undefined,
+    href: `/admin/content/papers/${encodeURIComponent(paper.id)}`,
+  }));
   // Same-named groups merge (the tutor nav has its own "Account" section).
   const rowsByGroup = new Map<string, ResultRow[]>();
   const addGroup = (label: string, groupRows: ResultRow[]) => rowsByGroup.set(label, [...(rowsByGroup.get(label) ?? []), ...groupRows]);
   sections.forEach((section) => addGroup(sections.length > 1 ? section.label : 'Go to', linkRows(section.items.filter(isNavItemVisible))));
   addGroup('Account', linkRows(ACCOUNT_DESTINATIONS[workspaceRole] ?? []));
   addGroup('Content', contentRows);
+  addGroup('People', peopleRows);
+  addGroup('Papers', paperRows);
   const groups = Array.from(rowsByGroup, ([label, groupRows]) => ({ label, rows: groupRows })).filter((group) => group.rows.length > 0);
   const rows = groups.flatMap((group) => group.rows);
   const active = Math.min(activeIndex, rows.length - 1);
@@ -225,7 +258,7 @@ function SearchPanel({
             setActiveIndex(0);
           }}
           onKeyDown={onInputKeyDown}
-          placeholder={isLearner ? 'Search content, pages and practice…' : 'Search pages…'}
+          placeholder={isLearner ? 'Search content, pages and practice…' : isAdmin ? 'Search pages, people and papers…' : 'Search pages…'}
           className="h-12 min-w-0 flex-1 bg-transparent text-base text-navy placeholder:text-muted focus:outline-none sm:text-sm"
         />
         {loading ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted" aria-hidden="true" /> : null}
@@ -286,7 +319,7 @@ function SearchPanel({
         </p>
       )}
       {failed ? (
-        <p className="px-5 pb-3 text-2xs text-muted">Content search is unavailable right now — showing pages only.</p>
+        <p className="px-5 pb-3 text-2xs text-muted">{isAdmin ? 'People and paper search is unavailable right now' : 'Content search is unavailable right now'} — showing pages only.</p>
       ) : null}
       <p className="sr-only" aria-live="polite">{`${rows.length} result${rows.length === 1 ? '' : 's'}`}</p>
     </>

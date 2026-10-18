@@ -53,6 +53,13 @@ export interface AdminDashboardData {
     riskCases: number;
     evaluationCount: number;
   };
+  /** Daily counts for the last seven UTC days, today last (Home sparklines). */
+  trends: {
+    days: string[];
+    reviews: number[];
+    evaluations: number[];
+    subscriptions: number[];
+  };
 }
 
 export interface AdminContentRow {

@@ -206,7 +206,58 @@ public partial class AdminService
                 avgReviewHours = averageReviewHours,
                 riskCases = failedJobs + reviewFailures,
                 evaluationCount
+            },
+            trends = await GetDashboardTrendsAsync(now, ct)
+        };
+    }
+
+    /// <summary>
+    /// Daily counts for the last seven UTC days (today last) behind the Home sparklines: review requests
+    /// created, evaluations generated and subscriptions started. Only timestamps are read, then bucketed in
+    /// memory, so it needs no provider-specific date translation.
+    /// </summary>
+    private async Task<object> GetDashboardTrendsAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        const int dayCount = 7;
+        var firstDay = new DateTimeOffset(now.UtcDateTime.Date.AddDays(-(dayCount - 1)), TimeSpan.Zero);
+
+        List<DateTimeOffset> reviewStamps;
+        List<DateTimeOffset> evaluationStamps;
+        List<DateTimeOffset> subscriptionStamps;
+        if (db.Database.IsSqlite())
+        {
+            reviewStamps = (await db.ReviewRequests.AsNoTracking().Select(r => r.CreatedAt).ToListAsync(ct)).Where(s => s >= firstDay).ToList();
+            evaluationStamps = (await db.Evaluations.AsNoTracking().Select(e => e.GeneratedAt).ToListAsync(ct)).Where(s => s >= firstDay).ToList();
+            subscriptionStamps = (await db.Subscriptions.AsNoTracking().Select(s => s.StartedAt).ToListAsync(ct)).Where(s => s >= firstDay).ToList();
+        }
+        else
+        {
+            reviewStamps = await db.ReviewRequests.AsNoTracking().Where(r => r.CreatedAt >= firstDay).Select(r => r.CreatedAt).ToListAsync(ct);
+            evaluationStamps = await db.Evaluations.AsNoTracking().Where(e => e.GeneratedAt >= firstDay).Select(e => e.GeneratedAt).ToListAsync(ct);
+            subscriptionStamps = await db.Subscriptions.AsNoTracking().Where(s => s.StartedAt >= firstDay).Select(s => s.StartedAt).ToListAsync(ct);
+        }
+
+        static int[] Bucket(IEnumerable<DateTimeOffset> stamps, DateTimeOffset start, int length)
+        {
+            var counts = new int[length];
+            foreach (var stamp in stamps)
+            {
+                var index = (int)(stamp.UtcDateTime.Date - start.UtcDateTime.Date).TotalDays;
+                if (index >= 0 && index < length)
+                {
+                    counts[index]++;
+                }
             }
+
+            return counts;
+        }
+
+        return new
+        {
+            days = Enumerable.Range(0, dayCount).Select(i => firstDay.AddDays(i).ToString("yyyy-MM-dd")).ToArray(),
+            reviews = Bucket(reviewStamps, firstDay, dayCount),
+            evaluations = Bucket(evaluationStamps, firstDay, dayCount),
+            subscriptions = Bucket(subscriptionStamps, firstDay, dayCount),
         };
     }
 

@@ -72,6 +72,56 @@ export function SegmentBar({
   );
 }
 
+/** A tiny area chart for a short series (e.g. seven daily counts). Values are also in the accessible label. */
+export function Sparkline({
+  values,
+  label,
+  tone = 'primary',
+  className,
+}: {
+  values: number[];
+  label: string;
+  tone?: VizTone;
+  className?: string;
+}) {
+  const width = 100;
+  const height = 32;
+  const pad = 2;
+  const series = values.length > 0 ? values : [0];
+  const peak = Math.max(1, ...series);
+  const step = series.length > 1 ? (width - pad * 2) / (series.length - 1) : 0;
+  const points = series.map((value, index) => {
+    const x = pad + index * step;
+    const y = height - pad - (value / peak) * (height - pad * 2);
+    return [x, y] as const;
+  });
+  const line = points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const area = `${pad},${height - pad} ${line} ${(pad + (series.length - 1) * step).toFixed(1)},${height - pad}`;
+  const [lastX, lastY] = points[points.length - 1];
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={`${label}: ${series.join(', ')}`}
+      className={cn('h-9 w-full', className)}
+    >
+      <polygon points={area} fill={toneColor[tone]} opacity="0.12" />
+      <polyline
+        points={line}
+        fill="none"
+        stroke={toneColor[tone]}
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        vectorEffect="non-scaling-stroke"
+      />
+      <circle cx={lastX} cy={lastY} r="1.8" fill={toneColor[tone]} />
+    </svg>
+  );
+}
+
 export function RingStat({
   percent,
   tone = 'primary',

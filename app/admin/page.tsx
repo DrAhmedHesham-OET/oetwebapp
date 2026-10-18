@@ -32,7 +32,7 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/componen
 import { EmptyState } from '@/components/admin/ui/empty-state';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { TableSkeleton } from '@/components/admin/ui/skeleton';
-import { RingStat, SegmentBar } from '@/components/admin/ui/viz';
+import { RingStat, SegmentBar, Sparkline } from '@/components/admin/ui/viz';
 
 type FetchStatus = 'loading' | 'success' | 'error';
 
@@ -128,6 +128,21 @@ function CardLink({ href, label }: { href: string; label: string }) {
         <Link href={href}>Open</Link>
       </Button>
     </CardAction>
+  );
+}
+
+/** A seven-day sparkline with its total, shown under a card's main visual. */
+function TrendLine({ label, values, tone }: { label: string; values: number[]; tone: 'primary' | 'success' | 'info' }) {
+  if (values.length === 0) return null;
+  const total = values.reduce((sum, value) => sum + value, 0);
+  return (
+    <div className="mt-4 border-t border-admin-border pt-3">
+      <div className="flex items-baseline justify-between text-xs text-admin-fg-muted">
+        <span>{label} · 7 days</span>
+        <span className="font-semibold tabular-nums text-admin-fg-strong">{total.toLocaleString()}</span>
+      </div>
+      <Sparkline values={values} label={`${label}, last 7 days`} tone={tone} className="mt-1" />
+    </div>
   );
 }
 
@@ -243,6 +258,7 @@ function DashboardContent({
                   { label: 'Failed', value: d.reviewOps.failedReviews, tone: 'default' },
                 ]}
               />
+              <TrendLine label="New reviews" values={d.trends.reviews} tone="primary" />
             </CardContent>
           </Card>
         ) : null}
@@ -289,6 +305,7 @@ function DashboardContent({
                     : []),
                 ]}
               />
+              <TrendLine label="New subscriptions" values={d.trends.subscriptions} tone="success" />
             </CardContent>
           </Card>
         ) : null}
@@ -318,6 +335,7 @@ function DashboardContent({
                   </div>
                 </dl>
               </div>
+              <TrendLine label="Evaluations" values={d.trends.evaluations} tone="info" />
             </CardContent>
           </Card>
         ) : null}
