@@ -26,6 +26,7 @@
 # Build configuration and runtime entrypoints.
 !package.json
 !pnpm-lock.yaml
+!pnpm-workspace.yaml
 !.npmrc
 !tsconfig.json
 !next-env.d.ts

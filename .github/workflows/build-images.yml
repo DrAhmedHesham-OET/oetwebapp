@@ -53,6 +53,7 @@ on:
       - 'sentry.server.config.ts'
       - 'sentry.edge.config.ts'
       - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
       - '.npmrc'
       - 'Dockerfile'
       - 'Dockerfile.dockerignore'
@@ -309,9 +310,9 @@ jobs:
         if: ${{ github.event_name != 'pull_request' && !inputs.benchmark }}
         with:
           path: .build-cache
-          key: web-mounts-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'package.json', '.npmrc', 'Dockerfile', 'next.config.ts') }}-${{ github.sha }}
+          key: web-mounts-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc', 'Dockerfile', 'next.config.ts') }}-${{ github.sha }}
           restore-keys: |
-            web-mounts-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'package.json', '.npmrc', 'Dockerfile', 'next.config.ts') }}-
+            web-mounts-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc', 'Dockerfile', 'next.config.ts') }}-
       - uses: reproducible-containers/buildkit-cache-dance@4b2444fec0c0fb9dbf175a96c094720a692ef810
         if: ${{ github.event_name != 'pull_request' && !inputs.benchmark }}
         with:
