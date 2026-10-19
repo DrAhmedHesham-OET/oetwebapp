@@ -243,7 +243,12 @@ while (Date.now() < deadline) {
   const next = await api('POST', `/runs/${encodeURIComponent(runId)}/next`);
   if (next.status !== 200) throw new Error(`next -> HTTP ${next.status} ${JSON.stringify(next.json).slice(0, 200)}`);
   const state = next.json.state;
-  const text = `${state}: ${line(next.json.progress)}`;
+  // A yield says what it yielded to (counts only), so a pilot that waits can be explained instead of guessed at.
+  const load = state === 'yield' ? next.json.learnerLoad : null;
+  const loadText = load
+    ? ` | learner AI operations active now: ${load.blockingNow}; all queued/leased/retrying: ${load.operations.map((o) => `${o.feature}/${o.state} x${o.count} (oldest updated ${o.oldestUpdatedMinutesAgo} min ago)`).join(', ') || 'none'}`
+    : '';
+  const text = `${state}: ${line(next.json.progress)}${loadText}`;
   if (text !== lastLine) {
     console.log(`${new Date().toISOString()} ${text}`);
     lastLine = text;

@@ -20,6 +20,10 @@ public sealed partial class SpeakingGraderCalibrationService
     private const int MaxAttemptsPerGrade = 3;
     private const int MaxRepeats = 5;
     private static readonly TimeSpan QueuedGradeTimeout = TimeSpan.FromMinutes(60);
+    /// <summary>A learner operation due within this window is about to need capacity, so the harness yields to it.</summary>
+    private static readonly TimeSpan LearnerDueWindow = TimeSpan.FromMinutes(10);
+    /// <summary>A queued or retrying learner operation untouched for this long is stranded, not waiting for capacity.</summary>
+    private static readonly TimeSpan LearnerStaleAfter = TimeSpan.FromHours(2);
     private static readonly JsonSerializerOptions ReportJson = new(JsonSerializerDefaults.Web);
 
     public async Task<SpeakingGraderCalibrationRunView> CreateRunAsync(
@@ -186,16 +190,33 @@ public sealed partial class SpeakingGraderCalibrationService
             return new SpeakingGraderCalibrationNext("done", null, Progress(grades));
         }
 
-        // Learners first: a calibration grade never waits in front of, or alongside, a learner's grade.
-        var learnerBusy = await db.AiOperations.AsNoTracking().AnyAsync(o =>
+        // Learners first: a calibration grade never waits in front of, or alongside, a learner's grade. "A learner's grade" means one
+        // that is genuinely active: leased with a live lease, or queued/retrying, due within minutes and updated recently. An
+        // operation held for a later release (Writing's assessment hold), or one nobody has touched for hours (a stranded row), is not
+        // a learner waiting for capacity and must not stop the harness for ever (19 Oct 2026: a pilot sat at 0 of 3 for hours).
+        var learnerOps = db.AiOperations.AsNoTracking().Where(o =>
             (o.FeatureCode == AiFeatureCodes.SpeakingGrade || o.FeatureCode == AiFeatureCodes.WritingGrade)
             && o.ResourceType != GradeResourceType
             && (o.State == AiOperationState.Queued
                 || o.State == AiOperationState.Leased
-                || o.State == AiOperationState.RetryScheduled), ct);
-        if (learnerBusy)
+                || o.State == AiOperationState.RetryScheduled));
+        var dueBy = now.Add(LearnerDueWindow);
+        var staleBefore = now - LearnerStaleAfter;
+        var blockingNow = await learnerOps.CountAsync(o =>
+            (o.State == AiOperationState.Leased && (o.LeaseExpiresAt == null || o.LeaseExpiresAt > now))
+            || ((o.State == AiOperationState.Queued || o.State == AiOperationState.RetryScheduled)
+                && (o.NextAttemptAt == null || o.NextAttemptAt <= dueBy)
+                && o.UpdatedAt > staleBefore), ct);
+        if (blockingNow > 0)
         {
-            return new SpeakingGraderCalibrationNext("yield", null, Progress(grades));
+            var groups = await learnerOps
+                .GroupBy(o => new { o.FeatureCode, o.State })
+                .Select(g => new { g.Key.FeatureCode, g.Key.State, Count = g.Count(), Oldest = g.Min(o => o.UpdatedAt) })
+                .ToListAsync(ct);
+            return new SpeakingGraderCalibrationNext("yield", null, Progress(grades), new SpeakingGraderCalibrationLearnerLoad(
+                blockingNow,
+                groups.Select(g => new SpeakingGraderCalibrationLearnerOps(
+                    g.FeatureCode, g.State.ToString(), g.Count, (int)Math.Max(0, (now - g.Oldest).TotalMinutes))).ToList()));
         }
 
         next.Attempts++;
