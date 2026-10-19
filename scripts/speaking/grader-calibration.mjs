@@ -146,6 +146,19 @@ if (flag('smoke')) {
   process.exit(0);
 }
 
+// ── --status: progress of the newest runs (counts and ids only; starts nothing) ──
+if (flag('status')) {
+  const runs = await api('GET', '/runs');
+  if (runs.status !== 200) throw new Error(`runs -> HTTP ${runs.status}`);
+  const lines = [`now ${new Date().toISOString()}; newest runs first`];
+  for (const r of (runs.json ?? []).slice(0, Number.parseInt(arg('status-limit', '8'), 10) || 8)) {
+    lines.push(`${r.id} ${r.status} scope=${r.scope} pilot=${r.pilot} repeats=${r.repeats} audio=${r.useAudio} created=${r.createdAt} finalized=${r.finalizedAt ?? '-'} ${line(r.progress)} grader=${r.graderVersion || '-'}`);
+  }
+  console.log(lines.join('\n'));
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Speaking grader calibration: status\n\n\`\`\`\n${lines.join('\n')}\n\`\`\`\n`);
+  process.exit(0);
+}
+
 // ── --list: the newest marked performances (ids, marks, overall; no transcript, no title, no learner) ──
 if (flag('list')) {
   const expects = args('expect').map((text, i) => {

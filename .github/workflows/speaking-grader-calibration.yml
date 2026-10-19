@@ -48,6 +48,11 @@ on:
         description: 'With list: marks to find, as "i,f,a,g,rb,pp,st,ig,gi:overall" (nine criteria in report order), semicolon-separated for several'
         required: false
         default: ''
+      status:
+        description: 'Read-only: print the progress counts of the newest runs; starts no run and does not wait for a running one'
+        required: false
+        default: false
+        type: boolean
       compare:
         description: 'Read-only: write before-after-report.md from finished runs (needs before and after); starts no run'
         required: false
@@ -74,8 +79,9 @@ on:
 permissions:
   contents: read
 
+# A run that grades is serialized (the API allows one at a time); a read-only status/list/compare never waits behind one.
 concurrency:
-  group: speaking-grader-calibration
+  group: speaking-grader-calibration${{ (inputs.status || inputs.list || inputs.compare) && format('-read-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -99,6 +105,7 @@ jobs:
           SCOPE: ${{ inputs.scope }}
           PILOT: ${{ inputs.pilot }}
           SAMPLE: ${{ inputs.sample }}
+          STATUS: ${{ inputs.status }}
           LIST: ${{ inputs.list }}
           EXPECT: ${{ inputs.expect }}
           COMPARE: ${{ inputs.compare }}
@@ -109,6 +116,7 @@ jobs:
         run: |
           ARGS="--repeats ${REPEATS:-2} --max-minutes ${MAX_MINUTES:-330}"
           if [ -n "$SAMPLE" ]; then ARGS="$ARGS --sample $SAMPLE"; fi
+          if [ "$STATUS" = "true" ]; then ARGS="$ARGS --status"; fi
           if [ "$LIST" = "true" ]; then ARGS="$ARGS --list"; fi
           if [ -n "$EXPECT" ]; then
             IFS=';' read -ra EXPECTS <<< "$EXPECT"
