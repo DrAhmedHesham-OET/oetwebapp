@@ -63,6 +63,11 @@ on:
         required: false
         default: false
         type: boolean
+      require_codex:
+        description: 'Refuse to grade unless the independent Codex reviewer answers a real call first (use for a blind calibration, so the second assessor is not the primary model)'
+        required: false
+        default: false
+        type: boolean
       probe:
         description: 'Read-only-ish: ask the API once whether the running run can start its next grade and print what it yielded to (counts only)'
         required: false
@@ -128,6 +133,7 @@ jobs:
           STATUS: ${{ inputs.status }}
           PROBE: ${{ inputs.probe }}
           REVIEWER_HEALTH: ${{ inputs.reviewer_health }}
+          REQUIRE_CODEX: ${{ inputs.require_codex }}
           REVIEWER_PROBE: ${{ inputs.reviewer_probe }}
           SHARE_CAPACITY: ${{ inputs.share_capacity }}
           LIST: ${{ inputs.list }}
@@ -143,6 +149,7 @@ jobs:
           if [ "$STATUS" = "true" ]; then ARGS="$ARGS --status"; fi
           if [ "$PROBE" = "true" ]; then ARGS="$ARGS --probe"; fi
           if [ "$REVIEWER_HEALTH" = "true" ]; then ARGS="$ARGS --reviewer-health"; fi
+          if [ "$REQUIRE_CODEX" = "true" ]; then ARGS="$ARGS --require-codex"; fi
           if [ "$REVIEWER_PROBE" = "true" ]; then ARGS="$ARGS --reviewer-probe"; fi
           if [ "$SHARE_CAPACITY" = "true" ]; then ARGS="$ARGS --no-yield"; fi
           if [ "$LIST" = "true" ]; then ARGS="$ARGS --list"; fi

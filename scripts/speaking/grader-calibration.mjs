@@ -14,7 +14,8 @@
  *     [--run <id>] [--repeats 2] [--no-audio] [--scope card|mock] [--pilot] [--sample <id>[,<id>]]... [--max-minutes 330] [--poll-seconds 30] [--smoke] [--no-yield]
  *     [--list [--expect "5,5,4,4,3,2,2,3,2:390"]...]   (read-only: the newest marked performances, their ids and marks, and which expectation each matches)
  *     [--compare --before <runId>[,<runId>] --after <runId>[,<runId>]]   (read-only: writes before-after-report.md from finished runs)
- *     [--reviewer-health [--reviewer-probe]]   (is the independent Codex reviewer route healthy? --reviewer-probe adds one 16-token call)
+ *     [--reviewer-health [--reviewer-probe]]   (is the independent Codex reviewer route healthy? --reviewer-probe adds one 16-token call per Codex account)
+ *     [--require-codex]   (with a run: refuse to grade unless the independent Codex reviewer answers a real call)
  *
  * --sample <id> (repeatable, or comma-separated) grades ONLY those performances (a mock-sample id with --scope mock) instead of
  * every marked, usable one: the owner diagnostic. The report then carries, per grade, the 14 items of that diagnostic.
@@ -209,7 +210,7 @@ if (flag('reviewer-health')) {
   out.push(`codex providers: ${cut(providers.map((x) => ({ code: x.code, isActive: x.isActive, hasKey: x.hasKey, lastTestStatus: x.lastTestStatus, lastTestAt: x.lastTestAt })))}`);
 
   const overview = await ai('/pipelines/overview?window=7d');
-  out.push(`accounts (HTTP ${overview.status}): ${cut((overview.json?.subscriptionAccounts ?? []).filter((x) => String(x.providerCode ?? '').includes('codex')), 1200)}`);
+  out.push(`accounts (HTTP ${overview.status}): ${cut((overview.json?.subscriptionAccounts ?? []).filter((x) => String(x.providerCode ?? '').includes('codex')).map((x) => ({ account: x.providerCode, standing: x.standing, reachable: x.reachable, lastQuotaErrorKind: x.lastQuotaErrorKind, lastQuotaErrorAt: x.lastQuotaErrorAt, cooldownUntil: x.cooldownUntil })), 1500)}`);
   const performance = overview.json?.reviewerPerformance;
   out.push(`reviewer performance, 7 days: ${cut(Array.isArray(performance) ? performance.filter((x) => JSON.stringify(x).toLowerCase().includes('speaking')) : performance, 1200)}`);
 
@@ -226,8 +227,12 @@ if (flag('reviewer-health')) {
   out.push(`reviewer queue counters, this API process only (HTTP ${queue.status}): ${cut(queue.json, 900)}`);
 
   if (flag('reviewer-probe')) {
-    const t = await request('POST', `${API_BASE}/v1/admin/ai/providers/writing-codex-sub/test-model`, { model: 'gpt-6.1-sol' });
-    out.push(`PROBE one 16-token call to gpt-6.1-sol through the sidecar (HTTP ${t.status}): ${cut(t.json, 900)}`);
+    // One 16-token call per active Codex account: which of the three logins is alive. Each is its own login.
+    for (const provider of providers.filter((x) => x.isActive)) {
+      const t = await request('POST', `${API_BASE}/v1/admin/ai/providers/${encodeURIComponent(provider.code)}/test-model`, { model: 'gpt-6.1-sol' });
+      out.push(`PROBE ${provider.code}: gpt-6.1-sol through its sidecar (HTTP ${t.status}) status=${t.json?.status} latencyMs=${t.json?.latencyMs} ${String(t.json?.errorMessage ?? '').split('
+')[0].slice(0, 160)}`);
+    }
   }
 
   console.log(out.join('\n'));
@@ -304,6 +309,26 @@ if (flag('compare')) {
   console.log(comparison);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${comparison}\n`);
   process.exit(0);
+}
+
+// --require-codex: refuse to grade unless the independent reviewer (the first Codex hop of the review plan) answers a real call.
+// A blind calibration whose second assessor is the primary model again proves nothing about the review step.
+if (flag('require-codex')) {
+  const plan = await request('GET', `${API_BASE}/v1/admin/ai/pipelines`);
+  const stage = (plan.json?.stages ?? []).find((x) => x.stageKey === 'speaking.grade.review');
+  const hop = (stage?.hops ?? []).find((h) => String(h.providerCode ?? h.provider ?? '').includes('codex') && (h.enabled ?? true));
+  if (!hop) {
+    console.error('require-codex: the speaking.grade.review plan has no enabled Codex hop, so there is no independent reviewer.');
+    process.exit(1);
+  }
+  const code = hop.providerCode ?? hop.provider;
+  const t = await request('POST', `${API_BASE}/v1/admin/ai/providers/${encodeURIComponent(code)}/test-model`, { model: hop.model || 'gpt-6.1-sol' });
+  if (t.json?.status !== 'ok') {
+    console.error(`require-codex: ${code} did not answer a real call (status=${t.json?.status}; ${String(t.json?.errorMessage ?? '').split('
+')[0].slice(0, 160)}). Re-login the Codex sidecar, then run again. Nothing was graded.`);
+    process.exit(1);
+  }
+  console.log(`require-codex: ${code} answered a real call (${t.json.latencyMs} ms); the independent reviewer is available.`);
 }
 
 let runId = runIdArg;

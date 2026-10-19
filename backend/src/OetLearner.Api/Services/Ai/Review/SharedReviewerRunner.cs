@@ -245,7 +245,10 @@ public static class SharedReviewerRunner
         _ => ErrorClassOf(ex) switch
         {
             "quota_exhausted" => "codex_quota",
-            "auth" => "codex_unavailable",
+            // A dead Codex login is not "unavailable" in the transient sense: nothing will fix it until someone signs the sidecar in
+            // again, and every review falls back to the API meanwhile (45 of 45 Speaking reviews in the week to 19 Oct 2026). Its own
+            // reason makes that visible in the trace, the run report and the reviewer dashboard.
+            "auth" => "codex_auth_expired",
             "invalid_request" => "codex_invalid_request",
             "overloaded" or "rate_limited" or "server_error" => "codex_unavailable",
             "network" => "codex_unavailable",

@@ -247,9 +247,12 @@ public sealed partial class SpeakingGraderCalibrationService
             ResourceType = GradeResourceType,
             ResourceId = next.Id,
             IdempotencyKey = $"speaking.calibration.grade:{next.Id}:{next.Attempts}",
+            // The attempt number is the resource version: the slot index is unique across every state, so a retry of the same grade with
+            // the same slot key as its failed first attempt hit a unique violation (HTTP 500 from /next, for ever) and stranded the run
+            // (19 Oct 2026: a deploy interrupted a grade, and the run could not queue its retry).
             ResourceSlotKey = AiOperationResourceSlot.Build(
                 AiFeatureCodes.SpeakingGrade, "speaking", adminId, next.Id, GradeResourceType,
-                resourceVersion: null, SpeakingAiAssessmentService.PromptTemplateId, null),
+                resourceVersion: next.Attempts, SpeakingAiAssessmentService.PromptTemplateId, null),
             State = AiOperationState.Queued,
             OperationClass = AiOperationClass.ScoringCritical,
             CreatedAt = now,

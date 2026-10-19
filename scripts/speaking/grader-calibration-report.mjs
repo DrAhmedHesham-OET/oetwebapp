@@ -70,6 +70,18 @@ function gradeVersionText(g, view) {
   return `\`${v}\`${model}${reviewer}`;
 }
 
+/** How many grades the INDEPENDENT reviewer (Codex, GPT-6.1 Sol) actually reviewed, and why the rest fell back. */
+export function reviewerIndependenceLine(view) {
+  const traces = detailOf(view).flatMap((p) => p.grades.map((g) => g.diagnostics?.review).filter(Boolean));
+  if (!traces.length) return 'Independent reviewer (Codex, GPT-6.1 Sol): not recorded.';
+  const codex = (r) => String(r.provider ?? '').includes('codex');
+  const independent = traces.filter(codex).length;
+  const reasons = {};
+  for (const r of traces.filter((x) => !codex(x))) reasons[r.fallbackReason ?? r.status] = (reasons[r.fallbackReason ?? r.status] ?? 0) + 1;
+  const rest = Object.entries(reasons).map(([k, n]) => `${k} x${n}`).join(', ');
+  return `Independent reviewer (Codex, GPT-6.1 Sol): reviewed ${independent} of ${traces.length} grades${independent === traces.length ? '' : `; the rest were reviewed by the fallback (${rest}), which is NOT independent of the primary grader`}.`;
+}
+
 /** The 14 items the owner asked for, for every grade of every performance. */
 export function diagnosticMarkdown(view) {
   const report = view.report;
@@ -78,6 +90,7 @@ export function diagnosticMarkdown(view) {
   const cardLabel = (i, n) => (n > 1 ? `Card ${String.fromCharCode(65 + i)}` : 'the card');
   const short = CODES.map((c) => c.slice(0, 4)).join('/');
   md.push('## Per-grade diagnostic (the owner\'s 14 items)', '');
+  md.push(`**${reviewerIndependenceLine(view)}**`, '');
   md.push(`Production raw-to-/500 mapping: \`${mappingVersion}\` (a provisional heuristic, not an official OET conversion). Criterion order: ${short}.`, '');
   for (const p of detailOf(view)) {
     for (const g of p.grades) {
@@ -179,6 +192,7 @@ function versionsOf(views) {
       if (r) reviewers.add(`${r.model ?? 'no model'}${r.provider ? ` via ${r.provider}` : ''} [${r.status}]`);
     }
     lines.push(`- run \`${v.id}\` (${v.scope}, ${v.repeats} repeats, audio ${v.useAudio ? 'on' : 'off'}): ${counts}; mapping \`${v.report?.mappingVersion ?? 'unknown'}\`; reviewer ${[...reviewers].join(', ') || 'not recorded'}`);
+    lines.push(`  - ${reviewerIndependenceLine(v)}`);
   }
   return lines;
 }
