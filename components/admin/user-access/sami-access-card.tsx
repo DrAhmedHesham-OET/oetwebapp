@@ -21,9 +21,25 @@ interface SamiAccess {
   updatedByAdminId: string | null;
   updatedAt: string | null;
   packageIncludesCompanion?: boolean;
+  /** The Free Sami Trial (10 text-only messages); null for a learner who never used it and is not eligible. */
+  freeTrial?: {
+    state: 'active' | 'exhausted' | 'converted' | string;
+    used: number;
+    limit: number;
+    remaining: number;
+    fullSami: boolean;
+    fullAccessSource: string | null;
+  } | null;
 }
 
+const TRIAL_STATE_LABELS: Record<string, string> = {
+  active: 'Active',
+  exhausted: 'Exhausted',
+  converted: 'Converted',
+};
+
 const SOURCE_LABELS: Record<string, string> = {
+  free_trial: 'Free Sami trial (10 text-only messages)',
   package_included: 'Included automatically through the learner’s package',
   admin_enabled: 'Switched on manually by an admin',
   promotional: 'Promotional grant',
@@ -33,6 +49,7 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 
 const REASON_LABELS: Record<string, string> = {
+  free_trial_exhausted: 'The 10 free messages are used up',
   package_required: 'No package includes Sami',
   plan_excludes_companion: 'The AI quota plan excludes Sami',
   ai_disabled: 'AI is disabled for this account',
@@ -133,6 +150,23 @@ export function SamiAccessCard({ userId }: { userId: string }) {
           <dt className="text-admin-fg-muted">Package includes Sami</dt>
           <dd className="font-medium text-admin-fg-strong">{data.packageIncludesCompanion ? 'Yes' : 'No'}</dd>
         </div>
+        {data.freeTrial ? (
+          <div
+            className="rounded-lg border border-border/60 bg-admin-bg-subtle px-3 py-2 sm:col-span-2"
+            data-testid="sami-free-trial"
+          >
+            <dt className="text-admin-fg-muted">Free Sami trial</dt>
+            <dd className="font-medium text-admin-fg-strong">
+              {TRIAL_STATE_LABELS[data.freeTrial.state] ?? data.freeTrial.state} · Messages {data.freeTrial.used} / {data.freeTrial.limit}
+            </dd>
+            <dd className="text-admin-fg-muted">
+              Full Sami: {data.freeTrial.fullSami ? 'Yes' : 'No'}
+              {data.freeTrial.fullSami && data.freeTrial.fullAccessSource
+                ? ` · Full access source: ${data.freeTrial.fullAccessSource}`
+                : ''}
+            </dd>
+          </div>
+        ) : null}
         <div className="rounded-lg border border-border/60 bg-admin-bg-subtle px-3 py-2 sm:col-span-2">
           <dt className="text-admin-fg-muted">Manual override</dt>
           <dd className="font-medium text-admin-fg-strong">

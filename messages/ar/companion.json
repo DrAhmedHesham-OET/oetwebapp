@@ -128,5 +128,14 @@
   "companion.handoffs.case.expired": "قضية الدعم {ticket} — انتهت فترة الوصول في {date}",
   "companion.handoffs.footnote": "يحدّث فريق الدعم هذه الحالات. اذكر رقم القضية عند مراسلة الدعم.",
   "companion.common.loading": "جارٍ التحميل…",
-  "companion.common.loadError": "تعذّر تحميل هذا القسم. حاول مرة أخرى بعد قليل."
+  "companion.common.loadError": "تعذّر تحميل هذا القسم. حاول مرة أخرى بعد قليل.",
+  "companion.freeTrial.counter": "✨ متبقي {remaining} من {limit} رسائل مجانية مع سامي",
+  "companion.freeTrial.textOnlyNote": "محادثة نصية فقط",
+  "companion.freeTrial.unlockTitle": "✨ افتح سامي الكامل",
+  "companion.freeTrial.unlockBody": "احصل على وصول كامل إلى سامي بالانضمام إلى دورة أو باقة OET مؤهلة.",
+  "companion.freeTrial.cta": "عرض الاشتراكات والباقات",
+  "companion.freeTrial.exhaustedTitle": "لقد استخدمت رسائل سامي المجانية العشر.",
+  "companion.freeTrial.exhaustedBody": "لمواصلة الدردشة مع سامي والاستفادة من التجربة الكاملة، اختر إحدى الدورات أو الباقات المؤهلة.",
+  "companion.freeTrial.textOnlyMessage": "الرسائل الصوتية والصور وملفات PDF والملفات متاحة مع الوصول الكامل إلى سامي. اختر إحدى الدورات أو الباقات المؤهلة لفتحها.",
+  "companion.paywall.reason.freeTrialExhausted": "لقد استخدمت رسائل سامي المجانية العشر. لمواصلة الدردشة مع سامي والاستفادة من التجربة الكاملة، اختر إحدى الدورات أو الباقات المؤهلة."
 }

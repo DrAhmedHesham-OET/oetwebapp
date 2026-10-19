@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiAssistant;
 using OetLearner.Api.Services.Rulebook;
 
@@ -31,8 +32,14 @@ public class AiAssistantHub(
     IAiAssistantOrchestrator orchestrator,
     IAssistantTurnHost turnHost,
     ICompanionVoiceService voice,
+    ICompanionAccessResolver companionAccess,
     ILogger<AiAssistantHub> logger) : Hub
 {
+    /// <summary>The learner-facing text when a Free Sami Trial learner tries a voice note, image, PDF or file (D-016).</summary>
+    internal const string FreeTrialTextOnlyMessage =
+        "Voice notes, images, PDFs and files are available with Full Sami access. "
+        + "On the free trial you can chat with Sami by text. Choose one of the eligible courses or packages to unlock everything.";
+
     private static string? GetUserId(HubCallerContext context)
         => context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -145,6 +152,21 @@ public class AiAssistantHub(
 
         var role = GetUserRole(Context);
 
+        // The Free Sami Trial is TEXT ONLY (D-016): refused before anything is parsed, stored or transcribed, so a
+        // trial learner can never spend the paid speech service or the provider on an attachment.
+        var carriesAttachment = (imageAttachments?.Count ?? 0) > 0
+            || !string.IsNullOrWhiteSpace(documentAttachment)
+            || !string.IsNullOrWhiteSpace(audioAttachment);
+        if (carriesAttachment
+            && !string.Equals(role, ApplicationUserRoles.Admin, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(role, ApplicationUserRoles.Expert, StringComparison.OrdinalIgnoreCase)
+            && await IsOnFreeTrialAsync(userId))
+        {
+            await Clients.Caller.SendAsync("TurnError", threadId, "FREE_TRIAL_TEXT_ONLY", FreeTrialTextOnlyMessage,
+                cancellationToken: Context.ConnectionAborted);
+            return;
+        }
+
         // Attachment guardrails (fail-closed): images are data-URLs capped at
         // 3 per turn / 5 MB each, images-only mime allowlist, and document
         // text capped at 60 KB. Anything over the line drops the attachment
@@ -237,6 +259,21 @@ public class AiAssistantHub(
         }
         // AlreadyRunningSameMessage: a re-delivery of the send that is already being
         // answered. The live events (or the stored answer) reach the client either way.
+    }
+
+    private async Task<bool> IsOnFreeTrialAsync(string userId)
+    {
+        try
+        {
+            var decision = await companionAccess.ResolveAsync(userId, Context.ConnectionAborted);
+            return decision.FreeTrial is { TextOnly: true };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Unreadable access: the orchestrator's own gate still applies to the turn.
+            logger.LogWarning(ex, "Free Sami trial state could not be read for {UserId}.", userId);
+            return false;
+        }
     }
 
     /// <summary>

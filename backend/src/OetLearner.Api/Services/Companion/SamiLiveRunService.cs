@@ -834,6 +834,12 @@ public sealed class SamiLiveRunService(
                         $"The test learner cannot chat with Sami right now ({access.Reason}). Use a learner whose package includes Sami.");
                 }
 
+                if (access.FreeTrial is { TextOnly: true })
+                {
+                    return Refuse(409, "companion_free_trial",
+                        "The test learner is on the Free Sami Trial (10 text-only messages), which cannot run the 200-question bank. Use a learner whose package includes Sami.");
+                }
+
                 accessPlanCode = access.PlanCode;
                 accessPlanName = access.PlanName;
                 accessReasonText = access.Reason;

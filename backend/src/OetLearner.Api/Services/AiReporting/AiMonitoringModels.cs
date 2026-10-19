@@ -198,7 +198,11 @@ public sealed record SamiMonitorReport(
     IReadOnlyList<MonitoringAlert> Alerts,
     // Failed primary calls answered by the configured fallback within two minutes (FallbackPct = this / primary calls).
     long FallbackActivations = 0,
-    long PrimaryRequests = 0);
+    long PrimaryRequests = 0,
+    // Free Sami Trial (D-016) calls inside the totals above: reporting only, never a limit.
+    long TrialRequests = 0,
+    decimal TrialCostUsd = 0m,
+    decimal TotalCostUsd = 0m);
 
 /// <summary>The OpenCode Go plan Sami runs on (owner upgraded to Go Plus on 2026-10-17). Used by alerts and the monitor.</summary>
 public static class SamiOpenCodePlan

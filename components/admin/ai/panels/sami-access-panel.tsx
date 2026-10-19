@@ -12,6 +12,7 @@ import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Modal } from '@/components/ui/modal';
 import { TabPanel, Tabs, type Tab } from '@/components/ui/tabs';
+import { SamiFreeTrialRoster } from './sami-free-trial-roster';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import { apiClient } from '@/lib/api';
 
@@ -52,9 +53,11 @@ type UserStatus = 'idle' | 'loading' | 'success' | 'error';
 const ACCESS_TABS: Tab[] = [
   { id: 'plans', label: 'Plans' },
   { id: 'learners', label: 'Learners' },
+  { id: 'trial', label: 'Free trial' },
 ];
 
 const SOURCE_LABELS: Record<string, string> = {
+  free_trial: 'Free Sami trial',
   package_included: 'Included in package',
   admin_enabled: 'Enabled by admin',
   promotional: 'Promotional grant',
@@ -65,6 +68,7 @@ const SOURCE_LABELS: Record<string, string> = {
 
 const REASON_LABELS: Record<string, string> = {
   ok: 'Allowed',
+  free_trial_exhausted: 'The 10 free messages are used up',
   package_required: 'No package includes it',
   plan_excludes_companion: 'Plan excludes the companion',
   ai_disabled: 'AI disabled for this account',
@@ -503,6 +507,10 @@ export default function CompanionAccessPage() {
             </div>
           )}
         </div>
+      </TabPanel>
+
+      <TabPanel id="trial" activeTab={tab}>
+        <SamiFreeTrialRoster />
       </TabPanel>
 
       {revokeTarget && (

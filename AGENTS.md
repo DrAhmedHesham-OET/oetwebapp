@@ -69,6 +69,11 @@ Learning Companion`) by a quota plan they never knew they had.
   "Max Tokens/Day", "Max Iterations", monthly/daily token-cap, "Max ReAct Iterations" or "Default Max Tokens"
   field, and none may be added back "for later". (The assistant's internal loop-safety bound and the
   provider's required `max_tokens` request parameter are code, not admin limits, and stay.)
+- **Owner-approved carve-out (2026-10-19, D-016): the Free Sami Trial.** A Candidate who has never purchased a paid
+  package gets 10 lifetime TEXT-ONLY messages (learner message = 1, reply = 0). It is a commercial trial entitlement
+  like `FreeSampleClaim`, not a token quota: it counts messages in `CompanionFreeTrial`, never touches
+  `AiQuotaCounter` or any token cap, never blocks a paid learner, and ends automatically when a Sami-eligible package
+  is bought. Learner copy says "free messages" only. Do not generalise it into any other cap.
 - If a change seems to need a cap, **ask the owner first.**
 
 ## Writing candidate-facing wording — COMPULSORY (owner directive 2026-10-17, Final Fix Pack; PERMANENT)

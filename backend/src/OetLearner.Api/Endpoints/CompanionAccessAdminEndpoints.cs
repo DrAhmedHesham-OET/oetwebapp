@@ -141,6 +141,77 @@ public static class CompanionAccessAdminEndpoints
             return Results.Ok(new { planCode, enabled = request.Enabled, updatedByAdminId = adminId });
         });
 
+        // ── Free Sami Trial roster (D-016) ────────────────────────────────────
+        // Every learner who has used the 10 free messages: state (active / exhausted / converted), X of 10, whether
+        // they now have Full Sami and which package did it. Read-only; the counter is never edited from here.
+        group.MapGet("/trial", async (
+            LearnerDbContext db,
+            string? state,
+            int? take,
+            CancellationToken ct) =>
+        {
+            var limit = Math.Clamp(take ?? 100, 1, 500);
+            var rows = await db.CompanionFreeTrials
+                .AsNoTracking()
+                .OrderByDescending(t => t.UpdatedAt)
+                .Take(5000)
+                .Select(t => new
+                {
+                    t.UserId, t.MessagesUsed, t.MessageLimit, t.FirstMessageAt, t.ExhaustedAt, t.ConvertedAt,
+                    t.ConvertedPlanCode, t.ConvertedPlanName, t.UpdatedAt,
+                })
+                .ToListAsync(ct);
+
+            static string StateOf(int used, int cap, DateTimeOffset? converted) =>
+                converted is not null ? CompanionFreeTrialStates.Converted
+                : used >= cap ? CompanionFreeTrialStates.Exhausted
+                : CompanionFreeTrialStates.Active;
+
+            var shaped = rows
+                .Select(r => new { Row = r, State = StateOf(r.MessagesUsed, r.MessageLimit, r.ConvertedAt) })
+                .ToList();
+            var summary = new
+            {
+                active = shaped.Count(s => s.State == CompanionFreeTrialStates.Active),
+                exhausted = shaped.Count(s => s.State == CompanionFreeTrialStates.Exhausted),
+                converted = shaped.Count(s => s.State == CompanionFreeTrialStates.Converted),
+                messagesUsed = shaped.Sum(s => s.Row.MessagesUsed),
+            };
+
+            var filtered = string.IsNullOrWhiteSpace(state)
+                ? shaped
+                : shaped.Where(s => string.Equals(s.State, state.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+            var page = filtered.Take(limit).ToList();
+
+            var ids = page.Select(s => s.Row.UserId).ToList();
+            var people = await db.Users.AsNoTracking()
+                .Where(u => ids.Contains(u.Id))
+                .Select(u => new { u.Id, u.DisplayName, u.Email })
+                .ToListAsync(ct);
+
+            var items = page.Select(s =>
+            {
+                var person = people.FirstOrDefault(p => p.Id == s.Row.UserId);
+                return new
+                {
+                    userId = s.Row.UserId,
+                    displayName = person?.DisplayName,
+                    email = person?.Email,
+                    state = s.State,
+                    used = s.Row.MessagesUsed,
+                    limit = s.Row.MessageLimit,
+                    fullSami = s.State == CompanionFreeTrialStates.Converted,
+                    fullAccessSource = s.State == CompanionFreeTrialStates.Converted ? s.Row.ConvertedPlanName : null,
+                    firstMessageAt = s.Row.FirstMessageAt,
+                    exhaustedAt = s.Row.ExhaustedAt,
+                    convertedAt = s.Row.ConvertedAt,
+                    updatedAt = s.Row.UpdatedAt,
+                };
+            }).ToList();
+
+            return Results.Ok(new { summary, total = filtered.Count, items });
+        });
+
         // ── Per-USER effective companion state (SAMI §9) ──────────────────────
         // Reads the SAME decision the learner sees, so an operator can answer
         // "why can/can't this person talk to Sami" without guessing at plan rows.
@@ -410,7 +481,29 @@ public static class CompanionAccessAdminEndpoints
             row?.Note,
             row?.UpdatedByAdminId,
             row?.UpdatedAt,
-            packageIncludes);
+            packageIncludes,
+            BuildFreeTrialView(decision));
+    }
+
+    /// <summary>
+    /// The Free Sami Trial as the operator sees it: Active / Exhausted / Converted, X of 10 messages, whether the
+    /// learner has Full Sami, and which package or grant provides it. Null for a learner who never used the trial and
+    /// is not eligible for it (a paid learner).
+    /// </summary>
+    private static CompanionAdminFreeTrial? BuildFreeTrialView(CompanionAccessDecision decision)
+    {
+        if (decision.FreeTrial is not { } trial) return null;
+
+        var fullSami = decision.CanChat && !string.Equals(decision.Source, CompanionAccessSources.FreeTrial, StringComparison.Ordinal);
+        string? fullSource = null;
+        if (fullSami)
+        {
+            fullSource = !string.IsNullOrWhiteSpace(decision.PlanName)
+                ? decision.PlanName
+                : decision.Source;
+        }
+
+        return new CompanionAdminFreeTrial(trial.State, trial.Used, trial.Limit, trial.Remaining, fullSami, fullSource);
     }
 
     /// <summary>
@@ -488,7 +581,21 @@ public sealed record CompanionUserAccessItem(
     string? OverrideNote,
     string? UpdatedByAdminId,
     DateTimeOffset? UpdatedAt,
-    bool PackageIncludesCompanion);
+    bool PackageIncludesCompanion,
+    CompanionAdminFreeTrial? FreeTrial = null);
+
+/// <summary>
+/// One learner's Free Sami Trial for the operator (D-016): <see cref="State"/> is active / exhausted / converted,
+/// <see cref="FullSami"/> says whether the learner now has Full Sami, and <see cref="FullAccessSource"/> names the
+/// package (or grant) that provides it.
+/// </summary>
+public sealed record CompanionAdminFreeTrial(
+    string State,
+    int Used,
+    int Limit,
+    int Remaining,
+    bool FullSami,
+    string? FullAccessSource);
 
 /// <summary>One plan's effective companion access and where it comes from.</summary>
 public sealed record CompanionPlanAccessItem(

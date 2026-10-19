@@ -55,7 +55,8 @@ public sealed record CompanionAccessDecision(
     string Reason,
     string? Source,
     string? PlanCode,
-    string? PlanName);
+    string? PlanName,
+    CompanionFreeTrialInfo? FreeTrial = null);
 
 /// <summary>
 /// Resolves companion access from, in order: the per-USER override (this layer),
@@ -69,6 +70,7 @@ public sealed class CompanionAccessResolver(
     LearnerDbContext db,
     IEffectiveEntitlementResolver entitlements,
     IAiQuotaService quota,
+    ICompanionFreeTrialService freeTrial,
     ILogger<CompanionAccessResolver> logger) : ICompanionAccessResolver
 {
     /// <summary>
@@ -160,15 +162,34 @@ public sealed class CompanionAccessResolver(
             source = overrideLapsed ? CompanionAccessSources.Expired : CompanionAccessSources.None;
         }
 
+        // The Free Sami Trial (D-016): a learner with no grant who has never purchased a paid package is on the
+        // introductory 10-message, text-only allowance. A lapsed operator grant keeps its distinct "expired"
+        // answer, and a learner who bought a package that does not include Sami stays on package_required.
+        CompanionFreeTrialInfo? trial = null;
         if (!packageGrants && !overrideGrants)
         {
-            // "expired" is a distinct answer from "nothing ever granted it": the
-            // first is a lapsed comp/trial the operator can renew, the second means
-            // the learner needs a package that includes the companion.
-            var reason = overrideLapsed
-                ? CompanionAccessReasons.Expired
-                : CompanionAccessReasons.PackageRequired;
-            return new CompanionAccessDecision(false, reason, source, packageCode, packageName);
+            if (!overrideLapsed)
+            {
+                trial = await TryReadFreeTrialAsync(userId, ct);
+            }
+
+            if (trial is null)
+            {
+                // "expired" is a distinct answer from "nothing ever granted it": the
+                // first is a lapsed comp/trial the operator can renew, the second means
+                // the learner needs a package that includes the companion.
+                var reason = overrideLapsed
+                    ? CompanionAccessReasons.Expired
+                    : CompanionAccessReasons.PackageRequired;
+                return new CompanionAccessDecision(false, reason, source, packageCode, packageName);
+            }
+
+            source = CompanionAccessSources.FreeTrial;
+        }
+        else
+        {
+            // Full Sami: end the trial restriction for good and remember which package did it (display only).
+            trial = await TryMarkConvertedAsync(userId, packageCode, packageName, ct);
         }
 
         // ── Policy layer (unchanged, and never bypassed by an admin grant) ────
@@ -184,12 +205,12 @@ public sealed class CompanionAccessResolver(
         {
             // Fail closed on an unreadable policy: better a paywall the learner
             // can question than a chat box that errors on every message.
-            return new CompanionAccessDecision(false, CompanionAccessReasons.PolicyUnavailable, source, packageCode, packageName);
+            return new CompanionAccessDecision(false, CompanionAccessReasons.PolicyUnavailable, source, packageCode, packageName, trial);
         }
 
         if (policy.AiDisabled)
         {
-            return new CompanionAccessDecision(false, CompanionAccessReasons.AiDisabled, source, packageCode, packageName);
+            return new CompanionAccessDecision(false, CompanionAccessReasons.AiDisabled, source, packageCode, packageName, trial);
         }
 
         // Either scope blocks the companion: its feature codes are in
@@ -197,7 +218,7 @@ public sealed class CompanionAccessResolver(
         // and PlatformKeysOnly stops it just as surely as AllCalls.
         if (policy.KillSwitchActive)
         {
-            return new CompanionAccessDecision(false, CompanionAccessReasons.KillSwitch, source, packageCode, packageName);
+            return new CompanionAccessDecision(false, CompanionAccessReasons.KillSwitch, source, packageCode, packageName, trial);
         }
 
         // The AI quota plan's feature allow-list is deliberately NOT consulted here (12 Oct 2026).
@@ -233,7 +254,44 @@ public sealed class CompanionAccessResolver(
         // DailyCapReached stay defined (other callers and the client union reference
         // them) but are deliberately not produced on this path.
 
-        return new CompanionAccessDecision(true, CompanionAccessReasons.Ok, source, packageCode, packageName);
+        // On the free trial the 11th message is refused; every other path is unchanged. This is a message count in
+        // its own table, never a token quota (AGENTS.md "NO AI TOKEN QUOTAS", carve-out D-016).
+        if (string.Equals(source, CompanionAccessSources.FreeTrial, StringComparison.Ordinal) && trial is { Remaining: <= 0 })
+        {
+            return new CompanionAccessDecision(false, CompanionAccessReasons.FreeTrialExhausted, source, packageCode, packageName, trial);
+        }
+
+        return new CompanionAccessDecision(true, CompanionAccessReasons.Ok, source, packageCode, packageName, trial);
+    }
+
+    /// <summary>The trial for a learner who has never purchased a paid package; null when it does not apply or cannot be read.</summary>
+    private async Task<CompanionFreeTrialInfo?> TryReadFreeTrialAsync(string userId, CancellationToken ct)
+    {
+        try
+        {
+            if (!await freeTrial.IsEligibleAsync(userId, ct)) return null;
+            return await freeTrial.GetAsync(userId, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Fail closed on a trial we cannot read: the learner sees the ordinary package paywall.
+            logger.LogWarning(ex, "Free Sami trial could not be read for {UserId}; treating the learner as not on the trial.", userId);
+            return null;
+        }
+    }
+
+    private async Task<CompanionFreeTrialInfo?> TryMarkConvertedAsync(
+        string userId, string? planCode, string? planName, CancellationToken ct)
+    {
+        try
+        {
+            return await freeTrial.MarkConvertedAsync(userId, planCode, planName, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Free Sami trial conversion could not be recorded for {UserId}.", userId);
+            return null;
+        }
     }
 
     /// <summary>

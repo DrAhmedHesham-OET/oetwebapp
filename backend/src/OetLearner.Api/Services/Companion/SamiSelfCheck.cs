@@ -150,7 +150,7 @@ public static class SamiSelfCheck
             p0 > 0,
             $"{p0} P0 intents"));
 
-        return new SamiSelfCheckSection("Registry: the 200 canonical questions", checks);
+        return new SamiSelfCheckSection("Registry: the canonical questions", checks);
     }
 
     // ── 2. Every intent points at a real resource ────────────────────────────
@@ -348,8 +348,29 @@ public static class SamiSelfCheck
             recalls is not null && recalls.Path == "/recalls/words" && recalls.RequiredModuleKey == ModuleKeys.Recalls,
             recalls is null ? "resource missing" : $"{recalls.Path} (module {recalls.RequiredModuleKey ?? "none"})"));
 
+        // "Tutor Book of Recalls" / "latest recalls book" is the Tutor Book PRODUCT (D-016), and it stays separate
+        // from the Listening Recalls page.
+        var tutorBookWordings = new[]
+        {
+            "Give me the Tutor Book of Recalls", "Tutor Book of Free Recalls", "Where can I get the recalls Tutor Book?",
+            "I want the latest recalls book", "Do you have a recalls book?", "Where is Dr Ahmed Hesham's Tutor Book?",
+            "عايز كتاب الريكولز", "فين Tutor Book بتاع الريكولز", "عايز أحدث recalls",
+        };
+        var notProduct = new List<string>();
+        foreach (var phrase in tutorBookWordings)
+        {
+            var best = matcher.MatchCatalogOnly(phrase).Best?.Intent;
+            if (best?.AnswerKey != "tutor_book_product") notProduct.Add($"\"{Clip(phrase)}\"->{best?.IntentId ?? "none"}");
+        }
+
+        checks.Add(new SamiSelfCheckItem(
+            "p0.tutor-book-recalls",
+            $"Tutor Book of Recalls: {tutorBookWordings.Length} wordings (English, Arabic, mixed) resolve to the Tutor Book product, never to a missing page",
+            notProduct.Count == 0,
+            notProduct.Count == 0 ? null : string.Join("; ", notProduct)));
+
         // Invalid resource trap.
-        const string trap = "Where is the page called \"Advanced Recall Mastery Hub\"?";
+        const string trap ="Where is the page called \"Advanced Recall Mastery Hub\"?";
         var extracted = SamiTurnResolver.TryExtractPageName(trap, out var name);
         var covered = false;
         if (extracted)

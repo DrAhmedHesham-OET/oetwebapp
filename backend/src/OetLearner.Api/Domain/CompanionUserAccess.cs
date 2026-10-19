@@ -115,6 +115,12 @@ public static class CompanionAccessSources
     /// <summary>Nothing grants the companion: no per-user override and the package does not include it.</summary>
     public const string None = "none";
 
+    /// <summary>
+    /// The introductory Free Sami Trial (D-016): 10 lifetime text-only messages for a learner who has never
+    /// purchased a paid package. Computed at read time, never persisted on <see cref="CompanionUserAccess"/>.
+    /// </summary>
+    public const string FreeTrial = "free_trial";
+
     /// <summary>True for the two grant kinds an operator may post.</summary>
     public static bool IsGrantSource(string? source)
         => string.Equals(source, AdminEnabled, StringComparison.OrdinalIgnoreCase)
@@ -166,4 +172,7 @@ public static class CompanionAccessReasons
 
     /// <summary>The learner's per-user grant lapsed and nothing else grants access.</summary>
     public const string Expired = "expired";
+
+    /// <summary>The 10 free Sami messages are used up; a package that includes Sami continues the chat.</summary>
+    public const string FreeTrialExhausted = "free_trial_exhausted";
 }

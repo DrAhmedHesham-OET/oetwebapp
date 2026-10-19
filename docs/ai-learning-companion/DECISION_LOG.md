@@ -8,6 +8,36 @@ undocumented chat messages or hidden assumptions." Owner instructions received i
 
 ---
 
+## D-016 · 2026-10-19 · Free 10-message Sami trial; Tutor Book / latest recalls intent; canonical brand profile
+
+**Decision (owner order, 19 Oct 2026).** This is the owner's explicit answer to the "ask the owner first" rule in
+D-008, D-012 and D-014 (G01). It supersedes only those parts that said no message cap or free allowance may exist.
+
+1. **Free trial.** Every Candidate who has never purchased a paid course or package gets **10 lifetime TEXT-ONLY Sami
+   messages**. The learner's message is 1; Sami's reply costs nothing. No voice, microphone, image, PDF, document or
+   file attachment during the trial. After message 10 the next message is refused with the upgrade copy and the
+   Subscription & Packages action. Buying a Sami-eligible package activates full Sami automatically and the counter
+   disappears. A free-trial learner never receives protected content: entitlement gates are unchanged.
+2. **It is not a token quota.** It counts learner messages in its own table (`CompanionFreeTrial`), never tokens, never
+   `AiQuotaCounter`, never `MonthlyTokenCap`/`DailyTokenCap`. Usage is still recorded in `AiUsageRecord` and never
+   blocks. The NO-AI-TOKEN-QUOTAS rule in AGENTS.md stands; the trial is a commercial trial entitlement like
+   `FreeSampleClaim`. Learner copy says "free messages", never "allowance", "credits" or "AI".
+3. **Tutor Book / latest recalls.** "Tutor Book of Recalls", "latest recalls book" and Arabic/Egyptian equivalents mean
+   the Tutor Book product. Not owned: a positive description and only the verified Subscription & Packages action.
+   Owned: "You are already subscribed to the Tutor Book" with no purchase action. No Tutor Book reader link until the
+   web reader is officially live. The year is never hard-coded: wording is "latest recalls / latest available edition".
+   Tutor Book and Listening Recalls stay separate products.
+4. **Brand profile.** One admin-editable canonical brand profile (`BrandProfileJson`) is the only source of facts about
+   Dr Ahmed Hesham. Sami promotes OET with Dr Ahmed Hesham confidently but never invents awards, rankings, years,
+   student numbers, pass rates, qualifications, titles, countries or testimonials. The profile ships with repo-verified
+   facts only; the owner fills the rest in Admin.
+
+**Defaults taken (owner may change):** standalone `tutor-book` purchasers count as owners for Sami's wording; a learner
+whose only purchase is a non-Sami package is not a trial user; "converted" is stamped the first time an eligible package
+is seen; a turn that fails before the model call refunds its message.
+
+---
+
 ## D-015 · 2026-10-15 · Model-independent link guard; clean A/B baselines; attachment and consistency packs
 
 **Decision (owner order, 15 Oct 2026).** Candidate Sami keeps PRIMARY = DeepSeek 4.1 Flash (via OpenCode, High) and

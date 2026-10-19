@@ -21,6 +21,7 @@ const ContentGaps = dynamic(() => import('@/components/admin/ai/panels/sami-cont
 const TeachingGaps = dynamic(() => import('@/components/admin/ai/panels/sami-teaching-gaps-panel'), { loading });
 const Navigation = dynamic(() => import('@/components/admin/ai/panels/sami-navigation-panel'), { loading });
 const Sources = dynamic(() => import('@/components/admin/ai/panels/sami-sources-panel'), { loading });
+const Brand = dynamic(() => import('@/components/admin/ai/panels/sami-brand-profile-panel'), { loading });
 
 function Gaps() {
   return (
@@ -47,6 +48,7 @@ const TABS: HubTab[] = [
   { id: 'gaps', label: 'Gaps', render: () => <Gaps /> },
   { id: 'navigation', label: 'Navigation', render: () => <Navigation /> },
   { id: 'sources', label: 'Sources', render: () => <Sources /> },
+  { id: 'brand', label: 'Brand profile', render: () => <Brand /> },
   {
     id: 'live',
     label: 'Live run',
@@ -65,7 +67,7 @@ export default function AdminSamiHubPage() {
     <AdminPageShell>
       <PageHeader
         title="Sami"
-        description="Sami's model, usage, conversations, access, quality, gaps, navigation, sources and live run."
+        description="Sami's model, usage, conversations, access, quality, gaps, navigation, sources, brand profile and live run."
       />
       <Suspense fallback={null}>
         <HubTabs tabs={TABS} />

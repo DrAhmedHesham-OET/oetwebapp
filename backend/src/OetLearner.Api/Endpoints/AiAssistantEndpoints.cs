@@ -329,6 +329,10 @@ public static class AiAssistantEndpoints
 
                 if (decision is { CanChat: false })
                     return new ApiErrorResult(403, "COMPANION_ACCESS_DENIED", "Sami is not available on your account right now.");
+
+                // The Free Sami Trial is text only (D-016): PDFs are a Full Sami feature.
+                if (decision is { FreeTrial.TextOnly: true })
+                    return new ApiErrorResult(403, "FREE_TRIAL_TEXT_ONLY", OetLearner.Api.Hubs.AiAssistantHub.FreeTrialTextOnlyMessage);
             }
 
             await using var buffer = new MemoryStream((int)file.Length);

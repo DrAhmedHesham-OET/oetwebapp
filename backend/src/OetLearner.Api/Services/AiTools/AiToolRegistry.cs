@@ -119,6 +119,10 @@ public sealed class AiToolRegistry : IAiToolRegistry
         // eligibility, to decide whether the discounted TutorBook add-on may be listed.
         "companion_catalog",
 
+        // The canonical brand profile (D-016): the approved facts about OET with Dr Ahmed Hesham, read-only public
+        // brand information with no argument that can reach another learner's data.
+        "companion_brand_profile",
+
         // F-045/F-070 Learning Fingerprint: read-only analysis of the learner's OWN
         // graded Reading answers (confidence vs accuracy, answer changing, pace against
         // their own median, distractor pattern). It resolves nothing outside the

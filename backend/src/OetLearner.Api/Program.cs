@@ -1525,6 +1525,8 @@ builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionFeatureFl
 // The one companion access gate (SAMI §9): plan module + per-plan override +
 // per-user override with provenance. Scoped because it reads through the scoped
 // LearnerDbContext, like every other companion service here.
+builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionFreeTrialService,
+    OetLearner.Api.Services.Companion.CompanionFreeTrialService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionAccessResolver,
     OetLearner.Api.Services.Companion.CompanionAccessResolver>();
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionContextResolver,
@@ -2461,6 +2463,12 @@ builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
 // billing rows and the admin overlay at call time (read-only), never from model memory.
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionCatalogTool>();
+// The canonical, admin-editable brand profile (D-016): the approved facts about OET with Dr Ahmed Hesham that Sami
+// promotes from. Read-only, live on the next call, never model memory.
+builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionBrandProfileService,
+    OetLearner.Api.Services.Companion.CompanionBrandProfileService>();
+builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
+    OetLearner.Api.Services.AiTools.Tools.CompanionBrandProfileTool>();
 // SAMI live response run (13 Oct 2026): admin-only, on-demand, confirmed run of the 200 canonical
 // questions against the production candidate chatbot (calls the paid provider; never CI, never scheduled).
 builder.Services.AddSingleton<OetLearner.Api.Services.Companion.ISamiLiveRunService,
@@ -3429,6 +3437,7 @@ app.MapCompanionKnowledgeAdminEndpoints();
 // unreachable - ICodebaseIndexer.TriggerReindex/GetStatusAsync had zero callers.
 app.MapAiCodebaseAdminEndpoints();
 app.MapCompanionAccessAdminEndpoints();
+app.MapCompanionBrandProfileAdminEndpoints();
 // SAMI query bank: canonical intent / resource registry admin (inspect, correct, self-check).
 app.MapSamiQueryBankAdminEndpoints();
 // SAMI live response run: start / status / cancel / results (AdminAiConfig; never automatic).

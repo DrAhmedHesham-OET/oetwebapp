@@ -21,7 +21,7 @@ namespace OetLearner.Api.Services.Companion;
 public static partial class SamiIntentCatalog
 {
     /// <summary>The bank is exactly this long; the self-check fails when it is not.</summary>
-    public const int ExpectedCount = 200;
+    public const int ExpectedCount = 206;
 
     private sealed record State(IReadOnlyList<SamiIntent> Intents, IReadOnlyList<string> Problems);
 
@@ -45,6 +45,7 @@ public static partial class SamiIntentCatalog
         var raw = new List<SamiIntent>(ExpectedCount);
         raw.AddRange(GroupsAToD());
         raw.AddRange(GroupsEToJ());
+        raw.AddRange(GroupsAddendum());
 
         var problems = new List<string>();
         var byNumber = new Dictionary<int, SamiIntent>();

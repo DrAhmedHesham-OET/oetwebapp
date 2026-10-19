@@ -14,7 +14,7 @@ public sealed partial class AiMonitoringService
 
     private sealed record SamiRow(
         string? UserId, DateTimeOffset At, string? ProviderId, string? Model, AiCallOutcome Outcome, string? ErrorCode,
-        int LatencyMs, int PromptTokens, int CompletionTokens, decimal CostUsd);
+        int LatencyMs, int PromptTokens, int CompletionTokens, decimal CostUsd, bool IsTrial = false);
 
     /// <summary>A failed primary call counts as a failover when the fallback answers the same candidate within this window.</summary>
     private static readonly TimeSpan FailoverWindow = TimeSpan.FromMinutes(2);
@@ -36,7 +36,8 @@ public sealed partial class AiMonitoringService
             .Take(100_000)
             .Select(r => new SamiRow(
                 r.UserId, r.CreatedAt, r.ProviderId, r.Model, r.Outcome, r.ErrorCode, r.LatencyMs, r.PromptTokens,
-                r.CompletionTokens, r.CalculatedCostUsd ?? r.CostEstimateUsd))
+                r.CompletionTokens, r.CalculatedCostUsd ?? r.CostEstimateUsd,
+                r.PolicyTrace != null && r.PolicyTrace.Contains("tier=trial")))
             .ToListAsync(ct);
 
         var (primary, fallback) = await ConfiguredSamiModelsAsync(ct);
@@ -146,7 +147,10 @@ public sealed partial class AiMonitoringService
             Allowances: allowances,
             Alerts: alerts,
             FallbackActivations: activations,
-            PrimaryRequests: primaryRequests);
+            PrimaryRequests: primaryRequests,
+            TrialRequests: rows.LongCount(r => r.IsTrial),
+            TrialCostUsd: Math.Round(rows.Where(r => r.IsTrial).Sum(r => r.CostUsd), 4),
+            TotalCostUsd: Math.Round(rows.Sum(r => r.CostUsd), 4));
     }
 
     /// <summary>The routed learner model and the saved fallback, exactly as the gateway resolves them.</summary>

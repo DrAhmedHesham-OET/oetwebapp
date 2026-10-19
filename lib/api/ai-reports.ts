@@ -197,6 +197,10 @@ export interface SamiMonitorReport {
   fallbackPct: number | null;
   fallbackActivations: number;
   primaryRequests: number;
+  /** Free Sami Trial calls inside the totals (reporting only, never a limit). */
+  trialRequests?: number;
+  trialCostUsd?: number;
+  totalCostUsd?: number;
   throttled: number;
   models: SamiModelUsage[];
   allowances: Array<{

@@ -21,7 +21,9 @@ export type CompanionAccessReason =
   /** An operator switched the companion off for this learner (SAMI §9). */
   | 'manually_disabled'
   /** The learner's per-user grant lapsed and nothing else grants access. */
-  | 'expired';
+  | 'expired'
+  /** The 10 free Sami messages are used up (Free Sami Trial). */
+  | 'free_trial_exhausted';
 
 /**
  * Provenance behind the decision (SAMI §9 per-user access layer). `reason` says
@@ -35,7 +37,22 @@ export type CompanionAccessSource =
   | 'promotional'
   | 'manually_disabled'
   | 'expired'
-  | 'none';
+  | 'none'
+  /** The introductory 10-message, text-only Free Sami Trial. */
+  | 'free_trial';
+
+/**
+ * The Free Sami Trial: 10 lifetime, TEXT-ONLY messages for a learner who has never purchased a paid package.
+ * Present only while the learner is on it; a learner message counts once, Sami's reply costs nothing.
+ */
+export interface CompanionFreeTrial {
+  state: 'active' | 'exhausted';
+  used: number;
+  limit: number;
+  remaining: number;
+  /** True while voice, microphone, images, PDFs, documents and files are not available. */
+  textOnly: boolean;
+}
 
 export interface CompanionAccess {
   canChat: boolean;
@@ -43,8 +60,9 @@ export interface CompanionAccess {
   source: CompanionAccessSource | null;
   planCode: string | null;
   planName: string | null;
-  /** Where to go to gain access. Server-resolved; never composed on the client. */
+  /** Where to go to gain access (Subscription & Packages on the trial). Server-resolved; never composed on the client. */
   upgradeUrl: string | null;
+  freeTrial?: CompanionFreeTrial | null;
 }
 
 export interface CompanionSession {

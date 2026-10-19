@@ -240,6 +240,12 @@ Manual UAT steps the pack cannot do from text (record verbatim responses with th
 7. **Entitlement isolation** — a Medicine learner asks for Nursing/Pharmacy content; a Full Course
    learner asks for a Crash-only resource and vice versa.
 
+## 7A. Addendum intents 201-206 (owner order D-016, 19 Oct 2026)
+
+The bank is now 206 intents. 201 `PRD_TUTOR_BOOK_RECALLS` is the Tutor Book / latest recalls PRODUCT (never a missing page,
+never the Listening Recalls page); 202-206 `BRD_*` are the brand and package-advisor questions answered by the model from
+`companion_brand_profile` and `companion_catalog`. See `FREE-TRIAL.md`. Rows live in `SamiIntentCatalog.GroupsAddendum.cs`.
+
 ## 8. Honest limits
 
 * Not compiled or executed by the author: the build and the self-check are the evidence.

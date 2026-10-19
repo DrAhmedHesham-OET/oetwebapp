@@ -20,7 +20,17 @@ export interface AiAssistantInputProps {
   documents?: AssistantDocument[];
   onRemoveDocument?: (documentId: string) => void;
   placeholder?: string;
+  /**
+   * Free Sami Trial: text chat only. The microphone and attach controls stay visible but inert, and tapping one
+   * explains that voice, images, PDFs and files come with Full Sami access.
+   */
+  textOnly?: boolean;
+  /** The explanation shown when a text-only learner taps an attachment control (localised by the caller). */
+  textOnlyMessage?: string;
 }
+
+const DEFAULT_TEXT_ONLY_MESSAGE =
+  'Voice notes, images, PDFs and files are available with Full Sami access. Choose one of the eligible courses or packages to unlock them.';
 
 interface PendingImage {
   fileName: string;
@@ -58,6 +68,8 @@ export function AiAssistantInput({
   documents = [],
   onRemoveDocument,
   placeholder = 'Message Sami…',
+  textOnly = false,
+  textOnlyMessage = DEFAULT_TEXT_ONLY_MESSAGE,
 }: AiAssistantInputProps) {
   const [value, setValue] = useState('');
   const [images, setImages] = useState<PendingImage[]>([]);
@@ -378,20 +390,25 @@ export function AiAssistantInput({
           data-testid="assistant-file-picker"
         />
         <button
-          onClick={() => fileRef.current?.click()}
+          onClick={textOnly ? () => setAttachError(textOnlyMessage) : () => fileRef.current?.click()}
           disabled={busy}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border hover:bg-background-light disabled:opacity-50"
+          aria-disabled={textOnly || undefined}
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border hover:bg-background-light disabled:opacity-50 ${
+            textOnly ? 'opacity-50' : ''
+          }`}
           aria-label="Attach file or image"
-          title="Attach an image (JPG/PNG/GIF/WEBP) or document (PDF/TXT/MD/DOCX)"
+          title={textOnly ? textOnlyMessage : 'Attach an image (JPG/PNG/GIF/WEBP) or document (PDF/TXT/MD/DOCX)'}
+          data-testid="assistant-attach"
         >
           <Paperclip className="h-4 w-4" />
         </button>
         <button
-          onClick={recording ? stopRecording : () => void startRecording()}
+          onClick={textOnly ? () => setAttachError(textOnlyMessage) : recording ? stopRecording : () => void startRecording()}
           disabled={disabled || isStreaming || extracting || uploading}
+          aria-disabled={textOnly || undefined}
           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border disabled:opacity-50 ${
-            recording ? 'bg-danger text-white' : 'hover:bg-background-light'
-          }`}
+            textOnly ? 'opacity-50' : ''
+          } ${recording ? 'bg-danger text-white' : 'hover:bg-background-light'}`}
           aria-label={recording ? 'Stop recording' : 'Record a voice message'}
           aria-pressed={recording}
           title={recording ? 'Stop recording' : 'Record a voice message'}

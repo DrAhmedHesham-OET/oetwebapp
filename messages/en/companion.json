@@ -128,5 +128,14 @@
   "companion.handoffs.case.expired": "Support case {ticket} — access window ended {date}",
   "companion.handoffs.footnote": "Statuses are updated by the support team. Quote the ticket id when you email support.",
   "companion.common.loading": "Loading…",
-  "companion.common.loadError": "This section could not be loaded. Try again in a moment."
+  "companion.common.loadError": "This section could not be loaded. Try again in a moment.",
+  "companion.freeTrial.counter": "✨ {remaining} of {limit} free Sami messages remaining",
+  "companion.freeTrial.textOnlyNote": "Text chat only",
+  "companion.freeTrial.unlockTitle": "✨ Unlock Full Sami",
+  "companion.freeTrial.unlockBody": "Get full Sami access by joining an eligible OET course or package.",
+  "companion.freeTrial.cta": "View Subscription & Packages",
+  "companion.freeTrial.exhaustedTitle": "You've used your 10 free Sami messages.",
+  "companion.freeTrial.exhaustedBody": "To continue chatting with Sami and unlock the full experience, choose one of the eligible courses or packages.",
+  "companion.freeTrial.textOnlyMessage": "Voice notes, images, PDFs and files are available with Full Sami access. Choose one of the eligible courses or packages to unlock them.",
+  "companion.paywall.reason.freeTrialExhausted": "You've used your 10 free Sami messages. To continue chatting with Sami and unlock the full experience, choose one of the eligible courses or packages."
 }

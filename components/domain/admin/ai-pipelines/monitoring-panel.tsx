@@ -181,6 +181,12 @@ function SamiSection({ s }: { s: SamiMonitorReport }) {
           hint={`${fmtCount(s.fallbackActivations)} of ${fmtCount(s.primaryRequests)} primary calls failed over to the fallback`}
         />
         <KpiTile size="sm" tone={s.throttled > 0 ? 'danger' : 'default'} label="Throttled / quota errors" value={fmtCount(s.throttled)} />
+        <KpiTile
+          size="sm"
+          label="Free-trial calls"
+          value={fmtCount(s.trialRequests ?? 0)}
+          hint={`Est. cost $${(s.trialCostUsd ?? 0).toFixed(4)} of $${(s.totalCostUsd ?? 0).toFixed(4)} total. Counted, never blocked.`}
+        />
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">

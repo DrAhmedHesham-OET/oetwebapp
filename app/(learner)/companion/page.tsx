@@ -19,6 +19,8 @@ import { cn } from '@/lib/utils';
 import { useAiAssistantContext } from '@/contexts/ai-assistant-context';
 import { buildSurfaceContext } from '@/lib/ai-assistant/surface-context';
 import { fetchCompanionSession, type CompanionAccessReason } from '@/lib/api/companion';
+import { FreeSamiTrialBanner } from '@/components/domain/ai-assistant/FreeSamiTrialBanner';
+import { friendlyAssistantError, useFreeSamiTrial } from '@/hooks/use-free-sami-trial';
 
 // Static: this page is always the same surface, so there is nothing to derive.
 const COMPANION_SURFACE = buildSurfaceContext('/companion');
@@ -48,6 +50,7 @@ const REASON_KEYS: Record<CompanionAccessReason, string> = {
   // not folded into packageRequired.
   manually_disabled: 'companion.paywall.reason.manuallyDisabled',
   expired: 'companion.paywall.reason.expired',
+  free_trial_exhausted: 'companion.paywall.reason.freeTrialExhausted',
 };
 
 /**
@@ -96,6 +99,9 @@ export default function CompanionPage() {
     retryable,
     retryLastMessage,
   } = useAiAssistantContext();
+
+  // The Free Sami Trial (10 text-only messages): counter, upgrade action and text-only composer.
+  const freeTrial = useFreeSamiTrial({ enabled: true, isStreaming, error });
 
   // The assistant hub connects lazily: only once this page can actually chat.
   const companionEnabled = session.data?.enabled === true;
@@ -191,7 +197,7 @@ export default function CompanionPage() {
                 className="flex items-start gap-2 border-b border-border bg-danger/10 px-4 py-2 text-xs text-navy"
               >
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger-strong" aria-hidden="true" />
-                <span className="flex-1">{error}</span>
+                <span className="flex-1">{friendlyAssistantError(error)}</span>
                 <Button type="button" variant="ghost" size="xs" onClick={clearError} className="-my-1.5 underline">
                   {t('companion.error.dismiss')}
                 </Button>
@@ -267,7 +273,11 @@ export default function CompanionPage() {
               )}
             </div>
 
+            <FreeSamiTrialBanner {...freeTrial} />
+
             <AiAssistantInput
+              textOnly={freeTrial.trial !== null}
+              textOnlyMessage={t('companion.freeTrial.textOnlyMessage')}
               // This previously dropped the second parameter, so an image or document the
               // learner attached here never reached the server: the vision path is wired all
               // the way from AiAssistantHub down to the provider, and the floating panel
@@ -277,7 +287,7 @@ export default function CompanionPage() {
               onSend={(content, attachments) => void sendMessage(content, COMPANION_SURFACE, attachments)}
               onCancel={() => void cancelTurn()}
               isStreaming={isStreaming}
-              disabled={!isConnected}
+              disabled={!isConnected || freeTrial.exhausted}
               documents={documents}
               onUploadDocument={uploadDocument}
               onRemoveDocument={(id) => void removeDocument(id)}

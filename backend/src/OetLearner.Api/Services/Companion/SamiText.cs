@@ -288,6 +288,22 @@ public static class SamiText
             ("تيوتر بوك", "tutorbook"), ("تيوتر كتاب", "tutorbook"),
             ("كتاب تيوتر", "tutorbook"), ("كتاب التيوتر", "tutorbook"),
             ("كتاب توتر", "tutorbook"),
+            // "Tutor Book of Recalls" / "latest recalls book": the owner's name for the Tutor Book product (D-016).
+            // They fold to TWO concepts (tutorbook + recall) so they stay distinct from the plain "Tutor Book" location
+            // intent and from the Listening Recalls page, which has no tutorbook concept.
+            ("tutor book of free recalls", "tutorbook recall"), ("tutor book free recalls", "tutorbook recall"),
+            ("tutor book of recalls", "tutorbook recall"), ("tutorbook of recalls", "tutorbook recall"),
+            ("tutor book recalls", "tutorbook recall"), ("tutor book of recall", "tutorbook recall"),
+            ("book of recalls", "tutorbook recall"), ("book of recall", "tutorbook recall"),
+            ("recalls book", "tutorbook recall"), ("recall book", "tutorbook recall"), ("recalls books", "tutorbook recall"),
+            ("latest recalls", "tutorbook recall"), ("newest recalls", "tutorbook recall"),
+            ("كتاب الريكولز", "tutorbook recall"), ("كتاب ريكولز", "tutorbook recall"), ("كتاب الريكولات", "tutorbook recall"),
+            ("كتاب ريكولات", "tutorbook recall"), ("كتاب الريكالز", "tutorbook recall"), ("كتاب ريكالز", "tutorbook recall"),
+            ("بوك الريكولز", "tutorbook recall"), ("بوك ريكولز", "tutorbook recall"), ("بوك الريكالز", "tutorbook recall"),
+            ("احدث ريكولز", "tutorbook recall"), ("احدث الريكولز", "tutorbook recall"), ("احدث recalls", "tutorbook recall"),
+            ("احدث الريكالز", "tutorbook recall"),
+            ("ketab recalls", "tutorbook recall"), ("kitab recalls", "tutorbook recall"), ("ketab el recalls", "tutorbook recall"),
+            ("kitab el recalls", "tutorbook recall"),
             // role play / mock / correction session
             ("role play", "roleplay"), ("role-play", "roleplay"), ("role plays", "roleplay"),
             ("رول بلاي", "roleplay"), ("رولبلاي", "roleplay"), ("لعب ادوار", "roleplay"),

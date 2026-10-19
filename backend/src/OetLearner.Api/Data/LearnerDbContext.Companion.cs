@@ -31,6 +31,8 @@ public partial class LearnerDbContext
     /// <summary>Per-user Sami (AI Learning Companion) access overrides, with provenance.
     /// Resolved by <see cref="Services.Companion.CompanionAccessResolver"/>.</summary>
     public DbSet<CompanionUserAccess> CompanionUserAccesses => Set<CompanionUserAccess>();
+    public DbSet<CompanionFreeTrial> CompanionFreeTrials => Set<CompanionFreeTrial>();
+    public DbSet<CompanionBrandProfile> CompanionBrandProfiles => Set<CompanionBrandProfile>();
 
     partial void OnModelCreatingCompanion(ModelBuilder modelBuilder)
     {
@@ -228,6 +230,21 @@ public partial class LearnerDbContext
             e.HasKey(x => x.Id);
             e.HasIndex(x => x.UserId);
             e.HasIndex(x => new { x.UserId, x.ModuleKey }).IsUnique();
+        });
+
+        // Free Sami Trial ledger (D-016): one row per learner, so a counted message is a plain
+        // "update the row" guarded by the Version concurrency token.
+        modelBuilder.Entity<CompanionFreeTrial>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.UserId).IsUnique();
+        });
+
+        // The one canonical Sami brand profile (D-016): a single admin-edited row.
+        modelBuilder.Entity<CompanionBrandProfile>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ProfileJson).IsRequired();
         });
     }
 }

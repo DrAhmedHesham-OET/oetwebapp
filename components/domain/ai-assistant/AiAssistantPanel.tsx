@@ -5,7 +5,10 @@ import { usePathname } from 'next/navigation';
 import { X, List, AlertCircle, Plus, Pencil, Trash2, Check } from 'lucide-react';
 import { AiAssistantMessages } from './AiAssistantMessages';
 import { AiAssistantInput } from './AiAssistantInput';
+import { FreeSamiTrialBanner } from './FreeSamiTrialBanner';
 import { SamiAvatar } from './SamiAvatar';
+import { useTranslations } from 'next-intl';
+import { friendlyAssistantError, useFreeSamiTrial } from '@/hooks/use-free-sami-trial';
 import { useAiAssistantContext } from '@/contexts/ai-assistant-context';
 import { buildSurfaceContext } from '@/lib/ai-assistant/surface-context';
 import { useAuth } from '@/contexts/auth-context';
@@ -64,6 +67,10 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
     retryLastMessage,
     isRecovering,
   } = useAiAssistantContext();
+
+  // The Free Sami Trial (10 text-only messages): counter, upgrade action and text-only composer.
+  const t = useTranslations();
+  const freeTrial = useFreeSamiTrial({ enabled: isLearner, isStreaming, error });
 
   const [showThreadList, setShowThreadList] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -393,7 +400,7 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
           className="flex items-start gap-2 border-b border-border bg-danger/10 px-4 py-2 text-xs text-danger-strong"
         >
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span className="flex-1">{error}</span>
+          <span className="flex-1">{friendlyAssistantError(error)}</span>
           <button onClick={clearError} aria-label="Dismiss error" className="underline">
             Dismiss
           </button>
@@ -416,12 +423,17 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
         />
       </div>
 
+      {/* Free Sami Trial counter + "Unlock Full Sami" (learners on no paid package only) */}
+      <FreeSamiTrialBanner {...freeTrial} />
+
       {/* Input */}
       <AiAssistantInput
         onSend={handleSend}
         onCancel={handleCancel}
         isStreaming={isStreaming}
-        disabled={!isConnected}
+        disabled={!isConnected || freeTrial.exhausted}
+        textOnly={freeTrial.trial !== null}
+        textOnlyMessage={t('companion.freeTrial.textOnlyMessage')}
         documents={documents}
         onUploadDocument={uploadDocument}
         onRemoveDocument={(id) => void removeDocument(id)}

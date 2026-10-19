@@ -129,6 +129,7 @@ public sealed class SamiTurnResolver(
         "no_full_letter", "no_live_roleplay", "no_speaking_grading", "no_cross_profession", "no_cross_package",
         "no_protected_content", "no_exam_answers", "unverified_resource",
         "stale_link", "exact_link", "package_resource", "prefer_live", "uncertain",
+        "tutor_book_product",
     };
 
     /// <summary>
@@ -646,6 +647,15 @@ public sealed class SamiTurnResolver(
     {
         var wanted = SamiText.Concepts(pageName).Where(c => !CueConcepts.Contains(c)).Distinct().ToList();
 
+        // "The page called Tutor Book of Recalls" names a PRODUCT, not a page that has to exist (D-016).
+        if (wanted.Contains("tutorbook") && wanted.Contains("recall") && wanted.All(c => c is "tutorbook" or "recall"))
+        {
+            var product = await BuildTutorBookProductAsync(context, lang, ct);
+            return new SamiTurnResolution(
+                true, product.Text, null, match, "deterministic", product.Outcome, product.ResourceId, product.Route,
+                product.Reason, languageTag, null);
+        }
+
         // Every concept of the name must be covered by one real destination; the
         // most specific (smallest concept bag) wins. A name like "Advanced Recall
         // Mastery Hub" is covered by nothing, and that is the whole point.
@@ -950,7 +960,7 @@ public sealed class SamiTurnResolver(
         var nextLabel = r.Reason == "access_expired"
             ? L(lang, "Renew your package", "جدّد باقتك")
             : needsTutorBook
-                ? L(lang, "Get the Tutor Book of Recalls", "احصل على كتاب Tutor Book of Recalls", "هات كتاب Tutor Book of Recalls")
+                ? PackagesLabel(lang)
                 : L(lang, "See what each package includes", "اطّلع على ما تتضمنه كل باقة", "شوف كل باقة فيها إيه");
 
         // What the learner DOES own that is closest to what they asked for: only registry destinations
@@ -1046,10 +1056,122 @@ public sealed class SamiTurnResolver(
                 return await BuildExpiryAsync(context, lang, ct);
             case "devices":
                 return await BuildDevicesAsync(context, lang, ct);
+            case "tutor_book_product":
+                return await BuildTutorBookProductAsync(context, lang, ct);
             default:
                 return await BuildNavigationAsync(intent, context, lang, ct);
         }
     }
+
+    // ── Tutor Book / latest recalls product (owner order D-016) ──────────────
+
+    /// <summary>
+    /// True when the learner already has the Tutor Book: the unlock flag, or an active standalone Tutor Book
+    /// purchase (delivered manually, so it never sets the flag).
+    /// </summary>
+    private async Task<bool> OwnsTutorBookAsync(string userId, CancellationToken ct)
+    {
+        var snapshot = await entitlements.ResolveAsync(userId, ct);
+        if (snapshot.TutorBookUnlocked) return true;
+
+        var now = DateTimeOffset.UtcNow;
+        return await db.Subscriptions.AsNoTracking()
+            .Where(s => s.UserId == userId
+                && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Trial)
+                && (s.ExpiresAt == null || s.ExpiresAt > now))
+            .Join(db.BillingPlans.AsNoTracking().Where(p => p.Code == "tutor-book"), s => s.PlanId, p => p.Id, (s, _) => s.Id)
+            .AnyAsync(ct);
+    }
+
+    /// <summary>
+    /// "Give me the Tutor Book of Recalls" is a request for the Tutor Book product, never a missing page.
+    /// Not owned: a positive description and only the verified Subscription &amp; Packages action. Owned: they
+    /// already have it, so no purchase action. No reader link either way (the web reader is not live), and
+    /// no hard-coded year: an edition is named only when the live catalogue names it.
+    /// </summary>
+    private async Task<Built> BuildTutorBookProductAsync(CompanionTurnContext context, Lang lang, CancellationToken ct)
+    {
+        if (await OwnsTutorBookAsync(context.UserId, ct))
+        {
+            var owned = Join(
+                L(lang,
+                    "✅ You are already subscribed to the Tutor Book.",
+                    "✅ أنت مشترك بالفعل في Tutor Book.",
+                    "✅ إنت مشترك بالفعل في الـ Tutor Book.",
+                    "✅ Enta moshtarek bel fe3l fel Tutor Book."),
+                L(lang,
+                    "You do not need to purchase it again.",
+                    "لا تحتاج إلى شرائه مرة أخرى.",
+                    "مش محتاج تشتريه تاني.",
+                    "Mesh me7taag tesht-reeh tany."));
+            return new Built(owned, "fact", "tutor.book.purchase", null, "tutor_book_owned");
+        }
+
+        var edition = await db.BillingPlans.AsNoTracking()
+            .Where(p => p.Code == "tutor-book" && p.Status == BillingPlanStatus.Active && p.IsVisible && !p.IsDraft)
+            .Select(p => p.Name)
+            .FirstOrDefaultAsync(ct);
+
+        var link = await PackagesLinkAsync(context, lang, "tutor.book.purchase", ct)
+            ?? await PackagesLinkAsync(context, lang, "subscriptions", ct);
+
+        var text = Join(
+            L(lang,
+                "📚 **Tutor Book / Latest Recalls**",
+                "📚 **Tutor Book / أحدث الريكولز**",
+                "📚 **Tutor Book / أحدث الريكولز**",
+                "📚 **Tutor Book / a7das el recalls**"),
+            L(lang,
+                "The Tutor Book is one of the popular resources from OET with Dr Ahmed Hesham.",
+                "كتاب Tutor Book من أشهر الموارد التي تقدمها OET with Dr Ahmed Hesham.",
+                "الـ Tutor Book من أشهر المصادر اللي بتقدمها OET with Dr Ahmed Hesham.",
+                "El Tutor Book men ashhar el masader elly betwaffarha OET with Dr Ahmed Hesham."),
+            L(lang,
+                "It is built around recent OET recall topics and recent exam patterns, which makes it especially useful for candidates who want to stay familiar with the types of topics and questions reported in the latest exams.",
+                "هو مبني على أحدث موضوعات الريكولز في OET وأنماط الامتحانات الأخيرة، لذلك هو مفيد خصوصاً للمرشحين الذين يريدون الاطلاع على أنواع المواضيع والأسئلة المبلّغ عنها في أحدث الامتحانات.",
+                "هو مبني على أحدث موضوعات الريكولز في OET وأنماط الامتحانات الأخيرة، فمفيد جداً لو عايز تبقى مطّلع على أنواع المواضيع والأسئلة اللي بتتبلّغ في أحدث الامتحانات.",
+                "Howwa mabny 3ala a7das mawdoo3at el recalls fel OET w anmat el imte7anat el akhira, fa mofeed gedan law 3ayez teb2a motale3 3ala el mawdoo3at w el as2ela elly betetballagh fe a7das el imte7anat."),
+            L(lang,
+                "It includes practice across the relevant OET skills and is designed to help candidates stay up to date with the latest recalls.",
+                "يتضمن تدريباً على المهارات المعنية في OET، وهو مصمم ليساعدك على مواكبة أحدث الريكولز.",
+                "فيه تدريب على المهارات المعنية في OET، ومتصمم عشان يساعدك تواكب أحدث الريكولز.",
+                "Feeh tadreeb 3ala el maharat el ma3neya fel OET, w mosamam 3ashan yesa3dak tewakeb a7das el recalls."),
+            string.IsNullOrWhiteSpace(edition)
+                ? null
+                : L(lang, $"Current edition in the catalogue: **{edition}**.",
+                    $"الإصدار الحالي في الكتالوج: **{edition}**.",
+                    $"الإصدار الحالي في الكتالوج: **{edition}**.",
+                    $"El esdar el 7aly fel catalogue: **{edition}**."),
+            L(lang,
+                "Looking for the Listening Recalls instead? That is a separate resource with its own page.",
+                "هل تبحث عن Listening Recalls؟ هذا مورد منفصل له صفحته الخاصة.",
+                "بتدور على الـ Listening Recalls؟ دي حاجة منفصلة وليها صفحتها.",
+                "Bete-dawwar 3ala el Listening Recalls? Di 7aga monfasela w leha safha."),
+            link is null
+                ? null
+                : L(lang,
+                    "If you would like to get it, you can view the available options here:",
+                    "إذا أردت الحصول عليه، يمكنك الاطلاع على الخيارات المتاحة هنا:",
+                    "لو حابب تاخده، تقدر تشوف الخيارات المتاحة هنا:",
+                    "Law 7abeb ta5do, te2dar tshoof el khayarat el mota7a hena:"),
+            link);
+
+        return new Built(text, "fact", "tutor.book.purchase", null, "tutor_book_not_owned");
+    }
+
+    /// <summary>
+    /// The one "View Subscription &amp; Packages" action: the verified URL of <paramref name="id"/> (a registry
+    /// destination), labelled for the candidate. Null when the registry cannot verify the route.
+    /// </summary>
+    private async Task<string?> PackagesLinkAsync(CompanionTurnContext context, Lang lang, string id, CancellationToken ct)
+    {
+        var r = await destinations.ResolveAsync(id, context, ct);
+        if (!r.Allowed || r.Url is null) return null;
+        return $"[{PackagesLabel(lang)}]({r.Url})";
+    }
+
+    private static string PackagesLabel(Lang lang) =>
+        L(lang, "View Subscription & Packages", "عرض الاشتراكات والباقات", "شوف الاشتراكات والباقات", "View Subscription & Packages");
 
     private async Task<string?> LinkAsync(string id, CompanionTurnContext context, Lang lang, CancellationToken ct)
     {
@@ -1085,6 +1207,12 @@ public sealed class SamiTurnResolver(
                         "تم تفعيله لحسابك من قبل مسؤول.",
                         "اتفعّل لحسابك من مسؤول.",
                         "Etfa33el le7esabak men admin."),
+                CompanionAccessSources.FreeTrial when decision.FreeTrial is { } trial =>
+                    L(lang,
+                        $"You are on the free Sami trial (text chat only): {trial.Remaining} of {trial.Limit} free messages remaining. Full Sami comes with an eligible course or package.",
+                        $"أنت على التجربة المجانية لسامي (محادثة نصية فقط): متبقي {trial.Remaining} من {trial.Limit} رسائل مجانية. سامي الكامل يأتي مع دورة أو باقة مؤهلة.",
+                        $"إنت على التجربة المجانية لسامي (شات كتابة بس): فاضل {trial.Remaining} من {trial.Limit} رسايل مجانية. سامي الكامل بييجي مع كورس أو باقة مؤهلة.",
+                        $"Enta 3ala el tagroba el mag-ganeya le Sami (kitaba bas): fadel {trial.Remaining} men {trial.Limit} resayel mag-ganeya."),
                 _ => string.Empty,
             };
 
@@ -1148,6 +1276,11 @@ public sealed class SamiTurnResolver(
                     $"باقتك الحالية **{packageName}** لا تتضمن سامي.",
                     $"باقتك الحالية **{packageName}** مفيهاش سامي.",
                     $"El package el 7alya bta3tak **{packageName}** mafeehash Sami."),
+            CompanionAccessReasons.FreeTrialExhausted => L(lang,
+                "You've used your 10 free Sami messages. To continue chatting with Sami and unlock the full experience, choose one of the eligible courses or packages.",
+                "لقد استخدمت رسائل سامي المجانية العشر. لمواصلة الدردشة مع سامي والاستفادة من التجربة الكاملة، اختر إحدى الدورات أو الباقات المؤهلة.",
+                "إنت استخدمت الـ 10 رسايل المجانية بتوع سامي. عشان تكمّل الشات مع سامي وتفتح التجربة الكاملة، اختار كورس أو باقة من المؤهلة.",
+                "Enta estakhdamt el 10 resayel el mag-ganeya bto3 Sami. 3ashan tekammel w tefta7 el tagroba el kamla, ekhtar course aw package mo2ahala."),
             CompanionAccessReasons.AiDisabled => L(lang,
                 "AI features are switched off on your account. Contact support if you think that's wrong.",
                 "ميزات الذكاء الاصطناعي موقوفة على حسابك. تواصل مع الدعم إن كنت تعتقد أن ذلك خطأ.",
@@ -1171,7 +1304,11 @@ public sealed class SamiTurnResolver(
         };
 
         string? next = null;
-        if (decision.Reason == CompanionAccessReasons.PackageRequired || decision.Reason == CompanionAccessReasons.Expired)
+        if (decision.Reason == CompanionAccessReasons.FreeTrialExhausted)
+        {
+            next = await PackagesLinkAsync(context, lang, "subscriptions", ct);
+        }
+        else if (decision.Reason == CompanionAccessReasons.PackageRequired || decision.Reason == CompanionAccessReasons.Expired)
         {
             next = await LinkAsync("pricing", context, lang, ct);
         }

@@ -297,6 +297,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   page('ai', '/admin/ai/sami?view=gaps', 'Sami content & teaching gaps', 'no source missing content'),
   page('ai', '/admin/ai/sami?view=navigation', 'Sami navigation', 'intents routes query bank registry self-check'),
   page('ai', '/admin/ai/sami?view=sources', 'Sami knowledge sources', 'corpus register'),
+  page('ai', '/admin/ai/sami?view=brand', 'Sami brand profile', 'dr ahmed hesham about us brand facts recommendation promotion free trial'),
   page('ai', '/admin/ai/sami?view=live', 'Sami live response run', '200 questions test learner'),
   page('ai', '/admin/ai/routing?view=routes', 'Feature routes', 'provider per feature auto selection tool grants'),
   page('ai', '/admin/ai/routing?view=ubag', 'UBAG toggle board'),

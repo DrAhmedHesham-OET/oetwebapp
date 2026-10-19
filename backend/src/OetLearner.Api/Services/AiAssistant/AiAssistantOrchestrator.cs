@@ -190,6 +190,12 @@ public sealed class AiAssistantOrchestrator(
             yield break;
         }
 
+        // Free Sami Trial bookkeeping (D-016): the message is counted when it is first stored and given back in the
+        // finally block when the turn ended without a reply (failure, budget stop, cancel).
+        var isTrialTurn = false;
+        var trialMessageCounted = false;
+        var turnAnswered = false;
+
         try
         {
             // DB-over-env orchestration tunables (admin-configurable, 30s cache).
@@ -241,10 +247,26 @@ public sealed class AiAssistantOrchestrator(
                 var accessDecision = await TryResolveCompanionAccessAsync(scope.ServiceProvider, userId, turnCts.Token);
                 if (accessDecision is { CanChat: false })
                 {
-                    yield return new AssistantTurnError(
-                        "COMPANION_ACCESS_DENIED",
-                        DescribeCompanionDenial(accessDecision.Reason));
-                    yield break;
+                    // A re-delivery of the 10th free message (its reply never arrived) is that same, already
+                    // counted message: it is answered from the stored row below, not refused as an 11th.
+                    var isCountedRedelivery = accessDecision.Reason == CompanionAccessReasons.FreeTrialExhausted
+                        && normalizedClientId is not null
+                        && await db.AiAssistantMessages.AnyAsync(m => m.Id == normalizedClientId
+                            && m.ThreadId == threadId && m.Role == "user", turnCts.Token);
+
+                    if (!isCountedRedelivery)
+                    {
+                        yield return accessDecision.Reason == CompanionAccessReasons.FreeTrialExhausted
+                            ? new AssistantTurnError("FREE_TRIAL_EXHAUSTED", FreeTrialExhaustedMessage)
+                            : new AssistantTurnError("COMPANION_ACCESS_DENIED", DescribeCompanionDenial(accessDecision.Reason));
+                        yield break;
+                    }
+
+                    isTrialTurn = true;
+                }
+                else if (accessDecision is { FreeTrial.TextOnly: true })
+                {
+                    isTrialTurn = true;
                 }
             }
 
@@ -307,6 +329,21 @@ public sealed class AiAssistantOrchestrator(
                 var idTaken = normalizedClientId is not null
                     && await db.AiAssistantMessages.AnyAsync(m => m.Id == normalizedClientId, turnCts.Token);
 
+                // A new learner message on the Free Sami Trial counts as ONE message, reserved atomically before it is
+                // stored (the reply costs nothing). A parallel thread that used the last free message first refuses
+                // this one. Re-deliveries never reach this branch, so a retry is never counted twice.
+                if (isTrialTurn)
+                {
+                    var trialService = scope.ServiceProvider.GetRequiredService<ICompanionFreeTrialService>();
+                    if (!await trialService.TryReserveAsync(userId, turnCts.Token))
+                    {
+                        yield return new AssistantTurnError("FREE_TRIAL_EXHAUSTED", FreeTrialExhaustedMessage);
+                        yield break;
+                    }
+
+                    trialMessageCounted = true;
+                }
+
                 userMsg = new AiAssistantMessage
                 {
                     Id = normalizedClientId is not null && !idTaken
@@ -359,6 +396,7 @@ public sealed class AiAssistantOrchestrator(
                     await db.SaveChangesAsync(turnCts.Token);
                     await TryRecordSamiAsync(scope.ServiceProvider, samiResolution, userId, threadId, samiMessage.Id, turnCts.Token);
 
+                    turnAnswered = true;
                     yield return new AssistantTextDelta(samiAnswer);
                     yield return new AssistantTurnComplete(samiMessage.Id, samiAnswer);
                     yield break;
@@ -392,6 +430,8 @@ public sealed class AiAssistantOrchestrator(
             // telemetry can separate a text turn from a voice, image or document one.
             var inputRoute = BuildInputRoute(
                 inputTags, imageAttachments?.Count ?? 0, documentAttachment is not null, storedDocuments.Count);
+            // Free-trial turns are tagged so the Sami cost monitor can split trial from full spend (reporting only).
+            if (isTrialTurn) inputRoute = inputRoute is null ? "tier=trial" : inputRoute + " tier=trial";
 
             if (storedDocuments.Count > 0)
             {
@@ -863,6 +903,7 @@ public sealed class AiAssistantOrchestrator(
                     }
                 }
 
+                turnAnswered = true;
                 yield return new AssistantTurnError(
                     "OUTPUT_WITHHELD",
                     "I stopped that answer because it was reproducing the source material rather than teaching " +
@@ -879,6 +920,7 @@ public sealed class AiAssistantOrchestrator(
                 await db.SaveChangesAsync(turnCts.Token);
             }
 
+            turnAnswered = true;
             yield return new AssistantTurnComplete(
                 finalMessageId ?? "unknown",
                 fullResponse.ToString());
@@ -886,6 +928,32 @@ public sealed class AiAssistantOrchestrator(
         finally
         {
             _activeTurns.TryRemove(threadId, out _);
+
+            // A free message is given back only when the turn ended with no reply at all.
+            if (trialMessageCounted && !turnAnswered)
+            {
+                await RefundFreeTrialMessageAsync(userId);
+            }
+        }
+    }
+
+    /// <summary>The learner-facing text when the 10 free Sami messages are used up (owner copy, D-016).</summary>
+    internal const string FreeTrialExhaustedMessage =
+        "You've used your 10 free Sami messages.\n\n"
+        + "To continue chatting with Sami and unlock the full experience, choose one of the eligible courses or packages.";
+
+    private async Task RefundFreeTrialMessageAsync(string userId)
+    {
+        try
+        {
+            // Fresh scope: the turn's own scope is already disposed when this runs, and a cancelled turn's token is dead.
+            await using var refundScope = scopeFactory.CreateAsyncScope();
+            await refundScope.ServiceProvider.GetRequiredService<ICompanionFreeTrialService>()
+                .RefundAsync(userId, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Free Sami trial message could not be refunded for {UserId}.", userId);
         }
     }
 

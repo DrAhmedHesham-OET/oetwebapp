@@ -160,7 +160,12 @@ public static class CompanionLearnerEndpoints
 
         // The upgrade route is resolved through the registry like every other
         // link, so the paywall cannot point somewhere the learner cannot open.
-        var upgrade = decision.CanChat ? null : await destinations.ResolveAsync("pricing", context, ct);
+        // A learner on the Free Sami Trial is sent to Subscription & Packages (D-016), whether they can still
+        // chat (the "Unlock Full Sami" strip) or have used their free messages.
+        var onFreeTrial = decision.FreeTrial is { TextOnly: true };
+        var upgrade = decision.CanChat && !onFreeTrial
+            ? null
+            : await destinations.ResolveAsync(onFreeTrial ? "subscriptions" : "pricing", context, ct);
         var topUp = await destinations.ResolveAsync("ai.packages", context, ct);
 
         // F-004 — which approved exam version is in force on the learner's exam
@@ -210,7 +215,18 @@ public static class CompanionLearnerEndpoints
                 source = decision.Source,
                 planCode = decision.PlanCode,
                 planName = decision.PlanName,
-                upgradeUrl = upgrade?.Url,
+                upgradeUrl = upgrade?.Allowed == true ? upgrade.Url : null,
+                // The Free Sami Trial (D-016). Null for everyone not on it, so a paid learner sees no counter.
+                freeTrial = decision.FreeTrial is { TextOnly: true } trialInfo
+                    ? new
+                    {
+                        state = trialInfo.State,
+                        used = trialInfo.Used,
+                        limit = trialInfo.Limit,
+                        remaining = trialInfo.Remaining,
+                        textOnly = trialInfo.TextOnly,
+                    }
+                    : null,
             },
             topUpUrl = topUp.Allowed ? topUp.Url : null,
         });
@@ -1192,7 +1208,8 @@ public static class CompanionLearnerEndpoints
             continuationRef = @ref,
             threadId = continuation.ThreadId,
             blockedNeed = continuation.BlockedNeed,
-            restored = decision.CanChat,
+            // The free trial can chat but is not the purchase being returned from: full Sami is not restored.
+            restored = decision.CanChat && decision.FreeTrial is not { TextOnly: true },
             access = new
             {
                 canChat = decision.CanChat,
@@ -1201,8 +1218,8 @@ public static class CompanionLearnerEndpoints
                 planCode = decision.PlanCode,
                 planName = decision.PlanName,
             },
-            pendingApproval = !decision.CanChat,
-            instruction = decision.CanChat
+            pendingApproval = !decision.CanChat || decision.FreeTrial is { TextOnly: true },
+            instruction = decision.CanChat && decision.FreeTrial is not { TextOnly: true }
                 ? "The purchase grants access — the same conversation continues where it stopped."
                 : "Access is not granted yet (the reason field says why — e.g. a manual approval still pending). The conversation stays open, but nothing is unlocked.",
         });
