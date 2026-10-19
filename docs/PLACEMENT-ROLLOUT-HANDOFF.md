@@ -86,22 +86,15 @@ The six follow-up items from the plan's final review shipped on
   review console at `/admin/placement` (queue, detail, audio playback,
   re-rate, append-only human score).
 
-## 1. Connect the OET API to the engine (owner-checked, private)
+## 1. Connect the OET API to the engine - RETIRED (2026-10-20)
 
-The engine must stay private (internal docker network / localhost; never
-publish a new public route). On the VPS both stacks already run under the
-`platform` network.
-
-1. Mint a service token (admin account on the engine):
-   `POST /api/admin/service-token` with an admin bearer token
-   (body `{ "ttl_days": 30 }`). Calendar reminder to rotate.
-2. Set env on the OET API service:
-   - `GEPA_ENGINE_BASE_URL` — internal engine URL
-     (e.g. container name / internal address reachable from the API)
-   - `GEPA_SERVICE_TOKEN` — the minted token
-   (`Program.cs` also accepts `Placement:EngineBaseUrl` config).
-3. Restart the API. `GET /v1/admin/placement/health` (admin token) returns
-   the engine's `/readyz` (per-band bank coverage + manifest checksums).
+The engine now runs inside the OET API (`docs/PLACEMENT-NATIVE-ENGINE.md`): there is no service token to
+mint and no engine URL to set. The `GEPA_ENGINE_BASE_URL` / `GEPA_SERVICE_TOKEN` variables, their entries in
+`docker-compose.production.yml`, the API slots' membership of the `platform` network, the env validation
+and the network creation in `auto-deploy-ghcr.sh` were removed on 2026-10-20; a value left in an env file
+is ignored. `GET /v1/admin/placement/health` now reports the native engine's readiness (item bank, manifest
+checksums, automated-rating availability). The legacy standalone GEPA site is unaffected: it keeps its own
+stack and network until the data-preserving cutover (section 3).
 
 ## 2. Deploy order
 

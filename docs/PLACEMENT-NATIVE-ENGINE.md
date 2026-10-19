@@ -46,7 +46,7 @@ PlacementEndpoints (/v1/placement/*, /v1/admin/placement/*)   flag + beta allowl
 | Tables | `PlacementEngineSessions` (jsonb state, `Version` CAS), `PlacementEngineReviewFlags`; migration `20270212090000_AddPlacementEngine`. The learner's durable history stays `PlacementResults`. |
 | AI feature codes | `placement.speaking.rate`, `placement.writing.rate` (direct path, platform-only, ungrounded prefix `placement.`) |
 | Admin | Admin > Placement: queue, item bank, thin cells, sub-skill matrix, **Engine self-check**, extra-time accommodations |
-| Retired | HTTP client to the engine, `GEPA_ENGINE_BASE_URL`, `GEPA_SERVICE_TOKEN`, the engine service token, the separate VPS container. The env wiring in `docker-compose.production.yml` / `scripts/deploy/*` is inert (ignored) and can be removed in a separate controlled deploy-file change. |
+| Retired | HTTP client to the engine, `GEPA_ENGINE_BASE_URL`, `GEPA_SERVICE_TOKEN`, the engine service token, the separate VPS container. The matching deploy wiring (compose env entries, the API slots' `platform` network, env validation, network creation) was removed on 2026-10-20; a leftover env value is ignored. |
 
 Behaviour kept exactly (ported from the Rust, same thresholds): the adaptive locator, confirmation blocks with the
 no-cross-band rule, deterministic option order (FNV-1a + xorshift64), server-owned unit deadlines with a 3 s grace
