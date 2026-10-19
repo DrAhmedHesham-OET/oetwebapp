@@ -53,6 +53,16 @@ on:
         required: false
         default: false
         type: boolean
+      reviewer_health:
+        description: 'Read-only: is the independent Speaking reviewer route (Codex, GPT-6.1 Sol) healthy? Circuits, plan, accounts, recent Codex review outcomes'
+        required: false
+        default: false
+        type: boolean
+      reviewer_probe:
+        description: 'With reviewer_health: also make one 16-token test call to gpt-6.1-sol through the Codex sidecar (admin capability probe)'
+        required: false
+        default: false
+        type: boolean
       probe:
         description: 'Read-only-ish: ask the API once whether the running run can start its next grade and print what it yielded to (counts only)'
         required: false
@@ -91,7 +101,7 @@ permissions:
 
 # A run that grades is serialized (the API allows one at a time); a read-only status/list/compare never waits behind one.
 concurrency:
-  group: speaking-grader-calibration${{ (inputs.status || inputs.probe || inputs.list || inputs.compare) && format('-read-{0}', github.run_id) || '' }}
+  group: speaking-grader-calibration${{ (inputs.status || inputs.probe || inputs.reviewer_health || inputs.list || inputs.compare) && format('-read-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -117,6 +127,8 @@ jobs:
           SAMPLE: ${{ inputs.sample }}
           STATUS: ${{ inputs.status }}
           PROBE: ${{ inputs.probe }}
+          REVIEWER_HEALTH: ${{ inputs.reviewer_health }}
+          REVIEWER_PROBE: ${{ inputs.reviewer_probe }}
           SHARE_CAPACITY: ${{ inputs.share_capacity }}
           LIST: ${{ inputs.list }}
           EXPECT: ${{ inputs.expect }}
@@ -130,6 +142,8 @@ jobs:
           if [ -n "$SAMPLE" ]; then ARGS="$ARGS --sample $SAMPLE"; fi
           if [ "$STATUS" = "true" ]; then ARGS="$ARGS --status"; fi
           if [ "$PROBE" = "true" ]; then ARGS="$ARGS --probe"; fi
+          if [ "$REVIEWER_HEALTH" = "true" ]; then ARGS="$ARGS --reviewer-health"; fi
+          if [ "$REVIEWER_PROBE" = "true" ]; then ARGS="$ARGS --reviewer-probe"; fi
           if [ "$SHARE_CAPACITY" = "true" ]; then ARGS="$ARGS --no-yield"; fi
           if [ "$LIST" = "true" ]; then ARGS="$ARGS --list"; fi
           if [ -n "$EXPECT" ]; then

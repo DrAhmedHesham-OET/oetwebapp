@@ -14,6 +14,7 @@
  *     [--run <id>] [--repeats 2] [--no-audio] [--scope card|mock] [--pilot] [--sample <id>[,<id>]]... [--max-minutes 330] [--poll-seconds 30] [--smoke] [--no-yield]
  *     [--list [--expect "5,5,4,4,3,2,2,3,2:390"]...]   (read-only: the newest marked performances, their ids and marks, and which expectation each matches)
  *     [--compare --before <runId>[,<runId>] --after <runId>[,<runId>]]   (read-only: writes before-after-report.md from finished runs)
+ *     [--reviewer-health [--reviewer-probe]]   (is the independent Codex reviewer route healthy? --reviewer-probe adds one 16-token call)
  *
  * --sample <id> (repeatable, or comma-separated) grades ONLY those performances (a mock-sample id with --scope mock) instead of
  * every marked, usable one: the owner diagnostic. The report then carries, per grade, the 14 items of that diagnostic.
@@ -97,24 +98,44 @@ async function signIn() {
   applySession(await authPost('/v1/auth/sign-in', { email, password, rememberMe: true }));
 }
 
-async function api(method, path, body) {
-  if (Date.now() > expiresAt - 60_000) {
-    if (refreshToken) applySession(await authPost('/v1/auth/refresh', { refreshToken }));
-    else await signIn();
+const api = (method, path, body) => request(method, `${BASE}${path}`, body);
+
+// A server error or a dropped connection (a deploy swapping slots) is retried with a growing pause before the driver gives up:
+// on 19 Oct 2026 one HTTP 500 during a deploy ended a pilot driver.
+async function request(method, url, body) {
+  for (let attempt = 1; ; attempt += 1) {
+    if (Date.now() > expiresAt - 60_000) {
+      if (refreshToken) applySession(await authPost('/v1/auth/refresh', { refreshToken }));
+      else await signIn();
+    }
+    let res;
+    let text;
+    try {
+      res = await fetch(url, {
+        method,
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      text = await res.text();
+    } catch (error) {
+      if (attempt >= 8) throw error;
+      console.log(`${new Date().toISOString()} network error (${error?.message ?? error}); retry ${attempt}/8`);
+      await sleep(attempt * 15_000);
+      continue;
+    }
+    if (res.status >= 500 && attempt < 8) {
+      console.log(`${new Date().toISOString()} HTTP ${res.status} from the API; retry ${attempt}/8`);
+      await sleep(attempt * 15_000);
+      continue;
+    }
+    let json;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      json = { raw: text.slice(0, 200) };
+    }
+    return { status: res.status, json };
   }
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json;
-  try {
-    json = text ? JSON.parse(text) : null;
-  } catch {
-    json = { raw: text.slice(0, 200) };
-  }
-  return { status: res.status, json };
 }
 
 const line = (progress) =>
@@ -164,6 +185,53 @@ if (flag('probe')) {
   const probe = `${running.id}: ${next.json?.state ?? `HTTP ${next.status}`} ${next.json?.progress ? line(next.json.progress) : ''}${next.json?.learnerLoad ? ` | ${loadText0(next.json.learnerLoad)}` : ''}`;
   console.log(probe);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Speaking grader calibration: probe\n\n\`\`\`\n${probe}\n\`\`\`\n`);
+  process.exit(0);
+}
+
+// ── --reviewer-health: is the independent Speaking reviewer route (Codex, GPT-6.1 Sol) working? Numbers and statuses only. ──
+if (flag('reviewer-health')) {
+  const ai = (path) => request('GET', `${API_BASE}/v1/admin/ai${path}`);
+  const cut = (value, n = 700) => (value === undefined ? 'n/a' : JSON.stringify(value).slice(0, n));
+  const out = [`reviewer health at ${new Date().toISOString()}`];
+
+  const circuits = await ai('/circuits');
+  const circuitRows = (circuits.json?.rows ?? []).filter((r) => String(r.key ?? '').includes('codex'));
+  out.push(`circuits (HTTP ${circuits.status}): ${circuitRows.length
+    ? circuitRows.map((r) => `${r.kind}/${r.key} state=${r.state} failures=${r.failureCount} lastFailureCode=${r.lastFailureCode} openedAt=${r.openedAt} openUntil=${r.openUntil} probeInFlight=${r.probeInFlight}`).join('; ')
+    : 'no Codex circuit row (closed)'}`);
+
+  const plan = await ai('/pipelines');
+  const stage = (plan.json?.stages ?? []).find((x) => x.stageKey === 'speaking.grade.review');
+  out.push(`speaking.grade.review plan (HTTP ${plan.status}): ${cut(stage
+    ? { enabled: stage.enabled ?? stage.stageEnabled, hops: (stage.hops ?? []).map((h) => ({ provider: h.providerCode ?? h.provider, model: h.model, status: h.status, enabled: h.enabled })) }
+    : undefined)}`);
+  const providers = (plan.json?.providers ?? []).filter((x) => String(x.code ?? '').includes('codex'));
+  out.push(`codex providers: ${cut(providers.map((x) => ({ code: x.code, isActive: x.isActive, hasKey: x.hasKey, lastTestStatus: x.lastTestStatus, lastTestAt: x.lastTestAt })))}`);
+
+  const overview = await ai('/pipelines/overview?window=7d');
+  out.push(`accounts (HTTP ${overview.status}): ${cut((overview.json?.subscriptionAccounts ?? []).filter((x) => String(x.providerCode ?? '').includes('codex')), 1200)}`);
+  const performance = overview.json?.reviewerPerformance;
+  out.push(`reviewer performance, 7 days: ${cut(Array.isArray(performance) ? performance.filter((x) => JSON.stringify(x).toLowerCase().includes('speaking')) : performance, 1200)}`);
+
+  const usage = await ai('/usage?featureCode=speaking.grade.review&providerId=writing-codex-sub&pageSize=200');
+  const usageRows = usage.json?.rows ?? [];
+  const tally = {};
+  for (const r of usageRows) {
+    const key = `${r.outcome}/${r.errorCode ?? '-'}`;
+    tally[key] = (tally[key] ?? 0) + 1;
+  }
+  out.push(`Codex review usage rows (HTTP ${usage.status}, ${usageRows.length} newest): ${cut(tally)}; newest: ${cut(usageRows.slice(0, 3).map((r) => ({ at: r.createdAt, outcome: r.outcome, errorCode: r.errorCode, errorMessage: String(r.errorMessage ?? '').slice(0, 120), latencyMs: r.latencyMs })), 900)}`);
+
+  const queue = await ai('/reviewer-queue');
+  out.push(`reviewer queue counters, this API process only (HTTP ${queue.status}): ${cut(queue.json, 900)}`);
+
+  if (flag('reviewer-probe')) {
+    const t = await request('POST', `${API_BASE}/v1/admin/ai/providers/writing-codex-sub/test-model`, { model: 'gpt-6.1-sol' });
+    out.push(`PROBE one 16-token call to gpt-6.1-sol through the sidecar (HTTP ${t.status}): ${cut(t.json, 900)}`);
+  }
+
+  console.log(out.join('\n'));
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Speaking reviewer route health\n\n\`\`\`\n${out.join('\n')}\n\`\`\`\n`);
   process.exit(0);
 }
 
