@@ -17,6 +17,7 @@ Last updated: 2026-10-20
 - Native C# engine under `Services/Placement/Engine/` (adaptive locator + confirmation blocks, scoring, claims scanner, audio probe, pilot bank + audio in `Data/Placement`, sessions in `PlacementEngineSessions` via migration `20270212090000`). No service token, no second repo. Journey: goal (guidance only), readiness check, tutorial, Save & Exit, two server-counted Speaking attempts, three Writing tasks, sub-skills + action plan, history with change since previous.
 - Automated rating on the direct AI path (`placement.speaking.rate`, `placement.writing.rate`); no configured rater = `pending_review`, never a simulated score. Owner step: key on the `gemini-pronunciation-audio` row. Admin > Placement has an on-demand self-check.
 - Live at `c80f6953e` (Build images 39316388942, Deploy production 39317381539, blue slot, readiness migrations ok). Reference: `docs/PLACEMENT-NATIVE-ENGINE.md`. Not tested - owner QA.
+- Follow-up shipped: the inert GEPA deploy wiring (env entries, API-slot `platform` network, env validation, network creation) removed at `72811f16e` (Build images 39339118910, Deploy production 39339509988, green slot, readiness ok).
 
 ## Active checkpoint - Ultimate OET Course implemented, seeded hidden (2026-10-15)
 
