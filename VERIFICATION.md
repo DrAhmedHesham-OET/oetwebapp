@@ -6,6 +6,18 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10-19 19:02 | speaking-grader-calibration | speaking-grader-calibration | 39307632226 | calibrate=success | SUCCESS | b72efc6cb |
+| 2026-10-19 19:01 | speaking-grader-calibration | speaking-grader-calibration | 39307441378 | calibrate=success | SUCCESS | b72efc6cb |
+| 2026-10-19 19:00 | speaking-grader-calibration | speaking-grader-calibration | 39307301953 | calibrate=success | SUCCESS | b72efc6cb |
+| 2026-10-19 18:56 | CI triage | CI triage | 39306709483 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | b72efc6cb |
+| 2026-10-19 18:54 | CI triage | CI triage | 39306406220 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | b72efc6cb |
+| 2026-10-19 18:54 | Deploy production | Deploy production | 39306406296 | Resolve the build to deploy=success Roll out to the VPS=success Apply migration SQL (if the API changed)=skipped | SUCCESS | b72efc6cb |
+| 2026-10-19 18:47 | Build images | Build images | 39305449405 | Typecheck + lint=success Detect what changed=success Syntax gate (seconds)=success Deployment contract guards=success build-web=success Retag unchanged db-backup=success Retag unchanged api=success Retag unchanged agent-gateway=success build-backup=skipped build-api=skipped build-agent-gateway=skipped Publish verified release provenance=success | SUCCESS | b72efc6cb |
+| 2026-10-19 16:55 | CI triage | CI triage | 39289678062 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 2a221b225 |
+| 2026-10-19 16:53 | CI triage | CI triage | 39289359325 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 2a221b225 |
+| 2026-10-19 16:53 | Deploy production | Deploy production | 39289359232 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 2a221b225 |
+| 2026-10-19 16:46 | Speaking Module CI | Speaking Module CI | 39288271246 | secrets-scan=success migrations-check=success | SUCCESS | 2a221b225 |
+| 2026-10-19 16:46 | Build images | Build images | 39288271239 | Typecheck + lint=success Deployment contract guards=success Syntax gate (seconds)=success Detect what changed=success build-api=success Retag unchanged agent-gateway=success Retag unchanged db-backup=success build-web=success build-agent-gateway=skipped build-backup=skipped Publish verified release provenance=success | SUCCESS | 2a221b225 |
 | 2026-10-19 13:36 | CI triage | CI triage | 39261573525 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | ede5b9183 |
 | 2026-10-19 13:34 | CI triage | CI triage | 39261262722 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | ede5b9183 |
 | 2026-10-19 13:34 | Deploy production | Deploy production | 39261262767 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | ede5b9183 |
