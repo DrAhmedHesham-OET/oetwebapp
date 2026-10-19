@@ -15,7 +15,7 @@ public sealed record LiveVoicePreviewCell(
     string AgeBand,
     string OpenAiVoice,
     string GeminiVoice,
-    /// <summary>The accent GPT-Live documents for the default OpenAI voice; empty for an overridden voice. Not verified by ear.</summary>
+    /// <summary>The accent OpenAI documents for this voice; empty when the voice is not in OpenAI's published catalogue. Not verified by ear.</summary>
     string AccentNote);
 
 public sealed record LiveVoicePreviewList(
@@ -43,6 +43,8 @@ public sealed record LiveVoicePreviewOfferResponse(
 /// the session ends after <see cref="MaxSeconds"/>. A preview is a live-voice provider session, so it is covered by the same
 /// carve-out as learners' live sessions (no <c>AiUsageRecord</c>, outside the AI budget caps; docs/speaking/live-voice.md) and is
 /// audited instead. It never feeds the provider's circuit breaker: an admin test must not shut learners out.
+/// A cell may hold any voice OpenAI publishes, not only the four defaults; the accent shown comes from
+/// <see cref="LiveVoiceOpenAiVoices"/>.
 /// </summary>
 public sealed class LiveVoicePreviewService(
     IHttpClientFactory httpFactory,
@@ -64,14 +66,6 @@ public sealed class LiveVoicePreviewService(
         ("male-older", "Male", "45 and over"),
     ];
 
-    private static readonly Dictionary<string, string> DefaultAccents = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["quartz"] = "Australian",
-        ["ripple"] = "Australian",
-        ["willow"] = "Irish",
-        ["vesper"] = "British",
-    };
-
     public LiveVoicePreviewList List()
     {
         var o = options.Value;
@@ -83,7 +77,7 @@ public sealed class LiveVoicePreviewService(
                 var openAi = OpenAiVoice(o, c.Key);
                 return new LiveVoicePreviewCell(
                     c.Key, c.Gender, c.AgeBand, openAi, GeminiVoice(o, c.Key),
-                    DefaultAccents.TryGetValue(openAi, out var accent) ? accent : string.Empty);
+                    LiveVoiceOpenAiVoices.AccentFor(openAi));
             })
             .ToList();
         return new LiveVoicePreviewList(primary, health.CandidateOrder, cells, SampleText, MaxSeconds);
@@ -98,6 +92,14 @@ public sealed class LiveVoicePreviewService(
             throw ApiException.ServiceUnavailable(
                 "live_voice_provider_not_configured",
                 "The OpenAI realtime voice provider is not configured for this environment.");
+        }
+
+        // A model id the Live endpoint does not accept is refused with an opaque 404, so it is named here.
+        if (!o.IsOpenAiModelSupported)
+        {
+            throw ApiException.ServiceUnavailable(
+                "live_voice_model_unsupported",
+                LiveVoiceOptions.OpenAiModelSupportNote);
         }
 
         var cell = (request?.Cell ?? string.Empty).Trim().ToLowerInvariant();

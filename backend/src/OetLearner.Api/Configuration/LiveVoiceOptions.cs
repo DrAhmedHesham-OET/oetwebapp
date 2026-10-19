@@ -18,7 +18,27 @@ public sealed class LiveVoiceOptions
     public string OpenAiApiKey { get; set; } = string.Empty;
     public string OpenAiBaseUrl { get; set; } = "https://api.openai.com/v1/live/sessions";
     public string OpenAiModelsBaseUrl { get; set; } = "https://api.openai.com/v1/models";
-    public string OpenAiModel { get; set; } = "gpt-live-1";
+
+    /// <summary>
+    /// The only GPT-Live model id the OpenAI API accepts on <c>POST /v1/live/sessions</c>, verified against the
+    /// OpenAI API reference and the API changelog on 20 Oct 2026. <c>GPT-Live-1.1</c> and <c>GPT-Live-1.1 Quip</c>
+    /// (rolled out in ChatGPT Voice on 15 Oct 2026) are ChatGPT product names, not API model ids: OpenAI's own
+    /// changelog entries for 15 and 16 Oct 2026 still name the model <c>gpt-live-1</c>, and the Live API reference
+    /// types the model as the literal <c>"gpt-live-1"</c>. So this project already runs the newest live voice
+    /// model the API offers, and there is nothing to upgrade to.
+    /// </summary>
+    public const string OpenAiLiveModel = "gpt-live-1";
+
+    /// <summary>The GPT-Live model ids the Live endpoint accepts. Add one only when the API reference lists it.</summary>
+    public static readonly IReadOnlyList<string> SupportedOpenAiLiveModels = new[] { OpenAiLiveModel };
+
+    /// <summary>What an operator is told when the configured live model is not an API model id.</summary>
+    public const string OpenAiModelSupportNote =
+        "The OpenAI Live API accepts only 'gpt-live-1'. 'GPT-Live-1.1' and 'GPT-Live-1.1 Quip' are ChatGPT product "
+        + "names and were never published as API model ids, so every session created with them is refused. "
+        + "Set LIVEVOICE__OPENAIMODEL=gpt-live-1.";
+
+    public string OpenAiModel { get; set; } = OpenAiLiveModel;
 
     public string GeminiApiKey { get; set; } = string.Empty;
     public string GeminiBaseUrl { get; set; } = "https://generativelanguage.googleapis.com/v1beta/auth_tokens";
@@ -32,7 +52,8 @@ public sealed class LiveVoiceOptions
     // a failover. A blank cell means the provider's own default voice. The defaults are English voices (OpenAI GPT-Live
     // documents quartz and ripple as Australian, willow as Irish, vesper as British); the owner confirms the picks by ear
     // and can override any cell with LIVEVOICE__OPENAIVOICEMALEOLDER and the like. GPT-Live fixes the voice at session
-    // start, so it is sent when the session is created.
+    // start, so it is sent when the session is created. Any voice in OpenAI's published catalogue may be used, not only
+    // these four: see LiveVoiceOpenAiVoices for the full list OpenAI documents (20 Oct 2026).
     public string OpenAiVoiceFemaleYounger { get; set; } = "quartz";
     public string OpenAiVoiceFemaleOlder { get; set; } = "willow";
     public string OpenAiVoiceMaleYounger { get; set; } = "ripple";
@@ -83,6 +104,15 @@ public sealed class LiveVoiceOptions
         && Uri.TryCreate(OpenAiModelsBaseUrl, UriKind.Absolute, out _)
         && !string.IsNullOrWhiteSpace(OpenAiModel);
 
+    /// <summary>
+    /// True when the configured OpenAI live model is one the Live endpoint accepts. A false value means every
+    /// session creation is refused by the provider, so the provider must not be offered to a candidate (the
+    /// catalog probe reports it) and the failover provider carries the run instead.
+    /// </summary>
+    public bool IsOpenAiModelSupported
+        => !string.IsNullOrWhiteSpace(OpenAiModel)
+            && SupportedOpenAiLiveModels.Contains(OpenAiModel.Trim(), StringComparer.OrdinalIgnoreCase);
+
     public bool IsGeminiConfigured => !string.IsNullOrWhiteSpace(GeminiApiKey)
         && Uri.TryCreate(GeminiBaseUrl, UriKind.Absolute, out _)
         && Uri.TryCreate(GeminiModelsBaseUrl, UriKind.Absolute, out _)
@@ -127,4 +157,48 @@ public static class LiveVoiceProviders
     public const string Gemini = "gemini";
 
     public static IReadOnlyList<string> All { get; } = new[] { OpenAi, Gemini };
+}
+
+/// <summary>
+/// The GPT-Live voices OpenAI publishes (API model reference, 20 Oct 2026) and the regional influence each one
+/// carries, so an admin can judge a configured voice without guessing. The nine voices added on 16 Oct 2026
+/// (nuri, juni, flitz, brise, sillage, nira, harema, shida, noeul) are in the catalogue too: they are real API
+/// voices, but they are German, French, Hindi, Japanese and Korean, so they do not suit the English patient.
+/// Only the API name matters when a voice is sent (<c>audio.output.voice</c>); the accent note is for humans.
+/// </summary>
+public static class LiveVoiceOpenAiVoices
+{
+    /// <summary>API voice name -> the accent (regional influence) OpenAI documents for it.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Accents =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            // English
+            ["quartz"] = "Australian",
+            ["ripple"] = "Australian",
+            ["vesper"] = "British",
+            ["willow"] = "Irish",
+            ["stone"] = "Irish",
+            ["gleam"] = "North American",
+            ["meridian"] = "North American",
+            ["delta"] = "Southern U.S.",
+            ["cinder"] = "Southern U.S.",
+            ["beacon"] = "Filipino",
+            // Portuguese
+            ["bossa"] = "Brazilian Portuguese",
+            ["tempo"] = "Brazilian Portuguese",
+            // Added 16 Oct 2026
+            ["nuri"] = "German",
+            ["juni"] = "German",
+            ["flitz"] = "German",
+            ["brise"] = "French",
+            ["sillage"] = "French",
+            ["nira"] = "Hindi",
+            ["harema"] = "Japanese",
+            ["shida"] = "Japanese",
+            ["noeul"] = "Korean",
+        };
+
+    /// <summary>The accent OpenAI documents for a voice; empty when the voice is not in the published catalogue.</summary>
+    public static string AccentFor(string? voice)
+        => voice is not null && Accents.TryGetValue(voice.Trim(), out var accent) ? accent : string.Empty;
 }

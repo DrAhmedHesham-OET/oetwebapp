@@ -883,6 +883,16 @@ public sealed class LiveVoiceService(
                 $"The {provider} realtime voice provider is not configured for this environment.",
                 retryable: false);
         }
+
+        // A model id the Live endpoint does not accept can never work, so it is named here instead of surfacing
+        // as an opaque provider refusal. The catalog probe already keeps the provider out of the candidate list.
+        if (provider == LiveVoiceProviders.OpenAi && !liveVoice.IsOpenAiModelSupported)
+        {
+            throw ApiException.ServiceUnavailable(
+                "live_voice_model_unsupported",
+                LiveVoiceOptions.OpenAiModelSupportNote,
+                retryable: false);
+        }
         if (!providerProbeState.IsVerified(provider))
         {
             throw ApiException.ServiceUnavailable(

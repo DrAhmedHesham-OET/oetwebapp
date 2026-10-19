@@ -68,6 +68,31 @@ Cost caveat: only the seconds and token counts are measured. OpenAI $0.238 (286 
 billed seconds x $0.05/min. Gemini about $0.27-0.35 per 5 minutes assumes Google re-bills the whole audio context each turn
 (about $0.06 if it does not). None of these is an invoice figure. Claude grading cost has never been measured.
 
+### Model id: `gpt-live-1` is the newest the API offers (checked 20 Oct 2026)
+
+OpenAI shipped **GPT-Live-1.1** and **GPT-Live-1.1 Quip** in *ChatGPT Voice* on 15 Oct 2026. Those are ChatGPT product
+names: they were **not** published as API model ids. The OpenAI API changelog entries for 15 and 16 Oct 2026 both name the
+model `gpt-live-1`, the Live API reference types the model as the literal `"gpt-live-1"`, and the model page lists
+`gpt-live-1` as the only snapshot. `POST /v1/live/sessions` therefore accepts nothing else, and this project was already on
+the newest live voice model the API offers.
+
+The API did gain real GPT-Live capabilities in the same window, and the project now carries the catalogue they came with:
+
+- **Prompt-to-voice** (16 Oct 2026, GA for all API customers): a custom voice can be created from a text description
+  (`POST /v1/audio/voices`) and used in a GPT-Live session as `audio.output.voice.id`. Not wired in: it needs an owner
+  decision on the patient voice set.
+- **Nine new natural voices** (16 Oct 2026): nuri, juni, flitz (German), brise, sillage (French), nira (Hindi), harema,
+  shida (Japanese), noeul (Korean). Real API voices, but not English, so they do not suit the English OET patient. The
+  English voices OpenAI publishes are quartz (Australian, F), ripple (Australian, M), vesper (British, M), willow (Irish, F),
+  stone (Irish, M), gleam (North American, F), meridian (North American, M), delta (Southern U.S., M), cinder (Southern U.S.,
+  M) and beacon (Filipino, F); any of them may be set in a voice cell, and the admin preview shows the documented accent.
+- **Native Decisions integration** (15 Oct 2026): GPT-Live can call Decisions directly through native delegation. Not used.
+
+The model id is now **guarded in code**: a wrong id (the likely mistake is the ChatGPT-only `gpt-live-1.1`) is refused
+before any session creation with `live_voice_model_unsupported`, the catalog probe marks the provider unverified with the
+reason `model_id_unsupported` so OpenAI drops out of the candidate list and Gemini carries the run, and the admin screen
+names the supported id instead of showing an opaque provider refusal.
+
 Switch the default: set `LIVEVOICE__PRIMARYPROVIDER` (`openai` | `gemini`; a blank or unknown value orders OpenAI first)
 in the VPS env and recreate the API slot. Keys: `LIVEVOICE__OPENAI*`, `LIVEVOICE__GEMINI*`. Values are never logged. Every
 key is listed in [../env/speaking.md](../env/speaking.md).
@@ -88,7 +113,9 @@ order and warns when Gemini is first; `GET /v1/admin/ai/live-voice/health` lists
 
 **Voice pool.** The OpenAI voices are quartz, willow, ripple and vesper (female younger / female older / male younger / male
 older). Gemini's Leda, Kore, Orus and Charon stay configured as the fallback voices. The main voice-quality decision is on the
-OpenAI voices. **Listening check:** Admin > Voice design > Live patient voices has one Play button per voice (a ~20 s GPT-Live
+OpenAI voices. A cell is not limited to these four: any voice OpenAI publishes may be set there (the catalogue and the
+documented accent of each are in `LiveVoiceOpenAiVoices`, and the admin preview shows the accent of whatever is configured).
+**Listening check:** Admin > Voice design > Live patient voices has one Play button per voice (a ~20 s GPT-Live
 session in the admin's browser saying a short patient sentence; nothing is recorded). A preview is an admin-audited
 (`LiveVoicePreviewStarted`) live-voice provider session: like learners' live sessions it writes no `AiUsageRecord` and sits
 outside the AI budget caps, and it never feeds the provider circuit breaker. Owner approval of the voices: _pending the
