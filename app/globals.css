@@ -491,6 +491,13 @@
       transform: translateX(62%);
       opacity: 0.7;
     }
+
+    /* The launcher lives outside the shell's stacking context, so it painted over the open mobile menu.
+       While the menu is open there is nothing to launch. */
+    html:has(#mobile-menu) [data-ai-assistant-fab] {
+      visibility: hidden;
+      pointer-events: none;
+    }
   }
 
   /* Bottom bars: a solid-enough surface (text must never show through it) that

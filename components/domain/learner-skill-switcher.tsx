@@ -49,7 +49,16 @@ export function LearnerSkillSwitcher({
       <div className="mb-3 flex items-center justify-between gap-3">
         <p className="eyebrow text-muted">{title}</p>
       </div>
-      <div className={cn('grid gap-2', compact ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3')}>
+      <div
+        className={cn(
+          // Compact (the skill hubs): one swipeable row of chips on phones instead of a 2-column grid with an
+          // orphan chip taking three rows; the right-edge fade says "swipe". The 4px padding keeps focus rings
+          // from being clipped by the scroller.
+          compact
+            ? '-mx-1 -my-1 flex snap-x gap-2 overflow-x-auto px-1 py-1 [-webkit-overflow-scrolling:touch] [mask-image:linear-gradient(to_right,#000_calc(100%_-_1.75rem),transparent)] scrollbar-hide sm:mx-0 sm:my-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:p-0 sm:[mask-image:none] lg:grid-cols-6'
+            : 'grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3',
+        )}
+      >
         {modules.map((module) => {
           const active = isActive(pathname, module.href);
           const Icon = module.icon;
@@ -61,6 +70,7 @@ export function LearnerSkillSwitcher({
               aria-current={active ? 'page' : undefined}
               className={cn(
                 'pressable group flex min-h-11 items-center gap-2 rounded-2xl border px-3 py-2 text-start transition-[background-color,border-color,box-shadow,color] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
+                compact && 'shrink-0 snap-start sm:shrink',
                 active
                   ? 'border-primary/30 bg-primary/10 text-primary-dark shadow-sm'
                   : 'border-border/70 bg-background-light text-navy hover:border-primary/50 hover-primary',

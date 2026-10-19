@@ -185,7 +185,8 @@ function DashboardSubscriptionStrip({
               className="flex min-w-0 items-center gap-1.5 rounded-lg bg-background-light px-2.5 py-1.5 text-2xs font-semibold text-navy ring-1 ring-border/70 transition-colors hoverable:bg-lavender/50 hoverable:ring-primary/25"
             >
               <Icon className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-              <span className="truncate">{label}</span>
+              {/* Wraps instead of cutting the text ("GBP 135.00 / one-ti…") in the narrow 2-column chips. */}
+              <span className="min-w-0 break-words">{label}</span>
             </span>
           ))}
         </div>
