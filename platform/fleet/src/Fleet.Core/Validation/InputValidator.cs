@@ -82,6 +82,43 @@ public static class InputValidator
             : new ValidationIssue("sshPort", "port_invalid", "sshPort must be between 1 and 65535.");
 
     /// <summary>
+    /// A comma-separated list of TCP ports (1-65535), each one once. Used for the extra inbound
+    /// ports a host keeps open next to the fleet's own SSH plane.
+    /// </summary>
+    public static ValidationIssue? ValidatePortList(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var seen = new HashSet<int>();
+        foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var port)
+                || port is < 1 or > 65535)
+            {
+                return new ValidationIssue("allowPorts", "port_list_invalid", "The port list must be comma-separated TCP ports between 1 and 65535.");
+            }
+
+            if (!seen.Add(port))
+            {
+                return new ValidationIssue("allowPorts", "port_list_invalid", "The port list must not repeat a port.");
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The validated port list as a canonical comma-separated string (empty when nothing was given).</summary>
+    public static string NormalizePortList(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? string.Empty
+            : string.Join(",", value
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(part => int.Parse(part, CultureInfo.InvariantCulture)));
+
+    /// <summary>
     /// Syntactic parse only (no DNS, no policy): a canonical dotted-quad IPv4 (no leading zeros, no
     /// decimal/hex/octal shorthand), an IPv6 literal, or an FQDN whose last label is not numeric.
     /// </summary>

@@ -46,6 +46,13 @@
               {{ ((ubag_allow_ports | default('')) | trim | split(',')) | map('trim')
                  | select('match', '^[0-9]{1,5}$') | map('int') | reject('equalto', 0)
                  | difference([fleet_target_port | int]) | unique | list }}
+            # Ports this host must keep open next to the fleet's own SSH plane (a co-tenant service on
+            # the same machine). They are opened for the manager and the operator only, never for the
+            # whole internet.
+            fleet_extra_ports: >-
+              {{ ((fleet_extra_allow_ports | default('')) | trim | split(',')) | map('trim')
+                 | select('match', '^[0-9]{1,5}$') | map('int') | reject('equalto', 0)
+                 | difference([fleet_target_port | int]) | difference(fleet_dial_ports) | unique | list }}
 
         - name: Keep the rendered table for the live load and the persisted copy
           ansible.builtin.set_fact:
@@ -66,6 +73,15 @@
                   # UBAG dial plane: the mTLS listener behind it refuses everything without the node certificate.
                   tcp dport {{ port }} accept
                   {% endfor %}
+                  {% for port in fleet_extra_ports %}
+                  # Co-tenant port kept open for the manager and the operator only.
+                  tcp dport {{ port }} ip saddr { {{ fleet_allowed_v4 | join(', ') }} } accept
+                  {% endfor %}
+                  {% if fleet_allowed_v6 | length > 0 %}
+                  {% for port in fleet_extra_ports %}
+                  tcp dport {{ port }} ip6 saddr { {{ fleet_allowed_v6 | join(', ') }} } accept
+                  {% endfor %}
+                  {% endif %}
                 }
               }
 
@@ -137,7 +153,7 @@
         - name: Record success
           ansible.builtin.include_tasks: tasks/record-result.yml
           vars:
-            fleet_result_json: "{{ {'ok': true, 'summary': 'inbound default-deny; SSH allowed from the primary and the connecting address; dial ports: ' + ((fleet_dial_ports | default([])) | join(',') | default('none')) + '; ' + ((fleet_dial_selftest.stdout | default('self-test skipped')) | trim)} | to_json }}"
+            fleet_result_json: "{{ {'ok': true, 'summary': 'inbound default-deny; SSH allowed from the primary and the connecting address; dial ports: ' + ((fleet_dial_ports | default([])) | join(',') | default('none')) + '; extra ports (manager and operator only): ' + ((fleet_extra_ports | default([])) | join(',') | default('none')) + '; ' + ((fleet_dial_selftest.stdout | default('self-test skipped')) | trim)} | to_json }}"
 
       rescue:
         - name: Remove our table so the host stays reachable

@@ -9,7 +9,8 @@
 #   ops/fleet/fleet nodes
 #   ops/fleet/fleet inspect <node-ref>
 #   ops/fleet/fleet add <node-ref> --host <ip> --port 22 --user root \
-#       --confirm-fingerprint <12 hex from the provider console> --ssh-key <path>
+#       --confirm-fingerprint <12 hex from the provider console> --ssh-key <path> \
+#       --allow-ports 19443
 #   ops/fleet/fleet drain|enable|disable|remove|rotate-token <node-ref>
 #   ops/fleet/fleet test <node-ref>                 (known-answer canary; no TOTP needed)
 #   ops/fleet/fleet upgrade --digest sha256:<64 hex>
@@ -21,15 +22,21 @@
 #
 # Privileged verbs ask for a fresh single-use authenticator code (TOTP), exactly like the
 # dashboard. Two ways to supply it:
-#   1. export FLEET_TOTP_SECRET_FILE=/secure/path/outside/the/repo   (base32 secret, 0600)
+#   1. the PRIMARY derives it for you (the default, nothing to configure):
+#        the primary runs /usr/local/bin/fleet, which holds the vault-backed secret file
+#        outside the repository and never reuses a 30-second step.
+#   2. this machine derives it from a secret file outside the repo:
+#        export FLEET_TOTP_SECRET_FILE=/secure/path/outside/the/repo   (base32 secret, 0600)
 #      → this wrapper derives a fresh code itself (never reusing a 30 s step) and pipes it.
-#   2. nothing set → the CLI prompts, or reads the code from the first stdin line.
+#   3. nothing set and the primary cannot derive it → the CLI prompts, or reads the code from
+#      the first stdin line.
 # For `add`, stdin AFTER the code line is the one-time owner SSH credential (PEM), or use
 # --ssh-key <path> so nothing touches stdin.
 #
 # Configuration: FLEET_SSH (SSH alias/host of the primary, default "vps"),
 # FLEET_CONTAINER (default "oet-fleet-manager"), FLEET_MANAGER_PORT (default 8480),
-# FLEET_TOTP_STATE_FILE (default beside the secret file).
+# FLEET_TOTP_SECRET_FILE, FLEET_TOTP_STATE_FILE, FLEET_TOTP_REMOTE=1 (force the primary to
+# derive the code even when this machine holds the secret file).
 
 set -euo pipefail
 
@@ -38,7 +45,7 @@ CONTAINER="${FLEET_CONTAINER:-oet-fleet-manager}"
 MANAGER_PORT="${FLEET_MANAGER_PORT:-8480}"
 
 usage() {
-    sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'
     exit "${1:-0}"
 }
 
@@ -51,6 +58,18 @@ case "$verb" in
         exec ssh -N -L "127.0.0.1:${MANAGER_PORT}:127.0.0.1:${MANAGER_PORT}" "$SSH_TARGET"
         ;;
 esac
+
+# Pass the remote argv safely: quote every token once, on the far side of ssh.
+remote_args=""
+for arg in "$verb" "$@"; do
+    remote_args+=" $(printf '%q' "$arg")"
+done
+
+# The primary derives the authenticator code when it holds the secret (the normal setup): one
+# command, no local secret, no prompt. This is the path an AI agent should use.
+if [ "${FLEET_TOTP_REMOTE:-0}" = "1" ] || { [ -z "${FLEET_TOTP_SECRET_FILE:-}" ] && ssh -o BatchMode=yes "$SSH_TARGET" "command -v fleet >/dev/null 2>&1"; }; then
+    exec ssh "$SSH_TARGET" "fleet${remote_args}"
+fi
 
 # Privileged verbs need a TOTP; derive one automatically only from a secret file outside the repo.
 PRIVILEGED=" add drain enable disable remove rotate-token upgrade policy requeue force-local cancel "
@@ -85,12 +104,6 @@ PY
         fi
         ;;
 esac
-
-# Pass the remote argv safely: quote every token once, on the far side of ssh.
-remote_args=""
-for arg in "$verb" "$@"; do
-    remote_args+=" $(printf '%q' "$arg")"
-done
 
 if [ -n "$totp_line" ]; then
     # TOTP on the first line; the rest of OUR stdin (e.g. a pasted key) follows untouched.

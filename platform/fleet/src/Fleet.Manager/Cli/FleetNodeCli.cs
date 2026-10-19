@@ -206,6 +206,10 @@ public static class FleetNodeCli
         Console.WriteLine("  host key      " + (view.HostKeyFingerprint is null ? "not pinned" : view.HostKeyAlgorithm + " " + view.HostKeyFingerprint + " pinned " + Age(view.HostKeyPinnedAt)));
         Console.WriteLine("  agent image   " + (view.AgentDigest ?? "none") + "  desired rev " + view.DesiredRevision + " / applied " + view.AppliedRevision);
         Console.WriteLine("  api node      " + (view.ApiNodeId ?? "none"));
+        if (!string.IsNullOrWhiteSpace(view.ExtraAllowPorts))
+        {
+            Console.WriteLine("  extra ports   " + view.ExtraAllowPorts + " (kept open for the manager and the operator only)");
+        }
         if (node is not null)
         {
             Console.WriteLine();
@@ -305,6 +309,7 @@ public static class FleetNodeCli
         var provider = Get("--provider");
         var fingerprint = Get("--confirm-fingerprint");
         var keyPath = Get("--ssh-key");
+        var allowPorts = Get("--allow-ports");
         var timeout = TimeSpan.FromSeconds(GetIntOption(options, "--timeout") ?? 3600);
 
         await StepUpAsync(services, options, ct);
@@ -313,7 +318,7 @@ public static class FleetNodeCli
         var hosts = services.GetRequiredService<HostService>();
         Console.Error.WriteLine("Validating inventory and opening the enrollment for " + nodeRef + " …");
         var added = await enrollment.AddHostAsync(
-            new AddHostRequest(nodeRef, displayName, host, port, region, provider),
+            new AddHostRequest(nodeRef, displayName, host, port, region, provider, allowPorts),
             Actor,
             Guid.NewGuid().ToString("D"),
             ct);

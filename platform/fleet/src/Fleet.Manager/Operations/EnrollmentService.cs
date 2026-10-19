@@ -20,7 +20,8 @@ public sealed record AddHostRequest(
     string Address,
     int SshPort,
     string? Region,
-    string? Provider);
+    string? Provider,
+    string? ExtraAllowPorts);
 
 /// <summary><see cref="AlreadyExisted"/> is true when the call was a duplicate: nothing was created and the existing operation is returned.</summary>
 public sealed record AddHostResult(HostView Host, OperationView Operation, bool AlreadyExisted);
@@ -102,6 +103,7 @@ public sealed class EnrollmentService
         AddIfNotNull(issues, InputValidator.ValidatePort(request.SshPort));
         AddIfNotNull(issues, InputValidator.ValidateOptionalLabel("region", request.Region));
         AddIfNotNull(issues, InputValidator.ValidateOptionalLabel("provider", request.Provider));
+        AddIfNotNull(issues, InputValidator.ValidatePortList(request.ExtraAllowPorts));
         var address = await _guard.CheckAsync(request.Address, cancellationToken);
         if (!address.Allowed)
         {
@@ -125,6 +127,21 @@ public sealed class EnrollmentService
                     throw new FleetValidationException(new ValidationIssue("nodeRef", "node_ref_in_use", "A removed host used this node reference; choose a new one."));
                 }
 
+                // A re-run of the same add command is how an enrollment resumes, so it also carries
+                // the ports the host must keep open: apply them before the steps run again.
+                var requestedPorts = InputValidator.NormalizePortList(request.ExtraAllowPorts);
+                if (requestedPorts.Length > 0 && requestedPorts != existing.ExtraAllowPorts)
+                {
+                    await _hosts.UpdateAsync(existing.Id, h => h.ExtraAllowPorts = requestedPorts, cancellationToken);
+                    existing.ExtraAllowPorts = requestedPorts;
+                    await _audit.AppendAsync(
+                        actor,
+                        "host.allow_ports_updated",
+                        existing.NodeRef,
+                        new Dictionary<string, object?> { ["allowPorts"] = requestedPorts },
+                        cancellationToken);
+                }
+
                 var existingOp = await _operations.FindEnrollAsync(existing.Id, cancellationToken)
                     ?? await CreateEnrollOperationAsync(existing, request, address.Normalized, actor, requestId, cancellationToken);
                 return new AddHostResult(HostView.From(existing), await ViewAsync(existingOp, cancellationToken), true);
@@ -140,6 +157,7 @@ public sealed class EnrollmentService
                 SshPort = request.SshPort,
                 Region = string.IsNullOrWhiteSpace(request.Region) ? null : request.Region,
                 Provider = string.IsNullOrWhiteSpace(request.Provider) ? null : request.Provider,
+                ExtraAllowPorts = InputValidator.NormalizePortList(request.ExtraAllowPorts),
                 Lifecycle = nameof(HostLifecycle.Enrolling),
                 CreatedAt = now,
                 UpdatedAt = now,

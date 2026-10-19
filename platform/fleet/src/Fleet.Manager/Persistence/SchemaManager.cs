@@ -19,7 +19,7 @@ public sealed record SchemaUpgrade(int ToVersion, IReadOnlyList<string> Statemen
 /// </summary>
 public sealed class SchemaManager
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     /// <summary>Empty at version 1. Add <c>new(2, new[] { "ALTER TABLE ..." })</c> and bump <see cref="CurrentVersion"/> together.</summary>
     public static readonly IReadOnlyList<SchemaUpgrade> Upgrades = new[]
@@ -28,6 +28,10 @@ public sealed class SchemaManager
         {
             "ALTER TABLE hosts ADD COLUMN ubag_allocation_revision INTEGER NOT NULL DEFAULT 0;",
             "ALTER TABLE hosts ADD COLUMN ubag_allocation_fingerprint TEXT NOT NULL DEFAULT '';",
+        }),
+        new SchemaUpgrade(3, new[]
+        {
+            "ALTER TABLE hosts ADD COLUMN extra_allow_ports TEXT NOT NULL DEFAULT '';",
         }),
     };
 

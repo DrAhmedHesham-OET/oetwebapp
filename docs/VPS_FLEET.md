@@ -80,6 +80,22 @@ All commands run from the repo root via the wrapper (`ops/fleet/fleet VERB ...`)
 verbs inside the container directly if you are already on the primary. Add `--json` to most
 read-only verbs for machine-readable output.
 
+**On the primary there is also `/usr/local/bin/fleet`**, the same surface without the SSH hop.
+It holds the owner authenticator secret (a base32 file at
+`/opt/oetwebapp/.deploy/fleet-secrets/fleet_totp_secret`, mode 0400, outside the repository),
+derives a **fresh single-use code** for every privileged verb and never reuses a 30-second step.
+`ops/fleet/fleet` uses it automatically when the machine holds no local secret file, so **one
+command is enough — no prompt, no code to copy, nothing to configure**:
+
+```bash
+ops/fleet/fleet status                     # from any machine that can ssh to the primary
+ssh vps "fleet status"                     # the same, straight on the primary
+```
+
+This is the path an AI coding agent should use: every verb is scriptable, idempotent and
+audited, and nothing prompts. `FLEET_TOTP_REMOTE=1` forces the primary to derive the code even
+when the local machine holds a secret file of its own.
+
 | Spec verb | Command | What it does |
 |---|---|---|
 | `fleet status` | `ops/fleet/fleet status` | node table (status, health, CPU%, mem-free%, free slots, pressure, last heartbeat) + primary/local-fallback row + per-kind queue + feature flags |
@@ -101,6 +117,23 @@ read-only verbs for machine-readable output.
 | — | `ops/fleet/fleet cancel <job-id>` | cancel a queued/leased job |
 | — | `ops/fleet/fleet operations` / `op <id>` | durable operation log (enroll/drain/rollout steps and failures) |
 | — | `ops/fleet/fleet tunnel` | open the SSH tunnel for the dashboard UI at `http://127.0.0.1:8480` |
+
+### A host that also serves something else
+
+The fleet's S5 firewall makes a helper **inbound default-deny**: SSH is allowed from the primary
+and from the operator's address, and the UBAG dial ports are opened for the trust plane. A host
+that runs a **co-tenant service** (another product on the same VPS) must be told about its port,
+or that service stops answering the moment the helper is enrolled:
+
+```bash
+ops/fleet/fleet add linode-01 --host <ip> --user root --confirm-fingerprint <12 hex> \
+  --ssh-key ~/.ssh/id_ed25519 --allow-ports 19443
+```
+
+`--allow-ports` is a comma-separated list of TCP ports. They are opened **for the primary and
+the operator only** (never for the whole internet), are stored on the host record, and are
+re-applied by every later repair of that host. The same value is editable in the dashboard
+(Add helper → Advanced → *Extra inbound ports*) and is shown by `fleet inspect`.
 
 ### Authentication for privileged verbs
 

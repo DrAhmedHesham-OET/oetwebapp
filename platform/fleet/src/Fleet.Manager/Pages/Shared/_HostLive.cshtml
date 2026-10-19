@@ -35,6 +35,8 @@
             <dd><code>@host.NodeRef</code></dd>
             <dt>Region and provider</dt>
             <dd>@Fmt.OrDash(host.Region) / @Fmt.OrDash(host.Provider)</dd>
+            <dt>Extra inbound ports</dt>
+            <dd>@(string.IsNullOrWhiteSpace(host.ExtraAllowPorts) ? "-" : host.ExtraAllowPorts)</dd>
             <dt>Health</dt>
             <dd>
                 @if (node is null)

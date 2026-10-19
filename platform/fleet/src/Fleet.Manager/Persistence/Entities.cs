@@ -54,6 +54,13 @@ public sealed class HostEntity
 
     public string UbagAllocationFingerprint { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Extra inbound TCP ports this host keeps open next to the fleet's own SSH plane, as a
+    /// comma-separated list (for example a co-tenant service on the same machine). They are opened
+    /// for the manager and the operator only, never for the whole internet.
+    /// </summary>
+    public string ExtraAllowPorts { get; set; } = string.Empty;
+
     public DateTimeOffset? LastStatusAt { get; set; }
 
     public string? LastStatusJson { get; set; }

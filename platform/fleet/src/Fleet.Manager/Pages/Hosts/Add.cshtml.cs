@@ -45,6 +45,10 @@ public sealed class AddModel : FleetPageModel
     [BindProperty]
     public string? Provider { get; set; }
 
+    /// <summary>Advanced: extra inbound TCP ports this host keeps open next to the fleet's own SSH plane (a co-tenant service).</summary>
+    [BindProperty]
+    public string? AllowPorts { get; set; }
+
     /// <summary>Advanced: a stable reference of your own. Left blank, one is derived from the name or the address.</summary>
     [BindProperty]
     public string? NodeRef { get; set; }
@@ -71,6 +75,7 @@ public sealed class AddModel : FleetPageModel
         var port = Port ?? 22;
         var region = NullIfBlank(Region);
         var provider = NullIfBlank(Provider);
+        var allowPorts = NullIfBlank(AllowPorts);
         var requestedRef = NullIfBlank(NodeRef);
         var hasKey = !string.IsNullOrWhiteSpace(key);
         var hasPassphrase = !string.IsNullOrEmpty(passphrase);
@@ -87,6 +92,7 @@ public sealed class AddModel : FleetPageModel
 
         AddIssue(issues, InputValidator.ValidateOptionalLabel("region", region));
         AddIssue(issues, InputValidator.ValidateOptionalLabel("provider", provider));
+        AddIssue(issues, InputValidator.ValidatePortList(allowPorts));
         if (name is not null)
         {
             AddIssue(issues, InputValidator.ValidateDisplayName(name));
@@ -173,7 +179,7 @@ public sealed class AddModel : FleetPageModel
         var added = await TryAsync(async () =>
         {
             result = await _enrollment.AddHostAsync(
-                new AddHostRequest(nodeRef, name ?? nodeRef, address, port, region, provider),
+                new AddHostRequest(nodeRef, name ?? nodeRef, address, port, region, provider, allowPorts),
                 Actor,
                 HttpContext.TraceIdentifier,
                 cancellationToken);

@@ -118,6 +118,13 @@ public sealed partial class StepExecutor
             // cannot be modified — S5 accepts 443 and redirects it to the 7443 listener.
             data["ubag_allow_ports"] = StepExecutor.TrustListenerPort.ToString(CultureInfo.InvariantCulture) + ",443";
         }
+
+        if (step == EnrollStep.Firewall && !string.IsNullOrWhiteSpace(host.ExtraAllowPorts))
+        {
+            // A host that also serves something else (a co-tenant service on the same machine) keeps
+            // those ports open for the manager and the operator only, never for the whole internet.
+            data["fleet_extra_allow_ports"] = host.ExtraAllowPorts;
+        }
         var request = BuildRequest(step, host, owner, managerKey, null, data);
         var check = await _provisioner.CheckAsync(request, cancellationToken);
         if (check.Success && check.Satisfied)

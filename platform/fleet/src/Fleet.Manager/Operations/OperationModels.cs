@@ -163,13 +163,14 @@ public sealed record HostView(
     string? HostKeyFingerprint,
     DateTimeOffset? HostKeyPinnedAt,
     string? Alert,
+    string ExtraAllowPorts,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt)
 {
     public static HostView From(HostEntity h) => new(
         h.Id, h.NodeRef, h.DisplayName, h.Address, h.SshPort, h.Lifecycle, h.Region, h.Provider, h.Os, h.Arch,
         h.CpuCores, h.MemMib, h.DiskGib, h.ApiNodeId, h.AgentDigest, h.DesiredRevision, h.AppliedRevision,
-        h.LastStatusAt, h.HostKeyAlgo, h.HostKeySha256, h.HostKeyPinnedAt, h.Alert, h.CreatedAt, h.UpdatedAt);
+        h.LastStatusAt, h.HostKeyAlgo, h.HostKeySha256, h.HostKeyPinnedAt, h.Alert, h.ExtraAllowPorts, h.CreatedAt, h.UpdatedAt);
 }
 
 public sealed record OperationStepView(
