@@ -78,7 +78,7 @@ Community, commercial, and support:
 - `/billing`, `/billing/plans`, `/billing/upgrade`, `/billing/score-guarantee`, `/billing/referral`, `/pricing`, `/freeze`, `/referral`
 - `/marketplace`, `/marketplace/packages`, `/private-speaking`, `/private-speaking/success`, `/private-speaking/cancel`, `/tutoring`, `/exam-booking`
 - `/achievements`, `/achievements/certificate`, `/achievements/certificates`, `/leaderboard`
-- `/settings`, `/settings/[section]`, `/settings/ai`, `/settings/reminders`, `/settings/sessions`
+- `/settings`, `/settings/[section]`, `/settings/reminders`, `/settings/sessions`
 - `/score-calculator`, `/exam-guide`, `/feedback-guide`, `/test-day`, `/ielts-guide`, `/history`
 
 Support and account routes include `/sign-in`, `/register`, `/register/success`, `/forgot-password`, `/forgot-password/verify`, `/reset-password`, `/reset-password/success`, `/verify-email`, `/mfa/challenge`, `/mfa/setup`, `/mfa/recovery`, `/auth/callback/[provider]`, `/terms`, and `/privacy`.
@@ -97,7 +97,7 @@ The detailed sections below still describe the original core preparation loop. T
 - Grammar: server-authoritative lessons and topic routes, governed by admin authoring, entitlement, and grounded AI draft policy.
 - Pronunciation and Recalls: pronunciation drills and discrimination routes exist, while learner navigation emphasizes Recalls as the integrated recall/pronunciation surface.
 - AI Conversation: session and result routes backed by server-authoritative ASR/TTS/AI provider policy and admin scenario management; learner availability depends on published scenarios/task types and entitlement.
-- Learner AI Settings: BYOK credentials, usage, preferences, and credits live under `/settings/ai` and `/v1/me/ai/*`, with user-derived identity, credential validation throttling, per-feature overrides, platform fallback behavior, and quota/credit visibility.
+- Learner AI: candidates have no AI settings page, key custody or routing choice (removed 2026-10-19); only usage and credits are served under `/v1/me/ai/usage` and `/v1/me/ai/credits`, with user-derived identity.
 - Vocabulary: browse, terms, flashcards, quiz, history, admin import, and AI draft support.
 - Lessons and Strategies: video/program discovery and strategy guide surfaces, some feature-flagged through learner navigation.
 - Writing analytics: route and UI exist, but the learner-facing page currently uses deterministic seed weakness data until a learner weaknesses API ships.
@@ -120,7 +120,7 @@ The detailed sections below still describe the original core preparation loop. T
 | Community / Review | `implemented` | peer, expert, and escalation support | moderation and escalation governance determine operational quality |
 | Commercial workflows | `implemented` | billing, marketplace, private speaking, tutoring | entitlement/payment behavior must be checked per release |
 | Gamification | `implemented` | achievements, certificates, leaderboard | proof artifacts depend on canonical progress data |
-| Learner AI settings | `implemented` | BYOK credentials, usage, preferences, credits | credential custody, fallback policy, and quotas are security-sensitive |
+| Learner AI usage | `implemented` | usage snapshot and credits only; no BYOK, preferences or settings page (removed 2026-10-19) | usage and credit visibility must match admin policy |
 
 ## 1. Onboarding
 
@@ -1185,32 +1185,18 @@ The detailed sections below still describe the original core preparation loop. T
   - speaking audio experience
   - readiness target logic
 
-## 16. Learner AI Settings
+## 16. Learner AI Usage (no learner-managed AI settings)
 
-- Status: `implemented`
-- Purpose: Let learners manage AI credential custody, provider preferences, usage visibility, and credit balances.
-- Business logic served: Supports BYOK/platform-fallback choices without accepting arbitrary user IDs from input.
+- Status: `implemented`; learner AI settings were **removed on 2026-10-19** (owner directive).
+- Purpose: Candidates never see or manage AI provider keys, routing or fallback. All AI is platform-managed. Settings has no AI entry, `/settings/ai` redirects to `/settings`, and the credential and preference routes under `/v1/me/ai` no longer exist.
 - Location:
-  - `/settings/ai`
-  - `/v1/me/ai/credentials`
   - `/v1/me/ai/usage`
-  - `/v1/me/ai/preferences`
   - `/v1/me/ai/credits`
-- Who uses it: Learners using AI-supported features where policy permits personal provider preferences.
-- Main inputs:
-  - provider code and API key for BYOK credentials
-  - model allowlist
-  - AI preference mode
-  - per-feature override JSON
 - Main outputs:
-  - credential list and key hints
   - usage/quota snapshot
-  - stored preference row
   - credit balance and ledger entries
 - Important constraints:
   - user identity is derived from the authenticated token, not from request body input
-  - credential creation uses the AI credential validation rate limiter
-  - platform-only AI features can still refuse BYOK even when learner credentials exist
   - usage and credit visibility must match admin AI quota and billing policy
 
 ## Learner QA Focus Areas

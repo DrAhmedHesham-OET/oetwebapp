@@ -927,6 +927,20 @@ html[data-keyboard-hints='true'] [data-kbd-hint] {
   display: inline-flex;
 }
 
+/* Windows desktop shell: WebView2 runs with --disable-gpu-compositing (src-tauri/src/lib.rs,
+   required so screen-capture protection also covers video), so every backdrop-filter is a
+   CPU blur that re-runs whenever anything behind it repaints. The sidebar and top nav are
+   permanent glass layers, so opening Ctrl+K (a full-viewport overlay that also blurs the
+   page) and every keystroke redrew them: the palette felt seconds slow on desktop while
+   the browser, which has a GPU compositor, was instant. Drop the blur on this shell only;
+   the surfaces keep their translucent fill and look the same without it. Unlayered so it
+   beats the Tailwind utilities and .glass-panel in their layers. */
+html[data-runtime-kind='desktop'][data-desktop-platform='win32'] .glass-panel,
+html[data-runtime-kind='desktop'][data-desktop-platform='win32'] [class*='backdrop-blur'] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 /* ------------------------------------------------------------------------- *
  * Writing V2 annotation overlay
  *

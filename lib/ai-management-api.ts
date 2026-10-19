@@ -28,7 +28,6 @@ export type AiQuotaPeriod = 'Monthly' | 'Daily' | 'Weekly' | 'Rolling30d' | 'Nev
 export type AiQuotaRolloverPolicy = 'Expire' | 'RolloverCapped' | 'RolloverFull';
 export type AiOveragePolicy = 'Deny' | 'AllowWithCharge' | 'AutoUpgrade' | 'DegradeToSmallerModel';
 export type AiKillSwitchScope = 'PlatformKeysOnly' | 'AllCalls';
-export type AiCredentialMode = 'Auto' | 'ByokOnly' | 'PlatformOnly';
 export type AiProviderDialect =
   | 'OpenAiCompatible'
   | 'Anthropic'
@@ -245,17 +244,6 @@ export interface AiUserPolicySnapshot {
   aiDisabled: boolean;
   killSwitchActive: boolean;
   killSwitchScope: AiKillSwitchScope;
-}
-
-export interface AiCredentialItem {
-  id: string;
-  providerCode: string;
-  keyHint: string;
-  status: AiCredentialStatus;
-  modelAllowlistCsv: string | null;
-  createdAt: string;
-  lastUsedAt: string | null;
-  cooldownUntil: string | null;
 }
 
 export interface AiCreditLedgerRow {
@@ -809,24 +797,11 @@ export const removeAiUserOverride = (userId: string) =>
 // Learner — credentials, preferences, usage snapshot, credits
 // ═════════════════════════════════════════════════════════════════════════
 
-export const fetchMyAiCredentials = () => aiApi<AiCredentialItem[]>('/v1/me/ai/credentials');
-export const saveMyAiCredential = (body: { providerCode: string; apiKey: string; modelAllowlistCsv?: string }) =>
-  aiApi<{ id: string; keyHint: string; providerCode: string }>('/v1/me/ai/credentials', {
-    method: 'POST', body: JSON.stringify(body),
-  });
-export const revokeMyAiCredential = (id: string) =>
-  aiApi<void>(`/v1/me/ai/credentials/${id}`, { method: 'DELETE' });
-
+// Candidates never manage provider keys or routing preferences (owner directive
+// 2026-10-19): all AI is platform-managed, so only usage and credits remain.
 export const fetchMyAiUsage = () => aiApi<AiUserPolicySnapshot>('/v1/me/ai/usage');
 export const fetchMyAiCredits = () =>
   aiApi<{ balance: AiCreditBalance; entries: AiCreditLedgerRow[] }>('/v1/me/ai/credits');
-
-export const fetchMyAiPreferences = () =>
-  aiApi<{ userId: string; mode: AiCredentialMode; allowPlatformFallback: boolean; perFeatureOverridesJson: string; updatedAt: string }>(
-    '/v1/me/ai/preferences',
-  );
-export const updateMyAiPreferences = (body: { mode: AiCredentialMode; allowPlatformFallback: boolean; perFeatureOverridesJson?: string }) =>
-  aiApi<unknown>('/v1/me/ai/preferences', { method: 'PUT', body: JSON.stringify(body) });
 
 
 // ═════════════════════════════════════════════════════════════════════════
