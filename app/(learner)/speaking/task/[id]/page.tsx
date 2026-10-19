@@ -731,7 +731,7 @@ function LiveSpeakingTaskContent() {
 
   return (
     <AppShell pageTitle={card?.title ?? 'Speaking Task'} workspaceRole="learner" distractionFree className="px-3 sm:px-4 lg:px-6">
-    <div className="mx-auto flex min-h-[calc(100vh-7rem)] w-full max-w-[1280px] flex-col overflow-hidden rounded-2xl border border-border/80 bg-surface text-navy shadow-sm">
+    <div className="mx-auto flex min-h-[calc(var(--app-viewport-height,100dvh)-7rem)] w-full max-w-[1280px] flex-col overflow-hidden rounded-2xl border border-border/80 bg-surface text-navy shadow-sm">
       {mockAttemptId || speakingMockSessionId ? (
         <div
           role="status"
@@ -858,6 +858,16 @@ function LiveSpeakingTaskContent() {
 
       {/* Bottom Controls */}
       <footer className="fixed bottom-0 left-0 right-0 z-40 border-t border-border/40 bg-surface/80 px-4 sm:px-8 py-5 pb-[calc(1.25rem+var(--safe-area-inset-bottom))] backdrop-blur-2xl shadow-[0_-10px_40px_rgba(0,0,0,0.02)]">
+        {/* The submit error gets its own full-width row: inside the centred control column it was wider
+            than a phone and ran over the Cancel button. */}
+        {submitError ? (
+          <div className="mx-auto mb-3 flex max-w-md flex-col items-center gap-2">
+            <p role="alert" className="w-full rounded-lg border border-danger/20 bg-danger/10 px-3 py-1.5 text-center text-xs font-bold leading-relaxed text-danger-strong">
+              {submitError}
+            </p>
+            {micPermissionDenied && <OpenAppSettingsButton />}
+          </div>
+        ) : null}
         <div className="max-w-5xl mx-auto flex items-center justify-between relative">
           <button 
             onClick={handleStop}
@@ -890,16 +900,7 @@ function LiveSpeakingTaskContent() {
                 </span>
               ) : 'Submit Recording'}
             </Button>
-            {submitError ? (
-              <>
-                <p role="alert" className="max-w-sm text-center text-xs font-bold leading-relaxed text-danger-strong bg-danger/10 px-3 py-1.5 rounded-lg border border-danger/20">
-                  {submitError}
-                </p>
-                {micPermissionDenied && <OpenAppSettingsButton />}
-              </>
-            ) : (
-              <p className="tile-label sm:text-3xs text-muted opacity-80">OET Speaking Simulation</p>
-            )}
+            <p className="tile-label sm:text-3xs text-muted opacity-80">OET Speaking Simulation</p>
           </div>
 
           <div className="w-12 h-12 sm:w-14 sm:h-14" /> {/* Spacer for balance */}
@@ -925,7 +926,7 @@ function LiveSpeakingTaskContent() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="speaking-stop-dialog-title"
-              className="relative max-h-[calc(100dvh-2rem-var(--safe-area-inset-top)-var(--safe-area-inset-bottom))] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-surface p-8 shadow-2xl"
+              className="relative max-h-[calc(100dvh-2rem-var(--safe-area-inset-top)-var(--safe-area-inset-bottom))] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-surface p-5 shadow-2xl sm:p-8"
             >
               <AlertCircle className="w-8 h-8 text-danger-strong mb-4" aria-hidden />
               <h3 id="speaking-stop-dialog-title" className="text-2xl font-black mb-2">Stop Practice?</h3>
@@ -961,7 +962,7 @@ function LiveSpeakingTaskContent() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="speaking-submit-dialog-title"
-              className="relative max-h-[calc(100dvh-2rem-var(--safe-area-inset-top)-var(--safe-area-inset-bottom))] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-surface p-8 shadow-2xl"
+              className="relative max-h-[calc(100dvh-2rem-var(--safe-area-inset-top)-var(--safe-area-inset-bottom))] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-surface p-5 shadow-2xl sm:p-8"
             >
               <CheckCircle2 className="w-8 h-8 text-success-strong mb-4" aria-hidden />
               <h3 id="speaking-submit-dialog-title" className="text-2xl font-black mb-2">Finish Task?</h3>

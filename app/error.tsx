@@ -15,7 +15,7 @@ export default function Error({
   }, [error]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6">
+    <div className="flex min-h-[var(--app-viewport-height,100dvh)] items-center justify-center p-6 pt-[calc(1.5rem+var(--safe-area-inset-top))] pb-[calc(1.5rem+var(--safe-area-inset-bottom))]">
       <ErrorState
         className="w-full max-w-md"
         message={`Unable to complete this action. Retry this page or contact support if the problem persists.${error.digest ? ` Support ref ${error.digest}.` : ''}`}

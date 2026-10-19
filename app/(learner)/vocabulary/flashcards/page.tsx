@@ -195,7 +195,7 @@ export default function FlashcardsPage() {
                 <>
                   <div className="mb-4 eyebrow text-primary">Word</div>
                   <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
-                    <span className="text-3xl font-bold text-navy">{card.term}</span>
+                    <span className="break-words text-center text-3xl font-bold text-navy">{card.term}</span>
                     <RecallTierBadge count={card.examFrequencyCount ?? 0} occurrences={card.recallSetOccurrences} />
                   </div>
                   {card.ipaPronunciation && <div className="text-sm italic text-muted">{card.ipaPronunciation}</div>}

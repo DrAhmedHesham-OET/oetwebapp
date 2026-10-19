@@ -490,7 +490,7 @@ function CheckoutReviewContent() {
   }
 
   return (
-    <main className="min-h-screen bg-background-light text-navy">
+    <main className="page-safe-frame bg-background-light text-navy">
       <section className="border-b border-border bg-surface">
         <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
           <Link href="/catalog" className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-navy">
@@ -500,7 +500,7 @@ function CheckoutReviewContent() {
             <div>
               <p className="text-xs font-semibold uppercase text-primary">Secure checkout</p>
               <h1 className="mt-1 text-3xl font-semibold tracking-tight">Choose how you&apos;d like to pay</h1>
-              <p className="mt-2 text-sm text-muted">Pick a payment route on the left — your order summary is on the right.</p>
+              <p className="mt-2 text-sm text-muted">Pick a payment route, then review your order summary.</p>
             </div>
             <div className="inline-flex items-center gap-2 rounded-lg border border-border bg-background-light px-3 py-2 text-sm">
               <ShieldCheck className="h-4 w-4 text-success-strong" /> Secure checkout
@@ -645,7 +645,7 @@ function CheckoutReviewContent() {
                         <iframe
                           title="Secure payment"
                           src={embedUrl}
-                          className="h-[640px] w-full rounded-xl border border-border bg-white"
+                          className="h-[min(640px,calc(var(--app-viewport-height,100dvh)-8rem))] w-full rounded-xl border border-border bg-white"
                           allow="payment *"
                           referrerPolicy="origin"
                           onError={() => {
@@ -748,7 +748,7 @@ function CheckoutReviewContent() {
                     type="text"
                     autoComplete="off"
                     spellCheck={false}
-                    className="min-h-11 w-full min-w-0 rounded-lg border border-border bg-background-light px-3 py-2 text-sm text-navy outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
+                    className="min-h-11 w-full min-w-0 rounded-lg border border-border bg-background-light px-3 py-2 text-base text-navy outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 sm:text-sm"
                     value={couponCode}
                     onChange={(event) => setCouponCode(event.target.value)}
                     placeholder="Optional"
@@ -823,8 +823,8 @@ function PlanBlockedScreen({
     : `${registeredAs} We have not finished building this package's content for your profession, so we cannot sell it to you yet. Message us on WhatsApp — we will tell you when it is ready, or point you at a package that already fits.`;
 
   return (
-    <main className="min-h-screen bg-background-light text-navy">
-      <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6">
+    <main className="page-safe-frame bg-background-light text-navy">
+      <div className="mx-auto max-w-2xl px-4 py-8 sm:px-6 sm:py-12">
         <Link href="/catalog" className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-navy">
           <ArrowLeft className="h-4 w-4" /> Back to catalogue
         </Link>
@@ -902,7 +902,7 @@ function Row({ label, value, strong = false }: { label: string; value: string; s
 
 function CheckoutReviewSkeleton() {
   return (
-    <main className="min-h-screen bg-background-light p-8">
+    <main className="page-safe-frame bg-background-light p-4 sm:p-8">
       <div className="mx-auto max-w-4xl space-y-4">
         <Skeleton className="h-24 rounded-lg" />
         <Skeleton className="h-72 rounded-lg" />

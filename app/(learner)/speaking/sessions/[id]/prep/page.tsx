@@ -120,12 +120,13 @@ export default function SpeakingSessionPrepPage() {
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-background-light">
-      <header className="border-b border-border bg-surface px-4 py-3">
+      {/* Self-chromed page: it owns the status-bar inset (edge-to-edge on Android 15+ / iOS notch). */}
+      <header className="border-b border-border bg-surface pb-3 pt-[calc(0.75rem+var(--safe-area-inset-top))] ps-[max(1rem,var(--safe-area-inset-left))] pe-[max(1rem,var(--safe-area-inset-right))]">
         <p className="eyebrow text-muted">Speaking · Preparation</p>
         <h1 className="truncate text-base font-bold text-foreground sm:text-lg">{session.card.scenarioTitle}</h1>
       </header>
 
-      <main className="mx-auto grid w-full max-w-5xl flex-1 gap-4 p-4 lg:grid-cols-[1fr_minmax(240px,320px)]">
+      <main className="mx-auto grid w-full max-w-5xl flex-1 gap-4 p-4 ps-[max(1rem,var(--safe-area-inset-left))] pe-[max(1rem,var(--safe-area-inset-right))] lg:grid-cols-[1fr_minmax(240px,320px)]">
         <SpeakingRoleCard {...roleCardPropsFrom(session.card)} />
         <aside className="flex flex-col gap-3">
           <PrepCountdown durationSeconds={prepSeconds} onComplete={() => void beginRolePlay()} size="md" />
@@ -135,7 +136,7 @@ export default function SpeakingSessionPrepPage() {
         </aside>
       </main>
 
-      <div className="sticky bottom-0 z-10 border-t border-border bg-surface px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+      <div className="sticky bottom-0 z-10 border-t border-border bg-surface pt-3 pb-[calc(0.75rem+var(--safe-area-inset-bottom))] ps-[max(1rem,var(--safe-area-inset-left))] pe-[max(1rem,var(--safe-area-inset-right))]">
         <div className="mx-auto w-full max-w-5xl space-y-2">
           {transitionError ? (
             <p role="alert" className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-strong">

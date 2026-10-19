@@ -74,21 +74,20 @@ export function PageSkeleton({ className }: { className?: string }) {
       aria-busy="true"
       aria-label="Loading page"
     >
-      <div className="rounded-surface border border-border bg-surface px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-hidden="true">
-        <div className="space-y-4">
-          <div className="flex items-start gap-4">
-            <Skeleton variant="circle" className="h-12 w-12" />
-            <div className="min-w-0 flex-1 space-y-3">
-              <Skeleton className="h-3 w-32 rounded-full" />
-              <Skeleton className="h-8 w-80 max-w-full" />
-              <Skeleton lines={2} className="max-w-2xl" />
-            </div>
+      {/* Same mobile sizes as LearnerPageHero (px-3 py-3, 32px icon, chips in a row) so the swap does not shift. */}
+      <div className="rounded-2xl border border-border bg-surface px-3 py-3 shadow-sm sm:rounded-surface sm:px-6 sm:py-6" aria-hidden="true">
+        <div className="flex items-start gap-2.5 sm:gap-4">
+          <Skeleton variant="circle" className="h-8 w-8 sm:h-12 sm:w-12" />
+          <div className="min-w-0 flex-1 space-y-2 sm:space-y-3">
+            <Skeleton className="h-3 w-32 rounded-full" />
+            <Skeleton className="h-6 w-80 max-w-full sm:h-8" />
+            <Skeleton lines={2} className="max-w-2xl" />
           </div>
-          <div className="flex flex-wrap gap-3">
-            <Skeleton className="h-14 w-full sm:w-44 rounded-2xl" />
-            <Skeleton className="h-14 w-full sm:w-44 rounded-2xl" />
-            <Skeleton className="h-14 w-full sm:w-44 rounded-2xl" />
-          </div>
+        </div>
+        <div className="mt-2.5 flex flex-wrap gap-1.5 sm:mt-4 sm:gap-2.5">
+          <Skeleton className="h-11 min-w-0 flex-1 basis-[108px] rounded-xl sm:h-14 sm:basis-[140px] sm:rounded-2xl" />
+          <Skeleton className="h-11 min-w-0 flex-1 basis-[108px] rounded-xl sm:h-14 sm:basis-[140px] sm:rounded-2xl" />
+          <Skeleton className="h-11 min-w-0 flex-1 basis-[108px] rounded-xl sm:h-14 sm:basis-[140px] sm:rounded-2xl" />
         </div>
       </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3" aria-hidden="true">

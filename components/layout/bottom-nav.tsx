@@ -34,7 +34,13 @@ export function BottomNav({ className, items = mobileNavItems }: { className?: s
 
   return (
     <motion.nav
-      className={cn('lg:hidden fixed inset-x-2 z-40 glass-panel rounded-[1.25rem] border-border/60 px-1 py-1 shadow-[0_18px_40px_rgba(15,23,42,0.18)] keyboard-safe-floating-bottom', className)}
+      className={cn(
+        // Floating pill, centred and capped so it never stretches across a tablet; the surface is
+        // near-opaque so page text cannot show through the labels; side offsets honour landscape insets.
+        'lg:hidden fixed z-40 mx-auto max-w-md bottom-bar-surface rounded-[1.25rem] border border-border/60 px-1 py-1 shadow-[0_18px_40px_rgba(15,23,42,0.18)] keyboard-safe-floating-bottom',
+        'start-[max(0.5rem,var(--safe-area-inset-left))] end-[max(0.5rem,var(--safe-area-inset-right))]',
+        className,
+      )}
       aria-label="Mobile navigation"
       layout={!reducedMotion}
       {...bottomNavMotion}
@@ -51,7 +57,7 @@ export function BottomNav({ className, items = mobileNavItems }: { className?: s
                   void triggerImpactHaptic('LIGHT');
                 }}
                 className={cn(
-                  'pressable relative flex min-h-12 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-[0.85rem] px-1 py-0.5 text-3xs font-semibold leading-none',
+                  'pressable relative flex min-h-12 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-[0.85rem] px-1 py-0.5 text-2xs font-semibold leading-none',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                   active ? 'text-white shadow-md' : 'text-muted hover-primary',
                 )}

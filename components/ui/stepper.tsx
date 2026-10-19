@@ -77,7 +77,8 @@ export function Stepper({ steps, currentStep, className, orientation = 'horizont
                 )}
               </AnimatePresence>
             </motion.div>
-            <div className={cn(!isVertical && 'hidden sm:block')}>
+            {/* Phones show only the current step's label, so the learner always knows which step they are on. */}
+            <div className={cn(!isVertical && !isCurrent && 'hidden sm:block')}>
               <p className={cn('text-xs font-semibold', isCurrent ? 'text-primary' : isComplete ? 'text-navy' : 'text-muted')}>
                 {step.label}
               </p>

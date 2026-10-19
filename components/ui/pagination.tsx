@@ -185,7 +185,7 @@ function PageNumbers({
             onClick={() => onPageChange(item)}
             aria-current={item === currentPage ? 'page' : undefined}
             className={cn(
-              'inline-flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-sm font-medium transition-colors',
+              'inline-flex h-11 min-w-11 items-center justify-center rounded-md px-2 text-sm font-medium transition-colors sm:h-8 sm:min-w-8',
               item === currentPage
                 ? 'bg-primary text-white dark:bg-violet-700'
                 : 'text-muted hover:bg-muted/10 hover:text-foreground',

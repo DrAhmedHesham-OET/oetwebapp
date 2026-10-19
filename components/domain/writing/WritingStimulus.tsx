@@ -79,7 +79,7 @@ export function WritingStimulus({
       </div>
       <div className="flex-1 overflow-auto overscroll-contain px-4 py-5">
         <article
-          className="mx-auto rounded-sm border border-border bg-white px-8 py-9 text-navy shadow-[0_1px_3px_rgba(15,23,42,0.08),0_8px_24px_-12px_rgba(15,23,42,0.25)]"
+          className="mx-auto rounded-sm border border-border bg-white px-4 py-5 text-navy shadow-[0_1px_3px_rgba(15,23,42,0.08),0_8px_24px_-12px_rgba(15,23,42,0.25)] sm:px-8 sm:py-9"
           style={{ width: '100%', maxWidth: '640px' }}
         >
           {caseNotes.length > 0 ? (

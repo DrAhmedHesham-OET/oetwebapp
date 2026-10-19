@@ -126,17 +126,21 @@ function DashboardSubscriptionStrip({
   const expiryDate = entitlement?.expiresAt ?? subscription?.nextRenewalAt ?? null;
   const planName = subscription?.planName ?? 'No active subscription';
   const statusLabel = subscriptionStatusLabel(subscription, entitlement);
+  // The billing interval is an enum ("one_time"); show it as words, never the raw identifier.
+  const intervalLabel = subscription ? subscription.interval.replace(/_/g, '-') : '';
   const priceLabel = subscription
-    ? `${formatMoney(subscription.price, { currency: subscription.currency })} / ${subscription.interval}`
+    ? `${formatMoney(subscription.price, { currency: subscription.currency })} / ${intervalLabel}`
     : null;
+  // An "unlimited" balance is stored as a very large sentinel number; learners see the word, not 1999998.
+  const remainingLabel = (count: number, noun: string) => (count >= 100_000 ? `Unlimited ${noun}` : `${count} ${noun}`);
   const facts = [
     !isLoading && !hasError ? { icon: Timer, label: daysLeftLabel(expiryDate) } : null,
     priceLabel ? { icon: Wallet, label: priceLabel } : null,
     entitlement?.writingAssessmentsRemaining && entitlement.writingAssessmentsRemaining > 0
-      ? { icon: FilePenLine, label: `${entitlement.writingAssessmentsRemaining} writing` }
+      ? { icon: FilePenLine, label: remainingLabel(entitlement.writingAssessmentsRemaining, 'writing') }
       : null,
     entitlement?.speakingSessionsRemaining && entitlement.speakingSessionsRemaining > 0
-      ? { icon: Mic, label: `${entitlement.speakingSessionsRemaining} speaking` }
+      ? { icon: Mic, label: remainingLabel(entitlement.speakingSessionsRemaining, 'speaking') }
       : null,
     // No legacy "AI credits" chip: entitlement.aiCreditsRemaining is never decremented on
     // spend, so it overstates the balance. The ledger-backed card below is authoritative.
@@ -150,7 +154,7 @@ function DashboardSubscriptionStrip({
       // push the action surface down and accumulate CLS during hydration.
       className="flex min-h-[104px] flex-col gap-2.5"
     >
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
           <CreditCard className="h-4 w-4" aria-hidden="true" />
         </span>
@@ -161,7 +165,7 @@ function DashboardSubscriptionStrip({
           <button
             type="button"
             onClick={onReloadPaymentStatus}
-            className="shrink-0 rounded-md bg-lavender/60 px-2 py-0.5 text-2xs font-semibold text-primary transition-colors hover:bg-lavender"
+            className="touch-expand shrink-0 rounded-md bg-lavender/60 px-2 py-1 text-xs font-semibold text-primary transition-colors hover:bg-lavender"
           >
             Reload payment status
           </button>
@@ -191,7 +195,7 @@ function DashboardSubscriptionStrip({
         // Owner decision 3: eligible learners see the inclusion plainly, with a way in.
         <Link
           href="/companion"
-          className="flex items-center gap-2 rounded-lg bg-lavender/60 px-2.5 py-1.5 text-xs font-semibold text-primary ring-1 ring-primary/20 transition-colors hover:bg-lavender"
+          className="flex min-h-11 items-center gap-2 rounded-lg bg-lavender/60 px-2.5 py-1.5 text-xs font-semibold text-primary ring-1 ring-primary/20 transition-colors hover:bg-lavender"
         >
           <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="min-w-0">Includes Sami &mdash; your Personal OET Learning Companion</span>
@@ -200,7 +204,7 @@ function DashboardSubscriptionStrip({
 
       <Link
         href="/catalog"
-        className="-mx-2 inline-flex items-center gap-1 self-start rounded-lg px-2 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
+        className="touch-expand -mx-2 inline-flex items-center gap-1 self-start rounded-lg px-2 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
       >
         See all catalog <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
       </Link>

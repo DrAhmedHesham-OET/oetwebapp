@@ -6,19 +6,21 @@ type LearnerSkeletonVariant = 'hero' | 'card-grid' | 'chart-panel' | 'list' | 's
 
 function LearnerHeroSkeleton() {
   return (
-    <Card className="rounded-2xl p-5 sm:p-6" aria-hidden="true">
-      <div className="flex items-start gap-4">
-        <Skeleton variant="circle" className="h-12 w-12" />
-        <div className="min-w-0 flex-1 space-y-3">
+    // Mirrors LearnerPageHero's mobile sizes (px-3 py-3, 32px icon, chip row under both columns) so the
+    // skeleton -> hero swap does not shift the page (CLS).
+    <Card padding="none" className="rounded-2xl px-3 py-3 sm:px-6 sm:py-6" aria-hidden="true">
+      <div className="flex items-start gap-2.5 sm:gap-4">
+        <Skeleton variant="circle" className="h-8 w-8 sm:h-12 sm:w-12" />
+        <div className="min-w-0 flex-1 space-y-2 sm:space-y-3">
           <Skeleton className="h-3 w-36 rounded-full" />
-          <Skeleton className="h-8 w-full max-w-lg" />
+          <Skeleton className="h-6 w-full max-w-lg sm:h-8" />
           <Skeleton lines={2} className="max-w-2xl" />
-          <div className="flex flex-wrap gap-2.5 pt-1">
-            <Skeleton className="h-14 w-full rounded-2xl sm:w-44" />
-            <Skeleton className="h-14 w-full rounded-2xl sm:w-44" />
-            <Skeleton className="h-14 w-full rounded-2xl sm:w-44" />
-          </div>
         </div>
+      </div>
+      <div className="mt-2.5 flex flex-wrap gap-1.5 sm:mt-4 sm:gap-2.5">
+        <Skeleton className="h-11 min-w-0 flex-1 basis-[108px] rounded-xl sm:h-14 sm:basis-[140px] sm:rounded-2xl" />
+        <Skeleton className="h-11 min-w-0 flex-1 basis-[108px] rounded-xl sm:h-14 sm:basis-[140px] sm:rounded-2xl" />
+        <Skeleton className="h-11 min-w-0 flex-1 basis-[108px] rounded-xl sm:h-14 sm:basis-[140px] sm:rounded-2xl" />
       </div>
     </Card>
   );

@@ -28,6 +28,10 @@ function Toaster({ className, ...props }: ToasterProps) {
     <SonnerToaster
       theme={theme}
       position="top-right"
+      // Sonner measures from the viewport edge, so on phones the toast would sit under the status
+      // bar / notch. Offsets use the bridged safe-area tokens (0 on desktop).
+      offset={{ top: 'calc(var(--safe-area-inset-top, 0px) + 0.75rem)', right: 'calc(var(--safe-area-inset-right, 0px) + 1rem)' }}
+      mobileOffset={{ top: 'calc(var(--safe-area-inset-top, 0px) + 0.5rem)', left: 'calc(var(--safe-area-inset-left, 0px) + 0.75rem)', right: 'calc(var(--safe-area-inset-right, 0px) + 0.75rem)' }}
       expand={false}
       richColors
       closeButton

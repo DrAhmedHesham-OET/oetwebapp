@@ -93,7 +93,7 @@ export function CatalogFilters({
               onClick={() => onProfessionChange(profession)}
               aria-pressed={active}
               className={cn(
-                'rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors',
+                'min-h-10 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors',
                 active ? 'bg-primary text-white' : 'border border-border bg-surface text-muted hover:text-navy',
               )}
             >
@@ -110,7 +110,7 @@ export function CatalogFilters({
           onChange={(event) => onQueryChange(event.target.value)}
           placeholder="Search packages"
           aria-label="Search packages"
-          className="w-full rounded-lg border border-border bg-surface py-2 pl-9 pr-3 text-sm text-navy placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary"
+          className="min-h-11 w-full rounded-lg border border-border bg-surface py-2 pl-9 pr-3 text-base text-navy placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary sm:text-sm"
         />
       </div>
     </div>

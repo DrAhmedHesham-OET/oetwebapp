@@ -989,7 +989,7 @@ export default function MockSetup() {
 
           {startError ? <InlineAlert variant="error">{startError}</InlineAlert> : null}
 
-          <div className="sticky bottom-4 z-10 rounded-2xl border border-border bg-surface/95 p-3 shadow-lg backdrop-blur">
+          <div className="sticky bottom-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+0.5rem)] z-10 rounded-2xl lg:bottom-4 border border-border bg-surface/95 p-3 shadow-lg backdrop-blur">
             <Button
               onClick={handleStart}
               disabled={starting || !selectedBundle || insufficientCredits || entitlementBlocked}

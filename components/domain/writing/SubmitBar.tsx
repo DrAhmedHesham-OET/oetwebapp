@@ -38,9 +38,9 @@ export function SubmitBar({
     <div
       className={cn(
         'fixed left-0 right-0 bottom-0 z-30 border-t border-border bg-surface/95 backdrop-blur-md shadow-[0_-6px_24px_-12px_rgba(0,0,0,0.15)]',
-        'px-4 py-3 sm:px-6',
-        // safe-area for iOS
-        'pb-[max(env(safe-area-inset-bottom),0.75rem)]',
+        'py-3 ps-[max(1rem,var(--safe-area-inset-left))] pe-[max(1rem,var(--safe-area-inset-right))] sm:px-6',
+        // Clears the home indicator / Android gesture bar (token is bridged natively on Android).
+        'pb-[max(var(--safe-area-inset-bottom),0.75rem)]',
         className,
       )}
       role="region"
@@ -49,7 +49,7 @@ export function SubmitBar({
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 flex-wrap">
         <div className="flex-1 min-w-0">
           {helperText ? (
-            <p className="text-xs text-muted truncate" id="submit-bar-helper">
+            <p className="line-clamp-2 text-xs text-muted" id="submit-bar-helper">
               {helperText}
             </p>
           ) : null}

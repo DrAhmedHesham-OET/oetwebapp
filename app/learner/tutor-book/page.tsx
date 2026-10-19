@@ -50,8 +50,8 @@ export default function TutorBookPage() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-background p-4 sm:p-12">
-        <div className="mx-auto max-w-2xl rounded-2xl border border-border bg-surface p-8 text-center">
+      <div className="page-safe-frame bg-background p-4 sm:p-12">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-border bg-surface p-5 text-center sm:p-8">
           <h1 className="text-xl font-bold text-navy">Sign in to read The Tutor Book</h1>
           <p className="mt-2 text-sm text-muted">This module is available only to buyers with an active enrolment.</p>
         </div>
@@ -61,8 +61,8 @@ export default function TutorBookPage() {
 
   if (forbidden) {
     return (
-      <div className="min-h-screen bg-background p-4 sm:p-12">
-        <div className="mx-auto max-w-2xl rounded-2xl border border-border bg-surface p-8 text-center">
+      <div className="page-safe-frame bg-background p-4 sm:p-12">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-border bg-surface p-5 text-center sm:p-8">
           <BookOpen className="mx-auto h-12 w-12 text-muted opacity-50" aria-hidden="true" />
           <h1 className="mt-4 text-xl font-bold text-navy">The Tutor Book is locked</h1>
           <p className="mt-2 text-sm text-muted">
@@ -80,8 +80,8 @@ export default function TutorBookPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background text-navy">
-      <header className="border-b border-border bg-gradient-to-r from-oet-navy to-oet-teal px-4 py-8 text-white sm:px-6">
+    <div className="page-safe-frame bg-background text-navy">
+      <header className="border-b border-border bg-gradient-to-r from-oet-navy to-oet-teal px-4 py-6 text-white sm:px-6 sm:py-8">
         <div className="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold">OET 2026 · Reader</p>

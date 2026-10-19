@@ -164,7 +164,7 @@ export function CatalogStorefront({ variant }: CatalogStorefrontProps) {
     return (
       <div className="space-y-6">
         <CatalogHero config={config} />
-        <div className="rounded-2xl border border-border bg-surface p-8 text-center text-muted">{error}</div>
+        <div className="rounded-2xl border border-border bg-surface p-5 text-center text-muted sm:p-8">{error}</div>
       </div>
     );
   }
@@ -188,7 +188,7 @@ export function CatalogStorefront({ variant }: CatalogStorefrontProps) {
       ) : null}
 
       {groups.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-surface p-10 text-center">
+        <div className="rounded-2xl border border-border bg-surface p-6 text-center sm:p-10">
           <p className="text-sm text-muted">No packages match your filters right now.</p>
         </div>
       ) : (

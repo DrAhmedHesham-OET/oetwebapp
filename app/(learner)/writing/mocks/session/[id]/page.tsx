@@ -14,6 +14,7 @@ import { WritingTimerV2 } from '@/components/domain/writing/WritingTimerV2';
 import { WordCounter } from '@/components/domain/writing/WordCounter';
 import { SubmitBar } from '@/components/domain/writing/SubmitBar';
 import { WritingStimulus } from '@/components/domain/writing/WritingStimulus';
+import { WritingPaneSwitch, type WritingPane } from '@/components/domain/writing/WritingPaneSwitch';
 import type { Highlight } from '@/components/domain/writing/WritingStimulusViewer';
 import { WritingReadingWindowOverlay } from '@/components/domain/writing/WritingReadingWindowOverlay';
 import { DraftConflictNotice, DraftSaveStatus } from '@/components/domain/writing/DraftSaveStatus';
@@ -83,6 +84,14 @@ function WritingMockSessionInner() {
   const [previousText, setPreviousText] = useState<string | null>(null);
   const [draftLoadFailed, setDraftLoadFailed] = useState(false);
   const [draftAttempt, setDraftAttempt] = useState(0);
+  // Phones show one panel at a time (case notes OR the letter). Reading starts on the notes and the writing
+  // window opens on the letter; the learner can flip at any time. Adjusted during render, not in an effect.
+  const [pane, setPane] = useState<WritingPane>('notes');
+  const [panePhase, setPanePhase] = useState(phase);
+  if (panePhase !== phase) {
+    setPanePhase(phase);
+    if (phase === 'writing') setPane('letter');
+  }
   const sync = useWritingDraftSync({ scenarioId: session?.scenarioId ?? '', mode: 'mock', userId, baseline });
   const { update: updateDraft, discard: discardDraft } = sync;
   // Last highlights JSON persisted to the server (avoids redundant autosaves).
@@ -465,10 +474,20 @@ function WritingMockSessionInner() {
           onDismissPrevious={() => setPreviousText(null)}
         />
 
+        <WritingPaneSwitch
+          // Once the letter is locked the result actions live in the letter panel, so it always shows.
+          value={locked ? 'letter' : pane}
+          onChange={setPane}
+          notesLabel={t('writing.mocks.session.caseNotesLabel')}
+          letterLabel={t('writing.mocks.session.editorLabel')}
+        />
+
         <div className="grid gap-4 lg:grid-cols-2">
           <section
+            id="writing-pane-notes"
+            role="tabpanel"
             aria-label={t('writing.mocks.session.caseNotesLabel')}
-            className="min-h-[60vh] overflow-hidden rounded-2xl border border-border bg-surface"
+            className={`min-h-[60dvh] overflow-hidden rounded-2xl border border-border bg-surface${pane === 'notes' && !locked ? '' : ' max-lg:hidden'}`}
             // Case notes are OET-authored English content (spec §32) — force LTR.
             dir="ltr"
           >
@@ -481,7 +500,12 @@ function WritingMockSessionInner() {
             />
           </section>
 
-          <section aria-label={t('writing.mocks.session.editorLabel')} className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
+          <section
+            id="writing-pane-letter"
+            role="tabpanel"
+            aria-label={t('writing.mocks.session.editorLabel')}
+            className={`flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4${pane === 'letter' || locked ? '' : ' max-lg:hidden'}`}
+          >
             {locked ? (
               <div className="flex min-h-[60vh] flex-col">
                 <div

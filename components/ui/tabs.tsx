@@ -61,7 +61,8 @@ export function Tabs({ tabs, activeTab, onChange, className, scrollable = true, 
     <div
       className={cn(
         'inline-flex w-full items-center gap-2 rounded-2xl border border-border bg-background-light p-2',
-        scrollable ? 'flex-nowrap overflow-x-auto scrollbar-hide [-webkit-overflow-scrolling:touch]' : 'flex-wrap',
+        // The right-edge fade tells the learner the row scrolls (the scrollbar is hidden); it only fades the end padding.
+        scrollable ? 'flex-nowrap overflow-x-auto scrollbar-hide [-webkit-overflow-scrolling:touch] [mask-image:linear-gradient(to_right,#000_calc(100%_-_1.75rem),transparent)]' : 'flex-wrap',
         className,
       )}
       role="tablist"

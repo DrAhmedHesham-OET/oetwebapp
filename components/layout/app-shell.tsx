@@ -47,7 +47,7 @@ export interface AppShellProps {
 
 function ShellFallback() {
   return (
-    <div className="flex min-h-screen items-center justify-center px-6">
+    <div className="flex min-h-[var(--app-viewport-height,100dvh)] items-center justify-center px-6 pt-[var(--safe-area-inset-top)] pb-[var(--safe-area-inset-bottom)]">
       <div className="page-surface w-full max-w-sm rounded-[2rem] px-6 py-8 text-center shadow-lg" role="status" aria-live="polite">
         <div className="mx-auto mb-4 h-8 w-8 rounded-full border-2 border-primary/30 border-t-primary animate-spin" aria-hidden="true" />
         <p className="text-sm font-semibold text-navy">Loading workspace...</p>
@@ -145,7 +145,8 @@ export function AppShell({
           tabIndex={-1}
           key={pathname}
           layout="position"
-          className={cn('relative z-10 flex flex-1 min-h-0 flex-col overflow-y-auto py-4 lg:py-6', className)}
+          // Focus chrome has no bottom nav, so the content clears the home indicator itself.
+          className={cn('relative z-10 flex flex-1 min-h-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain pt-4 pb-[max(1rem,var(--safe-area-inset-bottom))] lg:py-6', className)}
         >
           <ScrollReset />
           {children}
@@ -196,7 +197,7 @@ export function AppShell({
             key={pathname}
             layout="position"
             className={cn(
-              'relative flex-1 min-h-0 overflow-y-auto overscroll-contain py-4 pb-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+1rem)] scroll-pb-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+1rem)] lg:py-6 lg:pb-6 lg:scroll-pb-6',
+              'relative flex-1 min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain py-4 pb-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+1rem)] scroll-pb-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+1rem)] lg:py-6 lg:pb-6 lg:scroll-pb-6',
               navigated && !isExamOrLiveRoute(pathname) && 'page-enter',
               className,
             )}
@@ -247,7 +248,7 @@ export function AppShell({
           key={pathname}
           layout="position"
           className={cn(
-            'relative flex-1 min-h-0 overflow-y-auto overscroll-contain py-4 pb-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+1rem)] scroll-pb-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+1rem)] lg:py-6 lg:pb-6 lg:scroll-pb-6',
+            'relative flex-1 min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain py-4 pb-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+1rem)] scroll-pb-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+1rem)] lg:py-6 lg:pb-6 lg:scroll-pb-6',
             navigated && !isExamOrLiveRoute(pathname) && 'page-enter',
             className,
           )}

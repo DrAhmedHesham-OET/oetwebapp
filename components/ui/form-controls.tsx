@@ -41,7 +41,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           ref={ref}
           id={inputId}
           className={cn(
-            'rounded-control border border-border bg-background-light px-4 py-3 text-sm text-navy shadow-sm transition-[border-color,box-shadow,color,background-color] duration-200',
+            // text-base (16px) on phones: iOS Safari zooms the page when a field under 16px is focused.
+            'min-h-11 rounded-control border border-border bg-background-light px-4 py-3 text-base text-navy shadow-sm transition-[border-color,box-shadow,color,background-color] duration-200 sm:text-sm',
             'focus:outline-none focus:ring-4 focus:ring-primary/15 focus:border-primary focus:bg-surface',
             error ? 'border-danger focus:ring-danger/20' : 'hover:border-border-hover',
             className,
@@ -82,7 +83,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           ref={ref}
           id={inputId}
           className={cn(
-            'min-h-[80px] resize-y rounded-control border border-border bg-background-light px-4 py-3 text-sm text-navy shadow-sm transition-[border-color,box-shadow,color,background-color] duration-200',
+            'min-h-[80px] resize-y rounded-control border border-border bg-background-light px-4 py-3 text-base text-navy shadow-sm transition-[border-color,box-shadow,color,background-color] duration-200 sm:text-sm',
             'focus:outline-none focus:ring-4 focus:ring-primary/15 focus:border-primary focus:bg-surface',
             error ? 'border-danger focus:ring-danger/20' : 'hover:border-border-hover',
             className,
@@ -127,7 +128,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             ref={ref}
             id={inputId}
             className={cn(
-              'w-full appearance-none rounded-control border border-border bg-background-light py-3 ps-4 pe-10 text-sm text-navy shadow-sm transition-[border-color,box-shadow,color,background-color] duration-200',
+              'min-h-11 w-full appearance-none rounded-control border border-border bg-background-light py-3 ps-4 pe-10 text-base text-navy shadow-sm transition-[border-color,box-shadow,color,background-color] duration-200 sm:text-sm',
               'focus:outline-none focus:ring-4 focus:ring-primary/15 focus:border-primary focus:bg-surface',
               error ? 'border-danger focus:ring-danger/20' : 'hover:border-border-hover',
               className,

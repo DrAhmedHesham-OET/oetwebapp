@@ -58,6 +58,27 @@ function getPreferredColorScheme() {
 }
 
 /**
+ * The scheme the app is actually showing: the in-app theme toggle (next-themes puts `dark` or
+ * `light` on <html>) wins over the OS preference, so the status-bar icons match the header
+ * behind them even when the learner overrides the system theme.
+ */
+function isDarkChrome() {
+  if (!isBrowser()) {
+    return false;
+  }
+
+  const root = document.documentElement;
+  if (root.classList.contains('dark')) {
+    return true;
+  }
+  if (root.classList.contains('light')) {
+    return false;
+  }
+
+  return getPreferredColorScheme() === 'dark';
+}
+
+/**
  * Marks whether the soft keyboard is covering the viewport. The bottom nav is
  * hidden while this is true, so a missed plugin event would leave the learner
  * with no navigation at all — which is why `setViewportMetrics` re-derives it.
@@ -283,7 +304,7 @@ async function syncNativeChrome() {
   }
 
   const { StatusBar, Style } = statusBarModule;
-  const isDark = getPreferredColorScheme() === 'dark';
+  const isDark = isDarkChrome();
 
   document.documentElement.dataset.colorScheme = isDark ? 'dark' : 'light';
   document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
@@ -295,7 +316,10 @@ async function syncNativeChrome() {
     // MainActivity's WindowCompat.setDecorFitsSystemWindows(window, false) back
     // to fits-system-windows and silently break the safe-area inset bridge.
     StatusBar.setOverlaysWebView({ overlay: true }),
-    StatusBar.setStyle({ style: isDark ? Style.Light : Style.Dark }),
+    // Capacitor names the style after the BACKGROUND it suits: Style.Dark = light icons for a
+    // dark bar, Style.Light = dark icons for a light bar. The header is cream in light mode, so
+    // light mode must be Style.Light (dark clock/battery icons); the reverse made them white-on-cream.
+    StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light }),
     StatusBar.setBackgroundColor({ color: isDark ? '#07111d' : '#f7f5ef' }),
   ]);
 }
@@ -410,6 +434,18 @@ export async function initializeMobileRuntime(handlers: MobileRuntimeHandlers = 
   };
   colorSchemeQuery.addEventListener('change', colorSchemeListener);
   cleanup.push(() => colorSchemeQuery.removeEventListener('change', colorSchemeListener));
+
+  // The in-app theme toggle flips the `dark`/`light` class on <html>; re-sync the status bar then.
+  let lastChromeIsDark = isDarkChrome();
+  const themeClassObserver = new MutationObserver(() => {
+    const nowDark = isDarkChrome();
+    if (nowDark !== lastChromeIsDark) {
+      lastChromeIsDark = nowDark;
+      void syncNativeChrome();
+    }
+  });
+  themeClassObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  cleanup.push(() => themeClassObserver.disconnect());
 
   try {
     const { Keyboard } = await loadKeyboardModule();

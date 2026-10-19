@@ -130,7 +130,8 @@ export default function PracticeSessionPage() {
 
   return (
     <>
-      <div className="flex h-[calc(100vh-8rem)] flex-col">
+      {/* Phones: the viewport minus header, nav, insets and the main padding, so the player never adds a second scroll. */}
+      <div className="flex h-[calc(var(--app-viewport-height,100dvh)-8rem)] flex-col max-lg:h-[calc(var(--app-viewport-height,100dvh)-9.25rem-var(--bottom-nav-height)-var(--safe-area-inset-top)-var(--safe-area-inset-bottom))]">
         <ReadingPlayer
           mode={session.mode ?? 'drill'}
           questions={session.questions}

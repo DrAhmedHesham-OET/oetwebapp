@@ -213,7 +213,7 @@ export function WritingTaskEditor({
           onChange={(event) => setText(event.target.value)}
           rows={12}
           spellCheck={false}
-          className="w-full rounded-xl border border-border bg-background-light p-4 text-sm leading-relaxed text-navy focus:outline-none focus:ring-2 focus:ring-primary/40"
+          className="w-full rounded-xl border border-border bg-background-light p-4 text-base leading-relaxed text-navy focus:outline-none focus:ring-2 focus:ring-primary/40 sm:text-sm"
           placeholder="Write your response here…"
           aria-label={`Writing task ${position} response`}
         />

@@ -158,7 +158,7 @@ function HeaderIconButton({
   children: ReactNode;
 }) {
   const className =
-    'inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted/70 transition-colors hover:bg-background-light hover:text-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50';
+    'touch-expand inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted/70 transition-colors hover:bg-background-light hover:text-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50';
   if (href) {
     return (
       <Link href={href} onClick={onClick} aria-label={label} className={className}>

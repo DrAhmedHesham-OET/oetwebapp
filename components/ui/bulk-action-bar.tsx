@@ -53,7 +53,7 @@ export function BulkActionBar({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 18, scale: 0.98 }}
           transition={{ duration: 0.18, ease: 'easeOut' }}
-          className={cn('sticky bottom-4 z-30 mt-4 px-2 sm:px-0', className)}
+          className={cn('sticky bottom-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+0.5rem)] z-30 mt-4 px-2 sm:px-0 lg:bottom-4', className)}
         >
           <div className="mx-auto flex max-w-4xl flex-col gap-3 rounded-xl border border-border bg-surface/95 p-3 shadow-xl shadow-navy/10 backdrop-blur sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">

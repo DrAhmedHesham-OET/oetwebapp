@@ -347,7 +347,7 @@ export function WritingStimulusViewer({
   };
 
   const zoomBtn =
-    'flex h-7 w-7 items-center justify-center rounded-md border border-border text-muted transition-colors duration-150 hover:bg-background-light disabled:cursor-not-allowed disabled:opacity-40';
+    'flex h-10 w-10 items-center justify-center rounded-md border border-border text-muted transition-colors duration-150 hover:bg-background-light disabled:cursor-not-allowed disabled:opacity-40 sm:h-7 sm:w-7';
 
   return (
     <div
@@ -364,9 +364,10 @@ export function WritingStimulusViewer({
       tabIndex={-1}
     >
       {/* Toolbar */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-surface/90 px-3 py-2 backdrop-blur">
-        <span className="truncate text-sm font-bold text-navy">{title}</span>
-        <div className="flex items-center gap-2">
+      {/* Wraps on phones: the title takes its own row and the 40px tool buttons keep a comfortable tap size. */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-border bg-surface/90 px-3 py-2 backdrop-blur">
+        <span className="min-w-0 basis-full truncate text-sm font-bold text-navy sm:basis-auto">{title}</span>
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setWtool('pan')}
@@ -374,7 +375,7 @@ export function WritingStimulusViewer({
             aria-label="Hand (move page)"
             title="Hand (move page)"
             className={cn(
-              'flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-bold transition-colors duration-150',
+              'flex h-10 items-center gap-1 rounded-md border px-2.5 text-xs font-bold transition-colors duration-150 sm:h-7 sm:px-2',
               wtool === 'pan'
                 ? 'border-warning bg-warning/20 text-warning-strong'
                 : 'border-border text-muted hover:bg-background-light',
@@ -391,7 +392,7 @@ export function WritingStimulusViewer({
               aria-label="Highlighter"
               title="Highlighter"
               className={cn(
-                'flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-bold transition-colors duration-150',
+                'flex h-10 items-center gap-1 rounded-md border px-2.5 text-xs font-bold transition-colors duration-150 sm:h-7 sm:px-2',
                 markerOn
                   ? 'border-warning bg-warning/20 text-warning-strong'
                   : 'border-border text-muted hover:bg-background-light',
@@ -420,7 +421,7 @@ export function WritingStimulusViewer({
             type="button"
             onClick={() => setZoom(DEFAULT_ZOOM)}
             aria-label={`Zoom level ${zoom} percent. Activate to reset to 100 percent`}
-            className="min-w-[3.25rem] rounded-md px-1.5 py-1 text-xs font-bold tabular-nums text-muted transition-colors duration-150 hover:bg-background-light"
+            className="min-h-10 min-w-[3.25rem] rounded-md px-1.5 py-1 text-xs font-bold tabular-nums sm:min-h-0 text-muted transition-colors duration-150 hover:bg-background-light"
           >
             {zoom}%
           </button>

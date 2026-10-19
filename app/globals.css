@@ -423,6 +423,17 @@
     padding-right: max(1rem, var(--safe-area-inset-right));
   }
 
+  /* Root of a standalone full-screen page (storefront, checkout, get-app, support ...): at least the visible
+     viewport tall (dvh, never vh — mobile toolbars change vh) and clear of the status bar, notch,
+     home indicator and landscape cutouts. Replaces `min-h-screen`, which did none of that. */
+  .page-safe-frame {
+    min-height: var(--app-viewport-height, 100dvh);
+    padding-top: var(--safe-area-inset-top);
+    padding-right: var(--safe-area-inset-right);
+    padding-bottom: var(--safe-area-inset-bottom);
+    padding-left: var(--safe-area-inset-left);
+  }
+
   /* Fixed elements dock to the real bottom and must NOT be offset by the
      keyboard height. Capacitor runs KeyboardResize.Body, which resizes the <body>
      element WITHOUT changing the viewport — so `innerHeight - visualViewport.height`
@@ -471,9 +482,45 @@
     }
   }
 
+  /* On phones the Sami launcher steps to the screen edge while the learner
+     scrolls down through content, so it never sits on top of the line being
+     read; it returns on scroll-up or when scrolling stops (AiAssistantWidget
+     sets the flag). */
+  @media (width < 64rem) {
+    [data-ai-assistant-fab][data-collapsed='true'] {
+      transform: translateX(62%);
+      opacity: 0.7;
+    }
+  }
+
+  /* Bottom bars: a solid-enough surface (text must never show through it) that
+     still clears the home indicator. Used by the mobile bottom nav. */
+  .bottom-bar-surface {
+    background: color-mix(in srgb, var(--color-surface) 96%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
   .touch-target {
     min-width: 44px;
     min-height: 44px;
+  }
+
+  /* Keeps a compact control visually small while its tappable area is at least
+     44x44 CSS px (Apple HIG 44pt / WCAG 2.5.5). The transparent ::after is part
+     of the control, so taps on it activate the control. */
+  .touch-expand {
+    position: relative;
+  }
+
+  .touch-expand::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
   }
 
   .scrollbar-hide {
@@ -596,10 +643,10 @@
        rule regardless of specificity, so Android gets the bridged value and
        every other platform keeps the env() default. Nothing here is ever
        hardcoded per device. */
-    --safe-area-inset-top: env(safe-area-inset-top);
-    --safe-area-inset-right: env(safe-area-inset-right);
-    --safe-area-inset-bottom: env(safe-area-inset-bottom);
-    --safe-area-inset-left: env(safe-area-inset-left);
+    --safe-area-inset-top: env(safe-area-inset-top, 0px);
+    --safe-area-inset-right: env(safe-area-inset-right, 0px);
+    --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-area-inset-left: env(safe-area-inset-left, 0px);
     color-scheme: light;
   }
 

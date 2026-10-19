@@ -899,7 +899,7 @@ export default function PrivateSpeakingPage() {
 
       {/* Booking confirmation panel */}
       {viewMode === 'browse' && canBrowse && selectedSlot && (
-        <MotionSection className="fixed start-4 end-4 bottom-[calc(var(--bottom-nav-height)+0.5rem)] z-40 max-h-[75dvh] overflow-y-auto overscroll-contain rounded-surface border border-primary/30 bg-surface p-5 shadow-lg sm:start-auto sm:end-6 sm:max-w-md lg:bottom-6">
+        <MotionSection className="fixed start-4 end-4 bottom-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+0.5rem)] z-50 max-h-[75dvh] overflow-y-auto overscroll-contain rounded-surface border border-primary/30 bg-surface p-5 shadow-lg sm:start-auto sm:end-6 sm:max-w-md lg:bottom-6">
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="font-semibold text-navy">{rescheduleTarget ? 'Confirm Reschedule' : 'Confirm Booking'}</h2>
             <Button variant="ghost" size="sm" className="-me-2 w-11 px-0" onClick={() => { setSelectedSlot(null); setRescheduleTarget(null); }} aria-label="Close booking panel">

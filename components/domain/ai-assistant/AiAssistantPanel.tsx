@@ -146,7 +146,7 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
 
   return (
     <div
-      className="fixed bottom-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+4.25rem)] right-3 z-50 flex h-[600px] max-h-[calc(100dvh-9rem)] w-[400px] max-w-[calc(100vw-1.5rem)] flex-col rounded-2xl border border-border bg-surface shadow-xl md:w-[450px] lg:bottom-24 lg:right-6 lg:max-h-[calc(100dvh-8rem)]"
+      className="fixed bottom-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+4.25rem)] right-3 z-50 flex h-[600px] max-h-[calc(100dvh-9rem)] w-[400px] max-w-[calc(100vw-1.5rem)] flex-col rounded-2xl border border-border bg-surface shadow-xl md:w-[450px] lg:bottom-24 lg:right-6 lg:max-h-[calc(100dvh-8rem)] max-sm:inset-x-3 max-sm:bottom-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+0.5rem)] max-sm:top-[calc(4rem+var(--safe-area-inset-top))] max-sm:h-auto max-sm:max-h-none max-sm:w-auto max-sm:max-w-none"
       role="dialog"
       aria-label={assistantLabel}
     >
@@ -171,14 +171,14 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
             onClick={() => setShowThreadList((prev) => !prev)}
             aria-label="Thread list"
             aria-expanded={showThreadList}
-            className="rounded p-1 hover:bg-background-light"
+            className="touch-expand rounded p-2 hover:bg-background-light"
           >
             <List className="h-4 w-4" />
           </button>
           <button
             onClick={onClose}
             aria-label="Close"
-            className="rounded p-1 hover:bg-background-light"
+            className="touch-expand rounded p-2 hover:bg-background-light"
           >
             <X className="h-4 w-4" />
           </button>
@@ -199,7 +199,7 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
                 void createNewThread();
               }}
               aria-label="New conversation"
-              className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs hover:bg-background-light"
+              className="touch-expand flex items-center gap-1 rounded px-2 py-1 text-xs hover:bg-background-light"
             >
               <Plus className="h-3 w-3" />
               New

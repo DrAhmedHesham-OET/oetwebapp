@@ -150,7 +150,7 @@ export default function MockWritingSectionPage() {
           </section>
         </div>
 
-        <div className="sticky bottom-4 z-10 flex flex-wrap gap-3 rounded-2xl border border-border bg-surface/95 p-3 shadow-lg backdrop-blur">
+        <div className="sticky bottom-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+0.5rem)] z-10 flex flex-wrap gap-3 lg:bottom-4 rounded-2xl border border-border bg-surface/95 p-3 shadow-lg backdrop-blur">
           {phase === 'reading' ? (
             <Button variant="secondary" onClick={startEditing}>
               Start writing phase now

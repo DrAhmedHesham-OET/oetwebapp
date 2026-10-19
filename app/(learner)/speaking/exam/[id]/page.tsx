@@ -458,7 +458,8 @@ export default function SpeakingExamPage() {
   const candidateCard = cardProps ? { ...cardProps, cardNumber: undefined, slotLabel: slotLetter ?? undefined } : null;
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-8">
+    // Self-chromed page (no shell): it clears the status bar / home indicator itself.
+    <div className="mx-auto max-w-2xl pb-[calc(2rem+var(--safe-area-inset-bottom))] pt-[calc(2rem+var(--safe-area-inset-top))] ps-[max(1rem,var(--safe-area-inset-left))] pe-[max(1rem,var(--safe-area-inset-right))]">
       <header className="mb-6 flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold text-foreground">Speaking exam</h1>

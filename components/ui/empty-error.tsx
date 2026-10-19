@@ -26,7 +26,7 @@ export function EmptyState({ icon, title, description, action, className }: Empt
       role="status"
       {...motionProps}
       className={cn(
-        'flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-background-light px-6 py-12 text-center shadow-sm',
+        'flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-background-light px-4 py-8 text-center shadow-sm sm:px-6 sm:py-12',
         className,
       )}
     >
@@ -66,7 +66,7 @@ export function ErrorState({ title = 'This page could not be loaded', message = 
       role="alert"
       {...motionProps}
       className={cn(
-        'flex flex-col items-center justify-center rounded-2xl border border-danger/20 bg-danger/5 px-6 py-12 text-center shadow-sm dark:border-danger/30 dark:bg-danger/10',
+        'flex flex-col items-center justify-center rounded-2xl border border-danger/20 bg-danger/5 px-4 py-8 text-center shadow-sm sm:px-6 sm:py-12 dark:border-danger/30 dark:bg-danger/10',
         className,
       )}
     >

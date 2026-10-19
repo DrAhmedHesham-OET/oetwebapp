@@ -23,7 +23,8 @@ export function CountryCodeSelectFallback() {
         gap: 8,
         height: 54,
         padding: '0 12px',
-        width: 150,
+        // Keep identical to country-code-select.tsx so the placeholder -> real control swap does not shift.
+        width: 'clamp(112px, 36vw, 150px)',
       }}
     >
       <span aria-hidden="true">🌐</span>

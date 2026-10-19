@@ -174,11 +174,15 @@ export function RegisterForm() {
     const isValid = await form.trigger(fields);
     if (isValid) {
       setStep((current) => (current === 1 ? 2 : 3));
+      // Steps differ in height: without this a tap on "Next step" at the bottom of a long step lands mid-page
+      // on the shorter next one, with the progress header off-screen.
+      window.scrollTo({ top: 0 });
     }
   };
 
   const previousStep = () => {
     setStep((current) => (current === 3 ? 2 : 1));
+    window.scrollTo({ top: 0 });
   };
 
   useEffect(() => {

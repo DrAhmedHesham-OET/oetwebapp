@@ -149,7 +149,7 @@ export function FocusExitControl() {
     <div className="flex items-center gap-1.5">
       <button
         type="button"
-        className={cn(EXIT_CHIP_CLASS, 'h-9 w-9 !rounded-full p-0 lg:h-11 lg:w-11')}
+        className={cn(EXIT_CHIP_CLASS, 'touch-expand h-10 w-10 !rounded-full p-0 lg:h-11 lg:w-11')}
         onClick={() => requestExit('back')}
         aria-label="Go back"
       >
@@ -158,7 +158,7 @@ export function FocusExitControl() {
       <Link
         href={context.homeHref}
         prefetch={false}
-        className={cn(EXIT_CHIP_CLASS, 'h-9 rounded-full px-2.5 lg:h-11 lg:px-3.5')}
+        className={cn(EXIT_CHIP_CLASS, 'touch-expand h-10 rounded-full px-3 lg:h-11 lg:px-3.5')}
         onClick={(event) => {
           // Let the shell decide: a live attempt confirms first.
           event.preventDefault();

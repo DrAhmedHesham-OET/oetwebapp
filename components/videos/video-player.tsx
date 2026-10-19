@@ -992,8 +992,9 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
             ) : null,
           )}
         </div>
-        <div className="flex items-center gap-2 text-white">
-          <button type="button" onClick={togglePlay} aria-label={isPlaying ? 'Pause' : 'Play'} className="rounded p-1.5 hover:bg-white/15">
+        {/* Wraps on phones: play/mute/time/speed/captions/fullscreen do not fit one 340px row at 40px tap size. */}
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-white sm:gap-x-2">
+          <button type="button" onClick={togglePlay} aria-label={isPlaying ? 'Pause' : 'Play'} className="rounded p-2.5 hover:bg-white/15 sm:p-1.5">
             {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
           </button>
           <button
@@ -1005,14 +1006,14 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
               setMuted(video.muted);
             }}
             aria-label={muted ? 'Unmute' : 'Mute'}
-            className="rounded p-1.5 hover:bg-white/15"
+            className="rounded p-2.5 hover:bg-white/15 sm:p-1.5"
           >
             {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
           </button>
           <span className="font-mono text-xs text-white/85">
             {formatClock(currentTime)} / {formatClock(duration)}
           </span>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-1 sm:gap-2">
             <select
               value={playbackRate}
               onChange={(event) => {
@@ -1022,7 +1023,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
                 setPlaybackRate(rate);
               }}
               aria-label="Playback speed"
-              className="rounded bg-white/15 px-1.5 py-1 text-xs font-semibold text-white [&>option]:text-navy"
+              className="min-h-10 rounded bg-white/15 px-2 py-1 text-xs font-semibold text-white sm:min-h-0 sm:px-1.5 [&>option]:text-navy"
             >
               {PLAYBACK_RATES.map((rate) => (
                 <option key={rate} value={rate}>{rate}×</option>
@@ -1043,7 +1044,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
                   });
                 }}
                 aria-label="Video quality"
-                className="rounded bg-white/15 px-1.5 py-1 text-xs font-semibold text-white [&>option]:text-navy"
+                className="min-h-10 rounded bg-white/15 px-2 py-1 text-xs font-semibold text-white sm:min-h-0 sm:px-1.5 [&>option]:text-navy"
               >
                 <option value={-1}>Auto</option>
                 {qualityLevels.map((level) => (
@@ -1057,12 +1058,12 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
                 onClick={toggleCaptions}
                 aria-label={captionsOn ? 'Hide captions' : 'Show captions'}
                 aria-pressed={captionsOn}
-                className={`rounded p-1.5 hover:bg-white/15 ${captionsOn ? 'text-primary' : ''}`}
+                className={`rounded p-2.5 hover:bg-white/15 sm:p-1.5 ${captionsOn ? 'text-primary' : ''}`}
               >
                 <Captions className="h-5 w-5" />
               </button>
             )}
-            <button type="button" onClick={toggleFullscreen} aria-label={fullscreenActive ? 'Exit fullscreen' : 'Fullscreen'} className="rounded p-1.5 hover:bg-white/15">
+            <button type="button" onClick={toggleFullscreen} aria-label={fullscreenActive ? 'Exit fullscreen' : 'Fullscreen'} className="rounded p-2.5 hover:bg-white/15 sm:p-1.5">
               {fullscreenActive ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}
             </button>
           </div>

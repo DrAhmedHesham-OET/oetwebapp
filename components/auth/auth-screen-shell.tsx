@@ -114,7 +114,7 @@ export function AuthScreenShell({
             {terms ? <div className={styles.terms}>{terms}</div> : null}
           </div>
 
-          <div className="mt-6 w-full">
+          <div className={`mt-6 w-full ${styles.appPromo}`}>
             <AppDownloadPromo variant="banner" />
           </div>
         </div>

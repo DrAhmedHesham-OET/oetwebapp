@@ -92,7 +92,7 @@ export function LearnerBreadcrumbs({ className, labelOverrides }: { className?: 
         <li>
           <Link
             href="/"
-            className="inline-flex min-h-7 items-center gap-1 rounded-full px-2 text-muted transition-colors hover:bg-white/80 hover:text-navy dark:hover:bg-white/10 dark:hover:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+            className="touch-expand inline-flex min-h-8 items-center gap-1 rounded-full px-2 text-muted transition-colors hover:bg-white/80 hover:text-navy dark:hover:bg-white/10 dark:hover:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
           >
             <Home className="h-3.5 w-3.5" aria-hidden="true" />
             Dashboard
@@ -108,7 +108,7 @@ export function LearnerBreadcrumbs({ className, labelOverrides }: { className?: 
             ) : crumb.routable ? (
               <Link
                 href={crumb.href}
-                className="truncate rounded-full px-2 py-1 text-muted transition-colors hover:bg-white/80 hover:text-navy dark:hover:bg-white/10 dark:hover:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                className="inline-flex min-h-8 min-w-0 items-center truncate rounded-full px-2 py-1 text-muted transition-colors hover:bg-white/80 hover:text-navy dark:hover:bg-white/10 dark:hover:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
               >
                 {crumb.label}
               </Link>

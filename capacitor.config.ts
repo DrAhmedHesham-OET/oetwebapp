@@ -63,7 +63,10 @@ const config: CapacitorConfig = {
       // that feeds the live inset values into CSS so content still clears the
       // status bar/cutout correctly instead of drawing underneath it.
       overlaysWebView: true,
-      style: 'DARK',
+      // Capacitor names the style after the background it suits: LIGHT = dark icons on a light
+      // bar. The launch screen and light-mode header are cream, so start LIGHT; lib/mobile/runtime.ts
+      // then follows the in-app theme.
+      style: 'LIGHT',
       backgroundColor: '#f7f5ef',
     },
   },

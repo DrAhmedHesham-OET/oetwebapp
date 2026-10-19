@@ -60,7 +60,7 @@ export function ForcedUpdateOverlay() {
       role="alertdialog"
       aria-modal="true"
       aria-label="Update required"
-      style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}
+      style={{ paddingTop: 'var(--safe-area-inset-top, 0px)', paddingBottom: 'var(--safe-area-inset-bottom, 0px)' }}
     >
       <motion.div
         initial={{ opacity: 0, y: 14, scale: 0.98 }}

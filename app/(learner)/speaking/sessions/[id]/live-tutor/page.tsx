@@ -214,7 +214,8 @@ export default function SpeakingSessionLiveTutorPage() {
   const { card } = session;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 p-4 sm:p-6">
+    // Self-chromed page (no shell): it clears the status bar / home indicator itself.
+    <div className="mx-auto max-w-6xl space-y-4 pb-[calc(1rem+var(--safe-area-inset-bottom))] pt-[calc(1rem+var(--safe-area-inset-top))] ps-[max(1rem,var(--safe-area-inset-left))] pe-[max(1rem,var(--safe-area-inset-right))] sm:px-6 sm:pb-[calc(1.5rem+var(--safe-area-inset-bottom))] sm:pt-[calc(1.5rem+var(--safe-area-inset-top))]">
       {!consentAccepted ? (
         <SpeakingConsentBanner
           sessionMode="live_tutor"

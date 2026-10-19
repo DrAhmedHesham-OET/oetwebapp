@@ -29,12 +29,13 @@ function LearnerMobileNavigationLoadingState() {
   return (
     <nav
       aria-hidden="true"
-      className="lg:hidden fixed inset-x-2 z-40 glass-panel rounded-[1.25rem] border-border/60 px-1 py-1 shadow-[0_18px_40px_rgba(15,23,42,0.18)] keyboard-safe-floating-bottom"
+      // Mirrors BottomNav's container classes exactly so the skeleton -> real swap does not move.
+      className="lg:hidden fixed z-40 mx-auto max-w-md bottom-bar-surface rounded-[1.25rem] border border-border/60 px-1 py-1 shadow-[0_18px_40px_rgba(15,23,42,0.18)] keyboard-safe-floating-bottom start-[max(0.5rem,var(--safe-area-inset-left))] end-[max(0.5rem,var(--safe-area-inset-right))]"
     >
       <ul className="grid grid-cols-7 gap-1">
         {learnerMobileNavItems.map((item) => (
           <li key={item.href}>
-            <span className="relative flex min-h-12 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-[0.85rem] px-1 py-0.5 text-3xs font-semibold leading-none text-muted">
+            <span className="relative flex min-h-12 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-[0.85rem] px-1 py-0.5 text-2xs font-semibold leading-none text-muted">
               <span className="relative z-10 rounded-full p-1 [&_svg]:h-[18px] [&_svg]:w-[18px]">
                 {item.icon}
               </span>
@@ -60,30 +61,34 @@ function LearnerSessionLoadingState() {
         <div className="absolute -left-24 top-24 h-72 w-72 rounded-full bg-info/10 blur-3xl" />
         <div className="absolute bottom-0 right-0 h-72 w-72 rounded-full bg-warning/10 blur-3xl" />
       </div>
-      <header className="relative z-10 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-surface px-3 safe-area-inset-top lg:h-24 lg:px-5">
-        <div className="flex shrink-0 items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full border border-black/[0.06] bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-white/[0.08]">
-            <Menu className="h-5 w-5 text-muted" aria-hidden="true" />
+      {/* Same structure as TopNav: the inset pads the outer header, the content row keeps its own
+          height, so the skeleton header is exactly as tall as the real one (no layout shift). */}
+      <header className="relative z-10 shrink-0 border-b border-border bg-surface safe-area-inset-top">
+        <div className="flex h-14 items-center gap-3 ps-[max(0.75rem,var(--safe-area-inset-left))] pe-[max(0.75rem,var(--safe-area-inset-right))] lg:h-24 lg:px-5">
+          <div className="flex shrink-0 items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full border border-black/[0.06] bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-white/[0.08]">
+              <Menu className="h-5 w-5 text-muted" aria-hidden="true" />
+            </div>
+            <Image
+              src="/brand/oet-with-dr-hesham-logo.png"
+              alt=""
+              width={400}
+              height={200}
+              priority
+              className="h-[3.25rem] w-auto object-contain lg:h-[5.5rem]"
+            />
           </div>
-          <Image
-            src="/brand/oet-with-dr-hesham-logo.png"
-            alt=""
-            width={400}
-            height={200}
-            priority
-            className="h-[3.25rem] w-auto object-contain lg:h-[5.5rem]"
-          />
-        </div>
-        <div className="ml-auto flex items-center justify-end gap-1.5 sm:gap-2">
-          <div className="h-9 w-9 rounded-full border border-black/[0.06] bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-white/[0.08]" />
-          <div className="h-9 w-9 rounded-full border border-black/[0.06] bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-white/[0.08]" />
-          <div className="h-9 w-9 rounded-full border border-black/[0.06] bg-primary/10 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-white/[0.08]" />
+          <div className="ml-auto flex items-center justify-end gap-1.5 sm:gap-2">
+            <div className="h-10 w-10 rounded-full border border-black/[0.06] bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-white/[0.08] lg:h-11 lg:w-11" />
+            <div className="h-10 w-10 rounded-full border border-black/[0.06] bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-white/[0.08] lg:h-11 lg:w-11" />
+            <div className="h-10 w-10 rounded-full border border-black/[0.06] bg-primary/10 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-white/[0.08] lg:h-11 lg:w-11" />
+          </div>
         </div>
       </header>
       <div className="relative z-10 flex min-h-0 flex-1">
         <aside aria-hidden="true" className="hidden w-[104px] shrink-0 border-r border-black/[0.06] bg-surface lg:block" />
-        <main className="min-w-0 flex-1 overflow-y-auto overscroll-contain py-4 pb-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom))] lg:py-6 lg:pb-6">
-          <div className="mx-auto w-full max-w-[1200px] px-4 py-2 sm:px-6 sm:py-4 lg:px-8 lg:py-6">
+        <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain py-4 pb-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+1rem)] lg:py-6 lg:pb-6">
+          <div className="mx-auto w-full max-w-[1200px] ps-[max(1rem,var(--safe-area-inset-left))] pe-[max(1rem,var(--safe-area-inset-right))] sm:px-6 lg:px-8">
             <div className="space-y-6">
               <LearnerPageHero
                 eyebrow="Current Focus"
@@ -192,7 +197,7 @@ export function AuthGuard({ children, requiredRole }: AuthGuardProps) {
     }
 
     return (
-      <div className="flex min-h-screen w-full items-center justify-center bg-background-light px-6">
+      <div className="flex min-h-[var(--app-viewport-height,100dvh)] w-full items-center justify-center bg-background-light px-6 pt-[var(--safe-area-inset-top)] pb-[var(--safe-area-inset-bottom)]">
         <div className="flex flex-col items-center gap-4 text-center text-muted">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
             <Lock className="h-6 w-6 animate-pulse" />

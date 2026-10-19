@@ -177,7 +177,9 @@ export default function CompanionPage() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
         {canChat ? (
-          <Card padding="none" className="flex h-[min(70vh,640px)] flex-col overflow-hidden">
+          // dvh, not vh (browser/WebView toolbars change vh). On phones the card fills what is left
+          // below the header, hero and bottom nav, so the composer is reachable without a page scroll.
+          <Card padding="none" className="flex h-[min(70dvh,640px)] flex-col overflow-hidden max-lg:h-[max(20rem,calc(var(--app-viewport-height,100dvh)-var(--bottom-nav-height)-var(--safe-area-inset-top)-var(--safe-area-inset-bottom)-19rem))]">
             <div className="flex items-center gap-2 border-b border-border px-4 py-2">
               <span
                 data-testid="companion-connection-state"

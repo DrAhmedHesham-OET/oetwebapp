@@ -347,7 +347,7 @@ export default function AssessSpeakingSessionPage() {
         </div>
 
         {/* Bottom: action bar */}
-        <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-border bg-surface/95 p-3 shadow-clinical backdrop-blur">
+        <div className="sticky bottom-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+0.5rem)] z-10 flex flex-wrap items-center justify-end gap-2 lg:bottom-4 rounded-2xl border border-border bg-surface/95 p-3 shadow-clinical backdrop-blur">
           <span className="mr-auto text-xs text-muted">
             {draftId ? 'Draft auto-tracked. Save updates the draft.' : 'New tutor assessment.'}
           </span>

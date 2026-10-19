@@ -200,7 +200,7 @@ function PaymentReturnShell({ phase, status, error, onCheckAgain, cancelledHint,
   }[phase];
 
   return (
-    <main className="min-h-screen bg-background-light text-navy">
+    <main className="min-h-[var(--app-viewport-height,100dvh)] bg-background-light pb-[var(--safe-area-inset-bottom)] pt-[var(--safe-area-inset-top)] text-navy">
       <section className="mx-auto max-w-3xl px-4 py-14">
         <div className="rounded-lg border border-border bg-surface p-6 shadow-sm">
           <div className="flex items-start gap-3">

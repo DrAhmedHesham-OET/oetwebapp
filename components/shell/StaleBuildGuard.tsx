@@ -94,7 +94,7 @@ export function StaleBuildGuard() {
       aria-live="polite"
       style={{
         position: 'fixed',
-        top: 'calc(env(safe-area-inset-top, 0px) + 0.5rem)',
+        top: 'calc(var(--safe-area-inset-top, 0px) + 0.5rem)',
         left: '0.75rem',
         right: '0.75rem',
         zIndex: 2147483000,

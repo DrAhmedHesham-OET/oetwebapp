@@ -319,7 +319,7 @@ export function AiAssistantInput({
                     type="button"
                     onClick={() => onRemoveDocument(doc.id)}
                     aria-label={`Remove ${doc.fileName}`}
-                    className="rounded p-0.5 hover:bg-background-light"
+                    className="touch-expand rounded p-0.5 hover:bg-background-light"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -343,7 +343,7 @@ export function AiAssistantInput({
               <button
                 onClick={() => removeImage(i)}
                 aria-label={`Remove ${img.fileName}`}
-                className="absolute -right-1.5 -top-1.5 rounded-full bg-surface p-0.5 shadow"
+                className="touch-expand !absolute -right-1.5 -top-1.5 rounded-full bg-surface p-0.5 shadow"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -393,7 +393,7 @@ export function AiAssistantInput({
           onClick={textOnly ? () => setAttachError(textOnlyMessage) : () => fileRef.current?.click()}
           disabled={busy}
           aria-disabled={textOnly || undefined}
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border hover:bg-background-light disabled:opacity-50 ${
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border sm:h-9 sm:w-9 hover:bg-background-light disabled:opacity-50 ${
             textOnly ? 'opacity-50' : ''
           }`}
           aria-label="Attach file or image"
@@ -406,7 +406,7 @@ export function AiAssistantInput({
           onClick={textOnly ? () => setAttachError(textOnlyMessage) : recording ? stopRecording : () => void startRecording()}
           disabled={disabled || isStreaming || extracting || uploading}
           aria-disabled={textOnly || undefined}
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border disabled:opacity-50 ${
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border sm:h-9 sm:w-9 disabled:opacity-50 ${
             textOnly ? 'opacity-50' : ''
           } ${recording ? 'bg-danger text-white' : 'hover:bg-background-light'}`}
           aria-label={recording ? 'Stop recording' : 'Record a voice message'}
@@ -425,13 +425,14 @@ export function AiAssistantInput({
           rows={1}
           // Enter inserts a line break; the keyboard's Return key must say so too.
           enterKeyHint="enter"
-          className="max-h-40 min-h-9 flex-1 resize-none overflow-y-auto rounded-lg border border-border bg-background px-3 py-2 text-sm leading-5 focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
+          // text-base on phones: iOS zooms the page when a field under 16px is focused.
+          className="max-h-40 min-h-11 flex-1 resize-none overflow-y-auto rounded-lg border border-border bg-background px-3 py-2.5 text-base leading-5 focus:outline-none sm:min-h-9 sm:py-2 sm:text-sm focus:ring-2 focus:ring-primary disabled:opacity-50"
           aria-label="Message input"
         />
         {isStreaming ? (
           <button
             onClick={onCancel}
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-danger text-white hover:bg-danger-strong"
+            className="flex h-11 w-11 items-center justify-center rounded-lg bg-danger text-white hover:bg-danger-strong sm:h-9 sm:w-9"
             aria-label="Cancel"
           >
             <Square className="h-4 w-4" />
@@ -440,7 +441,7 @@ export function AiAssistantInput({
           <button
             onClick={handleSend}
             disabled={!canSend}
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-white hover:bg-primary-dark active:scale-[0.98] motion-reduce:active:scale-100 dark:bg-violet-700 dark:hover:bg-violet-600 disabled:opacity-50"
+            className="flex h-11 w-11 items-center justify-center rounded-lg bg-primary text-white hover:bg-primary-dark sm:h-9 sm:w-9 active:scale-[0.98] motion-reduce:active:scale-100 dark:bg-violet-700 dark:hover:bg-violet-600 disabled:opacity-50"
             aria-label="Send message"
           >
             {extracting || uploading ? <ImageIcon className="h-4 w-4 animate-pulse" /> : <Send className="h-4 w-4" />}

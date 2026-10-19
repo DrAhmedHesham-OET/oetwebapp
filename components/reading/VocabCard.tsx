@@ -42,10 +42,10 @@ export default function VocabCard({ item, flipped, onFlip }: VocabCardProps) {
       >
         {/* Front face */}
         <div
-          className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl border border-border bg-surface px-8 py-10 shadow-sm"
+          className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl border border-border bg-surface px-5 py-8 shadow-sm sm:px-8 sm:py-10"
           style={{ backfaceVisibility: 'hidden' }}
         >
-          <p className="mb-3 text-4xl font-bold tracking-tight text-navy">
+          <p className="mb-3 break-words text-center text-3xl font-bold tracking-tight text-navy sm:text-4xl">
             {item.word}
           </p>
           {item.pronunciationIpa ? (
@@ -60,7 +60,7 @@ export default function VocabCard({ item, flipped, onFlip }: VocabCardProps) {
 
         {/* Back face */}
         <div
-          className="absolute inset-0 flex flex-col gap-3 rounded-2xl border border-primary/20 bg-lavender px-8 py-7 shadow-sm"
+          className="absolute inset-0 flex flex-col gap-3 overflow-y-auto overscroll-contain rounded-2xl border border-primary/20 bg-lavender px-5 py-6 shadow-sm sm:px-8 sm:py-7"
           style={{
             backfaceVisibility: 'hidden',
             transform: 'rotateY(180deg)',

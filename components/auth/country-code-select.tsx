@@ -149,7 +149,8 @@ export default function CountryCodeSelect({
         control: (base, state) => ({
           ...base,
           minHeight: 54,
-          width: 150,
+          // 150px on most phones, but never so wide that the phone-number field beside it is squeezed at 320px.
+          width: "clamp(112px, 36vw, 150px)",
           borderRadius: "1.1rem 0 0 1.1rem",
           borderColor: state.isFocused
             ? "rgba(123, 121, 255, 0.55)"
@@ -177,13 +178,17 @@ export default function CountryCodeSelect({
             : "#ffffff",
           color: "#1e245c",
           cursor: "pointer",
+          // Comfortable tap rows (about 44px).
+          paddingTop: 12,
+          paddingBottom: 12,
         }),
         menu: (base) => ({
           ...base,
           zIndex: 30,
           borderRadius: 14,
           overflow: "hidden",
-          minWidth: 280,
+          // The menu opens from the narrow control; cap it to the screen so it is never cut off at 320px.
+          minWidth: "min(280px, calc(100vw - 2rem))",
         }),
         menuList: (base) => ({
           ...base,

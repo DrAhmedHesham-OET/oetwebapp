@@ -107,7 +107,14 @@
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: 1.5rem 1.25rem 2rem;
+  /* The screen is edge-to-edge in the native apps (Android 15+ / iOS notch): the logo and the last
+     control must clear the status bar and the home indicator. The tokens are bridged natively on
+     Android, where env() is never populated; on the web they resolve to 0. */
+  padding:
+    calc(1.5rem + var(--safe-area-inset-top, 0px))
+    calc(1.25rem + var(--safe-area-inset-right, 0px))
+    calc(2rem + var(--safe-area-inset-bottom, 0px))
+    calc(1.25rem + var(--safe-area-inset-left, 0px));
 }
 
 .stack {
@@ -428,7 +435,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
-  min-height: 2rem;
+  min-height: 2.75rem;
   padding: 0.1rem 0;
 }
 
@@ -441,7 +448,10 @@
 .link {
   display: inline-flex;
   align-items: center;
-  min-height: 1.75rem;
+  /* 44px tap area, but the negative block margin keeps the line box at its old 1.75rem so sentences
+     such as "New here? Create an account" do not get taller. */
+  min-height: 2.75rem;
+  margin-block: -0.5rem;
   color: var(--auth-text);
   text-decoration: none;
   font-weight: 600;
@@ -659,6 +669,8 @@
   margin: 0 0 0.35rem;
   color: var(--auth-muted);
   font-size: 0.9rem;
+  /* A long e-mail address must wrap inside the card instead of being clipped by the page. */
+  overflow-wrap: anywhere;
 }
 
 .summaryList {
@@ -668,7 +680,7 @@
 
 .summaryItem {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   gap: 0.5rem;
 }
@@ -704,7 +716,7 @@
 
 .successBadge {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 0.8rem;
   padding: 0.8rem 0.9rem;
   border-radius: 1.15rem;
@@ -864,7 +876,7 @@
 
 .successSummaryItem {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 0.6rem;
   align-items: start;
   padding: 0.7rem 0.75rem;
@@ -949,7 +961,7 @@
 
 .successHeroBadge {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 1rem;
   padding: 1.1rem 1.2rem;
   border-radius: 1.25rem;
@@ -1173,6 +1185,17 @@
   text-decoration: none;
 }
 
+/* Extends the tap area to ~44px without changing the text's line height. */
+.linkButton {
+  position: relative;
+}
+
+.linkButton::after {
+  content: "";
+  position: absolute;
+  inset: -0.65rem -0.5rem;
+}
+
 .linkButton:hover {
   color: var(--auth-accent-strong);
 }
@@ -1185,9 +1208,14 @@
 
 @media (max-width: 576px) {
   .content {
-    padding: 1.25rem 0.75rem;
     align-items: flex-start;
-    padding-top: env(safe-area-inset-top, 1.25rem);
+    /* Was `env(safe-area-inset-top, 1.25rem)`: env() always resolves (to 0), so the 1.25rem never applied
+       and the logo sat flush against the status bar. The inset is now added on top of the padding. */
+    padding:
+      calc(1.25rem + var(--safe-area-inset-top, 0px))
+      calc(0.75rem + var(--safe-area-inset-right, 0px))
+      calc(1.25rem + var(--safe-area-inset-bottom, 0px))
+      calc(0.75rem + var(--safe-area-inset-left, 0px));
   }
 
   .brand {
@@ -1247,7 +1275,25 @@
   }
 
   .stepText span {
-    font-size: 0.66rem;
+    font-size: 0.75rem;
     line-height: 1.25;
+  }
+}
+
+/* Inside the installed apps a "download the app" banner is noise (about 300px of stacked badges on a phone,
+   and it offers installers for other platforms). The runtime kind is stamped on <html> before first paint. */
+:global(html[data-runtime-kind="capacitor-native"]) .appPromo,
+:global(html[data-runtime-kind="desktop"]) .appPromo {
+  display: none;
+}
+
+/* Very narrow phones (320px): six OTP boxes with the card padding leave ~37px each. */
+@media (max-width: 359px) {
+  .otpGrid {
+    gap: 0.35rem;
+  }
+
+  .card {
+    padding-inline: 0.85rem;
   }
 }

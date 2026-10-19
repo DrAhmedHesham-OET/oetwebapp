@@ -295,7 +295,8 @@ export default function SpeakingSessionRecordingPage() {
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-background-light">
-      <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3">
+      {/* Self-chromed page: it owns the status-bar inset (edge-to-edge on Android 15+ / iOS notch). */}
+      <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-surface pb-3 pt-[calc(0.75rem+var(--safe-area-inset-top))] ps-[max(1rem,var(--safe-area-inset-left))] pe-[max(1rem,var(--safe-area-inset-right))]">
         <div className="min-w-0">
           <p className="eyebrow text-muted">Speaking · Role-play</p>
           <h1 className="truncate text-base font-bold text-foreground sm:text-lg">{session.card.scenarioTitle}</h1>
@@ -315,7 +316,7 @@ export default function SpeakingSessionRecordingPage() {
         ) : null}
       </header>
 
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-4">
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-4 ps-[max(1rem,var(--safe-area-inset-left))] pe-[max(1rem,var(--safe-area-inset-right))]">
         <SpeakingRoleCard
           {...roleCardPropsFrom(session.card)}
           className="max-h-[50dvh] overflow-y-auto overscroll-contain"
@@ -330,7 +331,7 @@ export default function SpeakingSessionRecordingPage() {
       </main>
 
       <div
-        className="sticky bottom-0 z-10 border-t border-border bg-surface px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
+        className="sticky bottom-0 z-10 border-t border-border bg-surface pt-3 pb-[calc(0.75rem+var(--safe-area-inset-bottom))] ps-[max(1rem,var(--safe-area-inset-left))] pe-[max(1rem,var(--safe-area-inset-right))]"
         data-testid="speaking-action-bar"
       >
         <div className="mx-auto w-full max-w-3xl space-y-2">

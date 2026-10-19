@@ -119,7 +119,7 @@ function PostLoginAppModalContent({ onClose }: { onClose?: () => void }) {
       // overlay to scroll when the content is taller than the viewport — the
       // previous top-anchored layout left the dark panel sitting too high
       // (12 Sep 2026 brief). Safe-area padding is preserved on all four edges.
-      className="fixed inset-0 z-[100] flex justify-center overflow-y-auto bg-black/60 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-[100] flex justify-center overflow-y-auto bg-black/60 px-3 pb-[max(0.75rem,var(--safe-area-inset-bottom))] pt-[max(0.75rem,var(--safe-area-inset-top))] pl-[max(0.75rem,var(--safe-area-inset-left))] pr-[max(0.75rem,var(--safe-area-inset-right))] backdrop-blur-sm animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
       aria-labelledby="app-download-modal-title"

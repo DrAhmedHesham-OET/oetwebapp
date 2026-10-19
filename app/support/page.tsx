@@ -7,7 +7,7 @@ const supportEmail = 'support@oetwithdrhesham.co.uk';
 
 export default function SupportPage() {
   return (
-    <main className="min-h-screen bg-background-light px-4 py-10 sm:px-6 lg:px-8">
+    <main className="page-safe-frame bg-background-light px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
       <div className="mx-auto max-w-4xl space-y-6">
         <div className="rounded-surface bg-gradient-to-br from-primary/10 via-surface to-lavender/30 p-6 sm:p-8">
           <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-white dark:bg-violet-700">

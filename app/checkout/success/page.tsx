@@ -46,7 +46,7 @@ function CheckoutSuccessContent() {
       && Boolean(searchParams?.get('addons'));
 
   return (
-    <div className="min-h-screen bg-background-light text-navy">
+    <div className="page-safe-frame bg-background-light text-navy">
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-12">
         <header>
           <h1 className="text-3xl font-bold">Thank you</h1>

@@ -61,7 +61,7 @@ export function ShellControls() {
         // lg+ only: below lg the handle covered page content and sat beside the
         // bottom nav, so Reload / Check for updates live in the TopNav mobile menu.
         className="fixed right-0 top-[65%] z-[60] hidden -translate-y-1/2 transition-all duration-300 ease-out lg:block"
-        style={{ paddingRight: 'env(safe-area-inset-right)' }}
+        style={{ paddingRight: 'var(--safe-area-inset-right, 0px)' }}
       >
         {!isExpanded ? (
           /* Collapsed Floating Trigger Handle on Right Edge */

@@ -17,6 +17,7 @@ import { WordCounter } from '@/components/domain/writing/WordCounter';
 import { SubmitBar } from '@/components/domain/writing/SubmitBar';
 import { DraftConflictNotice, DraftSaveStatus } from '@/components/domain/writing/DraftSaveStatus';
 import { WritingStimulus } from '@/components/domain/writing/WritingStimulus';
+import { WritingPaneSwitch, type WritingPane } from '@/components/domain/writing/WritingPaneSwitch';
 import type { Highlight } from '@/components/domain/writing/WritingStimulusViewer';
 import { WritingReadingWindowOverlay } from '@/components/domain/writing/WritingReadingWindowOverlay';
 import {
@@ -153,6 +154,14 @@ export default function WritingPracticeSessionPage() {
   // seconds left are saved with the draft (and on this device), so closing the
   // page — even the browser — pauses the clock and reopening resumes it.
   const [phase, setPhase] = useState<'reading' | 'writing' | 'completed'>('reading');
+  // Phones show one panel at a time (case notes OR the letter). Reading starts on the notes and the writing
+  // window opens on the letter; the learner can flip at any time. Adjusted during render, not in an effect.
+  const [pane, setPane] = useState<WritingPane>('notes');
+  const [panePhase, setPanePhase] = useState(phase);
+  if (panePhase !== phase) {
+    setPanePhase(phase);
+    if (phase === 'writing') setPane('letter');
+  }
   const [readingDeadlineMs, setReadingDeadlineMs] = useState<number | null>(null);
   const [writingDeadlineMs, setWritingDeadlineMs] = useState<number | null>(null);
   const phaseRef = useRef(phase);
@@ -690,11 +699,20 @@ export default function WritingPracticeSessionPage() {
           </InlineAlert>
         ) : null}
 
+        <WritingPaneSwitch
+          value={pane}
+          onChange={setPane}
+          notesLabel={t('writing.practice.session.caseNotesLabel')}
+          letterLabel={t('writing.practice.session.editorLabel')}
+        />
+
         <div className="grid gap-4 lg:grid-cols-2">
           {/* Case Notes PDF (with yellow highlighter) or text fallback. */}
           <section
+            id="writing-pane-notes"
+            role="tabpanel"
             aria-label={t('writing.practice.session.caseNotesLabel')}
-            className="min-h-[60vh] overflow-hidden rounded-2xl border border-border bg-surface"
+            className={`min-h-[60dvh] overflow-hidden rounded-2xl border border-border bg-surface${pane === 'notes' ? '' : ' max-lg:hidden'}`}
             dir="ltr"
           >
             {scenario ? (
@@ -711,8 +729,10 @@ export default function WritingPracticeSessionPage() {
           </section>
 
           <section
+            id="writing-pane-letter"
+            role="tabpanel"
             aria-label={t('writing.practice.session.editorLabel')}
-            className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4"
+            className={`flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4${pane === 'letter' ? '' : ' max-lg:hidden'}`}
           >
             {/* P06 client wiring — the three coach actions (hints / guided
                 steps / compare-my-revisions) call the coach APIs on the

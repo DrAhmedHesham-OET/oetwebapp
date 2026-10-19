@@ -776,7 +776,9 @@ export default function ConversationSessionPage() {
         )}
 
         {state === 'active' && (
-          <div className="flex flex-col h-[calc(100dvh-200px)]">
+          // Phones: viewport minus header, breadcrumbs, bottom nav, insets and main padding, so the mic and
+          // End controls stay above the nav instead of under it.
+          <div className="flex flex-col h-[calc(var(--app-viewport-height,100dvh)-200px)] max-lg:h-[max(18rem,calc(var(--app-viewport-height,100dvh)-12.25rem-var(--bottom-nav-height)-var(--safe-area-inset-top)-var(--safe-area-inset-bottom)))]">
             <ConversationTimerBar elapsed={elapsed} timeLimit={timeLimit} turns={turns.length} scenarioTitle={scenario?.title}
               connectionState={connectionState} sttMode={sttMode} fallbackReason={fallbackReason} />
             {awaitingOpening && turns.length === 0 ? (

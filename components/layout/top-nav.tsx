@@ -65,10 +65,10 @@ interface TopNavProps {
 }
 
 /** Bordered circular icon button used by the bell and theme toggle.
- *  Compact (36px) on mobile so the header reads like a native app bar,
- *  full-size (44px) from lg up. */
+ *  40px on mobile so the header reads like a native app bar, with a 44px tap
+ *  area (touch-expand); full-size (44px) from lg up. */
 const ICON_BUTTON_CLASS = cn(
-  'h-9 w-9 lg:h-11 lg:w-11 !rounded-full p-0 text-muted hover:bg-surface hover:text-navy',
+  'touch-expand h-10 w-10 lg:h-11 lg:w-11 !rounded-full p-0 text-muted hover:bg-surface hover:text-navy',
   '[&_svg]:h-[18px] [&_svg]:w-[18px] lg:[&_svg]:h-5 lg:[&_svg]:w-5',
   HEADER_CHIP,
   HEADER_CHIP_HOVER,
@@ -239,7 +239,7 @@ export function TopNav({
             regardless of how tall the safe-area padding above it is. */}
         <div
           className={cn(
-            'flex items-center gap-3 px-3 lg:px-5',
+            'flex items-center gap-3 ps-[max(0.75rem,var(--safe-area-inset-left))] pe-[max(0.75rem,var(--safe-area-inset-right))] lg:px-5',
             showBrand ? 'h-14 lg:h-24' : 'h-11 justify-between lg:h-12 lg:px-6',
           )}
         >
@@ -352,7 +352,9 @@ export function TopNav({
 
       <AnimatePresence mode={presenceMode}>
         {mobileMenuOpen && (
-          <div className="lg:hidden fixed inset-0 z-40" role="dialog" aria-modal="true">
+          // Drawer layer: above the bottom nav and the Sami launcher (both z-40), so the open menu
+          // is never cut off or covered by them.
+          <div className="lg:hidden fixed inset-0 z-[var(--z-drawer)]" role="dialog" aria-modal="true">
             <motion.button
               type="button"
               className="absolute inset-0 bg-navy/25 backdrop-blur-[2px]"
@@ -366,7 +368,14 @@ export function TopNav({
             <motion.nav
               id="mobile-menu"
               aria-label="Mobile menu"
-              className="glass-panel absolute left-3 right-3 top-[calc(3.25rem+var(--safe-area-inset-top))] max-h-[calc(100dvh-3.25rem-var(--bottom-nav-height)-var(--safe-area-inset-top)-var(--safe-area-inset-bottom)-0.5rem)] overflow-hidden rounded-[1.75rem] border-border/60 shadow-[0_24px_60px_rgba(15,23,42,0.18)]"
+              className={cn(
+                // Starts 0.5rem below the real header row (3.5rem learner / 2.75rem staff) + the status-bar inset,
+                // and stops 0.5rem above the home indicator.
+                'bottom-bar-surface absolute left-[max(0.75rem,var(--safe-area-inset-left))] right-[max(0.75rem,var(--safe-area-inset-right))] overflow-hidden rounded-[1.75rem] border border-border/60 shadow-[0_24px_60px_rgba(15,23,42,0.18)]',
+                showBrand
+                  ? 'top-[calc(4rem+var(--safe-area-inset-top))] max-h-[calc(var(--app-viewport-height,100dvh)-4.5rem-var(--safe-area-inset-top)-var(--safe-area-inset-bottom))]'
+                  : 'top-[calc(3.25rem+var(--safe-area-inset-top))] max-h-[calc(var(--app-viewport-height,100dvh)-3.75rem-var(--safe-area-inset-top)-var(--safe-area-inset-bottom))]',
+              )}
               {...menuMotionProps}
             >
               <div className="flex max-h-[inherit] flex-col">

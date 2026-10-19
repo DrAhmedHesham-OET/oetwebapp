@@ -20,7 +20,9 @@ export function EmailVerificationBanner() {
   }
 
   return (
-    <div className="px-4 pt-4 lg:px-6 lg:pt-6">
+    // Same width and gutters as LearnerWorkspaceContainer; <main> already supplies the top padding,
+    // so the banner only needs breathing room below it.
+    <div className="mx-auto w-full max-w-[1200px] pb-4 ps-[max(1rem,var(--safe-area-inset-left))] pe-[max(1rem,var(--safe-area-inset-right))] sm:px-6 lg:px-8">
       <InlineAlert
         variant="warning"
         dismissible

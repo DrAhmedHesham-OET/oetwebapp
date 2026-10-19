@@ -308,7 +308,7 @@ export function Modal({ open, onClose: requestClose, title, children, className,
     <AnimatePresence initial={false} mode={presenceMode} onExitComplete={handleExitComplete}>
       {open ? (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))] sm:items-center sm:px-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:pt-[max(1rem,env(safe-area-inset-top))]"
+          className="fixed inset-0 z-50 flex items-start justify-center px-2 pb-[max(0.5rem,var(--safe-area-inset-bottom))] pt-[max(0.5rem,var(--safe-area-inset-top))] sm:items-center sm:px-4 sm:pb-[max(1rem,var(--safe-area-inset-bottom))] sm:pt-[max(1rem,var(--safe-area-inset-top))]"
           role="dialog"
           aria-modal="true"
           aria-labelledby={title ? titleId : undefined}
@@ -326,7 +326,7 @@ export function Modal({ open, onClose: requestClose, title, children, className,
           <motion.div
             ref={dialogRef}
             className={cn(
-              'relative flex max-h-[calc(100dvh-1rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]',
+              'relative flex max-h-[calc(100dvh-1rem-var(--safe-area-inset-top)-var(--safe-area-inset-bottom))] w-full flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem-var(--safe-area-inset-top)-var(--safe-area-inset-bottom))]',
               sizeStyles[size],
               className,
             )}
@@ -416,7 +416,7 @@ export function Drawer({ open, onClose, title, children, side = 'right', classNa
           <motion.div
             ref={drawerRef}
             className={cn(
-              'fixed bottom-0 top-0 flex w-full max-w-md flex-col border-l border-border bg-surface pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-2xl',
+              'fixed bottom-0 top-0 flex w-full max-w-md flex-col border-l border-border bg-surface pb-[var(--safe-area-inset-bottom)] pt-[var(--safe-area-inset-top)] shadow-2xl',
               side === 'right' ? 'right-0' : 'left-0 border-l-0 border-r',
               className,
             )}

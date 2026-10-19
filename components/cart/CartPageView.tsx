@@ -46,9 +46,9 @@ export function CartPageView({ emptyStateHref = '/catalog' }: CartPageViewProps)
   const subtotal = items.reduce((sum, item) => sum + item.price, 0);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8 px-4 py-10">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:space-y-8 sm:py-10">
       <header>
-        <h1 className="text-3xl font-bold text-navy">Your cart</h1>
+        <h1 className="text-2xl font-bold text-navy sm:text-3xl">Your cart</h1>
         <p className="mt-1 text-sm text-muted">
           Review your selections, apply a promo code, then continue to secure checkout.
         </p>
@@ -61,7 +61,7 @@ export function CartPageView({ emptyStateHref = '/catalog' }: CartPageViewProps)
       ) : null}
 
       {!hasItems ? (
-        <div className="rounded-2xl border border-dashed border-border bg-background-light p-10 text-center">
+        <div className="rounded-2xl border border-dashed border-border bg-background-light p-6 text-center sm:p-10">
           <ShoppingBag className="mx-auto h-10 w-10 text-muted" aria-hidden="true" />
           <h2 className="mt-4 text-lg font-semibold text-navy">Your cart is empty</h2>
           <p className="mt-1 text-sm text-muted">
@@ -93,7 +93,7 @@ export function CartPageView({ emptyStateHref = '/catalog' }: CartPageViewProps)
                     <button
                       type="button"
                       onClick={() => removeItem(item.code)}
-                      className="inline-flex items-center gap-1 text-xs text-danger-strong hover:text-danger-strong/80"
+                      className="inline-flex min-h-11 items-center gap-1 px-2 text-xs text-danger-strong hover:text-danger-strong/80"
                     >
                       <Trash2 className="h-3.5 w-3.5" /> Remove
                     </button>
@@ -147,7 +147,7 @@ export function CartPageView({ emptyStateHref = '/catalog' }: CartPageViewProps)
                   aria-label="Promo code"
                   autoComplete="off"
                   spellCheck={false}
-                  className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-background-light px-3 py-2 text-sm uppercase tracking-wider focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-background-light px-3 py-2 text-base uppercase tracking-wider focus:border-primary sm:text-sm focus:outline-none focus:ring-1 focus:ring-primary"
                 />
                 <Tag className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
               </form>

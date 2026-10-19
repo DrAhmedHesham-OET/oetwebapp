@@ -14,7 +14,7 @@ export default function CartPage() {
   // any purchase UI (docs/IOS-PURCHASE-COMPLIANCE.md).
   return (
     <IosPurchaseGate>
-      <div className="min-h-screen bg-background-light text-navy">
+      <div className="page-safe-frame bg-background-light text-navy">
         <CartPageView />
       </div>
     </IosPurchaseGate>
