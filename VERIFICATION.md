@@ -6,6 +6,13 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10-19 20:18 | CI triage | CI triage | 39318223552 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | c80f6953e |
+| 2026-10-19 20:12 | CI triage | CI triage | 39317381525 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | c80f6953e |
+| 2026-10-19 20:12 | Deploy production | Deploy production | 39317381539 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | c80f6953e |
+| 2026-10-19 20:05 | SBOM and SCA | SBOM and SCA | 39316388965 | sbom-sca=success | SUCCESS | c80f6953e |
+| 2026-10-19 20:05 | Fleet (build + rollout) | Fleet (build + rollout) | 39316389234 | Guards=success Build manager image=success Build agent image=success Release record=success Roll out the manager on the VPS (pull-only, opt-in)=skipped | SUCCESS | c80f6953e |
+| 2026-10-19 20:05 | Speaking Module CI | Speaking Module CI | 39316389049 | secrets-scan=success migrations-check=success | SUCCESS | c80f6953e |
+| 2026-10-19 20:05 | Build images | Build images | 39316388942 | Detect what changed=success Syntax gate (seconds)=success Deployment contract guards=success Typecheck + lint=success build-web=success build-api=success Retag unchanged db-backup=success Retag unchanged agent-gateway=success build-backup=skipped build-agent-gateway=skipped Publish verified release provenance=success | SUCCESS | c80f6953e |
 | 2026-10-19 19:02 | speaking-grader-calibration | speaking-grader-calibration | 39307632226 | calibrate=success | SUCCESS | b72efc6cb |
 | 2026-10-19 19:01 | speaking-grader-calibration | speaking-grader-calibration | 39307441378 | calibrate=success | SUCCESS | b72efc6cb |
 | 2026-10-19 19:00 | speaking-grader-calibration | speaking-grader-calibration | 39307301953 | calibrate=success | SUCCESS | b72efc6cb |

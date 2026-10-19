@@ -2,10 +2,10 @@
 
 Session: gepa-placement-native-closure
 Goal: Close the GEPA General English Placement Test for production (owner brief of 19 Oct 2026): merge the engine into the OET API as native C#, implement every P0/P1 journey item (goal, readiness check, tutorial, Save & Exit, two Speaking attempts, richer result, history), add the AI/cost audit, inventory matrix and gap analysis.
-Mode: execute
+Mode: verify
 Updated: 2026-10-20T14:00:00Z
 Branch: main
-HEAD: df9517527
+HEAD: c80f6953e
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -30,9 +30,9 @@ The standalone GEPA engine (Rust, gepa.polytronx.com) answered 502 in production
 
 ## Acceptance criteria
 
-- [ ] AC-1 Native engine compiles in `Build images` and the new migration applies (tables `PlacementEngineSessions`, `PlacementEngineReviewFlags`).
-- [ ] AC-2 Journey: goal, readiness check, tutorial, Save & Exit, 2 Speaking attempts (server-counted), 3 Writing tasks, richer result, history with change since previous.
-- [ ] AC-3 Admin: self-check, rater availability, sub-skill matrix, thin cells.
+- [x] AC-1 Native engine compiles in `Build images` (run 39316388942) and deployed (run 39317381539, readiness migrations ok); tables `PlacementEngineSessions`, `PlacementEngineReviewFlags`.
+- [x] AC-2 Journey (live; owner QA pending): goal, readiness check, tutorial, Save & Exit, 2 Speaking attempts (server-counted), 3 Writing tasks, richer result, history with change since previous.
+- [x] AC-3 Admin (live; owner QA pending): self-check, rater availability, sub-skill matrix, thin cells.
 - [ ] AC-4 Owner UAT per `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md`: Pending, not tested.
 - [ ] AC-5 Owner step: configure the Speaking rater row (`gemini-pronunciation-audio` key) so Speaking is scored automatically; without it responses queue for review.
 
@@ -60,9 +60,9 @@ The standalone GEPA engine (Rust, gepa.polytronx.com) answered 502 in production
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
-| static gate | pnpm run ship:gate | - | NOT RUN |
-| build | build-images.yml | - | NOT RUN |
-| deploy | production-deploy.yml | - | NOT RUN |
+| static gate | pnpm run ship:gate | local:ship:gate | PASS |
+| build | build-images.yml | 39316388942 | PASS |
+| deploy | production-deploy.yml | 39317381539 | PASS |
 
 ## Blockers
 
@@ -70,4 +70,4 @@ The standalone GEPA engine (Rust, gepa.polytronx.com) answered 502 in production
 
 ## Next action
 
-1. Run `pnpm run ship:gate`, commit with explicit paths, `pnpm run ship`, confirm live health, then hand the owner the UAT URL and the rater-row step.
+1. Owner: Admin > Placement > Run self-check (expect all green), paste a Gemini key on the `gemini-pronunciation-audio` row, then walk `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md` at https://app.oetwithdrhesham.co.uk/placement-test.

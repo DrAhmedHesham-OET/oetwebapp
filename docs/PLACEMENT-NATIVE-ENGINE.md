@@ -10,6 +10,11 @@ locally. The change is verified by compiling in `Build images` (`dotnet publish`
 post-deploy health proof, by the on-demand **Engine self-check** (Admin > Placement) and by the owner's own
 UAT. It is "not tested - owner QA" until the owner says otherwise.
 
+**Shipped:** `c80f6953e` (Build images run 39316388942, Deploy production run 39317381539, live on the blue slot,
+`/health/ready` reports database and migrations `ok`, web and API serve the release SHA). Live probes after the deploy:
+every `/v1/placement/*` and `/v1/admin/placement/*` route answers 401 without a session (routes exist and are protected),
+`/placement-test` redirects to the placement sign-up, and `GET /v1/admin/placement/self-check` is POST-only (405 on GET).
+
 ## 1. Why it moved
 
 - The standalone engine (`gepa.polytronx.com`, Rust, repo `jerryboganda/GEPA`, `v2.0.0-beta.14` at `18575d52`,

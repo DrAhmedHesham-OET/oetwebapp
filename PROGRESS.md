@@ -1,6 +1,6 @@
 # PROGRESS — Durable Checkpoint Ledger
 
-Last updated: 2026-10-15
+Last updated: 2026-10-20
 
 ## How this file works
 
@@ -10,6 +10,13 @@ Last updated: 2026-10-15
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
+
+## Active checkpoint - Placement test: GEPA engine merged into the API, journey closed (2026-10-20)
+
+- Owner order: merge GEPA into this project and finish the 19 Oct 2026 closure brief. The standalone engine (gepa.polytronx.com, Rust) answered 502, so the test could not run in production at all.
+- Native C# engine under `Services/Placement/Engine/` (adaptive locator + confirmation blocks, scoring, claims scanner, audio probe, pilot bank + audio in `Data/Placement`, sessions in `PlacementEngineSessions` via migration `20270212090000`). No service token, no second repo. Journey: goal (guidance only), readiness check, tutorial, Save & Exit, two server-counted Speaking attempts, three Writing tasks, sub-skills + action plan, history with change since previous.
+- Automated rating on the direct AI path (`placement.speaking.rate`, `placement.writing.rate`); no configured rater = `pending_review`, never a simulated score. Owner step: key on the `gemini-pronunciation-audio` row. Admin > Placement has an on-demand self-check.
+- Live at `c80f6953e` (Build images 39316388942, Deploy production 39317381539, blue slot, readiness migrations ok). Reference: `docs/PLACEMENT-NATIVE-ENGINE.md`. Not tested - owner QA.
 
 ## Active checkpoint - Ultimate OET Course implemented, seeded hidden (2026-10-15)
 
