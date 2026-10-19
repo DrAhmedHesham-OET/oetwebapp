@@ -186,7 +186,17 @@ jobs:
           PINNED_UPLOAD_CERT_SHA256: 41:5F:CB:E8:29:4A:64:4A:B8:13:3D:9D:75:2A:DC:D2:89:D0:B6:49:91:E5:1A:C7:E0:05:DD:A2:B6:07:7F:A9
         run: |
           set -euo pipefail
-          actual=$(keytool -printcert -jarfile android/app/build/outputs/apk/release/app-release.apk | grep -i 'SHA256:' | head -1 | sed 's/.*SHA256:[[:space:]]*//')
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          # minSdk >= 24 builds carry only v2/v3 signatures, which keytool -jarfile cannot read;
+          # apksigner reads every scheme (keytool stays as the fallback for a v1-signed APK).
+          apksigner=$(ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1 || true)
+          actual=""
+          if [ -n "$apksigner" ]; then
+            actual=$("$apksigner" verify --print-certs "$apk" | grep -i 'certificate SHA-256 digest' | head -1 | sed 's/.*: *//')
+          fi
+          if [ -z "$actual" ]; then
+            actual=$(keytool -printcert -jarfile "$apk" | grep -i 'SHA256:' | head -1 | sed 's/.*SHA256:[[:space:]]*//')
+          fi
           pinned_norm=$(printf '%s' "$PINNED_UPLOAD_CERT_SHA256" | tr -d ' :' | tr 'a-f' 'A-F')
           actual_norm=$(printf '%s' "$actual" | tr -d ' :' | tr 'a-f' 'A-F')
           if [ -z "$actual_norm" ]; then
