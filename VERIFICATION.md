@@ -6,6 +6,15 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10-19 02:02 | CI triage | CI triage | 39188076402 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 34ea9d0a7 |
+| 2026-10-19 01:59 | CI triage | CI triage | 39187831717 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 34ea9d0a7 |
+| 2026-10-19 01:59 | Deploy production | Deploy production | 39187831741 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 34ea9d0a7 |
+| 2026-10-19 01:53 | Build images | Build images | 39187359289 | Deployment contract guards=success Typecheck + lint=success Detect what changed=success Syntax gate (seconds)=success build-api=success Retag unchanged agent-gateway=success Retag unchanged db-backup=success build-web=success build-backup=skipped build-agent-gateway=skipped Publish verified release provenance=success | SUCCESS | 34ea9d0a7 |
+| 2026-10-19 01:53 | Speaking Module CI | Speaking Module CI | 39187358889 | migrations-check=success secrets-scan=success | SUCCESS | 34ea9d0a7 |
+| 2026-10-19 01:08 | CI triage | CI triage | 39183965512 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | fcd1ccba6 |
+| 2026-10-19 01:06 | CI triage | CI triage | 39183783141 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | fcd1ccba6 |
+| 2026-10-19 01:06 | Deploy production | Deploy production | 39183783097 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | fcd1ccba6 |
+| 2026-10-19 00:59 | Build images | Build images | 39183264061 | Deployment contract guards=success Syntax gate (seconds)=success Typecheck + lint=success Detect what changed=success build-api=success Retag unchanged db-backup=success Retag unchanged agent-gateway=success build-web=success build-backup=skipped build-agent-gateway=skipped Publish verified release provenance=success | SUCCESS | fcd1ccba6 |
 | 2026-10-18 08:19 | CI triage | CI triage | 39111025708 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | f0dc12624 |
 | 2026-10-18 08:16 | CI triage | CI triage | 39110843773 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | f0dc12624 |
 | 2026-10-18 08:16 | Deploy production | Deploy production | 39110843764 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | f0dc12624 |
