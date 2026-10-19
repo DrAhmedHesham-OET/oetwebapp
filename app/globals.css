@@ -459,6 +459,14 @@
     transition: opacity 0.2s ease, transform 0.2s ease;
   }
 
+  /* With the soft keyboard open the bottom system bar (home indicator / gesture or 3-button bar) is covered by the
+     keyboard, but the bottom inset keeps its value, so docked bars floated a nav-bar's height above the keyboard
+     (Android: the Keyboard plugin shrinks the view to the visible frame; iOS WebKit keeps the home-indicator
+     inset while the keyboard is up). !important so it beats the inline value the native bridge writes. */
+  html[data-keyboard-visible='true'] {
+    --safe-area-inset-bottom: 0px !important;
+  }
+
   html[data-keyboard-visible="true"] .keyboard-hide-bottom-nav,
   html[data-keyboard-visible="true"] .keyboard-safe-floating-bottom {
     opacity: 0 !important;
@@ -498,6 +506,13 @@
       visibility: hidden;
       pointer-events: none;
     }
+  }
+
+  /* App Store compliance (IosPurchaseGate): the iOS shell shows a notice instead of any purchase surface.
+     The bootstrap script stamps the platform on <html> before hydration, so the wrapped purchase UI is
+     hidden from first paint instead of flashing before the notice appears. */
+  html[data-capacitor-platform='ios'] .ios-gate-children {
+    display: none;
   }
 
   /* Bottom bars: a solid-enough surface (text must never show through it) that

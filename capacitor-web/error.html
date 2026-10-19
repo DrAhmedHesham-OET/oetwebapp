@@ -27,7 +27,8 @@
     min-height: 100dvh;
     display: grid;
     place-items: center;
-    padding: calc(24px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
+    /* Android's WebView never fills env(); MainActivity pushes --safe-area-inset-* into this page too. */
+    padding: calc(24px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px))) calc(24px + var(--safe-area-inset-right, env(safe-area-inset-right, 0px))) calc(24px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))) calc(24px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
     background: var(--bg);
     background-attachment: fixed;
     color: var(--text);
@@ -104,6 +105,7 @@
     appearance: none;
     border: none;
     cursor: pointer;
+    min-height: 44px;
     padding: 12px 34px;
     border-radius: 999px;
     font-size: 14px;
@@ -130,7 +132,8 @@
     background: none;
     cursor: pointer;
     margin-top: 14px;
-    padding: 8px;
+    min-height: 44px;
+    padding: 12px 8px;
     font-size: 13px;
     font-weight: 600;
     font-family: inherit;

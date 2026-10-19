@@ -254,7 +254,51 @@ interface NativeSafeAreaInsets {
  * path if a wrong guess ever visibly clips on some device/nav-bar combo: read
  * WindowInsets natively before first frame instead of guessing in JS.
  */
-const ANDROID_FALLBACK_SAFE_AREA_INSETS: NativeSafeAreaInsets = { top: 24, right: 0, bottom: 16, left: 0 };
+const ANDROID_FALLBACK_SAFE_AREA_INSETS: NativeSafeAreaInsets = { top: 32, right: 0, bottom: 24, left: 0 };
+
+/**
+ * The last real native inset seen on this device. The bootstrap script in lib/runtime-signals.ts applies it before
+ * the first paint of every document load, so a cold start or redirect no longer renders one frame at inset 0.
+ */
+const SAFE_AREA_CACHE_KEY = 'oet.safeAreaInsets';
+
+function isPlausibleInset(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 120;
+}
+
+function readCachedSafeAreaInsets(): NativeSafeAreaInsets | null {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(SAFE_AREA_CACHE_KEY) ?? 'null') as Partial<NativeSafeAreaInsets> | null;
+    if (parsed && isPlausibleInset(parsed.top) && isPlausibleInset(parsed.bottom)) {
+      return { top: parsed.top, bottom: parsed.bottom, left: parsed.left ?? 0, right: parsed.right ?? 0 };
+    }
+  } catch {
+    // Storage can be unavailable or hold garbage; the fallback constants apply.
+  }
+  return null;
+}
+
+function cacheSafeAreaInsets(insets: NativeSafeAreaInsets) {
+  try {
+    window.localStorage.setItem(SAFE_AREA_CACHE_KEY, JSON.stringify(insets));
+  } catch {
+    // Best effort only.
+  }
+}
+
+/** True when this WebView resolves env(safe-area-inset-*) itself (Android System WebView 140+). */
+function envSafeAreaIsPopulated(): boolean {
+  const probe = document.createElement('div');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText =
+    'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;'
+    + 'padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)';
+  document.body.appendChild(probe);
+  const styles = window.getComputedStyle(probe);
+  const populated = Number.parseFloat(styles.paddingTop) > 0 || Number.parseFloat(styles.paddingBottom) > 0;
+  probe.remove();
+  return populated;
+}
 
 /**
  * Android WebView has no `env(safe-area-inset-*)` support, so MainActivity pushes
@@ -267,19 +311,36 @@ const ANDROID_FALLBACK_SAFE_AREA_INSETS: NativeSafeAreaInsets = { top: 24, right
  * See android/app/src/main/java/com/oetwithdrhesham/app/MainActivity.java.
  *
  * When the native push hasn't landed yet (window.__oetSafeAreaInsets still
- * undefined) fall back to ANDROID_FALLBACK_SAFE_AREA_INSETS on Android only —
- * iOS's WKWebView resolves env() correctly on its own and needs no help. This
- * never overwrites a real pushed value (checked first, every call) and is
- * itself always overwritten once MainActivity's later push does land, since
- * both write the same inline custom properties on the same element.
+ * undefined), on Android only (iOS's WKWebView resolves env() correctly on its
+ * own and needs no help): if this WebView resolves env() itself (140+), do NOT
+ * override it with guessed constants; otherwise use the last real value cached
+ * on this device, and only then ANDROID_FALLBACK_SAFE_AREA_INSETS. A real pushed
+ * value always wins (checked first, every call) and is cached for the next load.
+ * MainActivity's later push overwrites the same inline custom properties.
  */
 export function setSafeAreaInsets() {
   if (!isBrowser()) {
     return;
   }
 
-  const insets = (window as unknown as { __oetSafeAreaInsets?: NativeSafeAreaInsets }).__oetSafeAreaInsets
-    ?? (Capacitor.getPlatform() === 'android' ? ANDROID_FALLBACK_SAFE_AREA_INSETS : undefined);
+  const native = (window as unknown as { __oetSafeAreaInsets?: NativeSafeAreaInsets }).__oetSafeAreaInsets;
+  if (native) {
+    cacheSafeAreaInsets(native);
+  }
+
+  let insets = native;
+  if (!insets && Capacitor.getPlatform() === 'android') {
+    if (envSafeAreaIsPopulated()) {
+      // The platform value is right; drop any cached inline copy the bootstrap script applied so it is used.
+      const root = document.documentElement.style;
+      root.removeProperty('--safe-area-inset-top');
+      root.removeProperty('--safe-area-inset-right');
+      root.removeProperty('--safe-area-inset-bottom');
+      root.removeProperty('--safe-area-inset-left');
+      return;
+    }
+    insets = readCachedSafeAreaInsets() ?? ANDROID_FALLBACK_SAFE_AREA_INSETS;
+  }
   if (!insets) {
     return;
   }
@@ -488,7 +549,15 @@ export async function initializeMobileRuntime(handlers: MobileRuntimeHandlers = 
       window.setTimeout(scheduleViewportMetrics, KEYBOARD_REVEAL_LATCH_MS + 60);
     };
     const keyboardWillHide = await Keyboard.addListener('keyboardWillHide', onKeyboardHide);
-    const keyboardDidHide = await Keyboard.addListener('keyboardDidHide', onKeyboardHide);
+    const keyboardDidHide = await Keyboard.addListener('keyboardDidHide', () => {
+      onKeyboardHide();
+      // iOS (KeyboardResize.Body): focusing a field can scroll the page itself, and WKWebView does not scroll it
+      // back when the keyboard closes, leaving the fixed-height app shell shifted up under the status bar.
+      // Only the shell pages (#main-content is their own scroller) are reset, so a scrolled auth form keeps its place.
+      if (Capacitor.getPlatform() === 'ios' && document.getElementById('main-content') && window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
+    });
 
     cleanup.push(() => keyboardWillShow.remove());
     cleanup.push(() => keyboardDidShow.remove());

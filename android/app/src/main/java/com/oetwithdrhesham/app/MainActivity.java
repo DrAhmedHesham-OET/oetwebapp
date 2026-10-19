@@ -1,5 +1,6 @@
 package com.oetwithdrhesham.app;
 
+import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.WebView;
 
@@ -7,6 +8,11 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.webkit.ScriptHandler;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+
+import java.util.Collections;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
@@ -25,6 +31,16 @@ public class MainActivity extends BridgeActivity {
 	 * why the layout used to stay broken until the app was backgrounded.
 	 */
 	private Insets lastSafeAreaInsets;
+
+	/**
+	 * Document-start script that defines window.__oetSafeAreaInsets in EVERY document the WebView loads from
+	 * the app origin, before any page script or first paint. evaluateJavascript only reaches the document that
+	 * is current at that moment, so a cold start or a redirect painted its first frame with a 0 inset (header
+	 * under the status bar, nav under the gesture bar) until onPageLoaded. The web bootstrap script
+	 * (lib/runtime-signals.ts) reads this global at document start. Replaced on every inset change.
+	 */
+	private ScriptHandler insetsDocumentStartScript;
+	private String lastDocumentStartGlobals;
 
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
@@ -77,9 +93,9 @@ public class MainActivity extends BridgeActivity {
 		}
 
 		ViewCompat.setOnApplyWindowInsetsListener(webView, (view, windowInsets) -> {
+			// systemBars() = status bar + navigation bar + caption bar (Android 15/16 desktop windowing).
 			Insets bars = windowInsets.getInsets(
-				WindowInsetsCompat.Type.statusBars()
-					| WindowInsetsCompat.Type.navigationBars()
+				WindowInsetsCompat.Type.systemBars()
 					| WindowInsetsCompat.Type.displayCutout()
 			);
 			lastSafeAreaInsets = bars;
@@ -88,10 +104,10 @@ public class MainActivity extends BridgeActivity {
 			// WebView — reuse the already-typed `webView` this listener was
 			// attached to instead of casting.
 			applySafeAreaInsets(webView, bars);
-			// Let the WebView's own content continue to receive the insets too
-			// (e.g. for any native scroll-adjustment behavior) rather than
-			// consuming them here.
-			return windowInsets;
+			// A listener REPLACES the view's own View#onApplyWindowInsets, so returning the insets unchanged
+			// (as before) skipped the WebView's default handling. Run that default explicitly; it does not
+			// call this listener again and it leaves the insets unconsumed for the children.
+			return ViewCompat.onApplyWindowInsets(view, windowInsets);
 		});
 
 		// Re-push the cached insets once each document has loaded, so a cold launch
@@ -109,14 +125,60 @@ public class MainActivity extends BridgeActivity {
 	}
 
 	private void reapplySafeAreaInsets() {
-		if (lastSafeAreaInsets == null) {
-			return;
-		}
 		WebView webView = getBridge() != null ? getBridge().getWebView() : null;
 		if (webView == null) {
 			return;
 		}
+		if (lastSafeAreaInsets == null) {
+			// The listener has not fired yet (it fires on the first inset dispatch): read the current insets
+			// straight from the window so a cold start is not left without values.
+			WindowInsetsCompat root = ViewCompat.getRootWindowInsets(webView);
+			if (root == null) {
+				return;
+			}
+			lastSafeAreaInsets = root.getInsets(
+				WindowInsetsCompat.Type.systemBars()
+					| WindowInsetsCompat.Type.displayCutout()
+			);
+		}
 		applySafeAreaInsets(webView, lastSafeAreaInsets);
+	}
+
+	/** scheme://host[:port] of the remote app (capacitor.config.ts server.url), or null. */
+	private String appOrigin() {
+		String serverUrl = getBridge() != null ? getBridge().getConfig().getServerUrl() : null;
+		if (serverUrl == null) {
+			return null;
+		}
+		Uri uri = Uri.parse(serverUrl);
+		if (uri.getScheme() == null || uri.getAuthority() == null) {
+			return null;
+		}
+		return uri.getScheme() + "://" + uri.getAuthority();
+	}
+
+	private void registerDocumentStartInsets(WebView webView, String globals) {
+		String origin = appOrigin();
+		if (origin == null || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+			return;
+		}
+		if (insetsDocumentStartScript != null && globals.equals(lastDocumentStartGlobals)) {
+			// Same values as the registered script (onPageLoaded / focus re-pushes): nothing to replace.
+			return;
+		}
+		lastDocumentStartGlobals = globals;
+		try {
+			if (insetsDocumentStartScript != null) {
+				insetsDocumentStartScript.remove();
+			}
+			insetsDocumentStartScript = WebViewCompat.addDocumentStartJavaScript(
+				webView,
+				globals,
+				Collections.singleton(origin)
+			);
+		} catch (RuntimeException ignored) {
+			// Best effort: the onPageLoaded push and the web layer's cached/fallback values still apply.
+		}
 	}
 
 	private void applySafeAreaInsets(WebView webView, Insets bars) {
@@ -156,5 +218,17 @@ public class MainActivity extends BridgeActivity {
 		);
 
 		webView.evaluateJavascript(script, null);
+
+		registerDocumentStartInsets(
+			webView,
+			String.format(
+				java.util.Locale.US,
+				"window.__oetSafeAreaInsets={top:%.2f,right:%.2f,bottom:%.2f,left:%.2f};",
+				top,
+				right,
+				bottom,
+				left
+			)
+		);
 	}
 }

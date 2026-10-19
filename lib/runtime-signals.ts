@@ -98,6 +98,26 @@ export function getRuntimeBootstrapScript() {
     root.dataset.runtimeKind = 'capacitor-native';
     root.dataset.capacitorNative = 'true';
     root.dataset.capacitorPlatform = capacitor.getPlatform?.() ?? 'native';
+    // Android's WebView does not fill env(safe-area-inset-*), and the native bridge only pushes the real
+    // values after the page has finished loading, so without this every document load (cold start, a
+    // redirect, a reload) painted its first frame with a 0 inset: header under the status bar, bottom
+    // nav under the gesture bar. Apply the native value when it already exists, else the last one seen
+    // on this device (cached by lib/mobile/runtime.ts), before anything paints.
+    if (root.dataset.capacitorPlatform === 'android') {
+      try {
+        var insets = window.__oetSafeAreaInsets;
+        if (!insets) {
+          var cached = window.localStorage.getItem('oet.safeAreaInsets');
+          insets = cached ? JSON.parse(cached) : null;
+        }
+        if (insets && insets.top >= 0 && insets.top <= 120 && insets.bottom >= 0 && insets.bottom <= 120) {
+          root.style.setProperty('--safe-area-inset-top', insets.top + 'px');
+          root.style.setProperty('--safe-area-inset-right', (insets.right || 0) + 'px');
+          root.style.setProperty('--safe-area-inset-bottom', insets.bottom + 'px');
+          root.style.setProperty('--safe-area-inset-left', (insets.left || 0) + 'px');
+        }
+      } catch (error) {}
+    }
     return;
   }
 

@@ -288,7 +288,7 @@ export function WritingEditorV2({
             ref={textareaRef}
             id={inputId}
             className={cn(
-              'w-full h-full min-h-[24rem] p-4 text-sm leading-relaxed font-sans resize-none',
+              'w-full h-full min-h-[24rem] p-4 text-base sm:text-sm leading-relaxed font-sans resize-none',
               'bg-transparent text-navy dark:text-white',
               'focus:outline-none placeholder:text-muted',
               disabled && 'opacity-60 cursor-not-allowed',
@@ -401,7 +401,8 @@ function TiptapEditor({
         'aria-label': 'Writing editor',
         spellcheck: String(spellCheck),
         ...hardeningAttrs,
-        class: 'prose prose-sm dark:prose-invert max-w-none focus:outline-none px-4 py-4 min-h-[20rem]',
+        // prose-base (16px) on phones: iOS Safari zooms the page when an editable field under 16px is focused.
+        class: 'prose prose-base sm:prose-sm dark:prose-invert max-w-none focus:outline-none px-4 py-4 min-h-[20rem]',
       },
     },
     onUpdate: ({ editor: editorInstance }: { editor: { getText(): string } }) => {
