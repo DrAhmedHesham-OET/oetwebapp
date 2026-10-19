@@ -65,7 +65,9 @@ public sealed partial class SpeakingAiAssessmentService(
     // prompt), the pass mark is no longer shown to the grader, Speaking rules carry no severity tags, and the audio judge's filler and
     // hesitation counts reach the grader as counts over the speech time without the unreliable model-estimated speech rate. A different
     // prompt is a different grader: the version starts uncalibrated again.
-    internal const string PromptTemplateId = "speaking.score.v5";
+    // v6 (19 Oct 2026, second pass after the v5 pilot): the Full Mock grader now gets the fluency counts of both role-plays (the combine
+    // step dropped them), and the realism principles are bounded for range (restricted vocabulary and grammar stay a 4).
+    internal const string PromptTemplateId = "speaking.score.v6";
 
     /// <summary>Version of the audio stage that fed Intelligibility; "audio-none" = transcript only.</summary>
     internal const string AudioStageVersion = "audio-none";

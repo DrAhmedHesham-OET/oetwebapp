@@ -30,7 +30,9 @@ explanation is penalised only through the communication criterion it affects (In
 Appropriateness), never as a separate deduction. Rulebook rules guide how evidence is read; they never
 create a second penalty on top of a criterion score.
 
-## How the grader is told to score (`speaking.score.v5`)
+## How the grader is told to score (`speaking.score.v6`)
+
+> **v6 (19 Oct 2026, second pass).** The first pass (v5) moved the three pilot performances to within 0 to 10 points of the expert on average and exposed two things: the Full Mock grader was never given the audio fluency counts (the combined audio evidence dropped them, and the learner path did not re-read them from storage, so a Full Mock's Fluency came from the transcript alone and stayed one band low), and the realism principles lifted Appropriateness of language one band above the expert on every grade. v6 sums the two role-plays' fluency counts for the combined grader, and bounds principle 13 for range (restricted vocabulary and grammar that lack complexity stay a 4; a 5 needs a wide range used flexibly). The reviewer is `speaking.grade.review.v4` with the same guard. Mapping, thresholds and the Provisional label are unchanged.
 
 > **v5 (19 Oct 2026, owner calibration directive).** A 19 Oct 2026 pilot on three expert-marked B-level performances (Full Mock 390, cards 370 and 400) found the whole gap in
 > Claude's primary judgement: the reviewer changed 1 of 81 criterion scores, the audio judge's Intelligibility matched the expert, and the production mapping
@@ -55,7 +57,7 @@ create a second penalty on top of a criterion score.
 > one Fluency event** (hesitation/repetition/fillers/restarts/self-correction are Fluency only; Fluency 4 allows uneven flow, 3 needs
 > serious strain); **a transcript-only Intelligibility never drops for accent or a mis-recognised word** (only where the patient asks
 > for a repeat); and an interruption is weighed under Relationship building, or Appropriateness only when the wording is the
-> problem, never both. The secondary reviewer (`speaking.grade.review.v2` until v5; now `v3`) is bound by the same guardrails and may not move
+> problem, never both. The secondary reviewer (`speaking.grade.review.v2` until v5; now `v4`) is bound by the same guardrails and may not move
 > Intelligibility when audio evidence is present. v3 grades keep their stored `GraderVersion`; v4 starts uncalibrated.
 
 The grounded system prompt (`RulebookPromptBuilder`, Speaking + Score only) carries:
@@ -152,7 +154,7 @@ both "the stage was off" and "the stage ran but was unavailable", which `_acoust
 
 ### The secondary review is recorded
 
-After Claude (Max) grades, GPT-6.1 Sol reviews the grade (`speaking.grade.review.v3`, bounded to ±1 band per criterion; any
+After Claude (Max) grades, GPT-6.1 Sol reviews the grade (`speaking.grade.review.v4`, bounded to ±1 band per criterion; any
 failure keeps Claude's grade). What it did is stored beside the rationales under `_review` (numbers and codes only, never
 shown to a candidate): the review `status` (`ran` / `unchanged` / `failed` / `skipped`), the model, **Claude's own nine scores
 before the review**, the reviewer's proposed scores and every change. `GraderVersion` does not carry the reviewer, so a
@@ -221,7 +223,7 @@ the whole test, one reported score out of 500, one grade. It is **never** the av
    transcript only (limited evidence)" with low confidence, never half an audio judgement presented as audio.
 4. The result is stored on `SpeakingExamSessions.CombinedAssessmentJson` in the shape of a card's assessment row, so one
    projection reads both; `CombinedScaledSnapshot` / `ReadinessBandSnapshot` hold the reported number and band for History.
-   Its grader version is `speaking.score.v5-combined|…`: a different prompt is a different grader, so the combined judgement
+   Its grader version is `speaking.score.v6-combined|…`: a different prompt is a different grader, so the combined judgement
    stays "provisional" until it has been calibrated on its own.
 
 `GET /v1/speaking/exams/{id}/results` returns `combinedAssessment` (the same projection a card has: nine criteria with

@@ -274,6 +274,7 @@ public sealed partial class SpeakingAiAssessmentService
                 Confidence = TryReadString(stored, "confidence") ?? "medium",
                 Observations = observations,
                 Model = TryReadString(stored, "model"),
+                Fluency = ReadStoredFluency(stored),
                 ClipCount = TryReadInt(stored, "clips") ?? 0,
                 DurationMs = TryReadInt(stored, "durationMs") ?? 0,
                 AudioMs = TryReadInt(stored, "audioMs") ?? 0,
@@ -286,6 +287,24 @@ public sealed partial class SpeakingAiAssessmentService
         {
             return null;
         }
+    }
+
+    /// <summary>The audio judge's fluency observations a card grade stored under <c>_acoustic.fluency</c>; null when there are none.</summary>
+    private static SpeakingFluencyEvidence? ReadStoredFluency(JsonElement stored)
+    {
+        if (!stored.TryGetProperty("fluency", out var f) || f.ValueKind != JsonValueKind.Object) return null;
+        var notes = new List<string>();
+        if (f.TryGetProperty("observations", out var list) && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var note in list.EnumerateArray())
+            {
+                if (note.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(note.GetString())) notes.Add(note.GetString()!);
+            }
+        }
+
+        return new SpeakingFluencyEvidence(
+            TryReadInt(f, "speechRateWpm"), TryReadInt(f, "longPauses") ?? 0, TryReadInt(f, "hesitationCount") ?? 0,
+            TryReadInt(f, "fillerCount") ?? 0, TryReadInt(f, "restartCount") ?? 0, notes);
     }
 
     /// <summary>
@@ -345,6 +364,18 @@ public sealed partial class SpeakingAiAssessmentService
                 .. second.Observations.Select(o => o with { Issue = $"Role-play 2: {o.Issue}" }),
             ],
             Model = first.Model ?? second.Model,
+            // The fluency counts of the whole test (summed), over the whole test's speech time. Before 19 Oct 2026 the combined grader was
+            // given none, so a Full Mock's Fluency was judged from the transcript alone while a single card's was not. Only when BOTH
+            // role-plays have them: counts for one role-play against the speech time of two would mislead.
+            Fluency = first.Fluency is { } f1 && second.Fluency is { } f2
+                ? new SpeakingFluencyEvidence(
+                    null,
+                    f1.LongPauses + f2.LongPauses,
+                    f1.HesitationCount + f2.HesitationCount,
+                    f1.FillerCount + f2.FillerCount,
+                    f1.RestartCount + f2.RestartCount,
+                    [.. f1.Observations.Select(n => $"Role-play 1: {n}"), .. f2.Observations.Select(n => $"Role-play 2: {n}")])
+                : null,
             ClipCount = first.ClipCount + second.ClipCount,
             DurationMs = first.DurationMs + second.DurationMs,
             AudioMs = first.AudioMs + second.AudioMs,

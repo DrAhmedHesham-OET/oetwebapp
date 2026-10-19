@@ -97,7 +97,7 @@ grades each exact grader version + model produced (the "Provisional" label is ea
 (no run, no writes): the authenticated proof that the screen's API is live.
 
 **Scope.** A marked performance is one card, so the harness calibrates the card grader. The combined Full Mock judgement uses the
-same grader core, rubric and score map but a different prompt (`speaking.score.v5-combined`), so it stays provisional until
+same grader core, rubric and score map but a different prompt (`speaking.score.v6-combined`), so it stays provisional until
 it is calibrated on its own.
 
 ## Owner pilot (owner request 7 Oct 2026)
@@ -154,7 +154,7 @@ is honoured for pilot runs only and audited per grade (`SpeakingGraderCalibratio
 
 ## Full Mock calibration (built 7 Oct 2026)
 
-The combined grader (`speaking.score.v5-combined`) is calibrated on its own sample kind: a **whole two-card test**
+The combined grader (`speaking.score.v6-combined`) is calibrated on its own sample kind: a **whole two-card test**
 marked as ONE performance. Admin → Speaking → Grader calibration has a **Single cards | Full Mocks** switch.
 
 - **Candidates** — completed two-card AI exams whose both cards have a usable latest transcript, recorded under the
@@ -164,7 +164,7 @@ marked as ONE performance. Admin → Speaking → Grader calibration has a **Sin
 - **Mark** — the expert opens the mock, hears Card A and Card B, reads both cards and both cleaned transcripts, and
   gives ONE set of the nine criteria and ONE overall /500 for the whole test — blind, like the card view.
 - **Harness** — `POST /runs` with `scope: "mock"` freezes the labelled mocks and grades each with the combined core
-  (`GradeCombinedForCalibrationAsync`: the same `speaking.score.v5-combined` prompt a learner's Full Mock uses, on the
+  (`GradeCombinedForCalibrationAsync`: the same `speaking.score.v6-combined` prompt a learner's Full Mock uses, on the
   pinned transcripts, audio per card combined by the same rule — nothing persisted). Its report compares the expert's
   one mark with each combined grade; everything else (leave-one-out, grades, pass/fail, repeatability) works the same.
 - A combined result that never came from real two-card comparisons stays "Provisional"; a passing mock-scope
