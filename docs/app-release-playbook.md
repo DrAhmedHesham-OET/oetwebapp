@@ -13,6 +13,37 @@ This playbook is the single procedure. Play Store specifics live in
 Console uploads, never hand-roll signing/listing, never regenerate store
 assets independently.
 
+## Automated path (owner directive 2026-10-19) — USE THIS FIRST
+
+Everything runs on GitHub Actions; **nothing is installed on the owner's PC** (the
+local `automation/` Play toolkit was lost in a Windows reinstall and is no longer
+used). "Cut all app releases" is one dispatch:
+
+1. `node scripts/ship/ship.mjs --status` (no live ship lock), then flip the repo public:
+   `gh repo edit jerryboganda/oetwebapp --visibility public --accept-visibility-change-consequences`
+2. `gh workflow run release-all.yml --repo jerryboganda/oetwebapp` (defaults: Android +
+   desktop on, iOS off). It reads LIVE state (VPS feeds, every Google Play track),
+   picks the next versions, runs `mobile-release.yml` (signed AAB/APK → Google Play on
+   **every live track** via `scripts/release/play-publish.py` → VPS feed) and
+   `tauri-desktop-release.yml` (Windows NSIS + macOS dmg best-effort → updater feed) in
+   parallel, then a `verify` job proves each feed and that no live Play track is behind.
+3. `gh run watch <id> --exit-status`; on red read `gh run view <id> --log-failed`, fix, rerun
+   (the Play step is idempotent; never lower a versionCode).
+4. Flip the repo private again; paste the verify job's evidence in the report; record in
+   `docs/releases/RELEASE-LEDGER.md`.
+
+**iOS is OFF by default** (Apple developer account not integrated: `APPLE_TEAM_ID` and
+`public/.well-known/apple-app-site-association` are placeholders). Turn it on only with
+`--field include_ios=true` after the owner confirms the account is wired.
+
+**One-time prerequisite:** repository secret `PLAY_SERVICE_ACCOUNT_JSON` (a service-account
+key for `play-automation-bot@serious-arcana-507317-n8.iam.gserviceaccount.com`, created in
+Google Cloud → IAM → Service accounts → Keys, and that account invited in Play Console →
+Users and permissions with release access). Without it the Play step fails loudly before
+the VPS feed is touched, so channels never diverge. Add it with
+`gh secret set PLAY_SERVICE_ACCOUNT_JSON < key.json` or in the repo's Settings → Secrets.
+The sections below remain the manual/diagnostic reference.
+
 ## 0. Identity locks — never change during a release
 
 - Android `applicationId` / Play package: **`com.oetwithdrhesham.app`**.

@@ -59,6 +59,16 @@ on:
         required: false
         type: boolean
         default: false
+  # Called by release-all.yml ("cut all app releases"); always a signed, feed-publishing run.
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      allow_unsigned:
+        required: false
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*.*.*-tauri-desktop'

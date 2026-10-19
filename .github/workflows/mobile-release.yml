@@ -25,6 +25,23 @@ on:
         required: false
         type: boolean
         default: false
+  # Called by release-all.yml ("cut all app releases"). Same inputs as the manual run.
+  workflow_call:
+    inputs:
+      platform:
+        description: 'android | ios | both'
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      version_code:
+        required: true
+        type: string
+      publish_vps_ipa:
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: mobile-release
@@ -232,6 +249,22 @@ jobs:
             --artifact-dir=stage \
             --public-base=https://app.oetwithdrhesham.co.uk \
             --out=stage/current.json
+
+      # Google Play: upload this AAB once and move EVERY track that already has a live
+      # release (internal, alpha, production ...) to it in one atomic edit. Runs before
+      # the VPS upload so a Play failure leaves the VPS feed untouched instead of the two
+      # channels diverging (the 2026-09-05 "Play shows Open, not Update" incident).
+      # Idempotent, so rerunning a release is safe. Replaces the lost local toolkit.
+      - name: Publish AAB to Google Play (every live track)
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet google-api-python-client==2.151.0 google-auth==2.35.0
+          python3 scripts/release/play-publish.py cut \
+            --aab "stage/OET-with-Dr-Hesham-${{ inputs.version }}.aab" \
+            --version "${{ inputs.version }}" \
+            --version-code "${{ inputs.version_code }}"
 
       # Downgrade guard: a VPS feed serving a lower versionCode than what is
       # live bricks updaters with "App not installed" until manual reinstall

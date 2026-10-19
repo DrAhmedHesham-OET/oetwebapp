@@ -1,0 +1,186 @@
+name: Release All Apps
+
+# "Cut all app releases" in ONE dispatch (owner directive 2026-10-19): everything runs on
+# GitHub Actions, nothing is installed on the owner's PC.
+#
+#   Android  -> signed AAB/APK -> Google Play on EVERY live track + VPS sideload feed
+#   Desktop  -> Windows NSIS + macOS dmg (best-effort) -> updater feed
+#   iOS      -> OFF by default (Apple developer account not integrated yet); enable with
+#               include_ios once APPLE_TEAM_ID and the association file are real.
+#
+# Versions are computed from LIVE state (VPS feeds and Google Play), never guessed:
+# Android version = next patch of the feed, versionCode = max(feed, every Play track and
+# bundle) + 1; desktop = next patch of the updater feed. Override only when told to.
+#
+# The repository must be PUBLIC while this runs (hosted runners are refused on private)
+# and goes private again afterwards. Procedure: docs/app-release-playbook.md section 0.
+
+on:
+  workflow_dispatch:
+    inputs:
+      include_android:
+        description: 'Release Android (Play + VPS)'
+        type: boolean
+        default: true
+      include_desktop:
+        description: 'Release Windows + macOS desktop'
+        type: boolean
+        default: true
+      include_ios:
+        description: 'Release iOS (needs the Apple account integrated)'
+        type: boolean
+        default: false
+      android_version:
+        description: 'Override Android version name (blank = next patch of live)'
+        type: string
+        default: ''
+      android_version_code:
+        description: 'Override Android versionCode (blank = live max + 1)'
+        type: string
+        default: ''
+      desktop_version:
+        description: 'Override desktop version (blank = next patch of live)'
+        type: string
+        default: ''
+
+concurrency:
+  group: release-all
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan versions from live state
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      android_version: ${{ steps.plan.outputs.android_version }}
+      android_version_code: ${{ steps.plan.outputs.android_version_code }}
+      desktop_version: ${{ steps.plan.outputs.desktop_version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute versions
+        id: plan
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          INCLUDE_ANDROID: ${{ inputs.include_android }}
+          INCLUDE_DESKTOP: ${{ inputs.include_desktop }}
+          IN_ANDROID_VERSION: ${{ inputs.android_version }}
+          IN_ANDROID_CODE: ${{ inputs.android_version_code }}
+          IN_DESKTOP_VERSION: ${{ inputs.desktop_version }}
+        run: |
+          set -euo pipefail
+          next_patch() { node -e "const p=process.argv[1].split('-')[0].split('.').map(Number); p[2]=(p[2]||0)+1; console.log(p.slice(0,3).join('.'))" "$1"; }
+
+          if [ "$INCLUDE_ANDROID" = "true" ]; then
+            feed=$(curl --fail --silent --show-error 'https://app.oetwithdrhesham.co.uk/api/releases/native?platform=android')
+            feed_version=$(node -p "JSON.parse(process.argv[1]).version" "$feed")
+            feed_code=$(node -p "Number(JSON.parse(process.argv[1]).versionCode)||0" "$feed")
+            python3 -m pip install --quiet google-api-python-client==2.151.0 google-auth==2.35.0
+            play_code=$(python3 scripts/release/play-publish.py max-code)
+            echo "Live Android: feed ${feed_version}/${feed_code}, Play max code ${play_code}"
+            max_code=$(( feed_code > play_code ? feed_code : play_code ))
+            android_version="${IN_ANDROID_VERSION:-$(next_patch "$feed_version")}"
+            android_code="${IN_ANDROID_CODE:-$((max_code + 1))}"
+            if [ "$android_code" -le "$max_code" ]; then
+              echo "::error::Android versionCode ${android_code} must exceed the live maximum ${max_code}."; exit 1
+            fi
+            echo "android_version=${android_version}" >> "$GITHUB_OUTPUT"
+            echo "android_version_code=${android_code}" >> "$GITHUB_OUTPUT"
+            echo "Planned Android ${android_version} (${android_code})"
+          fi
+
+          if [ "$INCLUDE_DESKTOP" = "true" ]; then
+            desk=$(curl --fail --silent --show-error 'https://app.oetwithdrhesham.co.uk/desktop/updates/latest.json')
+            desk_version=$(node -p "JSON.parse(process.argv[1]).version" "$desk")
+            desktop_version="${IN_DESKTOP_VERSION:-$(next_patch "$desk_version")}"
+            echo "desktop_version=${desktop_version}" >> "$GITHUB_OUTPUT"
+            echo "Planned desktop ${desktop_version} (live ${desk_version})"
+          fi
+
+  android:
+    name: Android (Play + VPS)
+    needs: plan
+    if: ${{ inputs.include_android }}
+    uses: ./.github/workflows/mobile-release.yml
+    with:
+      platform: android
+      version: ${{ needs.plan.outputs.android_version }}
+      version_code: ${{ needs.plan.outputs.android_version_code }}
+    secrets: inherit
+
+  ios:
+    name: iOS (off unless enabled)
+    needs: [plan, android]
+    if: ${{ !cancelled() && inputs.include_ios && needs.plan.result == 'success' }}
+    uses: ./.github/workflows/mobile-release.yml
+    with:
+      platform: ios
+      version: ${{ needs.plan.outputs.android_version }}
+      version_code: ${{ needs.plan.outputs.android_version_code }}
+    secrets: inherit
+
+  desktop:
+    name: Desktop (Windows + macOS)
+    needs: plan
+    if: ${{ inputs.include_desktop }}
+    uses: ./.github/workflows/tauri-desktop-release.yml
+    with:
+      version: ${{ needs.plan.outputs.desktop_version }}
+    secrets: inherit
+
+  verify:
+    name: Verify live state
+    needs: [plan, android, desktop]
+    if: ${{ always() && !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify feeds and Play tracks
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          INCLUDE_ANDROID: ${{ inputs.include_android }}
+          INCLUDE_DESKTOP: ${{ inputs.include_desktop }}
+          ANDROID_RESULT: ${{ needs.android.result }}
+          DESKTOP_RESULT: ${{ needs.desktop.result }}
+          WANT_ANDROID: ${{ needs.plan.outputs.android_version }}
+          WANT_CODE: ${{ needs.plan.outputs.android_version_code }}
+          WANT_DESKTOP: ${{ needs.plan.outputs.desktop_version }}
+        run: |
+          set -euo pipefail
+          fail=0
+          if [ "$INCLUDE_ANDROID" = "true" ]; then
+            [ "$ANDROID_RESULT" = "success" ] || { echo "::error::Android job result: ${ANDROID_RESULT}"; fail=1; }
+            feed=$(curl --fail --silent --show-error 'https://app.oetwithdrhesham.co.uk/api/releases/native?platform=android')
+            echo "Android feed: $feed"
+            [ "$(node -p "JSON.parse(process.argv[1]).version" "$feed")" = "$WANT_ANDROID" ] || { echo "::error::Android feed is not ${WANT_ANDROID}"; fail=1; }
+            python3 -m pip install --quiet google-api-python-client==2.151.0 google-auth==2.35.0
+            python3 scripts/release/play-publish.py list-tracks | tee tracks.txt
+            # Every track that is live must carry the new code.
+            while IFS= read -r line; do
+              case "$line" in *" completed "*|*" inProgress "*) ;; *) continue ;; esac
+              case "$line" in
+                *"[$WANT_CODE]"*|*"[$WANT_CODE,"*|*",$WANT_CODE]"*|*",$WANT_CODE,"*) ;;
+                *) echo "::error::Play track is still behind: ${line}"; fail=1 ;;
+              esac
+            done < tracks.txt
+          fi
+          if [ "$INCLUDE_DESKTOP" = "true" ]; then
+            [ "$DESKTOP_RESULT" = "success" ] || { echo "::error::Desktop job result: ${DESKTOP_RESULT}"; fail=1; }
+            latest=$(curl --fail --silent --show-error 'https://app.oetwithdrhesham.co.uk/desktop/updates/latest.json')
+            node - "$latest" "$WANT_DESKTOP" <<'NODE'
+          const feed = JSON.parse(process.argv[2]);
+          const want = process.argv[3];
+          if (feed.version !== want) { console.log(`::error::Desktop feed is ${feed.version}, expected ${want}`); process.exit(1); }
+          const win = feed.platforms?.['windows-x86_64'];
+          if (!win?.signature || win.signature.length < 64) { console.log('::error::Windows updater entry is missing or unsigned'); process.exit(1); }
+          if (!win.url?.startsWith('https://app.oetwithdrhesham.co.uk/releases/')) { console.log('::error::Windows updater URL is untrusted'); process.exit(1); }
+          console.log(`Desktop feed OK ${feed.version}; macOS entry ${feed.platforms?.['darwin-universal'] || feed.platforms?.['darwin-aarch64'] ? 'present' : 'absent (best-effort)'}`);
+          NODE
+          fi
+          exit $fail
