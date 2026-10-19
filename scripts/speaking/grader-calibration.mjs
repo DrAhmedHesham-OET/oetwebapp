@@ -11,10 +11,12 @@
  *
  * Usage:
  *   OET_ADMIN_EMAIL=... OET_ADMIN_PASSWORD=... node scripts/speaking/grader-calibration.mjs \\
- *     [--run <id>] [--repeats 2] [--no-audio] [--scope card|mock] [--pilot] [--sample <id>]... [--max-minutes 330] [--poll-seconds 30] [--smoke]
+ *     [--run <id>] [--repeats 2] [--no-audio] [--scope card|mock] [--pilot] [--sample <id>[,<id>]]... [--max-minutes 330] [--poll-seconds 30] [--smoke]
+ *     [--list [--expect "5,5,4,4,3,2,2,3,2:390"]...]   (read-only: the newest marked performances, their ids and marks, and which expectation each matches)
+ *     [--compare --before <runId>[,<runId>] --after <runId>[,<runId>]]   (read-only: writes before-after-report.md from finished runs)
  *
- * --sample <id> (repeatable) grades ONLY those performances (a mock-sample id with --scope mock) instead of every marked,
- * usable one: the one-performance owner diagnostic. The report then carries, per grade, the ten items of that diagnostic.
+ * --sample <id> (repeatable, or comma-separated) grades ONLY those performances (a mock-sample id with --scope mock) instead of
+ * every marked, usable one: the owner diagnostic. The report then carries, per grade, the 14 items of that diagnostic.
  *
  * --scope card grades each expert-marked single card with the card grader (default); --scope mock grades each expert-marked
  * Full Mock with the combined grader (speaking.score.v4-combined). --pilot marks the run an OWNER PILOT: an informational
@@ -32,6 +34,13 @@
  */
 
 import { appendFileSync, writeFileSync } from 'node:fs';
+import {
+  CODES,
+  attributionMarkdown,
+  comparisonMarkdown,
+  diagnosticMarkdown,
+  repeatabilityMarkdown,
+} from './grader-calibration-report.mjs';
 
 const API_BASE = (process.env.OET_API_BASE || 'https://api.oetwithdrhesham.co.uk').replace(/\/+$/, '');
 const BASE = `${API_BASE}/v1/admin/speaking/grader-calibration`;
@@ -46,7 +55,8 @@ const args = (name) =>
     value === `--${name}` && process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? [process.argv[i + 1]] : []);
 
 const runIdArg = arg('run');
-const sampleIds = args('sample');
+const splitIds = (value) => value.split(/[\s,]+/).filter(Boolean);
+const sampleIds = args('sample').flatMap(splitIds);
 const repeats = Number.parseInt(arg('repeats', '2'), 10) || 2;
 const useAudio = !flag('no-audio');
 const scope = arg('scope', 'card') === 'mock' ? 'mock' : 'card';
@@ -133,6 +143,64 @@ if (flag('smoke')) {
   ];
   console.log(smoke.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Speaking grader calibration: smoke\n\n\`\`\`\n${smoke.join('\n')}\n\`\`\`\n`);
+  process.exit(0);
+}
+
+// ── --list: the newest marked performances (ids, marks, overall; no transcript, no title, no learner) ──
+if (flag('list')) {
+  const expects = args('expect').map((text, i) => {
+    const [marks, overall] = text.split(':');
+    return { name: `expect#${i + 1}`, marks: marks.split(',').map((n) => Number.parseInt(n, 10)), overall: Number.parseInt(overall, 10) };
+  });
+  const overview = await api('GET', '/');
+  const mocks = await api('GET', '/mocks');
+  if (overview.status !== 200) throw new Error(`overview -> HTTP ${overview.status}`);
+  if (mocks.status !== 200) throw new Error(`mocks -> HTTP ${mocks.status}`);
+  const rows = [
+    ...(overview.json.samples ?? []).map((s) => ({ kind: 'card', path: `/samples/${encodeURIComponent(s.id)}`, ...s })),
+    ...(mocks.json.samples ?? []).map((s) => ({ kind: 'mock', path: `/mock-samples/${encodeURIComponent(s.id)}`, ...s })),
+  ]
+    .filter((s) => s.status === 'labelled')
+    .sort((x, y) => String(y.labelledAt).localeCompare(String(x.labelledAt)))
+    .slice(0, Number.parseInt(arg('list-limit', '40'), 10) || 40);
+  const listing = [`marked performances, newest first (${rows.length} shown); criterion order: ${CODES.join('/')}`];
+  for (const row of rows) {
+    const detail = await api('GET', row.path);
+    const label = detail.json?.label ?? null;
+    const marks = label ? CODES.map((c) => label.scores?.[c]) : [];
+    const hits = label
+      ? expects.filter((e) => e.overall === label.overallScaled && CODES.every((c, i) => e.marks[i] === label.scores?.[c])).map((e) => e.name)
+      : [];
+    listing.push(`${row.kind} ${row.id} labelled ${row.labelledAt} audio=${row.hasAudio} usable=${row.usable !== false} marks=${marks.join('/') || 'n/a'} overall=${label?.overallScaled ?? 'n/a'}${hits.length ? ` MATCHES ${hits.join(',')}` : ''}`);
+  }
+  for (const e of expects) {
+    const found = listing.filter((l) => l.includes(`MATCHES ${e.name}`) || l.includes(`,${e.name}`));
+    listing.push(`${e.name} (${e.marks.join('/')}:${e.overall}) matched ${found.length} performance(s)`);
+  }
+  console.log(listing.join('\n'));
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Speaking grader calibration: marked performances\n\n\`\`\`\n${listing.join('\n')}\n\`\`\`\n`);
+  process.exit(0);
+}
+
+// ── --compare: before vs after, from finished runs (no new run, nothing graded) ──
+if (flag('compare')) {
+  const fetchRuns = async (ids) => {
+    const views = [];
+    for (const id of ids) {
+      const res = await api('GET', `/runs/${encodeURIComponent(id)}`);
+      if (res.status !== 200) throw new Error(`run ${id} -> HTTP ${res.status}`);
+      if (res.json.status !== 'complete') throw new Error(`run ${id} is ${res.json.status}: finish it before comparing`);
+      views.push(res.json);
+    }
+    return views;
+  };
+  const beforeIds = splitIds(arg('before'));
+  const afterIds = splitIds(arg('after'));
+  if (beforeIds.length === 0 || afterIds.length === 0) throw new Error('--compare needs --before <runId>[,<runId>] and --after <runId>[,<runId>].');
+  const comparison = comparisonMarkdown(await fetchRuns(beforeIds), await fetchRuns(afterIds));
+  writeFileSync('before-after-report.md', comparison);
+  console.log(comparison);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${comparison}\n`);
   process.exit(0);
 }
 
@@ -259,41 +327,10 @@ for (const p of report.detail ?? []) {
 }
 md.push('', '## Grade confusion (rows: expert grade A,B,C+,C,D,E; columns: grader grade)', '', '```');
 for (const row of report.grade.confusion) md.push(row.join('\t'));
+md.push('```', '');
 
-// The one-performance diagnostic (owner request 7 Oct 2026): for every grade, the ten things needed to tell WHERE a
-// difference from the expert comes from: the grader's judgement, missing audio, the secondary reviewer or the mapping.
-const mappingVersion = report.mappingVersion ?? 'unknown';
-const cardLabel = (i, n) => (n > 1 ? `card ${String.fromCharCode(65 + i)}` : 'card');
-const audioText = (a) =>
-  !a
-    ? 'not run'
-    : a.source === 'audio'
-      ? `AUDIO (${a.model ?? 'model unknown'}; ${a.clips} clips, ${(a.audioMs / 1000).toFixed(0)} s of audio for ${(a.speechMs / 1000).toFixed(0)} s of speech${a.coverage != null ? ` = ${(a.coverage * 100).toFixed(0)}%` : ''}; confidence ${a.confidence})`
-      : `TRANSCRIPT ONLY (${a.reason ?? 'no reason recorded'}; ${a.clips} clips, ${(a.audioMs / 1000).toFixed(0)} s of audio for ${(a.speechMs / 1000).toFixed(0)} s of speech${a.coverage != null ? ` = ${(a.coverage * 100).toFixed(0)}%` : ''}, ${a.turnsWithClip}/${a.turns} turns with a clip)`;
-md.push('```', '', '## One-performance diagnostic (per grade)', '');
-md.push(`Raw-to-reported mapping used for the score a learner sees: \`${mappingVersion}\` (a provisional heuristic, not an official OET conversion).`, '');
-for (const p of report.detail ?? []) {
-  for (const g of p.grades) {
-    const d = g.diagnostics ?? null;
-    const review = d?.review ?? null;
-    md.push(`### ${p.sampleId}, repeat ${g.repeat}`, '');
-    md.push(`1. Expert vs final AI criteria (${codes.map((c) => c.slice(0, 4)).join('/')}): expert ${codes.map((c) => p.expertScores[c]).join('/')} | AI ${codes.map((c) => g.scores[c]).join('/')}`);
-    md.push(`2. Overall /500: expert ${p.expertOverall} (${p.expertGrade}) | AI as a learner sees it ${g.reportedScaled ?? 'n/a'}${g.reportedGrade ? ` (${g.reportedGrade})` : ''}${g.reportedError != null ? `, error ${g.reportedError > 0 ? '+' : ''}${g.reportedError}` : ''} | AI through a fitted map (leave-one-out) ${g.scaledLeaveOneOut} (${g.grade})`);
-    md.push(`3. AI raw criterion total before mapping: ${g.raw} / 39 (expert ${p.expertRaw})`);
-    md.push(`4. Mapping version: \`${d?.mappingVersion ?? mappingVersion}\``);
-    const cards = d?.audio?.cards ?? [];
-    if (cards.length > 0) {
-      cards.forEach((c, i) => md.push(`${5 + i}. Real audio judgement, ${cardLabel(i, cards.length)}: ${audioText(c)}`));
-    } else {
-      md.push(`5-6. Real audio judgement: ${d ? audioText(d.audio?.combined) : 'not recorded (grade made before diagnostics existed)'}`);
-    }
-    md.push(`7. Combined Intelligibility was: ${g.intelligibilitySource === 'audio' ? 'AUDIO-based' : 'TRANSCRIPT-only'}${d?.audio?.combined ? ` (${audioText(d.audio.combined)})` : ''}`);
-    md.push(`8. GraderVersion: \`${view.json.graderVersion}\` (a grade made by another version shows in the per-version counts above)`);
-    md.push(`9. Primary Claude scores BEFORE the secondary reviewer: ${d?.primaryScores ? codes.map((c) => d.primaryScores[c] ?? '?').join('/') : 'not recorded (grade made before diagnostics existed)'}`);
-    md.push(`10. Secondary reviewer: ${review ? `${review.status}${review.model ? ` (${review.model})` : ''}${review.changes?.length ? '; changes: ' + review.changes.map((c) => `${c.criterion} ${c.from}->${c.to}`).join(', ') : '; no criterion changed'}` : 'not recorded (grade made before diagnostics existed)'}`);
-    md.push('');
-  }
-}
+// Where the gap to the expert comes from (layer by layer), the owner's 14 diagnostic items per grade, and repeatability.
+md.push(attributionMarkdown(view.json), diagnosticMarkdown(view.json), repeatabilityMarkdown(view.json));
 md.push('## Summary', '', '```', ...out, '```');
 writeFileSync('grader-calibration-report.md', md.join('\n'));
 writeFileSync(`grader-calibration-report-${runId}.md`, md.join('\n'));

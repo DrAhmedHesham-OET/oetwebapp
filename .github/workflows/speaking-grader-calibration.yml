@@ -36,7 +36,29 @@ on:
         default: false
         type: boolean
       sample:
-        description: 'Grade ONLY this performance id (a mock-sample id for scope=mock). Blank = every marked, usable performance of the scope'
+        description: 'Grade ONLY these performance ids, comma-separated (mock-sample ids for scope=mock). Blank = every marked, usable performance of the scope'
+        required: false
+        default: ''
+      list:
+        description: 'Read-only: list the newest marked performances (ids, marks, overall) and which match the expect marks; starts no run'
+        required: false
+        default: false
+        type: boolean
+      expect:
+        description: 'With list: marks to find, as "i,f,a,g,rb,pp,st,ig,gi:overall" (nine criteria in report order), semicolon-separated for several'
+        required: false
+        default: ''
+      compare:
+        description: 'Read-only: write before-after-report.md from finished runs (needs before and after); starts no run'
+        required: false
+        default: false
+        type: boolean
+      before:
+        description: 'With compare: the finished BEFORE run id(s), comma-separated (a mock run and a card run are separate runs)'
+        required: false
+        default: ''
+      after:
+        description: 'With compare: the finished AFTER run id(s), comma-separated'
         required: false
         default: ''
       smoke:
@@ -77,11 +99,22 @@ jobs:
           SCOPE: ${{ inputs.scope }}
           PILOT: ${{ inputs.pilot }}
           SAMPLE: ${{ inputs.sample }}
+          LIST: ${{ inputs.list }}
+          EXPECT: ${{ inputs.expect }}
+          COMPARE: ${{ inputs.compare }}
+          BEFORE: ${{ inputs.before }}
+          AFTER: ${{ inputs.after }}
           MAX_MINUTES: ${{ inputs.max_minutes }}
           SMOKE: ${{ inputs.smoke }}
         run: |
           ARGS="--repeats ${REPEATS:-2} --max-minutes ${MAX_MINUTES:-330}"
           if [ -n "$SAMPLE" ]; then ARGS="$ARGS --sample $SAMPLE"; fi
+          if [ "$LIST" = "true" ]; then ARGS="$ARGS --list"; fi
+          if [ -n "$EXPECT" ]; then
+            IFS=';' read -ra EXPECTS <<< "$EXPECT"
+            for e in "${EXPECTS[@]}"; do ARGS="$ARGS --expect $e"; done
+          fi
+          if [ "$COMPARE" = "true" ]; then ARGS="$ARGS --compare --before $BEFORE --after $AFTER"; fi
           if [ "$SMOKE" = "true" ]; then ARGS="$ARGS --smoke"; fi
           if [ -n "$RUN_ID" ]; then ARGS="$ARGS --run $RUN_ID"; fi
           if [ "$AUDIO" = "false" ]; then ARGS="$ARGS --no-audio"; fi
@@ -99,5 +132,6 @@ jobs:
             grader-calibration-report.md
             grader-calibration-report-*.json
             grader-calibration-report-*.md
+            before-after-report.md
           if-no-files-found: ignore
           retention-days: 90

@@ -272,6 +272,9 @@ export interface GraderCalibrationReviewChange {
 export interface GraderCalibrationReviewTrace {
   status: string;
   model: string | null;
+  /** The route that ran the review, and why the shared reviewer left Codex (null on a Codex review). */
+  provider?: string | null;
+  fallbackReason?: string | null;
   /** Claude's own scores BEFORE the review. */
   primaryScores: Record<string, number>;
   reviewerScores: Record<string, number> | null;
@@ -294,6 +297,33 @@ export interface GraderCalibrationAudioCard {
   audioQuality: string;
   patientVoiceBleed: boolean;
   intelligibilityScore: number | null;
+  /** The audio judge's own fluency observations (estimates, not measurements). */
+  speechRateWpm?: number | null;
+  longPauses?: number | null;
+  hesitations?: number | null;
+  fillers?: number | null;
+  restarts?: number | null;
+}
+
+/** The raw total (0-39) at each stage of one grade: Claude's grade, after the review, and the final grade after the audio override. */
+export interface GraderCalibrationStageTotals {
+  primaryRaw: number | null;
+  afterReviewRaw: number | null;
+  finalRaw: number;
+  afterReviewScores: Record<string, number> | null;
+}
+
+/** Two criteria citing the same moment of the transcript as evidence (a flag to look, never proof of a double penalty). */
+export interface GraderCalibrationCriterionOverlap {
+  a: string;
+  b: string;
+  scoreA: number;
+  maxA: number;
+  scoreB: number;
+  maxB: number;
+  sharedQuotes: number;
+  overlappingSpans: number;
+  bothBelowMax: boolean;
 }
 
 export interface GraderCalibrationGradeDiagnostics {
@@ -301,6 +331,9 @@ export interface GraderCalibrationGradeDiagnostics {
   primaryScores: Record<string, number> | null;
   review: GraderCalibrationReviewTrace | null;
   audio: { combined: GraderCalibrationAudioCard | null; cards: Array<GraderCalibrationAudioCard | null> } | null;
+  stages?: GraderCalibrationStageTotals | null;
+  primaryOverlap?: GraderCalibrationCriterionOverlap[] | null;
+  finalOverlap?: GraderCalibrationCriterionOverlap[] | null;
 }
 
 export interface GraderCalibrationGradeDetail {
@@ -317,6 +350,10 @@ export interface GraderCalibrationGradeDetail {
   reportedGrade?: string | null;
   reportedError?: number | null;
   diagnostics?: GraderCalibrationGradeDiagnostics | null;
+  /** The exact grader behind THIS grade (a run can mix versions). */
+  provider?: string | null;
+  modelId?: string | null;
+  graderVersion?: string | null;
 }
 
 export interface GraderCalibrationPerformance {
@@ -327,6 +364,8 @@ export interface GraderCalibrationPerformance {
   expertOverall: number;
   expertGrade: string;
   grades: GraderCalibrationGradeDetail[];
+  /** The production raw-to-/500 map applied to the expert's own raw total (its mapping error on this performance). */
+  expertV0Scaled?: number | null;
 }
 
 export interface GraderCalibrationReport {

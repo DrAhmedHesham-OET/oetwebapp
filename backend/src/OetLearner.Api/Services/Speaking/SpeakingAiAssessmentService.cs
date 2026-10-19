@@ -502,7 +502,9 @@ Scoring rules:
         /// <summary>What the secondary review did (Claude's scores before it, the reviewer's, every change); null only for outcomes built by older callers.</summary>
         SpeakingReviewTrace? Review = null,
         /// <summary>The audio evidence of each card behind a combined (Full Mock) outcome, set by the calibration harness; null otherwise.</summary>
-        IReadOnlyList<SpeakingAudioEvidence?>? CardAudio = null);
+        IReadOnlyList<SpeakingAudioEvidence?>? CardAudio = null,
+        /// <summary>Scores after the review but before the audio override, and the evidence overlap between criteria (calibration diagnostics only).</summary>
+        SpeakingGradeStageTrace? Stages = null);
 
     internal async Task<SpeakingGradeOutcome> GradeCoreAsync(SpeakingGradeInput input, CancellationToken ct)
     {
@@ -605,6 +607,14 @@ Scoring rules:
             }
         }
 
+        // Calibration diagnostics (owner request 19 Oct 2026): the scores as they stand after the secondary review and before the
+        // audio judge replaces Intelligibility, and which criteria cite the same moment of the transcript. Read-only: it changes no score.
+        var primaryParsed = ParseAssessment(aiResult.Completion);
+        var stages = new SpeakingGradeStageTrace(
+            RequiredCriteria.ToDictionary(code => code, code => ScoreOf(parsed, code, 0, IsLinguisticCriterion(code) ? 6 : 3), StringComparer.Ordinal),
+            primaryParsed is null ? Array.Empty<SpeakingCriterionOverlap>() : SpeakingEvidenceOverlap.Compute(primaryParsed.CriterionScores, input.TranscriptText),
+            SpeakingEvidenceOverlap.Compute(parsed.CriterionScores, input.TranscriptText));
+
         // The audio judge's verified Intelligibility replaces the grader's text-only estimate: it was reached
         // from the sound of the recording (and only that), against the same official band descriptors.
         if (audio is { IsAudio: true, IntelligibilityScore: { } audioIntelligibility })
@@ -691,7 +701,8 @@ Scoring rules:
             Truncate(string.IsNullOrWhiteSpace(aiResult.ResolvedModel) ? ModelId : aiResult.ResolvedModel.Trim(), 96),
             GraderVersionFor(input.TemplateId, audio),
             rationalesPayload,
-            review);
+            review,
+            Stages: stages);
     }
 
     /// <summary><c>{template}|{mapping}|{audio stage}</c> for any prompt template (the card grader or its combined variant).</summary>

@@ -9,7 +9,8 @@ public sealed record SpeakingCalibrationExpert(
 /// the grade is what it is (Claude before the review, the review, the audio per card).</summary>
 public sealed record SpeakingCalibrationObservation(
     string SampleId, int Repeat, IReadOnlyDictionary<string, int> Scores, string IntelligibilitySource,
-    int? ReportedScaled = null, SpeakingCalibrationGradeDiagnostics? Diagnostics = null);
+    int? ReportedScaled = null, SpeakingCalibrationGradeDiagnostics? Diagnostics = null,
+    string? Provider = null, string? ModelId = null, string? GraderVersion = null);
 
 /// <summary>A share with its 95 % Wilson interval (n is small; an honest interval matters more than the point).</summary>
 public sealed record SpeakingCalibrationRate(int Hits, int N, double Share, double Low, double High);
@@ -75,7 +76,11 @@ public sealed record SpeakingCalibrationGradeDetail(
     int? ReportedScaled = null,
     string? ReportedGrade = null,
     int? ReportedError = null,
-    SpeakingCalibrationGradeDiagnostics? Diagnostics = null);
+    SpeakingCalibrationGradeDiagnostics? Diagnostics = null,
+    // The exact grader behind THIS grade (a run can mix versions): prompt|mapping|audio stage, provider and model. Null on a grade stored before they were reported.
+    string? Provider = null,
+    string? ModelId = null,
+    string? GraderVersion = null);
 
 /// <summary>The per-performance line of the comparison report: the expert's nine marks and overall, and every grade the
 /// grader gave it. Ids only; no learner identity.</summary>
@@ -86,7 +91,10 @@ public sealed record SpeakingCalibrationPerformance(
     int ExpertRaw,
     int ExpertOverall,
     string ExpertGrade,
-    IReadOnlyList<SpeakingCalibrationGradeDetail> Grades);
+    IReadOnlyList<SpeakingCalibrationGradeDetail> Grades,
+    // The production raw-to-reported map applied to the EXPERT's own criterion total: with a perfect grader this is what a learner
+    // would be shown, so ExpertV0Scaled minus ExpertOverall is the mapping's own error on this performance.
+    int? ExpertV0Scaled = null);
 
 public sealed record SpeakingCalibrationReport(
     int Performances,
@@ -228,8 +236,12 @@ public static class SpeakingGraderCalibrationMetrics
                             x.Observation.ReportedScaled,
                             x.Observation.ReportedScaled is { } reported ? GradeLetters[Ordinal(reported)] : null,
                             x.Observation.ReportedScaled is { } shown ? shown - e.OverallScaled : null,
-                            x.Observation.Diagnostics))
-                        .ToList()))
+                            x.Observation.Diagnostics,
+                            x.Observation.Provider,
+                            x.Observation.ModelId,
+                            x.Observation.GraderVersion))
+                        .ToList(),
+                    V0Scaled(v0, Raw(e.Scores))))
                 .ToList());
 
         return report with { Verdict = Evaluate(report, experts.Count, gradedIds.Count, requireAudio, pilot) };

@@ -432,7 +432,8 @@ public sealed partial class SpeakingGraderCalibrationService
             .Where(g => g.Status == SpeakingGraderCalibrationGradeStatus.Done && g.ScoresJson != null)
             .Select(g => new SpeakingCalibrationObservation(
                 g.SampleId, g.Repeat, ParseScores(g.ScoresJson), g.IntelligibilitySource ?? "transcript_only",
-                g.ReportedScaled, SpeakingCalibrationDiagnosticsJson.Parse(g.DiagnosticsJson)))
+                g.ReportedScaled, SpeakingCalibrationDiagnosticsJson.Parse(g.DiagnosticsJson),
+                g.Provider, g.ModelId, g.GraderVersion))
             .ToList();
         var report = SpeakingGraderCalibrationMetrics.Compute(experts, observations, run.UseAudio, pilot: run.Pilot);
         // The "Provisional" label is earned per exact grader version + model, so say how many grades each produced.

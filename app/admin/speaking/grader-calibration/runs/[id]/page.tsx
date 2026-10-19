@@ -22,6 +22,7 @@ import { InlineAlert } from '@/components/ui/alert';
 import {
   adminGetGraderCalibrationRun,
   type GraderCalibrationAudioCard,
+  type GraderCalibrationCriterionOverlap,
   type GraderCalibrationGradeDetail,
   type GraderCalibrationPerformance,
   type GraderCalibrationRunView,
@@ -46,12 +47,32 @@ function audioText(card: GraderCalibrationAudioCard | null | undefined): string 
   if (!card) return 'The audio stage did not run.';
   const amount = `${card.clips} clip${card.clips === 1 ? '' : 's'}, ${seconds(card.audioMs)} of audio for ${seconds(card.speechMs)} of speech`
     + `${card.coverage != null ? ` (${Math.round(card.coverage * 100)}%)` : ''}, ${card.turnsWithClip} of ${card.turns} turns with a clip`;
-  return card.source === 'audio'
-    ? `Judged from the audio (${card.model ?? 'model not recorded'}; confidence ${card.confidence}; ${amount}).`
-    : `Transcript only: ${card.reason ?? 'no reason recorded'} (${amount}).`;
+  if (card.source !== 'audio') return `Transcript only: ${card.reason ?? 'no reason recorded'} (${amount}).`;
+  const heard = [
+    `audio quality ${card.audioQuality}`,
+    card.patientVoiceBleed ? 'patient voice bleed' : null,
+    card.intelligibilityScore != null ? `audio judge's Intelligibility ${card.intelligibilityScore}/6` : null,
+    card.speechRateWpm != null ? `${card.speechRateWpm} words/min` : null,
+    card.longPauses != null ? `${card.longPauses} long pause(s)` : null,
+    card.hesitations != null ? `${card.hesitations} hesitation(s)` : null,
+    card.fillers != null ? `${card.fillers} filler(s)` : null,
+    card.restarts != null ? `${card.restarts} restart(s)` : null,
+  ].filter(Boolean).join('; ');
+  return `Judged from the audio (${card.model ?? 'model not recorded'}; confidence ${card.confidence}; ${amount}; ${heard}).`;
 }
 
 const signed = (value: number) => (value > 0 ? `+${value}` : String(value));
+
+const labelOf = (code: string) => CRITERIA.find((c) => c.code === code)?.label ?? code;
+
+/** Item 14: criteria that cite the same moment of the transcript. A flag to look, never proof of a double penalty. */
+function overlapText(overlaps: GraderCalibrationCriterionOverlap[] | null | undefined): string {
+  if (overlaps == null) return 'Not recorded: this grade was made before diagnostics were kept.';
+  if (overlaps.length === 0) return 'No two criteria cite the same moment of the transcript.';
+  return overlaps
+    .map((o) => `${labelOf(o.a)} (${o.scoreA}/${o.maxA}) and ${labelOf(o.b)} (${o.scoreB}/${o.maxB}): ${o.overlappingSpans} shared moment(s), ${o.sharedQuotes} identical quote(s)${o.bothBelowMax ? ', neither at full marks' : ''}`)
+    .join('. ');
+}
 
 function GradeBlock({ performance, grade, mappingVersion, graderVersion }: {
   performance: GraderCalibrationPerformance;
@@ -125,8 +146,12 @@ function GradeBlock({ performance, grade, mappingVersion, graderVersion }: {
         )}
         <dt className="text-admin-fg-muted">7. Combined Intelligibility</dt>
         <dd>{grade.intelligibilitySource === 'audio' ? 'Audio-based' : 'Transcript only'}</dd>
-        <dt className="text-admin-fg-muted">8. Grader version</dt>
-        <dd><code>{graderVersion}</code></dd>
+        <dt className="text-admin-fg-muted">8. Grader version and model</dt>
+        <dd>
+          <code>{grade.graderVersion ?? graderVersion}</code>
+          {grade.provider || grade.modelId ? <> · {grade.provider ?? '?'}/{grade.modelId ?? '?'}</> : null}
+          {review?.model ? <> · reviewer {review.model}{review.provider ? ` via ${review.provider}` : ''}{review.fallbackReason ? ` (${review.fallbackReason})` : ''}</> : null}
+        </dd>
         <dt className="text-admin-fg-muted">9. Claude before the reviewer</dt>
         <dd>{d?.primaryScores ? CRITERIA.map((c) => d.primaryScores?.[c.code] ?? '?').join(' / ') : 'Not recorded: this grade was made before diagnostics were kept.'}</dd>
         <dt className="text-admin-fg-muted">10. Reviewer</dt>
@@ -137,6 +162,17 @@ function GradeBlock({ performance, grade, mappingVersion, graderVersion }: {
               : 'No criterion was changed.'}`
             : 'Not recorded: this grade was made before diagnostics were kept.'}
         </dd>
+        <dt className="text-admin-fg-muted">11. Where the raw total moved</dt>
+        <dd>
+          {d?.stages
+            ? `Yours ${performance.expertRaw}; Claude ${d.stages.primaryRaw ?? '?'}; after the reviewer ${d.stages.afterReviewRaw ?? '?'}; final ${d.stages.finalRaw}`
+              + `${d.stages.afterReviewRaw != null ? ` (audio judge ${signed(d.stages.finalRaw - d.stages.afterReviewRaw)}; reviewer ${d.stages.primaryRaw != null ? signed(d.stages.afterReviewRaw - d.stages.primaryRaw) : '?'})` : ''}.`
+            : 'Not recorded: this grade was made before diagnostics were kept.'}
+        </dd>
+        <dt className="text-admin-fg-muted">12. One cue, several criteria (Claude)</dt>
+        <dd>{overlapText(d?.primaryOverlap)}</dd>
+        <dt className="text-admin-fg-muted">13. One cue, several criteria (after the review)</dt>
+        <dd>{overlapText(d?.finalOverlap)}</dd>
       </dl>
     </div>
   );
@@ -237,7 +273,7 @@ export default function SpeakingGraderCalibrationRunPage() {
           <SettingsSection
             key={performance.sampleId}
             title={`Performance ${performance.sampleId}`}
-            description={`Your result: ${performance.expertOverall} · ${performance.expertGrade} (raw ${performance.expertRaw} / 39). ${performance.hasAudio ? 'Audio kept.' : 'No audio kept.'}`}
+            description={`Your result: ${performance.expertOverall} · ${performance.expertGrade} (raw ${performance.expertRaw} / 39). ${performance.expertV0Scaled != null ? `The production map applied to your own raw total gives ${performance.expertV0Scaled} (mapping error ${signed(performance.expertV0Scaled - performance.expertOverall)}). ` : ''}${performance.hasAudio ? 'Audio kept.' : 'No audio kept.'}`}
           >
             {performance.grades.length === 0 ? (
               <p className="text-sm text-admin-fg-muted">Not graded yet.</p>
