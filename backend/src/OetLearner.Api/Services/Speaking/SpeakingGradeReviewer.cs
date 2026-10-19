@@ -21,15 +21,19 @@ public static class SpeakingGradeReviewer
 {
     // v2 (8 Oct 2026): the reviewer may no longer move a score for accent or pronunciation (owner guardrail: a noticeable
     // first-language accent is not a penalty while the candidate is easily understood), nor lower two criteria for one event.
-    public const string TemplateId = "speaking.grade.review.v2";
+    // v3 (19 Oct 2026, owner calibration directive): the review runs in BOTH directions against a realistic OET standard. In the
+    // 19 Oct 2026 pilot the reviewer (Claude again, the Codex route being unavailable) changed 1 of 81 criterion scores across 9
+    // grades, because it was only asked to find scores the transcript does not support.
+    public const string TemplateId = "speaking.grade.review.v3";
 
     private const string Instructions = """
 
         ── SECONDARY REVIEW ──
         You are the second assessor. The grade above was produced by a first assessor. Re-read the transcript and the rubric,
-        then return the SAME JSON object and schema, corrected only where the first grade is wrong: a score the transcript does
-        not support, a rationale that misreads it, or an evidence quote that is not in the transcript. Change a score only with
-        transcript evidence, and by no more than one band. If the grade is right, return it unchanged. JSON only.
+        then return the SAME JSON object and schema, corrected only where the first grade is wrong in EITHER direction: a score
+        the transcript does not support (too high), a score below the band the transcript clearly earns (too low), a rationale that
+        misreads it, or an evidence quote that is not in the transcript. Change a score only with transcript evidence, and by no more
+        than one band. If the grade is right, return it unchanged. JSON only.
 
         Guardrails for this review (they bind you as they bound the first assessor):
           * Do not use a native-speaker standard. A noticeable first-language accent is never a reason to change a score while
@@ -40,7 +44,16 @@ public static class SpeakingGradeReviewer
           * Never change Intelligibility when an ACOUSTIC EVIDENCE block is present (it is final). When there is none, change it
             only if the patient visibly asks the candidate to repeat or clarify.
           * One event counts against one criterion only. A hesitation, repetition, filler, restart or self-correction is Fluency
-            evidence only; never lower Grammar or Intelligibility for it.
+            evidence only; never lower Grammar or Intelligibility for it. A missed patient cue is one event: it lowers the one
+            criterion it most directly evidences, and another only with separate, independent evidence.
+          * Judge against a realistic OET standard, not an ideal one. OET candidates are international healthcare professionals; a
+            Grade B candidate does not need native-level English, perfect grammar, zero fillers or flawless technique. Normal
+            non-native hesitation, fillers, restarts and self-correction in a candidate who sustains the consultation are
+            occasional features, not a reason to lower Fluency from 5. The card's tasks are guides, not a checklist.
+          * Check the top bands as carefully as the bottom ones. A candidate who meets a criterion's descriptor earns that band
+            even when the performance is not perfect: raise a score the transcript clearly supports as readily as you would lower
+            one it does not, in particular a clinical communication criterion whose indicators are met consistently with only
+            minor lapses (3, Adept). Do not award a higher band without transcript evidence, and do not lower one for imperfection alone.
         """;
 
     /// <summary>
@@ -250,11 +263,9 @@ public static class SpeakingGradeReviewer
         return changed ? primary.ToJsonString() : null;
     }
 
-    private static int? ScoreOf(JsonNode? node)
-    {
-        var value = node is JsonObject o ? o["score"] : node;
-        return value is JsonValue v && v.TryGetValue<int>(out var i) ? i : null;
-    }
+    // Lenient on purpose: a reviewer that answers "4" or 4.0 proposed a score, and the trace already records it. A strict int parse
+    // here applied nothing while the trace said it had (19 Oct 2026).
+    private static int? ScoreOf(JsonNode? node) => LenientScoreOf(node);
 
     private static JsonObject? Parse(string? completion)
     {

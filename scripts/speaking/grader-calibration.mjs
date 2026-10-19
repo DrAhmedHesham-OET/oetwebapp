@@ -19,7 +19,7 @@
  * every marked, usable one: the owner diagnostic. The report then carries, per grade, the 14 items of that diagnostic.
  *
  * --scope card grades each expert-marked single card with the card grader (default); --scope mock grades each expert-marked
- * Full Mock with the combined grader (speaking.score.v4-combined). --pilot marks the run an OWNER PILOT: an informational
+ * Full Mock with the combined grader (speaking.score.v5-combined). --pilot marks the run an OWNER PILOT: an informational
  * comparison whose report cannot pass by design — the score stays Provisional and the approved coverage/thresholds are
  * what the later validation run (no --pilot) must meet.
  *

@@ -1610,7 +1610,13 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
         if (!string.IsNullOrWhiteSpace(book.AuthoritySource)) sb.AppendLine($"Authority: {book.AuthoritySource}");
         sb.AppendLine($"Task mode: {ctx.Task}");
         if (!string.IsNullOrWhiteSpace(ctx.CandidateCountry)) sb.AppendLine($"Candidate target country: {ctx.CandidateCountry}");
-        sb.AppendLine($"Applied pass mark: {passMark}/500 (Grade {passGrade})");
+        // Speaking is scored from the band descriptors alone: the grader is not told where the pass line is, so a score can
+        // never be steered toward (or away from) a threshold (owner calibration directive 19 Oct 2026).
+        if (!(ctx.Kind == RuleKind.Speaking && ctx.Task == AiTaskMode.Score))
+        {
+            sb.AppendLine($"Applied pass mark: {passMark}/500 (Grade {passGrade})");
+        }
+
         sb.AppendLine();
         AppendScoringSection(sb, ctx, speakingCriteria);
         AppendRulesBlock(sb, ctx, critical, major, applicable.Count);
@@ -1834,6 +1840,9 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
         AppendPrinciple(sb, 9, "When you are given a transcript of the candidate, it is automatic speech recognition: an odd, misspelt or ungrammatical word may be a recognition error caused by accent or audio quality. Count it against Grammar and expression or Appropriateness of language only when the candidate's wording is clearly wrong across several turns, or the patient reacts to it.");
         AppendPrinciple(sb, 10, "Hesitation, repetition, fillers, restarts and self-correction are Fluency evidence only: a slip the candidate corrects themselves is not a Grammar error, and a mispronounced word is Intelligibility only; a wrong word or form is Grammar and expression or Appropriateness only. Count each stumble once. Fluency 4 still allows uneven flow, some repetition and searching for words; Fluency 3 needs frequent pauses, repetition or fillers and difficulty sustaining longer utterances that cause serious strain.");
         AppendPrinciple(sb, 11, "With no audio, a transcript cannot show accent or pronunciation: do not lower Intelligibility for accent or for words that merely look mis-recognised; lower it only where the patient asks the candidate to repeat or clarify what they said.");
+        AppendPrinciple(sb, 12, "Judge against a realistic OET standard, not an ideal one. OET candidates are international healthcare professionals. A Grade B candidate does not need native-level English, perfect grammar, zero fillers, zero hesitation, faultless vocabulary or flawless communication technique. A candidate who is clearly intelligible, sustains the consultation, is reasonably fluent despite normal non-native hesitation, makes occasional grammar mistakes that do not destroy meaning, and communicates effectively with the patient is a genuine Grade B candidate and earns the bands that go with that. Never make a lower grade the default result for a competent non-native performance just because it is imperfect. A genuine C+ or weaker performance shows a materially greater communication problem: severe or persistent hesitation, inability to sustain speech, major difficulty constructing sentences, substantial listener strain, repeated communication breakdown, or consistently ineffective communication skills.");
+        AppendPrinciple(sb, 13, "Use the whole scale. Award a band whenever the performance meets that band's descriptor; isolated lapses do not prevent it, and a band is not reserved for a flawless performance. Fluency 5 fits a speaker who sustains the consultation at normal speed with only occasional hesitation, fillers, restarts, repetition or self-correction (a handful across several minutes of speech is occasional, so judge their rate over the whole consultation, not their mere presence); Fluency 4 is for flow that is noticeably uneven, with repeated searching for words that at times interrupts delivery. For each clinical communication criterion, 3 (Adept) is earned when the indicators are met consistently through the consultation with only minor lapses, 2 (Competent) when they are met but with noticeable gaps, and 1 only when meaningful indicators are missing or applied poorly. Do not treat 2 as the default, and do not award 3 without consistent evidence.");
+        AppendPrinciple(sb, 14, "The card's tasks and background details are guides, not a checklist: a task not covered, or an optional detail not asked, is not by itself a failure, and the candidate's medical knowledge is not scored. One missed patient cue is one event: it may lower the single criterion it most directly evidences, and it lowers another only when there is separate, independent evidence for that criterion. Sustained, intelligible interaction through the whole consultation deserves credit under every criterion it supports.");
         sb.AppendLine();
     }
 
@@ -1880,7 +1889,7 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
             ? "### Key rules (interpretation guidance — not deductions)"
             : "### CRITICAL rules (violations are auto-mark-deductions; flag them first)");
         sb.AppendLine();
-        foreach (var rule in critical) sb.AppendLine(FormatRule(rule));
+        foreach (var rule in critical) sb.AppendLine(FormatRule(rule, speaking));
         sb.AppendLine();
         sb.AppendLine(speaking
             ? "### Further rules (interpretation guidance)"
@@ -1891,14 +1900,18 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
         // rules would mean scoring against a rulebook the grader never saw in full.
         // Prompt caching (anthropic-beta prompt-caching-2024-07-31) amortises the
         // size cost across repeat calls for the same profession/letter type.
-        foreach (var rule in major) sb.AppendLine(FormatRule(rule));
+        foreach (var rule in major) sb.AppendLine(FormatRule(rule, speaking));
         sb.AppendLine();
     }
 
-    private static string FormatRule(OetRule rule)
+    private static string FormatRule(OetRule rule, bool speaking = false)
     {
         var exemplar = rule.ExemplarPhrases is { Count: > 0 } ? $" · ex: \"{rule.ExemplarPhrases[0]}\"" : "";
-        return $"- **{rule.Id}** ({rule.Severity.ToString().ToLowerInvariant()}) — {rule.Title}: {rule.Body}{exemplar}";
+        // Speaking rules are interpretation guidance, never deductions: the (critical)/(major) tag is left off so the grader does not
+        // read a rule's tier as a penalty weight (the band descriptors alone decide each score).
+        return speaking
+            ? $"- **{rule.Id}** — {rule.Title}: {rule.Body}{exemplar}"
+            : $"- **{rule.Id}** ({rule.Severity.ToString().ToLowerInvariant()}) — {rule.Title}: {rule.Body}{exemplar}";
     }
 
     private static void AppendGuardrails(StringBuilder sb, AiGroundingContext ctx)

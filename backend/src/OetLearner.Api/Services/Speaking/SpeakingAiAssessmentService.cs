@@ -61,7 +61,11 @@ public sealed partial class SpeakingAiAssessmentService(
     // itself and never a Grammar/Appropriateness problem), the transcript is machine speech recognition, one stumble is one
     // Fluency event (counted once), and a transcript-only Intelligibility never drops for accent or a mis-recognised word. A
     // different prompt is a different grader: the version starts uncalibrated again.
-    internal const string PromptTemplateId = "speaking.score.v4";
+    // v5 (19 Oct 2026, owner calibration directive): a realistic OET standard rather than an ideal one (principles 12-14 of the system
+    // prompt), the pass mark is no longer shown to the grader, Speaking rules carry no severity tags, and the audio judge's filler and
+    // hesitation counts reach the grader as counts over the speech time without the unreliable model-estimated speech rate. A different
+    // prompt is a different grader: the version starts uncalibrated again.
+    internal const string PromptTemplateId = "speaking.score.v5";
 
     /// <summary>Version of the audio stage that fed Intelligibility; "audio-none" = transcript only.</summary>
     internal const string AudioStageVersion = "audio-none";
@@ -151,6 +155,9 @@ Scoring rules:
   * Do not use a native-speaker standard. The candidate is an international
     healthcare professional: a noticeable first-language accent is not a
     penalty in itself, and it is never a Grammar or Appropriateness problem.
+  * Judge against a realistic OET standard, not an ideal one (principles 12 to 14
+    of the system prompt): a competent non-native performance earns the bands
+    that go with it, and an imperfect performance is not scored down by default.
   * The transcript is automatic speech recognition. An odd, misspelt or
     ungrammatical word may be a recognition error caused by accent or audio
     quality, not the candidate's wording.
@@ -1059,9 +1066,15 @@ Scoring rules:
 
         if (audio.Fluency is { } fluency)
         {
+            // Counts mean little without the time they were counted over, and the model's own words-per-minute estimate is not
+            // reliable (the same recording came back as 60, 95 and 120), so the grader gets counts against the speech time instead.
+            var speechMinutes = audio.SpeechMs >= SpeakingAudioEvidenceService.MinimumSpeechMsForCoverage
+                ? $" across about {Math.Max(1, (int)Math.Round(audio.SpeechMs / 60000.0))} minute(s) of the candidate's speech"
+                : string.Empty;
             sb.AppendLine(
-                $"Fluency evidence: speech rate {(fluency.SpeechRateWpm is { } wpm ? $"about {wpm} words per minute" : "not measured")}; "
-                + $"{fluency.LongPauses} long pause(s); {fluency.HesitationCount} hesitation(s); {fluency.FillerCount} filler(s); {fluency.RestartCount} restart(s).");
+                $"Fluency evidence{speechMinutes}: {fluency.LongPauses} long pause(s); {fluency.HesitationCount} hesitation(s); "
+                + $"{fluency.FillerCount} filler(s); {fluency.RestartCount} restart(s). These are the audio judge's own approximate counts: "
+                + "a few across several minutes of speech are occasional, not frequent.");
             foreach (var note in fluency.Observations) sb.AppendLine($"- {note}");
         }
 

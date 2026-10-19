@@ -97,7 +97,7 @@ grades each exact grader version + model produced (the "Provisional" label is ea
 (no run, no writes): the authenticated proof that the screen's API is live.
 
 **Scope.** A marked performance is one card, so the harness calibrates the card grader. The combined Full Mock judgement uses the
-same grader core, rubric and score map but a different prompt (`speaking.score.v4-combined`), so it stays provisional until
+same grader core, rubric and score map but a different prompt (`speaking.score.v5-combined`), so it stays provisional until
 it is calibrated on its own.
 
 ## Owner pilot (owner request 7 Oct 2026)
@@ -133,9 +133,28 @@ Read it in **Admin → Speaking → Grader calibration → Comparison runs** (re
 the blind marking pages), or in `grader-calibration-report-<run id>.md` (the workflow artifact). Grades made before 8 Oct 2026
 carry no diagnostics: items 9 and 10 cannot be recovered for them, only for a fresh run.
 
+### Diagnostic report, 14 items and layer attribution (19 Oct 2026)
+
+The report (`grader-calibration-report-<run id>.md`, the run page, and the JSON) now answers, per grade: (1) expert vs final AI nine criteria; (2) expert vs AI /500;
+(3) Claude's primary scores before the reviewer; (4) the reviewer's proposed scores; (5) every change the reviewer made; (6) the AI raw total before mapping;
+(7) the /500 through the production mapping; (8) the mapping version; (9, 10) the audio judgement per card, with audio quality, patient-voice bleed, the audio
+judge's own Intelligibility and its hesitation/filler/restart/pause counts; (11) whether Intelligibility was audio-based; (12) the exact grader version and model (and
+the reviewer's model and route); (13) repeatability between runs of the same performance; (14) criteria that cite the same moment of the transcript (a heuristic
+flag, not proof of a double penalty). **Where the difference comes from** attributes the raw gap to the layers: Claude, the reviewer, the audio override, and the
+mapping (the production map applied to the expert's own raw total against the expert's /500). Numbers and codes only.
+
+Tools, all read-only except starting a run (workflow `speaking-grader-calibration.yml` or `scripts/speaking/grader-calibration.mjs`): `--list` (with `--expect`) finds the
+marked performances and which match given marks; `--compare --before <run>[,<run>] --after <run>[,<run>]` writes `before-after-report.md`; `--status` and `--probe` show run progress
+and what a waiting run yielded to. **Every admin sign-in logs the admin out of other sessions, including a running driver**: while a run is driving, do not start
+`--status`, `--probe`, `--list` or `--compare`.
+
+A pilot yields to learners' AI grades that are genuinely active (a live lease, or queued/retrying and due within 10 minutes and updated within 2 hours). With many
+learner grades active it can wait for hours; an OWNER PILOT (a handful of grades) can be started with `share_capacity` (`--no-yield`, API `yieldToLearners=false`), which
+is honoured for pilot runs only and audited per grade (`SpeakingGraderCalibrationYieldOverridden`). The approved validation run always yields.
+
 ## Full Mock calibration (built 7 Oct 2026)
 
-The combined grader (`speaking.score.v4-combined`) is calibrated on its own sample kind: a **whole two-card test**
+The combined grader (`speaking.score.v5-combined`) is calibrated on its own sample kind: a **whole two-card test**
 marked as ONE performance. Admin → Speaking → Grader calibration has a **Single cards | Full Mocks** switch.
 
 - **Candidates** — completed two-card AI exams whose both cards have a usable latest transcript, recorded under the
@@ -145,7 +164,7 @@ marked as ONE performance. Admin → Speaking → Grader calibration has a **Sin
 - **Mark** — the expert opens the mock, hears Card A and Card B, reads both cards and both cleaned transcripts, and
   gives ONE set of the nine criteria and ONE overall /500 for the whole test — blind, like the card view.
 - **Harness** — `POST /runs` with `scope: "mock"` freezes the labelled mocks and grades each with the combined core
-  (`GradeCombinedForCalibrationAsync`: the same `speaking.score.v4-combined` prompt a learner's Full Mock uses, on the
+  (`GradeCombinedForCalibrationAsync`: the same `speaking.score.v5-combined` prompt a learner's Full Mock uses, on the
   pinned transcripts, audio per card combined by the same rule — nothing persisted). Its report compares the expert's
   one mark with each combined grade; everything else (leave-one-out, grades, pass/fail, repeatability) works the same.
 - A combined result that never came from real two-card comparisons stays "Provisional"; a passing mock-scope

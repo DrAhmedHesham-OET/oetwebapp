@@ -30,7 +30,22 @@ explanation is penalised only through the communication criterion it affects (In
 Appropriateness), never as a separate deduction. Rulebook rules guide how evidence is read; they never
 create a second penalty on top of a criterion score.
 
-## How the grader is told to score (`speaking.score.v4`)
+## How the grader is told to score (`speaking.score.v5`)
+
+> **v5 (19 Oct 2026, owner calibration directive).** A 19 Oct 2026 pilot on three expert-marked B-level performances (Full Mock 390, cards 370 and 400) found the whole gap in
+> Claude's primary judgement: the reviewer changed 1 of 81 criterion scores, the audio judge's Intelligibility matched the expert, and the production mapping
+> reproduced the expert's /500 from the expert's own marks (card A was 20 points off). The primary grader scored Fluency one band below the expert on all three, and
+> the three clinical criteria Relationship building, Understanding the patient's perspective and Information gathering one band below on the two strongest
+> performances. v5 adds three Speaking principles (12 to 14 of "How to score"): **a realistic OET standard, not an ideal one** (a Grade B candidate needs no
+> native-level English, perfect grammar, zero fillers or flawless technique; a genuine C+ shows a materially greater communication problem); **use the whole scale**
+> (Fluency 5 for occasional hesitation, fillers, restarts and self-correction judged by rate over the whole consultation; a clinical criterion earns 3 when its
+> indicators are met consistently with only minor lapses, never as a default 2 and never without consistent evidence); and **the card's tasks are guides**, one
+> missed cue is one event, and sustained intelligible interaction is credited. Also: the grader is no longer told the pass mark, Speaking rules are shown
+> without their (critical)/(major) tier, the audio judge's hesitation/filler/restart counts reach the grader with the speech time they were counted over and without
+> the model-estimated words per minute (the same recording came back as 60, 95 and 120), and the combined Full Mock prompt scores each criterion at the level the
+> candidate typically showed instead of weighing "a weak first role-play". The reviewer is `speaking.grade.review.v3`: it checks both directions (raise as readily
+> as lower), carries the same realism guardrails, and its proposed score is now applied when it is written as `"4"` or `4.0` (a strict integer parse applied nothing
+> while the trace said it had). The mapping (`speaking-map.v0-heuristic`), the approved calibration thresholds and the Provisional label are unchanged; v5 starts uncalibrated.
 
 > **v4 (8 Oct 2026, owner guardrails).** v3 + four principles (8–11 of "How to score") and two template lines: **no
 > native-speaker standard** (a noticeable first-language accent is never a penalty in itself and never a Grammar or
@@ -40,7 +55,7 @@ create a second penalty on top of a criterion score.
 > one Fluency event** (hesitation/repetition/fillers/restarts/self-correction are Fluency only; Fluency 4 allows uneven flow, 3 needs
 > serious strain); **a transcript-only Intelligibility never drops for accent or a mis-recognised word** (only where the patient asks
 > for a repeat); and an interruption is weighed under Relationship building, or Appropriateness only when the wording is the
-> problem, never both. The secondary reviewer (`speaking.grade.review.v2`) is bound by the same guardrails and may not move
+> problem, never both. The secondary reviewer (`speaking.grade.review.v2` until v5; now `v3`) is bound by the same guardrails and may not move
 > Intelligibility when audio evidence is present. v3 grades keep their stored `GraderVersion`; v4 starts uncalibrated.
 
 The grounded system prompt (`RulebookPromptBuilder`, Speaking + Score only) carries:
@@ -137,7 +152,7 @@ both "the stage was off" and "the stage ran but was unavailable", which `_acoust
 
 ### The secondary review is recorded
 
-After Claude (Max) grades, GPT-6.1 Sol reviews the grade (`speaking.grade.review.v2`, bounded to ±1 band per criterion; any
+After Claude (Max) grades, GPT-6.1 Sol reviews the grade (`speaking.grade.review.v3`, bounded to ±1 band per criterion; any
 failure keeps Claude's grade). What it did is stored beside the rationales under `_review` (numbers and codes only, never
 shown to a candidate): the review `status` (`ran` / `unchanged` / `failed` / `skipped`), the model, **Claude's own nine scores
 before the review**, the reviewer's proposed scores and every change. `GraderVersion` does not carry the reviewer, so a
@@ -206,7 +221,7 @@ the whole test, one reported score out of 500, one grade. It is **never** the av
    transcript only (limited evidence)" with low confidence, never half an audio judgement presented as audio.
 4. The result is stored on `SpeakingExamSessions.CombinedAssessmentJson` in the shape of a card's assessment row, so one
    projection reads both; `CombinedScaledSnapshot` / `ReadinessBandSnapshot` hold the reported number and band for History.
-   Its grader version is `speaking.score.v4-combined|…`: a different prompt is a different grader, so the combined judgement
+   Its grader version is `speaking.score.v5-combined|…`: a different prompt is a different grader, so the combined judgement
    stays "provisional" until it has been calibrated on its own.
 
 `GET /v1/speaking/exams/{id}/results` returns `combinedAssessment` (the same projection a card has: nine criteria with
