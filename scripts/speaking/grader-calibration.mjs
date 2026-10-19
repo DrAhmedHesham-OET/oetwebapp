@@ -11,7 +11,7 @@
  *
  * Usage:
  *   OET_ADMIN_EMAIL=... OET_ADMIN_PASSWORD=... node scripts/speaking/grader-calibration.mjs \\
- *     [--run <id>] [--repeats 2] [--no-audio] [--scope card|mock] [--pilot] [--sample <id>[,<id>]]... [--max-minutes 330] [--poll-seconds 30] [--smoke]
+ *     [--run <id>] [--repeats 2] [--no-audio] [--scope card|mock] [--pilot] [--sample <id>[,<id>]]... [--max-minutes 330] [--poll-seconds 30] [--smoke] [--no-yield]
  *     [--list [--expect "5,5,4,4,3,2,2,3,2:390"]...]   (read-only: the newest marked performances, their ids and marks, and which expectation each matches)
  *     [--compare --before <runId>[,<runId>] --after <runId>[,<runId>]]   (read-only: writes before-after-report.md from finished runs)
  *
@@ -61,6 +61,8 @@ const repeats = Number.parseInt(arg('repeats', '2'), 10) || 2;
 const useAudio = !flag('no-audio');
 const scope = arg('scope', 'card') === 'mock' ? 'mock' : 'card';
 const pilot = flag('pilot');
+// --no-yield (honoured by the API for an OWNER PILOT only, audited): start the next grade even while learner grades are active.
+const nextQuery = flag('no-yield') ? '?yieldToLearners=false' : '';
 const maxMinutes = Number.parseInt(arg('max-minutes', '330'), 10) || 330;
 const pollSeconds = Math.max(5, Number.parseInt(arg('poll-seconds', '30'), 10) || 30);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -158,7 +160,7 @@ if (flag('probe')) {
     console.log('no run is running');
     process.exit(0);
   }
-  const next = await api('POST', `/runs/${encodeURIComponent(running.id)}/next`);
+  const next = await api('POST', `/runs/${encodeURIComponent(running.id)}/next${nextQuery}`);
   const probe = `${running.id}: ${next.json?.state ?? `HTTP ${next.status}`} ${next.json?.progress ? line(next.json.progress) : ''}${next.json?.learnerLoad ? ` | ${loadText0(next.json.learnerLoad)}` : ''}`;
   console.log(probe);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Speaking grader calibration: probe\n\n\`\`\`\n${probe}\n\`\`\`\n`);
@@ -259,7 +261,7 @@ const deadline = Date.now() + maxMinutes * 60_000;
 let lastLine = '';
 let finished = false;
 while (Date.now() < deadline) {
-  const next = await api('POST', `/runs/${encodeURIComponent(runId)}/next`);
+  const next = await api('POST', `/runs/${encodeURIComponent(runId)}/next${nextQuery}`);
   if (next.status !== 200) throw new Error(`next -> HTTP ${next.status} ${JSON.stringify(next.json).slice(0, 200)}`);
   const state = next.json.state;
   // A yield says what it yielded to (counts only), so a pilot that waits can be explained instead of guessed at.

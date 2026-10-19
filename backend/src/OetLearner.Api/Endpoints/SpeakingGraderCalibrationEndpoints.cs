@@ -181,10 +181,11 @@ public static class SpeakingGraderCalibrationEndpoints
                 string id,
                 HttpContext http,
                 SpeakingGraderCalibrationService service,
-                CancellationToken ct)
-                => Results.Ok(await service.NextAsync(id, AdminId(http), ct)))
+                CancellationToken ct,
+                bool? yieldToLearners = null)
+                => Results.Ok(await service.NextAsync(id, AdminId(http), AdminName(http), yieldToLearners ?? true, ct)))
             .WithName("SpeakingGraderCalibrationRunNext")
-            .WithSummary("Queue the next calibration grade unless a learner's grade is waiting (queued|busy|yield|done|complete).")
+            .WithSummary("Queue the next calibration grade unless a learner's grade is active (queued|busy|yield|done|complete). yieldToLearners=false lets an OWNER PILOT run alongside learners (audited).")
             .WithAdminWrite("AdminContentWrite");
 
         group.MapPost("/runs/{id}/finalize", async (

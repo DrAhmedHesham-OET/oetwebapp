@@ -48,6 +48,11 @@ on:
         description: 'With list: marks to find, as "i,f,a,g,rb,pp,st,ig,gi:overall" (nine criteria in report order), semicolon-separated for several'
         required: false
         default: ''
+      share_capacity:
+        description: 'OWNER PILOT only: start grades even while learner grades are active (a handful of grades; audited). Ignored for a validation run'
+        required: false
+        default: false
+        type: boolean
       probe:
         description: 'Read-only-ish: ask the API once whether the running run can start its next grade and print what it yielded to (counts only)'
         required: false
@@ -112,6 +117,7 @@ jobs:
           SAMPLE: ${{ inputs.sample }}
           STATUS: ${{ inputs.status }}
           PROBE: ${{ inputs.probe }}
+          SHARE_CAPACITY: ${{ inputs.share_capacity }}
           LIST: ${{ inputs.list }}
           EXPECT: ${{ inputs.expect }}
           COMPARE: ${{ inputs.compare }}
@@ -124,6 +130,7 @@ jobs:
           if [ -n "$SAMPLE" ]; then ARGS="$ARGS --sample $SAMPLE"; fi
           if [ "$STATUS" = "true" ]; then ARGS="$ARGS --status"; fi
           if [ "$PROBE" = "true" ]; then ARGS="$ARGS --probe"; fi
+          if [ "$SHARE_CAPACITY" = "true" ]; then ARGS="$ARGS --no-yield"; fi
           if [ "$LIST" = "true" ]; then ARGS="$ARGS --list"; fi
           if [ -n "$EXPECT" ]; then
             IFS=';' read -ra EXPECTS <<< "$EXPECT"

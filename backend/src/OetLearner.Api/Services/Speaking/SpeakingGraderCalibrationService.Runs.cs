@@ -148,7 +148,8 @@ public sealed partial class SpeakingGraderCalibrationService
     /// <c>yield</c>: a learner's grade is queued or running, so nothing is started (try again shortly); <c>done</c>: every
     /// grade has finished (or used all its attempts), finalise the run; <c>complete</c>: the run is already finalised.
     /// </summary>
-    public async Task<SpeakingGraderCalibrationNext> NextAsync(string runId, string adminId, CancellationToken ct)
+    public async Task<SpeakingGraderCalibrationNext> NextAsync(
+        string runId, string adminId, string adminName, bool yieldToLearners, CancellationToken ct)
     {
         var run = await LoadRunAsync(runId, tracking: true, ct);
         if (run.Status != SpeakingGraderCalibrationRunStatus.Running)
@@ -207,7 +208,10 @@ public sealed partial class SpeakingGraderCalibrationService
             || ((o.State == AiOperationState.Queued || o.State == AiOperationState.RetryScheduled)
                 && (o.NextAttemptAt == null || o.NextAttemptAt <= dueBy)
                 && o.UpdatedAt > staleBefore), ct);
-        if (blockingNow > 0)
+        // An OWNER PILOT (a handful of grades) may be started alongside learners when the admin asks for it explicitly; the approved
+        // validation run never may. Each grade started that way is audited with how many learner operations were active.
+        var overridden = blockingNow > 0 && !yieldToLearners && run.Pilot;
+        if (blockingNow > 0 && !overridden)
         {
             var groups = await learnerOps
                 .GroupBy(o => new { o.FeatureCode, o.State, o.ResourceType })
@@ -251,6 +255,12 @@ public sealed partial class SpeakingGraderCalibrationService
             CreatedAt = now,
             UpdatedAt = now,
         });
+        if (overridden)
+        {
+            db.AuditEvents.Add(AuditFor(adminId, adminName, "SpeakingGraderCalibrationYieldOverridden", run.Id,
+                new { gradeId = next.Id, learnerOperationsActive = blockingNow, pilot = true }));
+        }
+
         await db.SaveChangesAsync(ct);
         return new SpeakingGraderCalibrationNext("queued", next.Id, Progress(grades));
     }
