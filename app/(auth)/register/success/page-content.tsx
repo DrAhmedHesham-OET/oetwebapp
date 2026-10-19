@@ -26,16 +26,23 @@ import {
 export function RegisterSuccessPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const email = searchParams?.get('email') ?? 'your email';
+  // Only what the sign-up screen actually passed is shown or forwarded: a
+  // missing value is never replaced by a placeholder ("your email", "OET",
+  // "Not selected") and never prefilled into the sign-in link.
+  const emailParam = searchParams?.get('email') || null;
+  const email = emailParam ?? 'your email';
   const fullName = searchParams?.get('fullName') ?? 'New learner';
-  const exam = searchParams?.get('exam') ?? 'OET';
-  const profession = searchParams?.get('profession') ?? 'Profession';
-  const country = searchParams?.get('country') ?? 'Not selected';
+  const exam = searchParams?.get('exam') || null;
+  const profession = searchParams?.get('profession') || null;
+  const country = searchParams?.get('country') || null;
+  const hasEnrollmentDetails = Boolean(exam && profession && country);
   const registrationStamp = searchParams?.get('stamp') ?? 'just now';
   const nextPath = normalizeAuthNextPath(searchParams?.get('next'));
-  const signInHref = nextPath
-    ? `${AUTH_ROUTES.signIn}?email=${encodeURIComponent(email)}&next=${encodeURIComponent(nextPath)}`
-    : `${AUTH_ROUTES.signIn}?email=${encodeURIComponent(email)}`;
+  const signInParams = new URLSearchParams();
+  if (emailParam) signInParams.set('email', emailParam);
+  if (nextPath) signInParams.set('next', nextPath);
+  const signInQuery = signInParams.toString();
+  const signInHref = signInQuery ? `${AUTH_ROUTES.signIn}?${signInQuery}` : AUTH_ROUTES.signIn;
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -58,7 +65,7 @@ export function RegisterSuccessPageContent() {
       footer={
         <span>
           Need personal assistance?{' '}
-          <a className={styles.link} href={buildSupportMailto(email)}>
+          <a className={styles.link} href={buildSupportMailto(emailParam ?? undefined)}>
             {SUPPORT_EMAIL}
           </a>
         </span>
@@ -72,7 +79,13 @@ export function RegisterSuccessPageContent() {
             </span>
             <div>
               <strong className={styles.successBadgeName}>{fullName}</strong>
-              <p>Your OET workspace setup has been saved for {email}.</p>
+              <p>
+                {hasEnrollmentDetails
+                  ? `Your OET workspace setup has been saved for ${email}.`
+                  : emailParam
+                    ? `Your account has been created for ${emailParam}.`
+                    : 'Your account has been created.'}
+              </p>
               <div className={styles.successBadgeTime}>
                 <CalendarDays size={14} />
                 <span>Registered on {registrationStamp}</span>
@@ -84,21 +97,23 @@ export function RegisterSuccessPageContent() {
             </div>
           </div>
 
-          <div className={styles.successHighlightCard}>
-            <span className={styles.successHighlightEyebrow}>
-              Enrollment Snapshot
-            </span>
-            <strong className={styles.successHighlightPrice}>
-              {exam}
-            </strong>
-            <p>
-              {profession} candidate preparing for {country}.
-            </p>
-            <div className={styles.successHighlightFoot}>
-              <span>{country}</span>
-              <span>{exam}</span>
+          {hasEnrollmentDetails ? (
+            <div className={styles.successHighlightCard}>
+              <span className={styles.successHighlightEyebrow}>
+                Enrollment Snapshot
+              </span>
+              <strong className={styles.successHighlightPrice}>
+                {exam}
+              </strong>
+              <p>
+                {profession} candidate preparing for {country}.
+              </p>
+              <div className={styles.successHighlightFoot}>
+                <span>{country}</span>
+                <span>{exam}</span>
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
 
         <div className={styles.successContentGrid}>
@@ -114,24 +129,28 @@ export function RegisterSuccessPageContent() {
                   <p>{email}</p>
                 </div>
               </div>
-              <div className={styles.successSummaryItem}>
-                <span className={styles.summaryIcon}>
-                  <CircleUserRound size={14} />
-                </span>
-                <div>
-                  <strong>Exam And Profession</strong>
-                  <p>{`${exam} - ${profession}`}</p>
-                </div>
-              </div>
-              <div className={styles.successSummaryItem}>
-                <span className={styles.summaryIcon}>
-                  <MapPin size={14} />
-                </span>
-                <div>
-                  <strong>Target Country</strong>
-                  <p>{country}</p>
-                </div>
-              </div>
+              {hasEnrollmentDetails ? (
+                <>
+                  <div className={styles.successSummaryItem}>
+                    <span className={styles.summaryIcon}>
+                      <CircleUserRound size={14} />
+                    </span>
+                    <div>
+                      <strong>Exam And Profession</strong>
+                      <p>{`${exam} - ${profession}`}</p>
+                    </div>
+                  </div>
+                  <div className={styles.successSummaryItem}>
+                    <span className={styles.summaryIcon}>
+                      <MapPin size={14} />
+                    </span>
+                    <div>
+                      <strong>Target Country</strong>
+                      <p>{country}</p>
+                    </div>
+                  </div>
+                </>
+              ) : null}
               <div className={styles.successSummaryItem}>
                 <span className={styles.summaryIcon}>
                   <CalendarDays size={14} />
@@ -169,14 +188,14 @@ export function RegisterSuccessPageContent() {
             <span>Login</span>
           </Link>
           <a
-            href={buildSupportMailto(email)}
+            href={buildSupportMailto(emailParam ?? undefined)}
             className={`${styles.secondaryButton} ${styles.successGhostAction}`.trim()}
           >
             <LifeBuoy size={18} />
             <span>Contact Support</span>
           </a>
           <a
-            href={buildSupportWhatsAppLink(email)}
+            href={buildSupportWhatsAppLink(emailParam ?? undefined)}
             className={`${styles.secondaryButton} ${styles.successGhostAction}`.trim()}
             target="_blank"
             rel="noreferrer"

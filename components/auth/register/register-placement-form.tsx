@@ -1,6 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -21,12 +22,28 @@ import { readErrorMessage } from '@/lib/read-error-message';
 import { COUNTRY_OPTIONS } from '@/lib/countries';
 import { toAsciiDigits } from '@/lib/normalize-digits';
 
+/** Where a placement sign-up lands when no (valid) `next` was supplied. */
+const PLACEMENT_DEFAULT_NEXT = '/placement-test';
+
+/** What the free test gives the learner, shown before the form. Profession-neutral. */
+const PLACEMENT_VALUE_POINTS = [
+  'An Indicative CEFR Placement Estimate from Pre-A1 to C2',
+  'Reading, Listening, Speaking and Writing, plus grammar and vocabulary diagnostics',
+  'About 60–85 minutes, and you can save your progress and continue later',
+  'Completely free',
+  'Suitable for General English, IELTS, TOEFL, PTE and OET learners',
+] as const;
+
 /**
  * Minimal signup for the free General-English placement test
  * (/placement-test). Single screen: identity, mobile, password, consent.
- * Healthcare-enrollment fields are deliberately deferred — registration
- * sends `registrationPurpose: "placement"` and the learner supplies them
- * via the normal goals/onboarding flow when they enroll for OET.
+ * Exam- and profession-specific details are deliberately not asked here —
+ * registration sends `registrationPurpose: "placement"`, and the learner can
+ * add any other details later from their profile.
+ *
+ * After registering, the learner goes straight to email verification and then
+ * back to the test: the destination (`next`, default /placement-test) is kept at
+ * every hop, including the Sign in link below.
  */
 export function RegisterPlacementForm() {
   const router = useRouter();
@@ -35,7 +52,7 @@ export function RegisterPlacementForm() {
   const [selectedCountryCode, setSelectedCountryCode] = useState('pk');
   const [mobileLocalNumber, setMobileLocalNumber] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const nextPath = normalizeAuthNextPath(searchParams?.get('next'));
+  const nextPath = normalizeAuthNextPath(searchParams?.get('next')) ?? PLACEMENT_DEFAULT_NEXT;
   const signInHref = appendAuthNextParam(AUTH_ROUTES.signIn, nextPath);
 
   const form = useForm<PlacementSignupPayloadFormValues>({
@@ -97,8 +114,10 @@ export function RegisterPlacementForm() {
         { persistSession: false },
       );
 
-      // Straight back into the placement test — never the dashboard.
-      router.push(appendAuthNextParam(AUTH_ROUTES.signUpSuccess, nextPath ?? '/placement-test'));
+      // Confirm the email address, then straight back into the placement test —
+      // never the dashboard and never the enrolment summary page.
+      const verifyParams = new URLSearchParams({ email: values.email.trim(), next: nextPath });
+      router.push(`${AUTH_ROUTES.twoStepVerification}?${verifyParams.toString()}`);
     } catch (error) {
       setErrorMessage(readErrorMessage(error, 'Unable to create your account right now.'));
     } finally {
@@ -112,7 +131,7 @@ export function RegisterPlacementForm() {
     <AuthScreenShell
       brandHref={AUTH_ROUTES.signIn}
       brandLabel="OET"
-      eyebrow="Free Placement Test"
+      eyebrow="Free English Placement Test"
       title="Create Your Free Account"
       footer={
         <>
@@ -130,9 +149,23 @@ export function RegisterPlacementForm() {
     >
       {/* method="post" defensive fallback — see sign-in-form.tsx for why. */}
       <form onSubmit={handleSubmit} method="post" className={styles.wizard}>
+        <div className={styles.summaryCard}>
+          <h4>Free English Placement Test</h4>
+          <div className={styles.summaryList}>
+            {PLACEMENT_VALUE_POINTS.map((point) => (
+              <div key={point} className={styles.summaryItem}>
+                <span className={styles.summaryIcon}>
+                  <Check size={14} aria-hidden="true" />
+                </span>
+                <p>{point}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
         <p className={styles.fieldHint}>
-          One quick step, then your placement test starts. You can add your OET
-          enrollment details later.
+          One quick step, then we email you a code to confirm your address and your
+          free test starts.
         </p>
 
         <div className={styles.gridTwo}>
@@ -227,7 +260,7 @@ export function RegisterPlacementForm() {
         <p className={styles.fieldHint}>{errors.agreeToPrivacy?.message}</p>
 
         <button type="submit" className={styles.submit} disabled={isSubmitting}>
-          {isSubmitting ? 'Creating your account…' : 'Create Account & Start Test'}
+          {isSubmitting ? 'Creating your account…' : 'Create Free Account'}
         </button>
 
         {errorMessage ? (

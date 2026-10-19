@@ -1,0 +1,516 @@
+namespace OetLearner.Api.Services.Placement.Engine;
+
+// Result reports and progress (port of compute_receptive_profile, compute_full_result
+// and get_results_status, plus the "still being assessed" state of the async rating).
+
+public sealed partial class PlacementProductiveService
+{
+    private const string IncompleteModuleNote =
+        "This module was not completed - no band can be reported from the evidence collected.";
+
+    private const string TranscriptAccessListeningNote =
+        "Listening reported not measured under transcript-access accommodation pathway";
+
+    private const string ProfileInconsistencyFlag = "profile_inconsistency";
+
+    // ── Skill inputs ─────────────────────────────────────────────────────────
+
+    /// <summary>RD/LSN status: no outcome = not measured; an outcome with neither
+    /// band nor range (the technical close) = insufficient evidence.</summary>
+    private static string ObjectiveSkillStatus(PlacementConfirmationOutcome? outcome)
+    {
+        if (outcome == null)
+        {
+            return "not_measured";
+        }
+        if (outcome.Band == null && outcome.Range == null)
+        {
+            return "insufficient_evidence";
+        }
+        return "measured";
+    }
+
+    /// <summary>A module that never completed is reported as not measured: a default
+    /// band here would fabricate a proficiency claim the candidate never earned.</summary>
+    private static PlacementSkillInput ObjectiveSkillInput(
+        string skill,
+        PlacementConfirmationOutcome? outcome,
+        bool notMeasuredByAccommodation)
+    {
+        var flags = outcome != null ? new List<string>(outcome.Flags) : new List<string>();
+
+        if (notMeasuredByAccommodation)
+        {
+            return new PlacementSkillInput
+            {
+                Skill = skill,
+                Status = "not_measured",
+                Band = null,
+                Range = null,
+                Notes = new List<string> { TranscriptAccessListeningNote },
+                Flags = flags,
+            };
+        }
+
+        return new PlacementSkillInput
+        {
+            Skill = skill,
+            Status = ObjectiveSkillStatus(outcome),
+            Band = outcome?.Band,
+            Range = outcome?.Range,
+            Notes = outcome != null ? new List<string>(outcome.Notes) : new List<string> { IncompleteModuleNote },
+            Flags = flags,
+        };
+    }
+
+    private static PlacementSkillInput NotYetCompletedSkill(string skill) => new()
+    {
+        Skill = skill,
+        Status = "not_measured",
+        Band = null,
+        Range = null,
+        Notes = new List<string> { "Productive module not yet completed" },
+        Flags = new List<string>(),
+    };
+
+    /// <summary>True when a live rating still waiting on a human reviewer is why a
+    /// productive skill lacks evidence: not usable and queued. A flagged-but-usable
+    /// rating already counts toward the band, so it does not trigger the note.</summary>
+    private static bool HasQueuedReview(PlacementProductiveState state)
+    {
+        foreach (var r in state.Ratings)
+        {
+            if (r.SupersededBy == null && !r.Usable && r.HumanReviewStatus == "queued")
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>The skill's notes, led by the queued-for-review note when a queued
+    /// rating is why the skill is not measured (leading, so a client that only shows
+    /// the first note still shows the review line).</summary>
+    private static List<string> WithReviewNote(List<string> notes, string status, bool queued)
+    {
+        var result = new List<string>(notes);
+        if (queued && status != "measured" && !result.Contains(PlacementLimits.QueuedForReviewNote))
+        {
+            result.Insert(0, PlacementLimits.QueuedForReviewNote);
+        }
+        return result;
+    }
+
+    private static PlacementSkillInput ProductiveSkillInput(
+        string skill,
+        PlacementEvidenceRules.Decision decision,
+        PlacementProductiveState state)
+    {
+        // A submitted task with no rating yet: the skill is still being assessed.
+        // Never a band from partial evidence, and never "processing" for a task
+        // that was not submitted.
+        if (PendingTaskIds(state).Count > 0)
+        {
+            return new PlacementSkillInput
+            {
+                Skill = skill,
+                Status = "processing",
+                Band = null,
+                Range = null,
+                Notes = new List<string> { PlacementLimits.AssessingNote },
+                Flags = new List<string>(),
+            };
+        }
+
+        return new PlacementSkillInput
+        {
+            Skill = skill,
+            Status = decision.Status,
+            Band = decision.Band,
+            Range = null,
+            Notes = WithReviewNote(decision.Notes, decision.Status, HasQueuedReview(state)),
+            Flags = new List<string>(decision.Flags),
+        };
+    }
+
+    // ── Language Systems diagnostics ─────────────────────────────────────────
+
+    /// <summary>Construct strengths / weaknesses from the Language Systems answers
+    /// (shared by the receptive and the full result).</summary>
+    private static (List<string> Strong, List<string> Weak) LsConstructDiagnostics(
+        PlacementSessionState session,
+        PlacementSeedBank bank)
+    {
+        var strong = new List<string>();
+        var weak = new List<string>();
+        foreach (var response in session.LsState.Responses)
+        {
+            var item = bank.FindItem(response.ItemId);
+            if (item == null || string.IsNullOrEmpty(item.Construct))
+            {
+                continue;
+            }
+            if (response.Correct)
+            {
+                if (!strong.Contains(item.Construct))
+                {
+                    strong.Add(item.Construct);
+                }
+            }
+            else if (!weak.Contains(item.Construct))
+            {
+                weak.Add(item.Construct);
+            }
+        }
+
+        if (strong.Count == 0)
+        {
+            strong = new List<string>
+            {
+                "Lexical recognition in contextual discourse",
+                "Core clause structure",
+            };
+        }
+        if (weak.Count == 0)
+        {
+            weak = new List<string>
+            {
+                "Complex relative clauses",
+                "Hypothetical conditionality",
+            };
+        }
+        return (strong, weak);
+    }
+
+    /// <summary>Grammar / vocabulary breakdown from the answered Language Systems
+    /// items: omitted items say nothing about a construct, and technical exclusions
+    /// never reach the response list.</summary>
+    private static PlacementLanguageSystemsBreakdown LsBreakdown(PlacementSessionState session, PlacementSeedBank bank)
+    {
+        var answered = new List<(string Construct, bool Correct)>();
+        foreach (var response in session.LsState.Responses)
+        {
+            if (response.Omitted)
+            {
+                continue;
+            }
+            var item = bank.FindItem(response.ItemId);
+            if (item == null || string.IsNullOrEmpty(item.Construct))
+            {
+                continue;
+            }
+            answered.Add((item.Construct, response.Correct));
+        }
+        return PlacementResultAssembler.LanguageSystemsBreakdown(answered);
+    }
+
+    private static PlacementLanguageSystemsDiagnostic BuildLsDiagnostic(PlacementSessionState session, PlacementSeedBank bank)
+    {
+        var outcome = session.LsState.Outcome;
+        var diagnostics = LsConstructDiagnostics(session, bank);
+        return new PlacementLanguageSystemsDiagnostic
+        {
+            Band = outcome?.Band,
+            Range = outcome?.Range,
+            ConstructsStrong = diagnostics.Strong,
+            ConstructsWeak = diagnostics.Weak,
+        };
+    }
+
+    /// <summary>Attach the breakdown, the generated-at stamp and the additive
+    /// sections AFTER bands, headline and confidence are final, so none of them can
+    /// move a band. The breakdown is wording-scanned like the rest of the report.</summary>
+    private void FinishReport(PlacementResultReport report, PlacementSessionState session, PlacementSeedBank bank)
+    {
+        var breakdown = LsBreakdown(session, bank);
+        PlacementWordingPolicy.ScanCandidateCopy(PlacementJson.Serialize(breakdown));
+        report.Diagnostics.LanguageSystemsBreakdown = breakdown;
+        report.GeneratedAt = Now();
+        PlacementReportEnricher.Enrich(report, session, id => bank.FindItem(id), bank.RulesetVersion);
+    }
+
+    /// <summary>True when two reports differ only by their generated-at stamp.</summary>
+    private static bool SameReportContent(PlacementResultReport existing, PlacementResultReport fresh)
+    {
+        var original = fresh.GeneratedAt;
+        try
+        {
+            fresh.GeneratedAt = existing.GeneratedAt;
+            return string.Equals(
+                PlacementJson.Serialize(existing),
+                PlacementJson.Serialize(fresh),
+                StringComparison.Ordinal);
+        }
+        finally
+        {
+            fresh.GeneratedAt = original;
+        }
+    }
+
+    /// <summary>Store the report on the session, rotating the previous one into the
+    /// history. A recompute that changes nothing (the result screen polls) writes
+    /// nothing, so the history holds real changes only. Returns true when the
+    /// session changed.</summary>
+    private static bool StoreReport(PlacementSessionState session, PlacementResultReport report, bool otherChanges)
+    {
+        var existing = session.ResultReport;
+        if (existing != null && !otherChanges && SameReportContent(existing, report))
+        {
+            return false;
+        }
+
+        if (existing != null)
+        {
+            session.PreviousReports.Add(existing);
+            while (session.PreviousReports.Count > MaxPreviousReports)
+            {
+                session.PreviousReports.RemoveAt(0);
+            }
+        }
+        session.ResultReport = report;
+        return true;
+    }
+
+    // ── Receptive profile ────────────────────────────────────────────────────
+
+    private PlacementResultReport BuildReceptiveReport(PlacementSessionState session, PlacementSeedBank bank)
+    {
+        var skills = new List<PlacementSkillInput>
+        {
+            ObjectiveSkillInput("RD", session.RdState.Outcome, false),
+            ObjectiveSkillInput("LSN", session.LsnState.Outcome, session.Accommodations.TranscriptAccess),
+            NotYetCompletedSkill("SPK"),
+            NotYetCompletedSkill("WRT"),
+        };
+
+        var report = PlacementResultAssembler.Assemble(new PlacementAssemblyInput
+        {
+            SessionId = session.SessionId,
+            ProfileType = "foundation_receptive",
+            Skills = skills,
+            LsDiagnostic = BuildLsDiagnostic(session, bank),
+            ListenToWrite = null,
+            TargetGoal = session.TargetGoal,
+            SessionFlags = new List<string>(session.Flags),
+        });
+        FinishReport(report, session, bank);
+        return report;
+    }
+
+    public async Task<PlacementResultReport> ComputeReceptiveProfileAsync(string sessionId, CancellationToken ct)
+    {
+        var bank = _banks.Bank;
+        var box = new PlacementResultReport?[1];
+
+        await MutateIfAsync(
+            sessionId,
+            s =>
+            {
+                var report = BuildReceptiveReport(s, bank);
+                box[0] = report;
+
+                // A receptive-only profile never replaces a stored full result.
+                if (s.ResultReport != null && s.ResultReport.ProfileType == "full")
+                {
+                    return false;
+                }
+                return StoreReport(s, report, false);
+            },
+            ct);
+
+        return box[0] ?? throw new InvalidOperationException("The receptive profile was not computed.");
+    }
+
+    // ── Full result ──────────────────────────────────────────────────────────
+
+    private PlacementResultReport BuildFullReport(PlacementSessionState session, PlacementSeedBank bank, out bool mismatch)
+    {
+        var route = session.ProductiveRoute ?? PlacementRoutes.B1B2;
+        var lsOutcome = session.LsState.Outcome;
+        var rdOutcome = session.RdState.Outcome;
+        var lsnOutcome = session.LsnState.Outcome;
+
+        // Live, usable ratings paired with their bank task.
+        var speakingPairs = new List<(PlacementSpeakingTask Task, PlacementProductiveRating Rating)>();
+        foreach (var rating in session.SpkState.Ratings)
+        {
+            if (rating.SupersededBy != null || !rating.Usable)
+            {
+                continue;
+            }
+            var task = bank.SpeakingTasks.FirstOrDefault(t => string.Equals(t.TaskId, rating.TaskId, StringComparison.Ordinal));
+            if (task != null)
+            {
+                speakingPairs.Add((task, rating));
+            }
+        }
+        var writingPairs = new List<(PlacementWritingTask Task, PlacementProductiveRating Rating)>();
+        foreach (var rating in session.WrtState.Ratings)
+        {
+            if (rating.SupersededBy != null || !rating.Usable)
+            {
+                continue;
+            }
+            var task = bank.WritingTasks.FirstOrDefault(t => string.Equals(t.TaskId, rating.TaskId, StringComparison.Ordinal));
+            if (task != null)
+            {
+                writingPairs.Add((task, rating));
+            }
+        }
+
+        var speakingDecision = PlacementEvidenceRules.EvaluateSpeaking(speakingPairs, route);
+        var writingDecision = PlacementEvidenceRules.EvaluateWriting(writingPairs, route);
+
+        var speakingSkill = ProductiveSkillInput("SPK", speakingDecision, session.SpkState);
+        var writingSkill = ProductiveSkillInput("WRT", writingDecision, session.WrtState);
+
+        var skills = new List<PlacementSkillInput>
+        {
+            ObjectiveSkillInput("RD", rdOutcome, false),
+            ObjectiveSkillInput("LSN", lsnOutcome, session.Accommodations.TranscriptAccess),
+            speakingSkill,
+            writingSkill,
+        };
+
+        // Productive vs receptive mismatch (engine docs 05 section 2.4): any receptive
+        // band two or more bands from any productive band. A skill that is still
+        // being assessed has no band yet and cannot take part.
+        var receptiveBands = new List<int>();
+        AddBandIndex(receptiveBands, rdOutcome?.Band);
+        AddBandIndex(receptiveBands, lsnOutcome?.Band);
+        AddBandIndex(receptiveBands, lsOutcome?.Band);
+
+        var productiveBands = new List<int>();
+        if (speakingSkill.Status != "processing")
+        {
+            AddBandIndex(productiveBands, speakingDecision.Band);
+        }
+        if (writingSkill.Status != "processing")
+        {
+            AddBandIndex(productiveBands, writingDecision.Band);
+        }
+
+        mismatch = false;
+        foreach (var receptive in receptiveBands)
+        {
+            foreach (var productive in productiveBands)
+            {
+                if (Math.Abs(receptive - productive) >= 2)
+                {
+                    mismatch = true;
+                }
+            }
+        }
+        if (mismatch && !session.Flags.Contains(ProfileInconsistencyFlag))
+        {
+            session.Flags.Add(ProfileInconsistencyFlag);
+        }
+
+        var report = PlacementResultAssembler.Assemble(new PlacementAssemblyInput
+        {
+            SessionId = session.SessionId,
+            ProfileType = "full",
+            Skills = skills,
+            LsDiagnostic = BuildLsDiagnostic(session, bank),
+            // Reportable only when the real comparison has run; this build has no
+            // listen-to-write flow, so it stays absent rather than canned.
+            ListenToWrite = null,
+            TargetGoal = session.TargetGoal,
+            SessionFlags = new List<string>(session.Flags),
+        });
+        FinishReport(report, session, bank);
+        return report;
+    }
+
+    private static void AddBandIndex(List<int> sink, string? band)
+    {
+        if (band == null)
+        {
+            return;
+        }
+        var index = PlacementBands.Index(band);
+        if (index >= 0)
+        {
+            sink.Add(index);
+        }
+    }
+
+    /// <summary>Queue a profile-inconsistency review flag once per session. A queue
+    /// problem is logged and never costs the candidate their result.</summary>
+    private async Task QueueProfileInconsistencyAsync(string sessionId, CancellationToken ct)
+    {
+        try
+        {
+            if (await _store.ReviewFlagExistsAsync(sessionId, ProfileInconsistencyFlag, ct))
+            {
+                return;
+            }
+            await _store.PushReviewFlagAsync(
+                new PlacementReviewFlag
+                {
+                    SessionId = sessionId,
+                    TaskId = null,
+                    FlagType = ProfileInconsistencyFlag,
+                    Module = "FULL",
+                    Details = "Productive vs receptive mismatch >= 2 bands detected",
+                    Timestamp = Now(),
+                },
+                ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Could not queue the profile-inconsistency flag for session {SessionId}", sessionId);
+        }
+    }
+
+    public async Task<PlacementResultReport> ComputeFullResultAsync(string sessionId, CancellationToken ct)
+    {
+        // Restart any rating that was lost with a crashed process before reporting.
+        await EnsureRatingsAsync(sessionId, ct);
+
+        var bank = _banks.Bank;
+        var box = new PlacementResultReport?[1];
+        var mismatchSeen = false;
+
+        await MutateIfAsync(
+            sessionId,
+            s =>
+            {
+                var flagsBefore = s.Flags.Count;
+                var report = BuildFullReport(s, bank, out var mismatch);
+                box[0] = report;
+                mismatchSeen = mismatch;
+                return StoreReport(s, report, s.Flags.Count != flagsBefore);
+            },
+            ct);
+
+        if (mismatchSeen)
+        {
+            await QueueProfileInconsistencyAsync(sessionId, ct);
+        }
+
+        return box[0] ?? throw new InvalidOperationException("The full result was not computed.");
+    }
+
+    // ── Progress ─────────────────────────────────────────────────────────────
+
+    public async Task<PlacementResultStatus> GetResultStatusAsync(string sessionId, CancellationToken ct)
+    {
+        var session = await EnsureRatingsAsync(sessionId, ct);
+
+        var pending = PendingTaskIds(session.SpkState).Count + PendingTaskIds(session.WrtState).Count;
+        return new PlacementResultStatus
+        {
+            SessionId = sessionId,
+            // The original engine meaning: both productive modules were submitted in full.
+            Complete = session.SpkState.Status == "complete" && session.WrtState.Status == "complete",
+            // True when no submitted task is still waiting for its rating.
+            Assessed = pending == 0,
+            SpeakingRatings = session.SpkState.Ratings.Count(r => r.SupersededBy == null),
+            WritingRatings = session.WrtState.Ratings.Count(r => r.SupersededBy == null),
+            SpeakingSubmitted = session.SpkState.SubmittedTasks.Count,
+            WritingSubmitted = session.WrtState.SubmittedTasks.Count,
+            PendingAssessment = pending,
+        };
+    }
+}

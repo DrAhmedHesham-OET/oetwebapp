@@ -11,7 +11,7 @@ import { AuthScreenShell } from '@/components/auth/auth-screen-shell';
 import { OtpCodeInput } from '@/components/auth/otp-code-input';
 import styles from '@/components/auth/auth-screen-shell.module.scss';
 import { useAuth } from '@/contexts/auth-context';
-import { AUTH_ROUTES } from '@/lib/auth/routes';
+import { appendAuthNextParam, AUTH_ROUTES } from '@/lib/auth/routes';
 import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { loadStoredSession } from '@/lib/auth-storage';
 import { readErrorMessage } from '@/lib/read-error-message';
@@ -397,7 +397,8 @@ function VerifyEmailContent() {
         </button>
 
         <div className={styles.footer}>
-          <Link className={styles.link} href={AUTH_ROUTES.signIn}>
+          {/* Keep the destination (for example /placement-test) on the way back. */}
+          <Link className={styles.link} href={appendAuthNextParam(AUTH_ROUTES.signIn, nextHref)}>
             Back to sign in
           </Link>
         </div>

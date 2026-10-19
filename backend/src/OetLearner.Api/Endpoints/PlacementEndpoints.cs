@@ -8,6 +8,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services;
 using OetLearner.Api.Services.Placement;
+using OetLearner.Api.Services.Placement.Engine;
 using OetLearner.Api.Services.Settings;
 
 namespace OetLearner.Api.Endpoints;
@@ -60,61 +61,52 @@ public static class PlacementEndpoints
             ILoggerFactory loggerFactory, [FromBody] PlacementCreateSessionRequest request, CancellationToken ct) =>
         {
             var learnerId = http.UserId();
-            var body = new Dictionary<string, object?>
-            {
-                ["target_goal"] = string.IsNullOrWhiteSpace(request.TargetGoal) ? "General" : request.TargetGoal,
-                ["device_class"] = request.DeviceClass,
-                ["candidate_uid"] = learnerId,
-            };
 
-            // Extra time comes ONLY from an admin-approved grant looked up
-            // here by the authenticated learner id. The request DTO has no
-            // accommodations member, so nothing the client sends can reach
-            // the engine's accommodations block.
+            // Extra time comes ONLY from an admin-approved grant looked up here
+            // by the authenticated learner id. The request DTO has no
+            // accommodations member, so nothing the client sends can reach the
+            // engine's accommodations block.
             var grant = await ActiveAccommodationAsync(db, learnerId, ct);
+            var parameters = new PlacementCreateSessionParams
+            {
+                TargetGoal = request.TargetGoal,
+                TargetDetail = request.TargetDetail,
+                DeviceClass = request.DeviceClass,
+                MayGrantExtraTime = true,
+            };
             if (grant is not null)
             {
-                body["accommodations"] = new
+                parameters.Accommodations = new PlacementAccommodations
                 {
-                    extra_time_percent = grant.ExtraTimePercent,
-                    extended_time = true,
-                    // Stored engine-side for audit. The engine echoes this block
-                    // on GET session state, which the learner route strips.
-                    extra_time_approval = new
+                    ExtendedTime = true,
+                    ExtraTimePercent = grant.ExtraTimePercent,
+                    ExtraTimeApproval = new PlacementExtraTimeApproval
                     {
-                        approval_id = grant.Id,
-                        approved_by = grant.ApprovedByUserId,
-                        approved_by_name = grant.ApprovedByName,
-                        approved_at = Iso(grant.ApprovedAt),
+                        ApprovalId = grant.Id,
+                        ApprovedBy = grant.ApprovedByUserId,
+                        ApprovedByName = grant.ApprovedByName,
+                        ApprovedAt = Iso(grant.ApprovedAt),
                     },
                 };
             }
 
-            using var created = await gateway.CreateSessionAsync(learnerId, body, ct);
-            var createdRoot = created.RootElement;
-            var sessionId = createdRoot.ValueKind == JsonValueKind.Object
-                && createdRoot.TryGetProperty("session_id", out var sessionIdElement)
-                && sessionIdElement.ValueKind == JsonValueKind.String
-                    ? sessionIdElement.GetString()
-                    : null;
+            var created = await gateway.CreateSessionAsync(learnerId, parameters, ct);
+            var sessionId = created.SessionId;
             var logger = loggerFactory.CreateLogger("Placement.Session");
 
             // Fail closed: an approved grant must be confirmed by the engine's
             // accommodations_applied echo (same percent AND approval id). A
-            // missing echo (older engine), a null echo or a different value
-            // means the attempt would run WITHOUT the approved extra time, so
-            // it is refused rather than silently handed a standard clock. With
-            // no grant the echo is ignored. The engine session that was just
-            // created is never returned to the learner, so it can never be
-            // started; no use record is written for it.
-            if (grant is not null && !AccommodationEchoMatches(createdRoot, grant, out var echoed))
+            // missing or different echo means the attempt would run WITHOUT the
+            // approved extra time, so it is refused rather than silently handed a
+            // standard clock. The session that was just created is never
+            // returned to the learner, so it can never be started.
+            if (grant is not null && !AccommodationEchoMatches(created, grant))
             {
                 logger.LogError(
-                    "PLACEMENT_ACCOMMODATION_NOT_APPLIED session={SessionId} accommodation={AccommodationId} expectedPercent={ExpectedPercent} expectedApprovalId={ExpectedApprovalId} echoed={Echoed}",
-                    sessionId ?? "unknown", grant.Id, grant.ExtraTimePercent, grant.Id, echoed);
-                // retryable: false — the browser client auto-retries retryable 5xx
-                // responses, and every retry would create another engine session
-                // (each carrying the approved extra time, with no use record).
+                    "PLACEMENT_ACCOMMODATION_NOT_APPLIED session={SessionId} accommodation={AccommodationId} expectedPercent={ExpectedPercent} echoedPercent={EchoedPercent}",
+                    sessionId, grant.Id, grant.ExtraTimePercent, created.AccommodationsApplied?.ExtraTimePercent);
+                // retryable: false - the browser client auto-retries retryable 5xx
+                // responses, and every retry would create another session.
                 throw ApiException.ServiceUnavailable(
                     "placement_accommodation_not_applied",
                     "Your approved extra time could not be applied to this attempt, so it was not started. Please try again, or contact support if this keeps happening.",
@@ -122,7 +114,7 @@ public static class PlacementEndpoints
             }
 
             // Record which attempt used the grant (idempotent on session id).
-            if (grant is not null && sessionId is { Length: > 0 })
+            if (grant is not null && sessionId.Length > 0)
             {
                 try
                 {
@@ -142,11 +134,10 @@ public static class PlacementEndpoints
                 }
                 catch (Exception ex)
                 {
-                    // The engine session already exists with extra time applied.
-                    // Failing the request here would make the client retry and
-                    // create a SECOND extra-time session with no use record, so
-                    // swallow, shout, and return the created session. The engine
-                    // session carries approval_id for reconciliation.
+                    // The session already exists with extra time applied. Failing
+                    // here would make the client retry and create a SECOND
+                    // extra-time session with no use record, so swallow, shout,
+                    // and return the created session.
                     logger.LogError(
                         ex,
                         "PLACEMENT_ACCOMMODATION_USE_NOT_RECORDED session={SessionId} accommodation={AccommodationId}",
@@ -154,39 +145,28 @@ public static class PlacementEndpoints
                 }
             }
 
-            // The engine-issued candidate bearer is never handed to the browser:
-            // every later call goes through this proxy, which authenticates with
-            // the service token and the OET learner id.
-            var node = JsonNode.Parse(createdRoot.GetRawText());
-            if (node is JsonObject createdObject)
+            // The learner sees THAT (and how much) extra time applies, never the approval record.
+            return Results.Ok(new
             {
-                createdObject.Remove("token");
-                // Same stance as the session-state route: the learner sees THAT
-                // (and how much) extra time applies, never the approval record.
-                if (createdObject["accommodations_applied"] is JsonObject appliedObject)
-                {
-                    appliedObject.Remove("approval_id");
-                }
-            }
-            return Results.Ok(node);
-        });
+                session_id = sessionId,
+                ruleset_version = created.RulesetVersion,
+                accommodations_applied = created.AccommodationsApplied is null
+                    ? null
+                    : new { extra_time_percent = created.AccommodationsApplied.ExtraTimePercent },
+            });
+        }).RequireRateLimiting("PerUserWrite");
 
-        // The engine echoes the stored accommodations block on session state,
-        // including the approving admin's id and name (extraTimeApproval).
-        // That record is staff-only, so it is stripped before the candidate
-        // sees it; extraTimePercent / extendedTime stay for the UI.
+        // The learner's newest unfinished attempt (cross-device resume). The
+        // literal segment wins over {sessionId}, so this must not be renamed.
+        placement.MapGet("/session/active", async (
+            HttpContext http, PlacementGateway gateway, CancellationToken ct) =>
+            Results.Ok((await gateway.GetActiveSessionAsync(http.UserId(), ct)).RootElement));
+
+        // The session state never carries the approval record (the native engine
+        // builds a learner-safe accommodations block).
         placement.MapGet("/session/{sessionId}", async (
             HttpContext http, PlacementGateway gateway, string sessionId, CancellationToken ct) =>
-        {
-            using var state = await gateway.GetSessionStateAsync(http.UserId(), sessionId, ct);
-            var node = JsonNode.Parse(state.RootElement.GetRawText());
-            if (node is JsonObject root && root["accommodations"] is JsonObject accommodations)
-            {
-                accommodations.Remove("extraTimeApproval");
-                accommodations.Remove("extra_time_approval");
-            }
-            return Results.Ok(node);
-        });
+            Results.Ok((await gateway.GetSessionStateAsync(http.UserId(), sessionId, ct)).RootElement));
 
         placement.MapPost("/session/{sessionId}/module/{module}/start", async (
             HttpContext http, PlacementGateway gateway, string sessionId, string module, CancellationToken ct) =>
@@ -242,6 +222,9 @@ public static class PlacementEndpoints
 
         // ── Learner's result history (account-linked, survives engine
         //    retention) ──────────────────────────────────────────────────
+        // Each row carries the report's version, skill profile, confidence, goal
+        // and the change since the learner's previous attempt, so the history
+        // page can show progress without opening every report.
         placement.MapGet("/history", async (
             HttpContext http, LearnerDbContext db, CancellationToken ct) =>
         {
@@ -250,10 +233,9 @@ public static class PlacementEndpoints
                 .AsNoTracking()
                 .Where(r => r.LearnerUserId == learnerId)
                 .OrderByDescending(r => r.CreatedAt)
-                .Select(r => new PlacementHistoryItem(
-                    r.Id, r.SessionId, r.RulesetVersion, r.Status, r.CreatedAt))
+                .Take(60)
                 .ToListAsync(ct);
-            return Results.Ok(rows);
+            return Results.Ok(PlacementHistoryBuilder.Build(rows));
         });
 
         placement.MapGet("/history/{resultId}", async (
@@ -268,38 +250,67 @@ public static class PlacementEndpoints
                 : Results.Content(row.ResultJson, "application/json");
         });
 
-        // ── Listening stimulus audio (proxied, learner-gated) ───────────
-        placement.MapGet("/audio/{fileName}", async (
-            HttpContext http, PlacementGateway gateway, string fileName, CancellationToken ct) =>
-        {
-            var (contentType, bytes) = await gateway.GetAudioAsync(http.UserId(), fileName, ct);
-            return Results.File(bytes, contentType, enableRangeProcessing: true);
-        });
+        // ── Shipped audio: Listening stimuli, Speaking prompts, sound check ─
+        // Learner-gated (the player fetches it with the learner's bearer token).
+        placement.MapGet("/audio/{fileName}", (PlacementGateway gateway, string fileName) =>
+            Results.File(gateway.GetAudioPath(fileName), "audio/mpeg", enableRangeProcessing: true));
 
         // ── Speaking ─────────────────────────────────────────────────────
         placement.MapGet("/session/{sessionId}/speaking/tasks", async (
             HttpContext http, PlacementGateway gateway, string sessionId, CancellationToken ct) =>
             Results.Ok((await gateway.GetSpeakingTasksAsync(http.UserId(), sessionId, ct)).RootElement));
 
+        // One recording attempt. Multipart fields: file, sessionId, taskId and an
+        // optional purpose. purpose=readiness measures the clip and throws it away
+        // (the pre-test microphone check); any other upload is a Speaking attempt
+        // for (sessionId, taskId) and is capped at two attempts per task. The form
+        // is read by hand, like the other recording uploads, to stay off the
+        // antiforgery requirement of IFormFile binding.
         placement.MapPost("/upload", async (
-            HttpContext http, PlacementGateway gateway, ILoggerFactory loggerFactory, IFormFile file, CancellationToken ct) =>
+            HttpContext http, PlacementGateway gateway, ILoggerFactory loggerFactory, CancellationToken ct) =>
         {
             var logger = loggerFactory.CreateLogger("Placement.Upload");
+            if (!http.Request.HasFormContentType)
+            {
+                throw ApiException.Validation("placement_recording_required", "A recording file is required.");
+            }
+            var form = await http.Request.ReadFormAsync(ct);
+            var file = form.Files.GetFile("file");
             if (file is null || file.Length == 0)
             {
                 throw ApiException.Validation("placement_recording_required", "A recording file is required.");
             }
-            if (file.Length > 20 * 1024 * 1024)
+            if (file.Length > PlacementLimits.MaxRecordingBytes)
             {
                 logger.LogWarning("Placement recording rejected: {Bytes} bytes ({ContentType}) exceeds 20 MB", file.Length, file.ContentType);
                 throw ApiException.Validation("placement_recording_too_large", "Recordings are limited to 20 MB.");
             }
-            await using var stream = file.OpenReadStream();
-            var uploaded = await gateway.UploadRecordingAsync(
-                http.UserId(), stream, file.FileName, file.ContentType, ct);
 
-            // Owner spec §6.2 debugging trail: browser MIME, size and the
-            // engine's server-measured audio metrics (no audio content, no ids).
+            byte[] bytes;
+            await using (var stream = file.OpenReadStream())
+            using (var buffer = new MemoryStream())
+            {
+                await stream.CopyToAsync(buffer, ct);
+                bytes = buffer.ToArray();
+            }
+
+            var purpose = form["purpose"].ToString();
+            if (string.Equals(purpose, "readiness", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Ok(gateway.ProbeRecording(bytes).RootElement);
+            }
+
+            var sessionId = form["sessionId"].ToString();
+            var taskId = form["taskId"].ToString();
+            if (string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(taskId))
+            {
+                throw ApiException.Validation("placement_recording_task_required",
+                    "Say which Speaking response this recording belongs to.");
+            }
+            var uploaded = await gateway.UploadRecordingAsync(http.UserId(), sessionId, taskId, bytes, ct);
+
+            // Debugging trail: browser MIME, size and the server-measured audio
+            // metrics (no audio content, no ids).
             var metrics = uploaded.RootElement.TryGetProperty("metrics", out var m) && m.ValueKind == JsonValueKind.Object ? m : default;
             logger.LogInformation(
                 "Placement recording stored: {ContentType}, {Bytes} bytes, duration {DurationSec}s, container {Container}, provenance {Provenance}",
@@ -351,6 +362,14 @@ public static class PlacementEndpoints
         adminPlacement.MapGet("/health", async (PlacementGateway gateway, CancellationToken ct) =>
             Results.Ok((await gateway.GetReadyZAsync(ct)).RootElement))
             .WithAdminRead("AdminReviewOps");
+
+        // On-demand self-check of the native engine (admin click only; never on a
+        // schedule, never in CI): golden routing/scoring/claims cases through the pure
+        // engine functions plus item-bank and audio integrity. Writes nothing and
+        // calls no AI provider.
+        adminPlacement.MapPost("/self-check", (PlacementGateway gateway) =>
+            Results.Ok(gateway.RunSelfCheck().RootElement))
+            .WithAdminWrite("AdminReviewOps");
 
         // Active item counts by skill × CEFR band / route, so empty route
         // cells are visible before public launch (owner spec §8.1).
@@ -527,26 +546,11 @@ public static class PlacementEndpoints
     // ── Accommodation helpers ────────────────────────────────────────
 
     /// <summary>True when the engine's create-session <c>accommodations_applied</c>
-    /// echo carries the grant's percent and approval id. <paramref name="echoed"/>
-    /// is the raw echo (or "missing") for the failure log.</summary>
-    private static bool AccommodationEchoMatches(JsonElement created, PlacementAccommodation grant, out string echoed)
-    {
-        echoed = "missing";
-        if (created.ValueKind != JsonValueKind.Object
-            || !created.TryGetProperty("accommodations_applied", out var applied))
-        {
-            return false;
-        }
-        echoed = applied.GetRawText();
-        return applied.ValueKind == JsonValueKind.Object
-            && applied.TryGetProperty("extra_time_percent", out var percent)
-            && percent.ValueKind == JsonValueKind.Number
-            && percent.TryGetDouble(out var percentValue)
-            && percentValue == grant.ExtraTimePercent
-            && applied.TryGetProperty("approval_id", out var approval)
-            && approval.ValueKind == JsonValueKind.String
-            && string.Equals(approval.GetString(), grant.Id, StringComparison.Ordinal);
-    }
+    /// echo carries the grant's percent and approval id.</summary>
+    private static bool AccommodationEchoMatches(PlacementCreateSessionResult created, PlacementAccommodation grant)
+        => created.AccommodationsApplied is { } applied
+           && applied.ExtraTimePercent == grant.ExtraTimePercent
+           && string.Equals(applied.ApprovalId, grant.Id, StringComparison.Ordinal);
 
     /// <summary>Engine task ids match <c>^[A-Za-z0-9_.-]{1,64}$</c> (spelled out
     /// without a regex so a trailing newline can never slip past <c>$</c>).</summary>
@@ -670,24 +674,31 @@ public static class PlacementEndpoints
                 }
             }
         }
-        // The report's wording/writing-policy version is the closest
-        // report-level provenance marker. The engine serializes report
-        // fields in camelCase (verified live), with snake_case fallbacks
-        // for safety; the routing-ruleset version itself rides on the
-        // session create/state responses.
-        var rulesetVersion = report.TryGetProperty("wordingVersion", out var wv) && wv.ValueKind == JsonValueKind.String
-            ? (wv.GetString() ?? "unknown")
-            : report.TryGetProperty("wording_version", out var wv2) && wv2.ValueKind == JsonValueKind.String
-                ? (wv2.GetString() ?? "unknown")
-                : "unknown";
+        // A report whose Speaking or Writing is still being assessed is stored as
+        // "processing" and replaced by the final report the next time the full
+        // result is read.
+        var processing = report.TryGetProperty("processing", out var proc) && proc.ValueKind == JsonValueKind.True;
 
+        // The routing-ruleset version the attempt was measured under rides on the
+        // report; older reports fall back to the wording version.
+        var rulesetVersion = StringProperty(report, "rulesetVersion")
+            ?? StringProperty(report, "wordingVersion")
+            ?? StringProperty(report, "wording_version")
+            ?? "unknown";
+        if (rulesetVersion.Length > 32)
+        {
+            rulesetVersion = rulesetVersion.Substring(0, 32);
+        }
+
+        var rowStatus = processing ? "processing" : allSkillsMeasured ? "completed" : "partial";
         var now = DateTime.UtcNow;
         var existing = await db.PlacementResults
             .SingleOrDefaultAsync(r => r.SessionId == sessionId, ct);
         if (existing is not null)
         {
             existing.ResultJson = resultJson;
-            existing.Status = allSkillsMeasured ? "completed" : "partial";
+            existing.RulesetVersion = rulesetVersion;
+            existing.Status = rowStatus;
             existing.UpdatedAt = now;
         }
         else
@@ -699,13 +710,20 @@ public static class PlacementEndpoints
                 SessionId = sessionId,
                 RulesetVersion = rulesetVersion,
                 ResultJson = resultJson,
-                Status = allSkillsMeasured ? "completed" : "partial",
+                Status = rowStatus,
                 CreatedAt = now,
                 UpdatedAt = now,
             });
         }
         await db.SaveChangesAsync(ct);
     }
+
+    private static string? StringProperty(JsonElement element, string name)
+        => element.ValueKind == JsonValueKind.Object
+           && element.TryGetProperty(name, out var value)
+           && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 
     private static string UserId(this HttpContext http)
         => http.User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -751,7 +769,7 @@ public sealed class PlacementEnabledFilter : IEndpointFilter
 
 // ── DTOs ─────────────────────────────────────────────────────────────
 
-public sealed record PlacementCreateSessionRequest(string? TargetGoal, string? DeviceClass);
+public sealed record PlacementCreateSessionRequest(string? TargetGoal, string? TargetDetail, string? DeviceClass);
 public sealed record PlacementSpeakingSubmitRequest(string? StoragePath);
 public sealed record PlacementWritingTextRequest(string Text);
 public sealed record PlacementUnitTechnicalRequest(string? Reason)
@@ -763,9 +781,6 @@ public sealed record PlacementUnitTechnicalRequest(string? Reason)
         "audio_unavailable", "audio_decode_error", "audio_zero_duration", "media_timeout",
     };
 }
-public sealed record PlacementHistoryItem(
-    string Id, string SessionId, string RulesetVersion, string Status, DateTime CreatedAt);
-
 /// <summary>Admin request to grant extra time. Identify the learner by
 /// <c>learnerEmail</c> and/or <c>learnerUserId</c>.</summary>
 public sealed record PlacementAccommodationGrantRequest(

@@ -25,6 +25,7 @@ using OetLearner.Api.Services.Caching;
 using OetLearner.Api.Services.Otp;
 using OetLearner.Api.Services.LiveClasses;
 using OetLearner.Api.Services.OwnerAgent;
+using OetLearner.Api.Services.Placement.Engine;
 using OetLearner.Api.Observability;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -215,24 +216,13 @@ builder.Services.AddSignalR(options =>
 builder.Services.AddSingleton<IWebPushDispatcher, WebPushDispatcher>();
 builder.Services.AddHttpClient<IMobilePushDispatcher, MobilePushDispatcher>();
 
-// ── Placement test: private GEPA assessment engine connection ──
-// The engine stays private (no public route): this API is the only caller.
-// GEPA_SERVICE_TOKEN is the admin-minted service credential (see the
-// placement handoff); Placement:EngineBaseUrl is the INTERNAL engine URL.
-builder.Services.AddHttpClient<OetLearner.Api.Services.Placement.PlacementGateway>(client =>
-{
-    var baseUrl = builder.Configuration["Placement:EngineBaseUrl"]
-        ?? Environment.GetEnvironmentVariable("GEPA_ENGINE_BASE_URL")
-        ?? "http://127.0.0.1:8080";
-    client.BaseAddress = new Uri(baseUrl);
-    client.Timeout = TimeSpan.FromSeconds(180); // inline productive rating can be slow
-    var token = Environment.GetEnvironmentVariable("GEPA_SERVICE_TOKEN");
-    if (!string.IsNullOrEmpty(token))
-    {
-        client.DefaultRequestHeaders.Authorization =
-            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
-    }
-});
+// ── Placement test: native General English Placement Assessment engine ──
+// The engine (formerly the private GEPA service) now runs inside this API:
+// item bank, adaptive routing, scoring, recordings and result reports. There is
+// no separate service, base URL or service token any more (GEPA_ENGINE_BASE_URL
+// and GEPA_SERVICE_TOKEN are ignored if still set).
+builder.Services.AddPlacementEngine();
+builder.Services.AddScoped<OetLearner.Api.Services.Placement.PlacementGateway>();
     // IAM-01 / OWASP Password Storage Cheat Sheet: PBKDF2-HMAC-SHA512 at >= 220,000
     // iterations, via Pbkdf2Sha512PasswordHasher (Identity v3 blob format, PRF-tagged —
     // existing stock-hasher hashes keep verifying and migrate to the SHA-512 profile on

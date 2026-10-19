@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, Download, RefreshCw } from 'lucide-react';
+import { Activity, CheckCircle2, Download, RefreshCw, XCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
 import { InfoTip } from '@/components/admin/ui/info-tip';
@@ -23,10 +23,12 @@ import {
   humanScorePlacementSession,
   resolvePlacementReviewAudioUrl,
   rescorePlacementSession,
+  runPlacementSelfCheck,
   type PlacementEngineHealth,
   type PlacementInventory,
   type PlacementReviewEntry,
   type PlacementReviewSession,
+  type PlacementSelfCheckReport,
 } from '@/lib/api/admin-placement';
 
 const BANDS = ['Pre-A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
@@ -46,6 +48,8 @@ const CONFIRMATION_BLOCK = 5;
 const SPEAKING_TRAITS = ['intelligibility', 'fluency', 'grammar', 'vocabulary', 'communication'] as const;
 const WRITING_TRAITS = ['task_fulfilment', 'organisation', 'grammar', 'vocabulary', 'mechanics_register'] as const;
 const DEFAULT_TRAIT_SCORE = '3';
+const READING_SUBSKILLS = ['detail', 'gist', 'inference', 'cohesion', 'synthesis', 'stance'] as const;
+const LISTENING_SUBSKILLS = ['detail', 'gist', 'inference', 'attitude', 'discourse'] as const;
 
 /** The trait keys a human score for this task must carry. */
 function traitsFor(session: PlacementReviewSession): readonly string[] {
@@ -61,7 +65,7 @@ function traitLabel(trait: string): string {
 const TASK_STATUS: Record<string, { label: string; variant: 'warning' | 'danger' | 'info' | 'success' | 'slate' }> = {
   pending_review: { label: 'Pending review', variant: 'warning' },
   unusable: { label: 'Unusable', variant: 'danger' },
-  rated: { label: 'AI rated', variant: 'info' },
+  rated: { label: 'Auto rated', variant: 'info' },
   human_scored: { label: 'Human scored', variant: 'success' },
 };
 
@@ -180,6 +184,61 @@ function InventoryCard({ inventory, error }: { inventory: PlacementInventory | n
                 </tbody>
               </table>
             </div>
+            {(['RD', 'LSN'] as const).map((moduleKey) => {
+              const subskills = moduleKey === 'RD' ? READING_SUBSKILLS : LISTENING_SUBSKILLS;
+              const byBand = inventory.subskillMatrix[moduleKey];
+              if (!byBand) return null;
+              return (
+                <div key={moduleKey} className="overflow-x-auto">
+                  <p className="mb-1 text-xs font-medium text-muted">
+                    {moduleKey === 'RD' ? 'Reading' : 'Listening'} items by sub-skill and band (operational)
+                  </p>
+                  <table className="w-full min-w-[640px] border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-border text-left text-xs text-muted">
+                        <th scope="col" className="py-1.5 pr-3 font-medium">Sub-skill</th>
+                        {BANDS.map((band) => (
+                          <th key={band} scope="col" className="px-2 py-1.5 text-center font-medium">{band}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {subskills.map((subskill) => (
+                        <tr key={subskill} className="border-b border-border last:border-0">
+                          <th scope="row" className="py-1.5 pr-3 text-left font-medium capitalize text-navy">{subskill}</th>
+                          {BANDS.map((band) => {
+                            const count = byBand[band]?.[subskill] ?? 0;
+                            return (
+                              <td key={band} className="px-2 py-1.5 text-center">
+                                <Badge variant={count === 0 ? 'danger' : count < 2 ? 'warning' : 'slate'}>{count}</Badge>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })}
+            {inventory.thinCells.length > 0 ? (
+              <div>
+                <p className="mb-1 text-xs font-medium text-muted">
+                  Thin cells to expand with quality-controlled parallel forms ({inventory.thinCells.length})
+                </p>
+                <ul className="max-h-48 space-y-1 overflow-y-auto text-xs text-muted">
+                  {inventory.thinCells.map((thin, index) => (
+                    <li key={`${thin.module}-${thin.band}-${thin.subskill ?? 'all'}-${index}`}>
+                      <span className="font-medium text-navy">
+                        {thin.module} {thin.band}
+                        {thin.subskill ? ` · ${thin.subskill}` : ''}
+                      </span>{' '}
+                      — {thin.count} · {thin.reason}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             <div className="grid gap-4 lg:grid-cols-2">
               {([
                 ['Speaking prompts', inventory.speaking, 'SPK'],
@@ -222,10 +281,83 @@ function InventoryCard({ inventory, error }: { inventory: PlacementInventory | n
 }
 
 /**
- * Placement review console: the private GEPA engine's pending-review queue,
- * proxied by the OET API. Reviewers act here — they never log into the
- * engine. Rescore re-runs the automated rating; human score records an
- * expert judgement that supersedes it (append-only).
+ * On-demand self-check of the native placement engine. It runs on the server
+ * only when this button is pressed (never on a schedule, never in CI): golden
+ * routing, scoring, claims-policy and audio cases, plus item-bank and audio
+ * integrity. It writes nothing and calls no AI provider.
+ */
+function SelfCheckCard() {
+  const [report, setReport] = useState<PlacementSelfCheckReport | null>(null);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = useCallback(async () => {
+    setRunning(true);
+    setError(null);
+    try {
+      setReport(await runPlacementSelfCheck());
+    } catch (err) {
+      setError(readErrorMessage(err, 'The self-check could not run.'));
+    } finally {
+      setRunning(false);
+    }
+  }, []);
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <CardTitle>Engine self-check</CardTitle>
+          <InfoTip label="About the engine self-check" className="h-7 w-7">
+            Runs golden cases through the placement engine on the server: adaptive routing, confirmation rules, scoring,
+            the claims policy, headline rules and the audio probe, plus item-bank and audio integrity. Nothing is written
+            and no AI provider is called.
+          </InfoTip>
+        </div>
+        <Button variant="outline" size="sm" onClick={() => void run()} disabled={running}>
+          {running ? 'Running…' : 'Run self-check'}
+        </Button>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+        {report ? (
+          <>
+            <InlineAlert variant={report.ok ? 'success' : 'error'}>
+              {report.ok
+                ? `All ${report.passed} checks passed.`
+                : `${report.failed} of ${report.passed + report.failed} checks failed.`}{' '}
+              Engine {report.engineVersion || 'unknown'} · ruleset {report.rulesetVersion}
+            </InlineAlert>
+            <ul className="divide-y divide-border">
+              {report.checks.map((check) => (
+                <li key={check.name} className="flex items-start gap-2 py-2 text-sm">
+                  {check.passed ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success-strong" aria-label="Passed" />
+                  ) : (
+                    <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger-strong" aria-label="Failed" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-medium text-navy">{check.name}</p>
+                    <p className="break-words text-xs text-muted">{check.detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="text-sm text-muted">Not run yet in this session.</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * Placement review console: the placement engine's pending-review queue. The
+ * engine runs inside the OET API, so reviewers act here and never log into
+ * anything else. Rescore re-runs the automated rating from the stored
+ * recording or text; human score records an expert judgement that supersedes
+ * it (append-only).
  */
 export default function AdminPlacementReviewPage() {
   const { role, isAuthenticated, isLoading } = useAdminAuth();
@@ -353,7 +485,7 @@ export default function AdminPlacementReviewPage() {
       <PageHeader
         className="mb-0 sm:mb-0"
         title="Placement review"
-        description={`Engine: ${health ? (health.ready ? 'ready' : 'not ready') : 'unknown'}`}
+        description={`Placement engine: ${health ? (health.ready ? 'ready' : 'not ready') : 'unknown'}`}
         icon={<Activity className="h-5 w-5" />}
         actions={
           <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={busy}>
@@ -365,7 +497,7 @@ export default function AdminPlacementReviewPage() {
       {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
       {notice ? <InlineAlert variant="success">{notice}</InlineAlert> : null}
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiTile
           size="sm"
           label="Pending reviews"
@@ -378,6 +510,25 @@ export default function AdminPlacementReviewPage() {
           label="Engine"
           value={health ? (health.ready ? 'Ready' : 'Not ready') : 'Unknown'}
           tone={health ? (health.ready ? 'success' : 'danger') : 'default'}
+        />
+        <KpiTile
+          size="sm"
+          label="Automated rating"
+          value={
+            health?.rating
+              ? health.rating.speaking && health.rating.writing
+                ? 'On'
+                : health.rating.speaking || health.rating.writing
+                  ? 'Partial'
+                  : 'Off'
+              : 'Unknown'
+          }
+          tone={health?.rating ? (health.rating.speaking && health.rating.writing ? 'success' : 'warning') : 'default'}
+          hint={
+            health?.rating
+              ? `Speaking ${health.rating.speaking ? 'on' : 'off'} · Writing ${health.rating.writing ? 'on' : 'off'}`
+              : undefined
+          }
         />
         <KpiTile
           size="sm"
@@ -422,6 +573,8 @@ export default function AdminPlacementReviewPage() {
       </Card>
 
       <InventoryCard inventory={inventory} error={inventoryError} />
+
+      <SelfCheckCard />
 
       {selected ? (
         <Card>

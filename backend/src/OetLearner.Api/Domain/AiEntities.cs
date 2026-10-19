@@ -455,6 +455,24 @@ public static class AiFeatureCodes
     /// <summary>OpenAI-compatible embeddings generation (non-Claude).</summary>
     public const string EmbeddingsGenerate = "embeddings.generate";
 
+    // ── General English Placement (GEPA) — direct rating calls ──────────────
+    // Native placement engine (Services/Placement/Engine/PlacementRatingService). Placement is a
+    // General English assessment with NO OET rulebook, so these two are direct calls (never
+    // gateway-routed, not in AiFeatureRouteResolver.KnownFeatureCodes), exempt from rulebook
+    // grounding (the "placement." prefix in AiFeaturePolicyDefaults) and platform-only (a learner
+    // BYOK key must never serve them). The codes avoid the "grade"/"score" substrings on purpose:
+    // they are indicative placement ratings, not OET scoring, so the budget-class heuristics land
+    // on InteractiveLearning.
+
+    /// <summary>Placement Speaking rating: Gemini native audio listens to the candidate's recording and rates it
+    /// against the placement rubric (provider row <c>gemini-pronunciation-audio</c>). Direct call; a missing or
+    /// failing provider leaves the task queued for human review, never a fabricated rating.</summary>
+    public const string PlacementSpeakingRate = "placement.speaking.rate";
+    /// <summary>Placement Writing rating: a text rating of the candidate's response against the placement rubric
+    /// (provider row <c>gemini-text</c>). Direct call; a missing or failing provider leaves the task queued for
+    /// human review, never a fabricated rating.</summary>
+    public const string PlacementWritingRate = "placement.writing.rate";
+
     // ── TypeSafe SystemOne (model "Jev") — direct judgment calls ────────────
     // Typed Choice/Noul/Score judgments (NO text generation) served by
     // Services/Ai/TypeSafe/TypeSafeJudgmentService through IDirectAiCallRecorder.

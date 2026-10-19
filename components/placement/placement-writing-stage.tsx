@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Loader2 } from 'lucide-react';
-import { fetchPlacementWritingTasks, savePlacementWritingDraft, submitPlacementWriting, type PlacementWritingTask } from '@/lib/api/placement';
+import { fetchPlacementWritingTasks, savePlacementWritingDraft, submitPlacementWriting, type PlacementSubmitStatus, type PlacementWritingTask } from '@/lib/api/placement';
 import { readErrorMessage } from '@/lib/read-error-message';
-import { PRIMARY_BUTTON } from './placement-shared';
+import { usePlacementLeaveGuard } from './placement-leave-guard';
+import { PRIMARY_BUTTON, SECONDARY_BUTTON, WRITING_TASK_COUNT, submissionNotice } from './placement-shared';
 import { TransitionCard } from './placement-preflight';
 import { useSecondsLeft, UnitTimer } from './placement-objective-stage';
 
@@ -11,7 +12,11 @@ import { useSecondsLeft, UnitTimer } from './placement-objective-stage';
 export function WritingStage({ sessionId, onComplete }: { sessionId: string; onComplete: () => void }) {
   const [tasks, setTasks] = useState<PlacementWritingTask[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [index, setIndex] = useState(0);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  // Tasks submitted in this visit; progress is tracked by task id so a refetch
+  // (which omits submitted tasks) can never skip or repeat one.
+  const [submittedIds, setSubmittedIds] = useState<string[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -25,17 +30,36 @@ export function WritingStage({ sessionId, onComplete }: { sessionId: string; onC
     return () => {
       cancelled = true;
     };
-  }, [sessionId]);
+  }, [loadAttempt, sessionId]);
 
   if (!tasks) {
     return (
-      <div className="flex items-center gap-2 text-sm text-muted" role="status">
-        {loadError ? <span className="text-danger-strong">{loadError}</span> : <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Preparing writing tasks…</>}
+      <div className="flex flex-wrap items-center gap-3 text-sm text-muted" role="status">
+        {loadError ? (
+          <>
+            <span className="text-danger-strong">{loadError}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setLoadError(null);
+                setLoadAttempt((count) => count + 1);
+              }}
+              className={SECONDARY_BUTTON}
+            >
+              Try again
+            </button>
+          </>
+        ) : (
+          <>
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Preparing writing tasks…
+          </>
+        )}
       </div>
     );
   }
 
-  const task = tasks[index];
+  const remaining = tasks.filter((candidate) => !submittedIds.includes(candidate.taskId));
+  const task = remaining[0];
   if (!task) {
     return (
       <TransitionCard
@@ -47,16 +71,21 @@ export function WritingStage({ sessionId, onComplete }: { sessionId: string; onC
     );
   }
 
+  // The part is exactly three tasks; on a resume the list holds only the ones left.
+  const position = Math.min(WRITING_TASK_COUNT, Math.max(1, WRITING_TASK_COUNT - remaining.length + 1));
+
   return (
     <WritingTaskEditor
       key={task.taskId}
       sessionId={sessionId}
       task={task}
-      position={index + 1}
-      total={tasks.length}
-      onSubmitted={() => {
-        if (index + 1 < tasks.length) setIndex((current) => current + 1);
-        else onComplete();
+      position={position}
+      total={WRITING_TASK_COUNT}
+      notice={notice}
+      onSubmitted={(status) => {
+        setSubmittedIds((current) => [...current, task.taskId]);
+        setNotice(submissionNotice(status));
+        if (remaining.length <= 1) onComplete();
       }}
     />
   );
@@ -119,14 +148,22 @@ export function WritingTaskEditor({
   task,
   position,
   total,
+  notice,
   onSubmitted,
 }: {
   sessionId: string;
   task: PlacementWritingTask;
   position: number;
   total: number;
-  onSubmitted: () => void;
+  /** Banner after the previous task was accepted, for example "Response saved. It is being assessed." */
+  notice: string | null;
+  onSubmitted: (status: PlacementSubmitStatus) => void;
 }) {
+  // A Writing task is always an active, timed item: leaving asks first.
+  usePlacementLeaveGuard(
+    true,
+    'A Writing task is in progress. Your draft is saved as you type, but the timer keeps running while you are away. Finish and submit this task first, or leave and come back to continue.',
+  );
   const draftKey = draftStorageKey(sessionId, task.taskId);
   // A local copy survives a reload or a dropped connection; the debounced
   // server autosave is the durable one.
@@ -168,10 +205,11 @@ export function WritingTaskEditor({
     setIsSubmitting(true);
     setError(null);
     try {
-      await submitPlacementWriting(sessionId, task.taskId, text);
+      // 'assessing' is the normal answer: assessment runs in the background.
+      const result = await submitPlacementWriting(sessionId, task.taskId, text);
       writeLocalDraft(draftKey, null);
       clearWritingDeadline(sessionId, task.taskId);
-      onSubmitted();
+      onSubmitted(result.status);
     } catch (err) {
       setError(readErrorMessage(err, 'Could not submit your response — your text is still here. Please try again.'));
     } finally {
@@ -196,6 +234,12 @@ export function WritingTaskEditor({
         </p>
         <UnitTimer secondsLeft={secondsLeft} waitingForAudio={false} />
       </div>
+
+      {notice ? (
+        <p role="status" className="rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm text-navy">
+          {notice}
+        </p>
+      ) : null}
 
       <section className="space-y-2 rounded-2xl border border-border bg-surface p-5 sm:p-6" aria-label="Writing task">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted">Task</p>

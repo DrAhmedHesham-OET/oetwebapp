@@ -1,10 +1,10 @@
-import { apiRequest, asRecord, type ApiRecord } from './client';
+import { apiRequest, asRecord, isApiError, type ApiRecord } from './client';
+import { fetchAuthorizedObjectUrl } from './binary';
 
 /**
- * Placement test (free General-English assessment on the private engine).
- * Every call goes through the OET API proxy (`/v1/placement/*`) — the
- * engine itself is never publicly reachable, and the proxy enforces the
- * `Placement.Enabled` flag + learner identity.
+ * Placement test (free General-English assessment). The engine runs inside the
+ * OET API (`/v1/placement/*`); the proxy enforces the `Placement.Enabled` flag
+ * + learner identity on every call.
  */
 
 export type PlacementModule = 'LS' | 'RD' | 'LSN';
@@ -25,12 +25,50 @@ export function canAccessPlacement(status: PlacementStatus | null | undefined): 
   return Boolean(status?.enabled) && (status?.access ?? 'granted') === 'granted';
 }
 
+// ── Goal ─────────────────────────────────────────────────────────────
+
+/** What the learner is preparing for. Guidance only: it never changes the
+ *  questions, the difficulty or the scoring. */
+export type PlacementGoal = 'General English' | 'IELTS' | 'TOEFL' | 'PTE' | 'OET';
+
+export interface PlacementGoalOption {
+  value: PlacementGoal;
+  label: string;
+  /** Short, guidance-only description shown on the goal step. */
+  description: string;
+}
+
+export const PLACEMENT_GOALS: readonly PlacementGoalOption[] = [
+  { value: 'General English', label: 'General English', description: 'Everyday, study and work English. Next-step guidance for improving across the four skills.' },
+  { value: 'IELTS', label: 'IELTS', description: 'Next-step guidance for IELTS preparation.' },
+  { value: 'TOEFL', label: 'TOEFL', description: 'Next-step guidance for TOEFL preparation.' },
+  { value: 'PTE', label: 'PTE', description: 'Next-step guidance for PTE preparation.' },
+  { value: 'OET', label: 'OET', description: 'Next-step guidance for OET preparation.' },
+];
+
+export const PLACEMENT_DEFAULT_GOAL: PlacementGoal = 'General English';
+
+/** Longest optional target text the server accepts. */
+export const PLACEMENT_GOAL_DETAIL_MAX = 80;
+
+// ── Session ──────────────────────────────────────────────────────────
+
+export interface PlacementAccommodations {
+  extended_time?: boolean;
+  extra_time_percent?: number | null;
+  [key: string]: unknown;
+}
+
 export interface PlacementSessionState {
   session_id: string;
   candidate_uid: string;
   mode: string;
+  device_class?: string;
   state_version: number;
   target_goal: string;
+  target_detail?: string | null;
+  ui_language?: string;
+  accommodations?: PlacementAccommodations | null;
   flags: string[];
   created_at: string;
   ruleset_version: string;
@@ -39,6 +77,10 @@ export interface PlacementSessionState {
   lsn_status: string;
   spk_status: string;
   wrt_status: string;
+  /** 1..5 for the part in progress (1 Language Systems, 2 Reading, 3 Listening,
+   *  4 Speaking, 5 Writing), 6 when every part is complete. Absent on an
+   *  engine that predates the field. */
+  current_part?: number;
   has_result: boolean;
 }
 
@@ -71,8 +113,8 @@ export type PlacementTechnicalReason =
   | 'audio_zero_duration'
   | 'media_timeout';
 
-/** localStorage key holding the in-progress session id (resume + the
- *  dashboard card's Continue state). */
+/** localStorage key holding the in-progress session id (fast path for resume
+ *  and the dashboard card; the server's active-session answer is the truth). */
 export const PLACEMENT_ACTIVE_SESSION_KEY = 'oet_placement_active_session';
 
 export interface PlacementDiagnosticArea {
@@ -106,6 +148,14 @@ export interface PlacementSpeakingTask {
   delivery: string;
   /** Null when the task has no prompt audio (yet). */
   audio: PlacementSpeakingTaskAudio | null;
+  /** Recording attempts allowed for this task (two). Undefined on an older engine. */
+  maxAttempts?: number;
+  /** Attempts already uploaded for this task, so a reload keeps the count. */
+  attemptsUsed?: number;
+  /** Storage path of this task's most recent stored recording, so a reload with
+   *  attempts used and nothing submitted can still submit it. Omitted by the
+   *  server while there is none (and by an engine that predates the field). */
+  lastStoragePath?: string;
 }
 
 export interface PlacementWritingTask {
@@ -120,10 +170,13 @@ export interface PlacementWritingTask {
   timeLimitSeconds?: number;
 }
 
+// ── Result report ────────────────────────────────────────────────────
+
 export interface PlacementSkillResult {
   /** 'RD' | 'LSN' | 'SPK' | 'WRT' — Language Systems is never a skill. */
   skill: string;
-  /** 'measured' | 'insufficient_evidence' | 'not_measured' */
+  /** 'measured' | 'insufficient_evidence' | 'not_measured' | 'processing'
+   *  ('processing' = the assessment is still running). */
   status: string;
   band: string | null;
   range: [string, string] | null;
@@ -135,15 +188,51 @@ export interface PlacementSkillResult {
   growth_areas?: string[];
 }
 
+/** One sub-skill indicator inside a skill. */
+export interface PlacementSubskillItem {
+  key: string;
+  label: string;
+  correct: number;
+  total: number;
+  /** 'items' (objective questions) | 'tasks' (Speaking / Writing tasks). */
+  basis: string;
+  /** 'strength' | 'developing' | 'priority' | 'not_enough_evidence'. */
+  indicator: string;
+}
+
+export interface PlacementSubskillGroup {
+  /** 'RD' | 'LSN' | 'SPK' | 'WRT'. */
+  skill: string;
+  items: PlacementSubskillItem[];
+}
+
+export interface PlacementActionStep {
+  title: string;
+  detail: string;
+  skill: string;
+}
+
+/** Goal-specific study guidance. It never changes a level or a score. */
+export interface PlacementGoalGuidance {
+  goal: string;
+  detail?: string | null;
+  steps?: string[];
+  note?: string | null;
+}
+
 /**
  * The engine serializes report-level fields in camelCase (with snake_case
  * aliases on deserialize only) while some nested fields stay snake_case —
  * every report reader must tolerate both (verified against live output).
+ * Reports stored before the Final Closure release lack the newer fields
+ * (`goal`, `subskills`, `strengths`, `priorities`, `actionPlan`,
+ * `processing`): every one of them is optional.
  */
 export interface PlacementResultReport {
   session_id: string;
   profile_type?: string;
   profileType?: string;
+  rulesetVersion?: string;
   skills: PlacementSkillResult[];
   headline: { kind: string; band: string | null; range: [string, string] | null };
   confidence: string;
@@ -163,6 +252,13 @@ export interface PlacementResultReport {
   wordingVersion?: string;
   generated_at?: string;
   generatedAt?: string;
+  /** True while Speaking / Writing are still being assessed. */
+  processing?: boolean;
+  goal?: PlacementGoalGuidance | null;
+  subskills?: PlacementSubskillGroup[];
+  strengths?: string[];
+  priorities?: string[];
+  actionPlan?: PlacementActionStep[];
   /** Grammar/Vocabulary diagnostics — never a fifth skill. */
   diagnostics?: {
     /** Grammar vs vocabulary breakdown (engine D-032); absent on older reports. */
@@ -182,20 +278,58 @@ export interface PlacementResultReport {
   };
 }
 
+/** True while any part of the report is still being assessed. */
+export function isPlacementReportProcessing(report: PlacementResultReport | null | undefined): boolean {
+  if (!report) return false;
+  return report.processing === true || (report.skills ?? []).some((skill) => skill.status === 'processing');
+}
+
+// ── History ──────────────────────────────────────────────────────────
+
+export interface PlacementHistorySkill {
+  skill: string;
+  status: string;
+  band: string | null;
+  /** Display text such as "B1–B2"; null when the skill has a single band. */
+  range: string | null;
+}
+
+export type PlacementChangeKind = 'up' | 'down' | 'same' | 'new' | 'unknown';
+
+export interface PlacementHistorySkillChange {
+  skill: string;
+  previousBand: string | null;
+  band: string | null;
+  change: PlacementChangeKind;
+}
+
+export interface PlacementHistoryChange {
+  previousResultId: string;
+  previousCreatedAt: string;
+  skills: PlacementHistorySkillChange[];
+  headlineChange: string | null;
+}
+
 export interface PlacementHistoryItem {
   id: string;
   sessionId: string;
   rulesetVersion: string;
+  /** 'completed' | 'partial' | 'processing'. */
   status: string;
   createdAt: string;
+  wordingVersion: string | null;
+  targetGoal: string | null;
+  confidence: string | null;
+  headlineKind: string | null;
+  headlineBand: string | null;
+  headlineRange: string | null;
+  skills: PlacementHistorySkill[];
+  changeSincePrevious: PlacementHistoryChange | null;
+  retestAdvice: string | null;
+  processing: boolean;
 }
 
-export interface PlacementUploadedRecording {
-  storagePath: string;
-  durationSec: number | null;
-  container: string;
-  metricsProvenance: string;
-}
+// ── Helpers ──────────────────────────────────────────────────────────
 
 function asString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
@@ -209,8 +343,48 @@ function firstNumber(...values: unknown[]): number | undefined {
   return undefined;
 }
 
+/** A band range on the wire is either ["B1","B2"] or already text. */
+function rangeText(value: unknown): string | null {
+  if (Array.isArray(value)) {
+    const from = value[0];
+    const to = value[1];
+    if (typeof from === 'string' && typeof to === 'string' && from && to) return from === to ? from : `${from}–${to}`;
+    return null;
+  }
+  return asString(value);
+}
+
+/** The error code the API attached to a failed call, when it is an API error. */
+export function placementErrorCode(error: unknown): string | null {
+  return isApiError(error) ? error.code : null;
+}
+
+/** HTTP 409 `placement_attempt_limit`: a third recording for one Speaking task. */
+export function isPlacementAttemptLimitError(error: unknown): boolean {
+  return placementErrorCode(error) === 'placement_attempt_limit';
+}
+
+/** The attempt (or one of its parts) no longer exists on the server. */
+export function isPlacementNotFoundError(error: unknown): boolean {
+  return isApiError(error) && (error.status === 404 || error.code === 'placement_not_found');
+}
+
 export async function fetchPlacementStatus(): Promise<PlacementStatus> {
   return apiRequest<PlacementStatus>('/v1/placement/status');
+}
+
+/**
+ * Times one small authenticated request, for the readiness check. No retries:
+ * a retry would hide the very slowness the check is there to report.
+ */
+export async function probePlacementConnection(): Promise<{ ok: boolean; elapsedMs: number }> {
+  const startedAt = performance.now();
+  try {
+    await apiRequest('/v1/placement/status', undefined, { maxRetries: 0, timeoutMs: 8_000 });
+    return { ok: true, elapsedMs: Math.round(performance.now() - startedAt) };
+  } catch {
+    return { ok: false, elapsedMs: Math.round(performance.now() - startedAt) };
+  }
 }
 
 export type PlacementDeviceClass = 'mobile' | 'tablet' | 'desktop';
@@ -223,7 +397,7 @@ export function derivePlacementDeviceClass(viewportWidth: number, coarsePointer:
   return 'desktop';
 }
 
-/** Reads the live viewport; guards window/matchMedia for SSR and tests. */
+/** Reads the live viewport; guards window/matchMedia for SSR. */
 export function detectPlacementDeviceClass(): PlacementDeviceClass {
   if (typeof window === 'undefined' || !Number.isFinite(window.innerWidth)) return 'desktop';
   const coarse =
@@ -233,10 +407,18 @@ export function detectPlacementDeviceClass(): PlacementDeviceClass {
   return derivePlacementDeviceClass(window.innerWidth, coarse);
 }
 
-export async function createPlacementSession(targetGoal?: string): Promise<{ sessionId: string; rulesetVersion: string }> {
+export async function createPlacementSession(
+  options: { goal?: PlacementGoal; detail?: string } = {},
+): Promise<{ sessionId: string; rulesetVersion: string }> {
+  const detail = (options.detail ?? '').trim().slice(0, PLACEMENT_GOAL_DETAIL_MAX);
+  const body: Record<string, string> = {
+    targetGoal: options.goal ?? PLACEMENT_DEFAULT_GOAL,
+    deviceClass: detectPlacementDeviceClass(),
+  };
+  if (detail) body.targetDetail = detail;
   const created = await apiRequest<ApiRecord>('/v1/placement/session', {
     method: 'POST',
-    body: JSON.stringify({ targetGoal: targetGoal ?? 'General', deviceClass: detectPlacementDeviceClass() }),
+    body: JSON.stringify(body),
   });
   return {
     sessionId: String(created.session_id ?? ''),
@@ -246,6 +428,14 @@ export async function createPlacementSession(targetGoal?: string): Promise<{ ses
 
 export async function fetchPlacementSessionState(sessionId: string): Promise<PlacementSessionState> {
   return apiRequest<PlacementSessionState>(`/v1/placement/session/${encodeURIComponent(sessionId)}`);
+}
+
+/** The learner's newest unfinished attempt on any device, or null. */
+export async function fetchPlacementActiveSession(): Promise<PlacementSessionState | null> {
+  const payload = await apiRequest<ApiRecord | null | undefined>('/v1/placement/session/active');
+  const session = payload ? payload.session : null;
+  if (!session || typeof session !== 'object') return null;
+  return session as PlacementSessionState;
 }
 
 export async function startPlacementModule(sessionId: string, module: PlacementModule): Promise<PlacementDeliveryUnit> {
@@ -311,11 +501,34 @@ export async function reportPlacementUnitTechnical(
   );
 }
 
-export async function fetchPlacementResultStatus(sessionId: string): Promise<{ complete: boolean }> {
+/** Where the background assessment of Speaking / Writing stands. */
+export interface PlacementResultStatus {
+  sessionId: string;
+  /** Every part has been submitted. */
+  complete: boolean;
+  /** Every submitted Speaking / Writing response has been assessed. */
+  assessed: boolean;
+  speakingRatings: number;
+  writingRatings: number;
+  speakingSubmitted: number;
+  writingSubmitted: number;
+  pendingAssessment: number;
+}
+
+export async function fetchPlacementResultStatus(sessionId: string): Promise<PlacementResultStatus> {
   const status = await apiRequest<ApiRecord>(
     `/v1/placement/session/${encodeURIComponent(sessionId)}/result/status`,
   );
-  return { complete: status.complete === true };
+  return {
+    sessionId: String(status.session_id ?? status.sessionId ?? sessionId),
+    complete: status.complete === true,
+    assessed: status.assessed === true,
+    speakingRatings: firstNumber(status.speaking_ratings, status.speakingRatings) ?? 0,
+    writingRatings: firstNumber(status.writing_ratings, status.writingRatings) ?? 0,
+    speakingSubmitted: firstNumber(status.speaking_submitted, status.speakingSubmitted) ?? 0,
+    writingSubmitted: firstNumber(status.writing_submitted, status.writingSubmitted) ?? 0,
+    pendingAssessment: firstNumber(status.pending_assessment, status.pendingAssessment) ?? 0,
+  };
 }
 
 export async function fetchPlacementReceptiveResult(sessionId: string): Promise<PlacementResultReport> {
@@ -330,20 +543,70 @@ export async function fetchPlacementFullResult(sessionId: string): Promise<Place
   );
 }
 
+function readHistorySkills(value: unknown): PlacementHistorySkill[] {
+  const list: unknown[] = Array.isArray(value) ? value : [];
+  return list.map((entry) => {
+    const skill = asRecord(entry);
+    return {
+      skill: String(skill.skill ?? ''),
+      status: String(skill.status ?? ''),
+      band: asString(skill.band),
+      range: rangeText(skill.range),
+    };
+  });
+}
+
+function readHistoryChange(value: unknown): PlacementHistoryChange | null {
+  if (!value || typeof value !== 'object') return null;
+  const change = asRecord(value);
+  const known: ReadonlySet<string> = new Set(['up', 'down', 'same', 'new', 'unknown']);
+  const skillList: unknown[] = Array.isArray(change.skills) ? change.skills : [];
+  return {
+    previousResultId: String(change.previousResultId ?? ''),
+    previousCreatedAt: String(change.previousCreatedAt ?? ''),
+    skills: skillList.map((entry) => {
+      const skill = asRecord(entry);
+      const kind = String(skill.change ?? 'unknown');
+      return {
+        skill: String(skill.skill ?? ''),
+        previousBand: asString(skill.previousBand),
+        band: asString(skill.band),
+        change: (known.has(kind) ? kind : 'unknown') as PlacementChangeKind,
+      };
+    }),
+    headlineChange: asString(change.headlineChange),
+  };
+}
+
 export async function fetchPlacementHistory(): Promise<PlacementHistoryItem[]> {
   const rows = await apiRequest<ApiRecord[]>('/v1/placement/history');
-  return (Array.isArray(rows) ? rows : []).map((row) => ({
-    id: String(row.id ?? ''),
-    sessionId: String(row.sessionId ?? ''),
-    rulesetVersion: String(row.rulesetVersion ?? 'unknown'),
-    status: String(row.status ?? ''),
-    createdAt: String(row.createdAt ?? ''),
-  }));
+  return (Array.isArray(rows) ? rows : []).map((row) => {
+    const status = String(row.status ?? '');
+    return {
+      id: String(row.id ?? ''),
+      sessionId: String(row.sessionId ?? ''),
+      rulesetVersion: String(row.rulesetVersion ?? 'unknown'),
+      status,
+      createdAt: String(row.createdAt ?? ''),
+      wordingVersion: asString(row.wordingVersion),
+      targetGoal: asString(row.targetGoal),
+      confidence: asString(row.confidence),
+      headlineKind: asString(row.headlineKind),
+      headlineBand: asString(row.headlineBand),
+      headlineRange: rangeText(row.headlineRange),
+      skills: readHistorySkills(row.skills),
+      changeSincePrevious: readHistoryChange(row.changeSincePrevious),
+      retestAdvice: asString(row.retestAdvice),
+      processing: row.processing === true || status === 'processing',
+    };
+  });
 }
 
 export async function fetchPlacementStoredResult(resultId: string): Promise<PlacementResultReport> {
   return apiRequest<PlacementResultReport>(`/v1/placement/history/${encodeURIComponent(resultId)}`);
 }
+
+// ── Speaking ─────────────────────────────────────────────────────────
 
 export async function fetchPlacementSpeakingTasks(sessionId: string): Promise<PlacementSpeakingTask[]> {
   const payload = await apiRequest<ApiRecord[]>(
@@ -352,7 +615,8 @@ export async function fetchPlacementSpeakingTasks(sessionId: string): Promise<Pl
   // The engine serializes SpeakingTask directly: identity fields stay
   // snake_case (task_id, task_type) but the timing fields are renamed
   // camelCase (prepSeconds, maxSpeakSeconds) and the prompt audio is a nested
-  // { storagePath, durationSec }. Read both spellings.
+  // { storagePath, durationSec }. Read both spellings. Tasks already submitted
+  // are omitted on a resume.
   return (Array.isArray(payload) ? payload : []).map((task) => {
     const audio = asRecord(task.audio);
     const storagePath = asString(audio.storagePath) ?? asString(audio.storage_path);
@@ -369,6 +633,9 @@ export async function fetchPlacementSpeakingTasks(sessionId: string): Promise<Pl
       audio: storagePath
         ? { storagePath, durationSec: firstNumber(audio.durationSec, audio.duration_sec) ?? 0 }
         : null,
+      maxAttempts: firstNumber(task.maxAttempts, task.max_attempts),
+      attemptsUsed: firstNumber(task.attemptsUsed, task.attempts_used),
+      lastStoragePath: asString(task.lastStoragePath ?? task.last_storage_path) ?? undefined,
     };
   });
 }
@@ -388,28 +655,125 @@ export function speakingTaskExpectsAudio(task: Pick<PlacementSpeakingTask, 'cand
   return task.candidateSeesText === false || task.delivery.includes('audio');
 }
 
+/** What the server measured about a clip. Null where a measure was not reported. */
+export interface PlacementRecordingMetrics {
+  durationSec: number | null;
+  clippingRatio: number | null;
+  speechRatio: number | null;
+  container: string;
+  metricsProvenance: string;
+  sizeBytes: number | null;
+}
+
+/** A Speaking attempt the server stored (at most two per task). */
+export interface PlacementUploadedRecording {
+  storagePath: string;
+  durationSec: number | null;
+  container: string;
+  metricsProvenance: string;
+  metrics: PlacementRecordingMetrics;
+  /** 1-based number of this attempt for the task. */
+  attempt: number | null;
+  maxAttempts: number | null;
+  attemptsLeft: number | null;
+}
+
+/** A readiness clip: measured and discarded, never stored or scored. */
+export interface PlacementReadinessProbe {
+  metrics: PlacementRecordingMetrics;
+}
+
+export type PlacementUploadTarget = { sessionId: string; taskId: string } | { purpose: 'readiness' };
+
+function readRecordingMetrics(raw: unknown): PlacementRecordingMetrics {
+  const metrics = asRecord(raw);
+  return {
+    durationSec: firstNumber(metrics.duration_sec, metrics.durationSec) ?? null,
+    clippingRatio: firstNumber(metrics.clipping_ratio, metrics.clippingRatio) ?? null,
+    speechRatio: firstNumber(metrics.speech_ratio, metrics.speechRatio) ?? null,
+    container: String(metrics.container ?? 'unknown'),
+    metricsProvenance: String(metrics.metrics_provenance ?? metrics.metricsProvenance ?? 'unparsed'),
+    sizeBytes: firstNumber(metrics.size_bytes, metrics.sizeBytes) ?? null,
+  };
+}
+
+/**
+ * Upload a recording. With `{ sessionId, taskId }` it is a Speaking attempt
+ * (at most two per task; a third answers HTTP 409 `placement_attempt_limit`,
+ * see isPlacementAttemptLimitError). With `{ purpose: 'readiness' }` the server
+ * only measures the clip and discards it.
+ */
+export function uploadPlacementRecording(
+  file: Blob,
+  fileName: string,
+  target: { sessionId: string; taskId: string },
+): Promise<PlacementUploadedRecording>;
+export function uploadPlacementRecording(
+  file: Blob,
+  fileName: string,
+  target: { purpose: 'readiness' },
+): Promise<PlacementReadinessProbe>;
 export async function uploadPlacementRecording(
   file: Blob,
   fileName: string,
-): Promise<PlacementUploadedRecording> {
+  target: PlacementUploadTarget,
+): Promise<PlacementUploadedRecording | PlacementReadinessProbe> {
   const body = new FormData();
   body.append('file', file, fileName);
+  if ('purpose' in target) {
+    body.append('purpose', target.purpose);
+  } else {
+    body.append('sessionId', target.sessionId);
+    body.append('taskId', target.taskId);
+  }
   // `json: false` is load-bearing: getHeaders defaults to setting
   // Content-Type: application/json, which overwrites the browser's generated
   // multipart boundary and makes the .NET IFormFile binder reject the upload
   // with a bodiless 415. Every other FormData call site opts out the same way.
   // The longer timeout matches the other recording uploads — the 30s default
-  // aborts a large recording on mobile data mid-flight.
+  // aborts a large recording on mobile data mid-flight. `maxRetries: 0`: the
+  // server counts every stored attempt, so a silent automatic replay must never
+  // be able to spend the candidate's second attempt; the screen offers a retry.
   const uploaded = await apiRequest<ApiRecord>('/v1/placement/upload', {
     method: 'POST',
     body,
-  }, { json: false, timeoutMs: 90_000 });
-  const metrics = (uploaded.metrics ?? {}) as ApiRecord;
+  }, { json: false, timeoutMs: 90_000, maxRetries: 0 });
+  const metrics = readRecordingMetrics(uploaded.metrics);
+  if ('purpose' in target) return { metrics };
   return {
-    storagePath: String(uploaded.storage_path ?? ''),
-    durationSec: typeof metrics.duration_sec === 'number' ? metrics.duration_sec : null,
-    container: String(metrics.container ?? 'unknown'),
-    metricsProvenance: String(metrics.metrics_provenance ?? 'unparsed'),
+    storagePath: String(uploaded.storage_path ?? uploaded.storagePath ?? ''),
+    durationSec: metrics.durationSec,
+    container: metrics.container,
+    metricsProvenance: metrics.metricsProvenance,
+    metrics,
+    attempt: firstNumber(uploaded.attempt) ?? null,
+    maxAttempts: firstNumber(uploaded.max_attempts, uploaded.maxAttempts) ?? null,
+    attemptsLeft: firstNumber(uploaded.attempts_left, uploaded.attemptsLeft) ?? null,
+  };
+}
+
+/** What the server did with a submitted Speaking / Writing response. */
+export type PlacementSubmitStatus = 'assessing' | 'rated' | 'pending_review' | 'unusable_queued_for_review';
+
+export interface PlacementSubmitResult {
+  accepted: boolean;
+  taskId: string | null;
+  /** 'assessing' is the normal state: assessment runs in the background. */
+  status: PlacementSubmitStatus;
+  usable: boolean | null;
+  ratingId: string | null;
+}
+
+const SUBMIT_STATUSES: ReadonlySet<string> = new Set(['assessing', 'rated', 'pending_review', 'unusable_queued_for_review']);
+
+function readSubmitResult(payload: ApiRecord): PlacementSubmitResult {
+  const raw = String(payload.status ?? '');
+  return {
+    accepted: payload.accepted === true,
+    taskId: asString(payload.task_id ?? payload.taskId),
+    status: SUBMIT_STATUSES.has(raw) ? (raw as PlacementSubmitStatus) : 'assessing',
+    usable: typeof payload.usable === 'boolean' ? payload.usable : null,
+    ratingId: asString(payload.rating_id ?? payload.ratingId),
   };
 }
 
@@ -417,17 +781,15 @@ export async function submitPlacementSpeaking(
   sessionId: string,
   taskId: string,
   storagePath: string,
-): Promise<{ accepted: boolean; status: string; usable: boolean | null }> {
+): Promise<PlacementSubmitResult> {
   const payload = await apiRequest<ApiRecord>(
     `/v1/placement/session/${encodeURIComponent(sessionId)}/speaking/${encodeURIComponent(taskId)}/submit`,
     { method: 'POST', body: JSON.stringify({ storagePath }) },
   );
-  return {
-    accepted: payload.accepted === true,
-    status: String(payload.status ?? 'pending_review'),
-    usable: typeof payload.usable === 'boolean' ? payload.usable : null,
-  };
+  return readSubmitResult(payload);
 }
+
+// ── Writing ──────────────────────────────────────────────────────────
 
 export async function fetchPlacementWritingTasks(sessionId: string): Promise<PlacementWritingTask[]> {
   const payload = await apiRequest<ApiRecord[]>(
@@ -462,17 +824,15 @@ export async function submitPlacementWriting(
   sessionId: string,
   taskId: string,
   text: string,
-): Promise<{ accepted: boolean; status: string; usable: boolean | null }> {
+): Promise<PlacementSubmitResult> {
   const payload = await apiRequest<ApiRecord>(
     `/v1/placement/session/${encodeURIComponent(sessionId)}/writing/${encodeURIComponent(taskId)}/submit`,
     { method: 'POST', body: JSON.stringify({ text }) },
   );
-  return {
-    accepted: payload.accepted === true,
-    status: String(payload.status ?? 'pending_review'),
-    usable: typeof payload.usable === 'boolean' ? payload.usable : null,
-  };
+  return readSubmitResult(payload);
 }
+
+// ── Audio ────────────────────────────────────────────────────────────
 
 /**
  * Engine audio URLs are engine-relative ("/api/media/audio/x.mp3"); the proxy
@@ -486,4 +846,13 @@ export function resolvePlacementAudioUrl(audioUrl: string | null): string | null
   if (!audioUrl) return null;
   const fileName = asString(audioUrl.split('/').pop());
   return fileName ? `/v1/placement/audio/${encodeURIComponent(fileName)}` : null;
+}
+
+/** The real sound-check clip the readiness check, the tutorial and the audio
+ *  check all play (never browser text-to-speech). */
+export const PLACEMENT_SOUND_CHECK_AUDIO_PATH = '/v1/placement/audio/sample_tone.mp3';
+
+/** Fetches the sound-check clip as an authorised blob URL; the caller revokes it. */
+export function fetchPlacementSoundCheckUrl(): Promise<string> {
+  return fetchAuthorizedObjectUrl(PLACEMENT_SOUND_CHECK_AUDIO_PATH);
 }

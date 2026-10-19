@@ -79,6 +79,10 @@ public sealed class AiCredentialResolver(
         AiFeatureCodes.CompanionChat,
         AiFeatureCodes.CompanionRetrieval,
         AiFeatureCodes.CompanionAction,
+        // General English placement ratings: the candidate's recording and text go to the platform's
+        // own provider rows only; a learner-supplied BYOK key must never see (or fund) them.
+        AiFeatureCodes.PlacementSpeakingRate,
+        AiFeatureCodes.PlacementWritingRate,
     };
 
     public async Task<AiCredentialResolution> ResolveAsync(

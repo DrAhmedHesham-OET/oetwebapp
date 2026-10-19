@@ -207,8 +207,9 @@ public static class AiFeaturePolicyDefaults
     /// <c>RulebookPromptBuilder</c> grounded system prompt — see
     /// <c>docs/AI-USAGE-POLICY.md</c> §5 "Direct (non-gateway) AI calls".
     /// "jev." judgments carry only the caller-built state + questions; there
-    /// is no system prompt to ground.</summary>
-    private static readonly string[] UngroundedPrefixes = { "ocr.", "stt.", "listening.parta.", "listening.partbc.", "jev." };
+    /// is no system prompt to ground. "placement." rates General English placement tasks, which
+    /// have no OET rulebook at all (PlacementRatingService builds its own rubric prompt).</summary>
+    private static readonly string[] UngroundedPrefixes = { "ocr.", "stt.", "listening.parta.", "listening.partbc.", "jev.", "placement." };
 
     public static IReadOnlyDictionary<string, AiFeaturePolicyStaticDefault> All { get; } = Build();
 

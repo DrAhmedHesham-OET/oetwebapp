@@ -5,7 +5,10 @@ import { SECONDARY_BUTTON } from './placement-shared';
 
 // ── Speaking ─────────────────────────────────────────────────────────
 
-export type SpeakPhase = 'ready' | 'prep' | 'recording' | 'recorded' | 'uploading' | 'upload-failed';
+/** `uploading` is a recording being sent (each take is uploaded as soon as it
+ *  stops, so the server can count the attempt); `recorded` means the take is
+ *  saved on the server and ready to submit; `submitting` is the final send. */
+export type SpeakPhase = 'ready' | 'prep' | 'recording' | 'uploading' | 'upload-failed' | 'recorded' | 'submitting';
 
 export function pickRecordingMimeType(): string {
   if (typeof MediaRecorder === 'undefined') return '';

@@ -1,11 +1,11 @@
 # SESSION STATE
 
-Session: writing-final-fix-pack
-Goal: Owner Final Fix Pack (17 Oct 2026): no model answer in any candidate case-note PDF, one shared neutral 15-minute review screen, a working free Writing Mock (format choice, used / error states), and no "AI" or "second quality review" wording in candidate-facing Writing.
-Mode: done
-Updated: 2026-10-18T00:30:00Z
+Session: gepa-placement-native-closure
+Goal: Close the GEPA General English Placement Test for production (owner brief of 19 Oct 2026): merge the engine into the OET API as native C#, implement every P0/P1 journey item (goal, readiness check, tutorial, Save & Exit, two Speaking attempts, richer result, history), add the AI/cost audit, inventory matrix and gap analysis.
+Mode: execute
+Updated: 2026-10-20T14:00:00Z
 Branch: main
-HEAD: 67e8f238f
+HEAD: df9517527
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -26,50 +26,48 @@ Rules
 
 ## Objective
 
-Close the owner's Final Fix Pack (`docs/WRITING-FINAL-FIX-PACK-2026-10-17.md`): a P0 answer-key leak in the Pharmacy case-note PDF, the confusing "second quality review" copy, a free Writing Mock that did nothing when tapped, and AI terminology in candidate-facing Writing. Grading is untouched. Acceptance bar: the code is live (Build images and Deploy production green for a descendant of the change commits, live health ok); QA is the owner's.
+The standalone GEPA engine (Rust, gepa.polytronx.com) answered 502 in production, so the placement test could not run. The owner ordered it merged into this project and finished to the closure brief. The engine is now native C# under `Services/Placement/Engine/`, the frontend journey is completed, and `docs/PLACEMENT-NATIVE-ENGINE.md` carries the architecture, AI/cost audit, inventory matrix and gap analysis. Acceptance bar: Build images and Deploy production green for this SHA, live health ok; QA is the owner's.
 
 ## Acceptance criteria
 
-- [x] AC-1 Case-note PDFs: the server withholds model-answer pages from every non-admin download; stored notes are filtered for candidates and the grader; the service worker no longer caches exam media (`oet-v10`).
-- [x] AC-2 Admin answer-exposure scan (asset id, size, fingerprint, per-page verdict) and leaked-notes removal on the Case-note audit page; live route answers 401 to an anonymous call.
-- [x] AC-3 One post-submit screen for both formats with the approved neutral copy and the server-anchored countdown.
-- [x] AC-4 Free Writing Mock opens the format choice; used and error states are explicit.
-- [x] AC-5 No AI / "second quality review" wording in candidate-facing Writing, packages (static, seed, migration), Sami, error messages and the named Speaking labels; string-scan report in the doc.
-- [ ] AC-6 Owner QA matrix (docs section 6) per profession: Pending, not tested.
+- [ ] AC-1 Native engine compiles in `Build images` and the new migration applies (tables `PlacementEngineSessions`, `PlacementEngineReviewFlags`).
+- [ ] AC-2 Journey: goal, readiness check, tutorial, Save & Exit, 2 Speaking attempts (server-counted), 3 Writing tasks, richer result, history with change since previous.
+- [ ] AC-3 Admin: self-check, rater availability, sub-skill matrix, thin cells.
+- [ ] AC-4 Owner UAT per `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md`: Pending, not tested.
+- [ ] AC-5 Owner step: configure the Speaking rater row (`gemini-pronunciation-audio` key) so Speaking is scored automatically; without it responses queue for review.
 
 ## Decisions (do not revisit)
 
-- D-1 Withhold pages server-side, never in the viewer: the page is removed from the bytes a candidate downloads, and a failed clean-copy build serves a 409, never the original.
-- D-2 A page is only withheld when an earlier page carries the task wording; ambiguous answer-like pages are "needs review", never silently dropped.
-- D-3 No "by our mentors" claim: no person reviews each letter, so the screen says "assessed using our mentor-designed assessment standards".
-- D-4 Left unchanged on purpose and listed for the owner: the `/ai-packages` URL, Speaking compliance banners (documented hard requirement), Privacy / Terms, non-Writing AI modules, admin-typed package copy, the separate marketing website.
+- D-1 The engine is native C# in the API; no fifth release component, no second repository, no service token.
+- D-2 Goal is guidance only: it never changes difficulty, routing or scoring.
+- D-3 Recording attempts per Speaking task: 2, counted server-side; only the submitted attempt is rated.
+- D-4 Rating runs in the background on the direct AI path (`placement.*` feature codes); no provider configured means `pending_review`, never a simulated score. Human review only for unusable or non-informational-flag cases.
+- D-5 Sub-skills are indicators (at least 2 items), never bands; "coherence"/"cohesion"/"register" stay inside the five scored traits (DEFERRED to calibration).
 
 ## Touched files
 
 | Path | Change |
 | --- | --- |
-| backend/src/OetLearner.Api/Services/Writing/{WritingCaseNoteAnswerGuard,WritingCaseNotePdfService,WritingAnswerLeakAuditService}.cs | new |
-| backend/src/OetLearner.Api/{Endpoints/MediaEndpoints,Endpoints/WritingTaskAdminEndpoints,Program}.cs, Services/Writing/{WritingScenarioService,WritingAssessmentPreflightService,WritingTaskCaseNotesService}.cs | edit (guard wiring, admin routes, DI) |
-| backend/src/OetLearner.Api/Data/Migrations/20270209090000_WritingNeutralAssessmentWording.cs | new (copy-only) |
-| backend/src/OetLearner.Api/Services/{Writing,Ai,AiManagement,Speaking,Rulebook,Companion,AiAssistant}/*, LearnerService*.cs, MockService.Attempts.cs, Contracts/SpeakingSimulationV11Contracts.cs | edit (candidate-visible wording, Sami) |
-| components/domain/writing/paper/{FreeWritingFormatDialog,PaperStartDialog,PaperSubmissionCard}.tsx, components/domain/free-sample-launcher.tsx, messages/{en,ar}/{writing,free-samples}.json | new / edit (free mock, copy) |
-| app/(learner)/writing/**, app/(learner)/{predictions,onboarding,speaking/exam}/**, components/domain/speaking/*, lib/writing/*, lib/api/{writing-practice,speaking-*}.ts | edit (wording) |
-| app/admin/writing/tasks/case-note-audit/page.tsx, lib/writing/{exam-api,types}.ts | edit (audit UI) |
-| lib/catalog-website-packages.ts, Data/Seeds/oet-2026-catalog.json, LearnerService.Checkout.cs, fastlane iOS description, two catalogue docs | edit (package copy) |
-| public/{sw.js,manifest.json}, app/layout.tsx | edit (cache version, descriptions) |
-| docs/WRITING-FINAL-FIX-PACK-2026-10-17.md, AGENTS.md | new / edit |
+| backend/src/OetLearner.Api/Services/Placement/Engine/*.cs | new: native engine (models, rules, reporting, audio probe, seed bank, assessment + productive + rating services, EF store, recording store, retention worker, self-check) |
+| backend/src/OetLearner.Api/Services/Placement/{PlacementGateway,PlacementHistory}.cs, Endpoints/PlacementEndpoints.cs, Program.cs | rewritten facade, new routes, richer history, DI |
+| backend/src/OetLearner.Api/{Domain/PlacementEngineEntities,Data/LearnerDbContext.PlacementEngine}.cs, Data/Migrations/20270212090000_AddPlacementEngine.cs + snapshot | new tables |
+| backend/src/OetLearner.Api/Data/Placement/** | item bank JSON + 52 mp3 |
+| Domain/AiEntities.cs, Services/Rulebook/AiFeaturePolicyRegistry.cs, Services/AiManagement/AiCredentialResolver.cs, docs/AI-USAGE-POLICY.md | feature codes |
+| components/placement/**, app/(learner)/placement-test/**, lib/api/{placement,admin-placement}.ts, register form, verify-email, admin placement panel | journey and admin UI |
+| docs/PLACEMENT-NATIVE-ENGINE.md, PLACEMENT-REAL-DEVICE-CHECKLIST.md, PLACEMENT-ROLLOUT-HANDOFF.md, AGENTS.md | docs and rules |
 
 ## Verification gates
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
-| build | build-images.yml | 39081585435 | SUCCESS |
-| deploy | production-deploy.yml | 39081882624 | SUCCESS |
+| static gate | pnpm run ship:gate | - | NOT RUN |
+| build | build-images.yml | - | NOT RUN |
+| deploy | production-deploy.yml | - | NOT RUN |
 
 ## Blockers
 
-- None. The change commits (92b6524b6, b17707763) were pushed by a parallel session's ship; the deploy run above is for the descendant 67e8f238f. Owner QA is outstanding: run the answer-key scan (All tasks), open the Pharmacy case, and walk the free-sample and 15:00 screens with an ordinary account.
+- None. Nothing was compiled or tested locally (owner directive 2026-10-06); the first compile is `Build images`.
 
 ## Next action
 
-1. Owner: Admin > Writing > Tasks > Case-note audit > "Run the scan" (scope All tasks), repair anything not `clean`, then fill the test matrix in docs/WRITING-FINAL-FIX-PACK-2026-10-17.md section 6.
+1. Run `pnpm run ship:gate`, commit with explicit paths, `pnpm run ship`, confirm live health, then hand the owner the UAT URL and the rater-row step.

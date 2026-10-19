@@ -1,5 +1,13 @@
 # Placement Test — Rollout & Handoff (2026-09-18, updated 2026-09-20)
 
+> **SUPERSEDED IN PART (2026-10-20): the engine is now native.** The separate private GEPA service, its service token,
+> `GEPA_ENGINE_BASE_URL` / `GEPA_SERVICE_TOKEN`, the engine deploy order (§2 step 1), the private runner and the
+> "private CI + full test suite" go-live gate (§7, §8) no longer apply: the engine runs inside the OET API and ships
+> through the normal `Build images` -> `Deploy production` pipeline, which runs no tests (AGENTS.md, owner directive
+> 2026-10-06). The current reference is **`docs/PLACEMENT-NATIVE-ENGINE.md`**. Sections below remain as the historical
+> record and for the owner decisions that still hold (named reviewer §5, extra-time rules §6, BetaOnly until the
+> owner's real-device approval).
+
 Free General-English placement test on the private GEPA engine
 (`D:\Projects\GEPA`, live at gepa.polytronx.com in free_beta). This page is the
 handoff for the whole rollout; §0 and §0b are the historical record of the first

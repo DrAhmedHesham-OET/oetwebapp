@@ -30,6 +30,7 @@ docker-compose*.yml text eol=lf
 *.woff2 binary
 *.ttf binary
 *.eot binary
+*.mp3 binary
 
 # Agent ledger: VERIFICATION.md is an append-only table, so concurrent branches merge by union
 # (built-in driver, no per-machine config). SESSION_STATE.md / TASKS.json are single-writer per run:

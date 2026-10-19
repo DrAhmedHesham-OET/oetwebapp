@@ -1,9 +1,10 @@
 import { apiRequest, toNullableString, type ApiRecord } from './client';
 
 /**
- * Admin surface for the placement test's pending-review queue (the private
- * GEPA engine's reviewer flow, proxied by the OET API — reviewers never log
- * into the engine).
+ * Admin surface for the placement test: the pending-review queue, the item-bank
+ * inventory, the engine health and the on-demand engine self-check. The
+ * placement engine runs inside the OET API (native since 2026-10-20), so
+ * reviewers act here and never log into anything else.
  */
 
 export interface PlacementReviewEntry {
@@ -52,6 +53,13 @@ export interface PlacementReviewSession {
 export interface PlacementEngineHealth {
   ready: boolean;
   checks?: Record<string, unknown>;
+  /** Whether an automated rater is configured for Speaking and Writing. */
+  rating?: {
+    speaking: boolean;
+    writing: boolean;
+    speaking_provider?: string | null;
+    writing_provider?: string | null;
+  };
 }
 
 export async function fetchPlacementReviewQueue(): Promise<PlacementReviewEntry[]> {
@@ -161,6 +169,15 @@ export interface PlacementInventoryTask {
   active: number;
 }
 
+/** A cell of the item bank that is too thin to rely on (module x band, optionally x sub-skill). */
+export interface PlacementThinCell {
+  module: string;
+  band: string;
+  subskill: string | null;
+  count: number;
+  reason: string;
+}
+
 export interface PlacementInventory {
   generatedAt: string;
   rulesetVersion: string;
@@ -168,6 +185,11 @@ export interface PlacementInventory {
   speaking: PlacementInventoryTask[];
   writing: PlacementInventoryTask[];
   totals: Record<string, number>;
+  /** Reading / Listening: module -> band -> sub-skill -> operational item count. */
+  subskillMatrix: Record<string, Record<string, Record<string, number>>>;
+  /** Language Systems: band -> grammar / vocabulary operational item counts. */
+  lsConstructs: Record<string, Record<string, number>>;
+  thinCells: PlacementThinCell[];
 }
 
 function toCount(value: unknown): number {
@@ -181,6 +203,26 @@ function toTasks(rows: unknown): PlacementInventoryTask[] {
     total: toCount(row.total),
     active: toCount(row.active),
   }));
+}
+
+function toBandCounts(value: unknown): Record<string, Record<string, number>> {
+  const out: Record<string, Record<string, number>> = {};
+  if (!value || typeof value !== 'object') return out;
+  for (const [band, cell] of Object.entries(value as ApiRecord)) {
+    const counts: Record<string, number> = {};
+    if (cell && typeof cell === 'object') {
+      for (const [key, count] of Object.entries(cell as ApiRecord)) counts[key] = toCount(count);
+    }
+    out[band] = counts;
+  }
+  return out;
+}
+
+function toNestedCounts(value: unknown): Record<string, Record<string, Record<string, number>>> {
+  const out: Record<string, Record<string, Record<string, number>>> = {};
+  if (!value || typeof value !== 'object') return out;
+  for (const [module, bands] of Object.entries(value as ApiRecord)) out[module] = toBandCounts(bands);
+  return out;
 }
 
 /** Active item counts by skill × CEFR band (objective) and route (speaking /
@@ -201,6 +243,15 @@ export async function fetchPlacementInventory(): Promise<PlacementInventory> {
     speaking: toTasks(payload.speaking),
     writing: toTasks(payload.writing),
     totals: Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, toCount(value)])),
+    subskillMatrix: toNestedCounts(payload.subskill_matrix) as PlacementInventory['subskillMatrix'],
+    lsConstructs: toBandCounts(payload.ls_constructs),
+    thinCells: (Array.isArray(payload.thin_cells) ? (payload.thin_cells as ApiRecord[]) : []).map((row) => ({
+      module: String(row.module ?? ''),
+      band: String(row.band ?? ''),
+      subskill: toNullableString(row.subskill),
+      count: toCount(row.count),
+      reason: String(row.reason ?? ''),
+    })),
   };
 }
 
@@ -300,4 +351,42 @@ export async function revokePlacementAccommodation(id: string, reason?: string):
     body: JSON.stringify(reason ? { reason } : {}),
   });
   return toAccommodation(row ?? {});
+}
+
+// ── Engine self-check ────────────────────────────────────────────────
+
+export interface PlacementSelfCheckItem {
+  name: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface PlacementSelfCheckReport {
+  ok: boolean;
+  passed: number;
+  failed: number;
+  engineVersion: string;
+  rulesetVersion: string;
+  checks: PlacementSelfCheckItem[];
+}
+
+/**
+ * On-demand self-check of the native placement engine: golden routing, scoring,
+ * claims-policy and audio-probe cases plus item-bank and audio integrity. Runs
+ * on the server on this click only; writes nothing and calls no AI provider.
+ */
+export async function runPlacementSelfCheck(): Promise<PlacementSelfCheckReport> {
+  const payload = await apiRequest<ApiRecord>('/v1/admin/placement/self-check', { method: 'POST' });
+  return {
+    ok: payload.ok === true,
+    passed: toCount(payload.passed),
+    failed: toCount(payload.failed),
+    engineVersion: String(payload.engine_version ?? ''),
+    rulesetVersion: String(payload.ruleset_version ?? 'unknown'),
+    checks: (Array.isArray(payload.checks) ? (payload.checks as ApiRecord[]) : []).map((row) => ({
+      name: String(row.name ?? ''),
+      passed: row.passed === true,
+      detail: String(row.detail ?? ''),
+    })),
+  };
 }

@@ -6,6 +6,7 @@ import { LearnerSurfaceCard } from '@/components/domain';
 import { loadPlacementAccess } from '@/hooks/use-placement-access';
 import {
   PLACEMENT_ACTIVE_SESSION_KEY,
+  fetchPlacementActiveSession,
   fetchPlacementHistory,
   fetchPlacementSessionState,
   type PlacementHistoryItem,
@@ -17,7 +18,14 @@ type CardState =
   | { kind: 'continue'; latest: PlacementHistoryItem | null }
   | { kind: 'results'; latest: PlacementHistoryItem };
 
+/** The server knows the learner's unfinished attempt on any device; the local
+ *  key is only the fallback for when that answer cannot be had. */
 async function hasOpenAttempt(): Promise<boolean> {
+  try {
+    return (await fetchPlacementActiveSession()) !== null;
+  } catch {
+    // Fall back to this browser's stored attempt below.
+  }
   let sessionId: string | null = null;
   try {
     sessionId = window.localStorage.getItem(PLACEMENT_ACTIVE_SESSION_KEY);
@@ -44,7 +52,7 @@ function toModel(state: CardState): LearnerSurfaceCardModel {
     kind: 'navigation',
     sourceType: 'frontend_status',
     accent: 'indigo',
-    eyebrow: 'Free English Placement Test',
+    eyebrow: 'Placement test',
     eyebrowIcon: ClipboardCheck,
   } as const;
 
@@ -64,16 +72,24 @@ function toModel(state: CardState): LearnerSurfaceCardModel {
 
   if (state.kind === 'results') {
     const date = formatDate(state.latest.createdAt);
+    const resultHref = `/placement-test/results/${encodeURIComponent(state.latest.id)}`;
+    if (state.latest.processing) {
+      return {
+        ...base,
+        statusLabel: 'Being assessed',
+        title: 'Your placement test is being assessed',
+        description: 'Your responses are being assessed. Your Indicative CEFR Placement Estimate appears in a moment.',
+        metaItems: [{ icon: Clock3, label: date ? `Attempt ${date}` : 'Saved to your profile' }],
+        primaryAction: { label: 'View Placement Test Results', href: resultHref },
+      };
+    }
     return {
       ...base,
       statusLabel: state.latest.status === 'completed' ? 'Completed' : 'Partial result',
       title: 'Your placement test results',
-      description: `Your indicative CEFR placement estimate${date ? ` from ${date}` : ''} is saved to your profile. Retake it any time to track progress.`,
+      description: `Your Indicative CEFR Placement Estimate${date ? ` from ${date}` : ''} is saved to your profile. Retake it any time to track progress.`,
       metaItems: [{ icon: Clock3, label: date ? `Last attempt ${date}` : 'Saved to your profile' }],
-      primaryAction: {
-        label: 'View Placement Test Results',
-        href: `/placement-test/results/${encodeURIComponent(state.latest.id)}`,
-      },
+      primaryAction: { label: 'View Placement Test Results', href: resultHref },
       secondaryAction: { label: 'Retake', href: '/placement-test', variant: 'secondary' },
     };
   }
@@ -81,9 +97,9 @@ function toModel(state: CardState): LearnerSurfaceCardModel {
   return {
     ...base,
     statusLabel: 'Not started',
-    title: 'Find your English level — free',
+    title: 'Free English placement test',
     description:
-      'Listening, Reading, Writing and Speaking. CEFR Pre-A1 to C2. Suitable for OET, IELTS, PTE, TOEFL and General English.',
+      'Reading, Listening, Speaking and Writing, with a grammar and vocabulary diagnostic. An Indicative CEFR Placement Estimate from Pre-A1 to C2. Suitable for General English, IELTS, TOEFL, PTE and OET learners.',
     metaItems: [
       { icon: Clock3, label: 'About 60–85 minutes' },
       { icon: Headphones, label: 'Headphones' },

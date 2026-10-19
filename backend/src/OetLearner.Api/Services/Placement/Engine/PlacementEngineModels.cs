@@ -1,0 +1,810 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace OetLearner.Api.Services.Placement.Engine;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Native placement engine — shared models.
+//
+// The General English Placement Assessment (GEPA) engine was merged into the
+// OET API (owner directive 2026-10-20). This file is the single contract every
+// engine module compiles against: the seed item bank, the persisted session
+// state, the candidate-facing delivery units and the result report.
+//
+// JSON: the persisted session and every wire body use PlacementJson.Options
+// (snake_case by default). Properties whose wire name differs carry an explicit
+// [JsonPropertyName]; the result report keeps the camelCase spellings the
+// learner app already reads (canDo, growthAreas, confidenceReasons ...).
+// Bands and routes are plain strings ("Pre-A1" ... "C2", "PreA1-A1" ... "C1-C2")
+// so seed files, stored state and wire bodies never need a converter.
+// ─────────────────────────────────────────────────────────────────────────────
+
+public static class PlacementJson
+{
+    /// <summary>One options instance for state, wire bodies and seed files.
+    /// Null members are written (the learner app distinguishes null from absent
+    /// on delivery units); reads are case-insensitive.</summary>
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        PropertyNameCaseInsensitive = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+        NumberHandling = JsonNumberHandling.AllowReadingFromString,
+    };
+
+    public static string Serialize<T>(T value) => JsonSerializer.Serialize(value, Options);
+
+    public static T? Deserialize<T>(string json) => JsonSerializer.Deserialize<T>(json, Options);
+
+    public static JsonDocument ToDocument<T>(T value) => JsonSerializer.SerializeToDocument(value, Options);
+}
+
+/// <summary>CEFR bands the placement can report, lowest first.</summary>
+public static class PlacementBands
+{
+    public const string PreA1 = "Pre-A1";
+    public const string A1 = "A1";
+    public const string A2 = "A2";
+    public const string B1 = "B1";
+    public const string B2 = "B2";
+    public const string C1 = "C1";
+    public const string C2 = "C2";
+
+    public static readonly string[] All = { PreA1, A1, A2, B1, B2, C1, C2 };
+
+    public static int Index(string band)
+    {
+        for (var i = 0; i < All.Length; i++)
+        {
+            if (string.Equals(All[i], band, StringComparison.Ordinal)) return i;
+        }
+        return -1;
+    }
+
+    public static string? FromIndex(int index) => index >= 0 && index < All.Length ? All[index] : null;
+
+    /// <summary>The band below, or null at Pre-A1.</summary>
+    public static string? Prev(string band)
+    {
+        var i = Index(band);
+        return i <= 0 ? null : All[i - 1];
+    }
+
+    /// <summary>The band above, or null at C2.</summary>
+    public static string? Next(string band)
+    {
+        var i = Index(band);
+        return i < 0 || i >= All.Length - 1 ? null : All[i + 1];
+    }
+}
+
+/// <summary>The six two-band productive routes, lowest first.</summary>
+public static class PlacementRoutes
+{
+    public const string PreA1A1 = "PreA1-A1";
+    public const string A1A2 = "A1-A2";
+    public const string A2B1 = "A2-B1";
+    public const string B1B2 = "B1-B2";
+    public const string B2C1 = "B2-C1";
+    public const string C1C2 = "C1-C2";
+
+    public static readonly string[] All = { PreA1A1, A1A2, A2B1, B1B2, B2C1, C1C2 };
+
+    public static int Index(string route)
+    {
+        for (var i = 0; i < All.Length; i++)
+        {
+            if (string.Equals(All[i], route, StringComparison.Ordinal)) return i;
+        }
+        return -1;
+    }
+
+    public static string? FromIndex(int index) => index >= 0 && index < All.Length ? All[index] : null;
+
+    public static string LowerBand(string route) => PlacementBands.FromIndex(Math.Max(0, Index(route))) ?? PlacementBands.B1;
+
+    public static string UpperBand(string route) => PlacementBands.FromIndex(Math.Max(0, Index(route)) + 1) ?? PlacementBands.B2;
+}
+
+public static class PlacementModules
+{
+    public const string LanguageSystems = "LS";
+    public const string Reading = "RD";
+    public const string Listening = "LSN";
+    public const string Speaking = "SPK";
+    public const string Writing = "WRT";
+
+    public static bool IsObjective(string module) =>
+        module == LanguageSystems || module == Reading || module == Listening;
+}
+
+public static class PlacementTraits
+{
+    /// <summary>Speaking rubric traits (seed/rubrics.json speaking.traits).</summary>
+    public static readonly string[] Speaking = { "intelligibility", "fluency", "grammar", "vocabulary", "communication" };
+
+    /// <summary>Writing rubric traits (seed/rubrics.json writing.traits).</summary>
+    public static readonly string[] Writing = { "task_fulfilment", "organisation", "grammar", "vocabulary", "mechanics_register" };
+
+    /// <summary>Highest score on one trait: whole numbers 0..5.</summary>
+    public const int ScoreMax = 5;
+
+    public static string[] ForModule(string module) => module switch
+    {
+        PlacementModules.Speaking => Speaking,
+        PlacementModules.Writing => Writing,
+        _ => Array.Empty<string>(),
+    };
+}
+
+// ── Seed item bank ───────────────────────────────────────────────────────────
+
+public sealed class PlacementOption
+{
+    [JsonPropertyName("option_id")] public string OptionId { get; set; } = string.Empty;
+    [JsonPropertyName("text")] public string Text { get; set; } = string.Empty;
+}
+
+public sealed class PlacementObjectiveItem
+{
+    [JsonPropertyName("item_id")] public string ItemId { get; set; } = string.Empty;
+    [JsonPropertyName("module")] public string Module { get; set; } = string.Empty;
+    [JsonPropertyName("band")] public string Band { get; set; } = string.Empty;
+    [JsonPropertyName("stem")] public string Stem { get; set; } = string.Empty;
+    [JsonPropertyName("options")] public List<PlacementOption> Options { get; set; } = new();
+    [JsonPropertyName("construct")] public string? Construct { get; set; }
+    [JsonPropertyName("evidence_focus")] public string? EvidenceFocus { get; set; }
+    [JsonPropertyName("domain")] public string? Domain { get; set; }
+    [JsonPropertyName("topic_family")] public string? TopicFamily { get; set; }
+    [JsonPropertyName("locator_candidate")] public bool LocatorCandidate { get; set; }
+    [JsonPropertyName("stimulus_id")] public string? StimulusId { get; set; }
+}
+
+public sealed class PlacementReadingStimulus
+{
+    [JsonPropertyName("stimulus_id")] public string StimulusId { get; set; } = string.Empty;
+    [JsonPropertyName("band")] public string Band { get; set; } = string.Empty;
+    [JsonPropertyName("stimulus_type")] public string StimulusType { get; set; } = string.Empty;
+    [JsonPropertyName("domain")] public string? Domain { get; set; }
+    [JsonPropertyName("topic_family")] public string? TopicFamily { get; set; }
+    [JsonPropertyName("text")] public string Text { get; set; } = string.Empty;
+    [JsonPropertyName("word_count")] public int WordCount { get; set; }
+    [JsonPropertyName("item_ids")] public List<string> ItemIds { get; set; } = new();
+}
+
+/// <summary>Listening stimulus, admin shape: the script (<c>text</c>) is server-only.</summary>
+public sealed class PlacementListeningStimulus
+{
+    [JsonPropertyName("stimulus_id")] public string StimulusId { get; set; } = string.Empty;
+    [JsonPropertyName("band")] public string Band { get; set; } = string.Empty;
+    [JsonPropertyName("speaker_count")] public int SpeakerCount { get; set; }
+    [JsonPropertyName("domain")] public string? Domain { get; set; }
+    [JsonPropertyName("topic_family")] public string? TopicFamily { get; set; }
+    [JsonPropertyName("item_ids")] public List<string> ItemIds { get; set; } = new();
+    [JsonPropertyName("text")] public string Script { get; set; } = string.Empty;
+    [JsonPropertyName("speakers")] public string? Speakers { get; set; }
+    [JsonPropertyName("target_wpm")] public int TargetWpm { get; set; }
+    [JsonPropertyName("word_count")] public int WordCount { get; set; }
+    [JsonPropertyName("est_duration_sec")] public double EstDurationSec { get; set; }
+}
+
+public sealed class PlacementTaskAudio
+{
+    [JsonPropertyName("storagePath")] public string StoragePath { get; set; } = string.Empty;
+    [JsonPropertyName("durationSec")] public double DurationSec { get; set; }
+}
+
+/// <summary>A Speaking task. Serialised straight to the candidate AFTER the
+/// server-only fields (<see cref="AudioScript"/>, <see cref="InterlocutorLine"/>)
+/// are nulled, exactly like the original engine's candidate view.</summary>
+public sealed class PlacementSpeakingTask
+{
+    [JsonPropertyName("task_id")] public string TaskId { get; set; } = string.Empty;
+    [JsonPropertyName("route")] public string Route { get; set; } = string.Empty;
+    [JsonPropertyName("task_type")] public string TaskType { get; set; } = string.Empty;
+    [JsonPropertyName("task_group")] public string TaskGroup { get; set; } = string.Empty;
+    [JsonPropertyName("turn")] public int? Turn { get; set; }
+    [JsonPropertyName("label")] public string Label { get; set; } = string.Empty;
+    [JsonPropertyName("prompt")] public string Prompt { get; set; } = string.Empty;
+    [JsonPropertyName("candidate_sees_text")] public bool CandidateSeesText { get; set; }
+    [JsonPropertyName("delivery")] public string Delivery { get; set; } = string.Empty;
+    [JsonPropertyName("audio_script")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AudioScript { get; set; }
+    [JsonPropertyName("interlocutor_line")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? InterlocutorLine { get; set; }
+    [JsonPropertyName("audio")] public PlacementTaskAudio? Audio { get; set; }
+    [JsonPropertyName("weight")] public double Weight { get; set; }
+    [JsonPropertyName("spontaneous_or_interactive")] public bool SpontaneousOrInteractive { get; set; }
+    [JsonPropertyName("traits_scored")] public List<string> TraitsScored { get; set; } = new();
+    [JsonPropertyName("topic_family")] public string? TopicFamily { get; set; }
+    [JsonPropertyName("prepSeconds")] public int PrepSeconds { get; set; } = 15;
+    [JsonPropertyName("maxSpeakSeconds")] public int MaxSpeakSeconds { get; set; } = 45;
+    [JsonPropertyName("allowsRerecord")] public bool AllowsRerecord { get; set; } = true;
+    /// <summary>Recording attempts this candidate may make for the task (brief P0: 2).</summary>
+    [JsonPropertyName("maxAttempts")] public int MaxAttempts { get; set; } = PlacementLimits.SpeakingMaxAttempts;
+    /// <summary>Recording attempts already made (candidate view only).</summary>
+    [JsonPropertyName("attemptsUsed")] public int AttemptsUsed { get; set; }
+    /// <summary>Storage path of the most recent stored recording attempt for this task (candidate view
+    /// only; lets a reload with both attempts used still submit). Omitted while there is none.</summary>
+    [JsonPropertyName("lastStoragePath")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LastStoragePath { get; set; }
+
+    public PlacementSpeakingTask CloneForCandidate()
+    {
+        var copy = (PlacementSpeakingTask)MemberwiseClone();
+        copy.TraitsScored = new List<string>(TraitsScored);
+        copy.AudioScript = null;
+        copy.InterlocutorLine = null;
+        return copy;
+    }
+}
+
+public sealed class PlacementWordGuidance
+{
+    [JsonPropertyName("min")] public int Min { get; set; }
+    [JsonPropertyName("max")] public int Max { get; set; }
+}
+
+public sealed class PlacementWritingTask
+{
+    [JsonPropertyName("task_id")] public string TaskId { get; set; } = string.Empty;
+    [JsonPropertyName("route")] public string Route { get; set; } = string.Empty;
+    [JsonPropertyName("task_type")] public string TaskType { get; set; } = string.Empty;
+    [JsonPropertyName("label")] public string Label { get; set; } = string.Empty;
+    [JsonPropertyName("prompt")] public string Prompt { get; set; } = string.Empty;
+    [JsonPropertyName("target")] public string? Target { get; set; }
+    [JsonPropertyName("focus")] public string? Focus { get; set; }
+    [JsonPropertyName("word_guidance")] public PlacementWordGuidance? WordGuidance { get; set; }
+    [JsonPropertyName("weight")] public double Weight { get; set; }
+    [JsonPropertyName("scored_in_writing_level")] public bool ScoredInWritingLevel { get; set; }
+    [JsonPropertyName("topic_family")] public string? TopicFamily { get; set; }
+    [JsonPropertyName("timeLimitSeconds")] public int TimeLimitSeconds { get; set; } = 300;
+    [JsonPropertyName("audio_script")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AudioScript { get; set; }
+    [JsonPropertyName("audio")] public PlacementTaskAudio? Audio { get; set; }
+
+    public PlacementWritingTask CloneForCandidate()
+    {
+        var copy = (PlacementWritingTask)MemberwiseClone();
+        copy.AudioScript = null;
+        return copy;
+    }
+}
+
+public sealed class PlacementRestrictedKey
+{
+    public string ItemId { get; set; } = string.Empty;
+    public string Module { get; set; } = string.Empty;
+    public string Band { get; set; } = string.Empty;
+    public string KeyOptionId { get; set; } = string.Empty;
+    public string AuthoringLetter { get; set; } = string.Empty;
+    public string AnswerText { get; set; } = string.Empty;
+    public int OptionCount { get; set; }
+    public string? EvidenceFocus { get; set; }
+    public string? Rationale { get; set; }
+}
+
+/// <summary>One produced audio asset (stimulus or Speaking prompt).</summary>
+public sealed class PlacementMediaAsset
+{
+    [JsonPropertyName("opus_path")] public string OpusPath { get; set; } = string.Empty;
+    [JsonPropertyName("mp3_path")] public string Mp3Path { get; set; } = string.Empty;
+    [JsonPropertyName("duration_sec")] public double DurationSec { get; set; }
+}
+
+public static class PlacementLimits
+{
+    /// <summary>Brief P0: at most two recording attempts per Speaking task; the
+    /// final submitted attempt is the one scored.</summary>
+    public const int SpeakingMaxAttempts = 2;
+
+    /// <summary>The server accepts a submission up to 3 s past the deadline.</summary>
+    public const long GraceWindowMs = 3000;
+
+    public const int MaxRecordingBytes = 20 * 1024 * 1024;
+
+    public const int MaxInlineAudioBytes = 14 * 1024 * 1024;
+
+    public const int RetentionDays = 90;
+
+    public static readonly string[] TechnicalReasons =
+    {
+        "audio_unavailable", "audio_decode_error", "audio_zero_duration", "media_timeout",
+    };
+
+    public const int MaxTechnicalReportsPerModule = 3;
+
+    public const string TechnicalFlag = "technical_media_failure";
+
+    public const string ExtraTimeIgnoredFlag = "extra_time_request_ignored";
+
+    /// <summary>The one note a Speaking/Writing skill carries while a rating is
+    /// still queued for a human reviewer. The learner result card matches this
+    /// text exactly (QUEUED_FOR_REVIEW_NOTE in result-report-card.tsx).</summary>
+    public const string QueuedForReviewNote = "Queued for human review - not yet scored.";
+
+    /// <summary>The note a Speaking/Writing skill carries while its automated
+    /// assessment is still running.</summary>
+    public const string AssessingNote = "Being assessed - your result appears here in a moment.";
+
+    public const string SpeakingRepeatInstruction = "Listen to the sentence, then repeat it exactly as you hear it.";
+
+    public const string SpeakingRetellInstruction = "Listen to the recording, then summarise what you heard.";
+
+    /// <summary>Exam goals a candidate may choose (brief section 2). Guidance only:
+    /// the goal never changes difficulty, routing or scoring.</summary>
+    public static readonly string[] Goals = { "General English", "IELTS", "TOEFL", "PTE", "OET" };
+
+    public const string DefaultGoal = "General English";
+
+    public const int MaxGoalDetailLength = 80;
+}
+
+// ── Candidate delivery ───────────────────────────────────────────────────────
+
+public sealed class PlacementItemPayload
+{
+    [JsonPropertyName("item_id")] public string ItemId { get; set; } = string.Empty;
+    [JsonPropertyName("module")] public string Module { get; set; } = string.Empty;
+    [JsonPropertyName("stem")] public string Stem { get; set; } = string.Empty;
+    [JsonPropertyName("options")] public List<PlacementOption> Options { get; set; } = new();
+}
+
+/// <summary>The unit handed to the candidate (also stored on the module state as
+/// the current unit). Wire shape is fixed: lib/api/placement.ts reads it.</summary>
+public sealed class PlacementDeliveryUnit
+{
+    [JsonPropertyName("stimulus_id")] public string? StimulusId { get; set; }
+    [JsonPropertyName("stimulus_text")] public string? StimulusText { get; set; }
+    [JsonPropertyName("stimulus_type")] public string? StimulusType { get; set; }
+    [JsonPropertyName("audio_url")] public string? AudioUrl { get; set; }
+    [JsonPropertyName("items")] public List<PlacementItemPayload> Items { get; set; } = new();
+    [JsonPropertyName("deadline_at")] public string DeadlineAt { get; set; } = string.Empty;
+    [JsonPropertyName("module_complete")] public bool ModuleComplete { get; set; }
+    [JsonPropertyName("time_budget_sec")] public double TimeBudgetSec { get; set; }
+    [JsonPropertyName("started_at")] public string? StartedAt { get; set; }
+    [JsonPropertyName("audio_duration_sec")] public double? AudioDurationSec { get; set; }
+    [JsonPropertyName("max_plays")] public int? MaxPlays { get; set; }
+
+    public PlacementDeliveryUnit Clone()
+    {
+        var copy = (PlacementDeliveryUnit)MemberwiseClone();
+        copy.Items = Items.Select(i => new PlacementItemPayload
+        {
+            ItemId = i.ItemId,
+            Module = i.Module,
+            Stem = i.Stem,
+            Options = i.Options.Select(o => new PlacementOption { OptionId = o.OptionId, Text = o.Text }).ToList(),
+        }).ToList();
+        return copy;
+    }
+}
+
+// ── Routing / confirmation state ─────────────────────────────────────────────
+
+public sealed class PlacementLocatorEvent
+{
+    [JsonPropertyName("band")] public string Band { get; set; } = string.Empty;
+    [JsonPropertyName("item_ids")] public List<string> ItemIds { get; set; } = new();
+    [JsonPropertyName("correct")] public int Correct { get; set; }
+    /// <summary>"pair" or "tie".</summary>
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "pair";
+}
+
+public sealed class PlacementLocatorState
+{
+    [JsonPropertyName("band")] public string Band { get; set; } = PlacementBands.B1;
+    /// <summary>"none" | "up" | "down".</summary>
+    [JsonPropertyName("direction")] public string Direction { get; set; } = "none";
+    [JsonPropertyName("used")] public int Used { get; set; }
+    [JsonPropertyName("pair_results")] public Dictionary<string, int> PairResults { get; set; } = new();
+    [JsonPropertyName("trace")] public List<PlacementLocatorEvent> Trace { get; set; } = new();
+    [JsonPropertyName("waiting_tie")] public bool WaitingTie { get; set; }
+}
+
+public sealed class PlacementConfirmationOutcome
+{
+    [JsonPropertyName("band")] public string? Band { get; set; }
+    /// <summary>Two entries (lower, upper) or null.</summary>
+    [JsonPropertyName("range")] public string[]? Range { get; set; }
+    [JsonPropertyName("notes")] public List<string> Notes { get; set; } = new();
+    [JsonPropertyName("flags")] public List<string> Flags { get; set; } = new();
+    [JsonPropertyName("evidence_shortfall")] public bool EvidenceShortfall { get; set; }
+    /// <summary>"Low" or null.</summary>
+    [JsonPropertyName("confidence_cap")] public string? ConfidenceCap { get; set; }
+}
+
+public sealed class PlacementBlockEvidence
+{
+    public PlacementBlockEvidence(int correct, int size)
+    {
+        Correct = correct;
+        Size = size;
+    }
+
+    public int Correct { get; }
+    public int Size { get; }
+
+    public double Proportion => Size == 0 ? 0.0 : (double)Correct / Size;
+    public bool IsStrong => Proportion >= 0.8;
+    public bool IsWeak => Proportion <= 0.4;
+    public bool IsBorderline => !IsStrong && !IsWeak;
+}
+
+public sealed class PlacementTechnicalExclusion
+{
+    [JsonPropertyName("item_ids")] public List<string> ItemIds { get; set; } = new();
+    [JsonPropertyName("stimulus_id")] public string? StimulusId { get; set; }
+    [JsonPropertyName("reason")] public string Reason { get; set; } = string.Empty;
+    [JsonPropertyName("reported_at")] public string ReportedAt { get; set; } = string.Empty;
+}
+
+public sealed class PlacementObjectiveResponse
+{
+    [JsonPropertyName("response_id")] public string ResponseId { get; set; } = string.Empty;
+    [JsonPropertyName("session_id")] public string SessionId { get; set; } = string.Empty;
+    [JsonPropertyName("item_id")] public string ItemId { get; set; } = string.Empty;
+    [JsonPropertyName("module")] public string Module { get; set; } = string.Empty;
+    [JsonPropertyName("band")] public string Band { get; set; } = string.Empty;
+    [JsonPropertyName("permutation")] public List<string> Permutation { get; set; } = new();
+    [JsonPropertyName("selected_option_id")] public string? SelectedOptionId { get; set; }
+    [JsonPropertyName("omitted")] public bool Omitted { get; set; }
+    [JsonPropertyName("correct")] public bool Correct { get; set; }
+    [JsonPropertyName("response_ms")] public long ResponseMs { get; set; }
+    [JsonPropertyName("replay_count")] public int ReplayCount { get; set; }
+    [JsonPropertyName("submitted_at")] public string SubmittedAt { get; set; } = string.Empty;
+    [JsonPropertyName("purpose")] public string Purpose { get; set; } = string.Empty;
+}
+
+/// <summary>Per-module routing + confirmation state for Language Systems,
+/// Reading and Listening (mirrors the engine's RuntimeObjectiveState).</summary>
+public sealed class PlacementObjectiveState
+{
+    [JsonPropertyName("module")] public string Module { get; set; } = string.Empty;
+    /// <summary>"pending" | "in_progress" | "complete".</summary>
+    [JsonPropertyName("status")] public string Status { get; set; } = "pending";
+    [JsonPropertyName("locator")] public PlacementLocatorState Locator { get; set; } = new();
+    [JsonPropertyName("bracket")] public string[]? Bracket { get; set; }
+    /// <summary>"none" | "lower" | "upper" | "boundary" | "extension" | "descent" | "aberrant_recheck" | "complete".</summary>
+    [JsonPropertyName("confirmation_stage")] public string ConfirmationStage { get; set; } = "none";
+    [JsonPropertyName("lower_correct")] public int LowerCorrect { get; set; }
+    [JsonPropertyName("lower_total")] public int LowerTotal { get; set; }
+    [JsonPropertyName("upper_correct")] public int UpperCorrect { get; set; }
+    [JsonPropertyName("upper_total")] public int UpperTotal { get; set; }
+    [JsonPropertyName("used_item_ids")] public HashSet<string> UsedItemIds { get; set; } = new();
+    [JsonPropertyName("current_delivery_unit")] public PlacementDeliveryUnit? CurrentDeliveryUnit { get; set; }
+    [JsonPropertyName("outcome")] public PlacementConfirmationOutcome? Outcome { get; set; }
+    [JsonPropertyName("responses")] public List<PlacementObjectiveResponse> Responses { get; set; } = new();
+    [JsonPropertyName("current_pair_scores")] public List<bool> CurrentPairScores { get; set; } = new();
+    [JsonPropertyName("confirm_remaining")] public int ConfirmRemaining { get; set; }
+    [JsonPropertyName("confirm_shortfall")] public bool ConfirmShortfall { get; set; }
+    [JsonPropertyName("boundary_correct")] public int BoundaryCorrect { get; set; }
+    [JsonPropertyName("boundary_total")] public int BoundaryTotal { get; set; }
+    [JsonPropertyName("extension_correct")] public int ExtensionCorrect { get; set; }
+    [JsonPropertyName("extension_total")] public int ExtensionTotal { get; set; }
+    [JsonPropertyName("descent_correct")] public int DescentCorrect { get; set; }
+    [JsonPropertyName("descent_total")] public int DescentTotal { get; set; }
+    [JsonPropertyName("recheck_correct")] public int RecheckCorrect { get; set; }
+    [JsonPropertyName("recheck_total")] public int RecheckTotal { get; set; }
+    [JsonPropertyName("enemy_conflicts")] public List<string> EnemyConflicts { get; set; } = new();
+    [JsonPropertyName("technical_exclusions")] public List<PlacementTechnicalExclusion> TechnicalExclusions { get; set; } = new();
+
+    public static PlacementObjectiveState Create(string module) => new() { Module = module };
+
+    /// <summary>True while a §4.2 confirmation block is being delivered.</summary>
+    [JsonIgnore]
+    public bool ConfirmationActive =>
+        ConfirmationStage is "lower" or "upper" or "boundary" or "extension" or "descent" or "aberrant_recheck";
+}
+
+// ── Productive modules ───────────────────────────────────────────────────────
+
+public sealed class PlacementProductiveRating
+{
+    [JsonPropertyName("rating_id")] public string RatingId { get; set; } = string.Empty;
+    [JsonPropertyName("session_id")] public string SessionId { get; set; } = string.Empty;
+    [JsonPropertyName("task_id")] public string TaskId { get; set; } = string.Empty;
+    /// <summary>"SPK" | "WRT".</summary>
+    [JsonPropertyName("module")] public string Module { get; set; } = string.Empty;
+    [JsonPropertyName("route")] public string Route { get; set; } = PlacementRoutes.B1B2;
+    /// <summary>"ai" | "human" | "pending_review".</summary>
+    [JsonPropertyName("rater")] public string Rater { get; set; } = "ai";
+    [JsonPropertyName("model")] public string? Model { get; set; }
+    [JsonPropertyName("prompt_version")] public string PromptVersion { get; set; } = string.Empty;
+    [JsonPropertyName("rubric_version")] public string RubricVersion { get; set; } = "2.0.0-beta";
+    [JsonPropertyName("benchmark_set")] public string? BenchmarkSet { get; set; }
+    [JsonPropertyName("usable")] public bool Usable { get; set; }
+    [JsonPropertyName("unusable_reason")] public string? UnusableReason { get; set; }
+    [JsonPropertyName("at_lower")] public Dictionary<string, int> AtLower { get; set; } = new();
+    [JsonPropertyName("at_upper")] public Dictionary<string, int> AtUpper { get; set; } = new();
+    [JsonPropertyName("transcript")] public string? Transcript { get; set; }
+    [JsonPropertyName("rationale")] public string Rationale { get; set; } = string.Empty;
+    [JsonPropertyName("flags")] public List<string> Flags { get; set; } = new();
+    [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = string.Empty;
+    [JsonPropertyName("superseded_by")] public string? SupersededBy { get; set; }
+    [JsonPropertyName("regeneration_reason")] public string? RegenerationReason { get; set; }
+    /// <summary>"none" | "queued" | "reviewed".</summary>
+    [JsonPropertyName("human_review_status")] public string HumanReviewStatus { get; set; } = "none";
+
+    public PlacementProductiveRating Clone()
+    {
+        var copy = (PlacementProductiveRating)MemberwiseClone();
+        copy.AtLower = new Dictionary<string, int>(AtLower);
+        copy.AtUpper = new Dictionary<string, int>(AtUpper);
+        copy.Flags = new List<string>(Flags);
+        return copy;
+    }
+}
+
+/// <summary>One stored recording attempt for a Speaking task.</summary>
+public sealed class PlacementSpeakingUpload
+{
+    [JsonPropertyName("storage_path")] public string StoragePath { get; set; } = string.Empty;
+    [JsonPropertyName("attempt")] public int Attempt { get; set; }
+    [JsonPropertyName("uploaded_at")] public string UploadedAt { get; set; } = string.Empty;
+    [JsonPropertyName("duration_sec")] public double? DurationSec { get; set; }
+    [JsonPropertyName("clipping_ratio")] public double? ClippingRatio { get; set; }
+    [JsonPropertyName("speech_ratio")] public double? SpeechRatio { get; set; }
+    [JsonPropertyName("container")] public string Container { get; set; } = "unknown";
+    [JsonPropertyName("metrics_provenance")] public string MetricsProvenance { get; set; } = "unparsed";
+    [JsonPropertyName("size_bytes")] public long SizeBytes { get; set; }
+}
+
+public sealed class PlacementProductiveState
+{
+    [JsonPropertyName("module")] public string Module { get; set; } = string.Empty;
+    [JsonPropertyName("status")] public string Status { get; set; } = "pending";
+    [JsonPropertyName("route")] public string? Route { get; set; }
+    [JsonPropertyName("task_ids")] public List<string> TaskIds { get; set; } = new();
+    [JsonPropertyName("drafts")] public Dictionary<string, string> Drafts { get; set; } = new();
+    [JsonPropertyName("submitted_tasks")] public HashSet<string> SubmittedTasks { get; set; } = new();
+    [JsonPropertyName("ratings")] public List<PlacementProductiveRating> Ratings { get; set; } = new();
+    /// <summary>task_id → storage path of the recording that was submitted and scored.</summary>
+    [JsonPropertyName("audio_paths")] public Dictionary<string, string> AudioPaths { get; set; } = new();
+    /// <summary>task_id → every recording attempt made (max <see cref="PlacementLimits.SpeakingMaxAttempts"/>).</summary>
+    [JsonPropertyName("uploads")] public Dictionary<string, List<PlacementSpeakingUpload>> Uploads { get; set; } = new();
+    /// <summary>task_id → attempts used (mirrors uploads count; reported to the review console).</summary>
+    [JsonPropertyName("attempts")] public Dictionary<string, int> Attempts { get; set; } = new();
+
+    public static PlacementProductiveState Create(string module) => new() { Module = module };
+}
+
+// ── Accommodations ───────────────────────────────────────────────────────────
+
+public sealed class PlacementExtraTimeApproval
+{
+    [JsonPropertyName("approval_id")] public string ApprovalId { get; set; } = string.Empty;
+    [JsonPropertyName("approved_by")] public string ApprovedBy { get; set; } = string.Empty;
+    [JsonPropertyName("approved_by_name")] public string? ApprovedByName { get; set; }
+    [JsonPropertyName("approved_at")] public string ApprovedAt { get; set; } = string.Empty;
+}
+
+public sealed class PlacementAccommodations
+{
+    public const int MaxExtraTimePercent = 100;
+    public const int LegacyExtendedTimePercent = 50;
+
+    [JsonPropertyName("extended_time")] public bool ExtendedTime { get; set; }
+    [JsonPropertyName("extra_time_percent")] public int ExtraTimePercent { get; set; }
+    [JsonPropertyName("extra_time_approval")] public PlacementExtraTimeApproval? ExtraTimeApproval { get; set; }
+    [JsonPropertyName("transcript_access")] public bool TranscriptAccess { get; set; }
+    [JsonPropertyName("oral_reading_alternative")] public bool OralReadingAlternative { get; set; }
+    [JsonPropertyName("high_contrast")] public bool HighContrast { get; set; }
+    [JsonPropertyName("text_scale")] public double TextScale { get; set; } = 1.0;
+    [JsonPropertyName("spacing")] public string Spacing { get; set; } = "normal";
+    [JsonPropertyName("keyboard_only")] public bool KeyboardOnly { get; set; }
+
+    public int EffectiveExtraTimePercent()
+    {
+        if (ExtraTimePercent == 0 && ExtendedTime) return LegacyExtendedTimePercent;
+        return Math.Min(Math.Max(ExtraTimePercent, 0), MaxExtraTimePercent);
+    }
+}
+
+// ── Session ──────────────────────────────────────────────────────────────────
+
+public sealed class PlacementSessionState
+{
+    [JsonPropertyName("session_id")] public string SessionId { get; set; } = string.Empty;
+    [JsonPropertyName("candidate_uid")] public string CandidateUid { get; set; } = string.Empty;
+    [JsonPropertyName("mode")] public string Mode { get; set; } = "free_beta";
+    [JsonPropertyName("device_class")] public string DeviceClass { get; set; } = "desktop";
+    [JsonPropertyName("state_version")] public long StateVersion { get; set; } = 1;
+    [JsonPropertyName("last_response_time")] public string? LastResponseTime { get; set; }
+    /// <summary>One of <see cref="PlacementLimits.Goals"/>. Guidance only.</summary>
+    [JsonPropertyName("target_goal")] public string TargetGoal { get; set; } = PlacementLimits.DefaultGoal;
+    /// <summary>Optional free-text target the candidate typed (for example "7.0 overall").
+    /// Echoed in guidance; never converted to or from a CEFR level.</summary>
+    [JsonPropertyName("target_detail")] public string? TargetDetail { get; set; }
+    [JsonPropertyName("ui_language")] public string UiLanguage { get; set; } = "en";
+    [JsonPropertyName("accommodations")] public PlacementAccommodations Accommodations { get; set; } = new();
+    [JsonPropertyName("flags")] public List<string> Flags { get; set; } = new();
+    [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = string.Empty;
+    [JsonPropertyName("ls_state")] public PlacementObjectiveState LsState { get; set; } = PlacementObjectiveState.Create(PlacementModules.LanguageSystems);
+    [JsonPropertyName("rd_state")] public PlacementObjectiveState RdState { get; set; } = PlacementObjectiveState.Create(PlacementModules.Reading);
+    [JsonPropertyName("lsn_state")] public PlacementObjectiveState LsnState { get; set; } = PlacementObjectiveState.Create(PlacementModules.Listening);
+    [JsonPropertyName("spk_state")] public PlacementProductiveState SpkState { get; set; } = PlacementProductiveState.Create(PlacementModules.Speaking);
+    [JsonPropertyName("wrt_state")] public PlacementProductiveState WrtState { get; set; } = PlacementProductiveState.Create(PlacementModules.Writing);
+    [JsonPropertyName("productive_route")] public string? ProductiveRoute { get; set; }
+    [JsonPropertyName("result_report")] public PlacementResultReport? ResultReport { get; set; }
+    [JsonPropertyName("previous_reports")] public List<PlacementResultReport> PreviousReports { get; set; } = new();
+
+    public PlacementObjectiveState? ObjectiveState(string module) => module switch
+    {
+        PlacementModules.LanguageSystems => LsState,
+        PlacementModules.Reading => RdState,
+        PlacementModules.Listening => LsnState,
+        _ => null,
+    };
+}
+
+// ── Result report ────────────────────────────────────────────────────────────
+
+public sealed class PlacementSkillResult
+{
+    /// <summary>"RD" | "LSN" | "SPK" | "WRT" - Language Systems is never a skill.</summary>
+    [JsonPropertyName("skill")] public string Skill { get; set; } = string.Empty;
+    /// <summary>"measured" | "insufficient_evidence" | "not_measured" | "processing".</summary>
+    [JsonPropertyName("status")] public string Status { get; set; } = "not_measured";
+    [JsonPropertyName("band")] public string? Band { get; set; }
+    [JsonPropertyName("range")] public string[]? Range { get; set; }
+    [JsonPropertyName("notes")] public List<string> Notes { get; set; } = new();
+    [JsonPropertyName("canDo")] public List<string> CanDo { get; set; } = new();
+    [JsonPropertyName("growthAreas")] public List<string> GrowthAreas { get; set; } = new();
+}
+
+public sealed class PlacementHeadline
+{
+    /// <summary>"indicative_overall" | "uneven" | "none".</summary>
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "none";
+    [JsonPropertyName("band")] public string? Band { get; set; }
+    [JsonPropertyName("range")] public string[]? Range { get; set; }
+}
+
+public sealed class PlacementLanguageSystemsDiagnostic
+{
+    [JsonPropertyName("band")] public string? Band { get; set; }
+    [JsonPropertyName("range")] public string[]? Range { get; set; }
+    [JsonPropertyName("constructsStrong")] public List<string> ConstructsStrong { get; set; } = new();
+    [JsonPropertyName("constructsWeak")] public List<string> ConstructsWeak { get; set; } = new();
+}
+
+public sealed class PlacementLanguageSystemsArea
+{
+    [JsonPropertyName("correct")] public int Correct { get; set; }
+    [JsonPropertyName("total")] public int Total { get; set; }
+    [JsonPropertyName("strengths")] public List<string> Strengths { get; set; } = new();
+    [JsonPropertyName("weaknesses")] public List<string> Weaknesses { get; set; } = new();
+}
+
+public sealed class PlacementLanguageSystemsBreakdown
+{
+    [JsonPropertyName("grammar")] public PlacementLanguageSystemsArea Grammar { get; set; } = new();
+    [JsonPropertyName("vocabulary")] public PlacementLanguageSystemsArea Vocabulary { get; set; } = new();
+}
+
+public sealed class PlacementListenToWriteDiagnostic
+{
+    [JsonPropertyName("accuracy")] public string Accuracy { get; set; } = "unusable";
+}
+
+public sealed class PlacementDiagnosticsSummary
+{
+    [JsonPropertyName("languageSystems")] public PlacementLanguageSystemsDiagnostic LanguageSystems { get; set; } = new();
+    /// <summary>Serialised as <c>diagnostics.language_systems</c> (platform contract).</summary>
+    [JsonPropertyName("language_systems")] public PlacementLanguageSystemsBreakdown? LanguageSystemsBreakdown { get; set; }
+    [JsonPropertyName("listenToWrite")] public PlacementListenToWriteDiagnostic? ListenToWrite { get; set; }
+    [JsonPropertyName("pronunciationNotes")] public List<string> PronunciationNotes { get; set; } = new();
+    [JsonPropertyName("fluencyNotes")] public List<string> FluencyNotes { get; set; } = new();
+}
+
+public sealed class PlacementReadinessLayer
+{
+    [JsonPropertyName("target")] public string Target { get; set; } = string.Empty;
+    [JsonPropertyName("text")] public string Text { get; set; } = string.Empty;
+    [JsonPropertyName("disclaimer")] public string Disclaimer { get; set; } = string.Empty;
+    [JsonPropertyName("currencyNote")] public string? CurrencyNote { get; set; }
+}
+
+/// <summary>One sub-skill indicator (for example Reading → Inference): how many
+/// answered items were correct. Never a band; shown as an indicator only.</summary>
+public sealed class PlacementSubskillIndicator
+{
+    [JsonPropertyName("key")] public string Key { get; set; } = string.Empty;
+    [JsonPropertyName("label")] public string Label { get; set; } = string.Empty;
+    /// <summary>Objective skills: answered items that were correct. Productive skills: 0.</summary>
+    [JsonPropertyName("correct")] public int Correct { get; set; }
+    /// <summary>Objective skills: answered items. Productive skills: rated tasks.</summary>
+    [JsonPropertyName("total")] public int Total { get; set; }
+    /// <summary>"items" (Reading, Listening) or "tasks" (Speaking, Writing).</summary>
+    [JsonPropertyName("basis")] public string Basis { get; set; } = "items";
+    /// <summary>"strength" | "developing" | "priority" | "not_enough_evidence".</summary>
+    [JsonPropertyName("indicator")] public string Indicator { get; set; } = "not_enough_evidence";
+}
+
+public sealed class PlacementSubskillGroup
+{
+    /// <summary>"RD" | "LSN" | "SPK" | "WRT".</summary>
+    [JsonPropertyName("skill")] public string Skill { get; set; } = string.Empty;
+    [JsonPropertyName("items")] public List<PlacementSubskillIndicator> Items { get; set; } = new();
+}
+
+public sealed class PlacementActionStep
+{
+    [JsonPropertyName("title")] public string Title { get; set; } = string.Empty;
+    [JsonPropertyName("detail")] public string Detail { get; set; } = string.Empty;
+    /// <summary>"RD" | "LSN" | "SPK" | "WRT" | "LS" | "ALL".</summary>
+    [JsonPropertyName("skill")] public string Skill { get; set; } = "ALL";
+}
+
+public sealed class PlacementGoalGuidance
+{
+    [JsonPropertyName("goal")] public string Goal { get; set; } = PlacementLimits.DefaultGoal;
+    [JsonPropertyName("detail")] public string? Detail { get; set; }
+    [JsonPropertyName("steps")] public List<string> Steps { get; set; } = new();
+    [JsonPropertyName("note")] public string Note { get; set; } = string.Empty;
+}
+
+public sealed class PlacementResultReport
+{
+    [JsonPropertyName("session_id")] public string SessionId { get; set; } = string.Empty;
+    /// <summary>"foundation_receptive" | "full".</summary>
+    [JsonPropertyName("profileType")] public string ProfileType { get; set; } = "full";
+    [JsonPropertyName("skills")] public List<PlacementSkillResult> Skills { get; set; } = new();
+    [JsonPropertyName("diagnostics")] public PlacementDiagnosticsSummary Diagnostics { get; set; } = new();
+    [JsonPropertyName("headline")] public PlacementHeadline Headline { get; set; } = new();
+    /// <summary>"Low" | "Moderate" (never "High" before calibration).</summary>
+    [JsonPropertyName("confidence")] public string Confidence { get; set; } = "Low";
+    [JsonPropertyName("confidenceReasons")] public List<string> ConfidenceReasons { get; set; } = new();
+    [JsonPropertyName("readiness")] public PlacementReadinessLayer? Readiness { get; set; }
+    [JsonPropertyName("retestAdvice")] public string RetestAdvice { get; set; } = string.Empty;
+    [JsonPropertyName("wordingVersion")] public string WordingVersion { get; set; } = "2.0.0-beta";
+    [JsonPropertyName("generatedAt")] public string GeneratedAt { get; set; } = string.Empty;
+
+    // Additive fields (closure brief 19 Oct 2026). Older stored reports lack them.
+    [JsonPropertyName("rulesetVersion")] public string? RulesetVersion { get; set; }
+    [JsonPropertyName("goal")] public PlacementGoalGuidance? Goal { get; set; }
+    [JsonPropertyName("subskills")] public List<PlacementSubskillGroup> Subskills { get; set; } = new();
+    [JsonPropertyName("strengths")] public List<string> Strengths { get; set; } = new();
+    [JsonPropertyName("priorities")] public List<string> Priorities { get; set; } = new();
+    [JsonPropertyName("actionPlan")] public List<PlacementActionStep> ActionPlan { get; set; } = new();
+    /// <summary>True while any submitted Speaking/Writing task is still being assessed.</summary>
+    [JsonPropertyName("processing")] public bool Processing { get; set; }
+}
+
+// ── Review queue ─────────────────────────────────────────────────────────────
+
+public sealed class PlacementReviewFlag
+{
+    [JsonPropertyName("session_id")] public string SessionId { get; set; } = string.Empty;
+    [JsonPropertyName("task_id")] public string? TaskId { get; set; }
+    [JsonPropertyName("flag_type")] public string FlagType { get; set; } = string.Empty;
+    [JsonPropertyName("module")] public string Module { get; set; } = string.Empty;
+    [JsonPropertyName("details")] public string Details { get; set; } = string.Empty;
+    [JsonPropertyName("timestamp")] public string Timestamp { get; set; } = string.Empty;
+}
+
+/// <summary>Typed failure of an engine operation; the facade maps it to the API
+/// error the learner app already understands.</summary>
+public sealed class PlacementEngineException : Exception
+{
+    public PlacementEngineException(string kind, string message)
+        : base(message)
+    {
+        Kind = kind;
+    }
+
+    /// <summary>"invalid" | "not_found" | "conflict" | "forbidden" | "unavailable" | "limit".</summary>
+    public string Kind { get; }
+
+    public static PlacementEngineException Invalid(string message) => new("invalid", message);
+    public static PlacementEngineException NotFound(string message) => new("not_found", message);
+    public static PlacementEngineException Conflict(string message) => new("conflict", message);
+    public static PlacementEngineException Forbidden(string message) => new("forbidden", message);
+    public static PlacementEngineException Unavailable(string message) => new("unavailable", message);
+    public static PlacementEngineException Limit(string message) => new("limit", message);
+}

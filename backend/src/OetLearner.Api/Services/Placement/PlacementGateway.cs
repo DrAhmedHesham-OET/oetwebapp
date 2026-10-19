@@ -1,269 +1,370 @@
-using System.Net;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json;
-using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.Placement.Engine;
 
 namespace OetLearner.Api.Services.Placement;
 
 /// <summary>
-/// Server-side client for the private GEPA assessment engine (General
-/// English Placement Assessment). The engine is NEVER exposed publicly:
-/// every candidate/reviewer request flows through the OET API, which
-/// authenticates the OET user, enforces the <c>Placement.Enabled</c> flag,
-/// and forwards the request with a service token plus the
-/// <c>X-GEPA-Candidate-Uid</c> header naming the authenticated learner.
-/// The engine independently verifies session ownership against that uid.
+/// Facade over the native placement engine (the General English Placement
+/// Assessment, merged into this API on 2026-10-20). The learner and admin
+/// endpoints call it exactly as they once called the HTTP client of the separate
+/// engine: it verifies session ownership against the OET learner id, delegates to
+/// <see cref="PlacementAssessmentService"/> / <see cref="PlacementProductiveService"/>,
+/// maps engine failures to the API errors the learner app understands, and returns
+/// the JSON bodies the learner app already reads.
 /// </summary>
-public sealed class PlacementGateway
+public sealed class PlacementGateway(
+    PlacementAssessmentService assessment,
+    PlacementProductiveService productive,
+    IPlacementRatingService rating,
+    PlacementSeedBankProvider banks,
+    TimeProvider clock,
+    ILogger<PlacementGateway> logger)
 {
-    private readonly HttpClient _http;
-    private readonly IRuntimeSettingsProvider _runtimeSettings;
-    private readonly ILogger<PlacementGateway> _logger;
+    private static JsonDocument Doc(object value) => JsonSerializer.SerializeToDocument(value, PlacementJson.Options);
 
-    public const string OnBehalfOfHeader = "X-GEPA-Candidate-Uid";
+    // ── Error mapping ────────────────────────────────────────────────
 
-    public PlacementGateway(HttpClient http, IRuntimeSettingsProvider runtimeSettings, ILogger<PlacementGateway> logger)
+    /// <summary>Engine messages are written for candidates and carry no internals,
+    /// so they are safe to show; unexpected failures are logged and generalised.</summary>
+    internal static ApiException Map(PlacementEngineException ex)
     {
-        _http = http;
-        _runtimeSettings = runtimeSettings;
-        _logger = logger;
-    }
-
-    /// <summary>Build a service-authenticated request. The service token is
-    /// the client's default Authorization header, which the typed-client
-    /// registration in Program.cs sets from GEPA_SERVICE_TOKEN (rotating it
-    /// only needs a restart, not a gateway change). Session-scoped calls carry
-    /// the on-behalf-of candidate uid; reviewer/admin calls pass empty.</summary>
-    private async Task<HttpRequestMessage> AuthenticatedAsync(HttpMethod method, string path, string candidateUid, HttpContent? content = null)
-    {
-        var token = _http.DefaultRequestHeaders.Authorization?.Parameter;
-        if (string.IsNullOrEmpty(token))
+        var concurrent = ex.Message.Contains("concurrently", StringComparison.OrdinalIgnoreCase);
+        return ex.Kind switch
         {
-            throw ApiException.ServiceUnavailable(
-                "placement_engine_not_configured",
-                "The placement engine connection is not configured yet — contact support.");
-        }
-        var request = new HttpRequestMessage(method, path) { Content = content };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        if (!string.IsNullOrEmpty(candidateUid))
-        {
-            request.Headers.Add(OnBehalfOfHeader, candidateUid);
-        }
-        return await Task.FromResult(request);
-    }
-
-    private ApiException MapUpstreamFailure(string path, HttpResponseMessage response, string body)
-    {
-        // The engine's body stays in the log only: it can carry internal
-        // detail and must never be echoed into a user-facing message.
-        _logger.LogWarning("Placement engine {Status} on {Path}: {Body}", (int)response.StatusCode, path, body);
-        // Reviewer/admin routes call the engine with the service token on
-        // behalf of staff, so "your session" / "another account" wording is
-        // wrong there (it belongs to the learner session routes only).
-        var staffRoute = path.StartsWith("/api/review/", StringComparison.Ordinal)
-            || path.StartsWith("/api/admin/", StringComparison.Ordinal);
-        return (int)response.StatusCode switch
-        {
-            404 => ApiException.NotFound("placement_session_not_found",
-                staffRoute ? "That placement session or task does not exist." : "That placement session does not exist."),
-            403 => staffRoute
-                ? ApiException.Forbidden("placement_engine_forbidden",
-                    "The placement engine did not accept this request. Ask a platform administrator to check the engine connection.")
-                : ApiException.Forbidden("placement_not_your_session", "That placement session belongs to another account."),
-            409 => ApiException.Conflict("placement_stale_submission", "Your submission arrived after the session moved on — refresh and continue."),
-            400 => ApiException.Validation("placement_engine_rejected", "The placement engine rejected the request."),
-            _ => ApiException.ServiceUnavailable("placement_engine_unavailable",
-                "The placement engine is not responding — please try again shortly."),
+            "not_found" => ApiException.NotFound("placement_not_found", ex.Message),
+            "forbidden" => ApiException.Forbidden("placement_not_your_session", "That placement session belongs to another account."),
+            "conflict" when concurrent => ApiException.Conflict(
+                "placement_concurrent_update", "Another request updated this attempt at the same time - please try again."),
+            "conflict" => ApiException.Conflict(
+                "placement_stale_submission", "Your submission arrived after the session moved on - refresh and continue."),
+            "limit" => ApiException.Conflict("placement_attempt_limit", ex.Message),
+            "unavailable" when ex.Message.StartsWith("assessment_not_ready", StringComparison.Ordinal) => ApiException.ServiceUnavailable(
+                "placement_not_ready", "The placement test is not available right now - please try again shortly."),
+            "unavailable" => ApiException.ServiceUnavailable("placement_unavailable", ex.Message),
+            _ => ApiException.Validation("placement_request_invalid", ex.Message),
         };
     }
 
-    private async Task<JsonDocument> SendForJsonAsync(HttpRequestMessage request, string path, CancellationToken ct)
+    private async Task<T> RunAsync<T>(Func<Task<T>> operation)
     {
-        // NB: do NOT touch request.RequestUri for logging — it stays
-        // relative until the HttpClient combines it with BaseAddress at
-        // send time (PathAndQuery throws for relative URIs).
         try
         {
-            using var response = await _http.SendAsync(request, ct);
-            var body = await response.Content.ReadAsStringAsync(ct);
-            if (!response.IsSuccessStatusCode)
-            {
-                throw MapUpstreamFailure(path, response, body);
-            }
-            return JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+            return await operation();
         }
-        catch (HttpRequestException ex)
+        catch (PlacementEngineException ex)
         {
-            _logger.LogWarning(ex, "Placement engine unreachable on {Path}", path);
-            throw ApiException.ServiceUnavailable("placement_engine_unavailable",
-                "The placement engine is not responding — please try again shortly.");
+            throw Map(ex);
         }
     }
+
+    private Task OwnerAsync(string uid, string sessionId, CancellationToken ct) =>
+        assessment.AssertOwnerAsync(sessionId, uid, ct);
 
     // ── Session lifecycle ────────────────────────────────────────────
 
-    /// <summary>Create a session owned by <paramref name="candidateUid"/>
-    /// (the OET learner id). Fails 503 when the engine's approved-form
-    /// readiness gate refuses new sessions.</summary>
-    public Task<JsonDocument> CreateSessionAsync(string candidateUid, object body, CancellationToken ct)
-        => SendAsync(HttpMethod.Post, "/api/sessions", candidateUid, JsonContent.Create(body), ct);
+    public Task<PlacementCreateSessionResult> CreateSessionAsync(
+        string candidateUid, PlacementCreateSessionParams parameters, CancellationToken ct) =>
+        RunAsync(() => assessment.CreateSessionAsync(candidateUid, parameters, ct));
 
-    public Task<JsonDocument> GetSessionStateAsync(string candidateUid, string sessionId, CancellationToken ct)
-        => SendAsync(HttpMethod.Get, $"/api/sessions/{Uri.EscapeDataString(sessionId)}", candidateUid, null, ct);
+    public Task<JsonDocument> GetSessionStateAsync(string uid, string sessionId, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            var session = await assessment.AssertOwnerAsync(sessionId, uid, ct);
+            return Doc(PlacementAssessmentService.StateBody(session, banks.Bank.RulesetVersion));
+        });
 
-    public Task<JsonDocument> StartModuleAsync(string candidateUid, string sessionId, string module, CancellationToken ct)
-        => SendAsync(HttpMethod.Post, $"/api/sessions/{Uri.EscapeDataString(sessionId)}/modules/{Uri.EscapeDataString(module)}/start", candidateUid, null, ct);
+    /// <summary>The learner's newest unfinished attempt (cross-device resume), wrapped as <c>{session}</c>.</summary>
+    public Task<JsonDocument> GetActiveSessionAsync(string uid, CancellationToken ct) =>
+        RunAsync(async () => Doc(new { session = await assessment.GetActiveSessionAsync(uid, ct) }));
 
-    public Task<JsonDocument> SubmitResponsesAsync(string candidateUid, string sessionId, object body, CancellationToken ct)
-        => SendAsync(HttpMethod.Post, $"/api/sessions/{Uri.EscapeDataString(sessionId)}/responses", candidateUid, JsonContent.Create(body), ct);
+    public Task<JsonDocument> StartModuleAsync(string uid, string sessionId, string module, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            var unit = await assessment.GetNextUnitAsync(sessionId, module, ct);
+            if (unit == null)
+            {
+                throw ApiException.Validation("placement_unit_unavailable", "Unable to initialize module delivery unit.");
+            }
+            return Doc(unit);
+        });
 
-    /// <summary>Start the server clock on the module's current unit.
-    /// Idempotent engine-side: a repeat call never extends the deadline.</summary>
-    public Task<JsonDocument> StartUnitAsync(string candidateUid, string sessionId, string module, CancellationToken ct)
-        => SendAsync(HttpMethod.Post, $"/api/sessions/{Uri.EscapeDataString(sessionId)}/modules/{Uri.EscapeDataString(module)}/unit/start", candidateUid, null, ct);
+    private static PlacementSingleResponse ParseOneResponse(JsonElement el)
+    {
+        if (el.ValueKind != JsonValueKind.Object
+            || !el.TryGetProperty("item_id", out var id) || id.ValueKind != JsonValueKind.String
+            || string.IsNullOrWhiteSpace(id.GetString()))
+        {
+            throw ApiException.Validation("placement_response_invalid", "Each response needs an item_id.");
+        }
+        string? selected = null;
+        if (el.TryGetProperty("selected_option_id", out var sel) && sel.ValueKind == JsonValueKind.String)
+        {
+            selected = sel.GetString();
+        }
+        long ms = 0;
+        if (el.TryGetProperty("response_ms", out var rms) && rms.ValueKind == JsonValueKind.Number && rms.TryGetInt64(out var parsed))
+        {
+            ms = Math.Max(parsed, 0);
+        }
+        return new PlacementSingleResponse { ItemId = id.GetString()!, SelectedOptionId = selected, ResponseMs = ms };
+    }
 
-    /// <summary>Exclude the current unit from scoring after a media failure;
-    /// the engine answers with the same shape as a responses submission.</summary>
-    public Task<JsonDocument> ReportUnitTechnicalAsync(string candidateUid, string sessionId, string module, string reason, CancellationToken ct)
-        => SendAsync(HttpMethod.Post, $"/api/sessions/{Uri.EscapeDataString(sessionId)}/modules/{Uri.EscapeDataString(module)}/unit/technical", candidateUid, JsonContent.Create(new { reason }), ct);
+    public Task<JsonDocument> SubmitResponsesAsync(string uid, string sessionId, JsonElement body, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            if (body.ValueKind != JsonValueKind.Object)
+            {
+                throw ApiException.Validation("placement_response_invalid", "Missing item_id or responses.");
+            }
+            var replay = 0;
+            if (body.TryGetProperty("replay_count", out var rc) && rc.ValueKind == JsonValueKind.Number && rc.TryGetInt32(out var r))
+            {
+                replay = Math.Max(r, 0);
+            }
+            var items = new List<PlacementSingleResponse>();
+            if (body.TryGetProperty("responses", out var arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var el in arr.EnumerateArray()) items.Add(ParseOneResponse(el));
+            }
+            else if (body.TryGetProperty("item_id", out _))
+            {
+                items.Add(ParseOneResponse(body));
+            }
+            if (items.Count == 0 || items.Count > 12)
+            {
+                throw ApiException.Validation("placement_response_invalid", "Missing item_id or responses.");
+            }
+            return Doc(await assessment.SubmitResponsesAsync(sessionId, items, replay, ct));
+        });
 
-    public Task<JsonDocument> GetReceptiveResultAsync(string candidateUid, string sessionId, CancellationToken ct)
-        => SendAsync(HttpMethod.Get, $"/api/sessions/{Uri.EscapeDataString(sessionId)}/results/receptive", candidateUid, null, ct);
+    /// <summary>Start the server clock on the module's current unit (idempotent).</summary>
+    public Task<JsonDocument> StartUnitAsync(string uid, string sessionId, string module, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            return Doc(await assessment.StartUnitAsync(sessionId, module, ct));
+        });
 
-    public Task<JsonDocument> GetResultsStatusAsync(string candidateUid, string sessionId, CancellationToken ct)
-        => SendAsync(HttpMethod.Get, $"/api/sessions/{Uri.EscapeDataString(sessionId)}/results/status", candidateUid, null, ct);
+    /// <summary>Exclude the current unit from scoring after a media failure and serve a replacement.</summary>
+    public Task<JsonDocument> ReportUnitTechnicalAsync(string uid, string sessionId, string module, string reason, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            return Doc(await assessment.ReportTechnicalFailureAsync(sessionId, module, reason, ct));
+        });
 
-    public Task<JsonDocument> GetFullResultAsync(string candidateUid, string sessionId, CancellationToken ct)
-        => SendAsync(HttpMethod.Get, $"/api/sessions/{Uri.EscapeDataString(sessionId)}/results/full", candidateUid, null, ct);
+    // ── Results ──────────────────────────────────────────────────────
+
+    public Task<JsonDocument> GetReceptiveResultAsync(string uid, string sessionId, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            return Doc(await productive.ComputeReceptiveProfileAsync(sessionId, ct));
+        });
+
+    public Task<JsonDocument> GetResultsStatusAsync(string uid, string sessionId, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            return Doc(await productive.GetResultStatusAsync(sessionId, ct));
+        });
+
+    public Task<JsonDocument> GetFullResultAsync(string uid, string sessionId, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            return Doc(await productive.ComputeFullResultAsync(sessionId, ct));
+        });
 
     // ── Speaking ─────────────────────────────────────────────────────
 
-    public Task<JsonDocument> GetSpeakingTasksAsync(string candidateUid, string sessionId, CancellationToken ct)
-        => SendAsync(HttpMethod.Get, $"/api/sessions/{Uri.EscapeDataString(sessionId)}/speaking/start", candidateUid, null, ct);
+    public Task<JsonDocument> GetSpeakingTasksAsync(string uid, string sessionId, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            return Doc(await productive.GetSpeakingTasksAsync(sessionId, ct));
+        });
 
-    public Task<JsonDocument> SubmitSpeakingAsync(string candidateUid, string sessionId, string taskId, string storagePath, CancellationToken ct)
-        => SendAsync(
-            HttpMethod.Post,
-            $"/api/sessions/{Uri.EscapeDataString(sessionId)}/speaking/{Uri.EscapeDataString(taskId)}/submit",
-            candidateUid,
-            JsonContent.Create(new { storage_path = storagePath }),
-            ct);
+    /// <summary>Store one recording attempt for a Speaking task (at most two per task).</summary>
+    public Task<JsonDocument> UploadRecordingAsync(
+        string uid, string sessionId, string taskId, byte[] bytes, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            return Doc(await productive.StoreSpeakingRecordingAsync(sessionId, taskId, bytes, ct));
+        });
 
-    /// <summary>Upload a recording to the engine. Returns the engine's JSON
-    /// (storage_path + server-measured metrics).</summary>
-    public Task<JsonDocument> UploadRecordingAsync(string candidateUid, Stream fileStream, string fileName, string contentType, CancellationToken ct)
+    /// <summary>Readiness-check upload: the recording is measured and thrown away - nothing is stored,
+    /// no session or attempt is touched.</summary>
+    public JsonDocument ProbeRecording(byte[] bytes)
     {
-        var multipart = new MultipartFormDataContent();
-        var streamContent = new StreamContent(fileStream);
-        // TryParse, not the ctor: the ctor rejects any media type carrying
-        // parameters, so Chromium's "audio/webm;codecs=opus" would throw a
-        // FormatException (a 500). This value comes straight off a
-        // client-supplied part header, so fall back rather than trust it.
-        streamContent.Headers.ContentType =
-            MediaTypeHeaderValue.TryParse(contentType, out var parsedContentType)
-                ? parsedContentType
-                : new MediaTypeHeaderValue("application/octet-stream");
-        multipart.Add(streamContent, "file", fileName);
-        return SendAsync(HttpMethod.Post, "/api/media/upload", candidateUid, multipart, ct);
+        if (bytes.Length == 0 || bytes.Length > PlacementLimits.MaxRecordingBytes)
+        {
+            throw ApiException.Validation("placement_recording_invalid", "The test recording is empty or too large.");
+        }
+        if (PlacementAudioProbe.ExtensionForBytes(bytes) == null)
+        {
+            throw ApiException.Validation("placement_recording_format", "Unsupported recording format - upload webm, m4a/mp4, or wav.");
+        }
+        return Doc(new { status = "probed", metrics = PlacementAudioProbe.Probe(bytes) });
     }
+
+    public Task<JsonDocument> SubmitSpeakingAsync(string uid, string sessionId, string taskId, string storagePath, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            return Doc(await productive.SubmitSpeakingAsync(sessionId, taskId, storagePath, ct));
+        });
 
     // ── Writing ──────────────────────────────────────────────────────
 
-    public Task<JsonDocument> GetWritingTasksAsync(string candidateUid, string sessionId, CancellationToken ct)
-        => SendAsync(HttpMethod.Get, $"/api/sessions/{Uri.EscapeDataString(sessionId)}/writing/start", candidateUid, null, ct);
+    public Task<JsonDocument> GetWritingTasksAsync(string uid, string sessionId, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            return Doc(await productive.GetWritingTasksAsync(sessionId, ct));
+        });
 
-    public Task<JsonDocument> SaveWritingDraftAsync(string candidateUid, string sessionId, string taskId, string text, CancellationToken ct)
-        => SendAsync(
-            HttpMethod.Put,
-            $"/api/sessions/{Uri.EscapeDataString(sessionId)}/writing/{Uri.EscapeDataString(taskId)}/draft",
-            candidateUid,
-            JsonContent.Create(new { text }),
-            ct);
+    /// <summary>PostgreSQL jsonb rejects the NUL character, which would make every later save of the
+    /// session fail; free text from a candidate never carries it.</summary>
+    private static string CleanText(string? text) => (text ?? string.Empty).Replace("\0", string.Empty, StringComparison.Ordinal);
 
-    public Task<JsonDocument> SubmitWritingAsync(string candidateUid, string sessionId, string taskId, string text, CancellationToken ct)
-        => SendAsync(
-            HttpMethod.Post,
-            $"/api/sessions/{Uri.EscapeDataString(sessionId)}/writing/{Uri.EscapeDataString(taskId)}/submit",
-            candidateUid,
-            JsonContent.Create(new { text }),
-            ct);
+    public Task<JsonDocument> SaveWritingDraftAsync(string uid, string sessionId, string taskId, string text, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            await productive.SaveWritingDraftAsync(sessionId, taskId, CleanText(text), ct);
+            return Doc(new { saved = true });
+        });
 
-    // ── Binary media (listening stimulus audio) ──────────────────────
+    public Task<JsonDocument> SubmitWritingAsync(string uid, string sessionId, string taskId, string text, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            return Doc(await productive.SubmitWritingAsync(sessionId, taskId, CleanText(text), ct));
+        });
 
-    /// <summary>Stream a stimulus audio file through this API with learner
-    /// authorization; the engine checks the candidate uid itself.</summary>
-    public async Task<(string ContentType, byte[] Bytes)> GetAudioAsync(string candidateUid, string fileName, CancellationToken ct)
+    // ── Shipped audio (Listening stimuli, Speaking prompts, sound check) ─
+
+    /// <summary>The produced mp3 for a stimulus or Speaking prompt (<c>LSN-B1-S1.mp3</c>,
+    /// <c>SPK-A2B1-RT.mp3</c>, <c>sample_tone.mp3</c>). An unknown asset is a 404: a stand-in
+    /// tone would let a candidate "answer" items they never heard.</summary>
+    public string GetAudioPath(string fileName)
     {
-        using var response = await _http.SendAsync(
-            await AuthenticatedAsync(HttpMethod.Get, $"/api/media/audio/{Uri.EscapeDataString(fileName)}", candidateUid), ct);
-        if (!response.IsSuccessStatusCode)
+        var dot = fileName.LastIndexOf('.');
+        var stem = dot > 0 ? fileName.Substring(0, dot) : fileName;
+        var assetId = stem == "sample_tone" ? "CALIBRATION-DEMO-TONE" : stem;
+        var path = banks.Bank.Mp3PathFor(assetId);
+        if (path == null)
         {
             throw ApiException.NotFound("placement_audio_unavailable", "That audio is not available.");
         }
-        return (response.Content.Headers.ContentType?.MediaType ?? "audio/mpeg",
-            await response.Content.ReadAsByteArrayAsync(ct));
+        return path;
     }
 
-    // ── Reviewer surface (OET admin/expert proxy) ────────────────────
+    // ── Reviewer surface (OET admin / expert console) ────────────────
 
-    public Task<JsonDocument> GetReviewQueueAsync(CancellationToken ct)
-        => SendAsync(HttpMethod.Get, "/api/review/queue", string.Empty, null, ct);
+    public Task<JsonDocument> GetReviewQueueAsync(CancellationToken ct) =>
+        RunAsync(async () => Doc(await productive.GetReviewQueueAsync(ct)));
 
-    /// <summary>Review detail for one session. A non-null <paramref name="taskId"/>
-    /// selects that submitted task (forwarded as <c>?task_id=</c>); null sends no
-    /// query and the engine picks the first task needing human attention. The
-    /// caller validates the id's shape; it is escaped here regardless.</summary>
-    public Task<JsonDocument> GetReviewSessionAsync(string sessionId, string? taskId, CancellationToken ct)
-    {
-        var path = $"/api/review/sessions/{Uri.EscapeDataString(sessionId)}";
-        if (taskId is not null)
+    public Task<JsonDocument> GetReviewSessionAsync(string sessionId, string? taskId, CancellationToken ct) =>
+        RunAsync(async () =>
         {
-            path += $"?task_id={Uri.EscapeDataString(taskId)}";
-        }
-        return SendAsync(HttpMethod.Get, path, string.Empty, null, ct);
-    }
+            var body = await productive.GetReviewSessionAsync(sessionId, taskId, ct);
+            if (body == null)
+            {
+                throw ApiException.NotFound("placement_session_not_found", "That placement session or task does not exist.");
+            }
+            return Doc(body);
+        });
 
-    public async Task<(string ContentType, byte[] Bytes)> GetReviewAudioAsync(string sessionId, string taskId, CancellationToken ct)
-    {
-        using var response = await _http.SendAsync(
-            await AuthenticatedAsync(HttpMethod.Get, $"/api/review/sessions/{Uri.EscapeDataString(sessionId)}/audio/{Uri.EscapeDataString(taskId)}", string.Empty), ct);
-        if (!response.IsSuccessStatusCode)
+    public Task<(string ContentType, byte[] Bytes)> GetReviewAudioAsync(string sessionId, string taskId, CancellationToken ct) =>
+        RunAsync(async () =>
         {
-            throw ApiException.NotFound("placement_audio_unavailable", "That recording is not available.");
+            var recording = await productive.GetReviewRecordingAsync(sessionId, taskId, ct);
+            if (recording == null)
+            {
+                throw ApiException.NotFound("placement_audio_unavailable", "That recording is not available.");
+            }
+            return recording.Value;
+        });
+
+    private static string? TextOf(JsonElement body, string name) =>
+        body.ValueKind == JsonValueKind.Object && body.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
+            ? v.GetString()
+            : null;
+
+    public Task<JsonDocument> RescoreAsync(string sessionId, JsonElement body, CancellationToken ct) =>
+        RunAsync(async () => Doc(await productive.RescoreAsync(
+            sessionId, TextOf(body, "task_id"), TextOf(body, "rubric_version"), TextOf(body, "reason"), ct)));
+
+    private static Dictionary<string, int> TraitScores(JsonElement body, string name)
+    {
+        var map = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (body.ValueKind != JsonValueKind.Object
+            || !body.TryGetProperty(name, out var obj) || obj.ValueKind != JsonValueKind.Object)
+        {
+            throw ApiException.Validation("placement_score_invalid", $"{name} must be an object of trait scores.");
         }
-        return (response.Content.Headers.ContentType?.MediaType ?? "audio/webm",
-            await response.Content.ReadAsByteArrayAsync(ct));
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (prop.Value.ValueKind != JsonValueKind.Number || !prop.Value.TryGetInt32(out var n) || n < 0)
+            {
+                throw ApiException.Validation("placement_score_invalid",
+                    $"{name}: {prop.Name} must be a whole number from 0 to {PlacementTraits.ScoreMax}.");
+            }
+            map[prop.Name] = n;
+        }
+        return map;
     }
 
-    public Task<JsonDocument> RescoreAsync(string sessionId, object body, CancellationToken ct)
-        => SendAsync(HttpMethod.Post, $"/api/review/sessions/{Uri.EscapeDataString(sessionId)}/rescore", string.Empty, JsonContent.Create(body), ct);
-
-    public Task<JsonDocument> HumanScoreAsync(string sessionId, object body, CancellationToken ct)
-        => SendAsync(HttpMethod.Post, $"/api/review/sessions/{Uri.EscapeDataString(sessionId)}/human-score", string.Empty, JsonContent.Create(body), ct);
+    public Task<JsonDocument> HumanScoreAsync(string sessionId, JsonElement body, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            var taskId = TextOf(body, "task_id");
+            if (string.IsNullOrWhiteSpace(taskId))
+            {
+                throw ApiException.Validation("placement_score_invalid", "task_id is required.");
+            }
+            var atLower = TraitScores(body, "at_lower");
+            var atUpper = TraitScores(body, "at_upper");
+            var rationale = TextOf(body, "rationale") ?? string.Empty;
+            return Doc(await productive.HumanScoreAsync(sessionId, taskId, atLower, atUpper, rationale, ct));
+        });
 
     // ── Ops ──────────────────────────────────────────────────────────
 
-    public Task<JsonDocument> GetInventoryAsync(CancellationToken ct)
-        => SendAsync(HttpMethod.Get, "/api/admin/reports/inventory", string.Empty, null, ct);
+    public Task<JsonDocument> GetInventoryAsync(CancellationToken ct) =>
+        RunAsync(async () => Doc(await productive.GetInventoryAsync(ct)));
 
+    /// <summary>On-demand admin self-check: golden cases through the pure engine rules and
+    /// integrity checks of the shipped bank. Writes nothing, calls no AI provider.</summary>
+    public JsonDocument RunSelfCheck() => Doc(PlacementEngineSelfCheck.Run(banks.Bank));
+
+    /// <summary>Readiness of the native engine: item bank, checksums, and whether an
+    /// automated rater is configured for Speaking and Writing.</summary>
     public async Task<JsonDocument> GetReadyZAsync(CancellationToken ct)
     {
+        var (ready, checks) = assessment.GetReadiness();
+        PlacementRatingAvailability availability;
         try
         {
-            using var response = await _http.GetAsync("/readyz", ct);
-            var body = await response.Content.ReadAsStringAsync(ct);
-            return JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+            availability = await rating.GetAvailabilityAsync(ct);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return JsonDocument.Parse("{}");
+            logger.LogWarning(ex, "Placement rating availability could not be read.");
+            availability = new PlacementRatingAvailability();
         }
-    }
-
-    private async Task<JsonDocument> SendAsync(HttpMethod method, string path, string candidateUid, HttpContent? content, CancellationToken ct)
-    {
-        using var request = await AuthenticatedAsync(method, path, candidateUid, content);
-        return await SendForJsonAsync(request, path, ct);
+        return Doc(new
+        {
+            ready,
+            checks,
+            rating = availability,
+            engine = "native",
+            timestamp = clock.GetUtcNow().ToString("o"),
+        });
     }
 }

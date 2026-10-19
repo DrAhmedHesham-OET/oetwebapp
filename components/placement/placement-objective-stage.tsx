@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, RotateCcw } from 'lucide-react';
 import { reportPlacementUnitTechnical, startPlacementModule, startPlacementUnit, submitPlacementResponses, type PlacementDeliveryUnit, type PlacementModule, type PlacementTechnicalReason } from '@/lib/api/placement';
 import { readErrorMessage } from '@/lib/read-error-message';
+import { usePlacementLeaveGuard } from './placement-leave-guard';
 import { PARTS, partIndex, PRIMARY_BUTTON, SECONDARY_BUTTON } from './placement-shared';
 import { UnitAudio } from './placement-unit-audio';
 
@@ -82,6 +83,13 @@ export function ObjectiveStage({
   useEffect(() => {
     callbacksRef.current = { onProgress, onComplete };
   });
+
+  // A question on screen is an active item: leaving (header Back / Dashboard,
+  // closing the tab) asks first. Save & exit is only offered between parts.
+  usePlacementLeaveGuard(
+    unit !== null,
+    'A question is in progress. Your earlier answers are saved, but this question’s timer keeps running and the answer you have not submitted is not saved. Finish the question first, or leave and continue later.',
+  );
 
   const finish = useCallback(() => {
     if (completedRef.current) return;

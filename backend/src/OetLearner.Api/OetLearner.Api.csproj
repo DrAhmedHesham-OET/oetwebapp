@@ -149,6 +149,25 @@
   </ItemGroup>
 
   <!--
+    Native placement engine item bank (owner directive 2026-10-20). PlacementSeedBankProvider loads the
+    seed JSON and the prerecorded stimulus audio from Data/Placement at run time, so both must sit beside
+    the binaries in the build output and the publish folder. The JSON files are already default web-SDK
+    Content items, so they are only given explicit copy flags here (never a second Content item: a
+    duplicate Content include fails the build with NETSDK1022); the .mp3 files are default None items,
+    hence Update. The audio is deliberately not embedded in the assembly.
+  -->
+  <ItemGroup>
+    <None Include="Data\Placement\**\*.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+    <None Update="Data\Placement\**\*.mp3">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+
+  <!--
     Recall-set tag packs (year/source dimension, 2026-05). Loaded by
     RecallSetTagSeeder at boot to apply year/source tags to existing
     VocabularyTerm rows. Tag-only — never creates new terms.

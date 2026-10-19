@@ -3,19 +3,35 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { AlertTriangle, ArrowLeft } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState, ErrorState } from '@/components/ui/empty-error';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ResultReportCard } from '@/components/placement/result-report-card';
-import { fetchPlacementStoredResult, type PlacementResultReport } from '@/lib/api/placement';
+import { PlacementLiveReport } from '@/components/placement/placement-live-report';
+import {
+  fetchPlacementStoredResult,
+  isPlacementNotFoundError,
+  isPlacementReportProcessing,
+  type PlacementResultReport,
+} from '@/lib/api/placement';
 import { readErrorMessage } from '@/lib/read-error-message';
+
+/** A stored report that was saved while Speaking / Writing were still being
+ *  assessed (or waiting): the live result may hold the finished picture. */
+function storedReportMayBeOutdated(report: PlacementResultReport): boolean {
+  return (
+    isPlacementReportProcessing(report) ||
+    (report.skills ?? []).some((skill) => (skill.skill === 'SPK' || skill.skill === 'WRT') && skill.status !== 'measured')
+  );
+}
 
 /**
  * Standalone view of one stored placement result. The result id maps to an
  * OET-owned `PlacementResults` row; the API enforces learner ownership, so
- * another account's result is indistinguishable from a missing one.
+ * another account's result is indistinguishable from a missing one. A result
+ * that is still being assessed refreshes itself from the live session and falls
+ * back to the stored copy.
  */
 export default function PlacementResultPage() {
   const params = useParams<{ resultId: string }>();
@@ -34,7 +50,8 @@ export default function PlacementResultPage() {
       .catch((err) => {
         if (cancelled) return;
         const message = readErrorMessage(err, 'Could not load this result.');
-        if (/not_found|404/i.test(message)) {
+        // The API answers 404 `placement_result_not_found` for a missing or foreign result.
+        if (isPlacementNotFoundError(err) || /not_found|not found|404/i.test(message)) {
           setNotFound(true);
         } else {
           setError(message);
@@ -67,16 +84,32 @@ export default function PlacementResultPage() {
     <>
       {/* The result is the page's h1 block. */}
       <Card padding="lg">
-        <ResultReportCard title="Your placement result" report={report} embedded headingLevel={1} />
+        <PlacementLiveReport
+          sessionId={report.session_id || null}
+          initial={report}
+          refreshOnMount={storedReportMayBeOutdated(report)}
+          title="Your placement result"
+          embedded
+          headingLevel={1}
+        />
       </Card>
-      <div>
-        <Button asChild variant="outline" size="sm">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <Button asChild>
+          <Link href="/placement-test">
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            Retake the placement test
+          </Link>
+        </Button>
+        <Button asChild variant="outline">
           <Link href="/placement-test/history">
             <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
             Back to your placement history
           </Link>
         </Button>
       </div>
+      <p className="text-xs text-muted">
+        Retest after focused study. A retake gives you a fresh attempt, and your history keeps every attempt.
+      </p>
     </>
   );
 }
