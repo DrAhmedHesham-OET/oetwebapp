@@ -146,6 +146,25 @@ if (flag('smoke')) {
   process.exit(0);
 }
 
+const loadText0 = (load) =>
+  `learner AI operations active now: ${load.blockingNow}; all queued/leased/retrying: ${load.operations.map((o) =>
+    `${o.feature}/${o.state}/${o.resourceType ?? '?'} x${o.count} (updated ${o.newestUpdatedMinutesAgo ?? '?'}-${o.oldestUpdatedMinutesAgo} min ago; null leases ${o.nullLeases ?? '?'}; lease expires in ${o.leaseExpiresInMinutesMin ?? '-'}..${o.leaseExpiresInMinutesMax ?? '-'} min)`).join(', ') || 'none'}`;
+
+// ── --probe: ask the API once whether the running run can start its next grade, and print what it yielded to ──
+if (flag('probe')) {
+  const runs = await api('GET', '/runs');
+  const running = (runs.json ?? []).find((r) => r.status === 'running');
+  if (!running) {
+    console.log('no run is running');
+    process.exit(0);
+  }
+  const next = await api('POST', `/runs/${encodeURIComponent(running.id)}/next`);
+  const probe = `${running.id}: ${next.json?.state ?? `HTTP ${next.status}`} ${next.json?.progress ? line(next.json.progress) : ''}${next.json?.learnerLoad ? ` | ${loadText0(next.json.learnerLoad)}` : ''}`;
+  console.log(probe);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Speaking grader calibration: probe\n\n\`\`\`\n${probe}\n\`\`\`\n`);
+  process.exit(0);
+}
+
 // ── --status: progress of the newest runs (counts and ids only; starts nothing) ──
 if (flag('status')) {
   const runs = await api('GET', '/runs');
@@ -246,7 +265,7 @@ while (Date.now() < deadline) {
   // A yield says what it yielded to (counts only), so a pilot that waits can be explained instead of guessed at.
   const load = state === 'yield' ? next.json.learnerLoad : null;
   const loadText = load
-    ? ` | learner AI operations active now: ${load.blockingNow}; all queued/leased/retrying: ${load.operations.map((o) => `${o.feature}/${o.state} x${o.count} (oldest updated ${o.oldestUpdatedMinutesAgo} min ago)`).join(', ') || 'none'}`
+    ? ` | ${loadText0(load)}`
     : '';
   const text = `${state}: ${line(next.json.progress)}${loadText}`;
   if (text !== lastLine) {

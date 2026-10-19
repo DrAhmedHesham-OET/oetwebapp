@@ -48,6 +48,11 @@ on:
         description: 'With list: marks to find, as "i,f,a,g,rb,pp,st,ig,gi:overall" (nine criteria in report order), semicolon-separated for several'
         required: false
         default: ''
+      probe:
+        description: 'Read-only-ish: ask the API once whether the running run can start its next grade and print what it yielded to (counts only)'
+        required: false
+        default: false
+        type: boolean
       status:
         description: 'Read-only: print the progress counts of the newest runs; starts no run and does not wait for a running one'
         required: false
@@ -81,7 +86,7 @@ permissions:
 
 # A run that grades is serialized (the API allows one at a time); a read-only status/list/compare never waits behind one.
 concurrency:
-  group: speaking-grader-calibration${{ (inputs.status || inputs.list || inputs.compare) && format('-read-{0}', github.run_id) || '' }}
+  group: speaking-grader-calibration${{ (inputs.status || inputs.probe || inputs.list || inputs.compare) && format('-read-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -106,6 +111,7 @@ jobs:
           PILOT: ${{ inputs.pilot }}
           SAMPLE: ${{ inputs.sample }}
           STATUS: ${{ inputs.status }}
+          PROBE: ${{ inputs.probe }}
           LIST: ${{ inputs.list }}
           EXPECT: ${{ inputs.expect }}
           COMPARE: ${{ inputs.compare }}
@@ -117,6 +123,7 @@ jobs:
           ARGS="--repeats ${REPEATS:-2} --max-minutes ${MAX_MINUTES:-330}"
           if [ -n "$SAMPLE" ]; then ARGS="$ARGS --sample $SAMPLE"; fi
           if [ "$STATUS" = "true" ]; then ARGS="$ARGS --status"; fi
+          if [ "$PROBE" = "true" ]; then ARGS="$ARGS --probe"; fi
           if [ "$LIST" = "true" ]; then ARGS="$ARGS --list"; fi
           if [ -n "$EXPECT" ]; then
             IFS=';' read -ra EXPECTS <<< "$EXPECT"

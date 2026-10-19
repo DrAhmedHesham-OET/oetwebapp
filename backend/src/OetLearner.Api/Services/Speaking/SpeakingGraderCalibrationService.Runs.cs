@@ -210,13 +210,23 @@ public sealed partial class SpeakingGraderCalibrationService
         if (blockingNow > 0)
         {
             var groups = await learnerOps
-                .GroupBy(o => new { o.FeatureCode, o.State })
-                .Select(g => new { g.Key.FeatureCode, g.Key.State, Count = g.Count(), Oldest = g.Min(o => o.UpdatedAt) })
+                .GroupBy(o => new { o.FeatureCode, o.State, o.ResourceType })
+                .Select(g => new
+                {
+                    g.Key.FeatureCode, g.Key.State, g.Key.ResourceType, Count = g.Count(),
+                    Oldest = g.Min(o => o.UpdatedAt), Newest = g.Max(o => o.UpdatedAt),
+                    NullLeases = g.Count(o => o.LeaseExpiresAt == null),
+                    LeaseMin = g.Min(o => o.LeaseExpiresAt), LeaseMax = g.Max(o => o.LeaseExpiresAt),
+                })
                 .ToListAsync(ct);
+            static int Minutes(TimeSpan span) => (int)Math.Round(span.TotalMinutes);
             return new SpeakingGraderCalibrationNext("yield", null, Progress(grades), new SpeakingGraderCalibrationLearnerLoad(
                 blockingNow,
                 groups.Select(g => new SpeakingGraderCalibrationLearnerOps(
-                    g.FeatureCode, g.State.ToString(), g.Count, (int)Math.Max(0, (now - g.Oldest).TotalMinutes))).ToList()));
+                    g.FeatureCode, g.State.ToString(), g.Count, Math.Max(0, Minutes(now - g.Oldest)),
+                    g.ResourceType, Math.Max(0, Minutes(now - g.Newest)), g.NullLeases,
+                    g.LeaseMin is { } lo ? Minutes(lo - now) : null,
+                    g.LeaseMax is { } hi ? Minutes(hi - now) : null)).ToList()));
         }
 
         next.Attempts++;

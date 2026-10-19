@@ -206,7 +206,10 @@ public sealed record SpeakingGraderCalibrationRunView(
 
 /// <summary>One group of learner AI operations (counts only): the feature, the operation state, how many, and how many minutes ago
 /// the oldest was last updated (an operation that old is stale, not busy).</summary>
-public sealed record SpeakingGraderCalibrationLearnerOps(string Feature, string State, int Count, int OldestUpdatedMinutesAgo);
+public sealed record SpeakingGraderCalibrationLearnerOps(
+    string Feature, string State, int Count, int OldestUpdatedMinutesAgo,
+    string? ResourceType = null, int? NewestUpdatedMinutesAgo = null, int? NullLeases = null,
+    int? LeaseExpiresInMinutesMin = null, int? LeaseExpiresInMinutesMax = null);
 
 /// <summary>Why a calibration grade yielded: <c>BlockingNow</c> learner operations are genuinely active (leased with a live lease, or
 /// due within minutes and recently updated), and <c>Operations</c> lists every queued, leased or retrying learner operation.</summary>
