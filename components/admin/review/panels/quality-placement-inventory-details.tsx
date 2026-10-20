@@ -397,6 +397,7 @@ const REVIEW_LABEL: Record<string, string> = {
   pending: 'Pending',
   author_checked: 'Author checked',
   passed: 'Passed',
+  owner_approved: 'Owner approved',
   not_applicable: 'Not applicable',
 };
 
@@ -405,7 +406,7 @@ function reviewLabel(value: string): string {
 }
 
 function reviewVariant(value: string): 'success' | 'warning' | 'slate' {
-  if (value === 'passed') return 'success';
+  if (value === 'passed' || value === 'owner_approved') return 'success';
   if (value === 'not_applicable') return 'slate';
   return 'warning';
 }

@@ -13,8 +13,8 @@
         "key_rationale": "author_checked",
         "bias_cultural": "author_checked",
         "audio_qc": "not_applicable",
-        "expert_signoff": "pending",
-        "notes": "The author checked every key against its stem and wrote the rationale, then an independent reviewer audited every item for a second defensible answer, band fit and bias, and the findings were applied. No human expert has reviewed this pack and nothing in it is calibrated: difficulty is by authoring intent only, like the pilot bank."
+        "expert_signoff": "owner_approved",
+        "notes": "The author checked every key against its stem and wrote the rationale, then an independent reviewer audited every item for a second defensible answer, band fit and bias, and the findings were applied. The owner approved this pack for all candidates on 21 Oct 2026. No independent human expert has reviewed it and nothing in it is calibrated."
       }
     },
     {
@@ -29,8 +29,8 @@
         "key_rationale": "author_checked",
         "bias_cultural": "author_checked",
         "audio_qc": "not_applicable",
-        "expert_signoff": "pending",
-        "notes": "The author checked every key against its text and wrote the rationale, then an independent reviewer audited every item and the findings were applied. No human expert has reviewed this pack and nothing in it is calibrated."
+        "expert_signoff": "owner_approved",
+        "notes": "The author checked every key against its text and wrote the rationale, then an independent reviewer audited every item and the findings were applied. The owner approved this pack for all candidates on 21 Oct 2026. No independent human expert has reviewed it and nothing in it is calibrated."
       }
     },
     {
@@ -45,8 +45,8 @@
         "key_rationale": "not_applicable",
         "bias_cultural": "author_checked",
         "audio_qc": "not_applicable",
-        "expert_signoff": "pending",
-        "notes": "Prompts are profession-neutral, supply any source text they refer to, and were audited by an independent reviewer whose findings were applied. No human expert has reviewed this pack and nothing in it is calibrated."
+        "expert_signoff": "owner_approved",
+        "notes": "Prompts are profession-neutral, supply any source text they refer to, and were audited by an independent reviewer whose findings were applied. The owner approved this pack for all candidates on 21 Oct 2026. No independent human expert has reviewed it and nothing in it is calibrated."
       }
     },
     {
@@ -61,8 +61,8 @@
         "key_rationale": "author_checked",
         "bias_cultural": "author_checked",
         "audio_qc": "pending",
-        "expert_signoff": "pending",
-        "notes": "Scripts and questions were written by the author and audited by independent reviewers in four passes (three full, one focused on the final changes), with a rewrite after each; every finding was applied (answer-length tells, answers leaking into the sibling question, weak or extreme distractors, C1/C2 items that tested stated facts, profession- and region-specific wording, topic concentration, mislabelled foci). The audio does not exist yet: each recording is switched on only when a person has listened to a generated clip of it and approved it. No human expert has reviewed this pack and nothing in it is calibrated."
+        "expert_signoff": "owner_approved",
+        "notes": "Scripts and questions were written by the author and audited by independent reviewers in four passes (three full, one focused on the final changes), with a rewrite after each; every finding was applied (answer-length tells, answers leaking into the sibling question, weak or extreme distractors, C1/C2 items that tested stated facts, profession- and region-specific wording, topic concentration, mislabelled foci). The audio does not exist yet: each recording is switched on only when a person has listened to a generated clip of it and approved it. The owner approved this pack for all candidates on 21 Oct 2026. No independent human expert has reviewed it and nothing in it is calibrated. Its clips are made and approved from the bulk run on Admin > Placement > Listening audio and accents."
       }
     },
     {
@@ -77,8 +77,8 @@
         "key_rationale": "not_applicable",
         "bias_cultural": "author_checked",
         "audio_qc": "pending",
-        "expert_signoff": "pending",
-        "notes": "Prompts are profession-neutral and mirror the difficulty of their pilot twins by authoring intent. An independent reviewer compared every task with its pilot twin for difficulty, overlap, neutrality and mechanics, and every finding was applied before the SHA was recorded. No human expert has reviewed this pack and nothing in it is calibrated."
+        "expert_signoff": "owner_approved",
+        "notes": "Prompts are profession-neutral and mirror the difficulty of their pilot twins by authoring intent. An independent reviewer compared every task with its pilot twin for difficulty, overlap, neutrality and mechanics, and every finding was applied before the SHA was recorded. The owner approved this pack for all candidates on 21 Oct 2026. No independent human expert has reviewed it and nothing in it is calibrated. Its clips are made and approved from the bulk run on Admin > Placement > Listening audio and accents."
       }
     }
   ]

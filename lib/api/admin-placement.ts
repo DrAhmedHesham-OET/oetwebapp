@@ -824,6 +824,53 @@ export async function setPlacementAudioVariantStatus(
   return toAudioVariant(row ?? {});
 }
 
+/** One voice set of a bulk run: an accent and one voice per speaker. */
+export interface BulkPlacementAudioSet {
+  accent: string;
+  voiceIds: string[];
+}
+
+export interface BulkPlacementAudioStep {
+  /** Recordings handled by this request. */
+  processed: string[];
+  /** Recordings still to do after this request. */
+  remaining: number;
+  /** Recordings without playable audio when the run began this step. */
+  total: number;
+  approved: boolean;
+}
+
+/**
+ * One step of "make every missing clip": makes (and, when asked, approves) a clip for the next few recordings that
+ * have no playable audio. Call repeatedly until `remaining` is 0. Approving needs `acceptWithoutListening`.
+ */
+export async function bulkPlacementAudioStep(input: {
+  sets: BulkPlacementAudioSet[];
+  approve: boolean;
+  acceptWithoutListening: boolean;
+}): Promise<BulkPlacementAudioStep> {
+  const row = await apiRequest<ApiRecord>(
+    '/v1/admin/placement/audio/bulk',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        sets: input.sets,
+        approve: input.approve,
+        acceptWithoutListening: input.acceptWithoutListening,
+        batchSize: 2,
+      }),
+    },
+    { timeoutMs: 240_000, maxRetries: 0 },
+  );
+  const record = row ?? {};
+  return {
+    processed: (Array.isArray(record.processed) ? record.processed : []).filter((id): id is string => typeof id === 'string'),
+    remaining: toCount(record.remaining),
+    total: toCount(record.total),
+    approved: record.approved === true,
+  };
+}
+
 /**
  * API path of a variant's audio for the admin player. The route is Bearer-authorised, so fetch it with
  * `fetchAuthorizedObjectUrl` and play the object URL (a bare `<audio src>` cannot send the token).

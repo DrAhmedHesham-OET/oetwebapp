@@ -11,6 +11,7 @@ import { InlineAlert } from '@/components/ui/alert';
 import { fetchAuthorizedObjectUrl } from '@/lib/api/binary';
 import { readErrorMessage } from '@/lib/read-error-message';
 import {
+  bulkPlacementAudioStep,
   fetchPlacementAudio,
   fetchPlacementVoices,
   generatePlacementAudioVariant,
@@ -359,6 +360,201 @@ function AssetRow({
   );
 }
 
+type BulkSet = { accent: string; voiceA: string; voiceB: string };
+
+const emptyBulkSet = (): BulkSet => ({ accent: '', voiceA: '', voiceB: '' });
+
+const bulkSetComplete = (set: BulkSet) => set.accent.trim().length >= 2 && set.voiceA !== '' && set.voiceB !== '';
+
+function BulkSetFields({
+  title,
+  value,
+  onChange,
+  voices,
+  listId,
+}: {
+  title: string;
+  value: BulkSet;
+  onChange: (next: BulkSet) => void;
+  voices: PlacementVoice[] | null;
+  listId: string;
+}) {
+  const options = (
+    <>
+      <option value="">Choose a voice…</option>
+      {(voices ?? []).map((voice) => (
+        <option key={voice.voiceId} value={voice.voiceId}>
+          {voiceLabel(voice)}
+        </option>
+      ))}
+    </>
+  );
+  const pick = (key: 'voiceA' | 'voiceB', voiceId: string) => {
+    const picked = voices?.find((voice) => voice.voiceId === voiceId);
+    onChange({
+      ...value,
+      [key]: voiceId,
+      accent: value.accent.trim() === '' && picked?.accent ? titleCase(picked.accent) : value.accent,
+    });
+  };
+  return (
+    <div className="space-y-2 rounded-lg border border-border p-3">
+      <p className="text-xs font-medium text-navy">{title}</p>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <div className="space-y-1">
+          <label className="text-xs text-muted" htmlFor={`${listId}-accent`}>
+            Accent
+          </label>
+          <Input
+            id={`${listId}-accent`}
+            list={`${listId}-list`}
+            value={value.accent}
+            maxLength={40}
+            onChange={(event) => onChange({ ...value, accent: event.target.value })}
+            placeholder="For example British"
+          />
+          <datalist id={`${listId}-list`}>
+            {ACCENT_SUGGESTIONS.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs text-muted" htmlFor={`${listId}-a`}>
+            Voice for speaker A (and single voices)
+          </label>
+          <select
+            id={`${listId}-a`}
+            className="min-h-9 w-full rounded-lg border border-border bg-surface px-2 text-sm text-navy"
+            value={value.voiceA}
+            onChange={(event) => pick('voiceA', event.target.value)}
+          >
+            {options}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs text-muted" htmlFor={`${listId}-b`}>
+            Voice for speaker B
+          </label>
+          <select
+            id={`${listId}-b`}
+            className="min-h-9 w-full rounded-lg border border-border bg-surface px-2 text-sm text-navy"
+            value={value.voiceB}
+            onChange={(event) => pick('voiceB', event.target.value)}
+          >
+            {options}
+          </select>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The one-click path: make a clip for every recording that has no playable audio (the pack Listening recordings and
+ * Speaking prompts) and, when ticked, approve them all. Several voice sets are used in turn, so one run also gives
+ * accent variety. The page repeats a short request until nothing is left, so a run can be stopped and resumed.
+ */
+function BulkPanel({
+  waiting,
+  configured,
+  voices,
+  voicesError,
+  onNeedVoices,
+  onDone,
+}: {
+  waiting: number;
+  configured: boolean;
+  voices: PlacementVoice[] | null;
+  voicesError: string | null;
+  onNeedVoices: () => void;
+  onDone: () => void;
+}) {
+  const [first, setFirst] = useState<BulkSet>(emptyBulkSet);
+  const [second, setSecond] = useState<BulkSet>(emptyBulkSet);
+  const [approve, setApprove] = useState(true);
+  const [accept, setAccept] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{ remaining: number; total: number } | null>(null);
+  const [finished, setFinished] = useState(false);
+
+  useEffect(() => {
+    onNeedVoices();
+  }, [onNeedVoices]);
+
+  const ready = configured && bulkSetComplete(first) && (!approve || accept);
+
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    setFinished(false);
+    const sets = [first, ...(bulkSetComplete(second) ? [second] : [])].map((set) => ({
+      accent: set.accent.trim(),
+      voiceIds: [set.voiceA, set.voiceB],
+    }));
+    try {
+      for (let step = 0; step < 80; step += 1) {
+        const result = await bulkPlacementAudioStep({ sets, approve, acceptWithoutListening: accept });
+        setProgress({ remaining: result.remaining, total: result.total });
+        if (result.remaining <= 0 || result.processed.length === 0) break;
+      }
+      setFinished(true);
+    } catch (err) {
+      setError(readErrorMessage(err, 'The run stopped. Run it again to continue where it stopped.'));
+    } finally {
+      setBusy(false);
+      onDone();
+    }
+  };
+
+  return (
+    <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm font-medium text-navy">Make every missing clip in one run</p>
+        <Badge variant="warning">{waiting} recording{waiting === 1 ? '' : 's'} without audio</Badge>
+      </div>
+      <p className="text-xs text-muted">
+        Recordings that ship no audio (the alternate Listening recordings and Speaking prompts) stay out of candidates&apos; tests
+        until they have an approved clip. This makes a clip for each in the voices below (a second voice set is used in
+        turn for accent variety) and can approve them all at once.
+      </p>
+      {!configured ? (
+        <InlineAlert variant="warning">Add the ElevenLabs API key under Admin &gt; Voice design first.</InlineAlert>
+      ) : null}
+      {voicesError ? <p className="text-xs text-danger-strong">{voicesError}</p> : null}
+      <BulkSetFields title="Voice set 1 (required)" value={first} onChange={setFirst} voices={voices} listId="bulk-set-1" />
+      <BulkSetFields title="Voice set 2 (optional, for a second accent)" value={second} onChange={setSecond} voices={voices} listId="bulk-set-2" />
+      <label className="flex items-start gap-2 text-xs text-navy">
+        <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={approve} onChange={(event) => setApprove(event.target.checked)} />
+        <span>Approve every clip for candidates as it is made (otherwise they wait for review one by one below).</span>
+      </label>
+      {approve ? (
+        <label className="flex items-start gap-2 text-xs text-navy">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={accept} onChange={(event) => setAccept(event.target.checked)} />
+          <span>I accept approving these clips without listening to each one. This is recorded against my name.</span>
+        </label>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button size="sm" disabled={busy || !ready} onClick={() => void run()}>
+          {busy ? 'Working… keep this page open' : approve ? 'Make and approve every clip' : 'Make every clip'}
+        </Button>
+        {progress ? (
+          <span className="text-xs text-muted">
+            {Math.max(0, progress.total - progress.remaining)} of {progress.total} done
+          </span>
+        ) : null}
+        {finished ? <span className="text-xs text-success-strong">Finished. Every recording now has audio.</span> : null}
+      </div>
+      {error ? (
+        <p role="alert" className="text-xs text-danger-strong">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function PlacementAudioCard() {
   const [overview, setOverview] = useState<PlacementAudioOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -389,6 +585,7 @@ export function PlacementAudioCard() {
   }, [voices, voicesError, voicesRequested]);
 
   const assets = overview?.assets ?? [];
+  const waitingForAudio = assets.filter((asset) => !asset.playable).length;
   const withApproved = assets.filter((asset) => asset.variants.some((variant) => variant.status === 'approved')).length;
   const toReview = assets.reduce((sum, asset) => sum + asset.variants.filter((variant) => variant.status === 'pending').length, 0);
 
@@ -418,6 +615,16 @@ export function PlacementAudioCard() {
                 The voice provider (ElevenLabs) has no API key yet, so new clips cannot be made. Add the key under Admin &gt;
                 Voice design. Clips that already exist can still be reviewed.
               </InlineAlert>
+            ) : null}
+            {waitingForAudio > 0 ? (
+              <BulkPanel
+                waiting={waitingForAudio}
+                configured={overview.configured}
+                voices={voices}
+                voicesError={voicesError}
+                onNeedVoices={needVoices}
+                onDone={load}
+              />
             ) : null}
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
               <span>

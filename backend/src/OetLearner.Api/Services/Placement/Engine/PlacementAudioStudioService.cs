@@ -290,15 +290,7 @@ public sealed class PlacementAudioStudioService
         return bytes;
     }
 
-    /// <summary>Make a new PENDING variant of an asset's script in the chosen accent and voices. A person must
-    /// listen and approve it before any candidate hears it.</summary>
-    public async Task<PlacementAudioVariant> GenerateAsync(
-        string assetId,
-        string accent,
-        IReadOnlyList<string> voiceIds,
-        string? label,
-        PlacementActor actor,
-        CancellationToken ct)
+    private static string NormalizeAccent(string? accent)
     {
         var cleanAccent = (accent ?? string.Empty).Trim();
         if (cleanAccent.Length < 2 || cleanAccent.Length > 40 || !cleanAccent.All(c => char.IsLetter(c) || c == ' ' || c == '-'))
@@ -306,7 +298,11 @@ public sealed class PlacementAudioStudioService
             throw ApiException.Validation(
                 "placement_audio_accent_invalid", "Give the accent as a short plain label, for example British, Australian or Indian.");
         }
+        return cleanAccent;
+    }
 
+    private static List<string> NormalizeVoices(IReadOnlyList<string>? voiceIds)
+    {
         var voices = (voiceIds ?? Array.Empty<string>())
             .Select(v => (v ?? string.Empty).Trim())
             .Where(v => v.Length > 0)
@@ -316,7 +312,31 @@ public sealed class PlacementAudioStudioService
         {
             throw ApiException.Validation("placement_audio_voice_invalid", "Choose one voice for each speaker (at most four).");
         }
+        return voices;
+    }
 
+    private async Task<ConversationOptions> RequireOptionsAsync(CancellationToken ct)
+    {
+        var options = await _options.GetAsync(ct);
+        if (string.IsNullOrWhiteSpace(options.ElevenLabsApiKey))
+        {
+            throw ApiException.Conflict("placement_audio_not_configured", "ElevenLabs is not configured. Add its API key under Admin > Voice design first.");
+        }
+        return options;
+    }
+
+    /// <summary>Make a new PENDING variant of an asset's script in the chosen accent and voices. Approval is a
+    /// separate step (<see cref="SetStatusAsync"/>, or the bulk run below).</summary>
+    public async Task<PlacementAudioVariant> GenerateAsync(
+        string assetId,
+        string accent,
+        IReadOnlyList<string> voiceIds,
+        string? label,
+        PlacementActor actor,
+        CancellationToken ct)
+    {
+        var cleanAccent = NormalizeAccent(accent);
+        var voices = NormalizeVoices(voiceIds);
         var cleanLabel = string.IsNullOrWhiteSpace(label) ? null : label.Trim();
         if (cleanLabel is { Length: > 80 })
         {
@@ -326,12 +346,20 @@ public sealed class PlacementAudioStudioService
         var asset = Assets().FirstOrDefault(a => string.Equals(a.AssetId, assetId, StringComparison.Ordinal))
             ?? throw ApiException.NotFound("placement_audio_asset_not_found", "That recording does not exist.");
 
-        var options = await _options.GetAsync(ct);
-        if (string.IsNullOrWhiteSpace(options.ElevenLabsApiKey))
-        {
-            throw ApiException.Conflict("placement_audio_not_configured", "ElevenLabs is not configured. Add its API key under Admin > Voice design first.");
-        }
+        var options = await RequireOptionsAsync(ct);
+        return await MakeVariantAsync(asset, cleanAccent, voices, cleanLabel, options, actor, ct);
+    }
 
+    private async Task<PlacementAudioVariant> MakeVariantAsync(
+        AudioAsset asset,
+        string cleanAccent,
+        List<string> voices,
+        string? cleanLabel,
+        ConversationOptions options,
+        PlacementActor actor,
+        CancellationToken ct)
+    {
+        var assetId = asset.AssetId;
         var segments = SplitSegments(asset.Script);
         if (segments.Count == 0 || segments.Count > MaxSegments)
         {
@@ -383,9 +411,90 @@ public sealed class PlacementAudioStudioService
         }, ct);
 
         _logger.LogInformation(
-            "Placement audio variant {VariantId} made for {AssetId} ({Accent}, {Seconds}s); awaiting approval.",
+            "Placement audio variant {VariantId} made for {AssetId} ({Accent}, {Seconds}s).",
             variantId, assetId, cleanAccent, variant.DurationSec);
         return variant;
+    }
+
+    /// <summary>Recordings per bulk request: a request must finish well inside the gateway timeout.</summary>
+    public const int MaxBulkBatch = 3;
+
+    /// <summary>One step of "make every missing clip" (the owner's one-click path): for the recordings that have no
+    /// playable audio (a pack recording or Speaking prompt ships none), make a clip in the given accent and voices
+    /// and, when asked, approve it. Several voice sets are used round-robin so one run gives accent variety. The
+    /// caller repeats the call until nothing remains, so a run can be resumed and each request stays short.
+    /// Approving without listening to each clip needs the admin's explicit acknowledgement; the endpoint audits it.</summary>
+    public async Task<object> GenerateBatchAsync(
+        IReadOnlyList<(string? Accent, IReadOnlyList<string>? VoiceIds)> sets,
+        bool approve,
+        bool acceptWithoutListening,
+        int batchSize,
+        PlacementActor actor,
+        CancellationToken ct)
+    {
+        if (sets == null || sets.Count < 1 || sets.Count > 3)
+        {
+            throw ApiException.Validation("placement_audio_bulk_sets_invalid", "Give one to three voice sets (an accent and a voice for each speaker).");
+        }
+        var cleanSets = sets.Select(s => (Accent: NormalizeAccent(s.Accent), Voices: NormalizeVoices(s.VoiceIds))).ToList();
+        if (approve && !acceptWithoutListening)
+        {
+            throw ApiException.Validation(
+                "placement_audio_bulk_ack_required",
+                "Approving every clip at once needs your confirmation that you accept clips you have not each listened to.");
+        }
+
+        var options = await RequireOptionsAsync(ct);
+        var variants = _catalog.Snapshot();
+        var targets = Assets()
+            .Where(a => !a.ShippedAudio && !_catalog.HasApproved(a.AssetId))
+            .OrderBy(a => a.AssetId, StringComparer.Ordinal)
+            .ToList();
+        PlacementAudioVariant? NewestPending(string assetId) => variants
+            .Where(v => string.Equals(v.AssetId, assetId, StringComparison.Ordinal)
+                && string.Equals(v.Status, PlacementAudioStatus.Pending, StringComparison.Ordinal))
+            .OrderByDescending(v => v.CreatedAt, StringComparer.Ordinal)
+            .FirstOrDefault();
+        // Making clips only: a recording that already has a pending clip is waiting for review, not for another clip.
+        var work = approve ? targets : targets.Where(a => NewestPending(a.AssetId) == null).ToList();
+
+        var processed = new List<string>();
+        foreach (var asset in work.Take(Math.Clamp(batchSize, 1, MaxBulkBatch)))
+        {
+            ct.ThrowIfCancellationRequested();
+            var variant = approve ? NewestPending(asset.AssetId) : null;
+            if (variant == null)
+            {
+                var set = cleanSets[targets.IndexOf(asset) % cleanSets.Count];
+                variant = await MakeVariantAsync(
+                    asset, set.Accent, set.Voices, approve ? "Bulk run, approved without listening" : "Bulk run", options, actor, ct);
+            }
+            if (approve)
+            {
+                var variantId = variant.VariantId;
+                await _catalog.MutateAsync(list =>
+                {
+                    var found = list.First(v => string.Equals(v.VariantId, variantId, StringComparison.Ordinal));
+                    found.Status = PlacementAudioStatus.Approved;
+                    found.ReviewedAt = Now();
+                    found.ReviewedBy = actor.Name ?? actor.Id;
+                    if (string.IsNullOrEmpty(found.Label))
+                    {
+                        found.Label = "Approved in bulk without listening";
+                    }
+                    return 0;
+                }, ct);
+            }
+            processed.Add(asset.AssetId);
+        }
+
+        return new
+        {
+            processed,
+            remaining = work.Count - processed.Count,
+            total = targets.Count,
+            approved = approve,
+        };
     }
 
     /// <summary>Approve, reject or return to pending. Approval needs the reviewer to confirm that they

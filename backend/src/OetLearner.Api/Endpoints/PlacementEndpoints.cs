@@ -582,6 +582,30 @@ public static class PlacementEndpoints
             return Results.Ok(variant);
         }).WithAdminWrite("AdminReviewOps");
 
+        // One step of "make every missing clip": the recordings with no playable audio get a clip in the given
+        // accents and voices and, when the admin confirms, are approved at once. The page repeats this call
+        // until nothing remains. Admin click only; audited.
+        adminPlacement.MapPost("/audio/bulk", async Task<IResult> (
+            HttpContext http, LearnerDbContext db, TimeProvider clock, PlacementAudioStudioService studio,
+            [FromBody] PlacementAudioBulkRequest request, CancellationToken ct) =>
+        {
+            var sets = (request.Sets ?? new List<PlacementAudioBulkSet>())
+                .Select(set => ((string?)set.Accent, (IReadOnlyList<string>?)set.VoiceIds))
+                .ToList();
+            var approve = request.Approve ?? false;
+            var result = await studio.GenerateBatchAsync(
+                sets,
+                approve,
+                request.AcceptWithoutListening ?? false,
+                request.BatchSize ?? 2,
+                new PlacementActor(http.UserId(), http.AdminName()),
+                ct);
+            AddPlacementAuditEvent(db, http, approve ? "PlacementAudioBulkApproved" : "PlacementAudioBulkMade", "PlacementAudio", "bulk",
+                clock.GetUtcNow(), new { approve, voiceSets = sets.Count, acceptedWithoutListening = approve });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(result);
+        }).WithAdminWrite("AdminReviewOps").RequireRateLimiting("PerUserWrite");
+
         adminPlacement.MapGet("/audio/variants/{variantId}/content", async Task<IResult> (
             PlacementAudioStudioService studio, string variantId, CancellationToken ct) =>
         {
@@ -983,6 +1007,10 @@ public sealed record PlacementPackStateRequest(bool Enabled, string? Reason);
 public sealed record PlacementAudioGenerateRequest(string? Accent, List<string>? VoiceIds, string? Label);
 /// <summary>Admin request to approve, reject or return an audio variant to pending. Approval needs Listened.</summary>
 public sealed record PlacementAudioStateRequest(string? Status, bool? Listened);
+/// <summary>One voice set of a bulk run: an accent and one voice per speaker.</summary>
+public sealed record PlacementAudioBulkSet(string? Accent, List<string>? VoiceIds);
+/// <summary>Admin request for one step of "make every missing clip". Approve needs AcceptWithoutListening.</summary>
+public sealed record PlacementAudioBulkRequest(List<PlacementAudioBulkSet>? Sets, bool? Approve, bool? AcceptWithoutListening, int? BatchSize);
 public sealed record PlacementUnitTechnicalRequest(string? Reason)
 {
     /// <summary>Mirrors the engine's accepted reasons; anything else is
