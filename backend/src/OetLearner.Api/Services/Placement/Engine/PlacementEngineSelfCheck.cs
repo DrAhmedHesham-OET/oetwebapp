@@ -15,7 +15,7 @@ public sealed class PlacementSelfCheckReport
     [JsonPropertyName("passed")] public int Passed { get; set; }
     [JsonPropertyName("failed")] public int Failed { get; set; }
     [JsonPropertyName("ok")] public bool Ok { get; set; }
-    [JsonPropertyName("engine_version")] public string EngineVersion { get; set; } = "native-2.0.0-beta";
+    [JsonPropertyName("engine_version")] public string EngineVersion { get; set; } = "native-" + PlacementMethod.Version;
     [JsonPropertyName("ruleset_version")] public string RulesetVersion { get; set; } = "unknown";
     [JsonPropertyName("checks")] public List<PlacementSelfCheckItem> Checks { get; set; } = new();
 }
@@ -58,10 +58,12 @@ public static class PlacementEngineSelfCheck
             var problems = bank.ReadinessProblems();
             return (problems.Count == 0, problems.Count == 0 ? "no problems" : string.Join("; ", problems));
         });
-        Check("bank: pilot manifest counts", () =>
+        Check("bank: at least the pilot bank is present", () =>
         {
-            var ok = bank.LsItems.Count == 53 && bank.RdItems.Count == 42 && bank.LsnItems.Count == 42
-                && bank.SpeakingTasks.Count == 48 && bank.WritingTasks.Count == 24
+            // Floors, not equalities: the bank is expected to grow (parallel forms), and growth must not
+            // turn this check red. Every item must still have its own key.
+            var ok = bank.LsItems.Count >= 53 && bank.RdItems.Count >= 42 && bank.LsnItems.Count >= 42
+                && bank.SpeakingTasks.Count >= 48 && bank.WritingTasks.Count >= 24
                 && bank.RestrictedKeys.Count == bank.LsItems.Count + bank.RdItems.Count + bank.LsnItems.Count;
             return (ok, $"LS {bank.LsItems.Count}, RD {bank.RdItems.Count}, LSN {bank.LsnItems.Count}, SPK {bank.SpeakingTasks.Count}, WRT {bank.WritingTasks.Count}, keys {bank.RestrictedKeys.Count}");
         });
@@ -361,6 +363,103 @@ public static class PlacementEngineSelfCheck
             });
             return (b.Vocabulary.Total == 2 && b.Vocabulary.Correct == 2 && b.Grammar.Total == 2 && b.Grammar.Correct == 1,
                 $"vocabulary {b.Vocabulary.Correct}/{b.Vocabulary.Total}, grammar {b.Grammar.Correct}/{b.Grammar.Total}");
+        });
+
+        // ── Method 2.1.0-beta: the owner's closure specification ────────────
+        Check("taxonomy: six traits per productive skill and the owner's sub-skill groups", () =>
+        {
+            var session = new PlacementSessionState { SessionId = "ses_selfcheck", MethodVersion = PlacementMethod.Version };
+            session.SpkState.Ratings.Add(Rating("SPK", 3, 3, PlacementTraits.Speaking));
+            session.WrtState.Ratings.Add(Rating("WRT", 3, 3, PlacementTraits.Writing));
+            var groups = PlacementReportEnricher.BuildSubskills(session, id => bank.FindItem(id));
+
+            string[] Keys(string skill) => groups.FirstOrDefault(g => g.Skill == skill)?.Items.Select(i => i.Key).ToArray() ?? Array.Empty<string>();
+            var rd = Keys("RD");
+            var lsn = Keys("LSN");
+            var spk = Keys("SPK");
+            var wrt = Keys("WRT");
+            var ok = rd.SequenceEqual(new[] { "detail", "gist", "inference", "cohesion", "synthesis", "stance" })
+                && lsn.SequenceEqual(new[] { "detail", "gist", "inference", "attitude", "discourse", "synthesis" })
+                && spk.SequenceEqual(new[] { "intelligibility", "fluency", "grammar", "vocabulary", "coherence", "communication" })
+                && wrt.SequenceEqual(new[] { "task_fulfilment", "organisation", "cohesion", "grammar", "vocabulary", "register" });
+            return (ok, $"RD {rd.Length}, LSN {lsn.Length}, SPK {spk.Length}, WRT {wrt.Length}");
+        });
+        Check("taxonomy: a result scored under the five-trait rubric keeps its own traits", () =>
+        {
+            var session = new PlacementSessionState { SessionId = "ses_selfcheck" };
+            var legacy = Rating("WRT", 3, 3, PlacementTraits.WritingLegacy);
+            legacy.RubricVersion = PlacementMethod.LegacyVersion;
+            session.WrtState.Ratings.Add(legacy);
+            var wrt = PlacementReportEnricher.BuildSubskills(session, id => bank.FindItem(id)).First(g => g.Skill == "WRT");
+            var keys = wrt.Items.Select(i => i.Key).ToList();
+            var cohesion = wrt.Items.First(i => i.Key == "cohesion");
+            var ok = keys.Contains("mechanics_register") && cohesion.Total == 0 && cohesion.Indicator == "not_enough_evidence";
+            return (ok, $"keys={string.Join(",", keys)}, cohesion={cohesion.Indicator}");
+        });
+        Check("evidence: five-trait and six-trait ratings are both read, never mixed up", () =>
+        {
+            var speaking = bank.SpeakingTasks.Where(t => t.Route == PlacementRoutes.B1B2 && t.SpontaneousOrInteractive).Take(4).ToList();
+            var legacy = PlacementEvidenceRules.EvaluateSpeaking(speaking.Select(t => (t, Rating("SPK", 3, 3, PlacementTraits.SpeakingLegacy))).ToList(), PlacementRoutes.B1B2);
+            var current = PlacementEvidenceRules.EvaluateSpeaking(speaking.Select(t => (t, Rating("SPK", 3, 3, PlacementTraits.Speaking))).ToList(), PlacementRoutes.B1B2);
+            var writing = bank.WritingTasks.Where(t => t.Route == PlacementRoutes.B1B2 && t.ScoredInWritingLevel).ToList();
+            var wLegacy = PlacementEvidenceRules.EvaluateWriting(writing.Select(t => (t, Rating("WRT", 3, 3, PlacementTraits.WritingLegacy))).ToList(), PlacementRoutes.B1B2);
+            var wCurrent = PlacementEvidenceRules.EvaluateWriting(writing.Select(t => (t, Rating("WRT", 3, 3, PlacementTraits.Writing))).ToList(), PlacementRoutes.B1B2);
+            var ok = legacy.Band == current.Band && wLegacy.Band == wCurrent.Band && current.Status == "measured" && wCurrent.Status == "measured";
+            return (ok, $"speaking {legacy.Band}/{current.Band}, writing {wLegacy.Band}/{wCurrent.Band}");
+        });
+        Check("trait sets: the rubric version chooses the trait set", () =>
+        {
+            var current = PlacementTraits.ForRating("SPK", PlacementMethod.Version);
+            var legacy = PlacementTraits.ForRating("SPK", PlacementMethod.LegacyVersion);
+            var unversioned = PlacementTraits.ForRating("WRT", null);
+            var ok = current.Length == 6 && legacy.Length == 5 && unversioned.Length == 5
+                && PlacementTraits.ForModule("WRT").Length == 6 && PlacementTraits.CoreForModule("SPK").Length == 5;
+            return (ok, $"current {current.Length}, legacy {legacy.Length}, unversioned {unversioned.Length}");
+        });
+        Check("claims: exam-score claims are caught, the platform's own exam notes pass", () =>
+        {
+            var bad = new[] { "Roughly IELTS 6.5", "a TOEFL 80 level", "PTE 58", "OET 350", "equivalent to an IELTS 7", "this converts to a score" };
+            var missed = bad.Where(b => PlacementWordingPolicy.FindViolation(b) == null).ToList();
+            var falsePositive = new List<string>();
+            foreach (var goal in PlacementLimits.Goals)
+            {
+                var layer = PlacementResultAssembler.GetReadinessLayer(goal);
+                if (layer != null && PlacementWordingPolicy.FindViolation(PlacementJson.Serialize(layer)) != null)
+                {
+                    falsePositive.Add(goal);
+                }
+            }
+            return (missed.Count == 0 && falsePositive.Count == 0, $"missed={missed.Count}, readiness notes flagged={falsePositive.Count}");
+        });
+        Check("results: a finished full result is frozen; an unfinished one is not", () =>
+        {
+            PlacementSessionState Session(bool processing, string wrt)
+            {
+                var s = new PlacementSessionState { SessionId = "ses_selfcheck" };
+                s.SpkState.Status = "complete";
+                s.WrtState.Status = wrt;
+                s.ResultReport = new PlacementResultReport { SessionId = "ses_selfcheck", ProfileType = "full", Processing = processing };
+                return s;
+            }
+            var frozen = PlacementProductiveService.IsFinalFullReport(Session(false, "complete"));
+            var processing = PlacementProductiveService.IsFinalFullReport(Session(true, "complete"));
+            var partial = PlacementProductiveService.IsFinalFullReport(Session(false, "in_progress"));
+            return (frozen && !processing && !partial, $"final={frozen}, processing={processing}, partial={partial}");
+        });
+        Check("retention: past the period is removed; an open review adds a bounded grace", () =>
+        {
+            var now = new DateTimeOffset(2026, 10, 20, 0, 0, 0, TimeSpan.Zero);
+            string Ago(int days) => now.AddDays(-days).ToString("o");
+            var recent = PlacementProductiveService.RetentionShouldPrune(Ago(60), false, 90, now);
+            var old = PlacementProductiveService.RetentionShouldPrune(Ago(100), false, 90, now);
+            var oldOpen = PlacementProductiveService.RetentionShouldPrune(Ago(100), true, 90, now);
+            var veryOldOpen = PlacementProductiveService.RetentionShouldPrune(Ago(125), true, 90, now);
+            return (!recent && old && !oldOpen && veryOldOpen, $"60d={recent}, 100d={old}, 100d+review={oldOpen}, 125d+review={veryOldOpen}");
+        });
+        Check("history: attempts are compared only when the evidence is comparable", () =>
+        {
+            var (ok, detail) = PlacementHistoryBuilder.SelfCheckComparability();
+            return (ok, detail);
         });
 
         // ── Audio probe ─────────────────────────────────────────────────────

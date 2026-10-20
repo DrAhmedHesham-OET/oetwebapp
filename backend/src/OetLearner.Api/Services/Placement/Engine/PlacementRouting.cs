@@ -598,7 +598,10 @@ public static class PlacementEvidenceRules
             return Insufficient("fewer than 3 usable spontaneous responses", "insufficient_spontaneous_speech");
         }
 
-        string[] defaultTraits = { "intelligibility", "fluency", "grammar", "vocabulary", "communication" };
+        // Method 2.1.0-beta adds coherence to the spontaneous mean. A rating scored under the
+        // five-trait rubric has no coherence entry; TraitMean skips an absent trait, so it is
+        // read exactly as it always was.
+        string[] defaultTraits = { "intelligibility", "fluency", "grammar", "vocabulary", "coherence", "communication" };
         string[] orTraits = { "intelligibility", "fluency" };
         string[] srTraits = { "intelligibility", "fluency", "communication" };
 
@@ -684,7 +687,10 @@ public static class PlacementEvidenceRules
             return Insufficient("fewer than 2 usable scored writing tasks", "insufficient_writing_evidence");
         }
 
-        string[] traits = { "task_fulfilment", "organisation", "grammar", "vocabulary", "mechanics_register" };
+        // Method 2.1.0-beta scores cohesion and register as traits of their own; a rating scored
+        // under the five-trait rubric carries mechanics_register instead. A trait a rating does
+        // not carry is skipped by TraitMean, so each rating is averaged over what it was scored on.
+        string[] traits = { "task_fulfilment", "organisation", "cohesion", "grammar", "vocabulary", "register", "mechanics_register" };
 
         var lowerMeetingTasks = 0;
         var upperMeetingTasks = 0;

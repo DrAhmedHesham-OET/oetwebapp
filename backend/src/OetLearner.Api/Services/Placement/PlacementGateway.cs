@@ -107,7 +107,8 @@ public sealed class PlacementGateway(
         {
             ms = Math.Max(parsed, 0);
         }
-        return new PlacementSingleResponse { ItemId = id.GetString()!, SelectedOptionId = selected, ResponseMs = ms };
+        var timedOut = el.TryGetProperty("timed_out", out var to) && to.ValueKind == JsonValueKind.True;
+        return new PlacementSingleResponse { ItemId = id.GetString()!, SelectedOptionId = selected, ResponseMs = ms, TimedOut = timedOut };
     }
 
     public Task<JsonDocument> SubmitResponsesAsync(string uid, string sessionId, JsonElement body, CancellationToken ct) =>
@@ -211,11 +212,12 @@ public sealed class PlacementGateway(
         return Doc(new { status = "probed", metrics = PlacementAudioProbe.Probe(bytes) });
     }
 
-    public Task<JsonDocument> SubmitSpeakingAsync(string uid, string sessionId, string taskId, string storagePath, CancellationToken ct) =>
+    public Task<JsonDocument> SubmitSpeakingAsync(
+        string uid, string sessionId, string taskId, string storagePath, int uploadFailures, CancellationToken ct) =>
         RunAsync(async () =>
         {
             await OwnerAsync(uid, sessionId, ct);
-            return Doc(await productive.SubmitSpeakingAsync(sessionId, taskId, storagePath, ct));
+            return Doc(await productive.SubmitSpeakingAsync(sessionId, taskId, storagePath, uploadFailures, ct));
         });
 
     // ── Writing ──────────────────────────────────────────────────────
@@ -239,11 +241,37 @@ public sealed class PlacementGateway(
             return Doc(new { saved = true });
         });
 
-    public Task<JsonDocument> SubmitWritingAsync(string uid, string sessionId, string taskId, string text, CancellationToken ct) =>
+    public Task<JsonDocument> SubmitWritingAsync(
+        string uid, string sessionId, string taskId, string text, bool autoSubmitted, int autosaveErrors, CancellationToken ct) =>
         RunAsync(async () =>
         {
             await OwnerAsync(uid, sessionId, ct);
-            return Doc(await productive.SubmitWritingAsync(sessionId, taskId, CleanText(text), ct));
+            return Doc(await productive.SubmitWritingAsync(sessionId, taskId, CleanText(text), autoSubmitted, autosaveErrors, ct));
+        });
+
+    /// <summary>Start (or re-read) the server clock of one Writing task. Idempotent.</summary>
+    public Task<JsonDocument> StartWritingTaskAsync(string uid, string sessionId, string taskId, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            return Doc(await productive.StartWritingTaskAsync(sessionId, taskId, ct));
+        });
+
+    // ── Browser telemetry ────────────────────────────────────────────
+
+    /// <summary>Count browser-reported events. With a session id the caller must own that session; without
+    /// one (the readiness check runs before a session exists) the events only feed the launch counters.</summary>
+    public Task<JsonDocument> RecordTelemetryAsync(
+        string uid, string? sessionId, IReadOnlyList<PlacementClientEvent> events, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            var session = string.IsNullOrWhiteSpace(sessionId) ? null : sessionId.Trim();
+            if (session != null)
+            {
+                await OwnerAsync(uid, session, ct);
+            }
+            await productive.RecordClientEventsAsync(session, events, ct);
+            return Doc(new { ok = true });
         });
 
     // ── Shipped audio (Listening stimuli, Speaking prompts, sound check) ─
@@ -296,9 +324,11 @@ public sealed class PlacementGateway(
             ? v.GetString()
             : null;
 
-    public Task<JsonDocument> RescoreAsync(string sessionId, JsonElement body, CancellationToken ct) =>
+    /// <summary>Re-rate one task. A caller-supplied <c>rubric_version</c> is ignored: the new rating carries
+    /// the rubric it was really scored under.</summary>
+    public Task<JsonDocument> RescoreAsync(string sessionId, JsonElement body, PlacementActor actor, CancellationToken ct) =>
         RunAsync(async () => Doc(await productive.RescoreAsync(
-            sessionId, TextOf(body, "task_id"), TextOf(body, "rubric_version"), TextOf(body, "reason"), ct)));
+            sessionId, TextOf(body, "task_id"), TextOf(body, "reason"), actor, ct)));
 
     private static Dictionary<string, int> TraitScores(JsonElement body, string name)
     {
@@ -320,7 +350,7 @@ public sealed class PlacementGateway(
         return map;
     }
 
-    public Task<JsonDocument> HumanScoreAsync(string sessionId, JsonElement body, CancellationToken ct) =>
+    public Task<JsonDocument> HumanScoreAsync(string sessionId, JsonElement body, PlacementActor actor, CancellationToken ct) =>
         RunAsync(async () =>
         {
             var taskId = TextOf(body, "task_id");
@@ -331,7 +361,7 @@ public sealed class PlacementGateway(
             var atLower = TraitScores(body, "at_lower");
             var atUpper = TraitScores(body, "at_upper");
             var rationale = TextOf(body, "rationale") ?? string.Empty;
-            return Doc(await productive.HumanScoreAsync(sessionId, taskId, atLower, atUpper, rationale, ct));
+            return Doc(await productive.HumanScoreAsync(sessionId, taskId, atLower, atUpper, rationale, actor, ct));
         });
 
     // ── Ops ──────────────────────────────────────────────────────────

@@ -10,12 +10,12 @@ import { AdminSettingsLayout } from '@/components/admin/layout/admin-settings-la
 import { UserDetailTabs } from '@/components/admin/people/user-detail-tabs';
 import { Button } from '@/components/admin/ui/button';
 import type { RuntimeSettingsResponse, RuntimeSettingsIntegrationTestResponse } from './runtime-settings-types';
-import { type SectionId, type DataSectionId, type ToastState, type TestStatusState, EMAIL_FIELDS, BILLING_FIELDS, PAYPAL_FIELDS, SENTRY_FIELDS, BACKUP_FIELDS, OAUTH_FIELDS, PUSH_FIELDS, UPLOAD_SCANNER_FIELDS, SECURITY_FIELDS, VIDEO_PROTECTION_FIELDS, ZOOM_FIELDS, SPEAKING_WHISPER_FIELDS, SPEAKING_LIVEKIT_FIELDS, SPEAKING_STORAGE_FIELDS, SPEAKING_COMPLIANCE_FIELDS, SPEAKING_FEATURES_FIELDS, CHECKOUT_COM_FIELDS, BUNNY_STREAM_FIELDS, PAYMOB_FIELDS, EASYKASH_FIELDS, PAYTABS_FIELDS, SOKETI_FIELDS, DATA_RETENTION_FIELDS, EXPERT_AUTO_ASSIGNMENT_FIELDS, PASSWORD_POLICY_FIELDS, AI_ASSISTANT_FIELDS, AI_GATEWAY_FIELDS, WRITING_FIELDS, PLATFORM_FIELDS, MESSAGING_FIELDS, FX_FIELDS, BILLING_CORE_FIELDS, STORAGE_FIELDS, PDF_EXTRACTION_FIELDS, PRONUNCIATION_FIELDS, AUTH_TOKENS_FIELDS, WEB_PUSH_FIELDS, SUPPORT_FIELDS, FIREBASE_OTP_FIELDS } from './runtime-settings-fields';
+import { type SectionId, type DataSectionId, type ToastState, type TestStatusState, EMAIL_FIELDS, BILLING_FIELDS, PAYPAL_FIELDS, SENTRY_FIELDS, BACKUP_FIELDS, OAUTH_FIELDS, PUSH_FIELDS, UPLOAD_SCANNER_FIELDS, SECURITY_FIELDS, VIDEO_PROTECTION_FIELDS, ZOOM_FIELDS, SPEAKING_WHISPER_FIELDS, SPEAKING_LIVEKIT_FIELDS, SPEAKING_STORAGE_FIELDS, SPEAKING_COMPLIANCE_FIELDS, SPEAKING_FEATURES_FIELDS, CHECKOUT_COM_FIELDS, BUNNY_STREAM_FIELDS, PAYMOB_FIELDS, EASYKASH_FIELDS, PAYTABS_FIELDS, SOKETI_FIELDS, DATA_RETENTION_FIELDS, EXPERT_AUTO_ASSIGNMENT_FIELDS, PASSWORD_POLICY_FIELDS, AI_ASSISTANT_FIELDS, AI_GATEWAY_FIELDS, WRITING_FIELDS, PLATFORM_FIELDS, MESSAGING_FIELDS, FX_FIELDS, BILLING_CORE_FIELDS, STORAGE_FIELDS, PDF_EXTRACTION_FIELDS, PRONUNCIATION_FIELDS, AUTH_TOKENS_FIELDS, WEB_PUSH_FIELDS, SUPPORT_FIELDS, FIREBASE_OTP_FIELDS, PLACEMENT_FIELDS } from './runtime-settings-fields';
 import { SECTION_META, SECTION_TABS, SECTION_TAB } from './runtime-settings-defaults';
 import { normalizeResponse, parseNullableNumberInput, getApiErrorMessage, formatTimestamp } from './runtime-settings-transforms';
 import { SecretField, PlainField, ReadOnlySecretStatus, ProvidersLink, KillSwitchLink, SectionNote, DeviceExemptionEmailTable, Section, LoadingState, LockedState } from './runtime-settings-fields-ui';
 
-export type { EmailSettings, BillingSettings, SentrySettings, BackupSettings, OAuthSettings, PushSettings, UploadScannerSettings, SecuritySettings, VideoProtectionSettings, ZoomSettings, SpeakingWhisperSettings, SpeakingLiveKitSettings, SpeakingAiSettings, SpeakingStorageSettings, SpeakingComplianceSettingsData, SpeakingFeaturesSettings, CheckoutComSettings, BunnyStreamSettings, PaymobSettings, EasyKashSettings, PayTabsSettings, SoketiSettings, DataRetentionSettings, ExpertAutoAssignmentSettings, PasswordPolicySettings, AiAssistantSettings, AiGatewaySettings, WritingSettings, PlatformSettings, MessagingSettings, FxSettings, BillingCoreSettings, StorageSettings, PdfExtractionSettings, PronunciationSettings, AuthTokensSettings, WebPushSettings, SupportSettings, FirebaseOtpSettings, RuntimeSettingsResponse, RuntimeSettingsIntegrationTestResponse } from './runtime-settings-types';
+export type { EmailSettings, BillingSettings, SentrySettings, BackupSettings, OAuthSettings, PushSettings, UploadScannerSettings, SecuritySettings, VideoProtectionSettings, ZoomSettings, SpeakingWhisperSettings, SpeakingLiveKitSettings, SpeakingAiSettings, SpeakingStorageSettings, SpeakingComplianceSettingsData, SpeakingFeaturesSettings, CheckoutComSettings, BunnyStreamSettings, PaymobSettings, EasyKashSettings, PayTabsSettings, SoketiSettings, DataRetentionSettings, ExpertAutoAssignmentSettings, PasswordPolicySettings, AiAssistantSettings, AiGatewaySettings, WritingSettings, PlatformSettings, MessagingSettings, FxSettings, BillingCoreSettings, StorageSettings, PdfExtractionSettings, PronunciationSettings, AuthTokensSettings, WebPushSettings, SupportSettings, FirebaseOtpSettings, PlacementSettings, RuntimeSettingsResponse, RuntimeSettingsIntegrationTestResponse } from './runtime-settings-types';
 
 /* ───────────────────────── Main client ───────────────────────── */
 
@@ -72,6 +72,7 @@ export function RuntimeSettingsClient() {
     firebaseOtp: false,
     security: false,
     videoProtection: false,
+    placement: false,
   });
 
   const load = useCallback(async () => {
@@ -968,6 +969,35 @@ export function RuntimeSettingsClient() {
                               />
                             ),
                           )}
+
+                        {section.id === 'placement' && (
+                          <SectionNote>
+                            Enabling the test with Beta only off opens it to every learner. Keep Beta only on until the owner&apos;s
+                            real-device UAT passes.
+                          </SectionNote>
+                        )}
+
+                        {section.id === 'placement' &&
+                          PLACEMENT_FIELDS.map((field) => (
+                            <PlainField
+                              key={field.key}
+                              label={field.label}
+                              hint={field.hint} tip={field.tip}
+                              type={field.type}
+                              value={draft.placement[field.key] as string | number | boolean | null}
+                              onChange={(next) =>
+                                updateField(
+                                  'placement',
+                                  field.key,
+                                  (field.type === 'number'
+                                    ? parseNullableNumberInput(String(next))
+                                    : field.type === 'checkbox'
+                                      ? Boolean(next)
+                                      : String(next)) as never,
+                                )
+                              }
+                            />
+                          ))}
 
                         {section.id === 'platform' &&
                           PLATFORM_FIELDS.map((field) => (

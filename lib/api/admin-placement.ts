@@ -118,15 +118,18 @@ export function resolvePlacementReviewAudioUrl(sessionId: string, taskId: string
   return `/v1/admin/placement/review/${encodeURIComponent(sessionId)}/audio/${encodeURIComponent(taskId)}`;
 }
 
+/**
+ * Re-run the automated rating for one task. The server ignores any rubric version
+ * the client names: the new rating carries the rubric it really used, so none is sent.
+ */
 export async function rescorePlacementSession(
   sessionId: string,
-  options: { taskId?: string; rubricVersion?: string; reason?: string } = {},
+  options: { taskId?: string; reason?: string } = {},
 ): Promise<ApiRecord> {
   return apiRequest(`/v1/admin/placement/review/${encodeURIComponent(sessionId)}/rescore`, {
     method: 'POST',
     body: JSON.stringify({
       task_id: options.taskId ?? null,
-      rubric_version: options.rubricVersion ?? null,
       reason: options.reason ?? 'Reviewer requested rescore',
     }),
   });
@@ -178,6 +181,89 @@ export interface PlacementThinCell {
   reason: string;
 }
 
+/**
+ * A cell with no operational item at all. For Speaking and Writing the `band`
+ * field holds the ROUTE (for example "A2-B1"), not a CEFR band.
+ */
+export interface PlacementEmptyCell {
+  module: string;
+  band: string;
+  subskill: string | null;
+  taskType: string | null;
+}
+
+/** The same construct (Language Systems) or evidence focus (Reading / Listening) tested over and over. */
+export interface PlacementDuplicatedConstruct {
+  module: string;
+  /** 'construct' | 'evidence_focus' (kept as sent). */
+  kind: string;
+  value: string;
+  count: number;
+  /** Band -> how many items test it at that band. */
+  bands: Record<string, number>;
+}
+
+/** A topic family that recurs often enough to skew the topic mix. */
+export interface PlacementRepeatedTopic {
+  module: string;
+  /** What `count` and `total` count: items, stimuli or tasks. */
+  unit: string;
+  topicFamily: string;
+  count: number;
+  total: number;
+  /** 0..1 */
+  share: number;
+}
+
+/** A cell without the alternate forms a retest needs. For Speaking / Writing `route` is set, else `band`. */
+export interface PlacementParallelFormGap {
+  module: string;
+  band: string | null;
+  route: string | null;
+  taskType: string | null;
+  /** Operational items or tasks in the cell. */
+  count: number;
+  /** Non-overlapping forms the cell can serve today. */
+  forms: number;
+  required: number;
+  reason: string;
+}
+
+/** A single domain carrying a large share of one module's content. */
+export interface PlacementOverRepresented {
+  module: string;
+  domain: string;
+  unit: string;
+  count: number;
+  total: number;
+  /** 0..1 */
+  share: number;
+}
+
+export interface PlacementListeningVoices {
+  /** False while the bank records no voice or accent for a stimulus. */
+  accentTracked: boolean;
+  stimuli: number;
+  /** For example "2 speakers" -> number of stimuli. */
+  speakerConfigurations: Record<string, number>;
+  note: string;
+}
+
+/** The rules the server applied when it flagged cells; the UI quotes them rather than keeping its own copy. */
+export interface PlacementInventoryThresholds {
+  /** A module x band with fewer operational items than this is thin. */
+  thinBandItems: number;
+  /** A sub-skill x band with fewer (but not zero) items than this is thin. */
+  thinSubskillItems: number;
+  parallelBlockItems: number;
+  requiredParallelForms: number;
+  repeatedConstructTotal: number;
+  repeatedConstructPerBand: number;
+  repeatedTopicMin: number;
+  repeatedTopicShare: number;
+  overRepresentedShare: number;
+}
+
 export interface PlacementInventory {
   generatedAt: string;
   rulesetVersion: string;
@@ -185,15 +271,87 @@ export interface PlacementInventory {
   speaking: PlacementInventoryTask[];
   writing: PlacementInventoryTask[];
   totals: Record<string, number>;
-  /** Reading / Listening: module -> band -> sub-skill -> operational item count. */
+  /** Reading / Listening: module -> band -> sub-skill -> operational item count (every canonical sub-skill, zero included). */
   subskillMatrix: Record<string, Record<string, Record<string, number>>>;
+  /** Canonical sub-skill keys per module ('RD' | 'LSN'), in display order. Empty on a server that predates the field. */
+  subskillKeys: Record<string, string[]>;
   /** Language Systems: band -> grammar / vocabulary operational item counts. */
   lsConstructs: Record<string, Record<string, number>>;
   thinCells: PlacementThinCell[];
+  /** Domains carrying a large share of a module's content. */
+  overRepresented: PlacementOverRepresented[];
+  /** Objective modules: module -> band -> task type -> operational item count. */
+  taskTypeMatrix: Record<string, Record<string, Record<string, number>>>;
+  emptyCells: PlacementEmptyCell[];
+  duplicatedConstructs: PlacementDuplicatedConstruct[];
+  repeatedTopics: PlacementRepeatedTopic[];
+  parallelForms: PlacementParallelFormGap[];
+  /** Null on a server that predates the field. */
+  listeningVoices: PlacementListeningVoices | null;
+  thresholds: PlacementInventoryThresholds;
 }
+
+/** Used for any threshold a server does not send, so a report and its KPIs still agree with each other. */
+const DEFAULT_INVENTORY_THRESHOLDS: PlacementInventoryThresholds = {
+  thinBandItems: 9,
+  thinSubskillItems: 2,
+  parallelBlockItems: 5,
+  requiredParallelForms: 2,
+  repeatedConstructTotal: 3,
+  repeatedConstructPerBand: 2,
+  repeatedTopicMin: 4,
+  repeatedTopicShare: 0.2,
+  overRepresentedShare: 0.45,
+};
 
 function toCount(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+function toNumberOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function toBooleanOrNull(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
+function toText(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+/** The value as a plain object, or null when it is absent, an array or a scalar. */
+function toSectionRecord(value: unknown): ApiRecord | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as ApiRecord) : null;
+}
+
+/** Every row that is an object; anything else in the array is dropped. */
+function toRecordRows(value: unknown): ApiRecord[] {
+  if (!Array.isArray(value)) return [];
+  const rows: ApiRecord[] = [];
+  for (const entry of value) {
+    const row = toSectionRecord(entry);
+    if (row) rows.push(row);
+  }
+  return rows;
+}
+
+function toCountMap(value: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  const record = toSectionRecord(value);
+  if (!record) return out;
+  for (const [key, count] of Object.entries(record)) out[key] = toCount(count);
+  return out;
+}
+
+function toKeyLists(value: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  const record = toSectionRecord(value);
+  if (!record) return out;
+  for (const [module, keys] of Object.entries(record)) {
+    out[module] = Array.isArray(keys) ? keys.filter((key): key is string => typeof key === 'string') : [];
+  }
+  return out;
 }
 
 function toTasks(rows: unknown): PlacementInventoryTask[] {
@@ -230,10 +388,12 @@ function toNestedCounts(value: unknown): Record<string, Record<string, Record<st
 export async function fetchPlacementInventory(): Promise<PlacementInventory> {
   const payload = await apiRequest<ApiRecord>('/v1/admin/placement/inventory');
   const totals = (payload.totals ?? {}) as ApiRecord;
+  const voices = toSectionRecord(payload.listening_voices);
+  const thresholds: ApiRecord = toSectionRecord(payload.thresholds) ?? {};
   return {
     generatedAt: String(payload.generated_at ?? ''),
     rulesetVersion: String(payload.ruleset_version ?? 'unknown'),
-    objective: (Array.isArray(payload.objective) ? (payload.objective as ApiRecord[]) : []).map((row) => ({
+    objective: toRecordRows(payload.objective).map((row) => ({
       module: String(row.module ?? ''),
       band: String(row.band ?? ''),
       total: toCount(row.total),
@@ -244,13 +404,297 @@ export async function fetchPlacementInventory(): Promise<PlacementInventory> {
     writing: toTasks(payload.writing),
     totals: Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, toCount(value)])),
     subskillMatrix: toNestedCounts(payload.subskill_matrix) as PlacementInventory['subskillMatrix'],
+    subskillKeys: toKeyLists(payload.subskill_keys),
     lsConstructs: toBandCounts(payload.ls_constructs),
-    thinCells: (Array.isArray(payload.thin_cells) ? (payload.thin_cells as ApiRecord[]) : []).map((row) => ({
+    thinCells: toRecordRows(payload.thin_cells).map((row) => ({
       module: String(row.module ?? ''),
       band: String(row.band ?? ''),
       subskill: toNullableString(row.subskill),
       count: toCount(row.count),
       reason: String(row.reason ?? ''),
+    })),
+    overRepresented: toRecordRows(payload.over_represented).map((row) => ({
+      module: String(row.module ?? ''),
+      domain: String(row.domain ?? ''),
+      unit: String(row.unit ?? ''),
+      count: toCount(row.count),
+      total: toCount(row.total),
+      share: toCount(row.share),
+    })),
+    taskTypeMatrix: toNestedCounts(payload.task_type_matrix),
+    emptyCells: toRecordRows(payload.empty_cells).map((row) => ({
+      module: String(row.module ?? ''),
+      band: String(row.band ?? ''),
+      subskill: toNullableString(row.subskill),
+      taskType: toNullableString(row.task_type),
+    })),
+    duplicatedConstructs: toRecordRows(payload.duplicated_constructs).map((row) => ({
+      module: String(row.module ?? ''),
+      kind: String(row.kind ?? ''),
+      value: String(row.value ?? ''),
+      count: toCount(row.count),
+      bands: toCountMap(row.bands),
+    })),
+    repeatedTopics: toRecordRows(payload.repeated_topics).map((row) => ({
+      module: String(row.module ?? ''),
+      unit: String(row.unit ?? ''),
+      topicFamily: String(row.topic_family ?? ''),
+      count: toCount(row.count),
+      total: toCount(row.total),
+      share: toCount(row.share),
+    })),
+    parallelForms: toRecordRows(payload.parallel_forms).map((row) => ({
+      module: String(row.module ?? ''),
+      band: toNullableString(row.band),
+      route: toNullableString(row.route),
+      taskType: toNullableString(row.task_type),
+      count: toCount(row.count),
+      // A count today; tolerate a list of form ids too.
+      forms: Array.isArray(row.forms) ? row.forms.length : toCount(row.forms),
+      required: toCount(row.required),
+      reason: String(row.reason ?? ''),
+    })),
+    listeningVoices: voices
+      ? {
+          accentTracked: voices.accent_tracked === true,
+          stimuli: toCount(voices.stimuli),
+          speakerConfigurations: toCountMap(voices.speaker_configurations),
+          note: toText(voices.note),
+        }
+      : null,
+    thresholds: {
+      thinBandItems: toNumberOrNull(thresholds.thin_band_items) ?? DEFAULT_INVENTORY_THRESHOLDS.thinBandItems,
+      thinSubskillItems: toNumberOrNull(thresholds.thin_subskill_items) ?? DEFAULT_INVENTORY_THRESHOLDS.thinSubskillItems,
+      parallelBlockItems: toNumberOrNull(thresholds.parallel_block_items) ?? DEFAULT_INVENTORY_THRESHOLDS.parallelBlockItems,
+      requiredParallelForms:
+        toNumberOrNull(thresholds.required_parallel_forms) ?? DEFAULT_INVENTORY_THRESHOLDS.requiredParallelForms,
+      repeatedConstructTotal:
+        toNumberOrNull(thresholds.repeated_construct_total) ?? DEFAULT_INVENTORY_THRESHOLDS.repeatedConstructTotal,
+      repeatedConstructPerBand:
+        toNumberOrNull(thresholds.repeated_construct_per_band) ?? DEFAULT_INVENTORY_THRESHOLDS.repeatedConstructPerBand,
+      repeatedTopicMin: toNumberOrNull(thresholds.repeated_topic_min) ?? DEFAULT_INVENTORY_THRESHOLDS.repeatedTopicMin,
+      repeatedTopicShare: toNumberOrNull(thresholds.repeated_topic_share) ?? DEFAULT_INVENTORY_THRESHOLDS.repeatedTopicShare,
+      overRepresentedShare:
+        toNumberOrNull(thresholds.over_represented_share) ?? DEFAULT_INVENTORY_THRESHOLDS.overRepresentedShare,
+    },
+  };
+}
+
+// ── Operations report ────────────────────────────────────────────────
+
+/**
+ * `GET /v1/admin/placement/ops` (camelCase JSON): the production truth, how long a
+ * response takes to assess and what is waiting, media / upload / error rates, the cost
+ * of one completed attempt and the launch alert rules. Read-only; calls no AI provider.
+ *
+ * Every field is optional on the wire. A number or flag the server did not send is
+ * `null` (shown as a dash, never as zero or "off"), and a whole section the server did
+ * not send is `null`.
+ *
+ * The 10- and 15-minute request / error / media / upload counters are IN-PROCESS: they
+ * restart on a deploy and cover one server slot. Everything else is durable.
+ */
+
+export type PlacementAlertSeverity = 'critical' | 'warning' | 'info';
+
+export interface PlacementOpsAlert {
+  code: string;
+  severity: PlacementAlertSeverity;
+  title: string;
+  detail: string;
+}
+
+export interface PlacementOpsTruth {
+  enabled: boolean | null;
+  betaOnly: boolean | null;
+  /** Size of the beta allowlist. */
+  betaEmailCount: number | null;
+  retentionDays: number | null;
+  rulesetVersion: string;
+  methodVersion: string;
+  speakingPromptVersion: string;
+  writingPromptVersion: string;
+  engineReady: boolean | null;
+  manifestChecksumsOk: boolean | null;
+  bankProblemCount: number | null;
+  /** True when the readiness gate has been switched off by environment. */
+  readinessGateDisabled: boolean | null;
+  speakingRaterConfigured: boolean | null;
+  writingRaterConfigured: boolean | null;
+}
+
+export interface PlacementOpsProcessing {
+  pendingTasks: number | null;
+  oldestPendingSeconds: number | null;
+  openReviewSessions: number | null;
+  openReviewEntries: number | null;
+  assessedTasks30d: number | null;
+  medianSeconds: number | null;
+  p95Seconds: number | null;
+  timedOutToReview30d: number | null;
+}
+
+export interface PlacementOpsTraffic {
+  // In-process counters (restart on deploy, one server slot).
+  requests10m: number | null;
+  errors5xx10m: number | null;
+  errorRate10mPercent: number | null;
+  unitsDelivered15m: number | null;
+  mediaTechnical15m: number | null;
+  mediaTechnicalRate15mPercent: number | null;
+  uploadsStored15m: number | null;
+  uploadsRejectedFormat15m: number | null;
+  notReady10m: number | null;
+  // Durable, from stored sessions.
+  sessionsStarted7d: number | null;
+  sessionsCompleted7d: number | null;
+  technicalExclusions7d: number | null;
+  unitsAnswered7d: number | null;
+  uploadFailuresReported7d: number | null;
+  autosaveErrorsReported7d: number | null;
+  writingAutoSubmits7d: number | null;
+  writingLateSubmits7d: number | null;
+  deviceClasses7d: Record<string, number>;
+  clientEvents7d: Record<string, number>;
+}
+
+export interface PlacementOpsCostWindow {
+  completedAttempts: number | null;
+  speakingCostUsd: number | null;
+  writingCostUsd: number | null;
+  totalCostUsd: number | null;
+  /** Null when the window holds no completed attempt. */
+  costPerAttemptUsd: number | null;
+}
+
+export interface PlacementOpsCost {
+  speakingCalls30d: number | null;
+  writingCalls30d: number | null;
+  failedCalls30d: number | null;
+  promptTokens30d: number | null;
+  completionTokens30d: number | null;
+  last24h: PlacementOpsCostWindow | null;
+  /** The window before the last 24 hours that the cost alert compares against. */
+  baseline14d: PlacementOpsCostWindow | null;
+  last30d: PlacementOpsCostWindow | null;
+  /** True while the Speaking rater has no price set, so Speaking cost reads as $0. */
+  speakingPriceMissing: boolean | null;
+}
+
+export interface PlacementOpsSnapshot {
+  generatedAt: string;
+  truth: PlacementOpsTruth | null;
+  processing: PlacementOpsProcessing | null;
+  traffic: PlacementOpsTraffic | null;
+  cost: PlacementOpsCost | null;
+  alerts: PlacementOpsAlert[];
+}
+
+function toSeverity(value: unknown): PlacementAlertSeverity {
+  const text = typeof value === 'string' ? value.toLowerCase() : '';
+  return text === 'critical' || text === 'warning' ? text : 'info';
+}
+
+function toOpsTruth(row: ApiRecord): PlacementOpsTruth {
+  return {
+    enabled: toBooleanOrNull(row.enabled),
+    betaOnly: toBooleanOrNull(row.betaOnly),
+    betaEmailCount: toNumberOrNull(row.betaEmailCount),
+    retentionDays: toNumberOrNull(row.retentionDays),
+    rulesetVersion: toText(row.rulesetVersion),
+    methodVersion: toText(row.methodVersion),
+    speakingPromptVersion: toText(row.speakingPromptVersion),
+    writingPromptVersion: toText(row.writingPromptVersion),
+    engineReady: toBooleanOrNull(row.engineReady),
+    manifestChecksumsOk: toBooleanOrNull(row.manifestChecksumsOk),
+    bankProblemCount: toNumberOrNull(row.bankProblemCount),
+    readinessGateDisabled: toBooleanOrNull(row.readinessGateDisabled),
+    speakingRaterConfigured: toBooleanOrNull(row.speakingRaterConfigured),
+    writingRaterConfigured: toBooleanOrNull(row.writingRaterConfigured),
+  };
+}
+
+function toOpsProcessing(row: ApiRecord): PlacementOpsProcessing {
+  return {
+    pendingTasks: toNumberOrNull(row.pendingTasks),
+    oldestPendingSeconds: toNumberOrNull(row.oldestPendingSeconds),
+    openReviewSessions: toNumberOrNull(row.openReviewSessions),
+    openReviewEntries: toNumberOrNull(row.openReviewEntries),
+    assessedTasks30d: toNumberOrNull(row.assessedTasks30d),
+    medianSeconds: toNumberOrNull(row.medianSeconds),
+    p95Seconds: toNumberOrNull(row.p95Seconds),
+    timedOutToReview30d: toNumberOrNull(row.timedOutToReview30d),
+  };
+}
+
+function toOpsTraffic(row: ApiRecord): PlacementOpsTraffic {
+  return {
+    requests10m: toNumberOrNull(row.requests10m),
+    errors5xx10m: toNumberOrNull(row.errors5xx10m),
+    errorRate10mPercent: toNumberOrNull(row.errorRate10mPercent),
+    unitsDelivered15m: toNumberOrNull(row.unitsDelivered15m),
+    mediaTechnical15m: toNumberOrNull(row.mediaTechnical15m),
+    mediaTechnicalRate15mPercent: toNumberOrNull(row.mediaTechnicalRate15mPercent),
+    uploadsStored15m: toNumberOrNull(row.uploadsStored15m),
+    uploadsRejectedFormat15m: toNumberOrNull(row.uploadsRejectedFormat15m),
+    notReady10m: toNumberOrNull(row.notReady10m),
+    sessionsStarted7d: toNumberOrNull(row.sessionsStarted7d),
+    sessionsCompleted7d: toNumberOrNull(row.sessionsCompleted7d),
+    technicalExclusions7d: toNumberOrNull(row.technicalExclusions7d),
+    unitsAnswered7d: toNumberOrNull(row.unitsAnswered7d),
+    uploadFailuresReported7d: toNumberOrNull(row.uploadFailuresReported7d),
+    autosaveErrorsReported7d: toNumberOrNull(row.autosaveErrorsReported7d),
+    writingAutoSubmits7d: toNumberOrNull(row.writingAutoSubmits7d),
+    writingLateSubmits7d: toNumberOrNull(row.writingLateSubmits7d),
+    deviceClasses7d: toCountMap(row.deviceClasses7d),
+    clientEvents7d: toCountMap(row.clientEvents7d),
+  };
+}
+
+function toOpsCostWindow(value: unknown): PlacementOpsCostWindow | null {
+  const row = toSectionRecord(value);
+  if (!row) return null;
+  return {
+    completedAttempts: toNumberOrNull(row.completedAttempts),
+    speakingCostUsd: toNumberOrNull(row.speakingCostUsd),
+    writingCostUsd: toNumberOrNull(row.writingCostUsd),
+    totalCostUsd: toNumberOrNull(row.totalCostUsd),
+    costPerAttemptUsd: toNumberOrNull(row.costPerAttemptUsd),
+  };
+}
+
+function toOpsCost(row: ApiRecord): PlacementOpsCost {
+  return {
+    speakingCalls30d: toNumberOrNull(row.speakingCalls30d),
+    writingCalls30d: toNumberOrNull(row.writingCalls30d),
+    failedCalls30d: toNumberOrNull(row.failedCalls30d),
+    promptTokens30d: toNumberOrNull(row.promptTokens30d),
+    completionTokens30d: toNumberOrNull(row.completionTokens30d),
+    last24h: toOpsCostWindow(row.last24h),
+    baseline14d: toOpsCostWindow(row.baseline14d),
+    last30d: toOpsCostWindow(row.last30d),
+    speakingPriceMissing: toBooleanOrNull(row.speakingPriceMissing),
+  };
+}
+
+export async function fetchPlacementOps(): Promise<PlacementOpsSnapshot> {
+  const payload = await apiRequest<ApiRecord>('/v1/admin/placement/ops');
+  const root: ApiRecord = toSectionRecord(payload) ?? {};
+  const truth = toSectionRecord(root.truth);
+  const processing = toSectionRecord(root.processing);
+  const traffic = toSectionRecord(root.traffic);
+  const cost = toSectionRecord(root.cost);
+  return {
+    generatedAt: toText(root.generatedAt),
+    truth: truth ? toOpsTruth(truth) : null,
+    processing: processing ? toOpsProcessing(processing) : null,
+    traffic: traffic ? toOpsTraffic(traffic) : null,
+    cost: cost ? toOpsCost(cost) : null,
+    alerts: toRecordRows(root.alerts).map((row) => ({
+      code: toText(row.code),
+      severity: toSeverity(row.severity),
+      title: toText(row.title),
+      detail: toText(row.detail),
     })),
   };
 }

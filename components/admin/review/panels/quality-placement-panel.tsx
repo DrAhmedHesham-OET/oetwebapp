@@ -12,6 +12,12 @@ import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/form-controls';
 import { InlineAlert } from '@/components/ui/alert';
 import { PlacementAccommodationsCard } from '@/components/admin/placement-accommodations-card';
+import {
+  downloadInventoryCsv,
+  InventoryDetails,
+  PLACEMENT_BANDS as BANDS,
+} from '@/components/admin/review/panels/quality-placement-inventory-details';
+import { PlacementOpsCard } from '@/components/admin/review/panels/quality-placement-ops-card';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import { readErrorMessage } from '@/lib/read-error-message';
 import { fetchAuthorizedObjectUrl } from '@/lib/api/binary';
@@ -31,25 +37,20 @@ import {
   type PlacementSelfCheckReport,
 } from '@/lib/api/admin-placement';
 
-const BANDS = ['Pre-A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
 const OBJECTIVE_MODULES = [
   { key: 'LS', label: 'Language Systems' },
   { key: 'RD', label: 'Reading' },
   { key: 'LSN', label: 'Listening' },
 ] as const;
-/** Below this, a band cannot supply one 5-item confirmation block. */
-const CONFIRMATION_BLOCK = 5;
 /**
- * The named traits the engine scores (evidence_rules.rs). A human score must
- * fill every one: any other key is ignored and the trait evaluates as 0. The
- * engine now sends the exact list with each review session; these only serve an
- * older engine that does not.
+ * The six rubric traits per module. A human score must carry exactly the traits the
+ * server names (it rejects any other set). The server sends the exact list with each
+ * review session and `traitsFor` uses that; these two lists only serve a server that
+ * predates the field.
  */
-const SPEAKING_TRAITS = ['intelligibility', 'fluency', 'grammar', 'vocabulary', 'communication'] as const;
-const WRITING_TRAITS = ['task_fulfilment', 'organisation', 'grammar', 'vocabulary', 'mechanics_register'] as const;
+const SPEAKING_TRAITS = ['intelligibility', 'fluency', 'grammar', 'vocabulary', 'coherence', 'communication'] as const;
+const WRITING_TRAITS = ['task_fulfilment', 'organisation', 'cohesion', 'grammar', 'vocabulary', 'register'] as const;
 const DEFAULT_TRAIT_SCORE = '3';
-const READING_SUBSKILLS = ['detail', 'gist', 'inference', 'cohesion', 'synthesis', 'stance'] as const;
-const LISTENING_SUBSKILLS = ['detail', 'gist', 'inference', 'attitude', 'discourse'] as const;
 
 /** The trait keys a human score for this task must carry. */
 function traitsFor(session: PlacementReviewSession): readonly string[] {
@@ -58,8 +59,22 @@ function traitsFor(session: PlacementReviewSession): readonly string[] {
   return isWriting ? WRITING_TRAITS : SPEAKING_TRAITS;
 }
 
+/** Reviewer-facing names for the trait keys; an unknown key falls back to a capitalised version of itself. */
+const TRAIT_LABELS: Record<string, string> = {
+  intelligibility: 'Intelligibility',
+  fluency: 'Fluency',
+  grammar: 'Grammar',
+  vocabulary: 'Vocabulary',
+  coherence: 'Coherence',
+  communication: 'Communication / task fulfilment',
+  task_fulfilment: 'Task fulfilment',
+  organisation: 'Organisation',
+  cohesion: 'Cohesion',
+  register: 'Register',
+};
+
 function traitLabel(trait: string): string {
-  return trait.charAt(0).toUpperCase() + trait.slice(1).replace(/_/g, ' ');
+  return TRAIT_LABELS[trait] ?? trait.charAt(0).toUpperCase() + trait.slice(1).replace(/_/g, ' ');
 }
 
 const TASK_STATUS: Record<string, { label: string; variant: 'warning' | 'danger' | 'info' | 'success' | 'slate' }> = {
@@ -68,25 +83,6 @@ const TASK_STATUS: Record<string, { label: string; variant: 'warning' | 'danger'
   rated: { label: 'Auto rated', variant: 'info' },
   human_scored: { label: 'Human scored', variant: 'success' },
 };
-
-function csvCell(value: string | number): string {
-  const text = String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
-function downloadInventoryCsv(inventory: PlacementInventory) {
-  const rows: Array<Array<string | number>> = [['section', 'module_or_route', 'band_or_task_type', 'total', 'active', 'inactive']];
-  for (const cell of inventory.objective) rows.push(['objective', cell.module, cell.band, cell.total, cell.active, cell.inactive]);
-  for (const task of inventory.speaking) rows.push(['speaking', task.route, task.taskType, task.total, task.active, task.total - task.active]);
-  for (const task of inventory.writing) rows.push(['writing', task.route, task.taskType, task.total, task.active, task.total - task.active]);
-  const blob = new Blob([rows.map((row) => row.map(csvCell).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `placement-inventory-${new Date().toISOString().slice(0, 10)}.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
-}
 
 /** Candidate recording, fetched with the admin's bearer token. */
 function ReviewAudio({ sessionId, taskId }: { sessionId: string; taskId: string }) {
@@ -122,6 +118,8 @@ function ReviewAudio({ sessionId, taskId }: { sessionId: string; taskId: string 
 function InventoryCard({ inventory, error }: { inventory: PlacementInventory | null; error: string | null }) {
   const cell = (module: string, band: string) =>
     inventory?.objective.find((row) => row.module === module && row.band === band) ?? null;
+  // The server's own thin-band rule, so the colours, the KPI and the findings list agree.
+  const thinBandItems = inventory?.thresholds.thinBandItems ?? null;
 
   return (
     <Card>
@@ -129,8 +127,8 @@ function InventoryCard({ inventory, error }: { inventory: PlacementInventory | n
         <div className="flex items-center gap-2">
           <CardTitle>Item bank</CardTitle>
           <InfoTip label="About the item bank" className="h-7 w-7">
-            Active / total items per CEFR band. Below {CONFIRMATION_BLOCK} active items a band cannot supply one
-            confirmation block; empty bands cannot be served at all.
+            Active / total items per CEFR band. A band under {thinBandItems ?? 'the minimum number of'} active items is
+            thin: no slack for a boundary confirmation block. An empty band cannot be served at all.
           </InfoTip>
         </div>
         {inventory ? (
@@ -169,7 +167,8 @@ function InventoryCard({ inventory, error }: { inventory: PlacementInventory | n
                       {BANDS.map((band) => {
                         const row = cell(module.key, band);
                         const active = row?.active ?? 0;
-                        const variant = active === 0 ? 'danger' : active < CONFIRMATION_BLOCK ? 'warning' : 'slate';
+                        const variant =
+                          active === 0 ? 'danger' : thinBandItems !== null && active < thinBandItems ? 'warning' : 'slate';
                         return (
                           <td key={band} className="px-2 py-2 text-center">
                             <Badge variant={variant}>
@@ -184,61 +183,9 @@ function InventoryCard({ inventory, error }: { inventory: PlacementInventory | n
                 </tbody>
               </table>
             </div>
-            {(['RD', 'LSN'] as const).map((moduleKey) => {
-              const subskills = moduleKey === 'RD' ? READING_SUBSKILLS : LISTENING_SUBSKILLS;
-              const byBand = inventory.subskillMatrix[moduleKey];
-              if (!byBand) return null;
-              return (
-                <div key={moduleKey} className="overflow-x-auto">
-                  <p className="mb-1 text-xs font-medium text-muted">
-                    {moduleKey === 'RD' ? 'Reading' : 'Listening'} items by sub-skill and band (operational)
-                  </p>
-                  <table className="w-full min-w-[640px] border-collapse text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-left text-xs text-muted">
-                        <th scope="col" className="py-1.5 pr-3 font-medium">Sub-skill</th>
-                        {BANDS.map((band) => (
-                          <th key={band} scope="col" className="px-2 py-1.5 text-center font-medium">{band}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {subskills.map((subskill) => (
-                        <tr key={subskill} className="border-b border-border last:border-0">
-                          <th scope="row" className="py-1.5 pr-3 text-left font-medium capitalize text-navy">{subskill}</th>
-                          {BANDS.map((band) => {
-                            const count = byBand[band]?.[subskill] ?? 0;
-                            return (
-                              <td key={band} className="px-2 py-1.5 text-center">
-                                <Badge variant={count === 0 ? 'danger' : count < 2 ? 'warning' : 'slate'}>{count}</Badge>
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              );
-            })}
-            {inventory.thinCells.length > 0 ? (
-              <div>
-                <p className="mb-1 text-xs font-medium text-muted">
-                  Thin cells to expand with quality-controlled parallel forms ({inventory.thinCells.length})
-                </p>
-                <ul className="max-h-48 space-y-1 overflow-y-auto text-xs text-muted">
-                  {inventory.thinCells.map((thin, index) => (
-                    <li key={`${thin.module}-${thin.band}-${thin.subskill ?? 'all'}-${index}`}>
-                      <span className="font-medium text-navy">
-                        {thin.module} {thin.band}
-                        {thin.subskill ? ` · ${thin.subskill}` : ''}
-                      </span>{' '}
-                      — {thin.count} · {thin.reason}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
+            {/* Sub-skill and task-type matrices, empty / thin / duplicated / repeated / parallel-form findings,
+                over-represented domains and the Listening voice gap. */}
+            <InventoryDetails inventory={inventory} />
             <div className="grid gap-4 lg:grid-cols-2">
               {([
                 ['Speaking prompts', inventory.speaking, 'SPK'],
@@ -357,7 +304,8 @@ function SelfCheckCard() {
  * engine runs inside the OET API, so reviewers act here and never log into
  * anything else. Rescore re-runs the automated rating from the stored
  * recording or text; human score records an expert judgement that supersedes
- * it (append-only).
+ * it (append-only). Either one resolves the task: its queue entries disappear,
+ * so "Pending reviews" is the true backlog.
  */
 export default function AdminPlacementReviewPage() {
   const { role, isAuthenticated, isLoading } = useAdminAuth();
@@ -373,6 +321,8 @@ export default function AdminPlacementReviewPage() {
   const [scores, setScores] = useState<Record<string, string>>({});
   const [inventory, setInventory] = useState<PlacementInventory | null>(null);
   const [inventoryError, setInventoryError] = useState<string | null>(null);
+  // Bumped by the page Refresh button so the Operations card reloads with the rest of the page.
+  const [opsReload, setOpsReload] = useState(0);
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -400,6 +350,15 @@ export default function AdminPlacementReviewPage() {
     if (isReady) void refresh();
   }, [isReady, refresh]);
 
+  // A human score or a rescore resolves the task, so its queue entries are gone: reload only the backlog.
+  const reloadQueue = useCallback(async () => {
+    try {
+      setQueue(await fetchPlacementReviewQueue());
+    } catch (err) {
+      setError(readErrorMessage(err, 'Could not refresh the review queue.'));
+    }
+  }, []);
+
   // Without a taskId the engine opens the first task needing human attention.
   const openSession = useCallback(async (sessionId: string, taskId?: string) => {
     setNotice(null);
@@ -423,14 +382,16 @@ export default function AdminPlacementReviewPage() {
         taskId: selected.taskId,
         reason: 'Rescored from the placement review console',
       });
-      setNotice('Rescore requested.');
+      // openSession clears the notice, so the notice is set after it.
       await openSession(selected.sessionId, selected.taskId);
+      await reloadQueue();
+      setNotice('Rescore recorded. The pending queue has been refreshed.');
     } catch (err) {
       setError(readErrorMessage(err, 'Could not rescore the session.'));
     } finally {
       setBusy(false);
     }
-  }, [busy, openSession, selected]);
+  }, [busy, openSession, reloadQueue, selected]);
 
   const humanScore = useCallback(async () => {
     if (!selected || busy) return;
@@ -454,25 +415,29 @@ export default function AdminPlacementReviewPage() {
     try {
       // Lower and upper are the same judgement: a human scores one value per trait.
       await humanScorePlacementSession(selected.sessionId, selected.taskId, { ...values }, { ...values }, rationale.trim());
-      setNotice('Human score recorded (append-only) — the session result recomputes on next view.');
+      // openSession clears the notice, so the notice is set after it.
       await openSession(selected.sessionId, selected.taskId);
+      await reloadQueue();
+      setNotice('Human score recorded (append-only). The pending queue has been refreshed; the session result recomputes on next view.');
     } catch (err) {
       setError(readErrorMessage(err, 'Could not record the human score.'));
     } finally {
       setBusy(false);
     }
-  }, [busy, openSession, rationale, scores, selected]);
+  }, [busy, openSession, rationale, reloadQueue, scores, selected]);
 
   const traits = selected ? traitsFor(selected) : [];
 
-  // Same rule the inventory matrix colours by: a band under one confirmation block of active items.
+  // The server's thin-band rule (9 operational items unless it says otherwise): the same one the item-bank
+  // colours and the thin-cell list use, so the KPI and the list always agree.
+  const thinBandItems = inventory?.thresholds.thinBandItems ?? 9;
   const thinBands = inventory
     ? OBJECTIVE_MODULES.reduce(
         (sum, module) =>
           sum +
           BANDS.filter((band) => {
             const row = inventory.objective.find((entry) => entry.module === module.key && entry.band === band);
-            return (row?.active ?? 0) < CONFIRMATION_BLOCK;
+            return (row?.active ?? 0) < thinBandItems;
           }).length,
         0,
       )
@@ -488,7 +453,15 @@ export default function AdminPlacementReviewPage() {
         description={`Placement engine: ${health ? (health.ready ? 'ready' : 'not ready') : 'unknown'}`}
         icon={<Activity className="h-5 w-5" />}
         actions={
-          <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={busy}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setOpsReload((current) => current + 1);
+              void refresh();
+            }}
+            disabled={busy}
+          >
             <RefreshCw className="mr-2 h-4 w-4" aria-hidden /> Refresh
           </Button>
         }
@@ -503,6 +476,7 @@ export default function AdminPlacementReviewPage() {
           label="Pending reviews"
           value={queue?.length ?? '-'}
           tone={queue ? (queue.length > 0 ? 'warning' : 'success') : 'default'}
+          hint="A task leaves the queue once it is scored or rescored"
           loading={!queue && !error}
         />
         <KpiTile
@@ -535,10 +509,13 @@ export default function AdminPlacementReviewPage() {
           label="Thin bands"
           value={thinBands ?? '-'}
           tone={thinBands === null ? 'default' : thinBands > 0 ? 'warning' : 'success'}
-          hint={`Under ${CONFIRMATION_BLOCK} active items`}
+          hint={`Under ${thinBandItems} active items`}
           loading={!inventory && !inventoryError}
         />
       </div>
+
+      {/* Loads on its own: a failed operations report never blanks the queue or the item bank. */}
+      <PlacementOpsCard reloadSignal={opsReload} />
 
       <Card>
         <CardHeader>
@@ -548,7 +525,10 @@ export default function AdminPlacementReviewPage() {
           {!queue ? (
             <p className="text-sm text-muted">Loading…</p>
           ) : queue.length === 0 ? (
-            <EmptyState title="Queue empty" />
+            <EmptyState
+              title="No pending reviews"
+              description="A task leaves this list once it has a human score or a rescore."
+            />
           ) : (
             <ul className="divide-y divide-border">
               {queue.map((entry, index) => (
@@ -645,7 +625,8 @@ export default function AdminPlacementReviewPage() {
             ) : null}
 
             <div className="space-y-3 border-t border-border pt-4">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              {/* One score per trait the server names for this task (six per module). */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {traits.map((trait) => (
                   <div key={trait}>
                     <label htmlFor={`placement-score-${trait}`} className="mb-1 block text-xs font-medium text-muted">

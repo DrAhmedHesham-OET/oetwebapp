@@ -39,6 +39,8 @@ export default function PlacementResultPage() {
   const [report, setReport] = useState<PlacementResultReport | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Bumped by the error state's Retry button to load the result again.
+  const [loadRun, setLoadRun] = useState(0);
 
   useEffect(() => {
     if (!resultId) return;
@@ -60,7 +62,7 @@ export default function PlacementResultPage() {
     return () => {
       cancelled = true;
     };
-  }, [resultId]);
+  }, [loadRun, resultId]);
 
   if (!report) {
     if (notFound) {
@@ -72,7 +74,19 @@ export default function PlacementResultPage() {
         />
       );
     }
-    if (error) return <ErrorState title="Result unavailable" message={error} />;
+    if (error) {
+      return (
+        <ErrorState
+          title="Result unavailable"
+          message={error}
+          retryLabel="Try again"
+          onRetry={() => {
+            setError(null);
+            setLoadRun((count) => count + 1);
+          }}
+        />
+      );
+    }
     return (
       <div role="status" aria-busy="true" aria-label="Loading result…">
         <Skeleton className="h-96 rounded-2xl" />

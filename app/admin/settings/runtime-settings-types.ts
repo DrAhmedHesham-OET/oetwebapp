@@ -184,6 +184,19 @@ export interface SpeakingFeaturesSettings {
   speakingV2Enabled: boolean | null;
 }
 
+/**
+ * Free General English placement test rollout. `betaOnly` defaults to OFF at the
+ * server, so enabling the test without Beta only opens it to every learner.
+ * `retentionDays` is the effective value on GET (7-730, built-in 90); blank on save
+ * clears the override. `betaEmails` is a comma or semicolon separated allowlist.
+ */
+export interface PlacementSettings {
+  placementEnabled: boolean | null;
+  betaOnly: boolean | null;
+  betaEmails: string | null;
+  retentionDays: number | null;
+}
+
 export interface CheckoutComSettings {
   apiBaseUrl: string;
   secretKey: string;
@@ -486,6 +499,7 @@ export interface RuntimeSettingsResponse {
   firebaseOtp: FirebaseOtpSettings;
   security: SecuritySettings;
   videoProtection: VideoProtectionSettings;
+  placement: PlacementSettings;
   updatedBy: string | null;
   updatedByUserId?: string | null;
   updatedAt: string | null;

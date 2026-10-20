@@ -21,8 +21,17 @@ public static class PlacementEngineRegistration
         services.AddScoped<PlacementAssessmentService>();
         services.AddScoped<PlacementProductiveService>();
 
+        // Operations report and launch alert rules (admin only, read-only).
+        services.AddScoped<PlacementOpsService>();
+
+        // Account deletion: removes a learner's recordings, attempts, results and grants.
+        services.AddScoped<PlacementErasureService>();
+
         // Retention sweep (recordings and result-less sessions).
         services.AddHostedService<PlacementRetentionWorker>();
+
+        // Rating sweep: restarts lost background ratings and queues overdue ones for a person.
+        services.AddHostedService<PlacementRatingSweepWorker>();
 
         return services;
     }

@@ -96,6 +96,14 @@ public sealed class PlacementAssessmentService
         throw PlacementEngineException.Invalid("Choose one of: " + string.Join(", ", PlacementLimits.Goals) + ".");
     }
 
+    /// <summary>The device class is client-asserted telemetry, so it is bounded to the three classes the
+    /// app reports; anything else is stored as "desktop" rather than free text.</summary>
+    internal static string NormalizeDeviceClass(string? requested)
+    {
+        var value = (requested ?? string.Empty).Trim().ToLowerInvariant();
+        return value is "mobile" or "tablet" or "desktop" ? value : "desktop";
+    }
+
     private static string? CleanGoalDetail(string? detail)
     {
         if (string.IsNullOrWhiteSpace(detail)) return null;
@@ -202,7 +210,8 @@ public sealed class PlacementAssessmentService
             SessionId = sessionId,
             CandidateUid = candidateUid,
             Mode = "free_beta",
-            DeviceClass = string.IsNullOrWhiteSpace(parameters.DeviceClass) ? "desktop" : parameters.DeviceClass!.Trim(),
+            MethodVersion = PlacementMethod.Version,
+            DeviceClass = NormalizeDeviceClass(parameters.DeviceClass),
             TargetGoal = goal,
             TargetDetail = CleanGoalDetail(parameters.TargetDetail),
             UiLanguage = string.IsNullOrWhiteSpace(parameters.UiLanguage) ? "en" : parameters.UiLanguage!.Trim(),
@@ -290,6 +299,7 @@ public sealed class PlacementAssessmentService
             flags = s.Flags,
             created_at = s.CreatedAt,
             ruleset_version = rulesetVersion,
+            method_version = PlacementMethod.IsLegacy(s.MethodVersion) ? PlacementMethod.LegacyVersion : s.MethodVersion,
             ls_status = s.LsState.Status,
             rd_status = s.RdState.Status,
             lsn_status = s.LsnState.Status,
@@ -653,11 +663,63 @@ public sealed class PlacementAssessmentService
         {
             return ModuleCompleteUnit();
         }
+
+        // A reload, a second tab or another device re-opens the unit that is already delivered and
+        // still inside its deadline instead of burning a fresh set of items: the server's active
+        // session is the source of truth and the candidate resumes exactly where they were.
+        // A unit whose items were already answered is never handed out again (the locator can leave an
+        // answered unit as the "current" one when a band runs out of items), so nothing scores twice.
+        var openModule = session.ObjectiveState(moduleName);
+        var open = openModule?.CurrentDeliveryUnit;
+        if (open != null
+            && !open.ModuleComplete
+            && open.Items.Count > 0
+            && IsWithinDeadline(open, _clock.GetUtcNow())
+            && !openModule!.Responses.Any(r => open.Items.Any(i => string.Equals(i.ItemId, r.ItemId, StringComparison.Ordinal))))
+        {
+            return open.Clone();
+        }
+
         var unit = DeliverNextUnit(session, moduleName, _banks.Bank);
+        if (unit is { ModuleComplete: false })
+        {
+            PlacementOpsMetrics.Record(PlacementOpsMetrics.UnitDelivered);
+        }
+        StampPartTimes(session);
         // The delivery must be persisted before it is handed out: used-item marks live
         // only in the session, so a failed write means the candidate never saw this unit.
         await _store.SaveAsync(session, loaded.Version, ct);
         return unit;
+    }
+
+    /// <summary>True while a delivered unit can still be answered (its deadline plus the 3 s grace).
+    /// An unparseable deadline counts as open - a unit is never discarded on a formatting doubt.</summary>
+    private static bool IsWithinDeadline(PlacementDeliveryUnit unit, DateTimeOffset now)
+    {
+        if (!DateTimeOffset.TryParse(unit.DeadlineAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var deadline))
+        {
+            return true;
+        }
+        return (now - deadline).TotalMilliseconds <= PlacementLimits.GraceWindowMs;
+    }
+
+    /// <summary>Stamp when each objective part first started and when it ended (telemetry for the
+    /// part start/end timings the closure specification requires). Idempotent.</summary>
+    private void StampPartTimes(PlacementSessionState session)
+    {
+        foreach (var moduleName in new[] { PlacementModules.LanguageSystems, PlacementModules.Reading, PlacementModules.Listening })
+        {
+            var mod = session.ObjectiveState(moduleName);
+            if (mod == null) continue;
+            if (mod.StartedAt == null && (mod.Status != "pending" || mod.CurrentDeliveryUnit != null))
+            {
+                mod.StartedAt = Now();
+            }
+            if (mod.CompletedAt == null && mod.Status == "complete")
+            {
+                mod.CompletedAt = Now();
+            }
+        }
     }
 
     // ── Submission ───────────────────────────────────────────────────────────
@@ -761,6 +823,7 @@ public sealed class PlacementAssessmentService
                 ReplayCount = replayCount,
                 SubmittedAt = _clock.GetUtcNow().ToString("o", CultureInfo.InvariantCulture),
                 Purpose = "adaptive_routing",
+                TimedOut = r.TimedOut,
             };
             if (deadlineExceeded)
             {
@@ -819,6 +882,7 @@ public sealed class PlacementAssessmentService
                 next = nextStage != null ? DeliverNextUnit(session, moduleName, bank) : ModuleCompleteUnit();
             }
 
+            StampPartTimes(session);
             await _store.SaveAsync(session, loaded.Version, ct);
             return new PlacementNextUnitResult { Next = next, StateVersion = session.StateVersion };
         }
@@ -838,6 +902,7 @@ public sealed class PlacementAssessmentService
         if (!unitComplete)
         {
             next = DeliverNextUnit(session, moduleName, bank);
+            StampPartTimes(session);
             await _store.SaveAsync(session, loaded.Version, ct);
             return new PlacementNextUnitResult { Next = next, StateVersion = session.StateVersion };
         }
@@ -857,6 +922,7 @@ public sealed class PlacementAssessmentService
         if (!step.IsBracket)
         {
             next = DeliverNextUnit(session, moduleName, bank);
+            StampPartTimes(session);
             await _store.SaveAsync(session, loaded.Version, ct);
             return new PlacementNextUnitResult { Next = next, StateVersion = session.StateVersion };
         }
@@ -876,6 +942,7 @@ public sealed class PlacementAssessmentService
         session.Flags.AddRange(PlacementObjectiveScoring.CheckEffortFlags(scorings));
 
         next = DeliverNextUnit(session, moduleName, bank);
+        StampPartTimes(session);
         await _store.SaveAsync(session, loaded.Version, ct);
         return new PlacementNextUnitResult { Next = next, StateVersion = session.StateVersion };
     }
@@ -989,6 +1056,7 @@ public sealed class PlacementAssessmentService
         _logger.LogWarning(
             "Placement technical media failure: session {SessionId} module {Module} reason {Reason} report {Report}",
             sessionId, moduleName, reason, reports.Value);
+        PlacementOpsMetrics.Record(PlacementOpsMetrics.MediaTechnical);
 
         if (!session.Flags.Contains(PlacementLimits.TechnicalFlag))
         {
@@ -1013,6 +1081,7 @@ public sealed class PlacementAssessmentService
             }
         }
 
+        StampPartTimes(session);
         await _store.SaveAsync(session, loaded.Version, ct);
         return new PlacementNextUnitResult { Next = next, StateVersion = session.StateVersion };
     }
@@ -1032,6 +1101,25 @@ public sealed class PlacementAssessmentService
     private static PlacementBlockEvidence? BlockOrNull(int correct, int total) =>
         total > 0 ? new PlacementBlockEvidence(correct, total) : null;
 
+    private const string NoEvidenceNote =
+        "There were not enough items available at this level to confirm a band, so no band is reported.";
+
+    /// <summary>A confirmation block that holds no answered item at all (its band's bank was exhausted or
+    /// every item was excluded for technical reasons) is no evidence: the honest outcome is insufficient
+    /// evidence, never a band inferred from an empty block and never an item borrowed from another band.</summary>
+    private static bool HasEmptyPrimaryBlock(PlacementBlockEvidence lowerEv, PlacementBlockEvidence upperEv) =>
+        lowerEv.Size == 0 || upperEv.Size == 0;
+
+    private static PlacementConfirmationOutcome NoEvidenceOutcome() => new()
+    {
+        Band = null,
+        Range = null,
+        Notes = new List<string> { NoEvidenceNote },
+        Flags = new List<string> { "evidence_shortfall" },
+        EvidenceShortfall = true,
+        ConfidenceCap = "Low",
+    };
+
     private static PlacementConfirmationOutcome FinalOutcome(
         PlacementObjectiveState mod,
         string l,
@@ -1040,6 +1128,10 @@ public sealed class PlacementAssessmentService
         PlacementBlockEvidence upperEv,
         Dictionary<string, int> pairResults)
     {
+        if (HasEmptyPrimaryBlock(lowerEv, upperEv))
+        {
+            return NoEvidenceOutcome();
+        }
         return PlacementRouting.EvaluateConfirmation(
             l,
             u,
@@ -1089,6 +1181,16 @@ public sealed class PlacementAssessmentService
                 var lowerEv = new PlacementBlockEvidence(mod.LowerCorrect, mod.LowerTotal);
                 var upperEv = new PlacementBlockEvidence(mod.UpperCorrect, mod.UpperTotal);
                 var pairResults = PairResultsFrom(mod);
+
+                if (HasEmptyPrimaryBlock(lowerEv, upperEv))
+                {
+                    // No extra block can rescue an empty primary block: close honestly.
+                    var noEvidence = FinalOutcome(mod, l, u, lowerEv, upperEv, pairResults);
+                    mod.Outcome = noEvidence;
+                    mod.Status = "complete";
+                    mod.ConfirmationStage = "complete";
+                    return (null, noEvidence.ConfidenceCap);
+                }
 
                 var provisional = PlacementRouting.EvaluateConfirmation(
                     l, u, lowerEv, upperEv, pairResults, null, null, null, null, mod.ConfirmShortfall);

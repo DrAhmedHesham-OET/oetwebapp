@@ -201,6 +201,7 @@ public static partial class AdminRuntimeSettingsEndpoints
                 placementEnabled = settings.Placement.PlacementEnabled,
                 betaOnly = settings.Placement.BetaOnly,
                 betaEmails = settings.Placement.BetaEmails,
+                retentionDays = settings.Placement.RetentionDays,
             },
             checkoutCom = new
             {
@@ -661,6 +662,7 @@ public static partial class AdminRuntimeSettingsEndpoints
                 placementEnabled = r.PlacementEnabled,
                 betaOnly = r.PlacementBetaOnly,
                 betaEmails = r.PlacementBetaEmails,
+                retentionDays = r.PlacementRetentionDays,
             },
             updatedBy = r.UpdatedByUserName,
             updatedByUserId = r.UpdatedByUserId,

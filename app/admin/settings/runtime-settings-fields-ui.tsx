@@ -145,7 +145,7 @@ export interface PlainFieldProps {
   label: string;
   hint?: string;
   tip?: string;
-  type?: 'text' | 'number' | 'url' | 'checkbox' | 'select';
+  type?: 'text' | 'number' | 'url' | 'checkbox' | 'select' | 'textarea';
   options?: { value: string; label: string }[];
   value: string | number | boolean | null | undefined;
   onChange: (next: string | boolean) => void;
@@ -179,6 +179,29 @@ export function PlainField({ label, hint, tip, type = 'text', options, value, on
             </option>
           ))}
         </select>
+        {hint ? <p className="text-xs leading-5 text-admin-fg-muted">{hint}</p> : null}
+      </div>
+    );
+  }
+  if (type === 'textarea') {
+    return (
+      <div className="flex flex-col gap-1.5 md:col-span-2">
+        <span className="flex items-center gap-0.5">
+          <label htmlFor={inputId} className="text-sm font-semibold tracking-tight text-admin-fg-strong">
+            {label}
+          </label>
+          <FieldTip label={label} tip={tip} />
+        </span>
+        <textarea
+          id={inputId}
+          rows={3}
+          value={value === null || value === undefined ? '' : String(value)}
+          onChange={(event) => onChange(event.target.value)}
+          readOnly={readOnly}
+          aria-readonly={readOnly || undefined}
+          spellCheck={false}
+          className={`w-full rounded-admin border border-admin-border ${tone} px-4 py-3 text-sm shadow-sm transition-[border-color,box-shadow] focus:border-[var(--admin-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--admin-primary)]`}
+        />
         {hint ? <p className="text-xs leading-5 text-admin-fg-muted">{hint}</p> : null}
       </div>
     );

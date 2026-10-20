@@ -1,8 +1,12 @@
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, RotateCcw, Save } from 'lucide-react';
 import { fetchPlacementResultStatus, type PlacementResultStatus } from '@/lib/api/placement';
 import { PRIMARY_BUTTON, SAVE_AND_EXIT_NOTE, SECONDARY_BUTTON } from './placement-shared';
 import { REPORT_POLL_INTERVAL_MS, REPORT_POLL_MAX_POLLS } from './placement-live-report';
+
+/** This many failed polls in a row earn a small "still trying" note. */
+const POLL_FAILURES_BEFORE_NOTE = 3;
 
 function progressLine(label: string, done: number, submitted: number): string {
   if (submitted <= 0) return `${label}: nothing to assess`;
@@ -13,7 +17,8 @@ function progressLine(label: string, done: number, submitted: number): string {
  * Shown after the last Writing task. Speaking and Writing are assessed in the
  * background, so this polls the result status every few seconds (up to about
  * three minutes) and hands over to the report as soon as everything is
- * assessed. It never looks like an error.
+ * assessed. It never looks like an error: a poll that fails is retried quietly,
+ * and only after several in a row does a small note say so.
  */
 export function AssessingCard({
   sessionId,
@@ -30,6 +35,7 @@ export function AssessingCard({
 }) {
   const [status, setStatus] = useState<PlacementResultStatus | null>(null);
   const [timedOut, setTimedOut] = useState(false);
+  const [refreshFailing, setRefreshFailing] = useState(false);
   const [run, setRun] = useState(0);
   const onAssessedRef = useRef(onAssessed);
   useEffect(() => {
@@ -40,19 +46,25 @@ export function AssessingCard({
     let cancelled = false;
     let timer = 0;
     let polls = 0;
+    let consecutiveFailures = 0;
 
     const poll = async () => {
       try {
         const next = await fetchPlacementResultStatus(sessionId);
         if (cancelled) return;
+        consecutiveFailures = 0;
+        setRefreshFailing(false);
         setStatus(next);
         if (next.assessed) {
           onAssessedRef.current();
           return;
         }
       } catch {
-        // A single failed poll is not worth interrupting the wait for.
+        // A single failed poll is not worth interrupting the wait for; several in
+        // a row get a small, non-blocking note.
         if (cancelled) return;
+        consecutiveFailures += 1;
+        if (consecutiveFailures >= POLL_FAILURES_BEFORE_NOTE) setRefreshFailing(true);
       }
       polls += 1;
       if (polls >= REPORT_POLL_MAX_POLLS) {
@@ -78,13 +90,18 @@ export function AssessingCard({
       <div className="space-y-2">
         {timedOut ? null : <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden />}
         <h2 className="text-xl font-semibold text-navy">
-          {timedOut ? 'Still assessing your responses' : 'Assessing your responses...'}
+          {timedOut ? 'Still assessing your responses' : 'Being assessed - your result appears in a moment.'}
         </h2>
         <p className="text-sm leading-relaxed text-muted">
           {timedOut
             ? 'This is taking longer than usual. Your responses are saved, and your result will also appear in your placement history when it is ready.'
-            : 'Your Speaking and Writing responses are being assessed. This usually takes a minute or two. Your result appears here automatically.'}
+            : 'This page updates by itself.'}
         </p>
+        {timedOut ? null : (
+          <p className="text-sm leading-relaxed text-muted">
+            Your Speaking and Writing responses are saved. This usually takes a minute or two.
+          </p>
+        )}
       </div>
 
       <div className="space-y-2 rounded-xl border border-border bg-background-light p-4">
@@ -106,6 +123,11 @@ export function AssessingCard({
         ) : (
           <p className="text-xs text-muted">Checking progress…</p>
         )}
+        {refreshFailing ? (
+          <p role="status" className="text-xs text-muted">
+            We could not refresh just now - still trying
+          </p>
+        ) : null}
       </div>
 
       {error ? (
@@ -140,6 +162,11 @@ export function AssessingCard({
         <button type="button" onClick={onSaveAndExit} className={SECONDARY_BUTTON}>
           <Save className="h-4 w-4" aria-hidden /> Save &amp; exit
         </button>
+        {timedOut ? (
+          <Link href="/placement-test/history" className={SECONDARY_BUTTON}>
+            View result history
+          </Link>
+        ) : null}
       </div>
       <p className="text-xs text-muted">{SAVE_AND_EXIT_NOTE}</p>
     </section>

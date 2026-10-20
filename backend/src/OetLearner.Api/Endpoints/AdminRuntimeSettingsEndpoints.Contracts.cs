@@ -521,6 +521,9 @@ public sealed class RuntimeSettingsPlacementUpdate
     /// <summary>Full-replace comma/semicolon-separated allowlist; empty
     /// string clears it.</summary>
     public string? BetaEmails { get; set; }
+    /// <summary>Days placement recordings (and abandoned attempts) are kept, 7 to 730; null/empty
+    /// clears the override (the built-in 90 applies).</summary>
+    public JsonElement? RetentionDays { get; set; }
 }
 
 // ── Wave 4 wire contracts ─────────────────────────────────────────

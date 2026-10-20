@@ -87,7 +87,10 @@ function methodVersion(row: PlacementHistoryItem): string {
 function HistoryRow({ row }: { row: PlacementHistoryItem }) {
   const headline = headlineText(row.headlineKind, row.headlineBand, row.headlineRange);
   const change = row.changeSincePrevious;
-  const changeLines = change
+  // Up/down is shown only when the server says the two attempts can be compared.
+  // A server that predates the flag sends nothing, which keeps today's behaviour.
+  const notComparable = change !== null && change.comparable === false;
+  const changeLines = change && !notComparable
     ? [describeHeadlineChange(change.headlineChange), ...change.skills.map(describeChange)].filter((line): line is string => Boolean(line))
     : [];
   const previousDate = change ? formatDate(change.previousCreatedAt) : '';
@@ -120,6 +123,17 @@ function HistoryRow({ row }: { row: PlacementHistoryItem }) {
         ))}
       </ul>
 
+      {notComparable ? (
+        <div className="space-y-1">
+          <p className="text-xs font-semibold text-navy">
+            Change since your previous attempt{previousDate ? ` (${previousDate})` : ''}
+          </p>
+          <p className="text-xs text-muted">
+            {change?.comparableNote ?? 'Not compared: these two attempts cannot be compared directly.'}
+          </p>
+        </div>
+      ) : null}
+
       {changeLines.length > 0 ? (
         <div className="space-y-1">
           <p className="text-xs font-semibold text-navy">
@@ -130,6 +144,9 @@ function HistoryRow({ row }: { row: PlacementHistoryItem }) {
               <li key={line}>{line}</li>
             ))}
           </ul>
+          {/* A partly comparable pair (Reading and Listening compared, Speaking and Writing not)
+              carries a note saying why those skills show "not enough evidence to compare". */}
+          {change?.comparableNote ? <p className="text-xs text-muted">{change.comparableNote}</p> : null}
         </div>
       ) : null}
 
@@ -156,6 +173,8 @@ function HistoryRow({ row }: { row: PlacementHistoryItem }) {
 export default function PlacementHistoryPage() {
   const [rows, setRows] = useState<PlacementHistoryItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Bumped by the error state's Retry button to load the history again.
+  const [loadRun, setLoadRun] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -169,11 +188,22 @@ export default function PlacementHistoryPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadRun]);
 
   let body: ReactNode;
   if (error) {
-    body = <ErrorState title="Placement history unavailable" message={error} />;
+    body = (
+      <ErrorState
+        title="Placement history unavailable"
+        message={error}
+        retryLabel="Try again"
+        onRetry={() => {
+          setError(null);
+          setRows(null);
+          setLoadRun((count) => count + 1);
+        }}
+      />
+    );
   } else if (!rows) {
     body = (
       <div className="space-y-3" role="status" aria-busy="true" aria-label="Loading your placement history">

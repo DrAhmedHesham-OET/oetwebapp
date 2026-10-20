@@ -24,8 +24,22 @@ export function partIndex(key: PartKey): number {
   return PARTS.findIndex((part) => part.key === key);
 }
 
+/** "Part 3 of 5 — Listening": how every part-entry card names its part. */
+export function partEntryHeading(key: PartKey): string {
+  const index = partIndex(key);
+  return `Part ${index + 1} of ${PARTS.length} — ${PARTS[index].name}`;
+}
+
+/** "10–15 minutes", from the part's time estimate ("10–15 min"). */
+export function partTimeEstimate(key: PartKey): string {
+  return PARTS[partIndex(key)].time.replace(/\bmin$/, 'minutes');
+}
+
 /** The Writing part is exactly three tasks. */
 export const WRITING_TASK_COUNT = 3;
+
+/** The Speaking route is always eight responses. */
+export const SPEAKING_TASK_COUNT = 8;
 
 /** Recording attempts per Speaking task when the server does not say. */
 export const DEFAULT_SPEAKING_MAX_ATTEMPTS = 2;
@@ -92,8 +106,20 @@ export function headlineText(kind: string | null | undefined, band: string | nul
 export interface LevelMeter {
   /** Loudest level seen so far, 0..1. */
   peak: () => number;
+  /** True once the input sat at (nearly) full scale for several frames in a row,
+   *  which is what a clipped, distorted recording looks like. Measured on this
+   *  device, so it does not depend on the upload. */
+  clipped: () => boolean;
+  /** False when no audio analyser could be built; peak() and clipped() then say
+   *  nothing about the input, so a caller must not read them as "too quiet". */
+  measuring: () => boolean;
   stop: () => void;
 }
+
+/** A frame at or above this level counts toward clipping (full scale is 1). */
+export const CLIPPING_LEVEL = 0.98;
+/** Consecutive frames at or above CLIPPING_LEVEL before the input counts as clipped. */
+export const CLIPPING_FRAMES = 5;
 
 type AudioContextWindow = { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
 
@@ -114,6 +140,8 @@ export function startLevelMeter(stream: MediaStream, onLevel: (level: number) =>
   let peak = 0;
   let stopped = false;
   let frame = 0;
+  let hotFrames = 0;
+  let clipped = false;
   let context: AudioContext | null = null;
   if (Ctx) {
     try {
@@ -130,6 +158,12 @@ export function startLevelMeter(stream: MediaStream, onLevel: (level: number) =>
         for (const value of samples) max = Math.max(max, Math.abs(value - 128));
         const current = max / 128;
         peak = Math.max(peak, current);
+        if (current >= CLIPPING_LEVEL) {
+          hotFrames += 1;
+          if (hotFrames >= CLIPPING_FRAMES) clipped = true;
+        } else {
+          hotFrames = 0;
+        }
         onLevel(current);
         frame = requestAnimationFrame(tick);
       };
@@ -140,6 +174,8 @@ export function startLevelMeter(stream: MediaStream, onLevel: (level: number) =>
   }
   return {
     peak: () => peak,
+    clipped: () => clipped,
+    measuring: () => context !== null,
     stop: () => {
       if (stopped) return;
       stopped = true;

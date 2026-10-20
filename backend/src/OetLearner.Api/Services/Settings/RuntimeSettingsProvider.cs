@@ -1088,7 +1088,17 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
         var enabled = r.PlacementEnabled ?? ParseBool(_config["Features:PlacementEnabled"]) ?? false;
         var betaOnly = r.PlacementBetaOnly ?? ParseBool(_config["Features:PlacementBetaOnly"]) ?? false;
         var betaEmails = r.PlacementBetaEmails ?? _config["Features:PlacementBetaEmails"];
-        return new PlacementSettings(PlacementEnabled: enabled, BetaOnly: betaOnly, BetaEmails: betaEmails);
+        // Retention: DB override, then env (Features:PlacementRetentionDays), then the built-in 90.
+        // An out-of-range value falls back to the default rather than shortening retention by accident.
+        var retention = r.PlacementRetentionDays ?? ParseInt(_config["Features:PlacementRetentionDays"]);
+        var retentionDays = retention is >= PlacementSettings.MinRetentionDays and <= PlacementSettings.MaxRetentionDays
+            ? retention.Value
+            : PlacementSettings.DefaultRetentionDays;
+        return new PlacementSettings(
+            PlacementEnabled: enabled,
+            BetaOnly: betaOnly,
+            BetaEmails: betaEmails,
+            RetentionDays: retentionDays);
     }
 
     private static int? ParseInt(string? s)

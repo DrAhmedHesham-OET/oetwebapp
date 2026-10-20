@@ -15,8 +15,9 @@ internal static class Doc07PlacementTest
             new DocumentationSectionBlock(
                 "Four-skill coverage",
                 "The platform's free placement test is served through a server-side gateway, `PlacementGateway`, that " +
-                "proxies every candidate action to a dedicated assessment engine while the OET API authenticates the " +
-                "learner and enforces access (EV-PLACE-001). The gateway exposes a distinct request surface for each " +
+                "calls the placement engine built into the OET API (merged from the former separate assessment service " +
+                "on 2026-10-20) while the API authenticates the learner and enforces access (EV-PLACE-001). The gateway " +
+                "exposes a distinct request surface for each " +
                 "of the four skills: a receptive-skills path covering listening and reading (`GetReceptiveResultAsync`, " +
                 "`GetResultsStatusAsync`), a Writing path with a draft-save and a submit step per task " +
                 "(`GetWritingTasksAsync`, `SaveWritingDraftAsync`, `SubmitWritingAsync`), and a Speaking path that " +

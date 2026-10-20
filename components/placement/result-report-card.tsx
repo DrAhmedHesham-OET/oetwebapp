@@ -51,6 +51,8 @@ export function ResultReportCard({
   const strengths = report.strengths ?? [];
   const priorities = report.priorities ?? [];
   const actionPlan = report.actionPlan ?? [];
+  const profileLabel = profileTypeLabel(report.profileType ?? report.profile_type);
+  const evidence = skillEvidence(report.subskills ?? []);
   const level = headingLevel ?? (embedded ? 3 : 2);
   const HeadingTag = `h${level}` as const;
   const SubHeading = `h${level + 1}` as SubHeadingTag;
@@ -77,6 +79,11 @@ export function ResultReportCard({
             </span>
           ) : null}
         </div>
+        {profileLabel ? (
+          <p className="text-xs text-muted">
+            Profile type: <span className="font-semibold text-navy">{profileLabel}</span>
+          </p>
+        ) : null}
       </header>
 
       {processing ? (
@@ -87,7 +94,7 @@ export function ResultReportCard({
 
       <section aria-label="Skill profile" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {skills.map((skill) => (
-          <SkillTile key={skill.skill} skill={skill} headingTag={SubHeading} />
+          <SkillTile key={skill.skill} skill={skill} evidence={evidence[skill.skill]} headingTag={SubHeading} />
         ))}
       </section>
 
@@ -191,6 +198,61 @@ export function ResultReportCard({
   return <div className="mx-auto max-w-3xl rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6">{body}</div>;
 }
 
+/** A plain label for the report's profile type, shown as the "Profile type" line.
+ *  Null for a type this screen does not know (the line is then left out). */
+export function profileTypeLabel(profileType: string | null | undefined): string | null {
+  switch (profileType) {
+    case 'foundation_receptive':
+      return 'Foundation profile (Language Systems, Reading and Listening - Speaking and Writing not yet measured)';
+    case 'full':
+      return 'Full diagnostic profile';
+    default:
+      return null;
+  }
+}
+
+/** How much a skill's sub-skill indicators rest on, for the tile's evidence line. */
+interface SkillEvidence {
+  count: number;
+  basis: 'items' | 'tasks';
+}
+
+/**
+ * Evidence count per primary skill, read from its sub-skill totals. Objective
+ * sub-skills each hold their own questions, so they add up. Speaking and Writing
+ * traits are all scored on the same tasks, so adding them would count every task
+ * once per trait: the largest total is the number of tasks.
+ */
+function skillEvidence(groups: PlacementSubskillGroup[]): Record<string, SkillEvidence> {
+  const result: Record<string, SkillEvidence> = {};
+  for (const group of groups) {
+    const items = group.items ?? [];
+    if (items.length === 0) continue;
+    const onTasks = items.some((item) => item.basis === 'tasks');
+    const count = onTasks
+      ? Math.max(...items.map((item) => item.total))
+      : items.reduce((sum, item) => sum + item.total, 0);
+    if (count > 0) result[group.skill] = { count, basis: onTasks ? 'tasks' : 'items' };
+  }
+  return result;
+}
+
+function evidenceLine(
+  skill: PlacementSkillResult,
+  evidence: SkillEvidence | undefined,
+  assessing: boolean,
+  underReview: boolean,
+): string {
+  const amount = evidence
+    ? `${evidence.count} ${evidence.basis === 'tasks' ? 'task' : 'item'}${evidence.count === 1 ? '' : 's'}`
+    : null;
+  if (assessing) return 'Evidence: being assessed';
+  if (underReview) return 'Evidence: queued for human review';
+  if (skill.status === 'measured') return amount ? `Evidence: measured, based on ${amount}` : 'Evidence: measured';
+  if (skill.status === 'not_measured') return 'Evidence: not measured yet';
+  return amount ? `Evidence: not enough yet, based on ${amount}` : 'Evidence: not enough yet';
+}
+
 function Headline({ report, processing }: { report: PlacementResultReport; processing: boolean }) {
   const { kind, band, range } = report.headline ?? { kind: 'none', band: null, range: null };
   const text = headlineText(kind, band, bandText(null, range));
@@ -222,7 +284,15 @@ function actionSkillLabel(skill: string): string | null {
   return SKILL_LABELS[skill] ?? null;
 }
 
-function SkillTile({ skill, headingTag: Heading }: { skill: PlacementSkillResult; headingTag: SubHeadingTag }) {
+function SkillTile({
+  skill,
+  evidence,
+  headingTag: Heading,
+}: {
+  skill: PlacementSkillResult;
+  evidence: SkillEvidence | undefined;
+  headingTag: SubHeadingTag;
+}) {
   const label = SKILL_LABELS[skill.skill] ?? skill.skill;
   const canDo = (skill.canDo ?? skill.can_do ?? []).slice(0, 3);
   const growth = (skill.growthAreas ?? skill.growth_areas ?? []).slice(0, 3);
@@ -265,6 +335,7 @@ function SkillTile({ skill, headingTag: Heading }: { skill: PlacementSkillResult
       </div>
       <p className={`text-lg font-semibold ${state.tone}`}>{state.text}</p>
       {state.detail ? <p className="text-xs text-muted">{state.detail}</p> : null}
+      <p className="text-xs text-muted">{evidenceLine(skill, evidence, assessing, underReview)}</p>
       {skill.status === 'measured' && canDo.length > 0 ? (
         <div>
           <p className="text-xs font-semibold text-navy">You can</p>

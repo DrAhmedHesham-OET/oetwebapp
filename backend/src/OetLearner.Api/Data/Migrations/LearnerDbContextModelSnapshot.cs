@@ -24174,6 +24174,9 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<bool?>("PlacementEnabled")
                         .HasColumnType("boolean");
 
+                    b.Property<int?>("PlacementRetentionDays")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ProductFromAddress")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");

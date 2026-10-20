@@ -118,21 +118,75 @@ public static class PlacementModules
         module == LanguageSystems || module == Reading || module == Listening;
 }
 
+/// <summary>The assessment METHOD a result was produced under. The routing ruleset
+/// (<see cref="PlacementSeedBank.RulesetVersion"/>) is unchanged; this version covers the
+/// productive rubric: 2.0.0-beta scored five Speaking and five Writing traits (coherence
+/// folded into communication, cohesion into organisation, register into mechanics_register);
+/// 2.1.0-beta scores the six traits the owner's closure specification requires. A session
+/// is stamped with the method it started under, a rating with the rubric it was scored
+/// under, and a finished result is never re-derived under a newer method.</summary>
+public static class PlacementMethod
+{
+    /// <summary>Five-trait rubric (sessions and ratings created before 2026-10-20).</summary>
+    public const string LegacyVersion = "2.0.0-beta";
+
+    /// <summary>Six-trait rubric.</summary>
+    public const string Version = "2.1.0-beta";
+
+    public static bool IsLegacy(string? version) =>
+        string.IsNullOrWhiteSpace(version) || string.Equals(version, LegacyVersion, StringComparison.Ordinal);
+}
+
 public static class PlacementTraits
 {
-    /// <summary>Speaking rubric traits (seed/rubrics.json speaking.traits).</summary>
-    public static readonly string[] Speaking = { "intelligibility", "fluency", "grammar", "vocabulary", "communication" };
+    /// <summary>Speaking rubric traits (six, method 2.1.0-beta): intelligibility, fluency,
+    /// grammar, vocabulary, coherence, communication / task fulfilment.</summary>
+    public static readonly string[] Speaking = { "intelligibility", "fluency", "grammar", "vocabulary", "coherence", "communication" };
 
-    /// <summary>Writing rubric traits (seed/rubrics.json writing.traits).</summary>
-    public static readonly string[] Writing = { "task_fulfilment", "organisation", "grammar", "vocabulary", "mechanics_register" };
+    /// <summary>Writing rubric traits (six, method 2.1.0-beta): task fulfilment,
+    /// organisation, cohesion, grammar, vocabulary, register.</summary>
+    public static readonly string[] Writing = { "task_fulfilment", "organisation", "cohesion", "grammar", "vocabulary", "register" };
+
+    /// <summary>The five Speaking traits of method 2.0.0-beta (older stored ratings).</summary>
+    public static readonly string[] SpeakingLegacy = { "intelligibility", "fluency", "grammar", "vocabulary", "communication" };
+
+    /// <summary>The five Writing traits of method 2.0.0-beta (older stored ratings).</summary>
+    public static readonly string[] WritingLegacy = { "task_fulfilment", "organisation", "grammar", "vocabulary", "mechanics_register" };
+
+    /// <summary>Traits a usable automated rating must carry for the evidence rules to read it
+    /// honestly (the rules gate on these). A rating missing one of them is queued for a person
+    /// instead of being topped up with an invented number.</summary>
+    public static readonly string[] SpeakingCore = { "intelligibility", "fluency", "grammar", "vocabulary", "communication" };
+
+    public static readonly string[] WritingCore = { "task_fulfilment", "organisation", "grammar", "vocabulary" };
 
     /// <summary>Highest score on one trait: whole numbers 0..5.</summary>
     public const int ScoreMax = 5;
 
+    /// <summary>The trait set a NEW rating or human score uses.</summary>
     public static string[] ForModule(string module) => module switch
     {
         PlacementModules.Speaking => Speaking,
         PlacementModules.Writing => Writing,
+        _ => Array.Empty<string>(),
+    };
+
+    /// <summary>The trait set a rating was scored under, chosen by its rubric version.</summary>
+    public static string[] ForRating(string module, string? rubricVersion)
+    {
+        if (!PlacementMethod.IsLegacy(rubricVersion)) return ForModule(module);
+        return module switch
+        {
+            PlacementModules.Speaking => SpeakingLegacy,
+            PlacementModules.Writing => WritingLegacy,
+            _ => Array.Empty<string>(),
+        };
+    }
+
+    public static string[] CoreForModule(string module) => module switch
+    {
+        PlacementModules.Speaking => SpeakingCore,
+        PlacementModules.Writing => WritingCore,
         _ => Array.Empty<string>(),
     };
 }
@@ -231,6 +285,14 @@ public sealed class PlacementSpeakingTask
     [JsonPropertyName("lastStoragePath")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? LastStoragePath { get; set; }
+    /// <summary>1-based position of the task in the candidate's full route (candidate view only), so
+    /// "Response 3 of 8" survives a reload that omits the tasks already submitted.</summary>
+    [JsonPropertyName("responseNumber")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ResponseNumber { get; set; }
+    [JsonPropertyName("responseTotal")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ResponseTotal { get; set; }
 
     public PlacementSpeakingTask CloneForCandidate()
     {
@@ -266,6 +328,23 @@ public sealed class PlacementWritingTask
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? AudioScript { get; set; }
     [JsonPropertyName("audio")] public PlacementTaskAudio? Audio { get; set; }
+    // Candidate view only (all omitted while null): the server-anchored clock and the saved draft.
+    /// <summary>When the candidate started this task (server clock), once they have.</summary>
+    [JsonPropertyName("startedAt")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StartedAt { get; set; }
+    /// <summary>The server deadline (startedAt + the time limit incl. any approved extra time).</summary>
+    [JsonPropertyName("deadlineAt")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DeadlineAt { get; set; }
+    /// <summary>The server's clock when this response was built (lets the browser correct its offset).</summary>
+    [JsonPropertyName("serverNow")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ServerNow { get; set; }
+    /// <summary>The last text the server autosaved for this task.</summary>
+    [JsonPropertyName("draft")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Draft { get; set; }
 
     public PlacementWritingTask CloneForCandidate()
     {
@@ -458,6 +537,9 @@ public sealed class PlacementObjectiveResponse
     [JsonPropertyName("replay_count")] public int ReplayCount { get; set; }
     [JsonPropertyName("submitted_at")] public string SubmittedAt { get; set; } = string.Empty;
     [JsonPropertyName("purpose")] public string Purpose { get; set; } = string.Empty;
+    /// <summary>True when the candidate's browser submitted this answer because the timer ran out
+    /// (telemetry only; the server's own deadline decides lateness).</summary>
+    [JsonPropertyName("timed_out")] public bool TimedOut { get; set; }
 }
 
 /// <summary>Per-module routing + confirmation state for Language Systems,
@@ -492,6 +574,9 @@ public sealed class PlacementObjectiveState
     [JsonPropertyName("recheck_total")] public int RecheckTotal { get; set; }
     [JsonPropertyName("enemy_conflicts")] public List<string> EnemyConflicts { get; set; } = new();
     [JsonPropertyName("technical_exclusions")] public List<PlacementTechnicalExclusion> TechnicalExclusions { get; set; } = new();
+    /// <summary>When the first unit of this part was delivered / when the part ended (telemetry).</summary>
+    [JsonPropertyName("started_at")] public string? StartedAt { get; set; }
+    [JsonPropertyName("completed_at")] public string? CompletedAt { get; set; }
 
     public static PlacementObjectiveState Create(string module) => new() { Module = module };
 
@@ -515,7 +600,9 @@ public sealed class PlacementProductiveRating
     [JsonPropertyName("rater")] public string Rater { get; set; } = "ai";
     [JsonPropertyName("model")] public string? Model { get; set; }
     [JsonPropertyName("prompt_version")] public string PromptVersion { get; set; } = string.Empty;
-    [JsonPropertyName("rubric_version")] public string RubricVersion { get; set; } = "2.0.0-beta";
+    /// <summary>The rubric the traits were scored under. A rating stored without this member
+    /// was scored under the five-trait rubric, so the default is the legacy version.</summary>
+    [JsonPropertyName("rubric_version")] public string RubricVersion { get; set; } = PlacementMethod.LegacyVersion;
     [JsonPropertyName("benchmark_set")] public string? BenchmarkSet { get; set; }
     [JsonPropertyName("usable")] public bool Usable { get; set; }
     [JsonPropertyName("unusable_reason")] public string? UnusableReason { get; set; }
@@ -529,6 +616,10 @@ public sealed class PlacementProductiveRating
     [JsonPropertyName("regeneration_reason")] public string? RegenerationReason { get; set; }
     /// <summary>"none" | "queued" | "reviewed".</summary>
     [JsonPropertyName("human_review_status")] public string HumanReviewStatus { get; set; } = "none";
+    /// <summary>The staff member who recorded a human score or ran a rescore (platform user id);
+    /// null for automated ratings.</summary>
+    [JsonPropertyName("reviewer_id")] public string? ReviewerId { get; set; }
+    [JsonPropertyName("reviewer_name")] public string? ReviewerName { get; set; }
 
     public PlacementProductiveRating Clone()
     {
@@ -554,6 +645,28 @@ public sealed class PlacementSpeakingUpload
     [JsonPropertyName("size_bytes")] public long SizeBytes { get; set; }
 }
 
+/// <summary>Per-task facts kept for reviewers, latency reporting and the telemetry the
+/// closure specification requires. None of it changes a score.</summary>
+public sealed class PlacementTaskMeta
+{
+    /// <summary>When the candidate started the task (Writing: the server-anchored clock start).</summary>
+    [JsonPropertyName("started_at")] public string? StartedAt { get; set; }
+    /// <summary>Writing: the server deadline (started_at + the task's time limit incl. extra time).</summary>
+    [JsonPropertyName("deadline_at")] public string? DeadlineAt { get; set; }
+    /// <summary>When the submission was stored; the start of the assessment-latency clock.</summary>
+    [JsonPropertyName("submitted_at")] public string? SubmittedAt { get; set; }
+    /// <summary>The browser submitted because the timer ran out.</summary>
+    [JsonPropertyName("auto_submitted")] public bool AutoSubmitted { get; set; }
+    /// <summary>Milliseconds the submission arrived after the server deadline (0 when on time).</summary>
+    [JsonPropertyName("late_ms")] public long LateMs { get; set; }
+    /// <summary>Failed server autosaves the browser counted for this Writing task.</summary>
+    [JsonPropertyName("autosave_errors")] public int AutosaveErrors { get; set; }
+    /// <summary>Failed recording uploads the browser counted for this Speaking task.</summary>
+    [JsonPropertyName("upload_failures")] public int UploadFailures { get; set; }
+    /// <summary>Writing: words in the submitted text (counted on the server).</summary>
+    [JsonPropertyName("word_count")] public int WordCount { get; set; }
+}
+
 public sealed class PlacementProductiveState
 {
     [JsonPropertyName("module")] public string Module { get; set; } = string.Empty;
@@ -569,6 +682,11 @@ public sealed class PlacementProductiveState
     [JsonPropertyName("uploads")] public Dictionary<string, List<PlacementSpeakingUpload>> Uploads { get; set; } = new();
     /// <summary>task_id → attempts used (mirrors uploads count; reported to the review console).</summary>
     [JsonPropertyName("attempts")] public Dictionary<string, int> Attempts { get; set; } = new();
+    /// <summary>task_id → per-task facts (start, submit time, auto-submit, lateness, counts).</summary>
+    [JsonPropertyName("task_meta")] public Dictionary<string, PlacementTaskMeta> TaskMeta { get; set; } = new();
+    /// <summary>When the part was first opened / when its last task was submitted.</summary>
+    [JsonPropertyName("started_at")] public string? StartedAt { get; set; }
+    [JsonPropertyName("completed_at")] public string? CompletedAt { get; set; }
 
     public static PlacementProductiveState Create(string module) => new() { Module = module };
 }
@@ -621,6 +739,12 @@ public sealed class PlacementSessionState
     /// Echoed in guidance; never converted to or from a CEFR level.</summary>
     [JsonPropertyName("target_detail")] public string? TargetDetail { get; set; }
     [JsonPropertyName("ui_language")] public string UiLanguage { get; set; } = "en";
+    /// <summary>The assessment method the attempt started under (<see cref="PlacementMethod"/>).
+    /// A session stored without it started under the five-trait method 2.0.0-beta.</summary>
+    [JsonPropertyName("method_version")] public string MethodVersion { get; set; } = PlacementMethod.LegacyVersion;
+    /// <summary>Counters from the browser's telemetry events (event type → count), capped and
+    /// bounded; never candidate content.</summary>
+    [JsonPropertyName("client_events")] public Dictionary<string, int> ClientEvents { get; set; } = new();
     [JsonPropertyName("accommodations")] public PlacementAccommodations Accommodations { get; set; } = new();
     [JsonPropertyName("flags")] public List<string> Flags { get; set; } = new();
     [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = string.Empty;
@@ -767,6 +891,9 @@ public sealed class PlacementResultReport
 
     // Additive fields (closure brief 19 Oct 2026). Older stored reports lack them.
     [JsonPropertyName("rulesetVersion")] public string? RulesetVersion { get; set; }
+    /// <summary>The assessment method (<see cref="PlacementMethod"/>) the result was produced
+    /// under. Absent on reports stored before it existed, which used 2.0.0-beta.</summary>
+    [JsonPropertyName("methodVersion")] public string? MethodVersion { get; set; }
     [JsonPropertyName("goal")] public PlacementGoalGuidance? Goal { get; set; }
     [JsonPropertyName("subskills")] public List<PlacementSubskillGroup> Subskills { get; set; } = new();
     [JsonPropertyName("strengths")] public List<string> Strengths { get; set; } = new();

@@ -3,10 +3,11 @@ using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiReporting;
+using OetLearner.Api.Services.Placement.Engine;
 
 namespace OetLearner.Api.Services;
 
-public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitoring)
+public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitoring, PlacementOpsService placementOps)
 {
     public async Task<AdminAlertSummaryResponse> GetAlertsAsync(CancellationToken ct)
     {
@@ -166,6 +167,19 @@ public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitor
         {
             alerts.Add(new AdminAlertItemResponse("ai_monitoring_alerts_unavailable", "warning", "AI Monitoring Alerts Unavailable",
                 "The OCR and reviewer-token checks could not run; open Paper-Based Writing and AI Pipelines to read them directly.", "/admin/writing/paper#ocr-monitor", now));
+        }
+
+        // Placement test launch alerts (owner closure specification, section 18.3): readiness, server-error
+        // rate, media failures, refused recordings, stuck assessments and cost per attempt.
+        try
+        {
+            foreach (var alert in await placementOps.GetAlertsAsync(ct))
+                alerts.Add(new AdminAlertItemResponse(alert.Code, alert.Severity, alert.Title, alert.Detail, PlacementOpsService.AlertRoute, now));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            alerts.Add(new AdminAlertItemResponse("placement_alerts_unavailable", "warning", "Placement Alerts Unavailable",
+                "The placement test checks could not run; open Admin > Placement to read them directly.", PlacementOpsService.AlertRoute, now));
         }
 
         var criticalCount = alerts.Count(a => a.Severity == "critical");

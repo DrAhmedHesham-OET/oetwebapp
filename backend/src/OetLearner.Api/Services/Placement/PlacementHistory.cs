@@ -10,11 +10,18 @@ public sealed record PlacementHistorySkill(string Skill, string Status, string? 
 /// (first time measured) or unknown (not measured in the current attempt).</summary>
 public sealed record PlacementHistorySkillChange(string Skill, string? PreviousBand, string? Band, string Change);
 
+/// <summary>The change since the previous attempt. <c>Comparable</c> is false when the two attempts cannot
+/// honestly be compared (a different routing ruleset, or a result still being assessed); then no skill
+/// moved and <c>ComparableNote</c> says why. When only Speaking / Writing were assessed under a different
+/// method version, those skills read "unknown" and the note says so, while Reading and Listening
+/// (routing unchanged) still compare.</summary>
 public sealed record PlacementHistoryDelta(
     string PreviousResultId,
     DateTime PreviousCreatedAt,
     IReadOnlyList<PlacementHistorySkillChange> Skills,
-    string? HeadlineChange);
+    string? HeadlineChange,
+    bool Comparable = true,
+    string? ComparableNote = null);
 
 public sealed record PlacementHistoryItem(
     string Id,
@@ -31,7 +38,8 @@ public sealed record PlacementHistoryItem(
     IReadOnlyList<PlacementHistorySkill> Skills,
     PlacementHistoryDelta? ChangeSincePrevious,
     string? RetestAdvice,
-    bool Processing);
+    bool Processing,
+    string? MethodVersion = null);
 
 /// <summary>Builds the history list from the stored reports: version, skill
 /// profile, confidence, goal and the change since the previous attempt. Rows
@@ -39,6 +47,8 @@ public sealed record PlacementHistoryItem(
 /// converts a level into any exam score.</summary>
 public static class PlacementHistoryBuilder
 {
+    private const string LegacyMethod = "2.0.0-beta";
+
     private static readonly string[] SkillOrder = { "RD", "LSN", "SPK", "WRT" };
 
     private static readonly string[] BandOrder = { "Pre-A1", "A1", "A2", "B1", "B2", "C1", "C2" };
@@ -54,7 +64,7 @@ public static class PlacementHistoryBuilder
             PlacementHistoryDelta? delta = null;
             if (i + 1 < rows.Count)
             {
-                delta = Compare(rows[i + 1], parsed[i + 1], current);
+                delta = Compare(rows[i + 1], parsed[i + 1], row, current);
             }
             items.Add(new PlacementHistoryItem(
                 row.Id,
@@ -71,7 +81,8 @@ public static class PlacementHistoryBuilder
                 current.Skills,
                 delta,
                 current.RetestAdvice,
-                row.Status == "processing"));
+                row.Status == "processing",
+                current.MethodVersion));
         }
         return items;
     }
@@ -79,6 +90,9 @@ public static class PlacementHistoryBuilder
     private sealed class Summary
     {
         public string? WordingVersion { get; set; }
+        /// <summary>The assessment method the result was produced under; a report stored before the
+        /// field existed was produced under the five-trait method.</summary>
+        public string MethodVersion { get; set; } = LegacyMethod;
         public string? Goal { get; set; }
         public string? Confidence { get; set; }
         public string? HeadlineKind { get; set; }
@@ -114,6 +128,7 @@ public static class PlacementHistoryBuilder
             using var doc = JsonDocument.Parse(row.ResultJson);
             var root = doc.RootElement;
             summary.WordingVersion = Str(root, "wordingVersion") ?? Str(root, "wording_version");
+            summary.MethodVersion = Str(root, "methodVersion") ?? Str(root, "method_version") ?? LegacyMethod;
             summary.Confidence = Str(root, "confidence");
             summary.RetestAdvice = Str(root, "retestAdvice") ?? Str(root, "retest_advice");
             if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("goal", out var goal))
@@ -165,22 +180,107 @@ public static class PlacementHistoryBuilder
         return c < p ? "down" : "same";
     }
 
-    private static PlacementHistoryDelta Compare(PlacementResult previousRow, Summary previous, Summary current)
+    private static bool IsProductive(string skill) => skill is "SPK" or "WRT";
+
+    /// <summary>Compare an attempt with the one before it, only where the evidence is comparable: the same
+    /// routing ruleset for everything; the same assessment method for Speaking and Writing (Reading and
+    /// Listening are scored by the same unchanged rules under every method); neither result still being
+    /// assessed. A comparison that cannot be made says so instead of showing an arrow.</summary>
+    private static PlacementHistoryDelta Compare(
+        PlacementResult previousRow, Summary previous, PlacementResult currentRow, Summary current)
     {
+        string? note = null;
+        var rulesetsMatch = string.Equals(previousRow.RulesetVersion, currentRow.RulesetVersion, StringComparison.Ordinal);
+        var settled = previousRow.Status != "processing" && currentRow.Status != "processing";
+        var methodsMatch = string.Equals(previous.MethodVersion, current.MethodVersion, StringComparison.Ordinal);
+
+        if (!settled)
+        {
+            note = "Not compared yet: a result is still being assessed.";
+        }
+        else if (!rulesetsMatch)
+        {
+            note = "Not compared: the earlier attempt used a different placement ruleset.";
+        }
+        else if (!methodsMatch)
+        {
+            note = "Speaking and Writing are not compared with the earlier attempt because they were assessed under a different method version.";
+        }
+
+        var comparableAll = settled && rulesetsMatch;
         var changes = new List<PlacementHistorySkillChange>();
         foreach (var key in SkillOrder)
         {
             var before = previous.Skills.FirstOrDefault(s => s.Skill == key && s.Status == "measured")?.Band;
             var after = current.Skills.FirstOrDefault(s => s.Skill == key && s.Status == "measured")?.Band;
-            changes.Add(new PlacementHistorySkillChange(key, before, after, ChangeOf(before, after)));
+            var skillComparable = comparableAll && (!IsProductive(key) || methodsMatch);
+            changes.Add(new PlacementHistorySkillChange(key, before, after, skillComparable ? ChangeOf(before, after) : "unknown"));
         }
 
+        // The headline blends all four skills, so it is compared only when everything is comparable.
         string? headline = null;
-        if (current.HeadlineKind == "indicative_overall")
+        if (comparableAll && methodsMatch && current.HeadlineKind == "indicative_overall")
         {
             var earlier = previous.HeadlineKind == "indicative_overall" ? previous.HeadlineBand : null;
             headline = ChangeOf(earlier, current.HeadlineBand);
         }
-        return new PlacementHistoryDelta(previousRow.Id, previousRow.CreatedAt, changes, headline);
+        return new PlacementHistoryDelta(
+            previousRow.Id, previousRow.CreatedAt, changes, headline, comparableAll, note);
+    }
+
+    /// <summary>Golden cases for the admin self-check: the comparability rule above.</summary>
+    internal static (bool Ok, string Detail) SelfCheckComparability()
+    {
+        static PlacementResult Row(string id, string ruleset, string status, string json) => new()
+        {
+            Id = id,
+            LearnerUserId = "u",
+            SessionId = "s_" + id,
+            RulesetVersion = ruleset,
+            Status = status,
+            ResultJson = json,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+        };
+
+        static string SkillsJson(string rd, string spk) =>
+            "\"skills\":[{\"skill\":\"RD\",\"status\":\"measured\",\"band\":\"" + rd
+            + "\"},{\"skill\":\"SPK\",\"status\":\"measured\",\"band\":\"" + spk + "\"}]";
+
+        static string Report(string method, string rd, string spk) =>
+            "{\"methodVersion\":\"" + method + "\"," + SkillsJson(rd, spk) + "}";
+
+        static string LegacyReport(string rd, string spk) => "{" + SkillsJson(rd, spk) + "}";
+
+        // Rows arrive newest first; each is compared with the next older one.
+        var same = Build(new[]
+        {
+            Row("b", "2.0.0-beta", "completed", Report("2.1.0-beta", "B2", "B2")),
+            Row("a", "2.0.0-beta", "completed", Report("2.1.0-beta", "B1", "B1")),
+        })[0].ChangeSincePrevious!;
+        var methodShift = Build(new[]
+        {
+            Row("b", "2.0.0-beta", "completed", Report("2.1.0-beta", "B2", "B2")),
+            Row("a", "2.0.0-beta", "completed", LegacyReport("B1", "B1")),
+        })[0].ChangeSincePrevious!;
+        var rulesetShift = Build(new[]
+        {
+            Row("b", "2.1.0", "completed", Report("2.1.0-beta", "B2", "B2")),
+            Row("a", "2.0.0-beta", "completed", Report("2.1.0-beta", "B1", "B1")),
+        })[0].ChangeSincePrevious!;
+        var processing = Build(new[]
+        {
+            Row("b", "2.0.0-beta", "processing", Report("2.1.0-beta", "B2", "B2")),
+            Row("a", "2.0.0-beta", "completed", Report("2.1.0-beta", "B1", "B1")),
+        })[0].ChangeSincePrevious!;
+
+        static string Of(PlacementHistoryDelta d, string skill) => d.Skills.First(s => s.Skill == skill).Change;
+        var ok = same.Comparable && Of(same, "RD") == "up" && Of(same, "SPK") == "up"
+            && methodShift.Comparable && Of(methodShift, "RD") == "up" && Of(methodShift, "SPK") == "unknown" && methodShift.ComparableNote != null
+            && !rulesetShift.Comparable && Of(rulesetShift, "RD") == "unknown" && rulesetShift.ComparableNote != null
+            && !processing.Comparable && Of(processing, "RD") == "unknown";
+        return (ok,
+            $"same={Of(same, "RD")}/{Of(same, "SPK")}, method shift RD={Of(methodShift, "RD")} SPK={Of(methodShift, "SPK")}, "
+            + $"ruleset shift comparable={rulesetShift.Comparable}, processing comparable={processing.Comparable}");
     }
 }

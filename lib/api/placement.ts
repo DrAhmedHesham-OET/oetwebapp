@@ -117,6 +117,25 @@ export type PlacementTechnicalReason =
  *  and the dashboard card; the server's active-session answer is the truth). */
 export const PLACEMENT_ACTIVE_SESSION_KEY = 'oet_placement_active_session';
 
+/** The stored in-progress session id, or null (also when storage is blocked). */
+export function readStoredPlacementSession(): string | null {
+  try {
+    return window.localStorage.getItem(PLACEMENT_ACTIVE_SESSION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Stores (or, with null, clears) the in-progress session id. */
+export function writeStoredPlacementSession(sessionId: string | null): void {
+  try {
+    if (sessionId) window.localStorage.setItem(PLACEMENT_ACTIVE_SESSION_KEY, sessionId);
+    else window.localStorage.removeItem(PLACEMENT_ACTIVE_SESSION_KEY);
+  } catch {
+    // Storage blocked (private mode): the server still knows the open attempt.
+  }
+}
+
 export interface PlacementDiagnosticArea {
   correct: number;
   total: number;
@@ -156,6 +175,12 @@ export interface PlacementSpeakingTask {
    *  attempts used and nothing submitted can still submit it. Omitted by the
    *  server while there is none (and by an engine that predates the field). */
   lastStoragePath?: string;
+  /** 1-based position of this task in the full 8-task route, so the "Response X
+   *  of 8" label survives a reload (submitted tasks are omitted on resume).
+   *  Absent on a server that predates the field. */
+  responseNumber?: number;
+  /** Size of the full route (8). Absent on a server that predates the field. */
+  responseTotal?: number;
 }
 
 export interface PlacementWritingTask {
@@ -168,6 +193,21 @@ export interface PlacementWritingTask {
   /** Authoritative duration for the countdown (extra time already applied
    *  server-side); `minutes` is the same value rounded, for display only. */
   timeLimitSeconds?: number;
+  /** Server-clock instant (ISO UTC) the candidate started this task; absent or
+   *  null until started, and on a server that predates server-anchored clocks. */
+  startedAt?: string | null;
+  /** Server-clock deadline (ISO UTC) of this task, when it has been started. */
+  deadlineAt?: string | null;
+  /** Server-clock instant (ISO UTC) at response time, to correct for a skewed
+   *  device clock. */
+  serverNow?: string | null;
+  /** `deadlineAt` expressed on THIS device's clock (corrected by the offset to
+   *  `serverNow` at receipt), ready for a countdown. Null when the server sent
+   *  no deadline. Derived on the client, never sent by the server. */
+  clientDeadlineAt?: string | null;
+  /** Last text the server holds for this task (autosave), so a refresh on another
+   *  device or with cleared storage can restore it. */
+  draft?: string | null;
 }
 
 // ── Result report ────────────────────────────────────────────────────
@@ -308,6 +348,12 @@ export interface PlacementHistoryChange {
   previousCreatedAt: string;
   skills: PlacementHistorySkillChange[];
   headlineChange: string | null;
+  /** False when the two attempts were produced by different method versions and
+   *  must not be compared. Absent on a server that predates the field (treated
+   *  as comparable, as before). */
+  comparable?: boolean;
+  /** Plain-language reason shown when `comparable` is false. */
+  comparableNote?: string | null;
 }
 
 export interface PlacementHistoryItem {
@@ -354,6 +400,37 @@ function rangeText(value: unknown): string | null {
   return asString(value);
 }
 
+/** A server instant (ISO 8601) as epoch milliseconds, or null when it does not
+ *  parse. Nanosecond fractions are trimmed to three digits (Safari rejects more)
+ *  and a value with no zone designator is read as UTC, never as device-local. */
+function parseServerInstant(value: unknown): number | null {
+  if (typeof value !== 'string' || value.length === 0) return null;
+  let text = value.replace(/(\.\d{3})\d+/, '$1');
+  if (!/(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(text)) text = `${text}Z`;
+  const parsed = Date.parse(text);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+/**
+ * A server-issued deadline expressed on THIS device's clock. The time left at
+ * the moment the response arrived is `deadline - serverNow`; adding it to the
+ * local arrival time makes the countdown immune to a skewed device clock, and
+ * (because the deadline is stamped by the server) to cleared storage, another
+ * device or a private window. Without `serverNow` the deadline is used as an
+ * absolute instant. Null when there is no usable deadline.
+ */
+export function clientDeadlineFromServer(
+  deadlineAt: string | null | undefined,
+  serverNow: string | null | undefined,
+  receivedAtMs: number,
+): string | null {
+  const deadline = parseServerInstant(deadlineAt);
+  if (deadline === null) return null;
+  const now = parseServerInstant(serverNow);
+  const clientDeadline = now === null ? deadline : receivedAtMs + (deadline - now);
+  return Number.isFinite(clientDeadline) ? new Date(clientDeadline).toISOString() : null;
+}
+
 /** The error code the API attached to a failed call, when it is an API error. */
 export function placementErrorCode(error: unknown): string | null {
   return isApiError(error) ? error.code : null;
@@ -384,6 +461,74 @@ export async function probePlacementConnection(): Promise<{ ok: boolean; elapsed
     return { ok: true, elapsedMs: Math.round(performance.now() - startedAt) };
   } catch {
     return { ok: false, elapsedMs: Math.round(performance.now() - startedAt) };
+  }
+}
+
+// ── Client telemetry ─────────────────────────────────────────────────
+
+/** The event types the server accepts; it ignores anything else. */
+export type PlacementTelemetryType =
+  | 'readiness_result'
+  | 'mic_denied'
+  | 'mic_quiet'
+  | 'mic_clipping'
+  | 'recorder_unsupported'
+  | 'upload_failed'
+  | 'upload_retry'
+  | 'prompt_audio_failed'
+  | 'autosave_error'
+  | 'auto_submit'
+  | 'slow_request'
+  | 'resume_server_wins'
+  | 'leave_confirm';
+
+export interface PlacementTelemetryEvent {
+  type: PlacementTelemetryType;
+  sessionId?: string | null;
+  /** 'LS' | 'RD' | 'LSN' | 'SPK' | 'WRT'. */
+  module?: string;
+  taskId?: string;
+  /** Short machine string (at most 40 characters), never free text or candidate content. */
+  code?: string;
+  /** An integer measure (milliseconds, a count, a percentage). */
+  value?: number;
+}
+
+/** One failure streak sends at most one event of the same kind (type, module, task and code) per this window. */
+const TELEMETRY_DEBOUNCE_MS = 30_000;
+const telemetryLastSent = new Map<string, number>();
+
+/**
+ * Fire-and-forget failure telemetry for the placement journey. It never throws,
+ * never blocks the UI, never retries (a lost event is fine) and swallows every
+ * error, including 404 / 405 from a server that predates the route. A repeated
+ * event of the same type inside 30 seconds is dropped.
+ */
+export function reportPlacementEvent(event: PlacementTelemetryEvent): void {
+  try {
+    if (typeof window === 'undefined') return;
+    const now = Date.now();
+    const key = `${event.type}|${event.module ?? ''}|${event.taskId ?? ''}|${event.code ?? ''}`;
+    const last = telemetryLastSent.get(key);
+    if (last !== undefined && now - last < TELEMETRY_DEBOUNCE_MS) return;
+    telemetryLastSent.set(key, now);
+
+    const entry: Record<string, string | number> = { type: event.type };
+    if (event.module) entry.module = event.module.slice(0, 8);
+    if (event.taskId) entry.taskId = event.taskId.slice(0, 64);
+    if (event.code) entry.code = event.code.replace(/[^A-Za-z0-9_.:-]/g, '_').slice(0, 40);
+    if (typeof event.value === 'number' && Number.isFinite(event.value)) entry.value = Math.round(event.value);
+
+    const body: Record<string, unknown> = { events: [entry] };
+    if (event.sessionId) body.sessionId = event.sessionId;
+
+    void apiRequest(
+      '/v1/placement/telemetry',
+      { method: 'POST', body: JSON.stringify(body), keepalive: true },
+      { maxRetries: 0, timeoutMs: 5_000 },
+    ).catch(() => undefined);
+  } catch {
+    // Telemetry must never disturb the candidate.
   }
 }
 
@@ -447,9 +592,18 @@ export async function startPlacementModule(sessionId: string, module: PlacementM
 
 export async function submitPlacementResponses(
   sessionId: string,
-  responses: Array<{ itemId: string; selectedOptionId: string | null; responseMs: number }>,
+  responses: Array<{
+    itemId: string;
+    selectedOptionId: string | null;
+    responseMs: number;
+    /** True when the countdown ran out and the screen submitted the answer
+     *  itself; sent on the wire as `timed_out`. */
+    timedOut?: boolean;
+  }>,
   replayCount = 0,
 ): Promise<{ next: PlacementDeliveryUnit | null }> {
+  // `maxRetries: 0`: a silent replay of a write can make a slow submit look
+  // frozen for ~90 s; the screen keeps the answer and offers a manual retry.
   return apiRequest<{ next: PlacementDeliveryUnit | null }>(
     `/v1/placement/session/${encodeURIComponent(sessionId)}/responses`,
     {
@@ -459,10 +613,12 @@ export async function submitPlacementResponses(
           item_id: r.itemId,
           selected_option_id: r.selectedOptionId,
           response_ms: r.responseMs,
+          ...(r.timedOut ? { timed_out: true } : {}),
         })),
         replay_count: replayCount,
       }),
     },
+    { maxRetries: 0 },
   );
 }
 
@@ -495,9 +651,12 @@ export async function reportPlacementUnitTechnical(
   module: PlacementModule,
   reason: PlacementTechnicalReason,
 ): Promise<{ next: PlacementDeliveryUnit | null }> {
+  // Each report counts toward the repeated-failure limit, so it is never
+  // replayed silently; the screen offers a manual reload instead.
   return apiRequest<{ next: PlacementDeliveryUnit | null }>(
     `/v1/placement/session/${encodeURIComponent(sessionId)}/module/${encodeURIComponent(module)}/unit/technical`,
     { method: 'POST', body: JSON.stringify({ reason }) },
+    { maxRetries: 0 },
   );
 }
 
@@ -575,6 +734,8 @@ function readHistoryChange(value: unknown): PlacementHistoryChange | null {
       };
     }),
     headlineChange: asString(change.headlineChange),
+    comparable: typeof change.comparable === 'boolean' ? change.comparable : undefined,
+    comparableNote: asString(change.comparableNote),
   };
 }
 
@@ -636,6 +797,8 @@ export async function fetchPlacementSpeakingTasks(sessionId: string): Promise<Pl
       maxAttempts: firstNumber(task.maxAttempts, task.max_attempts),
       attemptsUsed: firstNumber(task.attemptsUsed, task.attempts_used),
       lastStoragePath: asString(task.lastStoragePath ?? task.last_storage_path) ?? undefined,
+      responseNumber: firstNumber(task.responseNumber, task.response_number),
+      responseTotal: firstNumber(task.responseTotal, task.response_total),
     };
   });
 }
@@ -781,10 +944,21 @@ export async function submitPlacementSpeaking(
   sessionId: string,
   taskId: string,
   storagePath: string,
+  options: {
+    /** How many uploads of this task's recording failed before one succeeded;
+     *  sent only when above zero. */
+    uploadFailures?: number;
+  } = {},
 ): Promise<PlacementSubmitResult> {
+  const body: Record<string, string | number> = { storagePath };
+  if (typeof options.uploadFailures === 'number' && options.uploadFailures > 0) {
+    body.uploadFailures = Math.round(options.uploadFailures);
+  }
+  // `maxRetries: 0`: the screen keeps the saved recording and offers a manual retry.
   const payload = await apiRequest<ApiRecord>(
     `/v1/placement/session/${encodeURIComponent(sessionId)}/speaking/${encodeURIComponent(taskId)}/submit`,
-    { method: 'POST', body: JSON.stringify({ storagePath }) },
+    { method: 'POST', body: JSON.stringify(body) },
+    { maxRetries: 0 },
   );
   return readSubmitResult(payload);
 }
@@ -795,12 +969,18 @@ export async function fetchPlacementWritingTasks(sessionId: string): Promise<Pla
   const payload = await apiRequest<ApiRecord[]>(
     `/v1/placement/session/${encodeURIComponent(sessionId)}/writing/tasks`,
   );
+  // The arrival time anchors every server-issued deadline below to this device's clock.
+  const receivedAtMs = Date.now();
   // WritingTask is serialized directly too: the time limit is camelCase
   // (timeLimitSeconds, extra time already applied) and the word guidance is a
-  // nested { min, max } object.
+  // nested { min, max } object. Newer servers also send the per-task clock
+  // (startedAt / deadlineAt / serverNow) and the last saved draft; every one of
+  // those is optional.
   return (Array.isArray(payload) ? payload : []).map((task) => {
     const guidance = (task.word_guidance ?? task.wordGuidance ?? null) as ApiRecord | null;
     const limitSeconds = firstNumber(task.timeLimitSeconds, task.time_limit_seconds);
+    const deadlineAt = asString(task.deadlineAt ?? task.deadline_at);
+    const serverNow = asString(task.serverNow ?? task.server_now);
     return {
       taskId: String(task.task_id ?? task.taskId ?? ''),
       taskType: String(task.task_type ?? task.taskType ?? ''),
@@ -809,14 +989,69 @@ export async function fetchPlacementWritingTasks(sessionId: string): Promise<Pla
       minWords: firstNumber(guidance?.min, task.min_words),
       minutes: limitSeconds !== undefined ? Math.max(1, Math.round(limitSeconds / 60)) : firstNumber(task.minutes),
       timeLimitSeconds: limitSeconds,
+      startedAt: asString(task.startedAt ?? task.started_at),
+      deadlineAt,
+      serverNow,
+      clientDeadlineAt: clientDeadlineFromServer(deadlineAt, serverNow, receivedAtMs),
+      draft: typeof task.draft === 'string' ? task.draft : null,
     };
   });
 }
 
+/** The server clock for one Writing task, stamped when the candidate starts it. */
+export interface PlacementWritingStart {
+  taskId: string;
+  startedAt: string | null;
+  deadlineAt: string | null;
+  serverNow: string | null;
+  timeLimitSeconds: number | undefined;
+  /** `deadlineAt` expressed on this device's clock (see clientDeadlineFromServer). */
+  clientDeadlineAt: string;
+}
+
+/**
+ * Tell the server the candidate has begun a Writing task. The first call stamps
+ * the start and every later call returns the same stamp, so the deadline cannot
+ * be reset by clearing storage, switching device or reloading. Returns null when
+ * the server cannot answer (older server, offline, timeout): the caller then
+ * falls back to its local clock and carries on.
+ */
+export async function startPlacementWritingTask(
+  sessionId: string,
+  taskId: string,
+): Promise<PlacementWritingStart | null> {
+  try {
+    const payload = await apiRequest<ApiRecord | null | undefined>(
+      `/v1/placement/session/${encodeURIComponent(sessionId)}/writing/${encodeURIComponent(taskId)}/start`,
+      { method: 'POST' },
+      { maxRetries: 0, timeoutMs: 8_000 },
+    );
+    const receivedAtMs = Date.now();
+    const record = asRecord(payload);
+    const deadlineAt = asString(record.deadlineAt ?? record.deadline_at);
+    const serverNow = asString(record.serverNow ?? record.server_now);
+    const clientDeadlineAt = clientDeadlineFromServer(deadlineAt, serverNow, receivedAtMs);
+    if (!clientDeadlineAt) return null;
+    return {
+      taskId: String(record.taskId ?? record.task_id ?? taskId),
+      startedAt: asString(record.startedAt ?? record.started_at),
+      deadlineAt,
+      serverNow,
+      timeLimitSeconds: firstNumber(record.timeLimitSeconds, record.time_limit_seconds),
+      clientDeadlineAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function savePlacementWritingDraft(sessionId: string, taskId: string, text: string): Promise<void> {
+  // The editor retries a failed autosave itself (as you type and on a timer), so
+  // the shared silent retry would only delay that state by several seconds.
   await apiRequest(
     `/v1/placement/session/${encodeURIComponent(sessionId)}/writing/${encodeURIComponent(taskId)}/draft`,
     { method: 'PUT', body: JSON.stringify({ text }) },
+    { maxRetries: 0, timeoutMs: 15_000 },
   );
 }
 
@@ -824,10 +1059,23 @@ export async function submitPlacementWriting(
   sessionId: string,
   taskId: string,
   text: string,
+  options: {
+    /** True when the countdown ran out and the screen submitted the text itself. */
+    autoSubmitted?: boolean;
+    /** Autosave failures seen while this task was open; sent only when above zero. */
+    autosaveErrors?: number;
+  } = {},
 ): Promise<PlacementSubmitResult> {
+  const body: Record<string, string | number | boolean> = { text };
+  if (options.autoSubmitted) body.autoSubmitted = true;
+  if (typeof options.autosaveErrors === 'number' && options.autosaveErrors > 0) {
+    body.autosaveErrors = Math.round(options.autosaveErrors);
+  }
+  // `maxRetries: 0`: the text stays on screen and the candidate retries by hand.
   const payload = await apiRequest<ApiRecord>(
     `/v1/placement/session/${encodeURIComponent(sessionId)}/writing/${encodeURIComponent(taskId)}/submit`,
-    { method: 'POST', body: JSON.stringify({ text }) },
+    { method: 'POST', body: JSON.stringify(body) },
+    { maxRetries: 0 },
   );
   return readSubmitResult(payload);
 }

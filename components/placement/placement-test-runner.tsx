@@ -6,7 +6,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Loader2, RotateCcw } from 'lucide-react';
 import { ResultReportCard } from '@/components/placement/result-report-card';
 import {
-  PLACEMENT_ACTIVE_SESSION_KEY,
   PLACEMENT_DEFAULT_GOAL,
   createPlacementSession,
   fetchPlacementActiveSession,
@@ -16,6 +15,10 @@ import {
   fetchPlacementSessionState,
   fetchPlacementStatus,
   isPlacementNotFoundError,
+  isPlacementReportProcessing,
+  readStoredPlacementSession,
+  reportPlacementEvent,
+  writeStoredPlacementSession,
   type PlacementGoal,
   type PlacementHistoryItem,
   type PlacementModule,
@@ -23,7 +26,15 @@ import {
   type PlacementSessionState,
 } from '@/lib/api/placement';
 import { readErrorMessage } from '@/lib/read-error-message';
-import { PARTS, PLACEMENT_EXIT_HREF, PRIMARY_BUTTON, SECONDARY_BUTTON, partIndex } from './placement-shared';
+import {
+  PARTS,
+  PLACEMENT_EXIT_HREF,
+  PRIMARY_BUTTON,
+  SECONDARY_BUTTON,
+  partEntryHeading,
+  partIndex,
+  partTimeEstimate,
+} from './placement-shared';
 import { ProgressHeader, TransitionCard, OverviewCard, primePlacementAudio, AudioCheckCard, MicCheckCard } from './placement-preflight';
 import { GoalCard, formatGoalSummary } from './placement-goal';
 import { ReadinessCheckCard } from './placement-readiness';
@@ -53,7 +64,7 @@ import { WritingStage } from './placement-writing-stage';
 type Screen =
   | { kind: 'loading' }
   | { kind: 'disabled' }
-  | { kind: 'attempt-unavailable'; reason: 'expired' | 'error' }
+  | { kind: 'attempt-unavailable'; reason: 'expired' | 'error' | 'unreachable' }
   | { kind: 'goal' }
   | { kind: 'overview' }
   | { kind: 'readiness' }
@@ -67,6 +78,7 @@ type Screen =
   | { kind: 'mic-check' }
   | { kind: 'speaking' }
   | { kind: 'speaking-complete' }
+  | { kind: 'writing-intro' }
   | { kind: 'writing' }
   | { kind: 'assessing' }
   | { kind: 'results' };
@@ -91,6 +103,7 @@ function headerFor(screen: Screen): { part: number; completed: number } | null {
       return { part: 3, completed: 3 };
     case 'speaking-complete':
       return { part: 3, completed: 4 };
+    case 'writing-intro':
     case 'writing':
       return { part: 4, completed: 4 };
     case 'assessing':
@@ -142,48 +155,47 @@ function withWelcomeBack(target: Screen): Screen {
   return target.kind === 'objective' || target.kind === 'writing' ? { kind: 'resume', target } : target;
 }
 
-function readStoredSession(): string | null {
-  try {
-    return window.localStorage.getItem(PLACEMENT_ACTIVE_SESSION_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredSession(sessionId: string | null) {
-  try {
-    if (sessionId) window.localStorage.setItem(PLACEMENT_ACTIVE_SESSION_KEY, sessionId);
-    else window.localStorage.removeItem(PLACEMENT_ACTIVE_SESSION_KEY);
-  } catch {
-    // Storage blocked (private mode): the server still knows the open attempt.
-  }
-}
-
 type ResumeOutcome =
   | { kind: 'none' }
   | { kind: 'resume'; state: PlacementSessionState }
-  | { kind: 'unavailable'; reason: 'expired' | 'error' };
+  | { kind: 'unavailable'; reason: 'expired' | 'error' | 'unreachable' };
 
-/** Ask the server for the open attempt (any device); the local key is only a
- *  fast path for when that answer cannot be had. A stored attempt the server no
- *  longer has is reported, never silently dropped. */
+/** Ask the server for the open attempt (any device). The server's answer is the
+ *  truth: an open attempt resumes, and "no open attempt" wins over a stale local
+ *  key, which is then cleared. The local key is only a fast path for when the
+ *  server cannot be reached; if that fails too, the candidate is told so and can
+ *  retry, never silently treated as having no attempt. */
 async function resolveResume(): Promise<ResumeOutcome> {
-  const stored = readStoredSession();
+  const stored = readStoredPlacementSession();
+  let serverUnreachable = false;
   try {
     const active = await fetchPlacementActiveSession();
     if (active) {
-      writeStoredSession(active.session_id);
+      if (stored && stored !== active.session_id) {
+        // This device was pointing at a different attempt: the server's wins.
+        reportPlacementEvent({ type: 'resume_server_wins', sessionId: active.session_id, code: 'other_session' });
+      }
+      writeStoredPlacementSession(active.session_id);
       return { kind: 'resume', state: active };
     }
-  } catch {
-    // The active-session route could not be reached: fall back to the stored key.
+    // The server has no open attempt: it wins over a local key left behind.
+    if (stored) {
+      reportPlacementEvent({ type: 'resume_server_wins', sessionId: stored, code: 'no_active_session' });
+      writeStoredPlacementSession(null);
+    }
+    return { kind: 'none' };
+  } catch (error) {
+    // A server that predates the route answers 404: not a failure, just no answer.
+    serverUnreachable = !isPlacementNotFoundError(error);
   }
-  if (!stored) return { kind: 'none' };
+
+  // The active-session route gave no answer: use the stored key if there is one.
+  if (!stored) return serverUnreachable ? { kind: 'unavailable', reason: 'unreachable' } : { kind: 'none' };
   try {
     return { kind: 'resume', state: await fetchPlacementSessionState(stored) };
   } catch (error) {
     if (isPlacementNotFoundError(error)) {
-      writeStoredSession(null);
+      writeStoredPlacementSession(null);
       return { kind: 'unavailable', reason: 'expired' };
     }
     return { kind: 'unavailable', reason: 'error' };
@@ -198,7 +210,6 @@ export function PlacementTestRunner() {
   const [loadRun, setLoadRun] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [sessionState, setSessionState] = useState<PlacementSessionState | null>(null);
   const [history, setHistory] = useState<PlacementHistoryItem[]>([]);
   const [receptiveReport, setReceptiveReport] = useState<PlacementResultReport | null>(null);
   const [fullReport, setFullReport] = useState<PlacementResultReport | null>(null);
@@ -276,14 +287,18 @@ export function PlacementTestRunner() {
       const state = outcome.state;
       const target = resumeScreen(state);
       try {
-        if (target.kind === 'results') setFullReport(await fetchPlacementFullResult(state.session_id));
+        if (target.kind === 'results') {
+          const report = await fetchPlacementFullResult(state.session_id);
+          setFullReport(report);
+          // A finished result is no longer an open attempt on this device either.
+          if (!isPlacementReportProcessing(report)) writeStoredPlacementSession(null);
+        }
       } catch {
         if (!cancelled) setScreen({ kind: 'attempt-unavailable', reason: 'error' });
         return;
       }
       if (cancelled) return;
       setSessionId(state.session_id);
-      setSessionState(state);
       setScreen(withWelcomeBack(target));
     })();
     return () => {
@@ -291,17 +306,29 @@ export function PlacementTestRunner() {
     };
   }, [loadRun, refreshHistory]);
 
+  // When the step changes, keyboard and screen-reader users land on the new
+  // screen's heading (or, for the question screens that have none, on the part
+  // title above them). The scroll position is left to `go()`.
+  const focusKey = screen.kind === 'objective' ? `objective:${screen.module}` : screen.kind;
+  useEffect(() => {
+    const root = topRef.current;
+    if (!root || focusKey === 'loading') return;
+    const target = root.querySelector<HTMLElement>('h1, h2') ?? root.querySelector<HTMLElement>('[data-placement-heading]');
+    if (!target) return;
+    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
+  }, [focusKey]);
+
   const startSession = useCallback(async () => {
     setErrorMessage(null);
     setBusy(true);
     try {
       const created = await createPlacementSession({ goal, detail: goalDetail });
-      writeStoredSession(created.sessionId);
+      writeStoredPlacementSession(created.sessionId);
       setSessionId(created.sessionId);
       setReceptiveReport(null);
       setFullReport(null);
       replaceReadinessClip(null);
-      setSessionState(await fetchPlacementSessionState(created.sessionId).catch(() => null));
       go({ kind: 'part-intro' });
     } catch (error) {
       setErrorMessage(readErrorMessage(error, 'Could not start the test — please try again.'));
@@ -313,7 +340,6 @@ export function PlacementTestRunner() {
   const handleModuleComplete = useCallback(
     async (module: PlacementModule) => {
       if (!sessionId) return;
-      fetchPlacementSessionState(sessionId).then(setSessionState).catch(() => undefined);
       if (module === 'LS' || module === 'RD') {
         go({ kind: 'module-complete', module });
         return;
@@ -334,7 +360,10 @@ export function PlacementTestRunner() {
     if (!sessionId) return;
     setErrorMessage(null);
     try {
-      setFullReport(await fetchPlacementFullResult(sessionId));
+      const report = await fetchPlacementFullResult(sessionId);
+      setFullReport(report);
+      // A finished result is no longer an open attempt: forget the local fast-path key.
+      if (!isPlacementReportProcessing(report)) writeStoredPlacementSession(null);
       go({ kind: 'results' });
       await refreshHistory();
     } catch (error) {
@@ -343,9 +372,8 @@ export function PlacementTestRunner() {
   }, [go, refreshHistory, sessionId]);
 
   const startNewAttempt = useCallback(() => {
-    writeStoredSession(null);
+    writeStoredPlacementSession(null);
     setSessionId(null);
-    setSessionState(null);
     setReceptiveReport(null);
     setFullReport(null);
     replaceReadinessClip(null);
@@ -372,23 +400,46 @@ export function PlacementTestRunner() {
         <p className="text-sm text-muted">
           {errorMessage ?? 'The free placement test has not been switched on for your account yet. Please check back soon.'}
         </p>
+        {errorMessage ? (
+          // The status check itself failed (not "switched off"): offer another go.
+          <button
+            type="button"
+            onClick={() => {
+              setErrorMessage(null);
+              setScreen({ kind: 'loading' });
+              setLoadRun((count) => count + 1);
+            }}
+            className={PRIMARY_BUTTON}
+          >
+            <RotateCcw className="h-4 w-4" aria-hidden /> Try again
+          </button>
+        ) : null}
       </div>
     );
   }
 
   if (screen.kind === 'attempt-unavailable') {
     const expired = screen.reason === 'expired';
+    // The server could not be asked at all and this device holds no attempt: a new
+    // attempt is not offered, because one may already be open on the server.
+    const unreachable = screen.reason === 'unreachable';
     return (
       <div className="mx-auto max-w-xl space-y-4 rounded-2xl border border-border bg-surface p-6">
         <AlertTriangle className="h-8 w-8 text-warning-strong" aria-hidden />
         <div className="space-y-2">
           <h2 className="text-lg font-semibold text-navy">
-            {expired ? 'Your previous attempt is no longer available' : 'We could not reopen your attempt'}
+            {expired
+              ? 'Your previous attempt is no longer available'
+              : unreachable
+                ? 'We could not check for an unfinished attempt'
+                : 'We could not reopen your attempt'}
           </h2>
           <p className="text-sm text-muted">
             {expired
               ? 'That attempt has expired or been removed, so it cannot be continued. Any earlier results are still in your history. Start a new attempt to take the test again.'
-              : 'Check your connection and try again. If it keeps failing, you can start a new attempt instead.'}
+              : unreachable
+                ? 'Check your connection and try again. We need to confirm whether you already have a test in progress before starting a new one, so none of your earlier answers are lost.'
+                : 'Check your connection and try again. If it keeps failing, you can start a new attempt instead.'}
           </p>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row">
@@ -404,9 +455,11 @@ export function PlacementTestRunner() {
               <RotateCcw className="h-4 w-4" aria-hidden /> Try again
             </button>
           )}
-          <button type="button" onClick={startNewAttempt} className={expired ? PRIMARY_BUTTON : SECONDARY_BUTTON}>
-            Start a new attempt
-          </button>
+          {unreachable ? null : (
+            <button type="button" onClick={startNewAttempt} className={expired ? PRIMARY_BUTTON : SECONDARY_BUTTON}>
+              Start a new attempt
+            </button>
+          )}
           <Link href="/placement-test/history" className={SECONDARY_BUTTON}>
             View result history
           </Link>
@@ -417,15 +470,12 @@ export function PlacementTestRunner() {
 
   const header = headerFor(screen);
   const partFraction = screen.kind === 'objective' ? Math.min(answeredInPart / 15, 0.9) : 0;
+  // Reading only: wide screens show the text beside the questions, so the page
+  // gets room for two columns. Every other screen keeps the narrow column.
+  const wide = screen.kind === 'objective' && screen.module === 'RD';
 
   return (
-    <div ref={topRef} className="mx-auto w-full max-w-3xl scroll-mt-4 space-y-6">
-      {sessionState ? (
-        <p className="sr-only">
-          Placement session {sessionState.session_id} under ruleset {sessionState.ruleset_version}
-        </p>
-      ) : null}
-
+    <div ref={topRef} className={`mx-auto w-full scroll-mt-4 space-y-6 ${wide ? 'max-w-3xl lg:max-w-6xl' : 'max-w-3xl'}`}>
       {header ? <ProgressHeader part={header.part} completed={header.completed} fraction={partFraction} /> : null}
 
       {screen.kind === 'goal' ? (
@@ -462,8 +512,8 @@ export function PlacementTestRunner() {
 
       {screen.kind === 'part-intro' ? (
         <TransitionCard
-          heading="Part 1 of 5 — Language Systems"
-          text="Grammar and vocabulary in context. Approx. 8–12 minutes."
+          heading={partEntryHeading('LS')}
+          text={`Grammar and vocabulary in context. Approx. ${partTimeEstimate('LS')}.`}
           ctaLabel="Start Part 1"
           onContinue={() => go({ kind: 'objective', module: 'LS' })}
         />
@@ -492,7 +542,7 @@ export function PlacementTestRunner() {
         <TransitionCard
           completed
           heading="Language Systems complete"
-          text="Next: Reading — approx. 10–15 minutes."
+          text={`Next: ${partEntryHeading('RD')}. Approx. ${partTimeEstimate('RD')}.`}
           ctaLabel="Continue to Reading"
           onContinue={() => go({ kind: 'objective', module: 'RD' })}
           onSaveAndExit={exitToDashboard}
@@ -503,7 +553,7 @@ export function PlacementTestRunner() {
         <TransitionCard
           completed
           heading="Reading complete"
-          text="Next: Listening. Please use headphones if available."
+          text={`Next: ${partEntryHeading('LSN')}. Approx. ${partTimeEstimate('LSN')}. Please use headphones if available.`}
           ctaLabel="Check Audio"
           onContinue={() => go({ kind: 'audio-check' })}
           onSaveAndExit={exitToDashboard}
@@ -526,7 +576,7 @@ export function PlacementTestRunner() {
           completed
           badge="Core checkpoint"
           heading="Foundation section complete"
-          text="Language Systems, Reading and Listening are done. Next: Speaking. You will check your microphone first."
+          text={`Language Systems, Reading and Listening are done. This is useful interim value, not your final four-skill profile. Next: ${partEntryHeading('SPK')}. Approx. ${partTimeEstimate('SPK')}. You will check your microphone first.`}
           ctaLabel="Continue to Speaking"
           onContinue={() => go({ kind: 'mic-check' })}
           onSaveAndExit={exitToDashboard}
@@ -547,8 +597,18 @@ export function PlacementTestRunner() {
         <TransitionCard
           completed
           heading="Speaking complete"
-          text="Next: Writing — 3 tasks. Desktop/laptop recommended for longer upper-level responses."
+          text={`Next: ${partEntryHeading('WRT')}. Approx. ${partTimeEstimate('WRT')}.`}
           ctaLabel="Continue to Writing"
+          onContinue={() => go({ kind: 'writing-intro' })}
+          onSaveAndExit={exitToDashboard}
+        />
+      ) : null}
+
+      {screen.kind === 'writing-intro' ? (
+        <TransitionCard
+          heading={partEntryHeading('WRT')}
+          text={`3 tasks, approx. ${partTimeEstimate('WRT')}. Each task has its own countdown, which starts when the task opens, and your draft is saved as you type. Desktop or laptop is recommended for longer upper-level responses.`}
+          ctaLabel="Start Part 5"
           onContinue={() => go({ kind: 'writing' })}
           onSaveAndExit={exitToDashboard}
         />

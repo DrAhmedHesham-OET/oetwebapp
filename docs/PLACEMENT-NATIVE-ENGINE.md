@@ -1,19 +1,19 @@
-# Placement Test - Native Engine (merged 2026-10-20)
+# Placement Test - Native Engine (merged 2026-10-20; closure specification applied 2026-10-20)
 
 The free **General English Placement Test** (GEPA) no longer runs as a separate private service.
 The engine was ported into the OET API on 2026-10-20 (owner directive: "we are merging GEPA in this
 OET Web App project"). This is the reference for the native engine, the closure brief of 19 Oct 2026
-(`GEPA_Placement_Test_Final_Closure_Brief.pdf`) and the gap analysis the brief asks for.
+(`GEPA_Placement_Test_Final_Closure_Brief.pdf`), the **Complete User Journey & Functional Specification**
+(19 Oct 2026, 17 pages) and the gap analysis they ask for. The PASS / FAIL handoff, the deferred
+calibration list and the production figures are in `docs/PLACEMENT-CLOSURE-2026-10-20.md`.
 
 **Verification stance (AGENTS.md, owner directive 2026-10-06):** nothing here was compiled or tested
-locally. The change is verified by compiling in `Build images` (`dotnet publish`, `next build`), by the
+locally. A change is verified by compiling in `Build images` (`dotnet publish`, `next build`), by the
 post-deploy health proof, by the on-demand **Engine self-check** (Admin > Placement) and by the owner's own
 UAT. It is "not tested - owner QA" until the owner says otherwise.
 
-**Shipped:** `c80f6953e` (Build images run 39316388942, Deploy production run 39317381539, live on the blue slot,
-`/health/ready` reports database and migrations `ok`, web and API serve the release SHA). Live probes after the deploy:
-every `/v1/placement/*` and `/v1/admin/placement/*` route answers 401 without a session (routes exist and are protected),
-`/placement-test` redirects to the placement sign-up, and `GET /v1/admin/placement/self-check` is POST-only (405 on GET).
+**Shipped:** merge `c80f6953e` (Build images run 39316388942, Deploy production run 39317381539); closure
+specification work: see `docs/PLACEMENT-CLOSURE-2026-10-20.md` for the SHA and run ids.
 
 ## 1. Why it moved
 
@@ -29,68 +29,90 @@ every `/v1/placement/*` and `/v1/admin/placement/*` route answers 401 without a 
 
 ```
 PlacementEndpoints (/v1/placement/*, /v1/admin/placement/*)   flag + beta allowlist + learner/admin auth
+  |  PlacementEnabledFilter -> PlacementMetricsFilter (counts requests and 5xx for the launch alerts)
   └─ PlacementGateway (facade, scoped)                         ownership check, error mapping, JSON bodies
        ├─ PlacementAssessmentService   sessions, Language Systems / Reading / Listening units,
        │                               §4.1 locator, §4.2 confirmation, technical exclusions
        ├─ PlacementProductiveService   Speaking / Writing tasks, 2-attempt recordings, background rating,
-       │                               receptive + full result, review console, retention, inventory
+       │                               rating sweep, receptive + full result, review console, retention,
+       │                               inventory, browser telemetry (partial classes)
+       ├─ PlacementOpsService          admin operations report + the six launch alert rules (read-only)
+       ├─ PlacementErasureService      account deletion: recordings, attempts, results, grants
        ├─ IPlacementRatingService      automated rating (direct AI path, feature codes below)
        ├─ IPlacementSessionStore       EF Core + PostgreSQL, one jsonb document per session, CAS version
        └─ IPlacementRecordingStore     IFileStorage  placement/recordings/{24 hex}.{webm|m4a|wav}
+Hosted workers: PlacementRetentionWorker (every 12 h), PlacementRatingSweepWorker (every 2 min)
 ```
 
 | Piece | Where |
 |---|---|
 | Models, contracts, pure rules | `backend/src/OetLearner.Api/Services/Placement/Engine/` (`PlacementEngineModels`, `PlacementEngineContracts`, `PlacementRouting`, `PlacementReporting`, `PlacementAudioProbe`) |
 | Item bank + audio | `backend/src/OetLearner.Api/Data/Placement/` (`seed/*.json` with SHA-256 manifest, `audio/{stimuli,prompts}/<id>/v1.mp3`, `media_manifest.json`) |
-| Tables | `PlacementEngineSessions` (jsonb state, `Version` CAS), `PlacementEngineReviewFlags`; migration `20270212090000_AddPlacementEngine`. The learner's durable history stays `PlacementResults`. |
+| Tables | `PlacementEngineSessions` (jsonb state, `Version` CAS), `PlacementEngineReviewFlags`; migration `20270212090000_AddPlacementEngine`. The learner's durable history stays `PlacementResults`. Retention days: `RuntimeSettings.PlacementRetentionDays` (migration `20270213090000_AddPlacementRetentionDays`). |
 | AI feature codes | `placement.speaking.rate`, `placement.writing.rate` (direct path, platform-only, ungrounded prefix `placement.`) |
-| Admin | Admin > Placement: queue, item bank, thin cells, sub-skill matrix, **Engine self-check**, extra-time accommodations |
-| Retired | HTTP client to the engine, `GEPA_ENGINE_BASE_URL`, `GEPA_SERVICE_TOKEN`, the engine service token, the separate VPS container. The matching deploy wiring (compose env entries, the API slots' `platform` network, env validation, network creation) was removed on 2026-10-20; a leftover env value is ignored. |
+| Admin | Admin > Review > Quality > Placement: operations report, queue, item bank, thin / empty cells, sub-skill matrix, **Engine self-check**, extra-time accommodations. Flags and retention: Admin > Runtime settings > Placement test. |
+| Retired | HTTP client to the engine, `GEPA_ENGINE_BASE_URL`, `GEPA_SERVICE_TOKEN`, the engine service token, the separate VPS container. A leftover env value is ignored. |
 
 Behaviour kept exactly (ported from the Rust, same thresholds): the adaptive locator, confirmation blocks with the
 no-cross-band rule, deterministic option order (FNV-1a + xorshift64), server-owned unit deadlines with a 3 s grace
 window, first-play enforcement for Listening, technical-failure replacement units (3 reports end the module as
-insufficient evidence), effort flags, route lift / wide-window rules, the Speaking / Writing evidence rules, the
+insufficient evidence), effort flags, route lift / wide-window rules, the Speaking / Writing evidence thresholds, the
 claims-policy scanner, the headline rule, confidence capped at Low / Moderate, and `generatedAt` stamped at the real time.
 
 ## 3. Candidate journey as built
 
 1. **Entry / account** - the placement sign-up (`/register?purpose=placement`) shows the free-test value, collects the
-   minimum, verifies the email OTP and returns to `/placement-test`.
+   minimum, verifies the email OTP and returns to `/placement-test`. UTM / referral attribution survives the redirect
+   (the query inside `next` is read when the page has none).
 2. **Goal** - General English / IELTS / TOEFL / PTE / OET plus an optional target note (80 characters). Guidance only: the
    goal is stored on the attempt and changes the result *guidance*, never difficulty, routing or scoring.
 3. **Overview** - five parts, adaptive nature, 60-85 minutes, breaks between parts, resume policy.
-4. **Readiness check** - browser features, connection, real sound-check clip, microphone record / playback / upload
-   (`purpose=readiness`: measured and discarded).
-5. **Mini tutorial** - one practice question, one audio example, one microphone example; nothing is scored or sent.
-6. **Parts 1-3** - Language Systems, Reading, Listening (adaptive, server timers, first-play lock, replay visible).
+4. **Readiness check** - browser features (a browser that cannot record says plainly that Speaking and the full profile
+   cannot be completed there), connection, real sound-check clip, microphone record / playback / upload
+   (`purpose=readiness`: measured and discarded), live level meter, client-side clipping and quiet detection.
+5. **Mini tutorial** - one practice question, one audio example with a real 2-play limit, one microphone example;
+   nothing is scored or sent.
+6. **Parts 1-3** - Language Systems, Reading (two columns on wide screens), Listening (adaptive, server timers,
+   first-play lock, plays-left always visible). A reload re-opens the unit already delivered, inside its deadline, instead
+   of burning new items.
 7. **Core checkpoint** - immediate foundation profile; *Continue* or *Save & exit*.
-8. **Part 4 Speaking** - 8 responses; **at most 2 recording attempts per task** (server-counted), the submitted attempt is
-   the one scored; the attempt count is recorded and shown to reviewers.
-9. **Part 5 Writing** - 3 scored tasks only (the unscored diagnostic is never delivered), server-anchored countdown, autosave.
-10. **Final profile** - four skills, sub-skill indicators, strengths, priorities, action plan, goal guidance, confidence
-    explanation, Grammar & Vocabulary diagnostics (separate, never a fifth skill, never averaged).
-11. **History** - per attempt: method version, skill profile, confidence, change since the previous attempt, retest advice.
+8. **Part 4 Speaking** - 8 responses; **at most 2 recording attempts per task** (server-counted); the submitted attempt is
+   the one scored. "Response X of 8" is server-numbered and survives a reload.
+9. **Part 5 Writing** - 3 scored tasks only (the unscored diagnostic is never delivered). The countdown is **server-anchored**
+   (`POST .../writing/{taskId}/start` stamps the start once; a refresh or another device gets the same deadline), the saved
+   draft is restored from the server, and a timeout auto-submits whatever text exists.
+10. **Final profile** - four skills, sub-skill indicators in the owner's taxonomy (section 6A), strengths, priorities,
+    action plan, goal guidance, confidence explanation, a plain "profile type" label, Grammar & Vocabulary diagnostics
+    (separate, never a fifth skill, never averaged).
+11. **History** - per attempt: method version, skill profile, confidence, change since the previous attempt (only when the
+    evidence is comparable), retest advice.
 
 *Save & exit* is offered only between parts and at the core checkpoint, never during an active timed, audio or
 recording item (those register a leave guard). Progress is on the server after every answer, so an attempt resumes from
-any device through `GET /v1/placement/session/active`.
+any device through `GET /v1/placement/session/active`; the server's answer wins over the browser's local key.
 
-## 4. API contract (additions to the existing `/v1/placement` surface)
+## 4. API contract
 
-| Route | Change |
+| Route | Notes |
 |---|---|
-| `POST /session` | body `{targetGoal, targetDetail?, deviceClass}`; goal validated against the five goals |
-| `GET /session/active` | new: newest unfinished attempt (`{session}` or `{session: null}`) |
-| `GET /session/{id}` | adds `target_detail`, `current_part` (1-5, 6 = all parts complete) |
-| `POST /upload` | multipart `file`, `sessionId`, `taskId`, optional `purpose=readiness`; 3rd attempt = HTTP 409 `placement_attempt_limit` |
-| speaking tasks | adds `maxAttempts`, `attemptsUsed`; submitted tasks are omitted on resume |
-| speaking / writing submit | `status` `assessing` (normal), `rated`, `pending_review`, `unusable_queued_for_review`; `usable` may be null |
+| `POST /session` | body `{targetGoal, targetDetail?, deviceClass}`; goal validated against the five goals; `deviceClass` is bounded to mobile / tablet / desktop; the session is stamped with the current method version |
+| `GET /session/active` | newest unfinished attempt (`{session}` or `{session: null}`) |
+| `GET /session/{id}` | adds `target_detail`, `current_part` (1-5, 6 = all parts complete), `method_version` |
+| `POST /session/{id}/module/{m}/start` | idempotent while a delivered unit is still inside its deadline |
+| `POST /session/{id}/responses` | responses may carry `timed_out` (telemetry only; the server deadline decides lateness) |
+| `POST /upload` | multipart `file`, `sessionId`, `taskId`, optional `purpose=readiness`; 3rd attempt = HTTP 409 `placement_attempt_limit`; an unsupported container is a counted, logged HTTP 400 |
+| speaking tasks | adds `maxAttempts`, `attemptsUsed`, `responseNumber`, `responseTotal`; submitted tasks are omitted on resume |
+| speaking submit | `{storagePath, uploadFailures?}` |
+| writing tasks | each task adds `startedAt`, `deadlineAt`, `serverNow`, `draft` once started / saved |
+| `POST /session/{id}/writing/{taskId}/start` | stamps the server clock once; later calls return the same stamp |
+| writing submit | `{text, autoSubmitted?, autosaveErrors?}`; a late submission is accepted and its lateness recorded |
+| speaking / writing submit result | `status` `assessing` (normal), `rated`, `pending_review`, `unusable_queued_for_review`; `usable` may be null |
+| `POST /telemetry` | browser events `{sessionId?, events:[{type, module?, taskId?, code?, value?}]}`; whitelisted types only, short machine codes, never candidate content |
 | `GET /result/status` | `{complete, assessed, speaking_ratings, writing_ratings, speaking_submitted, writing_submitted, pending_assessment}` |
-| result report | adds `rulesetVersion`, `goal`, `subskills`, `strengths`, `priorities`, `actionPlan`, `processing`; a skill may be `processing` |
-| `GET /history` | rows carry version, goal, confidence, headline, skills and `changeSincePrevious`; status may be `processing` |
-| `POST /v1/admin/placement/self-check` | new, admin click only |
+| result report | `rulesetVersion`, `methodVersion`, `goal`, `subskills`, `strengths`, `priorities`, `actionPlan`, `processing`; a skill may be `processing` |
+| `GET /history` | rows carry version, goal, confidence, headline, skills and `changeSincePrevious` (`comparable`, `comparableNote`) |
+| `POST /v1/admin/placement/self-check` | admin click only |
+| `GET /v1/admin/placement/ops` | admin read-only operations report (section 8) |
 
 ## 5. AI and cost audit (Speaking transcription, Speaking grading, Writing grading)
 
@@ -102,6 +124,8 @@ any device through `GET /v1/placement/session/active`.
 | Anything unconfigured / failing | - | - | honest `pending_review` placeholder, `usable:false`, never a simulated score |
 
 Each call is one `AiUsageRecord` through the direct recorder (cost is visible per feature code in the AI usage admin).
+**Measured figures** (calls, tokens, cost per completed attempt, last 24 h / 14 days / 30 days) are on the Admin >
+Placement operations card; the table below is the pre-launch ESTIMATE.
 
 **Estimated cost** (estimates, not measurements; prices are the seeded `gemini-text` row: $1.5 / $9 per million
 input / output tokens; audio counted at 32 tokens per second; thinking tokens are not itemised by the native provider,
@@ -117,11 +141,12 @@ so recorded cost can under-count):
 
 Only the submitted recording attempt is rated, so the two-attempt rule adds no AI cost. An admin rescore re-rates
 (one more call per task). Speaking cost is $0 on the usage record until prices are set on the
-`gemini-pronunciation-audio` row.
+`gemini-pronunciation-audio` row (the operations card says so when it sees tokens without cost).
 
 Human review is for uncertain or technical cases only: a response is queued when it is unusable or carries a
 flag other than the informational `audio_metrics_partial` (every browser recording has it, because webm / mp4 can only be
-measured for duration).
+measured for duration). Staff actions on the queue (human score, rescore) resolve the task's queue entries, so the
+backlog shown is real; recording playback, rescore and human score are audited and the reviewer id is stored on the rating.
 
 ## 6. Item bank and calibration
 
@@ -144,78 +169,152 @@ Reading by sub-skill and band:
 | detail | 5 | 6 | 5 | 1 | 1 | 0 | 0 | 18 |
 | gist | 1 | 0 | 0 | 1 | 0 | 1 | 0 | 3 |
 | inference | 0 | 0 | 1 | 1 | 1 | 1 | 3 | 7 |
-| cohesion | 0 | 0 | 0 | 1 | 2 | 1 | 0 | 4 |
-| synthesis | 0 | 0 | 0 | 2 | 1 | 1 | 2 | 6 |
-| stance | 0 | 0 | 0 | 0 | 1 | 2 | 1 | 4 |
+| cohesion / reference | 0 | 0 | 0 | 1 | 2 | 1 | 0 | 4 |
+| cross-text / synthesis | 0 | 0 | 0 | 2 | 1 | 1 | 2 | 6 |
+| stance / argument | 0 | 0 | 0 | 0 | 1 | 2 | 1 | 4 |
 
-Listening by sub-skill and band:
+Listening by sub-skill and band (method 2.1.0-beta mapping: the three "pragmatic" focuses moved to speaker attitude /
+pragmatics, "main argument" and "synthesis" form the new synthesis / argument group):
 
 | Sub-skill | Pre-A1 | A1 | A2 | B1 | B2 | C1 | C2 | Total |
 |---|---|---|---|---|---|---|---|---|
 | detail | 6 | 6 | 5 | 1 | 1 | 3 | 0 | 22 |
-| gist | 0 | 0 | 0 | 2 | 1 | 0 | 1 | 4 |
-| inference | 0 | 0 | 1 | 1 | 1 | 3 | 3 | 9 |
-| attitude | 0 | 0 | 0 | 0 | 2 | 0 | 1 | 3 |
-| discourse | 0 | 0 | 0 | 2 | 1 | 0 | 1 | 4 |
+| gist | 0 | 0 | 0 | 2 | 1 | 0 | 0 | 3 |
+| inference | 0 | 0 | 1 | 1 | 1 | 1 | 2 | 6 |
+| speaker attitude / pragmatics | 0 | 0 | 0 | 1 | 2 | 1 | 2 | 6 |
+| discourse / turn tracking | 0 | 0 | 0 | 1 | 1 | 0 | 1 | 3 |
+| synthesis / argument | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
 
 Language Systems split (diagnostic only): grammar 1 / 7 / 7 / 6 / 6 / 3 / 2 and vocabulary 4 / 1 / 1 / 2 / 2 / 5 / 6 per band.
 Speaking per route: 2 extended, 2 simulated interaction, 1 each of functional situation, oral reading, retell,
 sentence reconstruction. Writing per route: functional, mediation / synthesis, extended (+ the unscored diagnostic).
 
-**Findings:** no empty cell. Thin (one boundary block needs about 9 items at a band): every Language Systems band bar none,
-every Reading / Listening band; Pre-A1 Language Systems has exactly 5 (a single technical exclusion drops it below a
-block). Most sub-skill x band cells hold 0-1 items, so **sub-skill output is an indicator, never a band**, shown only
-when at least 2 items back it. Reading / Listening over-represent the *public* domain (10 of 21 stimuli). Productive
-tasks are one fixed form per route (no alternate forms). Expand only with quality-controlled parallel forms.
+**Findings:** no empty module x band cell. Thin (one boundary block needs about 9 items at a band): every Language Systems
+band bar none, every Reading / Listening band; Pre-A1 Language Systems has exactly 5 (a single technical exclusion drops it
+below a block). Most sub-skill x band cells hold 0-1 items, so **sub-skill output is an indicator, never a band**, shown
+only when at least 2 items back it. Reading / Listening over-represent the *public* domain (10 of 21 stimuli). Productive
+tasks are one fixed form per route and task type (no alternate forms). Expand only with quality-controlled parallel forms.
 
-## 7. Journey gap analysis (brief section 6 format)
+**Inventory report (closure specification section 12).** The admin inventory now also lists: module x band x task type
+counts (Reading text type, Listening speaker configuration, Language Systems grammar / vocabulary; Speaking and Writing
+route x task type), every empty cell (including zero sub-skill cells), thin cells, duplicated constructs / evidence
+focuses (3 or more overall, or 2 or more in one band), repeated topic families (4 or more, or 20 percent), the
+parallel-form depth of every band (needs 10 operational items for two non-overlapping 5-item blocks) and of every
+Speaking / Writing route and task type (one fixed task = no alternate), over-represented domains, and the Listening
+voice / accent coverage. The bank records **no voice or accent** per stimulus (the audio is machine-voiced); accent
+diversity is therefore a content task, reported as a number, not assumed. New content needs metadata, key / rationale
+review, bias / cultural review, audio QC and versioned seed validation before it enters the bank.
+
+### 6A. Method version 2.1.0-beta (the owner's sub-skill taxonomy)
+
+The routing ruleset (`2.0.0-beta`, the seed `routing_ruleset_v2beta.json`) is unchanged. The **assessment method**
+changed: the productive rubric now scores six traits each (earlier results scored five; coherence sat inside
+communication, cohesion inside organisation, register inside `mechanics_register`).
+
+| Skill | Traits / groups shown |
+|---|---|
+| Reading | detail; gist; inference; cohesion / reference; cross-text / synthesis; stance / argument |
+| Listening | detail; gist; inference; speaker attitude / pragmatics; discourse / turn tracking; synthesis / argument |
+| Speaking | intelligibility; fluency; grammar; vocabulary; coherence; communication / task fulfilment |
+| Writing | task fulfilment; organisation; cohesion; grammar; vocabulary; register |
+
+- The rater is sent the new rubric (`SpeakingRubric` / `WritingRubric` constants in `PlacementRatingService`; the seed
+  `rubrics.json` is documentation only and still shows the five-trait text). Prompt versions `speaking_rater@v2.1` /
+  `writing_rater@v2.1`; rubric version `2.1.0-beta`.
+- Band rules: Speaking and Writing means now run over the six traits (a trait a rating does not carry is skipped, so a
+  five-trait rating is read exactly as before); the thresholds (2.75 / 3.0, communication >= 3 on two responses,
+  task fulfilment >= 3 per task, the independent-group rule) are unchanged.
+- A rating that leaves out a core trait (`intelligibility`, `fluency`, `grammar`, `vocabulary`, `communication` /
+  `task_fulfilment`, `organisation`, `grammar`, `vocabulary`) is queued for a person; a missing coherence / cohesion /
+  register is simply not shown (never topped up with an invented 3).
+- **Results are versioned and immutable.** A session is stamped with the method it started under; a rating carries the
+  rubric it was really scored under (a staff rescore can no longer relabel it); a finished full result (both productive
+  parts complete, nothing processing) is returned exactly as stored and is refreshed only by an explicit staff rescore or
+  human score. A later recalibration therefore cannot silently rewrite an old result.
+- **No benchmark was run** for the new traits (decision of record): the rubric is anchored by wording only, confidence
+  stays Low or Moderate, and rubric anchoring against human-rated benchmarks stays on the deferred calibration list.
+
+## 7. Journey gap analysis (brief section 6 format; final PASS / FAIL table: `docs/PLACEMENT-CLOSURE-2026-10-20.md`)
 
 | Area | Status | Detail |
 |---|---|---|
-| Single account system, return to /placement-test | PASS (+fix) | `next` preserved end to end; the post-sign-up page no longer shows placeholder values |
+| Single account system, return to /placement-test | PASS | `next` preserved end to end; attribution read from `next` |
 | Free-test value on entry | DONE | value block on the placement sign-up |
 | Goal selection, guidance only | DONE | five goals + optional note; stored per attempt; never alters scoring |
 | Overview: parts, adaptivity, time, breaks, resume | DONE | |
-| One compact readiness check + quick re-checks | DONE | initial check; Listening / Speaking re-checks kept (real clip) |
-| Mini tutorial | DONE | |
-| Parts 1-3 adaptive, first-play lock, timers, replay | PASS | not rebuilt |
-| Save & Exit between parts and at core checkpoint | DONE | leave guards during active items; cross-device resume |
-| Speaking max 2 attempts, final scored, count recorded | DONE | server-enforced and stored (`spk_state.attempts`) |
-| Writing 3 scored tasks only | PASS | engine never delivers the 4th |
-| Productive results automated / near-instant | DONE - owner action | native rating on the direct AI path; **needs the provider rows configured** (Section 8) or responses queue for review |
-| Richer result: sub-skills, strengths, priorities, action plan, goal guidance, confidence explanation | DONE | |
+| One compact readiness check + quick re-checks | DONE | pass / warn / fail, unsupported-browser warning, level meter, clipping detection |
+| Mini tutorial | DONE | enforced replay limit, in-place microphone example |
+| Parts 1-3 adaptive, first-play lock, timers, replay | PASS | not rebuilt; idempotent module start, plays-left line, Reading two-column layout |
+| Save & Exit between parts and at core checkpoint | DONE | leave guards during active items; cross-device resume; server answer wins |
+| Speaking max 2 attempts, final scored, count recorded | DONE | server-enforced; failed uploads counted, never silently retried |
+| Writing 3 tasks, server clock, draft restore | DONE | server-anchored deadline, server draft read-back, late submissions recorded |
+| Productive results automated / near-instant | DONE - owner action | native rating on the direct AI path; **needs the provider rows configured** (Section 8) or responses queue for review; lost ratings are restarted by the sweep; nothing waits past 30 minutes |
+| Richer result: sub-skills, strengths, priorities, action plan, goal guidance, confidence explanation | DONE | owner's taxonomy (6A); profile-type label; evidence counts |
 | Grammar / Vocabulary separate, never averaged | PASS | |
-| No false conversions, no validity claims | PASS | claims scanner on every report and on all added copy |
-| History: version, profile, confidence, change since previous, retest advice | DONE | |
+| No false conversions, no validity claims | PASS | claims scanner on every report; exam-score and conversion patterns added |
+| History: version, profile, confidence, change since previous, retest advice | DONE | comparison only when the evidence is comparable |
 | No camera | PASS | |
 | Culturally / profession neutral content | IMPROVE -> DEFERRED | bank content review is part of calibration |
-| Honest evidence (technical failure never a made-up low score) | PASS | |
-| Item inventory matrix | DONE | Section 6 + live admin view |
-| Speaking "coherence" as its own sub-skill | DEFERRED | the rubric scores 5 traits; coherence is scored inside *communication* and labelled that way; a sixth trait needs rubric + benchmark work |
-| Writing "cohesion" / "register" as own sub-skills | DEFERRED | scored inside *organisation* and *mechanics_register*; labelled accordingly |
+| Honest evidence | PASS | technical failure, an empty confirmation block and a missing rater trait are never scored as low English; canned pronunciation / fluency / construct examples removed |
+| Item inventory matrix | DONE | Section 6 + live admin view with the section 12 flags |
+| Speaking "coherence" as its own sub-skill | DONE | method 2.1.0-beta |
+| Writing "cohesion" / "register" as own sub-skills | DONE | method 2.1.0-beta |
+| Operations: latency, queue age, media / upload / 5xx rates, cost per attempt, alerts | DONE | Admin > Placement operations card; alerts in the admin alert center |
+| Privacy: retention configurable, erasure on account deletion, no raw text / audio in logs | DONE | Section 8 |
 
 ## 8. Operations
 
-- **Flags:** `Placement.PlacementEnabled`, `Placement.BetaOnly`, `Placement.BetaEmails` (Admin > Runtime settings). Keep
-  `BetaOnly` on until the owner's real-device UAT passes.
+- **Flags and retention:** Admin > Runtime settings > Placement test: `Placement enabled`, `Beta only`, `Beta emails`,
+  `Retention days` (7-730, default 90; env fallback `Features:PlacementRetentionDays`). Keep `BetaOnly` on until the
+  owner's real-device UAT passes. **Beta only defaults to OFF** at the server: enabling the test without it opens it to
+  every learner. Setting `Enabled` off is the instant kill switch (the routes answer 404 within about 30 seconds).
 - **Automated rating (owner step):** Writing uses the `gemini-text` row (active, key falls back to the live-voice Gemini key).
   Speaking uses the `gemini-pronunciation-audio` row, which is seeded without a key: paste a Gemini key on that row in
   Admin > AI providers (or set the Pronunciation Gemini key). Admin > Placement shows "Automated rating On / Partial / Off".
   Without it every Speaking / Writing response is queued for human review (never scored by guesswork).
-- **Retention:** recordings follow the 90-day clock; sessions with a result keep their result; the history row is permanent.
-- **Rollback:** previous release by SHA (`gh workflow run production-deploy.yml -f sha=<previous-sha>`); the new tables are additive.
+- **Assessment processing:** a submission is stored first and rated in the background. `submitted_at` is stored per task;
+  the rating sweep (every 2 minutes) restarts a task that has no rating after 12 minutes and queues it for a person after
+  30 minutes (`rating_timed_out`), so nothing is "being assessed" for ever. The operations card shows pending tasks, the
+  oldest age and median / p95 seconds from submission to rating.
+- **Launch alerts** (Admin alert center `/admin/system/health?view=alerts`, computed live from the operations report):
+  readiness closed or repeatedly refusing attempts (critical); more than 2 percent of placement requests failing with a
+  server error over 10 minutes, with at least 10 requests (critical); technical-media replacement above 5 percent over 15
+  minutes, with at least 20 units (warning); 3 or more recordings refused as an unsupported format in 15 minutes
+  (critical - the former engine's HTTP 415, which should be zero); responses still unassessed after 10 minutes, or 10 or
+  more waiting (warning), 30 minutes (critical); cost per completed attempt above 2x the 14-day baseline (warning); the
+  readiness gate bypassed, a rater not configured, a Speaking price missing (warning / info). The request, media and
+  upload rates are **in-process counters** (they restart with a deploy and are per blue/green slot); everything else is durable.
+- **Telemetry:** per attempt the session stores method version, device class, goal, part start / end, unit and item ids,
+  response times, omissions, replay counts, technical-media exclusions, recording attempts and upload facts, per-task
+  submit time, auto-submit, lateness, autosave errors, word count, rater model / prompt / rubric version, confidence and
+  review status, and the browser-reported event counters. Logs carry ids, timings, codes and versions - never audio or
+  candidate text.
+- **Retention (report this number):** the configured period (**90 days** until an admin changes it) applies to a session's
+  Speaking recordings and to abandoned attempts (removed whole, with their review-queue entries). A session with a stored
+  result keeps its result, answers, ratings and Writing text (policy unchanged this release); the history row is permanent
+  until the account is deleted. A session with an **open** review-queue entry is kept at most 30 days longer. Behavioural
+  session flags no longer exempt a session from retention. The sweep logs one line per run with the period it applied.
+- **Account deletion:** the learner's own account deletion and the administrator's permanent delete both remove the
+  Speaking recordings, every attempt, the review-queue entries, the result history, the extra-time grants and the audit
+  entries about them (`PlacementErasureService`).
+- **Staff access:** recordings, transcripts and review data are admin / review-ops only; recording playback, rescore and
+  human score are audited (who, what, when).
+- **Rollback:** previous release by SHA (`gh workflow run production-deploy.yml -f sha=<previous-sha>`); the new column
+  and tables are additive and old stored sessions read unchanged (a session without `method_version` is a five-trait
+  attempt). Last known good: see `PROGRESS.md`. `ASSESSMENT_READINESS_GATE=false` is **not** a rollback: it bypasses the
+  readiness gate and the operations card warns while it is set.
 - **Self-check:** Admin > Placement > *Run self-check* (admin click only, writes nothing, calls no AI provider).
 
 ## 9. Owner UAT (one complete pass)
 
 URL: **https://app.oetwithdrhesham.co.uk/placement-test** (owner account on the `Placement.BetaEmails` list).
-Follow `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md` (rows renumbered for the new journey). Before starting, press *Run
+Follow `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md` (including section 14A, admin and operations). Before starting, press *Run
 self-check* in Admin > Placement and confirm it is all green.
 
 ## 10. Deferred - calibration (a separate evidence programme, must not delay launch)
 
 Item difficulty and discrimination, reliability and error, exposure analysis, CEFR standard setting, response-time
-analysis, DIF / fairness, productive-score agreement with human benchmarks, parallel forms, accent-variety audio
-(current audio is offline flite voices), a sixth Speaking trait for coherence, rubric anchoring to human-rated
-benchmarks, and the move from pilot to a global adaptive bank. Until then: "indicative placement estimate",
-"diagnostic profile", confidence Low or Moderate, no stronger validation claim.
+analysis, DIF / fairness, productive-score agreement with human benchmarks (including anchoring the six-trait rubric),
+parallel forms and retest pools, accent-variety audio (current audio is offline flite voices), external exam linking, and
+the move from pilot to a global adaptive bank. Until then: "indicative placement estimate", "diagnostic profile",
+confidence Low or Moderate, no stronger validation claim. The closure specification itself marks these DEFER.

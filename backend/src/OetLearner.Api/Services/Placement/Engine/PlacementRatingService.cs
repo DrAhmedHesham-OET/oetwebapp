@@ -45,9 +45,9 @@ public sealed class PlacementRatingService(
     /// <summary>Registry row that rates the Writing text (Gemini text, OpenAI-compatible endpoint).</summary>
     public const string WritingProviderCode = "gemini-text";
 
-    public const string SpeakingPromptVersion = "speaking_rater@v2.0";
-    public const string WritingPromptVersion = "writing_rater@v2.0";
-    public const string RatingRubricVersion = "2.0.0-beta";
+    public const string SpeakingPromptVersion = "speaking_rater@v2.1";
+    public const string WritingPromptVersion = "writing_rater@v2.1";
+    public const string RatingRubricVersion = PlacementMethod.Version;
     public const string RatingBenchmarkSet = "pilot-v2";
 
     private const string DefaultModel = "gemini-3.5-flash";
@@ -78,6 +78,8 @@ public sealed class PlacementRatingService(
         "No audio recording was attached to this submission - queued for human review instead of an evidence-free rating.";
     private const string SpeakingTooLargeRationale =
         "The recording is too large to rate automatically - it is queued for human review and has not been scored.";
+    private const string RatingIncompleteRationale =
+        "The automated assessment returned an incomplete rating - this response is queued for human review and has not been scored.";
     private const string WritingNotConfiguredRationale =
         "No automated rater is configured for this deployment - this text is queued for human review and has not been scored.";
     private const string WritingUnavailableRationale =
@@ -663,7 +665,14 @@ public sealed class PlacementRatingService(
         var atUpper = new Dictionary<string, int>();
         if (output.Usable)
         {
-            SanitizeScores(output, traits, atLower, atUpper, flags);
+            var coreComplete = SanitizeScores(output, traits, PlacementTraits.CoreForModule(module), atLower, atUpper, flags);
+            if (!coreComplete)
+            {
+                // A trait the band rules read is missing: topping it up with an invented number
+                // would fabricate evidence, so the response goes to a person instead.
+                logger.LogWarning("Placement {Module} rating for task {TaskId} left out a core trait; queued for human review.", module, taskId);
+                return PendingReview(sessionId, taskId, module, route, promptVersion, "rating_incomplete", RatingIncompleteRationale, configuredModel);
+            }
         }
         if (audioMetricsPartial)
         {
@@ -897,31 +906,39 @@ public sealed class PlacementRatingService(
         return false;
     }
 
-    /// <summary>Every expected trait present, integers clamped to 0..5, atUpper clamped to atLower
-    /// (flag rater_inconsistent when it exceeded atLower by more than one). A trait the model left out
-    /// defaults to 3 and the rating is flagged rater_incomplete so a human sees it.</summary>
-    private static void SanitizeScores(
+    /// <summary>Integers clamped to 0..5, atUpper clamped to atLower (flag rater_inconsistent when it
+    /// exceeded atLower by more than one). A trait the model left out is OMITTED, never topped up
+    /// with an invented number: the rating is flagged rater_incomplete so a person sees it, and the
+    /// band rules average only the traits that were really scored. Returns false when a core trait
+    /// (one the band rules read directly) is missing, in which case the caller queues the response
+    /// for human review instead of keeping the rating.</summary>
+    private static bool SanitizeScores(
         RatingModelOutput output,
         string[] traits,
+        string[] coreTraits,
         Dictionary<string, int> atLower,
         Dictionary<string, int> atUpper,
         List<string> flags)
     {
-        var defaulted = false;
+        var incomplete = false;
+        var coreComplete = true;
         foreach (var trait in traits)
         {
             var hasLower = output.AtLower.TryGetValue(trait, out var rawLower);
             var hasUpper = output.AtUpper.TryGetValue(trait, out var rawUpper);
-            if (!hasLower || !hasUpper) defaulted = true;
+            if (!hasLower || !hasUpper)
+            {
+                incomplete = true;
+                if (Array.IndexOf(coreTraits, trait) >= 0) coreComplete = false;
+                continue;
+            }
 
             // The inconsistency test uses the model's RAW numbers, exactly like the original engine
             // (rating.rs validate_and_sanitize_rating): an out-of-range value such as upper 9 against
             // lower 5 is still a disagreement a human should see, even though both clamp to 5.
-            var seenLower = hasLower ? rawLower : 3;
-            var seenUpper = hasUpper ? rawUpper : 3;
-            var lower = Math.Clamp(seenLower, 0, PlacementTraits.ScoreMax);
-            var upper = Math.Clamp(seenUpper, 0, PlacementTraits.ScoreMax);
-            if ((long)seenUpper > (long)seenLower + 1L)
+            var lower = Math.Clamp(rawLower, 0, PlacementTraits.ScoreMax);
+            var upper = Math.Clamp(rawUpper, 0, PlacementTraits.ScoreMax);
+            if ((long)rawUpper > (long)rawLower + 1L)
             {
                 AddFlag(flags, "rater_inconsistent");
             }
@@ -932,10 +949,11 @@ public sealed class PlacementRatingService(
             atLower[trait] = lower;
             atUpper[trait] = upper;
         }
-        if (defaulted)
+        if (incomplete)
         {
             AddFlag(flags, "rater_incomplete");
         }
+        return coreComplete;
     }
 
     private static void AddFlag(List<string> flags, string? flag)
@@ -1120,7 +1138,7 @@ public sealed class PlacementRatingService(
 
     private const string WritingSystemPromptTemplate =
         "You are an experienced, calibrated rater of written English for a low-stakes placement assessment.\n" +
-        "You rate against the rubric provided. Traits scored: task_fulfilment, organisation, grammar, vocabulary, mechanics_register.\n" +
+        "You rate against the rubric provided. Traits scored: task_fulfilment, organisation, cohesion, grammar, vocabulary, register.\n" +
         "Do not penalise length outside the guidance unless it reduces task fulfilment. Copying the prompt or sources\n" +
         "verbatim reduces task fulfilment and vocabulary evidence. Do not attempt to detect AI authorship; that is handled elsewhere.\n" +
         "You produce TWO independent trait profiles for the same response:\n" +
@@ -1199,7 +1217,10 @@ public sealed class PlacementRatingService(
             "If the response is empty, inaudible, off-language or off-task, set usable to false and give the reason.";
     }
 
-    // ── Embedded rubric (seed/rubrics.json speaking.descriptors / writing.descriptors, version 2.0.0-beta) ──
+    // ── Embedded rubric (method 2.1.0-beta: six traits per productive skill) ──
+    // These constants, not seed/rubrics.json (documentation only, still the 2.0.0-beta five-trait
+    // text), are what the rater is sent. coherence / cohesion / register were previously scored
+    // inside communication / organisation / mechanics_register.
 
     private const string SpeakingRubric =
         "intelligibility:\n" +
@@ -1230,8 +1251,16 @@ public sealed class PlacementRatingService(
         "  2 = Restricted range / vague wording\n" +
         "  1 = Very limited vocabulary\n" +
         "  0 = No usable evidence\n" +
+        "coherence:\n" +
+        "  5 = Ideas build logically and are tied together effortlessly; clear progression to the end\n" +
+        "  4 = Clearly organised; connectors and discourse markers used effectively\n" +
+        "  3 = Generally easy to follow; linking mechanical or sometimes abrupt\n" +
+        "  2 = Hard to follow at times; ideas only loosely connected\n" +
+        "  1 = Isolated ideas with little connection\n" +
+        "  0 = No usable evidence\n" +
         "communication:\n" +
-        "  5 = Fully fulfils task; coherent, developed, appropriate to listener\n" +
+        "  (communication / task fulfilment: judge whether the task was achieved, not how well the ideas are linked)\n" +
+        "  5 = Fully fulfils the task; developed and appropriate to the listener and situation\n" +
         "  4 = All main demands met with clear development\n" +
         "  3 = Main task achieved; development may be uneven\n" +
         "  2 = Partial task; important elements missing\n" +
@@ -1247,13 +1276,23 @@ public sealed class PlacementRatingService(
         "  1 = Minimal relevant content\n" +
         "  0 = No usable response / copied or unrelated\n" +
         "organisation:\n" +
-        "  5 = Highly coherent; flexible organisation\n" +
-        "  4 = Logical progression; effective cohesion\n" +
-        "  3 = Generally organised; linking may be mechanical\n" +
-        "  2 = Weak progression / loose connection\n" +
+        "  (the structure of the whole text: paragraphing, sequencing and progression of ideas)\n" +
+        "  5 = Highly effective structure for the task; flexible and purposeful\n" +
+        "  4 = Clear logical progression with effective paragraphing\n" +
+        "  3 = Generally organised; structure may be mechanical\n" +
+        "  2 = Weak progression; ideas not grouped\n" +
         "  1 = Little organisation\n" +
         "  0 = No usable evidence\n" +
+        "cohesion:\n" +
+        "  (the links between sentences and ideas: connectors, reference, substitution)\n" +
+        "  5 = Cohesive devices used naturally and flexibly; reference precise\n" +
+        "  4 = Effective linking within and between sentences; minor lapses\n" +
+        "  3 = Basic and some varied linkers; occasional mechanical or faulty linking\n" +
+        "  2 = Few linkers; reference unclear or repetitive\n" +
+        "  1 = Sentences read as separate statements\n" +
+        "  0 = No usable evidence\n" +
         "grammar:\n" +
+        "  (grammatical range and accuracy, including spelling and punctuation accuracy)\n" +
         "  5 = Wide range, consistently strong control\n" +
         "  4 = Good range/control; minor errors\n" +
         "  3 = Adequate range; errors do not block meaning\n" +
@@ -1267,12 +1306,13 @@ public sealed class PlacementRatingService(
         "  2 = Limited range / inaccurate choice\n" +
         "  1 = Very limited vocabulary\n" +
         "  0 = No usable evidence\n" +
-        "mechanics_register:\n" +
-        "  5 = Accurate mechanics; register consistently effective\n" +
-        "  4 = Few errors; register appropriate\n" +
-        "  3 = Errors noticeable but rarely impede; register mostly suitable\n" +
-        "  2 = Frequent errors; inconsistent register\n" +
-        "  1 = Errors frequently obstruct reading\n" +
+        "register:\n" +
+        "  (tone and formality suited to the reader and the purpose of the task)\n" +
+        "  5 = Register consistently suited to reader and purpose, including nuance\n" +
+        "  4 = Appropriate register with rare lapses\n" +
+        "  3 = Mostly suitable register; some inconsistency or over-informality\n" +
+        "  2 = Frequent register mismatch for the task\n" +
+        "  1 = Register ignored or inappropriate\n" +
         "  0 = No usable evidence\n";
 
     // ── Can-do expectation per band (the same statements the result report uses) ──

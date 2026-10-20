@@ -65,12 +65,15 @@ export function SpeakingPromptAudio({
   maxPlays,
   replayLocked,
   onHeard,
+  onFailed,
 }: {
   apiPath: string;
   maxPlays: number;
   /** True while planning, recording or uploading: a replay would bleed into the microphone. */
   replayLocked: boolean;
   onHeard: () => void;
+  /** Called each time the clip fails to load, decode or play (for telemetry). */
+  onFailed?: () => void;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
@@ -82,9 +85,14 @@ export function SpeakingPromptAudio({
   // The parent passes a fresh closure every render; keep the latest in a ref so
   // the media listeners below are attached once per clip.
   const onHeardRef = useRef(onHeard);
+  const onFailedRef = useRef(onFailed);
   useEffect(() => {
     onHeardRef.current = onHeard;
+    onFailedRef.current = onFailed;
   });
+  useEffect(() => {
+    if (phase === 'failed') onFailedRef.current?.();
+  }, [phase]);
 
   // Fetch the clip as an authorised blob: the endpoint is Bearer-gated and
   // lives behind the API base, which a bare <audio src> cannot satisfy.

@@ -299,6 +299,8 @@ public static partial class AdminRuntimeSettingsEndpoints
         if (TrySetNullableBool(d.PlacementEnabled, v => row.PlacementEnabled = v, "placement.placementEnabled", changed)) { }
         if (TrySetNullableBool(d.BetaOnly, v => row.PlacementBetaOnly = v, "placement.betaOnly", changed)) { }
         if (TrySetPlain(d.BetaEmails, v => row.PlacementBetaEmails = v, "placement.betaEmails", changed)) { }
+        if (TrySetNullableInt(d.RetentionDays, v => row.PlacementRetentionDays = v, "placement.retentionDays", changed,
+                min: PlacementSettings.MinRetentionDays, max: PlacementSettings.MaxRetentionDays)) { }
     }
 
     private static void ApplyCheckoutCom(RuntimeSettingsRow row, RuntimeSettingsCheckoutComUpdate? d,

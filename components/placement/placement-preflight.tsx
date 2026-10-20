@@ -1,8 +1,27 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, CheckCircle2, Headphones, Loader2, Mic, Play, RotateCcw, Save, Volume2 } from 'lucide-react';
-import type { PlacementHistoryItem } from '@/lib/api/placement';
-import { MIC_HEARD_PEAK, PARTS, PRIMARY_BUTTON, SAVE_AND_EXIT_NOTE, SECONDARY_BUTTON, startLevelMeter } from './placement-shared';
+import { reportPlacementEvent, type PlacementHistoryItem } from '@/lib/api/placement';
+import {
+  MIC_CLIPPING_HINT,
+  MIC_QUIET_HINT,
+  MicLevelBar,
+  MicPermissionSteps,
+  RecorderUnsupportedNotice,
+  classifyMicError,
+  micFailureMessage,
+  recordingSupported,
+} from './placement-mic-ui';
+import {
+  MIC_HEARD_PEAK,
+  PARTS,
+  PRIMARY_BUTTON,
+  SAVE_AND_EXIT_NOTE,
+  SECONDARY_BUTTON,
+  partEntryHeading,
+  partTimeEstimate,
+  startLevelMeter,
+} from './placement-shared';
 import { useSoundCheckClip } from './placement-sound-check';
 
 // ── Chrome ───────────────────────────────────────────────────────────
@@ -13,7 +32,8 @@ export function ProgressHeader({ part, completed, fraction }: { part: number; co
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <p className="text-sm font-semibold text-navy">
+        {/* data-placement-heading: where the runner moves keyboard focus when a screen has no heading of its own. */}
+        <p data-placement-heading className="text-sm font-semibold text-navy">
           Part {part + 1} of {PARTS.length} — {info.name}
         </p>
         <p className="text-xs text-muted">
@@ -251,9 +271,10 @@ export function AudioCheckCard({ onStart }: { onStart: () => void }) {
   return (
     <section className="space-y-5 rounded-2xl border border-border bg-surface p-5 sm:p-6">
       <div className="space-y-2">
-        <h2 className="text-xl font-semibold text-navy">Part 3 of 5 — Listening</h2>
+        <h2 className="text-xl font-semibold text-navy">{partEntryHeading('LSN')}</h2>
         <p className="text-sm leading-relaxed text-muted">
-          The audio will start automatically after you begin. Questions are visible while you listen.
+          Approx. {partTimeEstimate('LSN')}. The audio will start automatically after you begin. Questions are visible
+          while you listen.
         </p>
       </div>
       <div className="space-y-3 rounded-xl border border-border bg-background-light p-4">
@@ -296,72 +317,104 @@ export function AudioCheckCard({ onStart }: { onStart: () => void }) {
   );
 }
 
+type MicCheckState = 'idle' | 'checking' | 'ok' | 'silent' | 'loud' | 'denied' | 'missing' | 'busy' | 'failed';
+
 export function MicCheckCard({ onStart }: { onStart: () => void }) {
-  const [state, setState] = useState<'idle' | 'checking' | 'ok' | 'silent' | 'denied'>('idle');
+  const [state, setState] = useState<MicCheckState>('idle');
   const [level, setLevel] = useState(0);
   // Releases the microphone and the meter if the card unmounts mid-check.
   const cleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => () => cleanupRef.current?.(), []);
+  // Only rendered after the client has loaded, so reading the browser here is safe.
+  const supported = recordingSupported();
 
   const check = async () => {
-    setState('checking');
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const meter = startLevelMeter(stream, setLevel);
-      let timer = 0;
-      const release = () => {
-        window.clearTimeout(timer);
-        meter.stop();
-        stream.getTracks().forEach((track) => track.stop());
-        cleanupRef.current = null;
-      };
-      timer = window.setTimeout(() => {
-        const heard = meter.peak() > MIC_HEARD_PEAK;
-        release();
-        setState(heard ? 'ok' : 'silent');
-      }, 4000);
-      cleanupRef.current = release;
-    } catch {
-      setState('denied');
+    if (!recordingSupported()) {
+      reportPlacementEvent({ type: 'recorder_unsupported', code: 'speaking_check' });
+      return;
     }
+    setState('checking');
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      const failure = classifyMicError(error);
+      if (failure === 'denied') {
+        reportPlacementEvent({ type: 'mic_denied', code: 'speaking_check' });
+        setState('denied');
+      } else {
+        setState(failure === 'missing' ? 'missing' : failure === 'busy' ? 'busy' : 'failed');
+      }
+      return;
+    }
+    const meter = startLevelMeter(stream, setLevel);
+    let timer = 0;
+    const release = () => {
+      window.clearTimeout(timer);
+      meter.stop();
+      stream.getTracks().forEach((track) => track.stop());
+      cleanupRef.current = null;
+    };
+    timer = window.setTimeout(() => {
+      // Judged on this device's own level reading, before anything is sent anywhere.
+      const measuring = meter.measuring();
+      const peak = meter.peak();
+      const clipped = meter.clipped();
+      release();
+      if (!measuring) {
+        setState('ok');
+      } else if (clipped) {
+        reportPlacementEvent({ type: 'mic_clipping', code: 'speaking_check', value: peak * 100 });
+        setState('loud');
+      } else if (peak <= MIC_HEARD_PEAK) {
+        reportPlacementEvent({ type: 'mic_quiet', code: 'speaking_check', value: peak * 100 });
+        setState('silent');
+      } else {
+        setState('ok');
+      }
+    }, 4000);
+    cleanupRef.current = release;
   };
 
   return (
     <section className="space-y-5 rounded-2xl border border-border bg-surface p-5 sm:p-6">
       <div className="space-y-2">
-        <h2 className="text-xl font-semibold text-navy">Part 4 of 5 — Speaking</h2>
+        <h2 className="text-xl font-semibold text-navy">{partEntryHeading('SPK')}</h2>
         <p className="text-sm leading-relaxed text-muted">
-          8 responses. You will see planning/response time for each task, and you can record each response up to two
-          times.
+          Approx. {partTimeEstimate('SPK')}. 8 responses. You will see planning/response time for each task, and you can
+          record each response up to two times.
         </p>
       </div>
+      {supported ? null : <RecorderUnsupportedNotice />}
       <div className="space-y-3 rounded-xl border border-border bg-background-light p-4">
         <p className="flex items-center gap-2 text-sm font-semibold text-navy">
           <Mic className="h-4 w-4 text-primary" aria-hidden /> Microphone check
         </p>
         <p className="text-sm text-muted">Tap the button, allow microphone access, then say a sentence out loud.</p>
-        <button type="button" onClick={check} disabled={state === 'checking'} className={SECONDARY_BUTTON}>
+        <button type="button" onClick={check} disabled={state === 'checking' || !supported} className={SECONDARY_BUTTON}>
           {state === 'checking' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Mic className="h-4 w-4" aria-hidden />}
           {state === 'checking' ? 'Listening…' : 'Check microphone'}
         </button>
-        {state === 'checking' ? (
-          <div className="h-2 w-full overflow-hidden rounded-full bg-border" aria-hidden>
-            <div className="h-full rounded-full bg-success transition-[width]" style={{ width: `${Math.min(100, level * 250)}%` }} />
-          </div>
-        ) : null}
+        {state === 'checking' ? <MicLevelBar level={level} /> : null}
         <p className="text-sm" role="status">
           {state === 'ok' ? <span className="text-success-strong">Your microphone is working.</span> : null}
           {state === 'silent' ? (
             <span className="text-warning-strong">
-              We could not hear you. Check your microphone and try again — you can still continue.
+              We could not hear you. Check that your microphone is not muted. {MIC_QUIET_HINT} You can still continue.
             </span>
           ) : null}
-          {state === 'denied' ? (
+          {state === 'loud' ? (
+            <span className="text-warning-strong">
+              Your microphone works, but the sound was too loud or distorted. {MIC_CLIPPING_HINT} You can still continue.
+            </span>
+          ) : null}
+          {state === 'missing' || state === 'busy' || state === 'failed' ? (
             <span className="text-danger-strong">
-              Microphone access was blocked. Allow it in your browser settings to record your responses.
+              {micFailureMessage(state === 'missing' ? 'missing' : state === 'busy' ? 'busy' : 'unknown')}
             </span>
           ) : null}
         </p>
+        {state === 'denied' ? <MicPermissionSteps /> : null}
       </div>
       <button type="button" onClick={onStart} disabled={state === 'checking'} className={PRIMARY_BUTTON}>
         <Play className="h-4 w-4" aria-hidden /> Start Speaking

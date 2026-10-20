@@ -157,31 +157,43 @@ export function UnitAudio({
         <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round(progress * 100)}%` }} />
       </div>
 
-      {phase === 'loading' ? <Loader2 className="h-5 w-5 animate-spin text-muted" aria-hidden /> : null}
+      {/* Fixed-height slot: the spinner, the Tap-to-start button and the replay row
+          all live here, so the questions below never jump when the phase changes. */}
+      <div className="flex min-h-[4.75rem] flex-col justify-center sm:min-h-12">
+        {phase === 'loading' ? <Loader2 className="h-5 w-5 animate-spin text-muted" aria-hidden /> : null}
 
-      {phase === 'blocked' ? (
-        <button type="button" onClick={tryPlay} className={`${PRIMARY_BUTTON} min-h-12 sm:w-full`}>
-          <Play className="h-5 w-5" aria-hidden /> Tap to start audio
-        </button>
-      ) : null}
-
-      {phase === 'ended' && replaysLeft > 0 ? (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <button
-            type="button"
-            onClick={() => {
-              const element = getListeningAudio();
-              element.currentTime = 0;
-              setProgress(0);
-              tryPlay();
-            }}
-            className={SECONDARY_BUTTON}
-          >
-            <RotateCcw className="h-4 w-4" aria-hidden /> Play again ({replaysLeft} left)
+        {phase === 'blocked' ? (
+          <button type="button" onClick={tryPlay} className={`${PRIMARY_BUTTON} min-h-12 sm:w-full`}>
+            <Play className="h-5 w-5" aria-hidden /> Tap to start audio
           </button>
-          <p className="text-xs text-muted">A replay never lowers your result.</p>
-        </div>
-      ) : null}
+        ) : null}
+
+        {phase === 'ended' && replaysLeft > 0 ? (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <button
+              type="button"
+              onClick={() => {
+                const element = getListeningAudio();
+                element.currentTime = 0;
+                setProgress(0);
+                tryPlay();
+              }}
+              className={SECONDARY_BUTTON}
+            >
+              <RotateCcw className="h-4 w-4" aria-hidden /> Play again ({replaysLeft} left)
+            </button>
+            <p className="text-xs text-muted">A replay never lowers your result.</p>
+          </div>
+        ) : null}
+
+        {phase === 'ended' && replaysLeft === 0 ? (
+          <p className="text-xs text-muted">No plays left for this recording. Answer from what you heard.</p>
+        ) : null}
+      </div>
+
+      <p className="text-xs text-muted">
+        Plays left: <span className="font-mono tabular-nums">{replaysLeft}</span> of {maxPlays}
+      </p>
     </section>
   );
 }

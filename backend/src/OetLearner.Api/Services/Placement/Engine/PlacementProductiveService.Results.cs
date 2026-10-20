@@ -38,6 +38,12 @@ public sealed partial class PlacementProductiveService
         bool notMeasuredByAccommodation)
     {
         var flags = outcome != null ? new List<string>(outcome.Flags) : new List<string>();
+        // The confirmation phase could not collect all of its evidence (an exhausted band, a media
+        // failure): the report lowers its confidence and says so, in the reason the assembler words.
+        if (outcome is { EvidenceShortfall: true } && !flags.Contains("evidence_shortfall"))
+        {
+            flags.Add("evidence_shortfall");
+        }
 
         if (notMeasuredByAccommodation)
         {
@@ -62,6 +68,12 @@ public sealed partial class PlacementProductiveService
             Flags = flags,
         };
     }
+
+    /// <summary>Units excluded from scoring for a media failure, across the three objective parts.</summary>
+    private static int TechnicalReplacementCount(PlacementSessionState session) =>
+        session.LsState.TechnicalExclusions.Count
+        + session.RdState.TechnicalExclusions.Count
+        + session.LsnState.TechnicalExclusions.Count;
 
     private static PlacementSkillInput NotYetCompletedSkill(string skill) => new()
     {
@@ -163,22 +175,8 @@ public sealed partial class PlacementProductiveService
             }
         }
 
-        if (strong.Count == 0)
-        {
-            strong = new List<string>
-            {
-                "Lexical recognition in contextual discourse",
-                "Core clause structure",
-            };
-        }
-        if (weak.Count == 0)
-        {
-            weak = new List<string>
-            {
-                "Complex relative clauses",
-                "Hypothetical conditionality",
-            };
-        }
+        // No answered construct is no diagnostic: the lists stay empty rather than being filled with
+        // generic examples the candidate never produced evidence for.
         return (strong, weak);
     }
 
@@ -227,6 +225,38 @@ public sealed partial class PlacementProductiveService
         report.Diagnostics.LanguageSystemsBreakdown = breakdown;
         report.GeneratedAt = Now();
         PlacementReportEnricher.Enrich(report, session, id => bank.FindItem(id), bank.RulesetVersion);
+        report.MethodVersion = ReportMethodVersion(session);
+    }
+
+    /// <summary>The assessment method a report is stamped with: the method the attempt started under,
+    /// raised to the current one when any live rating was scored under the six-trait rubric (a rescore
+    /// of an older attempt), so the stamp always says what the productive evidence was scored with.</summary>
+    private static string ReportMethodVersion(PlacementSessionState session)
+    {
+        foreach (var rating in session.SpkState.Ratings.Concat(session.WrtState.Ratings))
+        {
+            if (rating.SupersededBy == null && !PlacementMethod.IsLegacy(rating.RubricVersion))
+            {
+                return PlacementMethod.Version;
+            }
+        }
+        return PlacementMethod.IsLegacy(session.MethodVersion) ? PlacementMethod.LegacyVersion : session.MethodVersion;
+    }
+
+    /// <summary>True when the stored report is the candidate's finished full result: both productive
+    /// modules submitted in full, every submitted task rated, nothing still processing. A finished result
+    /// is returned exactly as stored - re-reading it never re-derives it under newer code or a newer
+    /// rubric, so a later recalibration cannot silently rewrite what an old result meant. Only an
+    /// explicit staff action (a rescore or a human score) refreshes it.</summary>
+    internal static bool IsFinalFullReport(PlacementSessionState session)
+    {
+        var report = session.ResultReport;
+        return report is { ProfileType: "full", Processing: false }
+            && !report.Skills.Any(s => s.Status == "processing")
+            && session.SpkState.Status == "complete"
+            && session.WrtState.Status == "complete"
+            && PendingTaskIds(session.SpkState).Count == 0
+            && PendingTaskIds(session.WrtState).Count == 0;
     }
 
     /// <summary>True when two reports differ only by their generated-at stamp.</summary>
@@ -292,6 +322,7 @@ public sealed partial class PlacementProductiveService
             ListenToWrite = null,
             TargetGoal = session.TargetGoal,
             SessionFlags = new List<string>(session.Flags),
+            TechnicalReplacements = TechnicalReplacementCount(session),
         });
         FinishReport(report, session, bank);
         return report;
@@ -417,6 +448,7 @@ public sealed partial class PlacementProductiveService
             ListenToWrite = null,
             TargetGoal = session.TargetGoal,
             SessionFlags = new List<string>(session.Flags),
+            TechnicalReplacements = TechnicalReplacementCount(session),
         });
         FinishReport(report, session, bank);
         return report;
@@ -463,7 +495,10 @@ public sealed partial class PlacementProductiveService
         }
     }
 
-    public async Task<PlacementResultReport> ComputeFullResultAsync(string sessionId, CancellationToken ct)
+    /// <param name="refresh">True only for an explicit staff action (rescore, human score): rebuild the
+    /// report from the current ratings even when a finished result is already stored. A candidate
+    /// reading their result never refreshes it.</param>
+    public async Task<PlacementResultReport> ComputeFullResultAsync(string sessionId, CancellationToken ct, bool refresh = false)
     {
         // Restart any rating that was lost with a crashed process before reporting.
         await EnsureRatingsAsync(sessionId, ct);
@@ -476,6 +511,13 @@ public sealed partial class PlacementProductiveService
             sessionId,
             s =>
             {
+                if (!refresh && IsFinalFullReport(s))
+                {
+                    box[0] = s.ResultReport;
+                    mismatchSeen = false;
+                    return false;
+                }
+
                 var flagsBefore = s.Flags.Count;
                 var report = BuildFullReport(s, bank, out var mismatch);
                 box[0] = report;

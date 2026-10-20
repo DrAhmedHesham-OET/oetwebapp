@@ -28,7 +28,8 @@ public sealed class UserHardDeleteService(
     ILogger<UserHardDeleteService> logger,
     IFileStorage? fileStorage = null,
     UserStateCache? userStateCache = null,
-    OetLearner.Api.Services.Speaking.IRemoteSpeakingJoin? remoteSpeakingJoin = null)
+    OetLearner.Api.Services.Speaking.IRemoteSpeakingJoin? remoteSpeakingJoin = null,
+    OetLearner.Api.Services.Placement.Engine.PlacementErasureService? placementErasure = null)
 {
     // Column-name suffixes (lower-cased) that denote a reference to a user/account.
     private static readonly string[] UserRefSuffixes =
@@ -155,6 +156,17 @@ public sealed class UserHardDeleteService(
             }
             if (deletedStorageObjects > 0)
                 report["StorageObject"] = deletedStorageObjects;
+        }
+
+        // Placement test: Speaking recordings sit under placement/recordings/ (opaque file names kept only
+        // inside the session record), outside MediaAsset - the erasure service reads them from the attempts
+        // and removes the files, the attempts, the review-queue entries, the result history and the grants.
+        if (placementErasure is not null)
+        {
+            foreach (var (table, count) in await placementErasure.EraseAsync(userReferenceIds, ct))
+            {
+                report[table] = count;
+            }
         }
 
         var ordered = DependentsFirstOrder();

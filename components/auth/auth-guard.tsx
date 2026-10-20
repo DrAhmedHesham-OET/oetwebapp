@@ -168,8 +168,11 @@ export function AuthGuard({ children, requiredRole }: AuthGuardProps) {
       const isPlacementEntry = PLACEMENT_SIGNUP_PATHS.some(
         (path) => nextPath === path || nextPath.startsWith(`${path}/`),
       );
+      // The placement entry keeps its query string (utm_*, referral) inside `next`,
+      // so the register page can still attribute the visit; `pathname` alone drops it.
+      const placementNext = typeof window === 'undefined' ? nextPath : `${nextPath}${window.location.search}`;
       const registerHref = isPlacementEntry
-        ? `/register?purpose=placement&next=${encodeURIComponent(nextPath)}`
+        ? `/register?purpose=placement&next=${encodeURIComponent(placementNext)}`
         : `/sign-in?next=${encodeURIComponent(nextPath)}`;
       router.replace(registerHref);
       return;

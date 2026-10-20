@@ -105,7 +105,11 @@ making either one public (§7).
    complete automated test suite (`ci.yml`). On a green push to `main` the
    release job tags the next beta and `deploy-vps.yml` deploys it. The engine's
    readiness gate refuses new sessions if the seed manifest checksums fail —
-   that is the kill-switch (`ASSESSMENT_READINESS_GATE=false` is the rollback).
+   that is the kill-switch. *(Historical: `ASSESSMENT_READINESS_GATE=false` was the
+   rollback of the separate engine. In the native engine it BYPASSES the gate and
+   lets attempts start on an unverified bank, so it is not a rollback; the real
+   levers are `Placement enabled` off in Runtime settings and the release-SHA
+   rollback in `docs/PLACEMENT-NATIVE-ENGINE.md` §8.)*
    Confirm the engine is healthy before step 2.
 2. **Then oetwebapp.** Only after step 1 is deployed and healthy: the hardening
    and phase-2 changes reach `main` and `Build & Deploy (web + API)` runs on the

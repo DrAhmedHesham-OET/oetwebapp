@@ -28,7 +28,8 @@ public static class PlacementEndpoints
 
         var placement = v1.MapGroup("/placement")
             .RequireAuthorization("LearnerOnly")
-            .AddEndpointFilter<PlacementEnabledFilter>();
+            .AddEndpointFilter<PlacementEnabledFilter>()
+            .AddEndpointFilter<PlacementMetricsFilter>();
 
         // ── Availability (used by the web app to reveal the entry) ──────
         placement.MapGet("/status", async (
@@ -307,7 +308,27 @@ public static class PlacementEndpoints
                 throw ApiException.Validation("placement_recording_task_required",
                     "Say which Speaking response this recording belongs to.");
             }
-            var uploaded = await gateway.UploadRecordingAsync(http.UserId(), sessionId, taskId, bytes, ct);
+            JsonDocument uploaded;
+            try
+            {
+                uploaded = await gateway.UploadRecordingAsync(http.UserId(), sessionId, taskId, bytes, ct);
+            }
+            catch (ApiException ex) when (string.Equals(ex.ErrorCode, "placement_request_invalid", StringComparison.Ordinal)
+                && ex.Message.Contains("unsupported recording format", StringComparison.OrdinalIgnoreCase))
+            {
+                // Measured, not guessed: how often a browser sends a container the engine cannot read
+                // (it should never happen), and from what - the launch alert reads this counter.
+                PlacementOpsMetrics.Record(PlacementOpsMetrics.UploadRejectedFormat);
+                var agent = http.Request.Headers.UserAgent.ToString();
+                logger.LogWarning(
+                    "Placement recording rejected as an unsupported format: {ContentType}, {Bytes} bytes, signature {Signature}, agent {UserAgent}",
+                    file.ContentType,
+                    file.Length,
+                    Convert.ToHexString(bytes.AsSpan(0, Math.Min(4, bytes.Length))),
+                    agent.Length <= 120 ? agent : agent.Substring(0, 120));
+                throw;
+            }
+            PlacementOpsMetrics.Record(PlacementOpsMetrics.UploadStored);
 
             // Debugging trail: browser MIME, size and the server-measured audio
             // metrics (no audio content, no ids).
@@ -331,7 +352,8 @@ public static class PlacementEndpoints
                 throw ApiException.Validation("placement_recording_required",
                     "Upload the recording via /v1/placement/upload before submitting.");
             }
-            return Results.Ok((await gateway.SubmitSpeakingAsync(http.UserId(), sessionId, taskId, request.StoragePath, ct)).RootElement);
+            return Results.Ok((await gateway.SubmitSpeakingAsync(
+                http.UserId(), sessionId, taskId, request.StoragePath, request.UploadFailures ?? 0, ct)).RootElement);
         });
 
         // ── Writing ──────────────────────────────────────────────────────
@@ -347,7 +369,26 @@ public static class PlacementEndpoints
         placement.MapPost("/session/{sessionId}/writing/{taskId}/submit", async (
             HttpContext http, PlacementGateway gateway, string sessionId, string taskId,
             [FromBody] PlacementWritingTextRequest request, CancellationToken ct) =>
-            Results.Ok((await gateway.SubmitWritingAsync(http.UserId(), sessionId, taskId, request.Text, ct)).RootElement));
+            Results.Ok((await gateway.SubmitWritingAsync(
+                http.UserId(), sessionId, taskId, request.Text,
+                request.AutoSubmitted ?? false, request.AutosaveErrors ?? 0, ct)).RootElement));
+
+        // Starts the SERVER clock of one Writing task (idempotent): the first call stamps the start and
+        // the deadline, later calls - a refresh, another device - return the same stamp, so the
+        // countdown can never be reset by clearing the browser's storage.
+        placement.MapPost("/session/{sessionId}/writing/{taskId}/start", async (
+            HttpContext http, PlacementGateway gateway, string sessionId, string taskId, CancellationToken ct) =>
+            Results.Ok((await gateway.StartWritingTaskAsync(http.UserId(), sessionId, taskId, ct)).RootElement));
+
+        // ── Browser telemetry ────────────────────────────────────────────
+        // Counters and short machine codes for failures only the browser can see. Fire-and-forget on
+        // the client; unknown event types are ignored and nothing here can fail a candidate's attempt.
+        placement.MapPost("/telemetry", async (
+            HttpContext http, PlacementGateway gateway,
+            [FromBody] PlacementTelemetryRequest request, CancellationToken ct) =>
+            Results.Ok((await gateway.RecordTelemetryAsync(
+                http.UserId(), request.SessionId, request.Events ?? new List<PlacementClientEvent>(), ct)).RootElement))
+            .RequireRateLimiting("PerUserWrite");
 
         // ── Reviewer / admin surface (staff never log into the engine) ──
         var adminPlacement = v1.MapGroup("/admin/placement")
@@ -377,6 +418,13 @@ public static class PlacementEndpoints
             Results.Ok((await gateway.GetInventoryAsync(ct)).RootElement))
             .WithAdminRead("AdminReviewOps");
 
+        // Operations report: production truth (flags, versions, retention, rater state), assessment latency
+        // and queue age, media / upload / error rates, cost per completed attempt and the launch alert
+        // rules. Read-only; calls no AI provider.
+        adminPlacement.MapGet("/ops", async (PlacementOpsService ops, CancellationToken ct) =>
+            Results.Ok(await ops.GetSnapshotAsync(ct)))
+            .WithAdminRead("AdminReviewOps");
+
         adminPlacement.MapGet("/review/queue", async (PlacementGateway gateway, CancellationToken ct) =>
             Results.Ok((await gateway.GetReviewQueueAsync(ct)).RootElement))
             .WithAdminRead("AdminReviewOps");
@@ -395,22 +443,36 @@ public static class PlacementEndpoints
             return Results.Ok((await gateway.GetReviewSessionAsync(sessionId, taskId, ct)).RootElement);
         }).WithAdminRead("AdminReviewOps");
 
+        // A candidate's raw recording is personal data: who played it, and when, is recorded.
         adminPlacement.MapGet("/review/{sessionId}/audio/{taskId}", async (
+            HttpContext http, LearnerDbContext db, TimeProvider clock,
             PlacementGateway gateway, string sessionId, string taskId, CancellationToken ct) =>
         {
             var (contentType, bytes) = await gateway.GetReviewAudioAsync(sessionId, taskId, ct);
+            await AuditPlacementAsync(db, http, clock, "PlacementRecordingPlayed", "PlacementSession", sessionId,
+                new { taskId }, ct);
             return Results.File(bytes, contentType, enableRangeProcessing: true);
         }).WithAdminRead("AdminReviewOps");
 
         adminPlacement.MapPost("/review/{sessionId}/rescore", async (
+            HttpContext http, LearnerDbContext db, TimeProvider clock,
             PlacementGateway gateway, string sessionId, [FromBody] JsonElement body, CancellationToken ct) =>
-            Results.Ok((await gateway.RescoreAsync(sessionId, body, ct)).RootElement))
-            .WithAdminWrite("AdminReviewOps");
+        {
+            var result = await gateway.RescoreAsync(sessionId, body, new PlacementActor(http.UserId(), http.AdminName()), ct);
+            await AuditPlacementAsync(db, http, clock, "PlacementRescored", "PlacementSession", sessionId,
+                new { taskId = StringProperty(body, "task_id"), reason = StringProperty(body, "reason") }, ct);
+            return Results.Ok(result.RootElement);
+        }).WithAdminWrite("AdminReviewOps");
 
         adminPlacement.MapPost("/review/{sessionId}/human-score", async (
+            HttpContext http, LearnerDbContext db, TimeProvider clock,
             PlacementGateway gateway, string sessionId, [FromBody] JsonElement body, CancellationToken ct) =>
-            Results.Ok((await gateway.HumanScoreAsync(sessionId, body, ct)).RootElement))
-            .WithAdminWrite("AdminReviewOps");
+        {
+            var result = await gateway.HumanScoreAsync(sessionId, body, new PlacementActor(http.UserId(), http.AdminName()), ct);
+            await AuditPlacementAsync(db, http, clock, "PlacementHumanScored", "PlacementSession", sessionId,
+                new { taskId = StringProperty(body, "task_id") }, ct);
+            return Results.Ok(result.RootElement);
+        }).WithAdminWrite("AdminReviewOps");
 
         // ── Extra-time accommodations (admin-approved only) ─────────────
         // Candidates cannot enable extra time themselves; an admin grants it
@@ -595,17 +657,42 @@ public static class PlacementEndpoints
 
     private static void AddAccommodationAudit(
         LearnerDbContext db, HttpContext http, string action, string resourceId, DateTimeOffset at, object details)
+        => AddPlacementAuditEvent(db, http, action, "PlacementAccommodation", resourceId, at, details);
+
+    private static void AddPlacementAuditEvent(
+        LearnerDbContext db, HttpContext http, string action, string resourceType, string resourceId,
+        DateTimeOffset at, object details)
         => db.AuditEvents.Add(new AuditEvent
         {
             Id = Guid.NewGuid().ToString("N"),
             ActorId = http.UserId(),
             ActorName = http.AdminName(),
             Action = action,
-            ResourceType = "PlacementAccommodation",
+            ResourceType = resourceType,
             ResourceId = resourceId,
             Details = JsonSupport.Serialize(details),
             OccurredAt = at,
         });
+
+    /// <summary>Record a staff action on a placement session (who, what, when). Ids and short codes
+    /// only: never a recording, a transcript or candidate text.</summary>
+    private static async Task AuditPlacementAsync(
+        LearnerDbContext db, HttpContext http, TimeProvider clock, string action, string resourceType,
+        string resourceId, object details, CancellationToken ct)
+    {
+        try
+        {
+            AddPlacementAuditEvent(db, http, action, resourceType, resourceId, clock.GetUtcNow(), details);
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The staff action itself has already happened and cannot be undone here; an audit-write
+            // failure is reported loudly instead of hiding that the action took effect.
+            http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Placement.Audit")
+                .LogError(ex, "PLACEMENT_AUDIT_NOT_RECORDED action={Action} resource={ResourceId}", action, resourceId);
+        }
+    }
 
     private static async Task<List<PlacementAccommodationDto>> BuildAccommodationDtosAsync(
         LearnerDbContext db, IReadOnlyList<PlacementAccommodation> grants, CancellationToken ct)
@@ -770,8 +857,11 @@ public sealed class PlacementEnabledFilter : IEndpointFilter
 // ── DTOs ─────────────────────────────────────────────────────────────
 
 public sealed record PlacementCreateSessionRequest(string? TargetGoal, string? TargetDetail, string? DeviceClass);
-public sealed record PlacementSpeakingSubmitRequest(string? StoragePath);
-public sealed record PlacementWritingTextRequest(string Text);
+public sealed record PlacementSpeakingSubmitRequest(string? StoragePath, int? UploadFailures = null);
+/// <summary>A Writing draft or submission. <c>AutoSubmitted</c> and <c>AutosaveErrors</c> are optional
+/// telemetry the browser adds to a submission (a timer auto-submit; failed server autosaves).</summary>
+public sealed record PlacementWritingTextRequest(string Text, bool? AutoSubmitted = null, int? AutosaveErrors = null);
+public sealed record PlacementTelemetryRequest(string? SessionId, List<PlacementClientEvent>? Events);
 public sealed record PlacementUnitTechnicalRequest(string? Reason)
 {
     /// <summary>Mirrors the engine's accepted reasons; anything else is

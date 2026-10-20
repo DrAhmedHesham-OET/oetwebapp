@@ -1,3 +1,5 @@
+using OetLearner.Api.Services.Settings;
+
 namespace OetLearner.Api.Services.Placement.Engine;
 
 /// <summary>
@@ -61,13 +63,22 @@ public sealed class PlacementRetentionWorker : BackgroundService
     {
         await using var scope = _scopeFactory.CreateAsyncScope();
         var productive = scope.ServiceProvider.GetRequiredService<PlacementProductiveService>();
-        var outcome = await productive.RunRetentionSweepAsync(ct);
-        if (outcome.Pruned > 0)
-        {
-            _logger.LogInformation(
-                "Placement retention swept {Total} session(s) and pruned {Pruned}.",
-                outcome.TotalBefore,
-                outcome.Pruned);
-        }
+
+        // The retention period is an admin setting (Admin > Runtime settings > Placement), 90 days
+        // until an admin sets another value; reading it here keeps a policy change out of the
+        // assessment logic.
+        var settings = await scope.ServiceProvider.GetRequiredService<IRuntimeSettingsProvider>().GetAsync(ct);
+        var retentionDays = settings.Placement.RetentionDays;
+
+        var outcome = await productive.RunRetentionSweepAsync(retentionDays, ct);
+
+        // One line per sweep, even when nothing was pruned, so the log proves the sweep ran and
+        // which retention period it applied.
+        _logger.LogInformation(
+            "Placement retention sweep finished: {Total} session(s) seen, {Pruned} removed, {Cleared} had recordings cleared, retention {Days} days.",
+            outcome.TotalBefore,
+            outcome.Pruned,
+            outcome.RecordingsCleared,
+            retentionDays);
     }
 }

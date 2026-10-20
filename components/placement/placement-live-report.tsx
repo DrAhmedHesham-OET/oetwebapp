@@ -7,6 +7,8 @@ import { ResultReportCard } from './result-report-card';
 /** How often, and for how long, a report that is still being assessed is refreshed. */
 export const REPORT_POLL_INTERVAL_MS = 3_000;
 export const REPORT_POLL_MAX_POLLS = 60;
+/** This many failed refreshes in a row earn a small "still trying" note. */
+const POLL_FAILURES_BEFORE_NOTE = 3;
 
 type CardProps = Omit<ComponentProps<typeof ResultReportCard>, 'report'>;
 
@@ -30,6 +32,7 @@ export function PlacementLiveReport({
 }) {
   const [latest, setLatest] = useState<PlacementResultReport | null>(null);
   const [timedOut, setTimedOut] = useState(false);
+  const [refreshFailing, setRefreshFailing] = useState(false);
   const [run, setRun] = useState(0);
   const initialRef = useRef(initial);
   const [shouldRefresh] = useState(() => refreshOnMount || isPlacementReportProcessing(initial));
@@ -41,6 +44,7 @@ export function PlacementLiveReport({
     let cancelled = false;
     let timer = 0;
     let polls = 0;
+    let consecutiveFailures = 0;
     let known: PlacementResultReport = initialRef.current;
 
     const refresh = async () => {
@@ -48,10 +52,15 @@ export function PlacementLiveReport({
         const fresh = await fetchPlacementFullResult(sessionId);
         if (cancelled) return;
         known = fresh;
+        consecutiveFailures = 0;
+        setRefreshFailing(false);
         setLatest(fresh);
       } catch {
         // Fall back to the copy already on screen; keep waiting only if it is still being assessed.
+        // Several failures in a row earn a small note instead of silence.
         if (cancelled) return;
+        consecutiveFailures += 1;
+        if (consecutiveFailures >= POLL_FAILURES_BEFORE_NOTE) setRefreshFailing(true);
       }
       if (!isPlacementReportProcessing(known)) return;
       polls += 1;
@@ -71,6 +80,11 @@ export function PlacementLiveReport({
 
   return (
     <div className="space-y-4">
+      {refreshFailing && processing && !timedOut ? (
+        <p role="status" className="mx-auto max-w-3xl text-xs text-muted">
+          We could not refresh just now - still trying
+        </p>
+      ) : null}
       {timedOut && processing ? (
         <div role="status" className="mx-auto flex max-w-3xl flex-col gap-3 rounded-xl border border-border bg-background-light px-4 py-3 text-sm text-navy sm:flex-row sm:items-center sm:justify-between">
           <span>

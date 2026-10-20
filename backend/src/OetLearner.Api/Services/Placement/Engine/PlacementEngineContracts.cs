@@ -57,12 +57,44 @@ public interface IPlacementSessionStore
     /// <summary>Every session (admin reports and the retention sweep). Pilot volume only.</summary>
     Task<IReadOnlyList<PlacementSessionState>> ListAllAsync(CancellationToken ct);
 
+    /// <summary>Sessions written since <paramref name="since"/>, newest first (the rating sweep and the
+    /// ops report only ever need recent work).</summary>
+    Task<IReadOnlyList<PlacementSessionState>> ListUpdatedSinceAsync(DateTimeOffset since, CancellationToken ct);
+
     Task PushReviewFlagAsync(PlacementReviewFlag flag, CancellationToken ct);
 
     Task<IReadOnlyList<PlacementReviewFlag>> ListReviewFlagsAsync(CancellationToken ct);
 
     Task<bool> ReviewFlagExistsAsync(string sessionId, string flagType, CancellationToken ct);
+
+    /// <summary>Remove the review-queue entries of one task (or, with a null task, of the whole session)
+    /// once a person has scored or rescored it, so the queue shows only work still waiting. Returns how
+    /// many entries were removed.</summary>
+    Task<int> ResolveReviewFlagsAsync(string sessionId, string? taskId, CancellationToken ct);
+
+    /// <summary>Remove every review-queue entry of a deleted session.</summary>
+    Task<int> DeleteReviewFlagsForSessionAsync(string sessionId, CancellationToken ct);
 }
+
+/// <summary>Who performed a staff action on a placement session (the platform admin user).</summary>
+public sealed record PlacementActor(string? Id, string? Name);
+
+/// <summary>One browser-reported event (see <c>PlacementProductiveService.ClientEventTypes</c>). The
+/// code is a short machine string, the value an integer; neither is ever candidate content.</summary>
+public sealed record PlacementClientEvent(string? Type, string? Module, string? TaskId, string? Code, int? Value);
+
+/// <summary>Body returned when a Writing task's server clock is started or re-read.</summary>
+public sealed class PlacementWritingStart
+{
+    [JsonPropertyName("taskId")] public string TaskId { get; set; } = string.Empty;
+    [JsonPropertyName("startedAt")] public string StartedAt { get; set; } = string.Empty;
+    [JsonPropertyName("deadlineAt")] public string DeadlineAt { get; set; } = string.Empty;
+    [JsonPropertyName("serverNow")] public string ServerNow { get; set; } = string.Empty;
+    [JsonPropertyName("timeLimitSeconds")] public int TimeLimitSeconds { get; set; }
+}
+
+/// <summary>What one rating-sweep pass saw and did.</summary>
+public sealed record PlacementSweepResult(int SessionsScanned, int PendingTasks, int Restarted, int QueuedForReview);
 
 /// <summary>Where candidate recordings live (the platform file storage, never a raw path).</summary>
 public interface IPlacementRecordingStore
@@ -110,6 +142,8 @@ public sealed class PlacementSingleResponse
     public string ItemId { get; set; } = string.Empty;
     public string? SelectedOptionId { get; set; }
     public long ResponseMs { get; set; }
+    /// <summary>The browser submitted this answer because the timer ran out (telemetry only).</summary>
+    public bool TimedOut { get; set; }
 }
 
 /// <summary>The success body of a responses / technical-report call:

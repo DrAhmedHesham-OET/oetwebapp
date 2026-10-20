@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowRight, CheckCircle2, Circle, Headphones, Loader2, Mic, Play, RotateCcw, Wifi, XCircle } from 'lucide-react';
-import { probePlacementConnection, uploadPlacementRecording } from '@/lib/api/placement';
+import { probePlacementConnection, reportPlacementEvent, uploadPlacementRecording } from '@/lib/api/placement';
+import {
+  MIC_CLIPPING_HINT,
+  MIC_QUIET_HINT,
+  MicLevelBar,
+  RECORDER_UNSUPPORTED_MESSAGE,
+  RecorderUnsupportedNotice,
+  classifyMicError,
+  recordingSupported,
+} from './placement-mic-ui';
 import { getAudioContextConstructor, MIC_HEARD_PEAK, PRIMARY_BUTTON, SECONDARY_BUTTON, startLevelMeter } from './placement-shared';
 import { useSoundCheckClip } from './placement-sound-check';
 import { pickRecordingMimeType } from './placement-speaking-audio';
@@ -129,6 +138,8 @@ export function ReadinessCheckCard({
   const [mic, setMic] = useState<CheckResult>({ status: 'idle', message: 'Not checked yet. Record a short clip to test your microphone.' });
   const [recording, setRecording] = useState(false);
   const [level, setLevel] = useState(0);
+  // How long the connection probe took, for the readiness_result event.
+  const [connectionMs, setConnectionMs] = useState<number | null>(null);
   const clip = useSoundCheckClip();
   const mountedRef = useRef(true);
   const micCleanupRef = useRef<(() => void) | null>(null);
@@ -157,6 +168,7 @@ export function ReadinessCheckCard({
     }
     const result = await probePlacementConnection();
     if (!mountedRef.current) return;
+    setConnectionMs(result.elapsedMs);
     if (!result.ok) {
       setConnection({
         status: 'fail',
@@ -206,52 +218,96 @@ export function ReadinessCheckCard({
   };
 
   // ── Microphone ──
-  const measureClip = async (blob: Blob, peak: number) => {
+  /** What this device itself heard while recording (before anything is uploaded). */
+  type LocalLevels = { measured: boolean; peak: number; clipped: boolean };
+
+  const measureClip = async (blob: Blob, levels: LocalLevels) => {
     if (!mountedRef.current) return;
     onClipChange(URL.createObjectURL(blob));
+
+    // The quiet-microphone and clipping checks run on the level reading taken here,
+    // so a failed upload cannot skip them. The server's own measure can add to them.
+    const quiet = levels.measured && levels.peak <= MIC_HEARD_PEAK;
+    const loud = levels.measured && !quiet && levels.clipped;
+    const peakPercent = levels.peak * 100;
+    if (quiet) reportPlacementEvent({ type: 'mic_quiet', code: 'readiness', value: peakPercent });
+    if (loud) reportPlacementEvent({ type: 'mic_clipping', code: 'readiness', value: peakPercent });
+
     setMic({ status: 'running', message: 'Uploading and measuring your recording…' });
+    let serverDistorted = false;
+    let uploadedText: string | null = null;
     try {
       const extension = blob.type.includes('mp4') ? 'm4a' : 'webm';
       const probe = await uploadPlacementRecording(blob, `readiness.${extension}`, { purpose: 'readiness' });
       if (!mountedRef.current) return;
-      const uploaded = `Your recording was uploaded and measured (${formatSeconds(probe.metrics.durationSec)} s).`;
-      if (peak <= MIC_HEARD_PEAK) {
-        setMic({
-          status: 'warn',
-          message: `${uploaded} We could barely hear you.`,
-          hint: 'Speak a little louder or move closer to the microphone, then record again.',
-        });
-      } else if ((probe.metrics.clippingRatio ?? 0) > CLIPPING_WARN_RATIO) {
-        setMic({
-          status: 'warn',
-          message: `${uploaded} The recording sounds distorted.`,
-          hint: 'Move the microphone a little further away or speak more softly, then record again.',
-        });
-      } else {
-        setMic({ status: 'pass', message: uploaded });
-      }
+      uploadedText = `Your recording was uploaded and measured (${formatSeconds(probe.metrics.durationSec)} s).`;
+      serverDistorted = (probe.metrics.clippingRatio ?? 0) > CLIPPING_WARN_RATIO;
     } catch {
       if (!mountedRef.current) return;
+    }
+
+    const distorted = loud || (!quiet && serverDistorted);
+    if (distorted && !loud) reportPlacementEvent({ type: 'mic_clipping', code: 'readiness_server', value: peakPercent });
+    const lead = uploadedText ?? 'Your microphone worked, but the recording could not be uploaded.';
+    const uploadHint = 'Check your connection, then record again. Speaking responses are uploaded the same way.';
+    if (quiet) {
       setMic({
         status: 'warn',
-        message: 'Your microphone worked, but the recording could not be uploaded.',
-        hint: 'Check your connection, then record again. Speaking responses are uploaded the same way.',
+        message: `${lead} We could barely hear you.`,
+        hint: uploadedText ? MIC_QUIET_HINT : `${MIC_QUIET_HINT} ${uploadHint}`,
       });
+    } else if (distorted) {
+      setMic({
+        status: 'warn',
+        message: `${lead} The recording is too loud or distorted.`,
+        hint: uploadedText ? MIC_CLIPPING_HINT : `${MIC_CLIPPING_HINT} ${uploadHint}`,
+      });
+    } else if (uploadedText) {
+      setMic({ status: 'pass', message: uploadedText });
+    } else {
+      setMic({ status: 'warn', message: lead, hint: uploadHint });
     }
   };
 
   const recordClip = async () => {
     if (recording) return;
+    if (!recordingSupported()) {
+      reportPlacementEvent({ type: 'recorder_unsupported', code: 'readiness' });
+      setMic({ status: 'fail', message: 'This browser cannot record audio.', hint: RECORDER_UNSUPPORTED_MESSAGE });
+      return;
+    }
     setMic({ status: 'running', message: 'Waiting for microphone permission…' });
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      setMic({
-        status: 'fail',
-        message: 'Microphone access was blocked.',
-        hint: 'Allow the microphone for this site (the lock icon beside the address, or your browser’s site settings; on an iPhone, Settings > Safari > Microphone), then press Record again.',
-      });
+    } catch (error) {
+      const failure = classifyMicError(error);
+      if (failure === 'denied') {
+        reportPlacementEvent({ type: 'mic_denied', code: 'readiness' });
+        setMic({
+          status: 'fail',
+          message: 'Microphone access was blocked.',
+          hint: 'Allow the microphone for this site (the lock icon beside the address, or your browser’s site settings), then reload the page and press Record again. On an iPhone, check Settings > Safari > Microphone; on a computer, your system privacy settings for the microphone.',
+        });
+      } else if (failure === 'missing') {
+        setMic({
+          status: 'fail',
+          message: 'No microphone was found.',
+          hint: 'Connect a microphone (or use a device that has one), then press Record again.',
+        });
+      } else if (failure === 'busy') {
+        setMic({
+          status: 'fail',
+          message: 'Your microphone could not be started.',
+          hint: 'Close any other app or tab that is using it, then press Record again.',
+        });
+      } else {
+        setMic({
+          status: 'fail',
+          message: 'We could not start your microphone.',
+          hint: 'Reload the page and try again, or use a different browser.',
+        });
+      }
       return;
     }
     let recorder: MediaRecorder;
@@ -260,10 +316,11 @@ export function ReadinessCheckCard({
       recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
     } catch {
       stream.getTracks().forEach((track) => track.stop());
+      reportPlacementEvent({ type: 'recorder_unsupported', code: 'readiness_recorder' });
       setMic({
         status: 'fail',
         message: 'This browser cannot record audio.',
-        hint: 'Open the test in the latest Chrome, Edge, Safari or Firefox.',
+        hint: RECORDER_UNSUPPORTED_MESSAGE,
       });
       return;
     }
@@ -281,7 +338,7 @@ export function ReadinessCheckCard({
       if (event.data.size > 0) chunks.push(event.data);
     };
     recorder.onstop = () => {
-      const peak = meter.peak();
+      const levels: LocalLevels = { measured: meter.measuring(), peak: meter.peak(), clipped: meter.clipped() };
       teardown();
       setRecording(false);
       const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
@@ -293,7 +350,7 @@ export function ReadinessCheckCard({
         });
         return;
       }
-      void measureClip(blob, peak);
+      void measureClip(blob, levels);
     };
     micCleanupRef.current = () => {
       recorder.onstop = null;
@@ -325,6 +382,21 @@ export function ReadinessCheckCard({
   const serverUnreachable = connection.status === 'fail';
   const settled = (result: CheckResult) => result.status === 'pass' || result.status === 'warn';
   const allClear = settled(browser) && settled(connection) && settled(audio) && settled(mic);
+  // The first render is always the "checking" state, so this never differs between server and client.
+  const recorderMissing = browser.status !== 'running' && !recordingSupported();
+
+  const handleContinue = () => {
+    // One summary event per readiness check: the worst of the four results, plus
+    // how long the server took to answer.
+    const results = [browser, connection, audio, mic];
+    const outcome = results.some((result) => result.status === 'fail')
+      ? 'fail'
+      : results.every((result) => result.status === 'pass')
+        ? 'pass'
+        : 'warn';
+    reportPlacementEvent({ type: 'readiness_result', code: outcome, value: connectionMs ?? undefined });
+    onContinue();
+  };
 
   return (
     <section className="space-y-5 rounded-2xl border border-border bg-surface p-5 sm:p-6">
@@ -334,6 +406,8 @@ export function ReadinessCheckCard({
           This takes about a minute and nothing here is scored. Warnings are fine: you can continue with them.
         </p>
       </div>
+
+      {recorderMissing ? <RecorderUnsupportedNotice /> : null}
 
       <div className="space-y-3">
         <CheckRow icon={<Play className="h-4 w-4" />} title="Browser" result={browser} />
@@ -376,15 +450,16 @@ export function ReadinessCheckCard({
 
         <CheckRow icon={<Mic className="h-4 w-4" />} title="Microphone" result={mic}>
           <div className="space-y-3">
-            <button type="button" onClick={() => void recordClip()} disabled={recording || mic.status === 'running'} className={SECONDARY_BUTTON}>
+            <button
+              type="button"
+              onClick={() => void recordClip()}
+              disabled={recording || mic.status === 'running' || recorderMissing}
+              className={SECONDARY_BUTTON}
+            >
               {recording ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Mic className="h-4 w-4" aria-hidden />}
               {recording ? 'Recording…' : clipUrl ? 'Record again' : 'Record a 3 second clip'}
             </button>
-            {recording ? (
-              <div className="h-2 w-full overflow-hidden rounded-full bg-border" aria-hidden>
-                <div className="h-full rounded-full bg-success transition-[width]" style={{ width: `${Math.min(100, level * 250)}%` }} />
-              </div>
-            ) : null}
+            {recording ? <MicLevelBar level={level} /> : null}
             {clipUrl && !recording ? (
               // eslint-disable-next-line jsx-a11y/media-has-caption -- candidate playback of own recording
               <audio src={clipUrl} controls className="w-full" aria-label="Your microphone check recording" />
@@ -408,7 +483,7 @@ export function ReadinessCheckCard({
 
       <button
         type="button"
-        onClick={onContinue}
+        onClick={handleContinue}
         disabled={checking || serverUnreachable}
         className={allClear ? PRIMARY_BUTTON : SECONDARY_BUTTON}
       >

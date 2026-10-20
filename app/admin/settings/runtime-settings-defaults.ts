@@ -28,6 +28,7 @@ export const SECTION_META: { id: SectionId; title: string; description: string; 
   { id: 'aiAssistant', title: 'AI Assistant', description: 'Write approval, circuit breaker and indexing.', tip: 'Chat provider keys live in AI Providers. The embeddings key is read from server configuration (only the Voyage key is managed on AI Providers).' },
   { id: 'aiGateway', title: 'AI Gateway', description: 'Gateway defaults and tool settings.', tip: 'The default gateway key is read from server configuration, not AI Providers (only the Voyage embeddings key is managed there).' },
   { id: 'writing', title: 'Writing', description: 'Writing V2 switches and tunables.' },
+  { id: 'placement', title: 'Placement test', description: 'Free General English placement test: rollout switches and data retention.' },
   { id: 'platform', title: 'Public URLs', description: 'API and web base URLs, fallback email domain.' },
   { id: 'firebaseOtp', title: 'Firebase OTP', description: 'SMS codes for password reset and new devices.', tip: 'Email verification stays on Brevo. This is not the login authority and does not replace FCM push credentials.' },
   { id: 'messaging', title: 'Messaging (SMS / WhatsApp)', description: 'Twilio SMS and WhatsApp Business.' },
@@ -95,6 +96,7 @@ export const SECTION_TAB: Record<SectionId, SectionTabId> = {
   dataRetention: 'platform',
   zoom: 'platform',
   writing: 'platform',
+  placement: 'platform',
   expertAutoAssignment: 'platform',
 };
 
@@ -489,6 +491,12 @@ export function emptyResponse(): RuntimeSettingsResponse {
       revokeOnCaptureDetected: null,
       blockRootedDevices: null,
       blockEmulators: null,
+    },
+    placement: {
+      placementEnabled: null,
+      betaOnly: null,
+      betaEmails: null,
+      retentionDays: null,
     },
     updatedBy: null,
     updatedByUserId: null,

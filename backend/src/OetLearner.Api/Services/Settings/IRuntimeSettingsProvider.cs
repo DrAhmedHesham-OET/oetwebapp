@@ -483,8 +483,17 @@ public sealed record SpeakingFeatureSettings(
 public sealed record PlacementSettings(
     bool PlacementEnabled,
     bool BetaOnly,
-    string? BetaEmails)
+    string? BetaEmails,
+    int RetentionDays = PlacementSettings.DefaultRetentionDays)
 {
+    /// <summary>Days a placement session's recordings (and an abandoned session) are kept when no
+    /// admin value is set - the retention policy in force since launch.</summary>
+    public const int DefaultRetentionDays = 90;
+
+    /// <summary>Bounds an admin may set: at least a week, at most two years.</summary>
+    public const int MinRetentionDays = 7;
+    public const int MaxRetentionDays = 730;
+
     /// <summary>Case-insensitive allowlist check (comma/semicolon-separated
     /// setting value; null/empty list denies everyone in beta mode).</summary>
     public bool IsBetaEmail(string? email)

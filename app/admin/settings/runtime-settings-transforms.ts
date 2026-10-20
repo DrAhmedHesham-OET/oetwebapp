@@ -55,6 +55,7 @@ export function normalizeResponse(data: Partial<RuntimeSettingsResponse>): Runti
     firebaseOtp: { ...empty.firebaseOtp, ...data.firebaseOtp },
     security: { ...empty.security, ...data.security },
     videoProtection: { ...empty.videoProtection, ...data.videoProtection },
+    placement: { ...empty.placement, ...data.placement },
   });
 }
 

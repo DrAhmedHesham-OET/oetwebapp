@@ -5,10 +5,12 @@ import { ClipboardCheck, Clock3, Headphones, Mic } from 'lucide-react';
 import { LearnerSurfaceCard } from '@/components/domain';
 import { loadPlacementAccess } from '@/hooks/use-placement-access';
 import {
-  PLACEMENT_ACTIVE_SESSION_KEY,
   fetchPlacementActiveSession,
   fetchPlacementHistory,
   fetchPlacementSessionState,
+  isPlacementNotFoundError,
+  readStoredPlacementSession,
+  writeStoredPlacementSession,
   type PlacementHistoryItem,
 } from '@/lib/api/placement';
 import type { LearnerSurfaceCardModel } from '@/lib/learner-surface';
@@ -19,23 +21,23 @@ type CardState =
   | { kind: 'results'; latest: PlacementHistoryItem };
 
 /** The server knows the learner's unfinished attempt on any device; the local
- *  key is only the fallback for when that answer cannot be had. */
+ *  key is only the fallback for when that answer cannot be had. The test page
+ *  follows the same rule, so the card and the page always agree: a server answer
+ *  of "no open attempt" also clears a stale local key. */
 async function hasOpenAttempt(): Promise<boolean> {
   try {
-    return (await fetchPlacementActiveSession()) !== null;
+    const active = await fetchPlacementActiveSession();
+    writeStoredPlacementSession(active ? active.session_id : null);
+    return active !== null;
   } catch {
     // Fall back to this browser's stored attempt below.
   }
-  let sessionId: string | null = null;
-  try {
-    sessionId = window.localStorage.getItem(PLACEMENT_ACTIVE_SESSION_KEY);
-  } catch {
-    return false;
-  }
+  const sessionId = readStoredPlacementSession();
   if (!sessionId) return false;
   try {
     return !(await fetchPlacementSessionState(sessionId)).has_result;
-  } catch {
+  } catch (error) {
+    if (isPlacementNotFoundError(error)) writeStoredPlacementSession(null);
     return false;
   }
 }

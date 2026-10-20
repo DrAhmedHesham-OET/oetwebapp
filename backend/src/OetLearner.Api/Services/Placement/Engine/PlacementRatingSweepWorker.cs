@@ -1,0 +1,79 @@
+namespace OetLearner.Api.Services.Placement.Engine;
+
+/// <summary>
+/// Keeps the placement assessment honest when nobody is looking. A Speaking or Writing submission is
+/// stored first and rated in the background; if that background work is lost (the process restarted, the
+/// task died) the rating is otherwise only restarted when the candidate happens to poll. Every two
+/// minutes this worker restarts the rating of any submitted task that has none, and gives up - queuing
+/// the response for a person - on any task that has waited longer than
+/// <see cref="PlacementProductiveService.MaxAssessingAge"/>, so a response is never "being assessed"
+/// for ever. It calls no AI provider itself (the restarted rating goes through the normal rating
+/// path). Each pass runs in its own scope; a failed pass is logged and retried, never stops the host.
+/// </summary>
+public sealed class PlacementRatingSweepWorker : BackgroundService
+{
+    private static readonly TimeSpan InitialDelay = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(2);
+
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ILogger<PlacementRatingSweepWorker> _logger;
+
+    public PlacementRatingSweepWorker(IServiceScopeFactory scopeFactory, ILogger<PlacementRatingSweepWorker> logger)
+    {
+        _scopeFactory = scopeFactory;
+        _logger = logger;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await Task.Delay(InitialDelay, stoppingToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await SweepOnceAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Placement rating sweep failed.");
+            }
+
+            try
+            {
+                await Task.Delay(SweepInterval, stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
+    private async Task SweepOnceAsync(CancellationToken ct)
+    {
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        var productive = scope.ServiceProvider.GetRequiredService<PlacementProductiveService>();
+        var outcome = await productive.SweepPendingRatingsAsync(ct);
+        if (outcome.Restarted > 0 || outcome.QueuedForReview > 0)
+        {
+            _logger.LogInformation(
+                "Placement rating sweep: {Sessions} session(s) scanned, {Pending} task(s) waiting, {Restarted} restarted, {Queued} queued for review.",
+                outcome.SessionsScanned,
+                outcome.PendingTasks,
+                outcome.Restarted,
+                outcome.QueuedForReview);
+        }
+    }
+}

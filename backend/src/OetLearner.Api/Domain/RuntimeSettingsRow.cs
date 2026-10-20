@@ -217,6 +217,9 @@ public class RuntimeSettingsRow
     public bool? PlacementEnabled { get; set; }
     public bool? PlacementBetaOnly { get; set; }
     [MaxLength(2048)] public string? PlacementBetaEmails { get; set; }
+    /// <summary>Days a placement session's recordings (and an abandoned session) are kept before
+    /// the retention sweep removes them. Null = the built-in default (90).</summary>
+    public int? PlacementRetentionDays { get; set; }
 
     // ── Checkout.com (premium MENA + global cards) ─────────────────
     [MaxLength(512)] public string? CheckoutComApiBaseUrl { get; set; }

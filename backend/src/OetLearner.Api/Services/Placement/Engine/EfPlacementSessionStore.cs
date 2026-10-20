@@ -227,6 +227,57 @@ public sealed class EfPlacementSessionStore : IPlacementSessionStore
         return result;
     }
 
+    public async Task<IReadOnlyList<PlacementSessionState>> ListUpdatedSinceAsync(
+        DateTimeOffset since, CancellationToken ct)
+    {
+        var result = new List<PlacementSessionState>();
+        var sinceUtc = since.ToUniversalTime();
+
+        var documents = await _db.PlacementEngineSessions
+            .AsNoTracking()
+            .Where(x => x.UpdatedAt >= sinceUtc)
+            .OrderByDescending(x => x.UpdatedAt)
+            .Select(x => x.DataJson)
+            .ToListAsync(ct);
+
+        foreach (var json in documents)
+        {
+            var state = TryDeserialize(json);
+            if (state != null) result.Add(state);
+        }
+        return result;
+    }
+
+    public async Task<int> ResolveReviewFlagsAsync(string sessionId, string? taskId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId)) return 0;
+        var task = string.IsNullOrWhiteSpace(taskId) ? null : taskId;
+
+        if (!_db.Database.IsRelational())
+        {
+            var tracked = await _db.PlacementEngineReviewFlags
+                .Where(x => x.SessionId == sessionId && (task == null || x.TaskId == task))
+                .ToListAsync(ct);
+            _db.PlacementEngineReviewFlags.RemoveRange(tracked);
+            try
+            {
+                await _db.SaveChangesAsync(ct);
+            }
+            finally
+            {
+                foreach (var row in tracked) _db.Entry(row).State = EntityState.Detached;
+            }
+            return tracked.Count;
+        }
+
+        return await _db.PlacementEngineReviewFlags
+            .Where(x => x.SessionId == sessionId && (task == null || x.TaskId == task))
+            .ExecuteDeleteAsync(ct);
+    }
+
+    public Task<int> DeleteReviewFlagsForSessionAsync(string sessionId, CancellationToken ct) =>
+        ResolveReviewFlagsAsync(sessionId, null, ct);
+
     public async Task PushReviewFlagAsync(PlacementReviewFlag flag, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;

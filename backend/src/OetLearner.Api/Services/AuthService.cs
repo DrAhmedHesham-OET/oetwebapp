@@ -45,7 +45,8 @@ public sealed partial class AuthService(
     // the best-effort §3.3 blocked-sign-in side channel.
     NotificationService? notifications = null,
     IEmailSender? emailSender = null,
-    ILogger<AuthService>? logger = null)
+    ILogger<AuthService>? logger = null,
+    OetLearner.Api.Services.Placement.Engine.PlacementErasureService? placementErasure = null)
 {
     private const int AllowedAuthenticatorDriftWindows = 1;
     // H2 (security): cap MFA/recovery attempts per account inside the

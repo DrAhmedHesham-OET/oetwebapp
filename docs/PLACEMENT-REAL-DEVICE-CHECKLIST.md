@@ -118,7 +118,7 @@ About a minute each. Nothing in this section is scored.
 | 6.3 | Press Start Listening | The first unit shows "Loading audio…" then "Playing — listen carefully". The audio **starts by itself**, with no extra tap. Questions are visible under the audio card. Record per device: autoplay worked (yes/no). |
 | 6.4 | Tap-to-start fallback | If the browser blocks autoplay, the audio card says "Tap to start the audio" with a large **Tap to start audio** button. Tapping it plays the clip. Not a failure by itself, but record device, OS and browser: after the Start Listening tap autoplay is expected to work. |
 | 6.5 | Playback quality | Audio is audible and clear. The "Audio progress" bar moves from left to right. Never silent with a frozen bar. |
-| 6.6 | Replay counter | At the end: "Audio finished" and **Play again (N left)**, where the plays allowed come from the unit (normally 2 in total). It replays from the start. After the last allowed play there is no replay button. |
+| 6.6 | Replay counter | A "Plays left: N of M" line is visible in every phase (loading, blocked, playing, finished); M comes from the unit (normally 2). At the end: "Audio finished" and **Play again (N left)**; it replays from the start. After the last allowed play there is no replay button and the line reads "No plays left for this recording. Answer from what you heard." The audio area does not change height between phases (no jump). |
 | 6.7 | Later units | Units 2, 3 and on start automatically, with no tap (Start Listening unlocked audio for the whole part). |
 | 6.8 | Timer starts only when audio plays | While the audio card says "Loading audio…" the timer area reads "Timer starts when the audio begins". The countdown appears only once playback starts. Desktop: DevTools > Network > Slow 3G makes this easy to see. |
 | 6.9 | Failed audio becomes a replacement item (desktop, throwaway attempt) | Chrome DevTools > Network > Network request blocking: add `*placement/audio*`, then start a Listening unit. You see "Technical audio problem — loading a replacement item. This item will not be scored." and the app moves on to another unit without hanging, marking nothing wrong. While the block stays on, each replacement fails too, and the third failure ends Listening with no level by design ("Not enough evidence yet" on the result). Remove the block afterwards. |
@@ -177,7 +177,7 @@ D-028). Allow about 2 s difference at the start.
 | 9.3 | Pause typing for 1–2 s | "Saving draft…", then "Draft saved HH:MM". |
 | 9.4 | Reload after "Draft saved" (normal window) | A "Welcome back" card names Writing; **Continue** returns you to the task and your text is in the editor. The copy is kept on the device; a private window may not keep it. |
 | 9.5 | Offline (failure injection) | Go offline and keep typing. After 1–2 s: "Not saved to the server yet — kept on this device, retrying as you type". Text is not lost. Go online and type one more character: "Draft saved HH:MM". |
-| 9.6 | Submit response | Disabled until there is at least one word. Submitting opens "Task 2 of 3" with an empty editor and the banner "Response saved. It is being assessed."; the last task goes to "Assessing your responses...". Submitting offline shows "Could not submit your response — your text is still here. Please try again." and keeps the text. |
+| 9.6 | Submit response | Disabled until there is at least one word. Submitting opens "Task 2 of 3" with an empty editor and the banner "Response saved. It is being assessed."; the last task goes to the assessing screen ("Being assessed - your result appears in a moment." / "This page updates by itself."). Submitting offline shows "Could not submit your response — your text is still here. Please try again." and keeps the text. |
 | 9.7 | Reload after submitting Task 1 | Task 1 is not offered again; you come back to "Task 2 of 3". |
 | 9.8 | Countdown | A countdown runs per task; at 0:00 the text is submitted by itself. |
 | 9.9 | Leave guard (desktop) | The header **Back** / **Dashboard** opens "Leave this part?"; closing or reloading the tab shows the browser's confirmation. |
@@ -196,7 +196,7 @@ D-028). Allow about 2 s difference at the start.
 | 10.8 | Resume on another device | Sign in to the same account on a second device or browser. `/placement-test` and the dashboard card offer the same attempt and the same resume screen. |
 | 10.9 | Resume without this browser's saved data | Clear this site's data (or use another browser profile), sign in, open `/placement-test`: the attempt is still found. The server, not local storage, decides. |
 | 10.10 | A stale attempt (failure injection, desktop) | With no unfinished attempt on the account, set Local storage `oet_placement_active_session` to a made-up id and reload `/placement-test`: "Your previous attempt is no longer available" with **Start a new attempt** and **View result history**. It must not silently show the overview. |
-| 10.11 | All parts done, still assessing | Reopen `/placement-test`: the "Assessing your responses..." screen, not an earlier part. |
+| 10.11 | All parts done, still assessing | Reopen `/placement-test`: the assessing screen ("Being assessed - your result appears in a moment."), not an earlier part. |
 
 ## 11. Section transitions and the "Part X of 5" header
 
@@ -218,7 +218,7 @@ Tick these while you work through sections 4–9.
 | Listening | Foundation section complete (label: Core checkpoint) | Language Systems, Reading and Listening are done. Next: Speaking. You will check your microphone first. Includes a "Your foundation profile" card. | Continue to Speaking, Save & exit | Part 3, 3 of 5 complete |
 | Mic check | Part 4 of 5 — Speaking | (see 8.1) | Start Speaking | Part 4, 3 of 5 complete |
 | Speaking | Speaking complete | Next: Writing — 3 tasks. Desktop/laptop recommended for longer upper-level responses. | Continue to Writing, Save & exit | Part 4, 4 of 5 complete |
-| Writing | Assessing your responses... | See section 12. | Save & exit | Part 5, 5 of 5 complete |
+| Writing | Being assessed - your result appears in a moment. | See section 12. | Save & exit | Part 5, 5 of 5 complete |
 
 The foundation profile card (after Listening) shows Reading and Listening levels;
 Speaking and Writing read "Not taken yet".
@@ -227,7 +227,7 @@ Speaking and Writing read "Not taken yet".
 
 | # | Check | Expected |
 |---|---|---|
-| 12.1 | After the last Writing task | "Assessing your responses..." with a spinner, a progress bar and lines such as "Speaking: 3 of 8 assessed" and "Writing: 1 of 3 assessed", plus **Save & exit**. It reads as normal waiting, never as an error. |
+| 12.1 | After the last Writing task | "Being assessed - your result appears in a moment." with "This page updates by itself.", a spinner, a progress bar and lines such as "Speaking: 3 of 8 assessed" and "Writing: 1 of 3 assessed", plus **Save & exit**. It reads as normal waiting, never as an error. After about 3 minutes it becomes "Still assessing your responses" with **Keep waiting**, **Show results so far**, **Save & exit** and a link to your test history. |
 | 12.2 | Wait | Network: `.../result/status` repeats about every 3 s. When it reports assessed, the result opens by itself (a `.../result/full` request follows). |
 | 12.3 | Still waiting after about 3 minutes (if it happens) | "Still assessing your responses", with **Keep waiting**, **Show results so far** and **Save & exit**. |
 | 12.4 | A result that is still being assessed | The header badge "Being assessed", a banner "Being assessed - your result appears in a moment. This page updates by itself.", and each unfinished tile reads "Being assessed". When the assessment finishes the tiles fill in without a reload. |
@@ -275,6 +275,22 @@ Speaking and Writing read "Not taken yet".
 | 14.7 | "In progress" on another device | The card is driven by the server: a second device or browser signed in to the same account also shows **Continue** for the same attempt. |
 | 14.8 | Phone bottom navigation | Each slot opens the page it is labelled with (the sidebar item did not shift any slot). |
 
+## 14A. Admin and operations (run once, signed in as an admin)
+
+| # | Check | Expected |
+|---|---|---|
+| 14A.1 | Admin > Review > Quality > Placement | The **Operations** card loads: Enabled, Beta only (allowlist size), Retention days, ruleset version `2.0.0-beta`, method version `2.1.0-beta`, Engine ready, Manifest checksums, Speaking / Writing rater configured. A failed load shows an error on that card only. |
+| 14A.2 | **Run self-check** | Every check green, including taxonomy (six traits), claims, frozen result, retention and history-comparability checks. |
+| 14A.3 | Admin > Runtime settings > Placement test | Placement enabled, Beta only, Beta emails and Retention days are editable. Save a Retention days value (for example 90): the Operations card shows the same number after a refresh. A value outside 7-730 is refused. |
+| 14A.4 | After a full candidate attempt | Operations: pending tasks 0; median and p95 seconds from submission to rating are filled; cost per completed attempt is filled (Speaking cost may read $0 and show a note until a price is set on the `gemini-pronunciation-audio` row). |
+| 14A.5 | A response queued for review (no rater key, or a bad recording) | It appears in the review queue with its reason. Open it, record a **human score** (six traits for the module): the queue entry disappears and the candidate's result updates. |
+| 14A.6 | **Rescore** a task | The task is re-rated, its queue entry disappears, the new rating shows the current rubric version (the rescore form has no rubric field). |
+| 14A.7 | Play a candidate recording in the console | It plays. (Playback, rescore and human score are audited; ask the developer for the audit entries if you need to see them.) |
+| 14A.8 | Admin alert center (`/admin/system/health?view=alerts`) | No placement alert while healthy. Turn the placement flag on without a Speaking rater key: a "rater not configured" warning appears. |
+| 14A.9 | Inventory | Empty cells, thin cells, duplicated constructs, repeated topics, parallel-form depth, the task-type matrix, over-represented domains and the Listening voices note are all shown; the sub-skill matrix shows explicit zeros; the "thin bands" KPI agrees with the list. |
+| 14A.10 | History | Two attempts under different method versions: Reading and Listening still show up / down / same; Speaking and Writing show "not compared" with the reason. |
+| 14A.11 | Delete a TEST learner account (self-service delete, or admin permanent delete) | Their placement recordings, attempts, results and grants are gone (the admin delete report lists `PlacementEngineSession` and `PlacementResult`). Never use a real learner. |
+
 ## 15. If something fails: what to capture
 
 | Capture | How |
@@ -307,6 +323,7 @@ Speaking and Writing read "Not taken yet".
 | 12 Assessing and final result | ☐ | ☐ | ☐ | ☐ | ☐ |
 | 13 History and result page | ☐ | ☐ | ☐ | ☐ | ☐ |
 | 14 Dashboard card and sidebar | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 14A Admin and operations (desktop admin, once) | ☐ | n/a | n/a | n/a | n/a |
 
 | Sign-off | |
 |---|---|

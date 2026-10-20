@@ -3,6 +3,7 @@ import { CheckCircle2, Loader2, Mic, Play, RotateCcw, Square } from 'lucide-reac
 import {
   fetchPlacementSpeakingTasks,
   isPlacementAttemptLimitError,
+  reportPlacementEvent,
   resolvePlacementAudioUrl,
   speakingPromptMaxPlays,
   speakingTaskExpectsAudio,
@@ -13,9 +14,24 @@ import {
 } from '@/lib/api/placement';
 import { readErrorMessage } from '@/lib/read-error-message';
 import { usePlacementLeaveGuard } from './placement-leave-guard';
-import { DEFAULT_SPEAKING_MAX_ATTEMPTS, PRIMARY_BUTTON, SECONDARY_BUTTON, submissionNotice } from './placement-shared';
+import {
+  MicPermissionSteps,
+  RECORDER_UNSUPPORTED_MESSAGE,
+  RecorderUnsupportedNotice,
+  classifyMicError,
+  micFailureMessage,
+  recordingSupported,
+} from './placement-mic-ui';
+import {
+  DEFAULT_SPEAKING_MAX_ATTEMPTS,
+  PRIMARY_BUTTON,
+  SECONDARY_BUTTON,
+  SPEAKING_TASK_COUNT,
+  submissionNotice,
+} from './placement-shared';
 import { TransitionCard } from './placement-preflight';
 import { type SpeakPhase, pickRecordingMimeType, HEAR_ONLY_INSTRUCTION, AudioUnavailable, SpeakingPromptAudio } from './placement-speaking-audio';
+import { SLOW_PENDING_MESSAGE, SLOW_REQUEST_MS, useSlowPending } from './use-slow-pending';
 
 // ── Saved attempt (survives a reload before the response is submitted) ──
 
@@ -121,13 +137,19 @@ export function SpeakingStage({ sessionId, onComplete }: { sessionId: string; on
     );
   }
 
+  // "Response X of 8" must survive a reload, when the tasks already submitted are
+  // no longer in the list: the server numbers each task within the full route;
+  // without that, count back from the end of the route.
+  const routeTotal = task.responseTotal ?? Math.max(SPEAKING_TASK_COUNT, submittedIds.length + remaining.length);
+  const routePosition = task.responseNumber ?? Math.min(routeTotal, Math.max(1, routeTotal - remaining.length + 1));
+
   return (
     <SpeakingTask
       key={task.taskId}
       sessionId={sessionId}
       task={task}
-      position={submittedIds.length + 1}
-      total={submittedIds.length + remaining.length}
+      position={routePosition}
+      total={routeTotal}
       notice={notice}
       loadError={loadError}
       loadAttempt={loadAttempt}
@@ -190,6 +212,10 @@ function SpeakingTask({
   const [remaining, setRemaining] = useState<number | null>(null);
   const [playbackUrl, setPlaybackUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Microphone permission was refused: show the numbered steps to allow it.
+  const [micBlocked, setMicBlocked] = useState(false);
+  // Uploads of this task's recording that failed; reported with the final submit.
+  const uploadFailuresRef = useRef(0);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   // A take stays on this device until the server confirms receipt; a failed
@@ -207,6 +233,7 @@ function SpeakingTask({
   usePlacementLeaveGuard(
     phase === 'prep' || phase === 'recording' || phase === 'uploading' || phase === 'upload-failed' || phase === 'submitting',
     'Your current recording is in progress. If you leave now it is lost and you will record this response again. Responses you have already submitted are saved.',
+    'speaking',
   );
 
   const setSavedPath = useCallback((path: string | null) => {
@@ -214,8 +241,10 @@ function SpeakingTask({
     setSavedPathState(path);
   }, []);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Reset on mount too: React Strict Mode runs mount, cleanup, mount in development.
+    unmountedRef.current = false;
+    return () => {
       unmountedRef.current = true;
       if (playbackUrlRef.current) URL.revokeObjectURL(playbackUrlRef.current);
       const recorder = recorderRef.current;
@@ -224,9 +253,8 @@ function SpeakingTask({
         if (recorder.state !== 'inactive') recorder.stop();
         recorder.stream.getTracks().forEach((track) => track.stop());
       }
-    },
-    [],
-  );
+    };
+  }, []);
 
   const replacePlayback = useCallback((url: string | null) => {
     if (playbackUrlRef.current) URL.revokeObjectURL(playbackUrlRef.current);
@@ -245,42 +273,88 @@ function SpeakingTask({
     async (seconds: number) => {
       elapsedActionRef.current = null;
       setError(null);
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const mimeType = pickRecordingMimeType();
-        const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-        chunksRef.current = [];
-        recorder.ondataavailable = (event) => {
-          if (event.data.size > 0) chunksRef.current.push(event.data);
-        };
-        recorder.onstop = () => {
-          stream.getTracks().forEach((track) => track.stop());
-          recorderRef.current = null;
-          if (unmountedRef.current) return;
-          const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-          if (blob.size === 0) {
-            setPhase(savedPathRef.current ? 'recorded' : 'ready');
-            setError('Nothing was recorded — check your microphone and record again.');
-            return;
-          }
-          pendingBlobRef.current = blob;
-          replacePlayback(URL.createObjectURL(blob));
-          // Each take is uploaded as soon as it stops: the server counts it as an attempt.
-          setPhase('uploading');
-          uploadRef.current();
-        };
-        recorder.start(1000);
-        recorderRef.current = recorder;
-        setPhase('recording');
-        setRemaining(seconds);
-        elapsedActionRef.current = 'stop';
-        setEndsAt(Date.now() + seconds * 1000);
-      } catch {
-        setPhase(savedPathRef.current ? 'recorded' : 'ready');
-        setError('Microphone access is required to record your response. Allow it in your browser settings, then try again.');
+      setMicBlocked(false);
+      const fallbackPhase = () => setPhase(savedPathRef.current ? 'recorded' : 'ready');
+
+      // A browser that cannot record at all gets the plain explanation, never the
+      // "allow your microphone" advice that cannot help it.
+      if (!recordingSupported()) {
+        reportPlacementEvent({ type: 'recorder_unsupported', sessionId, module: 'SPK', taskId: task.taskId, code: 'speaking' });
+        fallbackPhase();
+        setError(RECORDER_UNSUPPORTED_MESSAGE);
+        return;
       }
+
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (err) {
+        fallbackPhase();
+        const failure = classifyMicError(err);
+        if (failure === 'denied') {
+          reportPlacementEvent({ type: 'mic_denied', sessionId, module: 'SPK', taskId: task.taskId, code: 'speaking' });
+          setMicBlocked(true);
+        } else {
+          setError(micFailureMessage(failure));
+        }
+        return;
+      }
+      if (unmountedRef.current) {
+        // The task was left while the permission prompt was open: release the microphone.
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
+      let recorder: MediaRecorder;
+      try {
+        const mimeType = pickRecordingMimeType();
+        recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      } catch {
+        // The microphone opened but this browser cannot record from it: release it.
+        stream.getTracks().forEach((track) => track.stop());
+        reportPlacementEvent({ type: 'recorder_unsupported', sessionId, module: 'SPK', taskId: task.taskId, code: 'speaking_recorder' });
+        fallbackPhase();
+        setError(RECORDER_UNSUPPORTED_MESSAGE);
+        return;
+      }
+
+      chunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        recorderRef.current = null;
+        if (unmountedRef.current) return;
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        if (blob.size === 0) {
+          setPhase(savedPathRef.current ? 'recorded' : 'ready');
+          setError('Nothing was recorded — check your microphone and record again.');
+          return;
+        }
+        pendingBlobRef.current = blob;
+        replacePlayback(URL.createObjectURL(blob));
+        // Each take is uploaded as soon as it stops: the server counts it as an attempt.
+        setPhase('uploading');
+        uploadRef.current();
+      };
+      try {
+        recorder.start(1000);
+      } catch {
+        recorder.onstop = null;
+        stream.getTracks().forEach((track) => track.stop());
+        reportPlacementEvent({ type: 'recorder_unsupported', sessionId, module: 'SPK', taskId: task.taskId, code: 'speaking_start' });
+        fallbackPhase();
+        setError(RECORDER_UNSUPPORTED_MESSAGE);
+        return;
+      }
+      recorderRef.current = recorder;
+      setPhase('recording');
+      setRemaining(seconds);
+      elapsedActionRef.current = 'stop';
+      setEndsAt(Date.now() + seconds * 1000);
     },
-    [replacePlayback],
+    [replacePlayback, sessionId, task.taskId],
   );
 
   // Planning and response windows: planning hands over to recording, and the
@@ -332,6 +406,17 @@ function SpeakingTask({
         setPhase(savedPathRef.current ? 'recorded' : 'ready');
         return;
       }
+      // The take stays on this device; nothing retries it behind the candidate's
+      // back (the upload is never auto-replayed), so the second attempt is never spent silently.
+      uploadFailuresRef.current += 1;
+      reportPlacementEvent({
+        type: 'upload_failed',
+        sessionId,
+        module: 'SPK',
+        taskId: task.taskId,
+        code: 'speaking_upload',
+        value: uploadFailuresRef.current,
+      });
       setPhase('upload-failed');
     }
   }, [attemptsUsed, maxAttempts, replacePlayback, sessionId, setSavedPath, task.taskId]);
@@ -348,7 +433,9 @@ function SpeakingTask({
     setPhase('submitting');
     setError(null);
     try {
-      const result = await submitPlacementSpeaking(sessionId, task.taskId, path);
+      const result = await submitPlacementSpeaking(sessionId, task.taskId, path, {
+        uploadFailures: uploadFailuresRef.current,
+      });
       // Saved server-side — only now is the local copy released.
       writeSavedAttempt(sessionId, task.taskId, null);
       pendingBlobRef.current = null;
@@ -369,6 +456,43 @@ function SpeakingTask({
   const audioMissing = !promptPath && speakingTaskExpectsAudio(task);
   // Planning/recording stay locked until the prompt audio has played to the end.
   const promptLocked = audioMissing || (promptPath !== null && !heard);
+
+  useEffect(() => {
+    if (audioMissing) {
+      reportPlacementEvent({ type: 'prompt_audio_failed', sessionId, module: 'SPK', taskId: task.taskId, code: 'speaking_prompt_missing' });
+    }
+  }, [audioMissing, sessionId, task.taskId]);
+
+  // This screen only renders in the browser, after the test has loaded.
+  const recorderSupported = recordingSupported();
+
+  const slow = useSlowPending(phase === 'uploading' || phase === 'submitting', () =>
+    reportPlacementEvent({
+      type: 'slow_request',
+      sessionId,
+      module: 'SPK',
+      taskId: task.taskId,
+      code: phase === 'uploading' ? 'speaking_upload' : 'speaking_submit',
+      value: SLOW_REQUEST_MS,
+    }),
+  );
+
+  // What a screen reader hears about the countdowns: when planning or recording
+  // starts, with 10 seconds left, and when recording stops. The visible
+  // counters tick every second but are not live regions.
+  const lowTime = (left: number | null, full: number) => full > 10 && left !== null && left <= 10;
+  const liveStatus =
+    phase === 'prep'
+      ? lowTime(remaining, prepSeconds)
+        ? 'Planning time: 10 seconds left.'
+        : 'Planning time started. Recording starts automatically when it ends.'
+      : phase === 'recording'
+        ? lowTime(remaining, responseSeconds)
+          ? 'Recording: 10 seconds left.'
+          : 'Recording started.'
+        : phase === 'uploading'
+          ? 'Recording stopped. Saving your recording.'
+          : '';
 
   const atLimit = attemptsUsed >= maxAttempts;
   // Both recordings are used and none is on the server to submit.
@@ -440,13 +564,22 @@ function SpeakingTask({
           maxPlays={speakingPromptMaxPlays(task.taskType)}
           replayLocked={phase === 'prep' || phase === 'recording' || phase === 'uploading' || phase === 'submitting'}
           onHeard={() => setHeard(true)}
+          onFailed={() =>
+            reportPlacementEvent({ type: 'prompt_audio_failed', sessionId, module: 'SPK', taskId: task.taskId, code: 'speaking_prompt' })
+          }
         />
       ) : null}
 
       <section className="space-y-3 rounded-2xl border border-border bg-surface p-5 sm:p-6" aria-label="Recording">
+        <p role="status" className="sr-only">
+          {liveStatus}
+        </p>
+
+        {recorderSupported ? null : <RecorderUnsupportedNotice />}
+
         {phase === 'ready' && !stuckWithoutRecording ? (
           <>
-            <button type="button" onClick={startTask} disabled={promptLocked} className={PRIMARY_BUTTON}>
+            <button type="button" onClick={startTask} disabled={promptLocked || !recorderSupported} className={PRIMARY_BUTTON}>
               <Play className="h-4 w-4" aria-hidden /> {prepSeconds > 0 ? 'Start planning time' : 'Start recording'}
             </button>
             {promptLocked && !audioMissing ? (
@@ -469,7 +602,7 @@ function SpeakingTask({
 
         {phase === 'prep' ? (
           <div className="space-y-3">
-            <p className="text-sm text-navy" role="status">
+            <p className="text-sm text-navy">
               Planning time — recording starts automatically in{' '}
               <span className="font-mono tabular-nums">{remaining ?? prepSeconds}</span> s.
             </p>
@@ -481,7 +614,7 @@ function SpeakingTask({
 
         {phase === 'recording' ? (
           <div className="space-y-3">
-            <p className="flex items-center gap-2 text-sm font-semibold text-danger-strong" role="status">
+            <p className="flex items-center gap-2 text-sm font-semibold text-danger-strong">
               <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-danger" aria-hidden />
               Recording — <span className="font-mono tabular-nums">{remaining ?? responseSeconds}</span> s left
             </p>
@@ -512,7 +645,21 @@ function SpeakingTask({
 
             <div className="flex flex-col gap-3 sm:flex-row">
               {phase === 'upload-failed' ? (
-                <button type="button" onClick={() => void uploadAttempt()} className={PRIMARY_BUTTON}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    reportPlacementEvent({
+                      type: 'upload_retry',
+                      sessionId,
+                      module: 'SPK',
+                      taskId: task.taskId,
+                      code: 'speaking_upload',
+                      value: uploadFailuresRef.current,
+                    });
+                    void uploadAttempt();
+                  }}
+                  className={PRIMARY_BUTTON}
+                >
                   <RotateCcw className="h-4 w-4" aria-hidden /> Retry upload
                 </button>
               ) : (
@@ -537,6 +684,12 @@ function SpeakingTask({
               ) : null}
             </div>
 
+            {slow ? (
+              <p role="status" className="text-xs text-muted">
+                {SLOW_PENDING_MESSAGE}
+              </p>
+            ) : null}
+
             {phase === 'recorded' && atLimit ? (
               <p className="text-xs text-muted">
                 You have used both recordings for this response, so Record again is no longer available. Your last recording
@@ -551,6 +704,8 @@ function SpeakingTask({
             ) : null}
           </div>
         ) : null}
+
+        {micBlocked ? <MicPermissionSteps /> : null}
 
         {error ? (
           <p role="alert" className="text-sm text-danger-strong">

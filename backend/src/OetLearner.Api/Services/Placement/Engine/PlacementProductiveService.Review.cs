@@ -17,8 +17,21 @@ public sealed partial class PlacementProductiveService
     private const int ThinSubskillItems = 2;
     private const double OverRepresentedShare = 0.45;
 
+    // Inventory flags from the closure specification, section 12.
+    /// <summary>Items in one confirmation block: two non-overlapping blocks make two parallel forms.</summary>
+    private const int ParallelBlockItems = 5;
+    private const int RequiredParallelForms = 2;
+    private const int RepeatedConstructTotal = 3;
+    private const int RepeatedConstructPerBand = 2;
+    private const int RepeatedTopicMin = 4;
+    private const double RepeatedTopicShare = 0.2;
+
     private static readonly string[] ReadingSubskillKeys = { "detail", "gist", "inference", "cohesion", "synthesis", "stance" };
-    private static readonly string[] ListeningSubskillKeys = { "detail", "gist", "inference", "attitude", "discourse" };
+    private static readonly string[] ListeningSubskillKeys = { "detail", "gist", "inference", "attitude", "discourse", "synthesis" };
+
+    /// <summary>A session still waiting on a person is kept this many days beyond the retention
+    /// period, then removed anyway: a review queue never extends retention without bound.</summary>
+    private const int ReviewGraceDays = 30;
 
     // ── Review queue and console ─────────────────────────────────────────────
 
@@ -317,8 +330,8 @@ public sealed partial class PlacementProductiveService
     public async Task<object> RescoreAsync(
         string sessionId,
         string? taskId,
-        string? rubricVersion,
         string? reason,
+        PlacementActor? actor,
         CancellationToken ct)
     {
         var rescoreReason = string.IsNullOrWhiteSpace(reason) ? "Reviewer requested rescore" : reason.Trim();
@@ -354,11 +367,11 @@ public sealed partial class PlacementProductiveService
                 "The rescore did not produce a usable rating (" + why + "). The existing rating was kept.");
         }
 
+        // The rating carries the rubric it was REALLY scored under (stamped by the rating service); a
+        // caller-supplied label would be false provenance, so none is accepted.
         newRating.RegenerationReason = rescoreReason;
-        if (!string.IsNullOrWhiteSpace(rubricVersion))
-        {
-            newRating.RubricVersion = rubricVersion.Trim();
-        }
+        newRating.ReviewerId = actor?.Id;
+        newRating.ReviewerName = actor?.Name;
 
         await MutateIfAsync(
             sessionId,
@@ -384,8 +397,11 @@ public sealed partial class PlacementProductiveService
             },
             ct);
 
+        // The task was just re-rated by a person's action: its old queue entries are done; the new
+        // rating queues again only if it needs a person itself.
+        await ResolveQueueQuietlyAsync(sessionId, target, ct);
         await PushRatingFlagAsync(sessionId, target, module, newRating, ct);
-        await ComputeFullResultAsync(sessionId, ct);
+        await ComputeFullResultAsync(sessionId, ct, refresh: true);
 
         return new
         {
@@ -430,6 +446,20 @@ public sealed partial class PlacementProductiveService
         }
     }
 
+    /// <summary>Drop a task's review-queue entries once a person has dealt with it. A queue problem is
+    /// logged and never undoes the score that was just recorded.</summary>
+    private async Task ResolveQueueQuietlyAsync(string sessionId, string taskId, CancellationToken ct)
+    {
+        try
+        {
+            await _store.ResolveReviewFlagsAsync(sessionId, taskId, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Could not resolve the review queue for session {SessionId} task {TaskId}", sessionId, taskId);
+        }
+    }
+
     /// <summary>Record a human score for one task: a new "human" rating that
     /// supersedes the task's live rating (the original stays). The task must have a
     /// live rating (NotFound otherwise); bad scores or an empty rationale are Invalid.</summary>
@@ -439,6 +469,7 @@ public sealed partial class PlacementProductiveService
         Dictionary<string, int> atLower,
         Dictionary<string, int> atUpper,
         string rationale,
+        PlacementActor? actor,
         CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(rationale))
@@ -487,7 +518,7 @@ public sealed partial class PlacementProductiveService
                     Rater = "human",
                     Model = null,
                     PromptVersion = "human_review@v1.0",
-                    RubricVersion = "2.0.0-beta",
+                    RubricVersion = PlacementMethod.Version,
                     BenchmarkSet = "pilot-v2",
                     Usable = true,
                     UnusableReason = null,
@@ -501,13 +532,16 @@ public sealed partial class PlacementProductiveService
                     SupersededBy = null,
                     RegenerationReason = "Human expert review adjustment",
                     HumanReviewStatus = "reviewed",
+                    ReviewerId = actor?.Id,
+                    ReviewerName = actor?.Name,
                 });
                 s.StateVersion += 1;
                 return true;
             },
             ct);
 
-        await ComputeFullResultAsync(sessionId, ct);
+        await ResolveQueueQuietlyAsync(sessionId, taskId, ct);
+        await ComputeFullResultAsync(sessionId, ct, refresh: true);
 
         return new
         {
@@ -521,11 +555,12 @@ public sealed partial class PlacementProductiveService
 
     // ── Retention ────────────────────────────────────────────────────────────
 
-    /// <summary>The per-session retention decision: older than the retention window
-    /// AND carrying no reviewer flags (flagged sessions are kept for review). The
-    /// extra-time-ignored flag does not count - any caller can set it just by asking
-    /// for extra time. An unparseable timestamp never prunes.</summary>
-    private static bool RetentionShouldPrune(string createdAt, IEnumerable<string> flags, DateTimeOffset now)
+    /// <summary>The per-session retention decision: older than the configured retention period. A session
+    /// whose responses are still waiting on a person (an OPEN review-queue entry) is kept for up to
+    /// <see cref="ReviewGraceDays"/> more days, then removed like any other - the behavioural flags a
+    /// session carries (technical media, rapid answers ...) no longer exempt it from retention for ever.
+    /// An unparseable timestamp never prunes.</summary>
+    internal static bool RetentionShouldPrune(string createdAt, bool hasOpenReview, int retentionDays, DateTimeOffset now)
     {
         if (!DateTimeOffset.TryParse(createdAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var created))
         {
@@ -533,19 +568,11 @@ public sealed partial class PlacementProductiveService
         }
 
         var ageDays = (int)(now - created).TotalDays;
-        if (ageDays <= PlacementLimits.RetentionDays)
+        if (ageDays <= retentionDays)
         {
             return false;
         }
-
-        foreach (var flag in flags)
-        {
-            if (!string.Equals(flag, PlacementLimits.ExtraTimeIgnoredFlag, StringComparison.Ordinal))
-            {
-                return false;
-            }
-        }
-        return true;
+        return !(hasOpenReview && ageDays <= retentionDays + ReviewGraceDays);
     }
 
     private static void CollectRecordingFiles(PlacementSessionState session, List<string> files)
@@ -574,17 +601,25 @@ public sealed partial class PlacementProductiveService
     /// deleted, so a failure never leaves a dangling reference); an abandoned,
     /// flag-free session is deleted wholly. Returns the sessions seen and the
     /// sessions fully deleted.</summary>
-    public async Task<(int TotalBefore, int Pruned)> RunRetentionSweepAsync(CancellationToken ct)
+    public async Task<(int TotalBefore, int Pruned, int RecordingsCleared)> RunRetentionSweepAsync(int retentionDays, CancellationToken ct)
     {
         var sessions = await _store.ListAllAsync(ct);
         var totalBefore = sessions.Count;
         var now = _clock.GetUtcNow();
         var pruned = 0;
+        var recordingsCleared = 0;
+
+        // Sessions with an open review-queue entry (a response still waiting on a person).
+        var openReview = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var flag in await _store.ListReviewFlagsAsync(ct))
+        {
+            openReview.Add(flag.SessionId);
+        }
 
         foreach (var listed in sessions)
         {
             ct.ThrowIfCancellationRequested();
-            if (!RetentionShouldPrune(listed.CreatedAt, listed.Flags, now))
+            if (!RetentionShouldPrune(listed.CreatedAt, openReview.Contains(listed.SessionId), retentionDays, now))
             {
                 continue;
             }
@@ -603,7 +638,8 @@ public sealed partial class PlacementProductiveService
                         {
                             files.Clear();
                             cleared = false;
-                            if (s.ResultReport == null || !RetentionShouldPrune(s.CreatedAt, s.Flags, now))
+                            if (s.ResultReport == null
+                                || !RetentionShouldPrune(s.CreatedAt, openReview.Contains(sessionId), retentionDays, now))
                             {
                                 return false;
                             }
@@ -621,6 +657,7 @@ public sealed partial class PlacementProductiveService
 
                     if (cleared)
                     {
+                        recordingsCleared++;
                         foreach (var file in files)
                         {
                             await DeleteQuietlyAsync(file);
@@ -633,7 +670,7 @@ public sealed partial class PlacementProductiveService
                 var fresh = await _store.GetAsync(sessionId, ct);
                 if (fresh == null
                     || fresh.Session.ResultReport != null
-                    || !RetentionShouldPrune(fresh.Session.CreatedAt, fresh.Session.Flags, now))
+                    || !RetentionShouldPrune(fresh.Session.CreatedAt, openReview.Contains(sessionId), retentionDays, now))
                 {
                     continue;
                 }
@@ -641,6 +678,9 @@ public sealed partial class PlacementProductiveService
                 if (await _store.DeleteAsync(sessionId, ct))
                 {
                     pruned++;
+                    // The session's review-queue entries go with it, so the queue never keeps a
+                    // reference (and its rationale text) to a removed attempt.
+                    await _store.DeleteReviewFlagsForSessionAsync(sessionId, ct);
                     foreach (var file in files)
                     {
                         await DeleteQuietlyAsync(file);
@@ -654,7 +694,7 @@ public sealed partial class PlacementProductiveService
             }
         }
 
-        return (totalBefore, pruned);
+        return (totalBefore, pruned, recordingsCleared);
     }
 
     // ── Inventory ────────────────────────────────────────────────────────────
@@ -737,6 +777,8 @@ public sealed partial class PlacementProductiveService
 
         var objective = new List<object>();
         var thin = new List<object>();
+        var emptyCells = new List<object>();
+        var parallelForms = new List<object>();
 
         var objectiveModules = new[]
         {
@@ -765,6 +807,10 @@ public sealed partial class PlacementProductiveService
                 }
                 objective.Add(new { module, band, total, active, inactive = total - active });
 
+                if (active == 0)
+                {
+                    emptyCells.Add(new { module, band, subskill = (string?)null, task_type = (string?)null });
+                }
                 if (active < ThinBandItems)
                 {
                     thin.Add(new
@@ -775,6 +821,25 @@ public sealed partial class PlacementProductiveService
                         count = active,
                         reason = "fewer than " + ThinBandItems.ToString(CultureInfo.InvariantCulture)
                             + " operational items at this band - no slack for a boundary block",
+                    });
+                }
+
+                // Parallel forms: how many non-overlapping confirmation blocks the band could serve.
+                var forms = active / ParallelBlockItems;
+                if (forms < RequiredParallelForms)
+                {
+                    parallelForms.Add(new
+                    {
+                        module,
+                        band,
+                        route = (string?)null,
+                        task_type = (string?)null,
+                        count = active,
+                        forms,
+                        required = RequiredParallelForms,
+                        reason = "needs at least "
+                            + (ParallelBlockItems * RequiredParallelForms).ToString(CultureInfo.InvariantCulture)
+                            + " operational items at this band for two non-overlapping blocks",
                     });
                 }
             }
@@ -809,9 +874,12 @@ public sealed partial class PlacementProductiveService
                 var cell = new Dictionary<string, int>(StringComparer.Ordinal);
                 foreach (var key in canonicalKeys)
                 {
-                    if (counts.TryGetValue(key, out var keyed))
+                    // Every canonical sub-skill is listed, zero included: an empty cell is a finding.
+                    var keyed = counts.TryGetValue(key, out var soFarKeyed) ? soFarKeyed : 0;
+                    cell[key] = keyed;
+                    if (keyed == 0)
                     {
-                        cell[key] = keyed;
+                        emptyCells.Add(new { module, band, subskill = (string?)key, task_type = (string?)null });
                     }
                 }
                 foreach (var pair in counts.OrderBy(p => p.Key, StringComparer.Ordinal))
@@ -829,7 +897,8 @@ public sealed partial class PlacementProductiveService
 
                 foreach (var pair in cell)
                 {
-                    if (pair.Key == "unmapped" || pair.Value >= ThinSubskillItems)
+                    // Empty cells are reported separately (empty_cells); thin means exactly one item.
+                    if (pair.Key == "unmapped" || pair.Value == 0 || pair.Value >= ThinSubskillItems)
                     {
                         continue;
                     }
@@ -898,6 +967,177 @@ public sealed partial class PlacementProductiveService
             "stimuli",
             bank.LsnStimuli.Where(s => !bank.ExcludedStimuli.Contains(s.StimulusId)).Select(s => s.Domain));
 
+        // ── Closure specification section 12: task types, duplicated constructs, repeated topics,
+        //    productive alternates and listening-voice coverage. Computed from the metadata the seed
+        //    already carries; no content is generated and nothing here changes what is served.
+        var readingStimuli = new Dictionary<string, PlacementReadingStimulus>(StringComparer.Ordinal);
+        foreach (var stimulus in bank.RdStimuli)
+        {
+            readingStimuli.TryAdd(stimulus.StimulusId, stimulus);
+        }
+        var listeningStimuli = new Dictionary<string, PlacementListeningStimulus>(StringComparer.Ordinal);
+        foreach (var stimulus in bank.LsnStimuli)
+        {
+            listeningStimuli.TryAdd(stimulus.StimulusId, stimulus);
+        }
+
+        // module -> band -> task type -> operational item count. Task type = the Reading text type, the
+        // number of Listening speakers, or Language Systems grammar / vocabulary.
+        var taskTypeMatrix = new Dictionary<string, Dictionary<string, Dictionary<string, int>>>(StringComparer.Ordinal);
+        foreach (var module in objectiveModules)
+        {
+            var byBand = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
+            foreach (var item in bank.ItemsFor(module))
+            {
+                if (!IsOperational(bank, item)) continue;
+
+                string taskType;
+                if (module == PlacementModules.Reading)
+                {
+                    taskType = item.StimulusId != null && readingStimuli.TryGetValue(item.StimulusId, out var rd)
+                        ? rd.StimulusType
+                        : "unspecified";
+                }
+                else if (module == PlacementModules.Listening)
+                {
+                    taskType = item.StimulusId != null && listeningStimuli.TryGetValue(item.StimulusId, out var lsn)
+                        ? (lsn.SpeakerCount == 1 ? "1 speaker" : lsn.SpeakerCount.ToString(CultureInfo.InvariantCulture) + " speakers")
+                        : "unspecified";
+                }
+                else
+                {
+                    taskType = !string.IsNullOrWhiteSpace(item.Construct) && PlacementResultAssembler.VocabularyConstructs.Contains(item.Construct)
+                        ? "vocabulary"
+                        : "grammar";
+                }
+
+                if (!byBand.TryGetValue(item.Band, out var cells))
+                {
+                    cells = new Dictionary<string, int>(StringComparer.Ordinal);
+                    byBand[item.Band] = cells;
+                }
+                cells[taskType] = cells.TryGetValue(taskType, out var seenTypes) ? seenTypes + 1 : 1;
+            }
+            taskTypeMatrix[module] = byBand;
+        }
+
+        static string NormaliseConstruct(string? value) =>
+            string.IsNullOrWhiteSpace(value)
+                ? string.Empty
+                : new string(value.ToLowerInvariant().Where(c => char.IsLetterOrDigit(c) || c == ' ').ToArray()).Trim();
+
+        // The same construct (or evidence focus) tested again and again.
+        var duplicatedConstructs = new List<object>();
+        void AddDuplicates(string module, string kind, IEnumerable<(string Band, string? Value)> rows)
+        {
+            var groups = rows
+                .Where(r => !string.IsNullOrWhiteSpace(r.Value))
+                .GroupBy(r => NormaliseConstruct(r.Value), StringComparer.Ordinal)
+                .OrderByDescending(g => g.Count())
+                .ThenBy(g => g.Key, StringComparer.Ordinal);
+            foreach (var group in groups)
+            {
+                var perBand = group
+                    .GroupBy(r => r.Band, StringComparer.Ordinal)
+                    .ToDictionary(b => b.Key, b => b.Count(), StringComparer.Ordinal);
+                if (group.Count() < RepeatedConstructTotal && perBand.Values.Max() < RepeatedConstructPerBand)
+                {
+                    continue;
+                }
+                duplicatedConstructs.Add(new { module, kind, value = group.Key, count = group.Count(), bands = perBand });
+            }
+        }
+        AddDuplicates(PlacementModules.LanguageSystems, "construct",
+            bank.LsItems.Where(i => IsOperational(bank, i)).Select(i => (i.Band, i.Construct)));
+        AddDuplicates(PlacementModules.Reading, "evidence_focus",
+            bank.RdItems.Where(i => IsOperational(bank, i)).Select(i => (i.Band, i.EvidenceFocus)));
+        AddDuplicates(PlacementModules.Listening, "evidence_focus",
+            bank.LsnItems.Where(i => IsOperational(bank, i)).Select(i => (i.Band, i.EvidenceFocus)));
+
+        // The same topic family used over and over (over-represented topics, below the whole-domain level).
+        var repeatedTopics = new List<object>();
+        void AddTopics(string module, string unit, IEnumerable<string?> topics)
+        {
+            var list = topics.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t!.Trim()).ToList();
+            if (list.Count == 0) return;
+            foreach (var group in list.GroupBy(t => t, StringComparer.Ordinal)
+                         .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal))
+            {
+                var share = (double)group.Count() / list.Count;
+                if (group.Count() >= RepeatedTopicMin || share >= RepeatedTopicShare)
+                {
+                    repeatedTopics.Add(new
+                    {
+                        module,
+                        unit,
+                        topic_family = group.Key,
+                        count = group.Count(),
+                        total = list.Count,
+                        share = Math.Round(share, 3),
+                    });
+                }
+            }
+        }
+        AddTopics(PlacementModules.LanguageSystems, "items", bank.LsItems.Where(i => IsOperational(bank, i)).Select(i => i.TopicFamily));
+        AddTopics(PlacementModules.Reading, "stimuli", bank.RdStimuli.Select(s => s.TopicFamily));
+        AddTopics(PlacementModules.Listening, "stimuli", bank.LsnStimuli.Where(s => !bank.ExcludedStimuli.Contains(s.StimulusId)).Select(s => s.TopicFamily));
+        AddTopics(PlacementModules.Speaking, "tasks", bank.SpeakingTasks.Select(t => t.TopicFamily));
+        AddTopics(PlacementModules.Writing, "tasks", bank.WritingTasks.Select(t => t.TopicFamily));
+
+        // Speaking / Writing: every route should hold every task type, and ideally two of each so a
+        // retest has an alternate form. Today each route holds one fixed task per type.
+        void AddProductive(string module, IEnumerable<(string Route, string TaskType)> tasks)
+        {
+            var list = tasks.ToList();
+            var types = list.Select(t => t.TaskType).Distinct(StringComparer.Ordinal).OrderBy(t => t, StringComparer.Ordinal).ToList();
+            foreach (var route in PlacementRoutes.All)
+            {
+                foreach (var type in types)
+                {
+                    var count = list.Count(t => t.Route == route && t.TaskType == type);
+                    if (count == 0)
+                    {
+                        emptyCells.Add(new { module, band = (string?)route, subskill = (string?)null, task_type = (string?)type });
+                    }
+                    if (count < RequiredParallelForms)
+                    {
+                        parallelForms.Add(new
+                        {
+                            module,
+                            band = (string?)null,
+                            route = (string?)route,
+                            task_type = (string?)type,
+                            count,
+                            forms = count,
+                            required = RequiredParallelForms,
+                            reason = count == 0
+                                ? "no task of this type on this route"
+                                : "one fixed task on this route - a retest sees the same task",
+                        });
+                    }
+                }
+            }
+        }
+        AddProductive(PlacementModules.Speaking, bank.SpeakingTasks.Select(t => (t.Route, t.TaskType)));
+        AddProductive(PlacementModules.Writing, bank.WritingTasks.Where(t => t.ScoredInWritingLevel).Select(t => (t.Route, t.TaskType)));
+
+        // Listening voices and accents are not recorded anywhere in the bank (the audio is machine-voiced);
+        // the speaker configurations are. Reported so the gap is a visible number, not an assumption.
+        var speakerConfigurations = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var stimulus in bank.LsnStimuli)
+        {
+            var label = stimulus.SpeakerCount == 1 ? "1 speaker" : stimulus.SpeakerCount.ToString(CultureInfo.InvariantCulture) + " speakers";
+            speakerConfigurations[label] = speakerConfigurations.TryGetValue(label, out var seenSpeakers) ? seenSpeakers + 1 : 1;
+        }
+        var listeningVoices = new
+        {
+            accent_tracked = false,
+            stimuli = bank.LsnStimuli.Count,
+            speaker_configurations = speakerConfigurations,
+            note = "The bank records no voice or accent for any Listening stimulus; the audio is machine-voiced. "
+                + "Accent coverage is a content task: record or commission varied, internationally understandable voices and add a voice field to the stimulus metadata.",
+        };
+
         var totals = new Dictionary<string, int>(StringComparer.Ordinal);
         totals["LS"] = bank.LsItems.Count;
         totals["RD"] = bank.RdItems.Count;
@@ -922,6 +1162,26 @@ public sealed partial class PlacementProductiveService
             ls_constructs = lsConstructs,
             thin_cells = thin,
             over_represented = overRepresented,
+            // Closure specification, section 12: module x band x task type counts and the flags the
+            // owner asked for. For Speaking / Writing cells "band" holds the route.
+            task_type_matrix = taskTypeMatrix,
+            empty_cells = emptyCells,
+            duplicated_constructs = duplicatedConstructs,
+            repeated_topics = repeatedTopics,
+            parallel_forms = parallelForms,
+            listening_voices = listeningVoices,
+            thresholds = new
+            {
+                thin_band_items = ThinBandItems,
+                thin_subskill_items = ThinSubskillItems,
+                parallel_block_items = ParallelBlockItems,
+                required_parallel_forms = RequiredParallelForms,
+                repeated_construct_total = RepeatedConstructTotal,
+                repeated_construct_per_band = RepeatedConstructPerBand,
+                repeated_topic_min = RepeatedTopicMin,
+                repeated_topic_share = RepeatedTopicShare,
+                over_represented_share = OverRepresentedShare,
+            },
         };
         return Task.FromResult(inventory);
     }

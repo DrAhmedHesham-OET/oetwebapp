@@ -104,6 +104,21 @@ public sealed partial class AuthService
         {
             throw ApiException.Conflict("account_update_conflict", "The account was modified concurrently. Please retry.");
         }
+
+        // Placement test: recordings, attempts, result history and grants are personal data, so they go
+        // with the account instead of waiting for an administrator's permanent delete. Best effort: the
+        // account is already closed, so a failure is logged loudly rather than reopening the request.
+        if (placementErasure is not null)
+        {
+            try
+            {
+                await placementErasure.EraseAsync(new[] { learner.Id }, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger?.LogError(ex, "PLACEMENT_ERASURE_FAILED learner={LearnerId}", learner.Id);
+            }
+        }
     }
 
     public async Task<ActiveSessionListResponse> GetActiveSessionsAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default)

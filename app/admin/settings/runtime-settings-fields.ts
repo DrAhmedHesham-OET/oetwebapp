@@ -1,6 +1,6 @@
-import type { EmailSettings, BillingSettings, SentrySettings, BackupSettings, OAuthSettings, PushSettings, UploadScannerSettings, SecuritySettings, VideoProtectionSettings, ZoomSettings, SpeakingWhisperSettings, SpeakingLiveKitSettings, SpeakingStorageSettings, SpeakingComplianceSettingsData, SpeakingFeaturesSettings, CheckoutComSettings, BunnyStreamSettings, PaymobSettings, EasyKashSettings, PayTabsSettings, SoketiSettings, DataRetentionSettings, ExpertAutoAssignmentSettings, PasswordPolicySettings, AiAssistantSettings, AiGatewaySettings, WritingSettings, PlatformSettings, MessagingSettings, FxSettings, BillingCoreSettings, StorageSettings, PdfExtractionSettings, PronunciationSettings, AuthTokensSettings, WebPushSettings, SupportSettings, FirebaseOtpSettings, RuntimeSettingsResponse, RuntimeSettingsIntegrationTestResponse } from './runtime-settings-types';
+import type { EmailSettings, BillingSettings, SentrySettings, BackupSettings, OAuthSettings, PushSettings, UploadScannerSettings, SecuritySettings, VideoProtectionSettings, ZoomSettings, SpeakingWhisperSettings, SpeakingLiveKitSettings, SpeakingStorageSettings, SpeakingComplianceSettingsData, SpeakingFeaturesSettings, CheckoutComSettings, BunnyStreamSettings, PaymobSettings, EasyKashSettings, PayTabsSettings, SoketiSettings, DataRetentionSettings, ExpertAutoAssignmentSettings, PasswordPolicySettings, AiAssistantSettings, AiGatewaySettings, WritingSettings, PlatformSettings, MessagingSettings, FxSettings, BillingCoreSettings, StorageSettings, PdfExtractionSettings, PronunciationSettings, AuthTokensSettings, WebPushSettings, SupportSettings, FirebaseOtpSettings, PlacementSettings, RuntimeSettingsResponse, RuntimeSettingsIntegrationTestResponse } from './runtime-settings-types';
 
-export type SectionId = 'email' | 'billing' | 'paypal' | 'sentry' | 'backup' | 'oauth' | 'push' | 'uploadScanner' | 'zoom' | 'speakingWhisper' | 'speakingLiveKit' | 'speakingStorage' | 'speakingCompliance' | 'speakingFeatures' | 'checkoutCom' | 'bunnyStream' | 'paymob' | 'payTabs' | 'easyKash' | 'soketi' | 'dataRetention' | 'expertAutoAssignment' | 'passwordPolicy' | 'aiAssistant' | 'aiGateway' | 'writing' | 'platform' | 'messaging' | 'fx' | 'billingCore' | 'storage' | 'pdfExtraction' | 'pronunciation' | 'authTokens' | 'webPush' | 'support' | 'firebaseOtp' | 'security' | 'videoProtection';
+export type SectionId = 'email' | 'billing' | 'paypal' | 'sentry' | 'backup' | 'oauth' | 'push' | 'uploadScanner' | 'zoom' | 'speakingWhisper' | 'speakingLiveKit' | 'speakingStorage' | 'speakingCompliance' | 'speakingFeatures' | 'checkoutCom' | 'bunnyStream' | 'paymob' | 'payTabs' | 'easyKash' | 'soketi' | 'dataRetention' | 'expertAutoAssignment' | 'passwordPolicy' | 'aiAssistant' | 'aiGateway' | 'writing' | 'platform' | 'messaging' | 'fx' | 'billingCore' | 'storage' | 'pdfExtraction' | 'pronunciation' | 'authTokens' | 'webPush' | 'support' | 'firebaseOtp' | 'security' | 'videoProtection' | 'placement';
 
 // The object-valued payload keys (every UI section maps to one of these; the "paypal"
 // UI section writes into "billing"). Excludes the scalar audit fields so updateField can
@@ -20,7 +20,7 @@ export interface FieldDef<TSection> {
   /** A rule or warning, shown behind the small "i" beside the label. */
   tip?: string;
   secret?: boolean;
-  type?: 'text' | 'number' | 'url' | 'checkbox' | 'select';
+  type?: 'text' | 'number' | 'url' | 'checkbox' | 'select' | 'textarea';
   /** Options for a 'select' field. */
   options?: { value: string; label: string }[];
   placeholder?: string;
@@ -230,6 +230,15 @@ export const SPEAKING_COMPLIANCE_FIELDS: FieldDef<SpeakingComplianceSettingsData
 
 export const SPEAKING_FEATURES_FIELDS: FieldDef<SpeakingFeaturesSettings>[] = [
   { key: 'speakingV2Enabled', label: 'Enable Speaking V2 Module', type: 'checkbox', hint: 'Gates the Speaking v2 rollout to learners.' },
+];
+
+// Free General English placement test. Beta only defaults to OFF at the server, so Enabled without Beta only opens
+// the test to every learner.
+export const PLACEMENT_FIELDS: FieldDef<PlacementSettings>[] = [
+  { key: 'placementEnabled', label: 'Enable Placement test', type: 'checkbox', hint: 'Master switch for the free placement test.' },
+  { key: 'betaOnly', label: 'Beta only', type: 'checkbox', hint: "Off = every learner can start the test once Enabled. Keep ON until the owner's real-device UAT passes." },
+  { key: 'betaEmails', label: 'Beta emails', type: 'textarea', hint: 'Comma or semicolon separated. Only these accounts can start the test while Beta only is on. Blank clears the list.' },
+  { key: 'retentionDays', label: 'Retention (days)', type: 'number', hint: 'Speaking recordings and abandoned attempts are removed after this many days. 7-730. Blank = the built-in 90.' },
 ];
 
 export const CHECKOUT_COM_FIELDS: FieldDef<CheckoutComSettings>[] = [

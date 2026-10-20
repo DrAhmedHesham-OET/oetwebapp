@@ -53,6 +53,20 @@ public static class PlacementWordingPolicy
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         RegexTimeout);
 
+    /// <summary>Exam-score claims the phrase list cannot see: an exam name straight followed by a number
+    /// or a score word ("IELTS 6.5", "TOEFL 80", "PTE 58", "OET 350") and conversion wording
+    /// ("equivalent to", "converts to"). Tight on purpose - the platform's own exam notes ("TOEFL iBT
+    /// changed January 2026 ...") and every other static string match none of them.</summary>
+    private static readonly Regex[] ClaimPatterns =
+    {
+        new(@"\b(?:ielts|toefl|pte|oet)\s*(?:ibt\s*|academic\s*)?(?:overall\s*)?(?:band\s*|score\s*|grade\s*|level\s*)?(?:of\s*)?\d",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout),
+        new(@"\b(?:equivalent|equivalence|equates?)\s+(?:to|of|with)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout),
+        new(@"\b(?:converts?|converted|conversion)\s+(?:to|into|from)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout),
+    };
+
     /// <summary>The first policy violation in <paramref name="text"/>, or null.</summary>
     public static string? FindViolation(string text)
     {
@@ -75,6 +89,15 @@ public static class PlacementWordingPolicy
         if (level.Success)
         {
             return $"Found forbidden pattern (plus/minus level): '{level.Value}' in text";
+        }
+
+        for (var i = 0; i < ClaimPatterns.Length; i++)
+        {
+            var claim = ClaimPatterns[i].Match(clean);
+            if (claim.Success)
+            {
+                return $"Found forbidden pattern (exam score claim): '{claim.Value}' in text";
+            }
         }
 
         return null;
@@ -125,6 +148,9 @@ public sealed class PlacementAssemblyInput
     public PlacementListenToWriteDiagnostic? ListenToWrite { get; init; }
     public string? TargetGoal { get; init; }
     public List<string> SessionFlags { get; init; } = new();
+    /// <summary>Units excluded from scoring for a media failure across the objective parts (each was
+    /// replaced). Two or more lower the confidence; one alone does not.</summary>
+    public int TechnicalReplacements { get; init; }
 }
 
 public static class PlacementResultAssembler
@@ -278,7 +304,7 @@ public static class PlacementResultAssembler
                     Target = "OET",
                     Text = "This diagnostic profile highlights general English foundations and observed skill gaps prior to beginning profession-specific OET healthcare communication preparation.",
                     Disclaimer = disclaimer,
-                    CurrencyNote = "OET remains a four-subtest healthcare-specific assessment; GEPA describes general-English readiness only.",
+                    CurrencyNote = "OET remains a four-subtest healthcare-specific assessment; this placement test describes general-English readiness only.",
                 };
             case "IELTS":
                 return new PlacementReadinessLayer
@@ -429,7 +455,10 @@ public static class PlacementResultAssembler
         var hasProfileInconsistency = Has("profile_inconsistency");
         var hasBelowRoute = Has("below_route");
 
-        var techReplaced = allFlags.Count(f => f == "technical_replaced" || f == "technical_audio");
+        // Counted from the real exclusions (the engine records them per module); the older flag names
+        // are kept for reports assembled before the count existed.
+        var techReplaced = input.TechnicalReplacements
+            + allFlags.Count(f => f == "technical_replaced" || f == "technical_audio");
         var hasTechMultiple = techReplaced >= 2 || Has("technical_replaced_multiple");
 
         var integrityCount = allFlags.Count(f =>
@@ -446,7 +475,7 @@ public static class PlacementResultAssembler
         if (hasInconsistent) triggers.Add("Inconsistent response pattern observed across test units.");
         if (hasShortfall) triggers.Add("Diagnostic evidence was limited near the diagnosed boundary.");
         if (hasBelowRoute) triggers.Add("Performance was below the starting route threshold.");
-        if (hasTechMultiple) triggers.Add("Multiple audio recordings required technical replacement.");
+        if (hasTechMultiple) triggers.Add("Several recordings or items had to be replaced because of technical problems.");
         if (integrityCount >= 2) triggers.Add("Multiple performance consistency or integrity flags observed.");
 
         var unique = new List<string>();
@@ -483,8 +512,10 @@ public static class PlacementResultAssembler
                 LanguageSystems = input.LsDiagnostic,
                 LanguageSystemsBreakdown = null,
                 ListenToWrite = input.ListenToWrite,
-                PronunciationNotes = new List<string> { "Diagnostic pronunciation traits observed within expected communicative range." },
-                FluencyNotes = new List<string> { "Spoken fluency showed natural speech rate appropriate for the diagnosed band." },
+                // The result never states a pronunciation or fluency finding that nothing measured:
+                // the Speaking sub-skill indicators carry the real, rated evidence.
+                PronunciationNotes = new List<string>(),
+                FluencyNotes = new List<string>(),
             },
             Headline = headline,
             Confidence = confidence,
@@ -574,66 +605,88 @@ public static class PlacementReportEnricher
         {
             m[k] = "detail";
         }
-        foreach (var k in new[] { "gist", "main argument", "main point", "purpose" })
+        // Gist: what the whole listening is about. A listening's "main argument" is the argument the
+        // speaker builds, which is the synthesis / argument group below.
+        foreach (var k in new[] { "gist", "main point", "purpose" })
         {
             m[k] = "gist";
         }
         foreach (var k in new[]
         {
-            "inference", "simple inference", "conceptual inference", "nuanced inference", "pragmatic assumption",
-            "pragmatic reason", "synthesis",
+            "inference", "simple inference", "conceptual inference", "nuanced inference",
         })
         {
             m[k] = "inference";
         }
-        foreach (var k in new[] { "attitude/risk", "detail/stance", "stance/interaction" })
+        // Speaker attitude and pragmatics: what is meant beyond what is said.
+        foreach (var k in new[]
+        {
+            "attitude/risk", "detail/stance", "stance/interaction",
+            "pragmatic assumption", "pragmatic reason", "pragmatic function",
+        })
         {
             m[k] = "attitude";
         }
-        foreach (var k in new[] { "discourse", "interaction/discourse", "turn tracking", "pragmatic function" })
+        foreach (var k in new[] { "discourse", "interaction/discourse", "turn tracking" })
         {
             m[k] = "discourse";
+        }
+        // Synthesis and argument: pulling points together and following the line of argument.
+        foreach (var k in new[] { "synthesis", "main argument" })
+        {
+            m[k] = "synthesis";
         }
         return m;
     }
 
+    // Method 2.1.0-beta display taxonomy (owner's closure specification, section 10).
+    // Reading: detail; gist; inference; cohesion/reference; cross-text/synthesis; stance/argument.
     private static readonly Dictionary<string, string> ReadingLabels = new()
     {
         ["detail"] = "Detail",
-        ["gist"] = "Main idea",
+        ["gist"] = "Gist",
         ["inference"] = "Inference",
-        ["cohesion"] = "Cohesion",
-        ["synthesis"] = "Synthesis",
-        ["stance"] = "Stance",
+        ["cohesion"] = "Cohesion and reference",
+        ["synthesis"] = "Cross-text and synthesis",
+        ["stance"] = "Stance and argument",
     };
 
+    // Listening: detail; gist; inference; speaker attitude/pragmatics; discourse/turn tracking;
+    // synthesis/argument. A group the bank backs with too few items shows "not enough evidence".
     private static readonly Dictionary<string, string> ListeningLabels = new()
     {
         ["detail"] = "Detail",
-        ["gist"] = "Main idea",
+        ["gist"] = "Gist",
         ["inference"] = "Inference",
-        ["attitude"] = "Attitude",
-        ["discourse"] = "Discourse",
+        ["attitude"] = "Speaker attitude and pragmatics",
+        ["discourse"] = "Discourse and turn tracking",
+        ["synthesis"] = "Synthesis and argument",
     };
 
-    // The rubric scores five traits per skill; the labels below say what each covers.
-    // Cohesion is scored inside organisation and register inside mechanics_register;
-    // coherence is scored inside communication (reported as such, never invented).
+    // Speaking: intelligibility; fluency; grammar; vocabulary; coherence; communication / task
+    // fulfilment. Every trait is scored on its own (earlier results scored coherence inside
+    // communication, and show no coherence entry).
     private static readonly Dictionary<string, string> SpeakingLabels = new()
     {
         ["intelligibility"] = "Intelligibility",
         ["fluency"] = "Fluency",
         ["grammar"] = "Grammar",
         ["vocabulary"] = "Vocabulary",
-        ["communication"] = "Communication and coherence",
+        ["coherence"] = "Coherence",
+        ["communication"] = "Communication and task fulfilment",
     };
 
+    // Writing: task fulfilment; organisation; cohesion; grammar; vocabulary; register.
+    // mechanics_register is the earlier method's combined trait; it only appears for results
+    // scored under it.
     private static readonly Dictionary<string, string> WritingLabels = new()
     {
         ["task_fulfilment"] = "Task fulfilment",
-        ["organisation"] = "Organisation and cohesion",
+        ["organisation"] = "Organisation",
+        ["cohesion"] = "Cohesion",
         ["grammar"] = "Grammar",
         ["vocabulary"] = "Vocabulary",
+        ["register"] = "Register",
         ["mechanics_register"] = "Register and accuracy",
     };
 
@@ -756,14 +809,42 @@ public static class PlacementReportEnricher
         var spk = LiveUsable(session.SpkState);
         if (spk.Count > 0)
         {
-            groups.Add(new PlacementSubskillGroup { Skill = "SPK", Items = ProductiveSubskills(spk, PlacementTraits.Speaking, SpeakingLabels) });
+            groups.Add(new PlacementSubskillGroup
+            {
+                Skill = "SPK",
+                Items = ProductiveSubskills(spk, TraitKeysFor(spk, PlacementTraits.Speaking, PlacementTraits.SpeakingLegacy), SpeakingLabels),
+            });
         }
         var wrt = LiveUsable(session.WrtState);
         if (wrt.Count > 0)
         {
-            groups.Add(new PlacementSubskillGroup { Skill = "WRT", Items = ProductiveSubskills(wrt, PlacementTraits.Writing, WritingLabels) });
+            groups.Add(new PlacementSubskillGroup
+            {
+                Skill = "WRT",
+                Items = ProductiveSubskills(wrt, TraitKeysFor(wrt, PlacementTraits.Writing, PlacementTraits.WritingLegacy), WritingLabels),
+            });
         }
         return groups;
+    }
+
+    /// <summary>The six traits of the current method, plus any earlier-method trait a live rating
+    /// actually carries (a result scored under the five-trait rubric keeps showing what it measured,
+    /// and a trait it never scored shows "not enough evidence" instead of an invented value).</summary>
+    private static string[] TraitKeysFor(
+        IReadOnlyList<PlacementProductiveRating> liveRatings,
+        string[] current,
+        string[] legacy)
+    {
+        var keys = new List<string>(current);
+        foreach (var key in legacy)
+        {
+            if (keys.Contains(key)) continue;
+            if (liveRatings.Any(r => r.AtLower.ContainsKey(key)))
+            {
+                keys.Add(key);
+            }
+        }
+        return keys.ToArray();
     }
 
     /// <summary>Goal guidance: descriptive next steps for the chosen destination.
