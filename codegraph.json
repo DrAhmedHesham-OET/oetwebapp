@@ -1,0 +1,5 @@
+{
+  "exclude": [
+    "backend/src/OetLearner.Api/Data/Migrations/"
+  ]
+}

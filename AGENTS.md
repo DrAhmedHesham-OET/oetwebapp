@@ -253,7 +253,30 @@ asset compilation.
 There are **no discretionary exceptions**. "It is only a few seconds", "I need to reproduce it",
 "CI is red right now", "the VPS already has the deps" are all explicitly invalid. If a GitHub
 Actions run fails or is slow, **fix the GitHub Actions run** — that is not permission to compute
-elsewhere.
+elsewhere. The one owner-written local exception is CodeGraph, below.
+
+### CodeGraph local index exception (owner directive 2026-10-21; PERMANENT)
+
+The owner permanently allows **CodeGraph** (`@colbymchenry/codegraph`, a local code graph agents query over MCP)
+on the owner's workstation. It is the only local-compute exception and it is narrow:
+
+- **Allowed:** `npm i -g @colbymchenry/codegraph` (the one install the compute guard in `scripts/agent/hook.mjs`
+  lets through), `codegraph install --location=global`, `codegraph upgrade`, `codegraph init|index|sync|status|explore|query|node`,
+  and the MCP server, file watcher and background daemon that agents start. Nothing else is relaxed: no build, test,
+  lint, typecheck, dev server, other dependency install or Docker; `codegraph affected` is never used to select tests.
+- **Workstation only.** Never on the production VPS, in the Owner Agent Console sidecar, on a fleet helper or in CI.
+  CodeGraph's MCP entry and instruction block live in **user-level** agent config only (`~/.claude.json`,
+  `~/.claude/CLAUDE.md`, `~/.config/opencode/`). Never run `codegraph install --location=local` here and never add
+  CodeGraph to tracked `.mcp.json`, `.codex/config.toml`, `opencode.json`, `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`:
+  those files ship to the console image.
+- **Telemetry stays off** (`codegraph telemetry off`; no performance cost). The index `.codegraph/` is gitignored and
+  never committed. Tracked `codegraph.json` excludes the generated EF migrations; keep it that way.
+- **Authority:** the graph returns current source but can lag an edit by a few seconds; it is a navigation aid, never a
+  rule source (`docs/agent-maps/README.md`).
+- **Measured on this workstation (v1.6.2, 3,962 files):** full index about 50 s wall, about 190 s CPU (about 4 cores),
+  peak about 4.3 GB RAM, once per `init`/`index --force`; idle MCP server about 310 MB and near 0% CPU; incremental
+  sync about 3 s; index about 315 MB on disk; a background daemon (about 155 MB) stays resident after a session ends
+  (`codegraph daemon` stops it).
 
 The required loop is:
 

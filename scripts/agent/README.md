@@ -82,6 +82,8 @@ position** — the start of the command or just after a shell separator — so
   git and gh. `pnpm add|remove` is also allowed — a dependency edit has to write a lockfile diff
   somewhere and CI cannot do that for you. Remove that exception in `LOCAL_COMPUTE_RULES` if the rule
   should be absolute.
+- Allowed by owner exception (2026-10-21): `npm i -g @colbymchenry/codegraph` alone on its line, and every
+  `codegraph` command (`AGENTS.md` "CodeGraph local index exception"). Any other package on the same install is denied.
 
 ```powershell
 node scripts/agent/hook.mjs --check "pnpm test"     # exit 2 + the reason

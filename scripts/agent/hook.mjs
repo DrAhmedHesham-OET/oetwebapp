@@ -352,9 +352,12 @@ export const LOCAL_COMPUTE_RULES = [
     // `pnpm add` / `remove` stay allowed on purpose: a dependency edit has to
     // produce a lockfile diff that can be committed, and only the local box can
     // write it. Re-computing state the lockfile already pins is the forbidden half.
+    // The one carve-out is the global CodeGraph install (AGENTS.md "CodeGraph local index
+    // exception", owner directive 2026-10-21); any other package on that line is still denied.
     what: 'a dependency install',
     test: new RegExp(
-      AT_COMMAND + String.raw`(?:pnpm|npm|yarn)\s+(?:install|ci|i)\b|dotnet\s+(?:restore|tool\s+install)\b`,
+      AT_COMMAND +
+        String.raw`(?:pnpm|npm|yarn)\s+(?:install|ci|i)\b(?!\s+(?:-g|--global)\s+@colbymchenry\/codegraph(?:@[\w.-]+)?\s*(?:$|[;&|\n]))|dotnet\s+(?:restore|tool\s+install)\b`,
       'i',
     ),
   },

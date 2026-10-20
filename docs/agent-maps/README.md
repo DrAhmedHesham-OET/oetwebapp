@@ -20,7 +20,9 @@ A map points; it never restates a rule. If a map and its source disagree, the so
 5. **Docs that describe behaviour.** When a doc and the code disagree, the code is what runs; when either
    disagrees with an owner directive, report it as a defect instead of picking one.
 6. **Dated records** (audits, calibration reports, post-mortems, `*-2026-*.md`): history; check the date.
-7. **Generated bundles** (`repomix-output.*`, any local code index): navigation aids only, never authority.
+7. **Generated bundles and indexes** (`repomix-output.*`, the CodeGraph index in `.codegraph/`): navigation aids only,
+   never authority. CodeGraph returns current source but can lag an edit by a few seconds (`AGENTS.md` "CodeGraph
+   local index exception").
 
 ## Keeping the maps true
 
