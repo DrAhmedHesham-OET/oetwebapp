@@ -123,14 +123,16 @@ public sealed partial class StepExecutor
         {
             // A host that also serves something else (a co-tenant service on the same machine) keeps
             // those ports open for the manager and the operator only, never for the whole internet.
-            data["fleet_extra_allow_ports"] = host.ExtraAllowPorts;
+            // The name must NOT start with "fleet_": those names are reserved and dropped from the
+            // step data before it reaches the playbook.
+            data["host_extra_allow_ports"] = host.ExtraAllowPorts;
         }
 
         if (step == EnrollStep.Firewall && !string.IsNullOrWhiteSpace(host.SshAllowFrom))
         {
             // The operator's own addresses keep reaching SSH next to the primary, so the fleet never
             // locks the owner (or an agent working from the owner's machine) out of its own helper.
-            data["fleet_ssh_allow_from"] = host.SshAllowFrom
+            data["host_ssh_allow_from"] = host.SshAllowFrom
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         }
         var request = BuildRequest(step, host, owner, managerKey, null, data);

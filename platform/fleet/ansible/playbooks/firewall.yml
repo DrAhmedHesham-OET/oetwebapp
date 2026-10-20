@@ -27,7 +27,7 @@
         - name: Build the lists of addresses allowed to reach SSH
           ansible.builtin.set_fact:
             fleet_allowed_sources: >-
-              {{ ([fleet_primary_address] + [fleet_session_address.stdout | trim] + (fleet_ssh_allow_from | default([]))) | unique | list }}
+              {{ ([fleet_primary_address] + [fleet_session_address.stdout | trim] + (host_ssh_allow_from | default([]))) | unique | list }}
 
         - name: Split the allowed addresses by IP version
           ansible.builtin.set_fact:
@@ -53,7 +53,7 @@
         - name: Render the extra ports
           ansible.builtin.set_fact:
             fleet_extra_ports: >-
-              {{ ((fleet_extra_allow_ports | default('')) | trim | split(',')) | map('trim')
+              {{ ((host_extra_allow_ports | default('')) | trim | split(',')) | map('trim')
                  | select('match', '^[0-9]{1,5}$') | map('int') | reject('equalto', 0)
                  | difference([fleet_target_port | int]) | difference(fleet_dial_ports) | unique | list }}
 

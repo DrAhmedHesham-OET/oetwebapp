@@ -73,7 +73,7 @@ if [ "${FLEET_TOTP_REMOTE:-0}" = "1" ] || { [ -z "${FLEET_TOTP_SECRET_FILE:-}" ]
 fi
 
 # Privileged verbs need a TOTP; derive one automatically only from a secret file outside the repo.
-PRIVILEGED=" add drain enable disable remove rotate-token upgrade policy requeue force-local cancel retry "
+PRIVILEGED=" add drain enable disable remove rotate-token upgrade policy requeue force-local cancel retry repair "
 totp_line=""
 case "$PRIVILEGED" in
     *" $verb "*)

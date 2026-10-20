@@ -45,6 +45,7 @@ public static class FleetNodeCli
             "operations" => await FleetCli.RunWithServicesAsync((s, ct) => OperationsAsync(s, args[1..], ct)),
             "op" => await FleetCli.RunWithServicesAsync((s, ct) => OperationAsync(s, args[1..], ct)),
             "retry" => await FleetCli.RunWithServicesAsync((s, ct) => RetryAsync(s, args[1..], ct)),
+            "repair" => await FleetCli.RunWithServicesAsync((s, ct) => RepairAsync(s, args[1..], ct)),
             "add" => await FleetCli.RunWithServicesAsync((s, ct) => AddAsync(s, args[1..], ct)),
             "drain" => await FleetCli.RunWithServicesAsync((s, ct) => LifecycleAsync(s, "drain", args[1..], ct)),
             "enable" => await FleetCli.RunWithServicesAsync((s, ct) => LifecycleAsync(s, "enable", args[1..], ct)),
@@ -277,6 +278,48 @@ public static class FleetNodeCli
         }
 
         return 0;
+    }
+
+    /// <summary>
+    /// Re-runs the root-level steps (preflight, firewall, baseline, ssh hardening) of one helper.
+    /// It is the scripted way to re-apply the firewall or the baseline after a change on the host,
+    /// and the way out of a helper that drifted. It needs a fresh owner credential, which is read
+    /// from <c>--ssh-key PATH</c> or from stdin.
+    /// </summary>
+    private static async Task<int> RepairAsync(IServiceProvider services, string[] args, CancellationToken ct)
+    {
+        var (refs, options) = SplitArgs(args);
+        if (refs.Count == 0)
+        {
+            Console.Error.WriteLine("usage: repair <node-ref> [--ssh-key PATH] [--timeout S]");
+            return 2;
+        }
+
+        await StepUpAsync(services, options, ct);
+        var hosts = services.GetRequiredService<HostService>();
+        var host = (await ResolveHostAsync(hosts, refs[0], ct) ?? throw new FleetNotFoundException("The host '" + refs[0] + "'")).Host;
+        var operation = await hosts.StartRepairAsync(host.Id, Actor, ct);
+        Console.Error.WriteLine("repair " + host.NodeRef + ": operation " + operation.Id + " (" + operation.State + ")");
+
+        var keyPath = GetOption(options, "--ssh-key");
+        var credential = keyPath is not null
+            ? await File.ReadAllTextAsync(keyPath, ct)
+            : await ReadRemainingStdinAsync(ct);
+        if (!string.IsNullOrWhiteSpace(credential))
+        {
+            Console.Error.WriteLine("Submitting the one-time owner credential (never echoed, never logged) …");
+            await services.GetRequiredService<EnrollmentService>().SetOwnerCredentialAsync(operation.Id, "root", credential, null, Actor, ct);
+        }
+        else
+        {
+            Console.Error.WriteLine("No owner credential arrived: the repair is waiting for one (re-run with --ssh-key PATH or pipe it on stdin).");
+            Console.Error.WriteLine("  attach: op " + operation.Id);
+            return 2;
+        }
+
+        var finished = await PollOperationAsync(hosts, operation.Id, TimeSpan.FromSeconds(GetIntOption(options, "--timeout") ?? 1800), ct);
+        PrintOperation(finished);
+        return finished.State is "Succeeded" or "Completed" or "Active" ? 0 : 1;
     }
 
     /// <summary>

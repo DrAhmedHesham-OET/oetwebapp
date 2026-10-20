@@ -28,6 +28,7 @@ ops/fleet/fleet test <node>                # known-answer canary -> SMOKE TEST: 
 ops/fleet/fleet jobs --state Failed        # the dead-letter queue (needs an operator decision)
 ops/fleet/fleet op <operation-id>          # the step-by-step log of any operation
 ops/fleet/fleet retry <operation-id>       # resume a failed enrollment or repair at the step it stopped on
+ops/fleet/fleet repair <node>              # re-run the root steps of a helper (firewall, baseline, ssh)
 
 # add a helper (the fingerprint comes from the provider console, out of band)
 ops/fleet/fleet add <name> --host <ip> --user root \
