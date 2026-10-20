@@ -305,15 +305,20 @@ public sealed class CodexAccessTokenStore(
 
     // ── helpers ──────────────────────────────────────────────────────────
 
-    private static Task<AiProviderAccount?> FindAccountAsync(LearnerDbContext db, string code, bool track, CancellationToken ct)
+    private static async Task<AiProviderAccount?> FindAccountAsync(LearnerDbContext db, string code, bool track, CancellationToken ct)
     {
-        IQueryable<AiProviderAccount> source = track ? db.AiProviderAccounts : db.AiProviderAccounts.AsNoTracking();
-        var query =
-            from a in source
-            join p in db.AiProviders.AsNoTracking() on a.ProviderId equals p.Id
-            where p.Code == code && a.Label == AccountLabel
-            select a;
-        return query.FirstOrDefaultAsync(ct);
+        // Two queries on purpose: AsNoTracking() anywhere in one query (the provider side of a join) makes the whole query
+        // untracked, and an untracked account is silently not saved when its fields change.
+        var providerId = await db.AiProviders.AsNoTracking()
+            .Where(p => p.Code == code)
+            .Select(p => p.Id)
+            .FirstOrDefaultAsync(ct);
+        if (providerId is null) return null;
+
+        IQueryable<AiProviderAccount> query = db.AiProviderAccounts
+            .Where(a => a.ProviderId == providerId && a.Label == AccountLabel);
+        if (!track) query = query.AsNoTracking();
+        return await query.FirstOrDefaultAsync(ct);
     }
 
     private static async Task<Meta?> ReadMetaAsync(LearnerDbContext db, string code, CancellationToken ct)
