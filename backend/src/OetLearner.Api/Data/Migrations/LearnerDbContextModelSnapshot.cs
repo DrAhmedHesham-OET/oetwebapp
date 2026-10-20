@@ -18627,7 +18627,7 @@ namespace OetLearner.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name")
+                    b.HasIndex("Name", "Region")
                         .IsUnique();
 
                     b.HasIndex("Region", "IsEnabled", "DisplayOrder");

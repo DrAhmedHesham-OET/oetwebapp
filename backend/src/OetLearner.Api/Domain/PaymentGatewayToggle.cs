@@ -7,8 +7,11 @@ namespace OetLearner.Api.Domain;
 /// Admin ON/OFF catalog for candidate-facing payment gateways.
 /// Credentials stay in runtime settings; this row only controls visibility,
 /// order, and labels. Disabling a gateway must not delete its configuration.
+/// One row is one PLACEMENT of a gateway in one region (<c>global</c> or <c>egypt</c>), so the
+/// same gateway can be on/off, ordered and MAIN independently in each region. Credentials are
+/// per gateway <see cref="Name"/>, shared by all of its placements.
 /// </summary>
-[Index(nameof(Name), IsUnique = true)]
+[Index(nameof(Name), nameof(Region), IsUnique = true)]
 [Index(nameof(Region), nameof(IsEnabled), nameof(DisplayOrder))]
 public class PaymentGatewayToggle
 {

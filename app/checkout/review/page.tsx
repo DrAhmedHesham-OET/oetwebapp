@@ -123,12 +123,39 @@ function CheckoutReviewContent() {
     checkoutSessionId: string;
     quoteId: string;
   } | null>(null);
-  // Unified payment-method picker: the methods the backend says are usable here, plus
-  // the learner's current selection.
-  const [methods, setMethods] = useState<PaymentMethodOption[]>([]);
+  // Master Catalogue Flow B: AI / practice / mock packages (Products 30-47)
+  // grant instantly after a confirmed payment — no proof upload, WhatsApp
+  // submission, or admin approval. Hide the offline routes for them.
+  const isAiPackageCheckout = useMemo(() => {
+    if (productType !== 'addon_purchase') return false;
+    const codes = [priceId ?? '', ...(addOnCodes ?? [])].filter(Boolean);
+    return codes.length > 0 && codes.every((code) => code.startsWith('pkg_'));
+  }, [addOnCodes, priceId, productType]);
+
+  // Unified payment-method picker: the gateways the admin switched on for each region
+  // (already in the admin's order, first = MAIN), plus the learner's current selection.
+  const [methodsByRegion, setMethodsByRegion] = useState<Record<PayRegion, PaymentMethodOption[]>>({
+    global: [],
+    egypt: [],
+  });
   const [selectedGateway, setSelectedGateway] = useState<string>(initialGateway);
   const [payRegion, setPayRegion] = useState<PayRegion>('global');
   const regionTouchedRef = useRef(false);
+
+  // The list for the route the learner is on. Instant-only packages have no offline
+  // route, so they get both regions' gateways (their own region first, one MAIN).
+  const methods = useMemo<PaymentMethodOption[]>(() => {
+    if (!isAiPackageCheckout) return methodsByRegion[payRegion];
+    const other: PayRegion = payRegion === 'egypt' ? 'global' : 'egypt';
+    const seen = new Set<string>();
+    return [...methodsByRegion[payRegion], ...methodsByRegion[other]]
+      .filter((method) => {
+        if (seen.has(method.name)) return false;
+        seen.add(method.name);
+        return true;
+      })
+      .map((method, index) => ({ ...method, badge: index === 0 ? 'MAIN' : null, recommended: index === 0 }));
+  }, [isAiPackageCheckout, methodsByRegion, payRegion]);
   const quoteKeyRef = useRef<string | null>(null);
   const quoteRefreshingRef = useRef(false);
 
@@ -173,15 +200,6 @@ function CheckoutReviewContent() {
     () => `${manualPaymentHref}${manualPaymentHref.includes('?') ? '&' : '?'}region=egypt`,
     [manualPaymentHref],
   );
-
-  // Master Catalogue Flow B: AI / practice / mock packages (Products 30-47)
-  // grant instantly after a confirmed payment — no proof upload, WhatsApp
-  // submission, or admin approval. Hide the offline routes for them.
-  const isAiPackageCheckout = useMemo(() => {
-    if (productType !== 'addon_purchase') return false;
-    const codes = [priceId ?? '', ...(addOnCodes ?? [])].filter(Boolean);
-    return codes.length > 0 && codes.every((code) => code.startsWith('pkg_'));
-  }, [addOnCodes, priceId, productType]);
 
   const loadQuote = useCallback(async (couponOverride = couponCode) => {
     if (!priceId) {
@@ -233,9 +251,10 @@ function CheckoutReviewContent() {
   }, [addOnCodes, authLoading, isAuthenticated, loadQuote, nextHref, parentSubscriptionId, priceId, productType, quantity, router]);
 
   // Load the payment methods the backend can actually process in this environment so
-  // the learner never picks an option that would fail. Falls back gracefully when the
-  // API predates the richer `methods[]` shape (derive from the gateway-name list), and
-  // to a single Stripe redirect if the lookup itself fails.
+  // the learner never picks an option that would fail. One list per payment region, each
+  // in the admin's order. Falls back gracefully when the API predates the richer
+  // `methods[]` shape (derive from the gateway-name list), and to no card option if the
+  // lookup itself fails.
   useEffect(() => {
     let cancelled = false;
     const deriveMethod = (name: string): PaymentMethodOption => ({
@@ -244,31 +263,39 @@ function CheckoutReviewContent() {
       iconName: name === 'paypal' ? 'paypal' : 'credit-card',
       mode: name === 'paypal' ? 'embedded' : 'redirect',
     });
-    (async () => {
-      let options: PaymentMethodOption[];
+    const loadRegion = async (region: PayRegion): Promise<PaymentMethodOption[]> => {
       try {
-        const res = await fetchAvailablePaymentGateways();
+        const res = await fetchAvailablePaymentGateways(region);
         const rawOptions = res.methods && res.methods.length > 0
           ? res.methods
           : (res.gateways ?? []).map(deriveMethod);
         // EasyCash is removed from customer-facing checkout (CHANGE 6)
-        options = rawOptions.filter(
+        return rawOptions.filter(
           (opt) => !['easykash', 'easy_cash', 'easycash'].includes(opt.name.toLowerCase()),
         );
       } catch {
-        options = [];
+        return [];
       }
+    };
+    (async () => {
+      const [global, egypt] = await Promise.all([loadRegion('global'), loadRegion('egypt')]);
       if (cancelled) return;
-      setMethods(options);
-      setSelectedGateway((current) =>
-        current && options.some((option) => option.name === current)
-          ? current
-          : options[0]?.name ?? '');
+      setMethodsByRegion({ global, egypt });
     })();
     return () => {
       cancelled = true;
     };
   }, []);
+
+  // Default selection = the route's MAIN gateway (first in the admin's order). A learner's
+  // own pick (or an explicit ?gateway=) is kept only while it is still offered on this route.
+  useEffect(() => {
+    if (methods.length === 0) return;
+    setSelectedGateway((current) =>
+      current && methods.some((option) => option.name === current)
+        ? current
+        : methods[0]?.name ?? '');
+  }, [methods]);
 
   // Default the payment region from the learner's detected billing region so
   // Egyptian learners see the local methods first. Falls back to global.
@@ -530,12 +557,21 @@ function CheckoutReviewContent() {
                 value={payRegion}
                 onChange={(r) => {
                   regionTouchedRef.current = true;
+                  if (r !== payRegion) {
+                    // Each route has its own gateways; drop any half-started on-page payment.
+                    setEmbedUrl(null);
+                    setWhopCheckout(null);
+                    setFawaterakCheckout(null);
+                  }
                   setPayRegion(r);
                 }}
                 egyptHref={egyptHref}
                 manualPaymentHref={manualPaymentHref}
                 disabled={!quote}
                 hideOfflineRoutes={isAiPackageCheckout}
+                egyptHasGateways={methodsByRegion.egypt.length > 0}
+                globalSubtitle={routeSubtitle(methodsByRegion.global, 'UK bank transfer', 'Card, wallet or UK bank transfer')}
+                egyptSubtitle={routeSubtitle(methodsByRegion.egypt, 'InstaPay · Vodafone Cash · bank', 'InstaPay · Vodafone Cash · bank')}
               >
                 {!quote ? (
                   <InlineAlert variant="warning">
@@ -854,6 +890,12 @@ function PlanBlockedScreen({
       </div>
     </main>
   );
+}
+
+/** One-line summary of a route: its gateways in the admin's order, then its fixed offline options. */
+function routeSubtitle(methods: PaymentMethodOption[], offline: string, fallback: string): string {
+  if (methods.length === 0) return fallback;
+  return [...methods.map((method) => methodBrand(method).title), offline].join(' · ');
 }
 
 /** Brand-forward display for the method picker: the title always names the gateway

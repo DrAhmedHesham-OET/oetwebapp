@@ -1161,7 +1161,8 @@ function BillingPageInner() {
   // proof-approved orders) is not a catalog row, so it's always appended in code for the
   // Payment filter only — raw provider webhook signals never originate from a manual path.
   const liveGatewayOptions = paymentGatewayCatalog.length > 0
-    ? paymentGatewayCatalog.map((gateway) => ({ id: gateway.name, label: gateway.label }))
+    // A gateway placed in several regions is listed once.
+    ? [...new Map(paymentGatewayCatalog.map((gateway): [string, { id: string; label: string }] => [gateway.name, { id: gateway.name, label: gateway.label }])).values()]
     : FALLBACK_GATEWAY_OPTIONS;
 
   const paymentFilterGroups: FilterGroup[] = [

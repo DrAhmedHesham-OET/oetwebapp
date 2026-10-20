@@ -584,7 +584,13 @@ public partial class LearnerService
                 [new ApiFieldError("priceId", "required", "Choose the plan or add-on you want to purchase.")]);
         }
 
-        var gatewayLabel = string.IsNullOrWhiteSpace(request.Gateway) ? PaymentGatewayNames.Whop : request.Gateway.Trim().ToLowerInvariant();
+        // No gateway sent: use the admin's MAIN gateway for the Global region (the checkout's default), not a fixed one.
+        var gatewayLabel = string.IsNullOrWhiteSpace(request.Gateway)
+            ? (paymentGatewayCatalog is null
+                ? null
+                : await paymentGatewayCatalog.GetMainGatewayAsync(PaymentGatewayRegions.Global, cancellationToken))
+                ?? PaymentGatewayNames.Whop
+            : request.Gateway.Trim().ToLowerInvariant();
 
         var normalizedAddOnCodes = NormalizeCodes(request.AddOnCodes);
         var idempotencyKey = NormalizeIdempotencyKey(request.IdempotencyKey);

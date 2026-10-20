@@ -107,10 +107,21 @@ export interface AvailablePaymentGatewaysResponse {
   gateways: string[];
   /** Rich metadata for the unified payment-method picker. Absent on older API builds. */
   methods?: PaymentMethodOption[];
+  /** The region this list belongs to. Absent on older API builds. */
+  region?: string;
+  /** The admin's MAIN gateway for the region (the first entry of `methods`). */
+  defaultGateway?: string | null;
 }
 
-export async function fetchAvailablePaymentGateways(): Promise<AvailablePaymentGatewaysResponse> {
-  return apiRequest<AvailablePaymentGatewaysResponse>('/v1/billing/payment-gateways');
+/** The checkout's two independently managed payment regions. */
+export type PaymentGatewayRegion = 'global' | 'egypt';
+
+/** `region` asks for exactly that region's gateways, in the admin's order (first = MAIN). */
+export async function fetchAvailablePaymentGateways(
+  region?: PaymentGatewayRegion,
+): Promise<AvailablePaymentGatewaysResponse> {
+  const query = region ? `?region=${encodeURIComponent(region)}` : '';
+  return apiRequest<AvailablePaymentGatewaysResponse>(`/v1/billing/payment-gateways${query}`);
 }
 
 // ── PayPal Expanded (embedded) checkout ──────────────────────────────────────

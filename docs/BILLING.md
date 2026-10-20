@@ -414,3 +414,23 @@ Rules, all keyed on the plan code via `Services/Entitlements/UltimateCoursePolic
 - **Cost reporting**: `/v1/admin/ai/usage/summary` `topUsers[]` carries `apiCostUsd` and `subscriptionCostUsd` per candidate
   (provider ids containing `-sub` are the Claude Max / Codex subscription routes).
 - Go-live: Admin > Billing > Pricing, set each plan visible + Active. See `docs/ULTIMATE-OET-COURSE.md` for the UAT checklist.
+
+## 12. Payment gateway layout (owner-controlled, 2026-10-21)
+
+Admin > People & Billing > Payments > **Gateways** is the only place the owner changes which card/wallet gateways candidates
+see, their order and the MAIN gateway. No deploy is needed; a save is live for the next checkout page load.
+
+- **Data.** `PaymentGatewayToggles` holds one row per gateway **placement**, unique on `(Name, Region)`. Region is `global`
+  (outside Egypt) or `egypt`; each region has its own ON/OFF, order and MAIN, so reordering Global never touches Egypt.
+  Credentials stay per gateway name in runtime settings and are shared by every placement.
+- **MAIN = first live gateway** of a region (enabled and configured), by `DisplayOrder`. There is no separate MAIN switch;
+  "Make MAIN" moves a gateway to the top. The stored `IsPrimary` column is only a mirror of that rule.
+- **Save.** `PUT /v1/admin/billing/payment-gateways/layout` `{ region, items:[{name,isEnabled}] }` replaces one region's order
+  and switches atomically and writes an audit event (`billing.payment_gateways.layout_saved`). `PATCH .../{name}` still
+  edits credentials and, with `region`, one placement.
+- **Candidate checkout.** `GET /v1/billing/payment-gateways?region=global|egypt` returns that region's live gateways in order;
+  the first carries the `MAIN` badge and is preselected. Without `region` the old detected-region behaviour is kept for older
+  clients. Pay inside Egypt shows its gateways (if any are on) above the manual InstaPay / Vodafone Cash / bank details.
+- **Never disrupts payments.** `IsEnabledAsync` (checkout and webhook gate) is true when the gateway is on in any region, and
+  turning a gateway off never deletes its keys. The migration `20270215100000_PaymentGatewayRegionPlacements` swaps the
+  factory order to Fawaterak first/MAIN, Whop second only while both rows still hold the factory values.

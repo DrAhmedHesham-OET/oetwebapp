@@ -366,24 +366,51 @@ public static class LearnerEndpoints
         // Configured + admin-enabled payment gateways. Lets the frontend offer only
         // the gateways that can actually create a checkout session, so a learner
         // never picks an option that would fail with a server error.
+        // ?region=global|egypt returns exactly that region's list (its own order and MAIN gateway, the
+        // first entry). Without it the caller is an older client: the detected region's list, with the
+        // Global gateways first for an Egypt-detected learner (the previous behaviour).
         billing.MapGet("/payment-gateways", async (
             HttpContext http,
             LearnerDbContext db,
             IRegionDetector regionDetector,
             IPaymentGatewayCatalog catalog,
+            [FromQuery] string? region,
             CancellationToken ct) =>
         {
-            var account = await db.AccountsForUser(http.UserId()).AsNoTracking()
-                .FirstOrDefaultAsync(ct);
-            var detection = regionDetector.Detect(
-                http, account?.Country, account?.PreferredRegion, account?.PreferredCurrency);
-            var region = string.Equals(detection.Region, BillingRegions.Egypt, StringComparison.OrdinalIgnoreCase)
-                ? PaymentGatewayRegions.Egypt
-                : PaymentGatewayRegions.Global;
+            IReadOnlyList<LearnerPaymentMethodDto> methods;
+            string effectiveRegion;
+            if (!string.IsNullOrWhiteSpace(region))
+            {
+                effectiveRegion = string.Equals(region.Trim(), PaymentGatewayRegions.Egypt, StringComparison.OrdinalIgnoreCase)
+                    ? PaymentGatewayRegions.Egypt
+                    : PaymentGatewayRegions.Global;
+                methods = await catalog.ListLearnerMethodsAsync(effectiveRegion, ct);
+            }
+            else
+            {
+                var account = await db.AccountsForUser(http.UserId()).AsNoTracking()
+                    .FirstOrDefaultAsync(ct);
+                var detection = regionDetector.Detect(
+                    http, account?.Country, account?.PreferredRegion, account?.PreferredCurrency);
+                effectiveRegion = string.Equals(detection.Region, BillingRegions.Egypt, StringComparison.OrdinalIgnoreCase)
+                    ? PaymentGatewayRegions.Egypt
+                    : PaymentGatewayRegions.Global;
 
-            var methods = await catalog.ListLearnerMethodsAsync(region, ct);
+                methods = await catalog.ListLearnerMethodsAsync(PaymentGatewayRegions.Global, ct);
+                if (effectiveRegion == PaymentGatewayRegions.Egypt)
+                {
+                    var known = methods.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    var egypt = await catalog.ListLearnerMethodsAsync(PaymentGatewayRegions.Egypt, ct);
+                    methods = methods
+                        .Concat(egypt.Where(m => !known.Contains(m.Name)).Select(m => m with { Badge = null, Recommended = false }))
+                        .ToList();
+                }
+            }
+
             return Results.Ok(new
             {
+                region = effectiveRegion,
+                defaultGateway = methods.FirstOrDefault()?.Name,
                 gateways = methods.Select(m => m.Name).ToList(),
                 methods = methods.Select(m => new
                 {

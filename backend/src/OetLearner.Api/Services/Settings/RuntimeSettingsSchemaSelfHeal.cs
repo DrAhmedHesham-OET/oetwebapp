@@ -316,7 +316,9 @@ CREATE TABLE IF NOT EXISTS ""PaymentGatewayToggles"" (
   ""UpdatedByAdminId"" character varying(64),
   CONSTRAINT ""PK_PaymentGatewayToggles"" PRIMARY KEY (""Id"")
 );
-CREATE UNIQUE INDEX IF NOT EXISTS ""IX_PaymentGatewayToggles_Name"" ON ""PaymentGatewayToggles"" (""Name"");
+-- one row per gateway PLACEMENT (Name + Region) -- sync with 20270215100000_PaymentGatewayRegionPlacements
+DROP INDEX IF EXISTS ""IX_PaymentGatewayToggles_Name"";
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_PaymentGatewayToggles_Name_Region"" ON ""PaymentGatewayToggles"" (""Name"", ""Region"");
 CREATE INDEX IF NOT EXISTS ""IX_PaymentGatewayToggles_Region_IsEnabled_DisplayOrder"" ON ""PaymentGatewayToggles"" (""Region"", ""IsEnabled"", ""DisplayOrder"");
 
 -- Firebase SMS OTP transport (not the login authority) -- sync with 20260922090000_AddFirebaseOtp

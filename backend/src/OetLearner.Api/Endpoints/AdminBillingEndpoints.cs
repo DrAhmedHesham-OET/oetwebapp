@@ -60,6 +60,8 @@ public static class AdminBillingEndpoints
         tax.MapPost("/", CreateTaxRegistration).WithAdminWrite("AdminBillingCatalogWrite");
 
         billing.MapGet("/payment-gateways", ListPaymentGateways);
+        // Registered before the {name} route so "layout" is never read as a gateway name.
+        billing.MapPut("/payment-gateways/layout", SavePaymentGatewayLayout).WithAdminWrite("AdminBillingCatalogWrite");
         billing.MapPatch("/payment-gateways/{name}", UpdatePaymentGateway).WithAdminWrite("AdminBillingCatalogWrite");
         billing.MapPost("/payment-gateways/{name}/ping", PingPaymentGateway).WithAdminWrite("AdminBillingCatalogWrite");
         // apply=false (default) is a read-only audit; apply=true PATCHes GBP plans only.
@@ -118,6 +120,31 @@ public static class AdminBillingEndpoints
 
     private static async Task<IResult> ListPaymentGateways(IPaymentGatewayCatalog catalog, CancellationToken ct)
         => Results.Ok(await catalog.ListAdminAsync(ct));
+
+    private static async Task<IResult> SavePaymentGatewayLayout(
+        AdminPaymentGatewayLayoutRequest request,
+        IPaymentGatewayCatalog catalog,
+        ClaimsPrincipal user,
+        CancellationToken ct)
+    {
+        try
+        {
+            var saved = await catalog.SaveLayoutAsync(
+                request,
+                user.FindFirstValue(ClaimTypes.NameIdentifier),
+                user.FindFirstValue(ClaimTypes.Name) ?? user.FindFirstValue(ClaimTypes.Email),
+                ct);
+            return Results.Ok(saved);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return new ApiErrorResult(404, "unknown_gateway", ex.Message);
+        }
+        catch (ArgumentException ex)
+        {
+            return new ApiErrorResult(400, "invalid_gateway_layout", ex.Message);
+        }
+    }
 
     private static async Task<IResult> UpdatePaymentGateway(
         string name,

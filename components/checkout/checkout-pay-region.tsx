@@ -16,8 +16,16 @@ interface CheckoutPayRegionProps {
   disabled?: boolean;
   /** AI/practice/mock packages (Products 30-47): instant online payment only. */
   hideOfflineRoutes?: boolean;
-  /** The card / PayPal flow rendered inside the "Pay globally" route. */
+  /**
+   * The card / wallet gateway picker and its on-page payment flow. Rendered inside the
+   * "Pay globally" route, and also inside "Pay inside Egypt" when `egyptHasGateways`.
+   */
   children: React.ReactNode;
+  /** The admin switched on at least one gateway for Inside Egypt: show the picker there too. */
+  egyptHasGateways?: boolean;
+  /** Route summaries, built from the admin's gateway order. */
+  globalSubtitle?: string;
+  egyptSubtitle?: string;
 }
 
 export function CheckoutPayRegion({
@@ -28,6 +36,9 @@ export function CheckoutPayRegion({
   disabled,
   hideOfflineRoutes,
   children,
+  egyptHasGateways,
+  globalSubtitle,
+  egyptSubtitle,
 }: CheckoutPayRegionProps) {
   if (hideOfflineRoutes) {
     return <div>{children}</div>;
@@ -42,14 +53,14 @@ export function CheckoutPayRegion({
           onClick={() => onChange('global')}
           icon={<Globe className="h-5 w-5" />}
           title="Pay globally"
-          subtitle="Whop, Fawaterak or UK bank transfer"
+          subtitle={globalSubtitle ?? 'Card, wallet or UK bank transfer'}
         />
         <RegionCard
           active={value === 'egypt'}
           onClick={() => onChange('egypt')}
           icon={<Landmark className="h-5 w-5" />}
           title="Pay inside Egypt"
-          subtitle="InstaPay · Vodafone Cash · bank"
+          subtitle={egyptSubtitle ?? 'InstaPay · Vodafone Cash · bank'}
         />
       </div>
 
@@ -61,7 +72,15 @@ export function CheckoutPayRegion({
             <UkBankTransfer uploadHref={manualPaymentHref} />
           </div>
         ) : (
-          <EgyptPaymentMethods egyptHref={egyptHref} disabled={disabled} />
+          <div className="space-y-4">
+            {egyptHasGateways ? (
+              <>
+                {children}
+                <Divider label="Or pay with a local method" />
+              </>
+            ) : null}
+            <EgyptPaymentMethods egyptHref={egyptHref} disabled={disabled} />
+          </div>
         )}
       </div>
     </div>

@@ -299,6 +299,24 @@ export interface AdminPaymentGatewayUpdateRequest {
   providerKey?: string | null;
   webhookSecret?: string | null;
   companyId?: string | null;
+  /** Which regional placement of the gateway to change; defaults to its Global placement. */
+  region?: 'global' | 'egypt';
+}
+
+export interface AdminPaymentGatewayLayoutItem {
+  name: string;
+  isEnabled: boolean;
+}
+
+/** Saves one region's complete order + ON/OFF. The first live gateway becomes MAIN. */
+export function saveAdminPaymentGatewayLayout(
+  region: 'global' | 'egypt',
+  items: AdminPaymentGatewayLayoutItem[],
+): Promise<AdminPaymentGatewayDto[]> {
+  return apiClient.put<AdminPaymentGatewayDto[]>('/v1/admin/billing/payment-gateways/layout', {
+    region,
+    items,
+  });
 }
 
 export function listAdminPaymentGateways(): Promise<AdminPaymentGatewayDto[]> {
