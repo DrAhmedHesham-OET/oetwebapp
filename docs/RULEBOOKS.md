@@ -40,7 +40,8 @@ rulebooks/
     └── medicine/rulebook.v1.json         # full speaking rulebook (medicine)
 ```
 
-Versioned ("v1.0.0"). New professions drop in as
+The `v1` in the filename never changes; the real version is the top-level `"version"` field inside each
+file (for example `2.5.0-cross-model-audit`). New professions drop in as
 `rulebooks/<kind>/<profession>/rulebook.v1.json` with no engine changes.
 
 ---
@@ -67,7 +68,8 @@ Tests: `lib/rulebook/*.test.ts` (152 assertions) were deleted 2026-10-08 with th
 
 | File | Responsibility |
 |---|---|
-| `RulebookLoader.cs` | `IRulebookLoader` — loads JSON from embedded resources (assembly-internal; no filesystem dependency on the server). |
+| `DbBackedRulebookLoader.cs` | The registered `IRulebookLoader`: serves the admin-published database version (Admin > Rulebooks) and falls back to `RulebookLoader` when none is published. Assessment criteria, state machines and tables stay JSON-only. |
+| `RulebookLoader.cs` | Loads JSON from embedded resources (assembly-internal; no filesystem dependency on the server); the fallback above. |
 | `WritingRuleEngine.cs` | Deterministic writing detectors (sole runtime; check-ids pinned in `lib/rulebook/check-ids.ts`). |
 | `SpeakingRuleEngine.cs` | Mirror of `speaking-rules.ts`. |
 | `AiGatewayService.cs` | **The only path to any AI model.** Holds `RulebookPromptBuilder`, the grounded-prompt contract, provider registry, and the refusal logic that blocks ungrounded prompts. |
@@ -101,6 +103,10 @@ Built by `AiGatewayService.BuildGroundedPrompt(ctx)` (.NET — the sole runtime 
 | Writing | US, QA            | 300/500 | C+ |
 | Writing | unknown           | default 350/500 | B |
 | Speaking | any              | 350/500 | B (universal) |
+
+The "unknown" row is prompt context only. The final Writing pass/fail never defaults: with no supported
+country `OetScoring.GradeWriting` / `gradeWriting` return `Passed = null` with `country_required` or
+`country_unsupported` (see [SCORING.md](SCORING.md) §1 Writing and §5).
 
 ### Gateway refusal
 

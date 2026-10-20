@@ -540,6 +540,15 @@ async function main(argv) {
     process.exit(1);
   }
 
+  // Agent domain maps: every path a map points at exists, so no agent follows a stale map.
+  const { agentMapFailures } = await import('../agent/verify-agent-maps.mjs');
+  const mapFailures = agentMapFailures(root);
+  for (const failure of mapFailures) console.error(`agent-maps: ${failure}`);
+  if (mapFailures.length) {
+    console.error('ship-gate FAILED (agent maps) - fix the path in docs/agent-maps/');
+    process.exit(1);
+  }
+
   if (!ci && !process.env.CI && !process.env.GITHUB_ACTIONS) {
     // Owner directive 2026-10-07: stale agent worktrees/branches are a hard failure.
     const { sweep } = await import('./branch-hygiene.mjs');

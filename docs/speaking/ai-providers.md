@@ -17,6 +17,10 @@ Source-of-truth registration in `backend/src/OetLearner.Api/Services/Seeding/Spe
 
 ## Speaking grading chain (owner directive 2026-09-30)
 
+> **Superseded at runtime.** `SpeakingGradeChain` now runs the saved `speaking.grade` pipeline plan from
+> Admin > AI Pipelines (built-in order since 2026-10-15: paid Anthropic API, Claude Max pool, Gemini; see
+> `AiPipelineModels.cs` and `AGENTS.md`). The L1/L2 chain below runs only when no pipeline store is wired.
+
 `speaking.grade` has exactly two gateway call sites (classic `SpeakingAiAssessmentService`, v1.1
 `SpeakingSimulationV11AssessmentService`); both go through `SpeakingGradeChain`:
 

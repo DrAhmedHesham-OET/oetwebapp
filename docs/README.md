@@ -7,6 +7,7 @@ a module sub-doc, or a dated record; check its date before trusting it.
 
 - [AGENTS.md](../AGENTS.md) — rules for agents: compute runs on GitHub Actions only, the ship/deploy loop, domain invariants.
 - [ARCHITECTURE.md](ARCHITECTURE.md) — repository map: where each concern lives and where new code goes.
+- [agent-maps/](agent-maps/README.md) — per-domain "where the truth lives" maps for coding agents (scoring and grounding, Writing, Speaking) and which source wins; `ship:gate` fails when a map path goes stale.
 - [README.md](../README.md) — stack, local URLs, desktop shell notes.
 - [CONTEXT.md](../CONTEXT.md) — domain glossary: canonical terms and the words to avoid.
 - [adr/](adr/) — decisions: hand-authored EF migrations (0001), scoring via canonical helpers (0002), AI via the grounded gateway (0003), media via `IFileStorage` (0004), [fleet manager and remote workers (0005)](adr/0005-fleet-manager-and-remote-workers.md).
