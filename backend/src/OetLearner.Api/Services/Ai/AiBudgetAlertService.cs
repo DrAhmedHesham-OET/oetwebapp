@@ -49,33 +49,14 @@ public sealed class AiBudgetAlertService(
                 var inserted = await InsertAlertIfNewAsync(db, scope, periodKey, threshold, ct);
                 if (inserted)
                 {
+                    // Owner directive 2026-10-21: the "AI budget threshold reached" admin
+                    // notification/email for the per-class and global daily budgets is switched
+                    // off. The ladder row and this log line stay, so the AI usage page still
+                    // shows what fired. The promotional-credit guard alert (AiCreditGuard) is a
+                    // separate signal and is unchanged.
                     logger.LogWarning(
-                        "AI budget threshold {ThresholdPct}% fired for scope {Scope} period {PeriodKey} (occupancy {Occupancy}/{Limit} = {Pct}%).",
+                        "AI budget threshold {ThresholdPct}% fired for scope {Scope} period {PeriodKey} (occupancy {Occupancy}/{Limit} = {Pct}%); admin notification suppressed.",
                         threshold, scope, periodKey, occupancy, limitUsd, pct);
-
-                    var notifications = dbScope.ServiceProvider.GetService<OetLearner.Api.Services.NotificationService>();
-                    if (notifications is not null)
-                    {
-                        // Separate AI-budget signal from billing/invoice failures:
-                        // previously this reused AdminBillingFailureAlert
-                        // ("Billing failures need attention"), so an AI-budget
-                        // threshold fired the billing-failure alarm even when
-                        // Failed Invoices = 0 in Billing Ops.
-                        await notifications.CreateForAdminsAsync(
-                            NotificationEventKey.AdminAiBudgetAlert,
-                            "ai_budget",
-                            scope,
-                            periodKey,
-                            new Dictionary<string, object?>
-                            {
-                                ["scope"] = scope,
-                                ["periodKey"] = periodKey,
-                                ["thresholdPct"] = threshold,
-                                ["occupancyUsd"] = occupancy,
-                                ["limitUsd"] = limitUsd,
-                            },
-                            ct);
-                    }
                 }
             }
         }
