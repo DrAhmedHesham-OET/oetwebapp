@@ -287,6 +287,15 @@ public sealed class PlacementSpeakingTask
     [JsonPropertyName("spontaneous_or_interactive")] public bool SpontaneousOrInteractive { get; set; }
     [JsonPropertyName("traits_scored")] public List<string> TraitsScored { get; set; } = new();
     [JsonPropertyName("topic_family")] public string? TopicFamily { get; set; }
+    /// <summary>Which complete set of the route's eight tasks this one belongs to: the pilot bank is "A"
+    /// (null reads as "A"); an alternate set comes from a content pack, so a retest is asked different
+    /// questions. A session is served ONE set, so the task types, weights and evidence rules are
+    /// unchanged. Never sent to the candidate.</summary>
+    [JsonPropertyName("form")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Form { get; set; }
+    /// <summary>The content pack this task came from; null for the pilot bank.</summary>
+    [JsonIgnore] public string? PackId { get; set; }
     [JsonPropertyName("prepSeconds")] public int PrepSeconds { get; set; } = 15;
     [JsonPropertyName("maxSpeakSeconds")] public int MaxSpeakSeconds { get; set; } = 45;
     [JsonPropertyName("allowsRerecord")] public bool AllowsRerecord { get; set; } = true;
@@ -314,8 +323,13 @@ public sealed class PlacementSpeakingTask
         copy.TraitsScored = new List<string>(TraitsScored);
         copy.AudioScript = null;
         copy.InterlocutorLine = null;
+        copy.Form = null;
         return copy;
     }
+
+    /// <summary>The set this task belongs to: "A" when the seed names none.</summary>
+    [JsonIgnore]
+    public string FormOrDefault => string.IsNullOrWhiteSpace(Form) ? PlacementForms.Default : Form!;
 }
 
 public sealed class PlacementWordGuidance

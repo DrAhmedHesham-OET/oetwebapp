@@ -48,6 +48,22 @@
         "expert_signoff": "pending",
         "notes": "Prompts are profession-neutral, supply any source text they refer to, and were audited by an independent reviewer whose findings were applied. No human expert has reviewed this pack and nothing in it is calibrated."
       }
+    },
+    {
+      "pack_id": "spk-form-b",
+      "file": "spk-form-b.json",
+      "sha256": "1da933108c1e82d0095ab8c689b34babf835e4d735f226ac8ccad0ee7f472d3b",
+      "title": "Speaking task set B (waiting for audio)",
+      "purpose": "A second complete set of the eight Speaking tasks for every route, so a retest is asked different questions. Task types, weights, deliveries, scored traits and task groups are identical to the pilot set. Four tasks per route are read or spoken from text; the four heard prompts (the sentence to repeat, the retell message and the two interaction lines) have no recording until a person makes a clip under Admin > Placement > Listening audio and accents, listens to it and approves it. A route serves this set only once all four have an approved clip.",
+      "authored": "2026-10-21",
+      "author": "Claude (AI-authored pilot content)",
+      "review": {
+        "key_rationale": "not_applicable",
+        "bias_cultural": "author_checked",
+        "audio_qc": "pending",
+        "expert_signoff": "pending",
+        "notes": "Prompts are profession-neutral and mirror the difficulty of their pilot twins by authoring intent. An independent reviewer compared every task with its pilot twin for difficulty, overlap, neutrality and mechanics, and every finding was applied before the SHA was recorded. No human expert has reviewed this pack and nothing in it is calibrated."
+      }
     }
   ]
 }

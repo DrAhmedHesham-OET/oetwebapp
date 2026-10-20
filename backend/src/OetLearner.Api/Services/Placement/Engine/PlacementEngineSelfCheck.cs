@@ -105,7 +105,9 @@ public static class PlacementEngineSelfCheck
         });
         Check("bank: Speaking prompt audio present where candidates must hear it", () =>
         {
+            // The pilot set ships its recordings; a pack set has none until a clip is approved (checked below).
             var missing = bank.SpeakingTasks
+                .Where(t => t.PackId == null)
                 .Where(t => !t.CandidateSeesText || t.Delivery.Contains("audio", StringComparison.Ordinal))
                 .Where(t => bank.Mp3PathFor(t.TaskId) == null)
                 .Select(t => t.TaskId)
@@ -209,10 +211,49 @@ public static class PlacementEngineSelfCheck
                 && wav.Length == 44 + 48000 && wav[0] == (byte)'R' && wav[8] == (byte)'W';
             return (ok, $"turns={turns.Count}, single={single.Count}, wav={wav.Length} bytes");
         });
-        Check("bank: eight Speaking tasks per route", () =>
+        Check("bank: eight Speaking tasks per route and set", () =>
         {
-            var bad = PlacementRoutes.All.Where(r => bank.SpeakingTasks.Count(t => t.Route == r) != 8).ToList();
-            return (bad.Count == 0, bad.Count == 0 ? "8 per route" : "routes off: " + string.Join(", ", bad));
+            var bad = new List<string>();
+            foreach (var route in PlacementRoutes.All)
+            {
+                var sets = bank.SpeakingTasks
+                    .Where(t => t.Route == route)
+                    .GroupBy(t => t.FormOrDefault, StringComparer.Ordinal)
+                    .ToList();
+                if (!sets.Any(g => g.Key == PlacementForms.Default)) bad.Add(route + " has no set " + PlacementForms.Default);
+                foreach (var set in sets)
+                {
+                    var interactionGroups = set
+                        .Where(t => t.TaskType == "simulated_interaction")
+                        .Select(t => t.TaskGroup)
+                        .Distinct(StringComparer.Ordinal)
+                        .Count();
+                    if (set.Count() != 8) bad.Add(route + " set " + set.Key + " holds " + set.Count());
+                    else if (interactionGroups != 1) bad.Add(route + " set " + set.Key + ": the two interaction turns are not one group");
+                }
+            }
+            return (bad.Count == 0, bad.Count == 0 ? "8 per route and set" : string.Join("; ", bad));
+        });
+        Check("retest: a candidate who met Speaking set A is asked another set once its recordings exist", () =>
+        {
+            var route = PlacementRoutes.B1B2;
+            var session = new PlacementSessionState
+            {
+                ActivePackIds = bank.PackReports.Where(r => r.Status == "loaded").Select(r => r.PackId).ToList(),
+            };
+            var hasAlternate = bank.SpeakingTasks.Any(t => t.Route == route && t.FormOrDefault != PlacementForms.Default && session.AllowsPack(t.PackId));
+            // No approved clip anywhere: a set whose heard prompts have no recording must not be offered.
+            var withoutClips = PlacementProductiveService.ChooseSpeakingForm(bank, session, route, _ => false);
+            foreach (var t in bank.SpeakingTasks.Where(t => t.Route == route && t.FormOrDefault == PlacementForms.Default))
+            {
+                session.PriorSeenTaskIds.Add(t.TaskId);
+            }
+            var retestWithoutClips = PlacementProductiveService.ChooseSpeakingForm(bank, session, route, _ => false);
+            var retestWithClips = PlacementProductiveService.ChooseSpeakingForm(bank, session, route, _ => true);
+            var ok = withoutClips == PlacementForms.Default
+                && retestWithoutClips == PlacementForms.Default
+                && (hasAlternate ? retestWithClips != PlacementForms.Default : retestWithClips == PlacementForms.Default);
+            return (ok, $"first attempt set {withoutClips}, retest without clips {retestWithoutClips}, retest with clips {retestWithClips}, alternate set {(hasAlternate ? "present" : "none")}");
         });
 
         // ── §4.1 locator ────────────────────────────────────────────────────
@@ -350,14 +391,14 @@ public static class PlacementEngineSelfCheck
 
         Check("evidence: three usable spontaneous Speaking responses at 3/3 -> measured upper band", () =>
         {
-            var tasks = bank.SpeakingTasks.Where(t => t.Route == PlacementRoutes.B1B2 && t.SpontaneousOrInteractive).Take(4).ToList();
+            var tasks = bank.SpeakingTasks.Where(t => t.Route == PlacementRoutes.B1B2 && t.PackId == null && t.SpontaneousOrInteractive).Take(4).ToList();
             var pairs = tasks.Select(t => (t, Rating("SPK", 3, 3, PlacementTraits.Speaking))).ToList();
             var decision = PlacementEvidenceRules.EvaluateSpeaking(pairs, PlacementRoutes.B1B2);
             return (decision.Status == "measured" && decision.Band == "B2", $"status={decision.Status}, band={decision.Band}, tasks={tasks.Count}");
         });
         Check("evidence: two usable Speaking responses -> insufficient evidence, never a band", () =>
         {
-            var tasks = bank.SpeakingTasks.Where(t => t.Route == PlacementRoutes.B1B2 && t.SpontaneousOrInteractive).Take(2).ToList();
+            var tasks = bank.SpeakingTasks.Where(t => t.Route == PlacementRoutes.B1B2 && t.PackId == null && t.SpontaneousOrInteractive).Take(2).ToList();
             var pairs = tasks.Select(t => (t, Rating("SPK", 4, 4, PlacementTraits.Speaking))).ToList();
             var decision = PlacementEvidenceRules.EvaluateSpeaking(pairs, PlacementRoutes.B1B2);
             return (decision.Status == "insufficient_evidence" && decision.Band == null, $"status={decision.Status}");
@@ -484,7 +525,7 @@ public static class PlacementEngineSelfCheck
         });
         Check("evidence: five-trait and six-trait ratings are both read, never mixed up", () =>
         {
-            var speaking = bank.SpeakingTasks.Where(t => t.Route == PlacementRoutes.B1B2 && t.SpontaneousOrInteractive).Take(4).ToList();
+            var speaking = bank.SpeakingTasks.Where(t => t.Route == PlacementRoutes.B1B2 && t.PackId == null && t.SpontaneousOrInteractive).Take(4).ToList();
             var legacy = PlacementEvidenceRules.EvaluateSpeaking(speaking.Select(t => (t, Rating("SPK", 3, 3, PlacementTraits.SpeakingLegacy))).ToList(), PlacementRoutes.B1B2);
             var current = PlacementEvidenceRules.EvaluateSpeaking(speaking.Select(t => (t, Rating("SPK", 3, 3, PlacementTraits.Speaking))).ToList(), PlacementRoutes.B1B2);
             var writing = bank.WritingTasks.Where(t => t.Route == PlacementRoutes.B1B2 && t.ScoredInWritingLevel && t.FormOrDefault == PlacementForms.Default).ToList();

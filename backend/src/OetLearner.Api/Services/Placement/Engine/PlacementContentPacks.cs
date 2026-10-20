@@ -72,6 +72,7 @@ public sealed class PlacementPackFile
     [JsonPropertyName("reading_stimuli")] public List<PlacementReadingStimulus> ReadingStimuli { get; set; } = new();
     [JsonPropertyName("listening_stimuli")] public List<PlacementListeningStimulus> ListeningStimuli { get; set; } = new();
     [JsonPropertyName("writing_tasks")] public List<PlacementWritingTask> WritingTasks { get; set; } = new();
+    [JsonPropertyName("speaking_tasks")] public List<PlacementSpeakingTask> SpeakingTasks { get; set; } = new();
     [JsonPropertyName("keys")] public Dictionary<string, PlacementPackKey> Keys { get; set; } = new();
     /// <summary>Produced-audio facts for Listening stimuli of this pack (duration). A stimulus without them
     /// (or without its mp3) is held back by the boot-time audio check, never served silent.</summary>
@@ -89,7 +90,7 @@ public sealed class PlacementPackReport
     /// <summary>"loaded" | "skipped".</summary>
     [JsonPropertyName("status")] public string Status { get; set; } = "skipped";
     [JsonPropertyName("problems")] public List<string> Problems { get; set; } = new();
-    /// <summary>LS / RD / RD_stimuli / LSN / LSN_stimuli / WRT counts of a loaded pack.</summary>
+    /// <summary>LS / RD / RD_stimuli / LSN / LSN_stimuli / WRT / SPK counts of a loaded pack.</summary>
     [JsonPropertyName("counts")] public Dictionary<string, int> Counts { get; set; } = new();
     [JsonPropertyName("review")] public PlacementPackReview Review { get; set; } = new();
 }
@@ -201,6 +202,7 @@ public static class PlacementPackLoader
             ["LSN"] = pack.Items.Count(i => i.Module == PlacementModules.Listening),
             ["LSN_stimuli"] = pack.ListeningStimuli.Count,
             ["WRT"] = pack.WritingTasks.Count,
+            ["SPK"] = pack.SpeakingTasks.Count,
         };
         return counts;
     }
@@ -260,6 +262,7 @@ public static class PlacementPackLoader
         pack.ReadingStimuli ??= new List<PlacementReadingStimulus>();
         pack.ListeningStimuli ??= new List<PlacementListeningStimulus>();
         pack.WritingTasks ??= new List<PlacementWritingTask>();
+        pack.SpeakingTasks ??= new List<PlacementSpeakingTask>();
         pack.Keys ??= new Dictionary<string, PlacementPackKey>();
         pack.Media ??= new Dictionary<string, PlacementMediaAsset>();
         return pack;
@@ -279,7 +282,7 @@ public static class PlacementPackLoader
         {
             Problem("pack_id in the file (" + pack.PackId + ") does not match the index (" + entry.PackId + ")");
         }
-        if (pack.Items.Count + pack.ReadingStimuli.Count + pack.ListeningStimuli.Count + pack.WritingTasks.Count == 0)
+        if (pack.Items.Count + pack.ReadingStimuli.Count + pack.ListeningStimuli.Count + pack.WritingTasks.Count + pack.SpeakingTasks.Count == 0)
         {
             Problem("the pack holds no content");
         }
@@ -484,6 +487,96 @@ public static class PlacementPackLoader
             if (!have.SequenceEqual(wanted, StringComparer.Ordinal))
             {
                 Problem("form " + parts[1] + " on route " + route + " must hold exactly one task of each type: " + string.Join(", ", wanted));
+            }
+        }
+
+        // ── Speaking task sets ──────────────────────────────────────────────
+        // An alternate Speaking set is built exactly like the pilot's: per route the same eight tasks (type and
+        // turn), each with the weight, delivery, spontaneity and scored traits of its pilot twin, so the
+        // evidence rules never depend on the set. A pack ships no prompt recording: a task that is heard has a
+        // script, and its clip is made and approved in the audio studio before the set is offered.
+        var pilotSpeaking = bank.SpeakingTasks.Where(t => t.PackId == null).ToList();
+        var speakingIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var task in pack.SpeakingTasks)
+        {
+            var taskId = task.TaskId ?? string.Empty;
+            if (taskId.Length == 0 || taskId.Length > 64 || !taskId.StartsWith("SPK-", StringComparison.Ordinal))
+            {
+                Problem("a Speaking task has no usable task_id (it starts with SPK-)");
+                continue;
+            }
+            if (takenTasks.Contains(taskId) || !speakingIds.Add(taskId)) Problem(taskId + ": task_id already used");
+            if (PlacementRoutes.Index(task.Route ?? string.Empty) < 0)
+            {
+                Problem(taskId + ": unknown route '" + task.Route + "'");
+                continue;
+            }
+            if (string.IsNullOrWhiteSpace(task.Form) || string.Equals(task.Form, PlacementForms.Default, StringComparison.Ordinal))
+            {
+                Problem(taskId + ": an alternate task needs a form other than " + PlacementForms.Default);
+            }
+            if (string.IsNullOrWhiteSpace(task.Prompt) || task.Prompt.Length > 1500) Problem(taskId + ": the prompt is empty or too long");
+            if (string.IsNullOrWhiteSpace(task.TaskGroup)) Problem(taskId + ": the task needs a task_group");
+            if (task.Audio != null) Problem(taskId + ": a pack Speaking task ships no recording (its clip is made and approved in the audio studio)");
+
+            var twin = pilotSpeaking.FirstOrDefault(p =>
+                string.Equals(p.Route, task.Route, StringComparison.Ordinal)
+                && string.Equals(p.TaskType, task.TaskType, StringComparison.Ordinal)
+                && p.Turn == task.Turn);
+            if (twin == null)
+            {
+                Problem(taskId + ": the pilot bank has no '" + task.TaskType + "' task (turn "
+                    + (task.Turn?.ToString(CultureInfo.InvariantCulture) ?? "none") + ") on route '" + task.Route + "' to match");
+                continue;
+            }
+            if (Math.Abs(task.Weight - twin.Weight) > 1e-9) Problem(taskId + ": the weight differs from the pilot task of this type");
+            if (!string.Equals(task.Delivery, twin.Delivery, StringComparison.Ordinal)) Problem(taskId + ": the delivery differs from the pilot task of this type");
+            if (task.SpontaneousOrInteractive != twin.SpontaneousOrInteractive) Problem(taskId + ": spontaneous_or_interactive differs from the pilot task of this type");
+            if (task.CandidateSeesText != twin.CandidateSeesText) Problem(taskId + ": candidate_sees_text differs from the pilot task of this type");
+            if (!(task.TraitsScored ?? new List<string>()).SequenceEqual(twin.TraitsScored, StringComparer.Ordinal)) Problem(taskId + ": the scored traits differ from the pilot task of this type");
+
+            switch (task.Delivery)
+            {
+                case "audio_only_repeat":
+                    if (string.IsNullOrWhiteSpace(task.AudioScript) || task.AudioScript.Length > 600) Problem(taskId + ": a heard-only task needs an audio_script of at most 600 characters");
+                    break;
+                case "audio_then_speak":
+                    if (string.IsNullOrWhiteSpace(task.AudioScript) || task.AudioScript.Length > 600) Problem(taskId + ": a retell task needs an audio_script of at most 600 characters");
+                    else if (!task.Prompt.Contains(task.AudioScript, StringComparison.Ordinal)) Problem(taskId + ": the prompt must quote the audio_script, so the script can be taken out of what the candidate reads");
+                    break;
+                case "interlocutor_audio_then_speak":
+                    if (string.IsNullOrWhiteSpace(task.InterlocutorLine) || task.InterlocutorLine.Length > 600) Problem(taskId + ": an interaction turn needs an interlocutor_line of at most 600 characters");
+                    break;
+            }
+        }
+        foreach (var group in pack.SpeakingTasks
+                     .Where(t => PlacementRoutes.Index(t.Route ?? string.Empty) >= 0)
+                     .GroupBy(t => t.Route + "|" + (t.Form ?? string.Empty), StringComparer.Ordinal))
+        {
+            var parts = group.Key.Split('|');
+            var route = parts[0];
+            string Shape(string taskType, int? turn) => taskType + "|" + (turn?.ToString(CultureInfo.InvariantCulture) ?? string.Empty);
+            var wanted = pilotSpeaking
+                .Where(p => string.Equals(p.Route, route, StringComparison.Ordinal))
+                .Select(p => Shape(p.TaskType, p.Turn))
+                .OrderBy(x => x, StringComparer.Ordinal)
+                .ToList();
+            var have = group.Select(t => Shape(t.TaskType, t.Turn)).OrderBy(x => x, StringComparer.Ordinal).ToList();
+            if (!have.SequenceEqual(wanted, StringComparer.Ordinal))
+            {
+                Problem("Speaking form " + parts[1] + " on route " + route + " must hold exactly the pilot's tasks: " + string.Join(", ", wanted));
+                continue;
+            }
+            // The two interaction turns are one independent piece of evidence (one group); every other task is its own.
+            var byGroup = group.GroupBy(t => t.TaskGroup ?? string.Empty, StringComparer.Ordinal).ToList();
+            var shared = byGroup.Where(g => g.Count() > 1).ToList();
+            var sharedOk = shared.Count == 1
+                && shared[0].Count() == 2
+                && shared[0].All(t => string.Equals(t.TaskType, "simulated_interaction", StringComparison.Ordinal))
+                && byGroup.Count == group.Count() - 1;
+            if (!sharedOk)
+            {
+                Problem("Speaking form " + parts[1] + " on route " + route + ": the two interaction turns must share one task_group and every other task needs its own");
             }
         }
 

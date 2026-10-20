@@ -1,0 +1,1296 @@
+{
+  "pack_id": "spk-form-b",
+  "version": "1.0.0",
+  "speaking_tasks": [
+    {
+      "task_id": "SPK-B-PreA1A1-OR",
+      "module": "SPK",
+      "route": "PreA1-A1",
+      "route_bands": [
+        "Pre-A1",
+        "A1"
+      ],
+      "label": "Oral Reading",
+      "prompt": "I am Sam. I have a red bag and a pen.",
+      "task_type": "oral_reading",
+      "weight": 0.1,
+      "spontaneous_or_interactive": false,
+      "delivery": "text_read_aloud",
+      "traits_scored": [
+        "intelligibility",
+        "fluency"
+      ],
+      "topic_family": "belongings",
+      "turn": null,
+      "task_group": "SPK-B-PreA1A1-OR",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-PreA1A1-SR",
+      "module": "SPK",
+      "route": "PreA1-A1",
+      "route_bands": [
+        "Pre-A1",
+        "A1"
+      ],
+      "label": "Sentence Reconstruction - candidate hears but does not read",
+      "prompt": "Lunch is at twelve.",
+      "task_type": "sentence_reconstruction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": false,
+      "delivery": "audio_only_repeat",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "communication"
+      ],
+      "topic_family": "lunch_time",
+      "turn": null,
+      "task_group": "SPK-B-PreA1A1-SR",
+      "candidate_sees_text": false,
+      "form": "B",
+      "audio_script": "Lunch is at twelve."
+    },
+    {
+      "task_id": "SPK-B-PreA1A1-FS",
+      "module": "SPK",
+      "route": "PreA1-A1",
+      "route_bands": [
+        "Pre-A1",
+        "A1"
+      ],
+      "label": "Functional Situation",
+      "prompt": "You are in a shop. Ask where the milk is.",
+      "task_type": "functional_situation",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "shop_question",
+      "turn": null,
+      "task_group": "SPK-B-PreA1A1-FS",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-PreA1A1-RT",
+      "module": "SPK",
+      "route": "PreA1-A1",
+      "route_bands": [
+        "Pre-A1",
+        "A1"
+      ],
+      "label": "Retell / Summarise",
+      "prompt": "You hear: \"Ali has a cat. It is brown and very small.\" Tell me what you remember.",
+      "task_type": "retell_summarise",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "pet_description",
+      "turn": null,
+      "task_group": "SPK-B-PreA1A1-RT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "audio_script": "Ali has a cat. It is brown and very small."
+    },
+    {
+      "task_id": "SPK-B-PreA1A1-ER1",
+      "module": "SPK",
+      "route": "PreA1-A1",
+      "route_bands": [
+        "Pre-A1",
+        "A1"
+      ],
+      "label": "Extended Response 1",
+      "prompt": "Tell us three simple things about your family or your friends.",
+      "task_type": "extended_response",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "family_friends",
+      "turn": null,
+      "task_group": "SPK-B-PreA1A1-ER1",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-PreA1A1-ER2",
+      "module": "SPK",
+      "route": "PreA1-A1",
+      "route_bands": [
+        "Pre-A1",
+        "A1"
+      ],
+      "label": "Extended Response 2",
+      "prompt": "Tell us about one thing you do every morning. Say what it is and when you do it.",
+      "task_type": "extended_response",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "morning_routine",
+      "turn": null,
+      "task_group": "SPK-B-PreA1A1-ER2",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-PreA1A1-INT1",
+      "module": "SPK",
+      "route": "PreA1-A1",
+      "route_bands": [
+        "Pre-A1",
+        "A1"
+      ],
+      "label": "Simulated Interaction - Turn 1",
+      "prompt": "A friend asks: \"Where do you want to go on Saturday?\" Say a place and a time.",
+      "task_type": "simulated_interaction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": true,
+      "delivery": "interlocutor_audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "weekend_plan",
+      "turn": 1,
+      "task_group": "SPK-B-PreA1A1-INT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "interlocutor_line": "Where do you want to go on Saturday?"
+    },
+    {
+      "task_id": "SPK-B-PreA1A1-INT2",
+      "module": "SPK",
+      "route": "PreA1-A1",
+      "route_bands": [
+        "Pre-A1",
+        "A1"
+      ],
+      "label": "Simulated Interaction - Turn 2",
+      "prompt": "Follow-up: \"That place is closed. Where else can we go?\" Respond again.",
+      "task_type": "simulated_interaction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": true,
+      "delivery": "interlocutor_audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "weekend_plan",
+      "turn": 2,
+      "task_group": "SPK-B-PreA1A1-INT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "interlocutor_line": "That place is closed. Where else can we go?"
+    },
+    {
+      "task_id": "SPK-B-A1A2-OR",
+      "module": "SPK",
+      "route": "A1-A2",
+      "route_bands": [
+        "A1",
+        "A2"
+      ],
+      "label": "Oral Reading",
+      "prompt": "My sister lives in another city, so we talk on the phone every Sunday.",
+      "task_type": "oral_reading",
+      "weight": 0.1,
+      "spontaneous_or_interactive": false,
+      "delivery": "text_read_aloud",
+      "traits_scored": [
+        "intelligibility",
+        "fluency"
+      ],
+      "topic_family": "family_calls",
+      "turn": null,
+      "task_group": "SPK-B-A1A2-OR",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-A1A2-SR",
+      "module": "SPK",
+      "route": "A1-A2",
+      "route_bands": [
+        "A1",
+        "A2"
+      ],
+      "label": "Sentence Reconstruction - candidate hears but does not read",
+      "prompt": "The next train leaves from platform four.",
+      "task_type": "sentence_reconstruction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": false,
+      "delivery": "audio_only_repeat",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "communication"
+      ],
+      "topic_family": "station_platform",
+      "turn": null,
+      "task_group": "SPK-B-A1A2-SR",
+      "candidate_sees_text": false,
+      "form": "B",
+      "audio_script": "The next train leaves from platform four."
+    },
+    {
+      "task_id": "SPK-B-A1A2-FS",
+      "module": "SPK",
+      "route": "A1-A2",
+      "route_bands": [
+        "A1",
+        "A2"
+      ],
+      "label": "Functional Situation",
+      "prompt": "You ordered a meal an hour ago, but it has not arrived. Call the restaurant and ask when it will come.",
+      "task_type": "functional_situation",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "late_meal",
+      "turn": null,
+      "task_group": "SPK-B-A1A2-FS",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-A1A2-RT",
+      "module": "SPK",
+      "route": "A1-A2",
+      "route_bands": [
+        "A1",
+        "A2"
+      ],
+      "label": "Retell / Summarise",
+      "prompt": "You hear: \"The city tour leaves at nine on Saturday, but you should arrive ten minutes early.\" Summarise the information.",
+      "task_type": "retell_summarise",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "city_tour",
+      "turn": null,
+      "task_group": "SPK-B-A1A2-RT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "audio_script": "The city tour leaves at nine on Saturday, but you should arrive ten minutes early."
+    },
+    {
+      "task_id": "SPK-B-A1A2-ER1",
+      "module": "SPK",
+      "route": "A1-A2",
+      "route_bands": [
+        "A1",
+        "A2"
+      ],
+      "label": "Extended Response 1",
+      "prompt": "Describe your favourite meal. What is in it, who makes it, and when do you eat it?",
+      "task_type": "extended_response",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "favourite_meal",
+      "turn": null,
+      "task_group": "SPK-B-A1A2-ER1",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-A1A2-ER2",
+      "module": "SPK",
+      "route": "A1-A2",
+      "route_bands": [
+        "A1",
+        "A2"
+      ],
+      "label": "Extended Response 2",
+      "prompt": "Tell us about a time you were late. What happened and what did you do?",
+      "task_type": "extended_response",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "being_late",
+      "turn": null,
+      "task_group": "SPK-B-A1A2-ER2",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-A1A2-INT1",
+      "module": "SPK",
+      "route": "A1-A2",
+      "route_bands": [
+        "A1",
+        "A2"
+      ],
+      "label": "Simulated Interaction - Turn 1",
+      "prompt": "A friend says: \"I want to save some money, but I spend too much on coffee.\" Give one suggestion.",
+      "task_type": "simulated_interaction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": true,
+      "delivery": "interlocutor_audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "saving_money",
+      "turn": 1,
+      "task_group": "SPK-B-A1A2-INT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "interlocutor_line": "I want to save some money, but I spend too much on coffee."
+    },
+    {
+      "task_id": "SPK-B-A1A2-INT2",
+      "module": "SPK",
+      "route": "A1-A2",
+      "route_bands": [
+        "A1",
+        "A2"
+      ],
+      "label": "Simulated Interaction - Turn 2",
+      "prompt": "Follow-up: \"I love coffee. What else could I do?\" Respond again.",
+      "task_type": "simulated_interaction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": true,
+      "delivery": "interlocutor_audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "saving_money",
+      "turn": 2,
+      "task_group": "SPK-B-A1A2-INT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "interlocutor_line": "I love coffee. What else could I do?"
+    },
+    {
+      "task_id": "SPK-B-A2B1-OR",
+      "module": "SPK",
+      "route": "A2-B1",
+      "route_bands": [
+        "A2",
+        "B1"
+      ],
+      "label": "Oral Reading",
+      "prompt": "The museum will open late on Monday, so visitors can come after work.",
+      "task_type": "oral_reading",
+      "weight": 0.1,
+      "spontaneous_or_interactive": false,
+      "delivery": "text_read_aloud",
+      "traits_scored": [
+        "intelligibility",
+        "fluency"
+      ],
+      "topic_family": "museum_hours",
+      "turn": null,
+      "task_group": "SPK-B-A2B1-OR",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-A2B1-SR",
+      "module": "SPK",
+      "route": "A2-B1",
+      "route_bands": [
+        "A2",
+        "B1"
+      ],
+      "label": "Sentence Reconstruction - candidate hears but does not read",
+      "prompt": "If the train is late, we will send you a message.",
+      "task_type": "sentence_reconstruction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": false,
+      "delivery": "audio_only_repeat",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "communication"
+      ],
+      "topic_family": "train_delay",
+      "turn": null,
+      "task_group": "SPK-B-A2B1-SR",
+      "candidate_sees_text": false,
+      "form": "B",
+      "audio_script": "If the train is late, we will send you a message."
+    },
+    {
+      "task_id": "SPK-B-A2B1-FS",
+      "module": "SPK",
+      "route": "A2-B1",
+      "route_bands": [
+        "A2",
+        "B1"
+      ],
+      "label": "Functional Situation",
+      "prompt": "A friend invites you to the cinema this weekend, but you cannot go. Decline politely, give a reason, and suggest another plan.",
+      "task_type": "functional_situation",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "invitation_decline",
+      "turn": null,
+      "task_group": "SPK-B-A2B1-FS",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-A2B1-RT",
+      "module": "SPK",
+      "route": "A2-B1",
+      "route_bands": [
+        "A2",
+        "B1"
+      ],
+      "label": "Retell / Summarise",
+      "prompt": "You hear a short message: \"The gym will close for repairs next week. Members can use the sports centre pool for free.\" Summarise the key point in your own words.",
+      "task_type": "retell_summarise",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "gym_closure",
+      "turn": null,
+      "task_group": "SPK-B-A2B1-RT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "audio_script": "The gym will close for repairs next week. Members can use the sports centre pool for free."
+    },
+    {
+      "task_id": "SPK-B-A2B1-ER1",
+      "module": "SPK",
+      "route": "A2-B1",
+      "route_bands": [
+        "A2",
+        "B1"
+      ],
+      "label": "Extended Response 1",
+      "prompt": "Is it better to live in a big city or a small town? Explain your view and give an example.",
+      "task_type": "extended_response",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "city_or_town",
+      "turn": null,
+      "task_group": "SPK-B-A2B1-ER1",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-A2B1-ER2",
+      "module": "SPK",
+      "route": "A2-B1",
+      "route_bands": [
+        "A2",
+        "B1"
+      ],
+      "label": "Extended Response 2",
+      "prompt": "Describe a useful skill you have learned. How did you learn it, and how do you use it now?",
+      "task_type": "extended_response",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "useful_skill",
+      "turn": null,
+      "task_group": "SPK-B-A2B1-ER2",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-A2B1-INT1",
+      "module": "SPK",
+      "route": "A2-B1",
+      "route_bands": [
+        "A2",
+        "B1"
+      ],
+      "label": "Simulated Interaction - Turn 1",
+      "prompt": "A shop assistant says: \"Sorry, we do not have that jacket in your size.\" Respond appropriately.",
+      "task_type": "simulated_interaction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": true,
+      "delivery": "interlocutor_audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "shop_size",
+      "turn": 1,
+      "task_group": "SPK-B-A2B1-INT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "interlocutor_line": "Sorry, we do not have that jacket in your size."
+    },
+    {
+      "task_id": "SPK-B-A2B1-INT2",
+      "module": "SPK",
+      "route": "A2-B1",
+      "route_bands": [
+        "A2",
+        "B1"
+      ],
+      "label": "Simulated Interaction - Turn 2",
+      "prompt": "Follow-up: \"We can order it for next week.\" Respond again and say what you would like to do.",
+      "task_type": "simulated_interaction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": true,
+      "delivery": "interlocutor_audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "shop_size",
+      "turn": 2,
+      "task_group": "SPK-B-A2B1-INT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "interlocutor_line": "We can order it for next week."
+    },
+    {
+      "task_id": "SPK-B-B1B2-OR",
+      "module": "SPK",
+      "route": "B1-B2",
+      "route_bands": [
+        "B1",
+        "B2"
+      ],
+      "label": "Oral Reading",
+      "prompt": "Although many shops now sell online, some customers still prefer to see products before they buy them.",
+      "task_type": "oral_reading",
+      "weight": 0.1,
+      "spontaneous_or_interactive": false,
+      "delivery": "text_read_aloud",
+      "traits_scored": [
+        "intelligibility",
+        "fluency"
+      ],
+      "topic_family": "online_shopping",
+      "turn": null,
+      "task_group": "SPK-B-B1B2-OR",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-B1B2-SR",
+      "module": "SPK",
+      "route": "B1-B2",
+      "route_bands": [
+        "B1",
+        "B2"
+      ],
+      "label": "Sentence Reconstruction - candidate hears but does not read",
+      "prompt": "The committee agreed to extend the deadline if every team submits a progress report.",
+      "task_type": "sentence_reconstruction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": false,
+      "delivery": "audio_only_repeat",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "communication"
+      ],
+      "topic_family": "deadline_extension",
+      "turn": null,
+      "task_group": "SPK-B-B1B2-SR",
+      "candidate_sees_text": false,
+      "form": "B",
+      "audio_script": "The committee agreed to extend the deadline if every team submits a progress report."
+    },
+    {
+      "task_id": "SPK-B-B1B2-FS",
+      "module": "SPK",
+      "route": "B1-B2",
+      "route_bands": [
+        "B1",
+        "B2"
+      ],
+      "label": "Functional Situation",
+      "prompt": "Your evening class is being moved to the morning. Explain why this is difficult for you and suggest a fair alternative.",
+      "task_type": "functional_situation",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "class_time_change",
+      "turn": null,
+      "task_group": "SPK-B-B1B2-FS",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-B1B2-RT",
+      "module": "SPK",
+      "route": "B1-B2",
+      "route_bands": [
+        "B1",
+        "B2"
+      ],
+      "label": "Retell / Summarise",
+      "prompt": "You hear: \"A city library started opening on Sunday mornings. Visitor numbers doubled, but staff found it hard to cover the extra hours. The council will review the pilot after three months.\" Summarise the message and its implication.",
+      "task_type": "retell_summarise",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "sunday_library",
+      "turn": null,
+      "task_group": "SPK-B-B1B2-RT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "audio_script": "A city library started opening on Sunday mornings. Visitor numbers doubled, but staff found it hard to cover the extra hours. The council will review the pilot after three months."
+    },
+    {
+      "task_id": "SPK-B-B1B2-ER1",
+      "module": "SPK",
+      "route": "B1-B2",
+      "route_bands": [
+        "B1",
+        "B2"
+      ],
+      "label": "Extended Response 1",
+      "prompt": "Should schools teach practical skills such as cooking and budgeting? Discuss one benefit, one difficulty and your view.",
+      "task_type": "extended_response",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "practical_skills_school",
+      "turn": null,
+      "task_group": "SPK-B-B1B2-ER1",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-B1B2-ER2",
+      "module": "SPK",
+      "route": "B1-B2",
+      "route_bands": [
+        "B1",
+        "B2"
+      ],
+      "label": "Extended Response 2",
+      "prompt": "Some people like to plan every detail of a trip; others prefer to decide as they go. Which do you prefer, and why?",
+      "task_type": "extended_response",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "travel_planning",
+      "turn": null,
+      "task_group": "SPK-B-B1B2-ER2",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-B1B2-INT1",
+      "module": "SPK",
+      "route": "B1-B2",
+      "route_bands": [
+        "B1",
+        "B2"
+      ],
+      "label": "Simulated Interaction - Turn 1",
+      "prompt": "A friend says: \"I think we should cook at home more, because eating out is expensive and slow.\" Respond with your view.",
+      "task_type": "simulated_interaction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": true,
+      "delivery": "interlocutor_audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "cooking_at_home",
+      "turn": 1,
+      "task_group": "SPK-B-B1B2-INT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "interlocutor_line": "I think we should cook at home more, because eating out is expensive and slow."
+    },
+    {
+      "task_id": "SPK-B-B1B2-INT2",
+      "module": "SPK",
+      "route": "B1-B2",
+      "route_bands": [
+        "B1",
+        "B2"
+      ],
+      "label": "Simulated Interaction - Turn 2",
+      "prompt": "Follow-up: \"What would you suggest for busy people?\" Give a concrete suggestion.",
+      "task_type": "simulated_interaction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": true,
+      "delivery": "interlocutor_audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "cooking_at_home",
+      "turn": 2,
+      "task_group": "SPK-B-B1B2-INT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "interlocutor_line": "What would you suggest for busy people?"
+    },
+    {
+      "task_id": "SPK-B-B2C1-OR",
+      "module": "SPK",
+      "route": "B2-C1",
+      "route_bands": [
+        "B2",
+        "C1"
+      ],
+      "label": "Oral Reading",
+      "prompt": "Public debate often assumes that more choice is always better, although too many options can make decisions harder.",
+      "task_type": "oral_reading",
+      "weight": 0.1,
+      "spontaneous_or_interactive": false,
+      "delivery": "text_read_aloud",
+      "traits_scored": [
+        "intelligibility",
+        "fluency"
+      ],
+      "topic_family": "choice_overload",
+      "turn": null,
+      "task_group": "SPK-B-B2C1-OR",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-B2C1-SR",
+      "module": "SPK",
+      "route": "B2-C1",
+      "route_bands": [
+        "B2",
+        "C1"
+      ],
+      "label": "Sentence Reconstruction - candidate hears but does not read",
+      "prompt": "The new policy has been widely welcomed, although some residents remain concerned about the cost.",
+      "task_type": "sentence_reconstruction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": false,
+      "delivery": "audio_only_repeat",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "communication"
+      ],
+      "topic_family": "policy_welcome",
+      "turn": null,
+      "task_group": "SPK-B-B2C1-SR",
+      "candidate_sees_text": false,
+      "form": "B",
+      "audio_script": "The new policy has been widely welcomed, although some residents remain concerned about the cost."
+    },
+    {
+      "task_id": "SPK-B-B2C1-FS",
+      "module": "SPK",
+      "route": "B2-C1",
+      "route_bands": [
+        "B2",
+        "C1"
+      ],
+      "label": "Functional Situation",
+      "prompt": "A colleague presents a chart that makes a small improvement look dramatic. Raise the concern constructively and suggest a clearer way to present the data.",
+      "task_type": "functional_situation",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "chart_presentation",
+      "turn": null,
+      "task_group": "SPK-B-B2C1-FS",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-B2C1-RT",
+      "module": "SPK",
+      "route": "B2-C1",
+      "route_bands": [
+        "B2",
+        "C1"
+      ],
+      "label": "Retell / Summarise",
+      "prompt": "You hear: \"A company replaced its annual performance review with short quarterly check-ins. Managers said conversations became more honest, but some staff found the feedback too frequent. The company will keep them and let staff choose how often to meet.\" Summarise both the finding and the response.",
+      "task_type": "retell_summarise",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "performance_checkins",
+      "turn": null,
+      "task_group": "SPK-B-B2C1-RT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "audio_script": "A company replaced its annual performance review with short quarterly check-ins. Managers said conversations became more honest, but some staff found the feedback too frequent. The company will keep them and let staff choose how often to meet."
+    },
+    {
+      "task_id": "SPK-B-B2C1-ER1",
+      "module": "SPK",
+      "route": "B2-C1",
+      "route_bands": [
+        "B2",
+        "C1"
+      ],
+      "label": "Extended Response 1",
+      "prompt": "Does constant access to information make people better informed or merely more distracted? Support your answer with examples.",
+      "task_type": "extended_response",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "information_access",
+      "turn": null,
+      "task_group": "SPK-B-B2C1-ER1",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-B2C1-ER2",
+      "module": "SPK",
+      "route": "B2-C1",
+      "route_bands": [
+        "B2",
+        "C1"
+      ],
+      "label": "Extended Response 2",
+      "prompt": "Is it more important for education to develop specialist knowledge or broad adaptability? Explain your position and the trade-off.",
+      "task_type": "extended_response",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "specialist_or_broad",
+      "turn": null,
+      "task_group": "SPK-B-B2C1-ER2",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-B2C1-INT1",
+      "module": "SPK",
+      "route": "B2-C1",
+      "route_bands": [
+        "B2",
+        "C1"
+      ],
+      "label": "Simulated Interaction - Turn 1",
+      "prompt": "A manager says: \"Our customer ratings improved last quarter, so the new system is clearly working.\" Respond.",
+      "task_type": "simulated_interaction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": true,
+      "delivery": "interlocutor_audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "ratings_evidence",
+      "turn": 1,
+      "task_group": "SPK-B-B2C1-INT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "interlocutor_line": "Our customer ratings improved last quarter, so the new system is clearly working."
+    },
+    {
+      "task_id": "SPK-B-B2C1-INT2",
+      "module": "SPK",
+      "route": "B2-C1",
+      "route_bands": [
+        "B2",
+        "C1"
+      ],
+      "label": "Simulated Interaction - Turn 2",
+      "prompt": "Follow-up: \"Ratings are the best measure we have. What else would you look at?\" Respond again.",
+      "task_type": "simulated_interaction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": true,
+      "delivery": "interlocutor_audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "ratings_evidence",
+      "turn": 2,
+      "task_group": "SPK-B-B2C1-INT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "interlocutor_line": "Ratings are the best measure we have. What else would you look at?"
+    },
+    {
+      "task_id": "SPK-B-C1C2-OR",
+      "module": "SPK",
+      "route": "C1-C2",
+      "route_bands": [
+        "C1",
+        "C2"
+      ],
+      "label": "Oral Reading",
+      "prompt": "Institutions that reward visible activity may unintentionally discourage the quiet, sustained work from which lasting improvements usually emerge.",
+      "task_type": "oral_reading",
+      "weight": 0.1,
+      "spontaneous_or_interactive": false,
+      "delivery": "text_read_aloud",
+      "traits_scored": [
+        "intelligibility",
+        "fluency"
+      ],
+      "topic_family": "visible_activity",
+      "turn": null,
+      "task_group": "SPK-B-C1C2-OR",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-C1C2-SR",
+      "module": "SPK",
+      "route": "C1-C2",
+      "route_bands": [
+        "C1",
+        "C2"
+      ],
+      "label": "Sentence Reconstruction - candidate hears but does not read",
+      "prompt": "Although the correlation is striking, it would be premature to infer causation without considering other explanations.",
+      "task_type": "sentence_reconstruction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": false,
+      "delivery": "audio_only_repeat",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "communication"
+      ],
+      "topic_family": "correlation_causation",
+      "turn": null,
+      "task_group": "SPK-B-C1C2-SR",
+      "candidate_sees_text": false,
+      "form": "B",
+      "audio_script": "Although the correlation is striking, it would be premature to infer causation without considering other explanations."
+    },
+    {
+      "task_id": "SPK-B-C1C2-FS",
+      "module": "SPK",
+      "route": "C1-C2",
+      "route_bands": [
+        "C1",
+        "C2"
+      ],
+      "label": "Functional Situation",
+      "prompt": "You broadly support a colleague's proposal but think the timing is wrong. Express your support while making the case for delay, and answer one likely objection.",
+      "task_type": "functional_situation",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "proposal_timing",
+      "turn": null,
+      "task_group": "SPK-B-C1C2-FS",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-C1C2-RT",
+      "module": "SPK",
+      "route": "C1-C2",
+      "route_bands": [
+        "C1",
+        "C2"
+      ],
+      "label": "Retell / Summarise",
+      "prompt": "You hear: \"Two analysts reviewed a plan to automate routine decisions. One argued that automation would apply rules more consistently; the other warned that consistency can entrench earlier errors if the rules themselves are flawed.\" Summarise the disagreement without taking a side.",
+      "task_type": "retell_summarise",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "automation_consistency",
+      "turn": null,
+      "task_group": "SPK-B-C1C2-RT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "audio_script": "Two analysts reviewed a plan to automate routine decisions. One argued that automation would apply rules more consistently; the other warned that consistency can entrench earlier errors if the rules themselves are flawed."
+    },
+    {
+      "task_id": "SPK-B-C1C2-ER1",
+      "module": "SPK",
+      "route": "C1-C2",
+      "route_bands": [
+        "C1",
+        "C2"
+      ],
+      "label": "Extended Response 1",
+      "prompt": "Assess the view that people learn more from failure than from success. Consider motivation, feedback and risk.",
+      "task_type": "extended_response",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "learning_from_failure",
+      "turn": null,
+      "task_group": "SPK-B-C1C2-ER1",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-C1C2-ER2",
+      "module": "SPK",
+      "route": "C1-C2",
+      "route_bands": [
+        "C1",
+        "C2"
+      ],
+      "label": "Extended Response 2",
+      "prompt": "Is it ever justified to put long-term goals before a person's immediate wishes? Discuss with examples from education or family life.",
+      "task_type": "extended_response",
+      "weight": 0.15,
+      "spontaneous_or_interactive": true,
+      "delivery": "text_prompt",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "long_term_goals",
+      "turn": null,
+      "task_group": "SPK-B-C1C2-ER2",
+      "candidate_sees_text": true,
+      "form": "B"
+    },
+    {
+      "task_id": "SPK-B-C1C2-INT1",
+      "module": "SPK",
+      "route": "C1-C2",
+      "route_bands": [
+        "C1",
+        "C2"
+      ],
+      "label": "Simulated Interaction - Turn 1",
+      "prompt": "A colleague says: \"If most users did not complain, we can assume the redesign worked.\" Respond critically but constructively.",
+      "task_type": "simulated_interaction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": true,
+      "delivery": "interlocutor_audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "redesign_evidence",
+      "turn": 1,
+      "task_group": "SPK-B-C1C2-INT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "interlocutor_line": "If most users did not complain, we can assume the redesign worked."
+    },
+    {
+      "task_id": "SPK-B-C1C2-INT2",
+      "module": "SPK",
+      "route": "C1-C2",
+      "route_bands": [
+        "C1",
+        "C2"
+      ],
+      "label": "Simulated Interaction - Turn 2",
+      "prompt": "Follow-up: \"What kind of evidence would persuade you either way?\" Respond again.",
+      "task_type": "simulated_interaction",
+      "weight": 0.1,
+      "spontaneous_or_interactive": true,
+      "delivery": "interlocutor_audio_then_speak",
+      "traits_scored": [
+        "intelligibility",
+        "fluency",
+        "grammar",
+        "vocabulary",
+        "communication"
+      ],
+      "topic_family": "redesign_evidence",
+      "turn": 2,
+      "task_group": "SPK-B-C1C2-INT",
+      "candidate_sees_text": true,
+      "form": "B",
+      "interlocutor_line": "What kind of evidence would persuade you either way?"
+    }
+  ]
+}

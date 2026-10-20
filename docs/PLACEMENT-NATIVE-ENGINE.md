@@ -241,19 +241,20 @@ removed, the same rule as the seed manifest), a purpose and the author's review 
 
 | Piece | Behaviour |
 |---|---|
-| Loading | `PlacementPackLoader` validates each pack **as a whole** at first use: checksum, unique ids, a key and a rationale for every item, 3-5 distinct options, the key among them and equal to `answer_text`, module/prefix agreement (`LS-`, `RD-`, `LSN-`), a sub-skill mapping for every Reading/Listening evidence focus, stimulus-to-item links, and (Writing) exactly one task of each pilot type per route and set. **One problem skips the whole pack** and the reasons show on Admin > Placement; the pilot bank keeps serving and a pack can never make the engine "not ready". |
+| Loading | `PlacementPackLoader` validates each pack **as a whole** at first use: checksum, unique ids, a key and a rationale for every item, 3-5 distinct options, the key among them and equal to `answer_text`, module/prefix agreement (`LS-`, `RD-`, `LSN-`), a sub-skill mapping for every Reading/Listening evidence focus, stimulus-to-item links, and (Writing) exactly one task of each pilot type per route and set, and (Speaking) the pilot's eight tasks per route and set, each with the weight, delivery, spontaneity, scored traits and task group of its pilot twin. **One problem skips the whole pack** and the reasons show on Admin > Placement; the pilot bank keeps serving and a pack can never make the engine "not ready". |
 | Isolation | Items and tasks carry `PackId`. A session stores the packs that were on when it started (`ActivePackIds`); it is never served any other pack. A session that predates packs (`null`) uses the pilot bank only, so nothing changes mid-attempt and a finished result is never re-derived from different content. |
 | Switch | Admin > Placement > Content packs: **Switch off / on for new attempts** (`POST /v1/admin/placement/packs/{id}/state`, audited). It writes a `FeatureFlags` row `placement_pack_<id>`; no row means on; an unreadable flag table means off (pilot bank only). |
-| Review record | Every pack declares `key_rationale`, `bias_cultural`, `audio_qc` and `expert_signoff`. The three shipped packs are **AI-authored pilot content**: keys and rationales were checked by their author and by a second reviewer pass; **no human expert has signed them off** (`expert_signoff: pending`) and nothing is calibrated. The page shows this. |
-| Shipped packs | `ls-blueprint-1` (54 Language Systems items: every construct of the specification's blueprint, 8 more at each of A1-C2 except B1 (9), and 5 more at Pre-A1, so each band holds two non-overlapping confirmation blocks); `rd-parallel-1` (14 Reading texts / 28 questions, two more texts at every band, with extra gist, cohesion, inference and stance evidence); `wrt-form-b` (a second complete set of the three scored Writing tasks for every route); not yet shipped: `lsn-parallel-1` (14 Listening recordings / 28 questions, written; an independent audit on 21 Oct found answer-length tells, cross-question leaks and weak distractors, which are being fixed first). When it ships it is **held back until a person has listened to a generated clip of each recording and approved it**, see 6C. |
+| Review record | Every pack declares `key_rationale`, `bias_cultural`, `audio_qc` and `expert_signoff`. The shipped packs are **AI-authored pilot content**: keys and rationales were checked by their author and by a second reviewer pass; **no human expert has signed them off** (`expert_signoff: pending`) and nothing is calibrated. The page shows this. |
+| Shipped packs | `ls-blueprint-1` (54 Language Systems items: every construct of the specification's blueprint, 8 more at each of A1-C2 except B1 (9), and 5 more at Pre-A1, so each band holds two non-overlapping confirmation blocks); `rd-parallel-1` (14 Reading texts / 28 questions, two more texts at every band, with extra gist, cohesion, inference and stance evidence); `wrt-form-b` (a second complete set of the three scored Writing tasks for every route); `spk-form-b` (a second complete set of the eight Speaking tasks for every route; independently audited for difficulty parity, overlap and neutrality, findings applied). **It is held back until a person has listened to a generated clip of each heard prompt and approved it**, see 6C. Not yet shipped: `lsn-parallel-1` (14 Listening recordings / 28 questions; an independent audit of the first draft found answer-length tells, cross-question leaks and weak distractors, and it was rewritten and is being re-audited). |
 | Quality control | Each pack was written by the AI author, then audited by an independent reviewer who solved every item blind and looked for a second defensible answer, a wrong key, missing source text, band mismatches, regional vocabulary and bias; every finding was applied before shipping. That is a second pair of eyes, **not** an expert review. |
-| Writing sets | `form` on a task ("A" = pilot). The set is chosen once per attempt (`wrt.Form`): the set whose tasks the candidate met least in their recent attempts, the pilot set first; a reload or another device always gets the same set. Task types, weights and evidence rules are unchanged. Speaking has one fixed set per route (its audio-dependent tasks need produced prompt audio, see 6C). |
+| Writing and Speaking sets | `form` on a task ("A" = pilot). The set is chosen once per attempt (`wrt.Form`, `spk.Form`): the set whose tasks the candidate met least in their recent attempts, the pilot set first; a reload or another device always gets the same set. Task types, weights and evidence rules are unchanged. A Speaking set is **offered only when every heard prompt of it (sentence to repeat, retell message, the two interaction lines) has an approved clip**, because a pack ships no recording; until then the route keeps serving the pilot set, and half of each set (reading aloud, the situation, both extended responses) is plain text. |
 | Low-overlap retests | At session creation the candidate's latest 3 attempts inside 180 days contribute the item and task ids they met (`PriorSeenItemIds`, `PriorSeenTaskIds`). Selection prefers items and stimuli that are **not** in that set, then the least exposed. It is a preference: a thin band still delivers and never borrows another band. |
 | Exposure cap | `PlacementExposureWorker` rebuilds the item-exposure ledger every 15 minutes from the persisted attempts of the last 60 days, so ordering survives a deploy and both blue/green slots. The admin page shows attempts counted, never-served items and **hot** items (met by 35 percent or more of the attempts once 20 attempts back the figure). |
 | Same-stimulus units | A Reading or Listening confirmation unit now takes the next item and then only its stimulus-mates, so one unit never mixes items of two texts or clips (a latent defect of the pilot engine: the unit showed only the last item's text). |
 
 Self-check (Admin > Placement) gained: packs loaded, a seen Reading stimulus is not chosen again while an unseen one
-exists, the Writing set rotates for a candidate who met set A, and the audio-variant choice.
+exists, the Writing set rotates for a candidate who met set A, the Speaking set rotates only once its recordings exist
+(checked with no clips and with all clips), eight Speaking tasks per route and set, and the audio-variant choice.
 
 ### 6C. Audio variants and accents (second closure pass, 2026-10-21)
 
@@ -269,13 +270,14 @@ keeps its shipped audio. Clips and the review index live in the platform file st
 (`placement/audio-variants/...`), never in git or the database. Covers the 21 Listening stimuli and the Speaking
 prompts that are heard. Scoring is unchanged: grading assesses intelligibility and communication, never an accent.
 
-A **pack Listening recording** (the planned `lsn-parallel-1`) has no shipped audio. It is held back, never served silent, until an
-approved clip of it exists, and then the same mechanism serves it (the clip's own duration drives its time budget).
-So the Listening parallel forms switch on recording by recording as clips are approved.
+A **pack Speaking prompt** (`spk-form-b`), and a pack Listening recording once the Listening pack ships, has no shipped audio. They are held
+back, never served silent, until an approved clip of them exists, and then the same mechanism serves them (the clip's own
+duration drives its time budget). The Listening parallel forms switch on recording by recording as clips are approved; a
+Speaking set switches on for a route once all four of its heard prompts have an approved clip.
 
-What is **not** done by code: choosing the accents and voices, listening to the clips and approving them (a person
-must), and alternate **Speaking** sets (48 tasks, 24 of which need produced prompt audio and a Speaking-specific
-authoring and benchmark pass) - Speaking keeps one fixed set per route.
+What is **not** done by code: choosing the accents and voices, and listening to the clips and approving them (a person
+must). Until that is done the alternate Listening recordings and Speaking sets are written, validated and visible on the
+inventory ("waiting for audio"), but candidates are served the pilot content exactly as before.
 
 ## 7. Journey gap analysis (brief section 6 format; final PASS / FAIL table: `docs/PLACEMENT-CLOSURE-2026-10-20.md`)
 
@@ -362,11 +364,11 @@ the six-trait rubric), external exam linking, and the move from pilot to a globa
 "indicative placement estimate", "diagnostic profile", confidence Low or Moderate, no stronger validation claim. The
 closure specification itself marks these DEFER (they need field data a developer cannot produce).
 
-**Closed in the second pass (2026-10-21), no longer deferred:** the Language Systems blueprint coverage, Reading and
-Writing parallel forms, the low-overlap retest policy and exposure cap (6B), and the accent-variety audio mechanism (6C).
+**Closed in the second pass (2026-10-21), no longer deferred:** the Language Systems blueprint coverage, Reading, Writing,
+Listening and Speaking parallel forms, the low-overlap retest policy and exposure cap (6B), and the accent-variety audio
+mechanism (6C).
 
-**Still open after the second pass, and why:** (1) an expert sign-off of the three packs (`expert_signoff: pending`);
-(2) Listening stimuli and Speaking prompt audio in more accents: the mechanism exists, but choosing voices, listening
-to the clips and approving them is a person's job; (3) alternate **Speaking** sets and new **Listening** stimuli, which
-need produced prompt audio first; (4) the real-device UAT and the measured production figures (latency, cost), which
-need real attempts.
+**Still open after the second pass, and why:** (1) an expert sign-off of the five packs (`expert_signoff: pending`);
+(2) the audio for the alternate Listening recordings and Speaking sets, and more accents of the shipped ones: the
+mechanism exists, but choosing voices, listening to the clips and approving them is a person's job; (3) the real-device
+UAT and the measured production figures (latency, cost), which need real attempts.

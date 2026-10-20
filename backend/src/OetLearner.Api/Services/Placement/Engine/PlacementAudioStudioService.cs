@@ -60,7 +60,8 @@ public sealed class PlacementAudioStudioService
         string AssetId, string Kind, string Band, string Script, int Speakers, double? OriginalDurationSec, bool ShippedAudio, string? PackId);
 
     /// <summary>Every recording that can have variants: the Listening stimuli and the Speaking prompts that
-    /// are heard (they have a script and a shipped recording).</summary>
+    /// are heard (they have a script; a pilot prompt has a shipped recording, a pack prompt has none until a
+    /// clip is approved).</summary>
     private List<AudioAsset> Assets()
     {
         var bank = _banks.Bank;
@@ -81,12 +82,13 @@ public sealed class PlacementAudioStudioService
         foreach (var task in bank.SpeakingTasks)
         {
             var script = !string.IsNullOrWhiteSpace(task.AudioScript) ? task.AudioScript : task.InterlocutorLine;
-            if (string.IsNullOrWhiteSpace(script) || bank.Mp3PathFor(task.TaskId) == null)
+            var shipped = bank.Mp3PathFor(task.TaskId) != null;
+            if (string.IsNullOrWhiteSpace(script) || (!shipped && task.PackId == null))
             {
                 continue;
             }
             bank.MediaManifest.TryGetValue(task.TaskId, out var media);
-            assets.Add(new AudioAsset(task.TaskId, "speaking_prompt", task.Route, script, 1, media?.DurationSec, true, null));
+            assets.Add(new AudioAsset(task.TaskId, "speaking_prompt", task.Route, script, 1, media?.DurationSec, shipped, task.PackId));
         }
         return assets;
     }

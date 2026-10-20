@@ -11,6 +11,7 @@ import {
   type PlacementInventory,
   type PlacementListeningVoices,
   type PlacementPack,
+  type PlacementSpeakingForms,
   type PlacementWritingForms,
 } from '@/lib/api/admin-placement';
 
@@ -416,6 +417,7 @@ const PACK_COUNT_LABELS: ReadonlyArray<readonly [string, string]> = [
   ['LSN', 'Listening items'],
   ['LSN_stimuli', 'Listening clips'],
   ['WRT', 'Writing tasks'],
+  ['SPK', 'Speaking tasks'],
 ];
 
 function packCountsText(counts: Record<string, number>): string {
@@ -536,6 +538,35 @@ function WritingFormsBlock({ forms }: { forms: PlacementWritingForms[] }) {
   );
 }
 
+function SpeakingFormsBlock({ forms }: { forms: PlacementSpeakingForms[] }) {
+  if (forms.length === 0) return null;
+  return (
+    <div className="space-y-1">
+      <p className="text-xs font-medium text-muted">
+        Speaking task sets per route (a retest is asked a set it has not met; a set is offered once every heard prompt has
+        an approved clip)
+      </p>
+      <ul className="grid gap-x-6 gap-y-0.5 text-xs text-muted sm:grid-cols-2 lg:grid-cols-3">
+        {forms.map((row) => (
+          <li key={row.route}>
+            <span className="font-medium text-navy">{row.route}</span>:{' '}
+            {row.sets.length === 0
+              ? 'no set'
+              : row.sets
+                  .map(
+                    (set) =>
+                      `set ${set.form} (${set.tasks} tasks${set.packId ? `, pack ${set.packId}` : ''}${
+                        set.waitingForAudio > 0 ? `, ${set.waitingForAudio} waiting for audio` : ''
+                      })`,
+                  )
+                  .join(' · ')}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function ExposureBlock({ exposure }: { exposure: PlacementExposure | null }) {
   if (!exposure) return null;
   return (
@@ -570,7 +601,7 @@ function ExposureBlock({ exposure }: { exposure: PlacementExposure | null }) {
   );
 }
 
-/** Everything below the headline band table: matrices, findings, packs, Writing sets, exposure and the voice gap. */
+/** Everything below the headline band table: matrices, findings, packs, Writing and Speaking sets, exposure and the voice gap. */
 export function InventoryDetails({
   inventory,
   onChanged,
@@ -594,6 +625,7 @@ export function InventoryDetails({
       <Findings inventory={inventory} />
       <ContentPacksBlock packs={inventory.packs} onChanged={onChanged} />
       <WritingFormsBlock forms={inventory.writingForms} />
+      <SpeakingFormsBlock forms={inventory.speakingForms} />
       <ExposureBlock exposure={inventory.exposure} />
       <ListeningVoicesBlock voices={inventory.listeningVoices} />
     </div>

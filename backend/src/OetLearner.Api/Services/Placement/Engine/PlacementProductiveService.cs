@@ -273,25 +273,78 @@ public sealed partial class PlacementProductiveService
 
     // ── Speaking ─────────────────────────────────────────────────────────────
 
+    /// <summary>The Speaking set an attempt uses on a route: the one chosen when Speaking began, or the pilot
+    /// set when the chosen set has no tasks on this route.</summary>
+    private static string SpeakingFormInUse(PlacementSeedBank bank, PlacementSessionState session, string route)
+    {
+        var form = string.IsNullOrEmpty(session.SpkState.Form) ? PlacementForms.Default : session.SpkState.Form;
+        var served = bank.SpeakingTasks.Any(t => string.Equals(t.Route, route, StringComparison.Ordinal)
+            && string.Equals(t.FormOrDefault, form, StringComparison.Ordinal)
+            && session.AllowsPack(t.PackId));
+        return served ? form : PlacementForms.Default;
+    }
+
+    /// <summary>The Speaking tasks one attempt is served on a route: ONE complete set ("A" is the pilot bank;
+    /// "B", ... come from content packs the attempt may use), in bank order.</summary>
     private static List<PlacementSpeakingTask> SpeakingTasksForRoute(
         PlacementSeedBank bank,
-        string route,
-        PlacementAccommodations accommodations)
+        PlacementSessionState session,
+        string route)
     {
+        var form = SpeakingFormInUse(bank, session, route);
         var tasks = new List<PlacementSpeakingTask>();
         foreach (var task in bank.SpeakingTasks)
         {
-            if (!string.Equals(task.Route, route, StringComparison.Ordinal))
+            if (!string.Equals(task.Route, route, StringComparison.Ordinal)
+                || !string.Equals(task.FormOrDefault, form, StringComparison.Ordinal)
+                || !session.AllowsPack(task.PackId))
             {
                 continue;
             }
-            if (accommodations.OralReadingAlternative && task.TaskType == "oral_reading")
+            if (session.Accommodations.OralReadingAlternative && task.TaskType == "oral_reading")
             {
                 continue;
             }
             tasks.Add(task);
         }
         return tasks;
+    }
+
+    /// <summary>Choose the Speaking set for a new attempt: the set whose tasks this candidate has met least in
+    /// their recent earlier attempts (so a retest is asked different questions), the pilot set first. A set is
+    /// offered only when every recording it needs exists, because a pack ships none: its heard prompts need an
+    /// approved clip. An attempt that predates sets and already has tasks keeps the set those tasks belong to.</summary>
+    internal static string ChooseSpeakingForm(
+        PlacementSeedBank bank,
+        PlacementSessionState session,
+        string route,
+        Func<string, bool> hasApprovedClip)
+    {
+        var spk = session.SpkState;
+        if (spk.TaskIds.Count > 0)
+        {
+            var issued = bank.SpeakingTasks.FirstOrDefault(t => string.Equals(t.TaskId, spk.TaskIds[0], StringComparison.Ordinal));
+            return issued?.FormOrDefault ?? PlacementForms.Default;
+        }
+
+        var sets = bank.SpeakingTasks
+            .Where(t => string.Equals(t.Route, route, StringComparison.Ordinal) && session.AllowsPack(t.PackId))
+            .GroupBy(t => t.FormOrDefault, StringComparer.Ordinal)
+            .Where(g => string.Equals(g.Key, PlacementForms.Default, StringComparison.Ordinal)
+                || g.All(t => SpeakingPromptReady(bank, hasApprovedClip, t)))
+            .Select(g => new { Form = g.Key, Seen = g.Count(t => session.PriorSeenTaskIds.Contains(t.TaskId)) })
+            .OrderBy(x => x.Seen)
+            .ThenBy(x => x.Form, StringComparer.Ordinal)
+            .ToList();
+        return sets.Count > 0 ? sets[0].Form : PlacementForms.Default;
+    }
+
+    /// <summary>True when a Speaking task can be served: it is read or spoken with no recording, or the
+    /// recording it needs exists (shipped, or an approved clip).</summary>
+    internal static bool SpeakingPromptReady(PlacementSeedBank bank, Func<string, bool> hasApprovedClip, PlacementSpeakingTask task)
+    {
+        var heard = !string.IsNullOrWhiteSpace(task.AudioScript) || !string.IsNullOrWhiteSpace(task.InterlocutorLine);
+        return !heard || PromptAudioFor(bank, task.TaskId) != null || hasApprovedClip(task.TaskId);
     }
 
     /// <summary>The prompt text the candidate is served for a Speaking task. The
@@ -349,13 +402,23 @@ public sealed partial class PlacementProductiveService
     }
 
     /// <summary>The prompt recording this attempt hears for a task: an approved accent variant of it, else the
-    /// shipped recording; null when the task has none.</summary>
+    /// shipped recording; null when the task has none. A task from a content pack ships no recording: it is
+    /// heard only through an approved clip, and its own length sets the time budget.</summary>
     private PlacementTaskAudio? PromptAudioForAttempt(PlacementSeedBank bank, string taskId, string sessionId)
     {
         var shipped = PromptAudioFor(bank, taskId);
         if (shipped == null)
         {
-            return null;
+            if (!_audioCatalog.HasApproved(taskId))
+            {
+                return null;
+            }
+            var clip = _audioCatalog.ChooseFor(taskId, sessionId, null);
+            return new PlacementTaskAudio
+            {
+                StoragePath = "/api/media/audio/" + clip.FileName,
+                DurationSec = clip.DurationSec ?? 0.0,
+            };
         }
         var choice = _audioCatalog.ChooseFor(taskId, sessionId, shipped.DurationSec > 0.0 ? shipped.DurationSec : null);
         return new PlacementTaskAudio
@@ -392,7 +455,14 @@ public sealed partial class PlacementProductiveService
                     spk.StartedAt = Now();
                     changed = true;
                 }
-                var ids = SpeakingTasksForRoute(bank, routeNow, s.Accommodations).Select(t => t.TaskId).ToList();
+                // ONE complete set of the route's eight tasks, chosen once and kept: a reload or another
+                // device always gets the same tasks, and a retest is asked the set it has not met.
+                if (string.IsNullOrEmpty(spk.Form))
+                {
+                    spk.Form = ChooseSpeakingForm(bank, s, routeNow, _audioCatalog.HasApproved);
+                    changed = true;
+                }
+                var ids = SpeakingTasksForRoute(bank, s, routeNow).Select(t => t.TaskId).ToList();
                 if (!spk.TaskIds.SequenceEqual(ids))
                 {
                     spk.TaskIds = ids;
@@ -406,7 +476,7 @@ public sealed partial class PlacementProductiveService
         var multiplier = PlacementUnitTiming.ExtraTimeMultiplier(session.Accommodations.EffectiveExtraTimePercent());
         var result = new List<PlacementSpeakingTask>();
 
-        var routeTasks = SpeakingTasksForRoute(bank, route, session.Accommodations);
+        var routeTasks = SpeakingTasksForRoute(bank, session, route);
         var position = 0;
         foreach (var task in routeTasks)
         {

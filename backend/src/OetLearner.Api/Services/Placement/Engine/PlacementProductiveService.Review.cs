@@ -710,29 +710,30 @@ public sealed partial class PlacementProductiveService
     private static bool IsOperational(PlacementSeedBank bank, PlacementObjectiveItem item) =>
         item.StimulusId == null || !bank.ExcludedStimuli.Contains(item.StimulusId);
 
-    /// <summary>Route x task-type counts, routes in order, task types in seed order.
-    /// Every productive task of a route is served, so active equals total.</summary>
-    private static List<object> ProductiveInventory(IEnumerable<(string Route, string TaskType)> tasks)
+    /// <summary>Route x task-type counts, routes in order, task types in seed order. Active counts the tasks an
+    /// attempt can actually be served: a pack task is not active while its pack is switched off or, for a heard
+    /// Speaking prompt, while no recording of it exists.</summary>
+    private static List<object> ProductiveInventory(IEnumerable<(string Route, string TaskType, bool Active)> tasks)
     {
-        var cells = new List<(string Route, string TaskType, int Total)>();
+        var cells = new List<(string Route, string TaskType, int Total, int Active)>();
         foreach (var task in tasks)
         {
             var index = cells.FindIndex(c => c.Route == task.Route && c.TaskType == task.TaskType);
             if (index >= 0)
             {
                 var existing = cells[index];
-                cells[index] = (existing.Route, existing.TaskType, existing.Total + 1);
+                cells[index] = (existing.Route, existing.TaskType, existing.Total + 1, existing.Active + (task.Active ? 1 : 0));
             }
             else
             {
-                cells.Add((task.Route, task.TaskType, 1));
+                cells.Add((task.Route, task.TaskType, 1, task.Active ? 1 : 0));
             }
         }
 
         var rows = new List<object>();
         foreach (var cell in cells.OrderBy(c => PlacementRoutes.Index(c.Route)))
         {
-            rows.Add(new { route = cell.Route, task_type = cell.TaskType, total = cell.Total, active = cell.Total });
+            rows.Add(new { route = cell.Route, task_type = cell.TaskType, total = cell.Total, active = cell.Active });
         }
         return rows;
     }
@@ -787,6 +788,10 @@ public sealed partial class PlacementProductiveService
         bool Operational(PlacementSeedBank seedBank, PlacementObjectiveItem item) =>
             (IsOperational(seedBank, item) || (item.StimulusId != null && _audioCatalog.HasApproved(item.StimulusId)))
             && (item.PackId == null || !switchedOff.Contains(item.PackId));
+        bool PackOn(string? packId) => packId == null || !switchedOff.Contains(packId);
+        // A Speaking task is served unless its pack is off or its heard prompt has no recording yet.
+        bool SpeakingOperational(PlacementSpeakingTask task) =>
+            PackOn(task.PackId) && SpeakingPromptReady(bank, _audioCatalog.HasApproved, task);
 
         var objective = new List<object>();
         var thin = new List<object>();
@@ -1094,8 +1099,8 @@ public sealed partial class PlacementProductiveService
         AddTopics(PlacementModules.LanguageSystems, "items", bank.LsItems.Where(i => Operational(bank, i)).Select(i => i.TopicFamily));
         AddTopics(PlacementModules.Reading, "stimuli", bank.RdStimuli.Select(s => s.TopicFamily));
         AddTopics(PlacementModules.Listening, "stimuli", bank.LsnStimuli.Where(s => !bank.ExcludedStimuli.Contains(s.StimulusId)).Select(s => s.TopicFamily));
-        AddTopics(PlacementModules.Speaking, "tasks", bank.SpeakingTasks.Select(t => t.TopicFamily));
-        AddTopics(PlacementModules.Writing, "tasks", bank.WritingTasks.Select(t => t.TopicFamily));
+        AddTopics(PlacementModules.Speaking, "tasks", bank.SpeakingTasks.Where(SpeakingOperational).Select(t => t.TopicFamily));
+        AddTopics(PlacementModules.Writing, "tasks", bank.WritingTasks.Where(t => PackOn(t.PackId)).Select(t => t.TopicFamily));
 
         // Speaking / Writing: every route should hold every task type, and ideally two of each so a
         // retest has an alternate form. Today each route holds one fixed task per type.
@@ -1131,8 +1136,8 @@ public sealed partial class PlacementProductiveService
                 }
             }
         }
-        AddProductive(PlacementModules.Speaking, bank.SpeakingTasks.Select(t => (t.Route, t.TaskType)));
-        AddProductive(PlacementModules.Writing, bank.WritingTasks.Where(t => t.ScoredInWritingLevel).Select(t => (t.Route, t.TaskType)));
+        AddProductive(PlacementModules.Speaking, bank.SpeakingTasks.Where(SpeakingOperational).Select(t => (t.Route, t.TaskType)));
+        AddProductive(PlacementModules.Writing, bank.WritingTasks.Where(t => t.ScoredInWritingLevel && PackOn(t.PackId)).Select(t => (t.Route, t.TaskType)));
 
         // Listening voices and accents are not recorded anywhere in the bank (the audio is machine-voiced);
         // the speaker configurations are. Reported so the gap is a visible number, not an assumption.
@@ -1199,6 +1204,26 @@ public sealed partial class PlacementProductiveService
             writingForms.Add(new { route = formRoute, sets });
         }
 
+        // Alternate Speaking task sets per route. A set is offered only when its pack is on and every heard prompt
+        // has a recording (a pack ships none: a person makes the clip, listens to it and approves it).
+        var speakingForms = new List<object>();
+        foreach (var formRoute in PlacementRoutes.All)
+        {
+            var sets = bank.SpeakingTasks
+                .Where(t => string.Equals(t.Route, formRoute, StringComparison.Ordinal))
+                .GroupBy(t => t.FormOrDefault, StringComparer.Ordinal)
+                .OrderBy(g => g.Key, StringComparer.Ordinal)
+                .Select(g => new
+                {
+                    form = g.Key,
+                    tasks = g.Count(),
+                    pack_id = g.Select(t => t.PackId).FirstOrDefault(),
+                    waiting_for_audio = g.Count(t => !SpeakingPromptReady(bank, _audioCatalog.HasApproved, t)),
+                })
+                .ToList();
+            speakingForms.Add(new { route = formRoute, sets });
+        }
+
         // Exposure (section 12): how often each item has been served, rebuilt from the persisted attempts.
         var exposureCounts = bank.ExposureSnapshot();
         var exposureSessions = bank.ExposureSessions;
@@ -1247,8 +1272,8 @@ public sealed partial class PlacementProductiveService
             generated_at = Now(),
             ruleset_version = bank.RulesetVersion,
             objective,
-            speaking = ProductiveInventory(bank.SpeakingTasks.Select(t => (t.Route, t.TaskType))),
-            writing = ProductiveInventory(bank.WritingTasks.Select(t => (t.Route, t.TaskType))),
+            speaking = ProductiveInventory(bank.SpeakingTasks.Select(t => (t.Route, t.TaskType, SpeakingOperational(t)))),
+            writing = ProductiveInventory(bank.WritingTasks.Select(t => (t.Route, t.TaskType, PackOn(t.PackId)))),
             totals,
             subskill_matrix = subskillMatrix,
             subskill_keys = subskillKeys,
@@ -1265,6 +1290,7 @@ public sealed partial class PlacementProductiveService
             listening_voices = listeningVoices,
             packs,
             writing_forms = writingForms,
+            speaking_forms = speakingForms,
             exposure,
             thresholds = new
             {

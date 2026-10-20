@@ -112,6 +112,11 @@ public sealed class PlacementSeedBank
             task.PackId = pack.PackId;
             WritingTasks.Add(task);
         }
+        foreach (var task in pack.SpeakingTasks)
+        {
+            task.PackId = pack.PackId;
+            SpeakingTasks.Add(task);
+        }
         foreach (var pair in pack.Keys)
         {
             var key = pair.Value;

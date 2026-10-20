@@ -280,7 +280,7 @@ export interface PlacementPack {
   enabled: boolean;
   /** Why a skipped pack was skipped. */
   problems: string[];
-  /** LS / RD / RD_stimuli / LSN / LSN_stimuli / WRT counts. */
+  /** LS / RD / RD_stimuli / LSN / LSN_stimuli / WRT / SPK counts. */
   counts: Record<string, number>;
   review: PlacementPackReview;
 }
@@ -295,6 +295,20 @@ export interface PlacementWritingFormSet {
 export interface PlacementWritingForms {
   route: string;
   sets: PlacementWritingFormSet[];
+}
+
+/** One complete set ("A" is the pilot bank) of the eight Speaking tasks of a route. */
+export interface PlacementSpeakingFormSet {
+  form: string;
+  tasks: number;
+  packId: string | null;
+  /** Heard prompts of the set with no recording yet; a set with any is not offered to candidates. */
+  waitingForAudio: number;
+}
+
+export interface PlacementSpeakingForms {
+  route: string;
+  sets: PlacementSpeakingFormSet[];
 }
 
 export interface PlacementExposureItem {
@@ -365,6 +379,8 @@ export interface PlacementInventory {
   packs: PlacementPack[];
   /** Alternate Writing task sets per route. */
   writingForms: PlacementWritingForms[];
+  /** Alternate Speaking task sets per route; empty on a server that predates them. */
+  speakingForms: PlacementSpeakingForms[];
   /** Null on a server that predates the field. */
   exposure: PlacementExposure | null;
   thresholds: PlacementInventoryThresholds;
@@ -585,6 +601,15 @@ export async function fetchPlacementInventory(): Promise<PlacementInventory> {
         form: String(set.form ?? ''),
         tasks: toCount(set.tasks),
         packId: toNullableString(set.pack_id),
+      })),
+    })),
+    speakingForms: toRecordRows(payload.speaking_forms).map((row) => ({
+      route: String(row.route ?? ''),
+      sets: toRecordRows(row.sets).map((set) => ({
+        form: String(set.form ?? ''),
+        tasks: toCount(set.tasks),
+        packId: toNullableString(set.pack_id),
+        waitingForAudio: toCount(set.waiting_for_audio),
       })),
     })),
     exposure: exposure
