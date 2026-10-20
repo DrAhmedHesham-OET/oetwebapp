@@ -1,0 +1,1194 @@
+{
+  "pack_id": "lsn-parallel-1",
+  "version": "1.0.3",
+  "listening_stimuli": [
+    {
+      "stimulus_id": "LSN-P3-PRE-S1",
+      "band": "Pre-A1",
+      "topic_family": "shop_hours",
+      "text": "The shop opens at nine. It closes at five. It is closed on Sunday.",
+      "item_ids": [
+        "LSN-P3-PRE-01",
+        "LSN-P3-PRE-02"
+      ],
+      "speakers": "One speaker",
+      "target_wpm": 105,
+      "domain": "public",
+      "word_count": 14,
+      "est_duration_sec": 8,
+      "speaker_count": 1
+    },
+    {
+      "stimulus_id": "LSN-P3-PRE-S2",
+      "band": "Pre-A1",
+      "topic_family": "fruit",
+      "text": "A: Do you want an apple or a banana? B: A banana, please. A: Here you are. B: Thank you.",
+      "item_ids": [
+        "LSN-P3-PRE-03",
+        "LSN-P3-PRE-04"
+      ],
+      "speakers": "Two speakers",
+      "target_wpm": 105,
+      "domain": "personal",
+      "word_count": 16,
+      "est_duration_sec": 9.1,
+      "speaker_count": 2
+    },
+    {
+      "stimulus_id": "LSN-P3-A1-S1",
+      "band": "A1",
+      "topic_family": "cinema_tickets",
+      "text": "A: Two tickets for the ten o'clock film, please. B: That is twelve pounds. A: Can I pay by card? B: Yes, of course.",
+      "item_ids": [
+        "LSN-P3-A1-01",
+        "LSN-P3-A1-02"
+      ],
+      "speakers": "Two speakers",
+      "target_wpm": 118,
+      "domain": "public",
+      "word_count": 20,
+      "est_duration_sec": 10.2,
+      "speaker_count": 2
+    },
+    {
+      "stimulus_id": "LSN-P3-A1-S2",
+      "band": "A1",
+      "topic_family": "train_platform",
+      "text": "Attention, please. The train to Oxford now leaves from platform five, not platform two. It will leave at ten past three.",
+      "item_ids": [
+        "LSN-P3-A1-03",
+        "LSN-P3-A1-04"
+      ],
+      "speakers": "One speaker",
+      "target_wpm": 118,
+      "domain": "public",
+      "word_count": 21,
+      "est_duration_sec": 10.7,
+      "speaker_count": 1
+    },
+    {
+      "stimulus_id": "LSN-P3-A2-S1",
+      "band": "A2",
+      "topic_family": "missed_bus",
+      "text": "A: You are late again! B: I am sorry. My bus did not come, so I walked. A: It is a long way. Did you leave home early? B: Yes, at seven, but it still took an hour.",
+      "item_ids": [
+        "LSN-P3-A2-01",
+        "LSN-P3-A2-02"
+      ],
+      "speakers": "Two speakers",
+      "target_wpm": 138,
+      "domain": "personal",
+      "word_count": 34,
+      "est_duration_sec": 14.8,
+      "speaker_count": 2
+    },
+    {
+      "stimulus_id": "LSN-P3-A2-S2",
+      "band": "A2",
+      "topic_family": "dinner_change",
+      "text": "Hi Anna, it's Ben. I can't come to dinner on Friday because I have to work late, but I can come on Saturday instead. I'll bring some dessert. Call me if that's a problem.",
+      "item_ids": [
+        "LSN-P3-A2-03",
+        "LSN-P3-A2-04"
+      ],
+      "speakers": "One speaker",
+      "target_wpm": 138,
+      "domain": "personal",
+      "word_count": 34,
+      "est_duration_sec": 14.8,
+      "speaker_count": 1
+    },
+    {
+      "stimulus_id": "LSN-P3-B1-S1",
+      "band": "B1",
+      "topic_family": "meeting_clash",
+      "text": "A: Have you looked at the schedule for next week? B: I have, and I'm afraid Tuesday's meeting conflicts with my training course. A: Could someone cover for you? B: Maybe, but I'd rather move the meeting. The course is only offered once this year.",
+      "item_ids": [
+        "LSN-P3-B1-01",
+        "LSN-P3-B1-02"
+      ],
+      "speakers": "Two speakers",
+      "target_wpm": 150,
+      "domain": "occupational",
+      "word_count": 41,
+      "est_duration_sec": 16.4,
+      "speaker_count": 2
+    },
+    {
+      "stimulus_id": "LSN-P3-B1-S2",
+      "band": "B1",
+      "topic_family": "recycling",
+      "text": "The council has changed the recycling collection. From next month, paper will be collected one week and plastic the next, instead of both every week. The council says this will cut costs and encourage people to sort their waste more carefully. Residents will be sent a calendar.",
+      "item_ids": [
+        "LSN-P3-B1-03",
+        "LSN-P3-B1-04"
+      ],
+      "speakers": "One speaker",
+      "target_wpm": 150,
+      "domain": "public",
+      "word_count": 47,
+      "est_duration_sec": 18.8,
+      "speaker_count": 1
+    },
+    {
+      "stimulus_id": "LSN-P3-B2-S1",
+      "band": "B2",
+      "topic_family": "proposal_feedback",
+      "text": "A: I wanted to talk about the proposal. Overall, the structure was strong. B: But? A: Well, I wasn't sure the timetable was realistic. B: I see. You think I'm being too optimistic? A: Not exactly. I'd say you've planned for the best case rather than the usual delays.",
+      "item_ids": [
+        "LSN-P3-B2-01",
+        "LSN-P3-B2-02"
+      ],
+      "speakers": "Two speakers",
+      "target_wpm": 156,
+      "domain": "occupational",
+      "word_count": 44,
+      "est_duration_sec": 16.9,
+      "speaker_count": 2
+    },
+    {
+      "stimulus_id": "LSN-P3-B2-S2",
+      "band": "B2",
+      "topic_family": "study_abroad",
+      "text": "Studying abroad is often described as a life-changing experience, and for many students it is. But the benefits are not automatic. Students who spend most of their time with people from their own country tend to improve their language skills much less than those who make an effort to mix. So the question is not just where you study, but how you choose to spend your time there.",
+      "item_ids": [
+        "LSN-P3-B2-03",
+        "LSN-P3-B2-04"
+      ],
+      "speakers": "One speaker",
+      "target_wpm": 156,
+      "domain": "educational",
+      "word_count": 68,
+      "est_duration_sec": 26.2,
+      "speaker_count": 1
+    },
+    {
+      "stimulus_id": "LSN-P3-C1-S1",
+      "band": "C1",
+      "topic_family": "programme_review",
+      "text": "A: I take your point about the satisfaction scores, but they don't settle much. B: Why not? They were consistently high. A: Because only the people who stayed filled the survey in. The ones who left never saw it. B: Granted, but they may have left for reasons unrelated to the programme. A: Possibly, and that's precisely what we don't know. B: So you'd hold off extending it? A: I'd extend it provisionally, with a review once we've contacted the people who dropped out.",
+      "item_ids": [
+        "LSN-P3-C1-01",
+        "LSN-P3-C1-02"
+      ],
+      "speakers": "Two speakers",
+      "target_wpm": 162,
+      "domain": "occupational",
+      "word_count": 77,
+      "est_duration_sec": 28.5,
+      "speaker_count": 2
+    },
+    {
+      "stimulus_id": "LSN-P3-C1-S2",
+      "band": "C1",
+      "topic_family": "local_food",
+      "text": "Buying local is often presented as the obvious way to reduce the environmental cost of food. But distance is only part of the story. Transport can account for a surprisingly small share of a product's emissions; how it was grown, stored and packaged may matter far more. A tomato grown in a heated greenhouse nearby can leave a larger footprint than one grown outdoors in a warmer country and shipped by sea. So the useful question is not simply how far food has travelled, but what it took to produce it.",
+      "item_ids": [
+        "LSN-P3-C1-03",
+        "LSN-P3-C1-04"
+      ],
+      "speakers": "One speaker",
+      "target_wpm": 162,
+      "domain": "public",
+      "word_count": 91,
+      "est_duration_sec": 33.7,
+      "speaker_count": 1
+    },
+    {
+      "stimulus_id": "LSN-P3-C2-S1",
+      "band": "C2",
+      "topic_family": "client_feedback",
+      "text": "A: The client's objection, put plainly, is that we claim more than we can support. B: Which sits oddly with how much hedging the report contains. A: In the report, yes. But the summary is what circulates, and it reads as though the question were closed. B: So the fault lies in a document nobody was meant to take literally? A: In a document everybody will take literally, which is rather the point. B: Then we soften the summary and say plainly why.",
+      "item_ids": [
+        "LSN-P3-C2-01",
+        "LSN-P3-C2-02"
+      ],
+      "speakers": "Two speakers",
+      "target_wpm": 166,
+      "domain": "occupational",
+      "word_count": 77,
+      "est_duration_sec": 27.8,
+      "speaker_count": 2
+    },
+    {
+      "stimulus_id": "LSN-P3-C2-S2",
+      "band": "C2",
+      "topic_family": "transport_options",
+      "text": "A city can improve its transport with a tram line or with more buses on the existing roads. The tram would be faster and carry far more people, but it would take years to build and serve a single corridor. Buses could be running within months, though they would share the same congested streets. If the aim is to ease pressure quickly, buses are the better bet; if it is to change where people choose to live and work, only a tram will do. What would be a mistake is choosing before deciding which of those aims matters more.",
+      "item_ids": [
+        "LSN-P3-C2-03",
+        "LSN-P3-C2-04"
+      ],
+      "speakers": "One speaker",
+      "target_wpm": 166,
+      "domain": "public",
+      "word_count": 99,
+      "est_duration_sec": 35.8,
+      "speaker_count": 1
+    }
+  ],
+  "items": [
+    {
+      "item_id": "LSN-P3-PRE-01",
+      "module": "LSN",
+      "band": "Pre-A1",
+      "stem": "Which day is the shop closed?",
+      "evidence_focus": "explicit time",
+      "stimulus_id": "LSN-P3-PRE-S1",
+      "options": [
+        {
+          "option_id": "opt_p3_0001",
+          "text": "Saturday"
+        },
+        {
+          "option_id": "opt_p3_0002",
+          "text": "Sunday"
+        },
+        {
+          "option_id": "opt_p3_0003",
+          "text": "Monday"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-PRE-02",
+      "module": "LSN",
+      "band": "Pre-A1",
+      "stem": "When does the shop open?",
+      "evidence_focus": "explicit time",
+      "stimulus_id": "LSN-P3-PRE-S1",
+      "options": [
+        {
+          "option_id": "opt_p3_0004",
+          "text": "At nine"
+        },
+        {
+          "option_id": "opt_p3_0005",
+          "text": "At five"
+        },
+        {
+          "option_id": "opt_p3_0006",
+          "text": "At seven"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-PRE-03",
+      "module": "LSN",
+      "band": "Pre-A1",
+      "stem": "What does the second speaker choose?",
+      "evidence_focus": "explicit choice",
+      "stimulus_id": "LSN-P3-PRE-S2",
+      "options": [
+        {
+          "option_id": "opt_p3_0007",
+          "text": "A banana"
+        },
+        {
+          "option_id": "opt_p3_0008",
+          "text": "An apple"
+        },
+        {
+          "option_id": "opt_p3_0009",
+          "text": "Some water"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-PRE-04",
+      "module": "LSN",
+      "band": "Pre-A1",
+      "stem": "What does the second speaker say at the end?",
+      "evidence_focus": "basic listening",
+      "stimulus_id": "LSN-P3-PRE-S2",
+      "options": [
+        {
+          "option_id": "opt_p3_0010",
+          "text": "Hello"
+        },
+        {
+          "option_id": "opt_p3_0011",
+          "text": "Excuse me"
+        },
+        {
+          "option_id": "opt_p3_0012",
+          "text": "Thank you"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-A1-01",
+      "module": "LSN",
+      "band": "A1",
+      "stem": "What are they doing?",
+      "evidence_focus": "gist",
+      "stimulus_id": "LSN-P3-A1-S1",
+      "options": [
+        {
+          "option_id": "opt_p3_0013",
+          "text": "Buying cinema tickets"
+        },
+        {
+          "option_id": "opt_p3_0014",
+          "text": "Booking a hotel room"
+        },
+        {
+          "option_id": "opt_p3_0015",
+          "text": "Ordering food"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-A1-02",
+      "module": "LSN",
+      "band": "A1",
+      "stem": "How much is it?",
+      "evidence_focus": "explicit number",
+      "stimulus_id": "LSN-P3-A1-S1",
+      "options": [
+        {
+          "option_id": "opt_p3_0016",
+          "text": "Twenty pounds"
+        },
+        {
+          "option_id": "opt_p3_0017",
+          "text": "Two pounds"
+        },
+        {
+          "option_id": "opt_p3_0018",
+          "text": "Twelve pounds"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-A1-03",
+      "module": "LSN",
+      "band": "A1",
+      "stem": "Which platform does the train leave from now?",
+      "evidence_focus": "explicit change",
+      "stimulus_id": "LSN-P3-A1-S2",
+      "options": [
+        {
+          "option_id": "opt_p3_0019",
+          "text": "Platform two"
+        },
+        {
+          "option_id": "opt_p3_0020",
+          "text": "Platform five"
+        },
+        {
+          "option_id": "opt_p3_0021",
+          "text": "Platform ten"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-A1-04",
+      "module": "LSN",
+      "band": "A1",
+      "stem": "What time does the train leave?",
+      "evidence_focus": "explicit time",
+      "stimulus_id": "LSN-P3-A1-S2",
+      "options": [
+        {
+          "option_id": "opt_p3_0022",
+          "text": "At three o'clock"
+        },
+        {
+          "option_id": "opt_p3_0023",
+          "text": "At half past three"
+        },
+        {
+          "option_id": "opt_p3_0024",
+          "text": "At ten past three"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-A2-01",
+      "module": "LSN",
+      "band": "A2",
+      "stem": "Why was the second speaker late?",
+      "evidence_focus": "reason",
+      "stimulus_id": "LSN-P3-A2-S1",
+      "options": [
+        {
+          "option_id": "opt_p3_0025",
+          "text": "The bus did not come"
+        },
+        {
+          "option_id": "opt_p3_0026",
+          "text": "They overslept"
+        },
+        {
+          "option_id": "opt_p3_0027",
+          "text": "They lost their keys"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-A2-02",
+      "module": "LSN",
+      "band": "A2",
+      "stem": "How long did it take to get there?",
+      "evidence_focus": "explicit detail",
+      "stimulus_id": "LSN-P3-A2-S1",
+      "options": [
+        {
+          "option_id": "opt_p3_0028",
+          "text": "Ten minutes"
+        },
+        {
+          "option_id": "opt_p3_0029",
+          "text": "Half an hour"
+        },
+        {
+          "option_id": "opt_p3_0030",
+          "text": "An hour"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-A2-03",
+      "module": "LSN",
+      "band": "A2",
+      "stem": "When will Ben come for dinner now?",
+      "evidence_focus": "explicit change",
+      "stimulus_id": "LSN-P3-A2-S2",
+      "options": [
+        {
+          "option_id": "opt_p3_0031",
+          "text": "On Friday"
+        },
+        {
+          "option_id": "opt_p3_0032",
+          "text": "On Saturday"
+        },
+        {
+          "option_id": "opt_p3_0033",
+          "text": "On Thursday"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-A2-04",
+      "module": "LSN",
+      "band": "A2",
+      "stem": "What will Ben bring?",
+      "evidence_focus": "explicit detail",
+      "stimulus_id": "LSN-P3-A2-S2",
+      "options": [
+        {
+          "option_id": "opt_p3_0034",
+          "text": "Some drinks"
+        },
+        {
+          "option_id": "opt_p3_0035",
+          "text": "Some dessert"
+        },
+        {
+          "option_id": "opt_p3_0036",
+          "text": "Some flowers"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-B1-01",
+      "module": "LSN",
+      "band": "B1",
+      "stem": "What are the speakers mainly discussing?",
+      "evidence_focus": "main point",
+      "stimulus_id": "LSN-P3-B1-S1",
+      "options": [
+        {
+          "option_id": "opt_p3_0037",
+          "text": "A problem with next week's schedule"
+        },
+        {
+          "option_id": "opt_p3_0038",
+          "text": "A new training course for the team"
+        },
+        {
+          "option_id": "opt_p3_0039",
+          "text": "A plan for covering a colleague's work"
+        },
+        {
+          "option_id": "opt_p3_0040",
+          "text": "A complaint about the training course"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-B1-02",
+      "module": "LSN",
+      "band": "B1",
+      "stem": "What does the second speaker prefer?",
+      "evidence_focus": "stance/interaction",
+      "stimulus_id": "LSN-P3-B1-S1",
+      "options": [
+        {
+          "option_id": "opt_p3_0041",
+          "text": "Finding someone to cover for them"
+        },
+        {
+          "option_id": "opt_p3_0042",
+          "text": "Cancelling the course"
+        },
+        {
+          "option_id": "opt_p3_0043",
+          "text": "Missing the meeting"
+        },
+        {
+          "option_id": "opt_p3_0044",
+          "text": "Moving the meeting"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-B1-03",
+      "module": "LSN",
+      "band": "B1",
+      "stem": "Why has the council changed the collection?",
+      "evidence_focus": "reason",
+      "stimulus_id": "LSN-P3-B1-S2",
+      "options": [
+        {
+          "option_id": "opt_p3_0045",
+          "text": "Because the vehicles keep breaking down"
+        },
+        {
+          "option_id": "opt_p3_0046",
+          "text": "To cut costs and improve sorting"
+        },
+        {
+          "option_id": "opt_p3_0047",
+          "text": "Because residents asked for a change"
+        },
+        {
+          "option_id": "opt_p3_0048",
+          "text": "To start collecting glass as well"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-B1-04",
+      "module": "LSN",
+      "band": "B1",
+      "stem": "Why will residents be sent a calendar?",
+      "evidence_focus": "inference",
+      "stimulus_id": "LSN-P3-B1-S2",
+      "options": [
+        {
+          "option_id": "opt_p3_0049",
+          "text": "To report a missed collection"
+        },
+        {
+          "option_id": "opt_p3_0050",
+          "text": "To choose their preferred collection day"
+        },
+        {
+          "option_id": "opt_p3_0051",
+          "text": "To see which material goes out when"
+        },
+        {
+          "option_id": "opt_p3_0052",
+          "text": "To order an extra recycling bin"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-B2-01",
+      "module": "LSN",
+      "band": "B2",
+      "stem": "How does the second speaker react to the praise?",
+      "evidence_focus": "pragmatic function",
+      "stimulus_id": "LSN-P3-B2-S1",
+      "options": [
+        {
+          "option_id": "opt_p3_0053",
+          "text": "Thanks the first speaker"
+        },
+        {
+          "option_id": "opt_p3_0054",
+          "text": "Plays down the compliment"
+        },
+        {
+          "option_id": "opt_p3_0055",
+          "text": "Asks which part worked best"
+        },
+        {
+          "option_id": "opt_p3_0056",
+          "text": "Expects some criticism"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-B2-02",
+      "module": "LSN",
+      "band": "B2",
+      "stem": "What does the first speaker imply about the timetable?",
+      "evidence_focus": "inference",
+      "stimulus_id": "LSN-P3-B2-S1",
+      "options": [
+        {
+          "option_id": "opt_p3_0057",
+          "text": "It leaves no room for ordinary delays"
+        },
+        {
+          "option_id": "opt_p3_0058",
+          "text": "It is longer than the project needs"
+        },
+        {
+          "option_id": "opt_p3_0059",
+          "text": "It was copied from an earlier plan"
+        },
+        {
+          "option_id": "opt_p3_0060",
+          "text": "It depends on too many outside people"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-B2-03",
+      "module": "LSN",
+      "band": "B2",
+      "stem": "What is the speaker's main point?",
+      "evidence_focus": "main point",
+      "stimulus_id": "LSN-P3-B2-S2",
+      "options": [
+        {
+          "option_id": "opt_p3_0061",
+          "text": "Studying abroad matters less than people claim"
+        },
+        {
+          "option_id": "opt_p3_0062",
+          "text": "Most students gain little from studying abroad"
+        },
+        {
+          "option_id": "opt_p3_0063",
+          "text": "Choosing the right country is what matters most"
+        },
+        {
+          "option_id": "opt_p3_0064",
+          "text": "The benefit depends on how time abroad is spent"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-B2-04",
+      "module": "LSN",
+      "band": "B2",
+      "stem": "What would the speaker probably advise a student who has just arrived abroad?",
+      "evidence_focus": "inference",
+      "stimulus_id": "LSN-P3-B2-S2",
+      "options": [
+        {
+          "option_id": "opt_p3_0065",
+          "text": "To join groups of students from home"
+        },
+        {
+          "option_id": "opt_p3_0066",
+          "text": "To look for chances to use the language"
+        },
+        {
+          "option_id": "opt_p3_0067",
+          "text": "To rent a quiet room away from other students"
+        },
+        {
+          "option_id": "opt_p3_0068",
+          "text": "To put grades ahead of making friends"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-C1-01",
+      "module": "LSN",
+      "band": "C1",
+      "stem": "Why does the first speaker want the extension to be only provisional?",
+      "evidence_focus": "reason",
+      "stimulus_id": "LSN-P3-C1-S1",
+      "options": [
+        {
+          "option_id": "opt_p3_0069",
+          "text": "The programme is costing more than it should"
+        },
+        {
+          "option_id": "opt_p3_0070",
+          "text": "The scores may not reflect those who left"
+        },
+        {
+          "option_id": "opt_p3_0071",
+          "text": "The survey wording was misleading in places"
+        },
+        {
+          "option_id": "opt_p3_0072",
+          "text": "Those who left said they were unhappy"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-C1-02",
+      "module": "LSN",
+      "band": "C1",
+      "stem": "How does the first speaker respond to the idea that people left for unrelated reasons?",
+      "evidence_focus": "stance/interaction",
+      "stimulus_id": "LSN-P3-C1-S1",
+      "options": [
+        {
+          "option_id": "opt_p3_0073",
+          "text": "Rejects it as an unlikely explanation"
+        },
+        {
+          "option_id": "opt_p3_0074",
+          "text": "Agrees, and drops the doubt about the scores"
+        },
+        {
+          "option_id": "opt_p3_0075",
+          "text": "Accepts it but notes it cannot be confirmed"
+        },
+        {
+          "option_id": "opt_p3_0076",
+          "text": "Ignores it and repeats the earlier point"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-C1-03",
+      "module": "LSN",
+      "band": "C1",
+      "stem": "What does the speaker suggest about food grown nearby?",
+      "evidence_focus": "nuanced inference",
+      "stimulus_id": "LSN-P3-C1-S2",
+      "options": [
+        {
+          "option_id": "opt_p3_0077",
+          "text": "It costs more to produce than imported food"
+        },
+        {
+          "option_id": "opt_p3_0078",
+          "text": "Its main environmental cost is transport"
+        },
+        {
+          "option_id": "opt_p3_0079",
+          "text": "It is not automatically the greener choice"
+        },
+        {
+          "option_id": "opt_p3_0080",
+          "text": "It is mostly grown in heated greenhouses"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-C1-04",
+      "module": "LSN",
+      "band": "C1",
+      "stem": "How does the argument develop?",
+      "evidence_focus": "discourse",
+      "stimulus_id": "LSN-P3-C1-S2",
+      "options": [
+        {
+          "option_id": "opt_p3_0081",
+          "text": "A common view is set out, then qualified"
+        },
+        {
+          "option_id": "opt_p3_0082",
+          "text": "A new method is proposed, then defended"
+        },
+        {
+          "option_id": "opt_p3_0083",
+          "text": "Two products are compared, then ranked"
+        },
+        {
+          "option_id": "opt_p3_0084",
+          "text": "A rule is stated, then applied to cases"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-C2-01",
+      "module": "LSN",
+      "band": "C2",
+      "stem": "How does the second speaker feel about the client's objection at first?",
+      "evidence_focus": "stance/interaction",
+      "stimulus_id": "LSN-P3-C2-S1",
+      "options": [
+        {
+          "option_id": "opt_p3_0085",
+          "text": "Persuaded that it is largely fair"
+        },
+        {
+          "option_id": "opt_p3_0086",
+          "text": "Inclined to think it is overstated"
+        },
+        {
+          "option_id": "opt_p3_0087",
+          "text": "Worried that it will end the project"
+        },
+        {
+          "option_id": "opt_p3_0088",
+          "text": "Unsure what the client actually meant"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-C2-02",
+      "module": "LSN",
+      "band": "C2",
+      "stem": "What does the first speaker want the second speaker to recognise?",
+      "evidence_focus": "interaction/discourse",
+      "stimulus_id": "LSN-P3-C2-S1",
+      "options": [
+        {
+          "option_id": "opt_p3_0089",
+          "text": "That the report should be rewritten from scratch"
+        },
+        {
+          "option_id": "opt_p3_0090",
+          "text": "That the client has misunderstood the whole project"
+        },
+        {
+          "option_id": "opt_p3_0091",
+          "text": "That the hedging in the report was unnecessary"
+        },
+        {
+          "option_id": "opt_p3_0092",
+          "text": "That readers will take the summary at face value"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-C2-03",
+      "module": "LSN",
+      "band": "C2",
+      "stem": "What does the speaker suggest about asking which option is better?",
+      "evidence_focus": "inference",
+      "stimulus_id": "LSN-P3-C2-S2",
+      "options": [
+        {
+          "option_id": "opt_p3_0093",
+          "text": "It is premature until the aim has been settled"
+        },
+        {
+          "option_id": "opt_p3_0094",
+          "text": "It is easy, because trams carry far more people"
+        },
+        {
+          "option_id": "opt_p3_0095",
+          "text": "It is pointless, because both choices are poor"
+        },
+        {
+          "option_id": "opt_p3_0096",
+          "text": "It is unnecessary, since the city has decided"
+        }
+      ]
+    },
+    {
+      "item_id": "LSN-P3-C2-04",
+      "module": "LSN",
+      "band": "C2",
+      "stem": "A council needs visible results before the next election. What would the speaker most likely advise?",
+      "evidence_focus": "nuanced inference",
+      "stimulus_id": "LSN-P3-C2-S2",
+      "options": [
+        {
+          "option_id": "opt_p3_0097",
+          "text": "A tram, because it carries far more people"
+        },
+        {
+          "option_id": "opt_p3_0098",
+          "text": "Neither, until a full study is finished"
+        },
+        {
+          "option_id": "opt_p3_0099",
+          "text": "Buses, since they could be running soon"
+        },
+        {
+          "option_id": "opt_p3_0100",
+          "text": "Both together, to avoid choosing"
+        }
+      ]
+    }
+  ],
+  "keys": {
+    "LSN-P3-PRE-01": {
+      "module": "LSN",
+      "band": "Pre-A1",
+      "key_option_id": "opt_p3_0002",
+      "authoring_letter": "B",
+      "answer_text": "Sunday",
+      "option_count": 3,
+      "evidence_focus": "explicit time",
+      "rationale": "The speaker says the shop is closed on Sunday."
+    },
+    "LSN-P3-PRE-02": {
+      "module": "LSN",
+      "band": "Pre-A1",
+      "key_option_id": "opt_p3_0004",
+      "authoring_letter": "A",
+      "answer_text": "At nine",
+      "option_count": 3,
+      "evidence_focus": "explicit time",
+      "rationale": "The speaker says it opens at nine; five is the closing time and seven is not mentioned."
+    },
+    "LSN-P3-PRE-03": {
+      "module": "LSN",
+      "band": "Pre-A1",
+      "key_option_id": "opt_p3_0007",
+      "authoring_letter": "A",
+      "answer_text": "A banana",
+      "option_count": 3,
+      "evidence_focus": "explicit choice",
+      "rationale": "The second speaker answers \"A banana, please\"."
+    },
+    "LSN-P3-PRE-04": {
+      "module": "LSN",
+      "band": "Pre-A1",
+      "key_option_id": "opt_p3_0012",
+      "authoring_letter": "C",
+      "answer_text": "Thank you",
+      "option_count": 3,
+      "evidence_focus": "basic listening",
+      "rationale": "The last words are \"Thank you\"."
+    },
+    "LSN-P3-A1-01": {
+      "module": "LSN",
+      "band": "A1",
+      "key_option_id": "opt_p3_0013",
+      "authoring_letter": "A",
+      "answer_text": "Buying cinema tickets",
+      "option_count": 3,
+      "evidence_focus": "gist",
+      "rationale": "The first speaker asks for two tickets for a film and pays; no room or food is mentioned."
+    },
+    "LSN-P3-A1-02": {
+      "module": "LSN",
+      "band": "A1",
+      "key_option_id": "opt_p3_0018",
+      "authoring_letter": "C",
+      "answer_text": "Twelve pounds",
+      "option_count": 3,
+      "evidence_focus": "explicit number",
+      "rationale": "The seller says \"twelve pounds\"; twenty sounds similar and \"two\" is the number of tickets."
+    },
+    "LSN-P3-A1-03": {
+      "module": "LSN",
+      "band": "A1",
+      "key_option_id": "opt_p3_0020",
+      "authoring_letter": "B",
+      "answer_text": "Platform five",
+      "option_count": 3,
+      "evidence_focus": "explicit change",
+      "rationale": "The announcement changes the platform from two to five; \"ten\" comes from the time, ten past three."
+    },
+    "LSN-P3-A1-04": {
+      "module": "LSN",
+      "band": "A1",
+      "key_option_id": "opt_p3_0024",
+      "authoring_letter": "C",
+      "answer_text": "At ten past three",
+      "option_count": 3,
+      "evidence_focus": "explicit time",
+      "rationale": "The announcement says it will leave at ten past three."
+    },
+    "LSN-P3-A2-01": {
+      "module": "LSN",
+      "band": "A2",
+      "key_option_id": "opt_p3_0025",
+      "authoring_letter": "A",
+      "answer_text": "The bus did not come",
+      "option_count": 3,
+      "evidence_focus": "reason",
+      "rationale": "The second speaker says the bus did not come, so they walked; they also say they left home early."
+    },
+    "LSN-P3-A2-02": {
+      "module": "LSN",
+      "band": "A2",
+      "key_option_id": "opt_p3_0030",
+      "authoring_letter": "C",
+      "answer_text": "An hour",
+      "option_count": 3,
+      "evidence_focus": "explicit detail",
+      "rationale": "The second speaker says \"it still took an hour\"."
+    },
+    "LSN-P3-A2-03": {
+      "module": "LSN",
+      "band": "A2",
+      "key_option_id": "opt_p3_0032",
+      "authoring_letter": "B",
+      "answer_text": "On Saturday",
+      "option_count": 3,
+      "evidence_focus": "explicit change",
+      "rationale": "Ben cannot come on Friday and offers Saturday instead; Thursday is never mentioned."
+    },
+    "LSN-P3-A2-04": {
+      "module": "LSN",
+      "band": "A2",
+      "key_option_id": "opt_p3_0035",
+      "authoring_letter": "B",
+      "answer_text": "Some dessert",
+      "option_count": 3,
+      "evidence_focus": "explicit detail",
+      "rationale": "Ben says \"I'll bring some dessert\"."
+    },
+    "LSN-P3-B1-01": {
+      "module": "LSN",
+      "band": "B1",
+      "key_option_id": "opt_p3_0037",
+      "authoring_letter": "A",
+      "answer_text": "A problem with next week's schedule",
+      "option_count": 4,
+      "evidence_focus": "main point",
+      "rationale": "They discuss a conflict between a meeting and a course in next week's schedule; the course and the cover are parts of that problem, not the topic."
+    },
+    "LSN-P3-B1-02": {
+      "module": "LSN",
+      "band": "B1",
+      "key_option_id": "opt_p3_0044",
+      "authoring_letter": "D",
+      "answer_text": "Moving the meeting",
+      "option_count": 4,
+      "evidence_focus": "stance/interaction",
+      "rationale": "After \"Maybe\" to cover, they say \"I'd rather move the meeting\", and give the reason: the course is offered once."
+    },
+    "LSN-P3-B1-03": {
+      "module": "LSN",
+      "band": "B1",
+      "key_option_id": "opt_p3_0046",
+      "authoring_letter": "B",
+      "answer_text": "To cut costs and improve sorting",
+      "option_count": 4,
+      "evidence_focus": "reason",
+      "rationale": "The council says the change will cut costs and encourage careful sorting; no other reason is given."
+    },
+    "LSN-P3-B1-04": {
+      "module": "LSN",
+      "band": "B1",
+      "key_option_id": "opt_p3_0051",
+      "authoring_letter": "C",
+      "answer_text": "To see which material goes out when",
+      "option_count": 4,
+      "evidence_focus": "inference",
+      "rationale": "Paper and plastic now alternate, so residents need a calendar to know which is collected in which week; the purpose is not stated."
+    },
+    "LSN-P3-B2-01": {
+      "module": "LSN",
+      "band": "B2",
+      "key_option_id": "opt_p3_0056",
+      "authoring_letter": "D",
+      "answer_text": "Expects some criticism",
+      "option_count": 4,
+      "evidence_focus": "pragmatic function",
+      "rationale": "After the praise the second speaker says only \"But?\", showing they expect a criticism to follow."
+    },
+    "LSN-P3-B2-02": {
+      "module": "LSN",
+      "band": "B2",
+      "key_option_id": "opt_p3_0057",
+      "authoring_letter": "A",
+      "answer_text": "It leaves no room for ordinary delays",
+      "option_count": 4,
+      "evidence_focus": "inference",
+      "rationale": "Planning \"for the best case rather than the usual delays\" implies the timetable leaves no room for ordinary delays."
+    },
+    "LSN-P3-B2-03": {
+      "module": "LSN",
+      "band": "B2",
+      "key_option_id": "opt_p3_0064",
+      "authoring_letter": "D",
+      "answer_text": "The benefit depends on how time abroad is spent",
+      "option_count": 4,
+      "evidence_focus": "main point",
+      "rationale": "The speaker accepts the value of studying abroad but says the benefits are not automatic and depend on how time is spent."
+    },
+    "LSN-P3-B2-04": {
+      "module": "LSN",
+      "band": "B2",
+      "key_option_id": "opt_p3_0066",
+      "authoring_letter": "B",
+      "answer_text": "To look for chances to use the language",
+      "option_count": 4,
+      "evidence_focus": "inference",
+      "rationale": "Students who \"make an effort to mix\" improve most, so the speaker would advise seeking out chances to use the language."
+    },
+    "LSN-P3-C1-01": {
+      "module": "LSN",
+      "band": "C1",
+      "key_option_id": "opt_p3_0070",
+      "authoring_letter": "B",
+      "answer_text": "The scores may not reflect those who left",
+      "option_count": 4,
+      "evidence_focus": "reason",
+      "rationale": "The first speaker's doubt is that only the people who stayed saw the survey, so the scores may not reflect those who left; the extension waits for a review once they have been contacted."
+    },
+    "LSN-P3-C1-02": {
+      "module": "LSN",
+      "band": "C1",
+      "key_option_id": "opt_p3_0075",
+      "authoring_letter": "C",
+      "answer_text": "Accepts it but notes it cannot be confirmed",
+      "option_count": 4,
+      "evidence_focus": "stance/interaction",
+      "rationale": "\"Possibly, and that's precisely what we don't know\" accepts the idea as possible while stressing that it is unproven."
+    },
+    "LSN-P3-C1-03": {
+      "module": "LSN",
+      "band": "C1",
+      "key_option_id": "opt_p3_0079",
+      "authoring_letter": "C",
+      "answer_text": "It is not automatically the greener choice",
+      "option_count": 4,
+      "evidence_focus": "nuanced inference",
+      "rationale": "The tomato example shows that nearby production can have a larger footprint, so food grown nearby is not automatically the greener choice."
+    },
+    "LSN-P3-C1-04": {
+      "module": "LSN",
+      "band": "C1",
+      "key_option_id": "opt_p3_0081",
+      "authoring_letter": "A",
+      "answer_text": "A common view is set out, then qualified",
+      "option_count": 4,
+      "evidence_focus": "discourse",
+      "rationale": "The speaker states a common view about buying local, then qualifies it (\"distance is only part of the story\")."
+    },
+    "LSN-P3-C2-01": {
+      "module": "LSN",
+      "band": "C2",
+      "key_option_id": "opt_p3_0086",
+      "authoring_letter": "B",
+      "answer_text": "Inclined to think it is overstated",
+      "option_count": 4,
+      "evidence_focus": "stance/interaction",
+      "rationale": "\"Which sits oddly with how much hedging the report contains\" treats the objection as out of step with the report: they think it is overstated."
+    },
+    "LSN-P3-C2-02": {
+      "module": "LSN",
+      "band": "C2",
+      "key_option_id": "opt_p3_0092",
+      "authoring_letter": "D",
+      "answer_text": "That readers will take the summary at face value",
+      "option_count": 4,
+      "evidence_focus": "interaction/discourse",
+      "rationale": "The first speaker's last reply turns the second speaker's irony round: everybody will take the summary literally, 'which is rather the point'."
+    },
+    "LSN-P3-C2-03": {
+      "module": "LSN",
+      "band": "C2",
+      "key_option_id": "opt_p3_0093",
+      "authoring_letter": "A",
+      "answer_text": "It is premature until the aim has been settled",
+      "option_count": 4,
+      "evidence_focus": "inference",
+      "rationale": "The speaker says it would be a mistake to choose before deciding which aim matters more, so the question is premature until the aim is settled."
+    },
+    "LSN-P3-C2-04": {
+      "module": "LSN",
+      "band": "C2",
+      "key_option_id": "opt_p3_0099",
+      "authoring_letter": "C",
+      "answer_text": "Buses, since they could be running soon",
+      "option_count": 4,
+      "evidence_focus": "nuanced inference",
+      "rationale": "If the aim is to ease pressure quickly, the speaker says buses are the better bet; a council needing early visible results has that aim."
+    }
+  }
+}
