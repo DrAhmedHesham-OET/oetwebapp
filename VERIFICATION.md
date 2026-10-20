@@ -6,6 +6,11 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10-20 20:52 | CI triage | CI triage | 39495753976 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | bca7ede32 |
+| 2026-10-20 20:50 | CI triage | CI triage | 39495423375 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | bca7ede32 |
+| 2026-10-20 20:50 | Deploy production | Deploy production | 39495423420 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | bca7ede32 |
+| 2026-10-20 20:43 | Speaking Module CI | Speaking Module CI | 39494483122 | migrations-check=success secrets-scan=success | SUCCESS | bca7ede32 |
+| 2026-10-20 20:43 | Build images | Build images | 39494483170 | Detect what changed=success Syntax gate (seconds)=success Typecheck + lint=success Deployment contract guards=success build-web=success build-api=success Retag unchanged agent-gateway=success Retag unchanged db-backup=success build-backup=skipped build-agent-gateway=skipped Publish verified release provenance=success | SUCCESS | bca7ede32 |
 | 2026-10-20 18:11 | speaking-grader-calibration | speaking-grader-calibration | 39472649773 | calibrate=success | SUCCESS | 76c78ce33 |
 | 2026-10-20 17:54 | speaking-grader-calibration | speaking-grader-calibration | 39470192996 | calibrate=success | SUCCESS | 76c78ce33 |
 | 2026-10-20 17:53 | speaking-grader-calibration | speaking-grader-calibration | 39470039517 | calibrate=success | SUCCESS | 76c78ce33 |
