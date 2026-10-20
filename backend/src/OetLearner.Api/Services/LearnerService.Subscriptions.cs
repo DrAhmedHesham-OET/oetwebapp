@@ -33,7 +33,7 @@ public partial class LearnerService
         // Historical cancelled rows must never become the learner's visible summary.
         var currentPlanId = await db.Users.AsNoTracking()
             .Where(x => x.Id == userId)
-            .Select(x => x.CurrentPlanId)
+            .Select(x => x.PrimaryPlanCode ?? x.CurrentPlanId)
             .FirstOrDefaultAsync(cancellationToken);
         var currentSubscriptions = await db.Subscriptions.AsNoTracking()
             .Where(x => x.UserId == userId

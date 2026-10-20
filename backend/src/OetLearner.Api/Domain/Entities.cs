@@ -31,6 +31,15 @@ public class LearnerUser
     [MaxLength(64)]
     public string? CurrentPlanId { get; set; }
 
+    /// <summary>
+    /// The billing plan CODE of the learner's Primary package (the highlighted one; never a filter). Separate from
+    /// <see cref="CurrentPlanId"/> because that column is also overwritten with the study-plan id every time the learner
+    /// opens the dashboard, which silently threw away an admin's Primary choice. Null = no explicit choice (the most
+    /// recently changed package stays Primary, as before).
+    /// </summary>
+    [MaxLength(64)]
+    public string? PrimaryPlanCode { get; set; }
+
     [MaxLength(32)]
     public string? ActiveProfessionId { get; set; }
 

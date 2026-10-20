@@ -2001,7 +2001,7 @@ public partial class AdminService
         // "more recently changed" than the new one, so it wrongly wins a bare
         // OrderByDescending(ChangedAt) and the admin sees the old/removed package.
         var learner = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
-        var currentPlanId = learner?.CurrentPlanId?.Trim();
+        var currentPlanId = (!string.IsNullOrWhiteSpace(learner?.PrimaryPlanCode) ? learner!.PrimaryPlanCode : learner?.CurrentPlanId)?.Trim();
 
         var activeSubs = await db.Subscriptions.AsNoTracking()
             .Where(s => s.UserId == userId && SubscriptionStateMachine.CurrentOwnershipStatuses.Contains(s.Status))

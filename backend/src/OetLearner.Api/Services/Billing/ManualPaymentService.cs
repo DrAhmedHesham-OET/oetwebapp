@@ -477,6 +477,7 @@ public sealed class ManualPaymentService : IManualPaymentService
             && (!string.IsNullOrWhiteSpace(planVersion?.Code) || !string.IsNullOrWhiteSpace(plan?.Code)))
         {
             approverUser.CurrentPlanId = planVersion?.Code ?? plan!.Code;
+            approverUser.PrimaryPlanCode = approverUser.CurrentPlanId;
         }
 
         // AI-credit parity with the Stripe webhook fulfillment path: the

@@ -200,6 +200,7 @@ public partial class AdminService
         if (learner is not null)
         {
             learner.CurrentPlanId = targetPlan.Code;
+            learner.PrimaryPlanCode = targetPlan.Code;
         }
 
         var creditedAmount = 0;
@@ -800,6 +801,7 @@ public partial class AdminService
         }
         db.Subscriptions.Add(subscription);
         learner.CurrentPlanId = plan.Code;
+        learner.PrimaryPlanCode = plan.Code;
 
         var creditedAmount = 0;
         if (request.GrantIncludedCredits && plan.IncludedCredits > 0)

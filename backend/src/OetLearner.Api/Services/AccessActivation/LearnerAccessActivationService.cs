@@ -892,7 +892,9 @@ public sealed class LearnerAccessActivationService(
         var courses = effective.Where(s => s.PlanId != Subscription.StandaloneAddonPlanId).ToList();
         var plans = await LoadPlansAsync(courses.Select(s => s.PlanId).Distinct().ToList(), ct);
 
-        var primary = courses.FirstOrDefault(s => string.Equals(s.PlanId, learner?.CurrentPlanId, StringComparison.OrdinalIgnoreCase))
+        var primary = courses.FirstOrDefault(s => !string.IsNullOrWhiteSpace(learner?.PrimaryPlanCode)
+                && string.Equals(s.PlanId, learner!.PrimaryPlanCode, StringComparison.OrdinalIgnoreCase))
+            ?? courses.FirstOrDefault(s => string.Equals(s.PlanId, learner?.CurrentPlanId, StringComparison.OrdinalIgnoreCase))
             ?? courses.FirstOrDefault();
 
         var result = new List<LearnerActiveAccessItem>();

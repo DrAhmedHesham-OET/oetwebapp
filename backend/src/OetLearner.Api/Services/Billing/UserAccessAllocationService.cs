@@ -81,7 +81,7 @@ public sealed class UserAccessAllocationService(
             planMap.TryAdd(p.Id, p);
         }
 
-        var primarySubscription = ResolvePrimarySubscription(visibleSubs, learner.CurrentPlanId, planMap);
+        var primarySubscription = ResolvePrimaryFor(learner, visibleSubs, planMap);
 
         var subIds = subs.Select(s => s.Id).ToList();
         var now = timeProvider.GetUtcNow();
@@ -192,7 +192,11 @@ public sealed class UserAccessAllocationService(
                 existing.FulfilmentStatus = FulfilmentStatuses.Fulfilled;
             }
 
-            if (request.MakePrimary) learner.CurrentPlanId = plan.Code;
+            if (request.MakePrimary)
+            {
+                learner.CurrentPlanId = plan.Code;
+                learner.PrimaryPlanCode = plan.Code;
+            }
 
             // Re-granting a package the learner already uses with different dates is an access change (a pending order
             // released by this grant is announced by the activation interceptor instead).
@@ -269,9 +273,11 @@ public sealed class UserAccessAllocationService(
                     ownedPlanMap.TryAdd(ownedPlan.Id, ownedPlan);
                 }
 
-                var currentPrimary = ResolvePrimarySubscription(ownedSubscriptions, learner.CurrentPlanId, ownedPlanMap);
+                var currentPrimary = ResolvePrimaryFor(learner, ownedSubscriptions, ownedPlanMap);
                 if (currentPrimary is not null)
                 {
+                    // Durable: PrimaryPlanCode is never overwritten by the dashboard (CurrentPlanId is).
+                    learner.PrimaryPlanCode = currentPrimary.PlanId;
                     learner.CurrentPlanId = currentPrimary.PlanId;
                 }
             }
@@ -282,6 +288,12 @@ public sealed class UserAccessAllocationService(
         if (request.MakePrimary || string.IsNullOrWhiteSpace(learner.CurrentPlanId))
         {
             learner.CurrentPlanId = plan.Code;
+        }
+
+        // Primary: the admin's explicit choice, or the first package the learner ever gets. A second grant never moves it.
+        if (request.MakePrimary || string.IsNullOrWhiteSpace(learner.PrimaryPlanCode))
+        {
+            learner.PrimaryPlanCode = plan.Code;
         }
 
         if (request.GrantIncludedCredits && plan.IncludedCredits > 0)
@@ -392,8 +404,9 @@ public sealed class UserAccessAllocationService(
                 "Only an active package can be selected as the learner's primary package.");
         }
 
-        var previousPlanId = learner.CurrentPlanId;
+        var previousPlanId = learner.PrimaryPlanCode ?? learner.CurrentPlanId;
         learner.CurrentPlanId = sub.PlanId;
+        learner.PrimaryPlanCode = sub.PlanId;
         await db.SaveChangesAsync(ct);
         await AuditAsync(adminId, adminName, "Primary Package Changed", sub.Id,
             $"Changed primary package for {userId} from {previousPlanId ?? "none"} to {sub.PlanId}", ct);
@@ -1203,7 +1216,9 @@ public sealed class UserAccessAllocationService(
     /// newest other package that still grants access.</summary>
     private async Task RepointPrimaryAwayFromAsync(LearnerUser learner, Subscription sub, CancellationToken ct)
     {
-        if (!string.Equals(learner.CurrentPlanId, sub.PlanId, StringComparison.OrdinalIgnoreCase)) return;
+        var wasCurrent = string.Equals(learner.CurrentPlanId, sub.PlanId, StringComparison.OrdinalIgnoreCase);
+        var wasPrimary = string.Equals(learner.PrimaryPlanCode, sub.PlanId, StringComparison.OrdinalIgnoreCase);
+        if (!wasCurrent && !wasPrimary) return;
 
         var replacement = await db.Subscriptions
             .Where(s => s.UserId == learner.Id && s.Id != sub.Id && AccessGrantingStatuses.Contains(s.Status))
@@ -1211,7 +1226,8 @@ public sealed class UserAccessAllocationService(
             .ThenByDescending(s => s.StartedAt)
             .ThenByDescending(s => s.Id)
             .FirstOrDefaultAsync(ct);
-        learner.CurrentPlanId = replacement?.PlanId;
+        if (wasCurrent) learner.CurrentPlanId = replacement?.PlanId;
+        if (wasPrimary) learner.PrimaryPlanCode = replacement?.PlanId;
     }
 
     private async Task<int> ReverseAdminGrantedCreditsAsync(string adminId, Subscription subscription, CancellationToken ct)
@@ -1259,6 +1275,24 @@ public sealed class UserAccessAllocationService(
             CreatedAt = wallet.LastUpdatedAt,
         });
         return remaining;
+    }
+
+    /// <summary>
+    /// The learner's Primary package: the durable <see cref="LearnerUser.PrimaryPlanCode"/> when it still names a package
+    /// that grants access, else the legacy <see cref="LearnerUser.CurrentPlanId"/> hint, else the most recently changed.
+    /// </summary>
+    private static Subscription? ResolvePrimaryFor(
+        LearnerUser learner,
+        IReadOnlyList<Subscription> subscriptions,
+        IReadOnlyDictionary<string, BillingPlan> planMap)
+    {
+        if (!string.IsNullOrWhiteSpace(learner.PrimaryPlanCode)
+            && subscriptions.Any(s => AccessGrantingStatuses.Contains(s.Status) && PlanMatches(s, learner.PrimaryPlanCode, planMap)))
+        {
+            return ResolvePrimarySubscription(subscriptions, learner.PrimaryPlanCode, planMap);
+        }
+
+        return ResolvePrimarySubscription(subscriptions, learner.CurrentPlanId, planMap);
     }
 
     private static Subscription? ResolvePrimarySubscription(

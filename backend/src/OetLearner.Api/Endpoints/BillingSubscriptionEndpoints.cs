@@ -49,7 +49,7 @@ public static class BillingSubscriptionEndpoints
     {
         var primaryPlanId = await db.Users.AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => u.CurrentPlanId)
+            .Select(u => u.PrimaryPlanCode ?? u.CurrentPlanId)
             .FirstOrDefaultAsync(ct);
         if (!string.IsNullOrWhiteSpace(primaryPlanId))
         {

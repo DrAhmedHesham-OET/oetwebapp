@@ -283,6 +283,7 @@ public partial class LearnerService
                 if (!planPendingVerification)
                 {
                     user.CurrentPlanId = targetPlan.Code;
+                    user.PrimaryPlanCode = targetPlan.Code;
 
                     if (targetPlan.IncludedCredits > 0)
                     {
