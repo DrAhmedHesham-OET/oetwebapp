@@ -15,6 +15,8 @@
  *     [--list [--expect "5,5,4,4,3,2,2,3,2:390"]...]   (read-only: the newest marked performances, their ids and marks, and which expectation each matches)
  *     [--compare --before <runId>[,<runId>] --after <runId>[,<runId>]]   (read-only: writes before-after-report.md from finished runs)
  *     [--reviewer-health [--reviewer-probe]]   (is the independent Codex reviewer route healthy? --reviewer-probe adds one 16-token call per Codex account)
+ *     [--benchmark-route <providerCode> [--benchmark-feature speaking.grade.review] [--hop-model gpt-6.1-sol]]   (the owner's route benchmark; its run id is what a new Codex hop needs)
+ *     [--set-review-hop <providerCode> [--benchmark-run <runId>]]   (put that Codex account first in the Speaking review plan; audited, reversible)
  *     [--require-codex]   (with a run: refuse to grade unless the independent Codex reviewer answers a real call)
  *
  * --sample <id> (repeatable, or comma-separated) grades ONLY those performances (a mock-sample id with --scope mock) instead of
@@ -36,6 +38,7 @@
  */
 
 import { appendFileSync, writeFileSync } from 'node:fs';
+import https from 'node:https';
 import {
   CODES,
   attributionMarkdown,
@@ -189,6 +192,42 @@ if (flag('probe')) {
   process.exit(0);
 }
 
+// ── --benchmark-route <providerCode>: the owner's route benchmark (POST /v1/admin/ai/benchmark-runs/run). A Codex account needs one passing run
+// recorded for its provider code + model + feature before the pipeline will accept it as a hop of a scoring stage. Long call, no retries.
+if (flag('benchmark-route')) {
+  const provider = arg('benchmark-route');
+  const feature = arg('benchmark-feature', 'speaking.grade.review');
+  const model = arg('hop-model', 'gpt-6.1-sol');
+  if (Date.now() > expiresAt - 60_000) {
+    if (refreshToken) applySession(await authPost('/v1/auth/refresh', { refreshToken }));
+    else await signIn();
+  }
+  const payload = JSON.stringify({ featureCode: feature, providerCode: provider, model });
+  const url = new URL(`${API_BASE}/v1/admin/ai/benchmark-runs/run`);
+  const started = Date.now();
+  const result = await new Promise((resolve) => {
+    const req = https.request(url, { method: 'POST', timeout: 40 * 60_000, headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), Authorization: `Bearer ${accessToken}` } }, (res) => {
+      let text = '';
+      res.on('data', (chunk) => { text += chunk; });
+      res.on('end', () => { let json = null; try { json = JSON.parse(text); } catch { json = { raw: text.slice(0, 300) }; } resolve({ status: res.statusCode, json }); });
+    });
+    req.on('timeout', () => { req.destroy(new Error('client timeout')); });
+    req.on('error', (error) => resolve({ status: 0, json: { error: String(error?.message ?? error) } }));
+    req.end(payload);
+  });
+  const seconds = Math.round((Date.now() - started) / 1000);
+  const text = `benchmark ${feature} ${provider}/${model}: HTTP ${result.status} after ${seconds} s; runId=${result.json?.runId} passed=${result.json?.passed} failures=${JSON.stringify(result.json?.failures)} metrics=${JSON.stringify(result.json?.metrics)} incumbent=${JSON.stringify(result.json?.incumbent)}${result.status === 200 ? '' : ` body=${JSON.stringify(result.json).slice(0, 400)}`}`;
+  console.log(text);
+  if (result.status !== 200) {
+    // The request may have been cut by a proxy while the server finished: list the newest recorded runs for this feature.
+    const runs = await request('GET', `${API_BASE}/v1/admin/ai/benchmark-runs`);
+    const rows = (Array.isArray(runs.json) ? runs.json : runs.json?.rows ?? runs.json?.runs ?? []).filter((r) => String(r.providerCode) === provider).slice(0, 3);
+    console.log(`newest recorded runs for ${provider} (HTTP ${runs.status}): ${JSON.stringify(rows.map((r) => ({ id: r.id, feature: r.featureCode, model: r.model, passed: r.passed, recordedAt: r.recordedAt }))).slice(0, 700)}`);
+  }
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, ['### Route benchmark', '', '```', text, '```', ''].join('\n'));
+  process.exit(result.status === 200 ? 0 : 1);
+}
+
 // ── --set-review-hop <providerCode>: make one Codex account the FIRST hop of the speaking.grade.review plan (the audited admin
 // pipeline save). Everything else in the saved plan is kept as it is, including the API fallback hop. Reversible from the
 // pipeline page's history (rollback). Run only on the owner's say-so.
@@ -213,7 +252,7 @@ if (flag('set-review-hop')) {
   const template = stage.hops.find((h) => String(h.provider).includes('codex')) ?? { attempts: 2, budgetSeconds: 240 };
   const keep = (h) => ({ provider: h.provider, model: h.model, enabled: h.enabled, attempts: h.attempts, budgetSeconds: h.budgetSeconds, benchmarkRunId: null });
   const hops = [
-    { provider: code, model, enabled: true, attempts: template.attempts ?? 2, budgetSeconds: template.budgetSeconds ?? 240, benchmarkRunId: null },
+    { provider: code, model, enabled: true, attempts: template.attempts ?? 2, budgetSeconds: template.budgetSeconds ?? 240, benchmarkRunId: arg('benchmark-run') || null },
     ...stage.hops.filter((h) => h.provider !== code).map(keep),
   ];
   const saved = await request('PUT', `${adminAi}/speaking.grade.review`, {

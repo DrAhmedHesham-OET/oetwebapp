@@ -63,6 +63,14 @@ on:
         required: false
         default: false
         type: boolean
+      benchmark_route:
+        description: 'Owner-ordered: run the route benchmark for this Codex provider code (e.g. writing-codex-sub-3) on speaking.grade.review with gpt-6.1-sol; prints the run id a new hop needs. Starts no grading run'
+        required: false
+        default: ''
+      benchmark_run:
+        description: 'With set_review_hop: the passing benchmark run id to record on the new hop'
+        required: false
+        default: ''
       set_review_hop:
         description: 'Owner-ordered: make this Codex provider code (e.g. writing-codex-sub-3) the FIRST hop of the speaking.grade.review plan; other hops and the API fallback unchanged (audited, reversible by pipeline rollback). Starts no run'
         required: false
@@ -110,7 +118,7 @@ permissions:
 
 # A run that grades is serialized (the API allows one at a time); a read-only status/list/compare never waits behind one.
 concurrency:
-  group: speaking-grader-calibration${{ (inputs.status || inputs.probe || inputs.reviewer_health || inputs.set_review_hop != '' || inputs.list || inputs.compare) && format('-read-{0}', github.run_id) || '' }}
+  group: speaking-grader-calibration${{ (inputs.status || inputs.probe || inputs.reviewer_health || inputs.set_review_hop != '' || inputs.benchmark_route != '' || inputs.list || inputs.compare) && format('-read-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -139,6 +147,8 @@ jobs:
           REVIEWER_HEALTH: ${{ inputs.reviewer_health }}
           REQUIRE_CODEX: ${{ inputs.require_codex }}
           SET_REVIEW_HOP: ${{ inputs.set_review_hop }}
+          BENCHMARK_ROUTE: ${{ inputs.benchmark_route }}
+          BENCHMARK_RUN: ${{ inputs.benchmark_run }}
           REVIEWER_PROBE: ${{ inputs.reviewer_probe }}
           SHARE_CAPACITY: ${{ inputs.share_capacity }}
           LIST: ${{ inputs.list }}
@@ -156,6 +166,8 @@ jobs:
           if [ "$REVIEWER_HEALTH" = "true" ]; then ARGS="$ARGS --reviewer-health"; fi
           if [ "$REQUIRE_CODEX" = "true" ]; then ARGS="$ARGS --require-codex"; fi
           if [ -n "$SET_REVIEW_HOP" ]; then ARGS="$ARGS --set-review-hop $SET_REVIEW_HOP"; fi
+          if [ -n "$BENCHMARK_ROUTE" ]; then ARGS="$ARGS --benchmark-route $BENCHMARK_ROUTE"; fi
+          if [ -n "$BENCHMARK_RUN" ]; then ARGS="$ARGS --benchmark-run $BENCHMARK_RUN"; fi
           if [ "$REVIEWER_PROBE" = "true" ]; then ARGS="$ARGS --reviewer-probe"; fi
           if [ "$SHARE_CAPACITY" = "true" ]; then ARGS="$ARGS --no-yield"; fi
           if [ "$LIST" = "true" ]; then ARGS="$ARGS --list"; fi
