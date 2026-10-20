@@ -192,7 +192,8 @@ sentence reconstruction. Writing per route: functional, mediation / synthesis, e
 band bar none, every Reading / Listening band; Pre-A1 Language Systems has exactly 5 (a single technical exclusion drops it
 below a block). Most sub-skill x band cells hold 0-1 items, so **sub-skill output is an indicator, never a band**, shown
 only when at least 2 items back it. Reading / Listening over-represent the *public* domain (10 of 21 stimuli). Productive
-tasks are one fixed form per route and task type (no alternate forms). Expand only with quality-controlled parallel forms.
+tasks in the **pilot bank** are one fixed form per route and task type; the content packs of 6B add alternate Writing and
+Speaking sets. Expand only with quality-controlled parallel forms.
 
 **Inventory report (closure specification section 12).** The admin inventory now also lists: module x band x task type
 counts (Reading text type, Listening speaker configuration, Language Systems grammar / vocabulary; Speaking and Writing
