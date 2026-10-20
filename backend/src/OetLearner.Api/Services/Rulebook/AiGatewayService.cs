@@ -2811,6 +2811,11 @@ public sealed class AiProviderCompletion
     /// <c>model</c> field on the completion). Lets the assistant stamp honest
     /// per-message provenance; null when the provider echoes nothing.</summary>
     public string? ServedModel { get; init; }
+
+    /// <summary>A keyless Codex subscription sidecar names the credential that served the call:
+    /// <c>access_token</c> (an admin-pasted token) or <c>login</c> (its stored device-code login). Null for every
+    /// other provider, and for a Codex call that sent no token. Display and admin checks only.</summary>
+    public string? ServedCredential { get; init; }
 }
 
 /// <summary>Phase 5 — chat-message envelope used by tool-calling providers.

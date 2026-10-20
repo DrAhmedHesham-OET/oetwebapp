@@ -411,6 +411,8 @@ export interface CodexAccessTokenStatus {
   lastVerifyMessage: string | null;
   /** When a live call last found the token refused and was served by the stored login instead. */
   lastFallbackAt: string | null;
+  /** When a live call last came back marked as served by the token (positive evidence). */
+  lastServedAt?: string | null;
 }
 
 export interface CodexAccessTokenCheck {
@@ -523,6 +525,17 @@ export function saveCodexAccessToken(
 export function verifyCodexAccessToken(providerCode: string): Promise<CodexAccessTokenResponse> {
   return apiClient.post<CodexAccessTokenResponse>(
     `${base}/accounts/${encodeURIComponent(providerCode)}/access-token/verify`,
+    {},
+  );
+}
+
+/**
+ * The same tiny call through the dispatch path a live grade uses (the API attaches the saved token), so it proves the
+ * production route, not only the token. Admin click only.
+ */
+export function verifyCodexAccessTokenRoute(providerCode: string): Promise<CodexAccessTokenResponse> {
+  return apiClient.post<CodexAccessTokenResponse>(
+    `${base}/accounts/${encodeURIComponent(providerCode)}/access-token/verify-route`,
     {},
   );
 }

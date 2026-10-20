@@ -685,6 +685,43 @@ public static class AiPipelineAdminEndpoints
             return Results.Ok(new { status = await tokens.GetStatusAsync(code, ct), check = CheckView(check) });
         }).RequireRateLimiting("PerUserWrite");
 
+        // The same tiny call, but through the dispatch path a live grade uses (the registry attaches the saved token), so
+        // it proves the production route sends and the sidecar accepts the token, not only that the token is valid.
+        group.MapPost("/accounts/{providerCode}/access-token/verify-route", async (
+            string providerCode,
+            ICodexAccessTokenStore tokens,
+            ICodexSidecarCredentialChecker checker,
+            IAiPipelineOverviewService overview,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            var code = (providerCode ?? string.Empty).Trim().ToLowerInvariant();
+            if (!CodexAccessTokenStore.IsCodexAccount(code))
+                return new ApiErrorResult(400, "codex_account_unknown", $"'{code}' is not a Codex subscription account.");
+
+            var saved = await tokens.GetStatusAsync(code, ct);
+            if (!saved.HasToken)
+                return new ApiErrorResult(404, "access_token_missing", "No access token is saved for this account.");
+            if (await tokens.GetActiveTokenAsync(code, ct) is null)
+                return new ApiErrorResult(409, "access_token_expired", "The saved token has expired. Paste a new one.");
+
+            var check = await checker.CheckViaRouteAsync(code, ct);
+            var actor = Actor(http);
+            if (check.Status == "ok")
+            {
+                await tokens.RecordCheckAsync(code, check, actor.Id, actor.Name, ct);
+                await tokens.NoteServedAsync(code, ct, force: true);
+            }
+            else if (check.Status == "fell_back")
+            {
+                // The route reached the sidecar but the token was refused: the same standing as a refused token.
+                await tokens.RecordCheckAsync(code, check with { Status = "rejected" }, actor.Id, actor.Name, ct);
+            }
+
+            overview.InvalidateCache();
+            return Results.Ok(new { status = await tokens.GetStatusAsync(code, ct), check = CheckView(check) });
+        }).RequireRateLimiting("PerUserWrite");
+
         group.MapDelete("/accounts/{providerCode}/access-token", async (
             string providerCode,
             string? reason,

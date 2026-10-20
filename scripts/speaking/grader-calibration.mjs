@@ -333,7 +333,7 @@ if (flag('codex-token-check')) {
   const show = (a) => {
     const t = a.accessToken;
     return t?.hasToken
-      ? `state=${t.state} last4=${t.last4} expires=${t.noExpiry ? 'never' : (t.expiresAt ?? '?')} daysLeft=${t.daysLeft ?? '-'} lastVerifyStatus=${t.lastVerifyStatus ?? '-'} lastVerifiedAt=${t.lastVerifiedAt ?? '-'} lastFallbackAt=${t.lastFallbackAt ?? '-'}`
+      ? `state=${t.state} last4=${t.last4} expires=${t.noExpiry ? 'never' : (t.expiresAt ?? '?')} daysLeft=${t.daysLeft ?? '-'} lastVerifyStatus=${t.lastVerifyStatus ?? '-'} lastVerifiedAt=${t.lastVerifiedAt ?? '-'} lastServedAt=${t.lastServedAt ?? '-'} lastFallbackAt=${t.lastFallbackAt ?? '-'}`
       : 'no token saved';
   };
   const out = [`codex access-token check at ${new Date().toISOString()}`];
@@ -342,24 +342,38 @@ if (flag('codex-token-check')) {
 
   let passed = 0;
   let failed = 0;
+  let routePassed = 0;
+  let routeFailed = 0;
   for (const a of before.filter((x) => x.accessToken?.hasToken)) {
     const r = await request('POST', `${API_BASE}/v1/admin/ai/pipelines/accounts/${encodeURIComponent(a.providerCode)}/access-token/verify`, {});
     const c = r.json?.check;
     if (r.status === 200 && c?.accepted) {
       passed += 1;
-      out.push(`VERIFY ${a.providerCode}: OK (HTTP 200) check=${c.status} credential=${c.credential} model=${c.model} durationMs=${c.durationMs}${c.message ? ` note=${String(c.message).slice(0, 160)}` : ''}`);
+      // The status in the response is read straight from the database (the overview below can be a minute old).
+      out.push(`VERIFY ${a.providerCode}: OK (HTTP 200) check=${c.status} credential=${c.credential} model=${c.model} durationMs=${c.durationMs} responseLastVerifiedAt=${r.json?.status?.lastVerifiedAt ?? '-'}${c.message ? ` note=${String(c.message).slice(0, 160)}` : ''}`);
     } else {
       failed += 1;
       out.push(`VERIFY ${a.providerCode}: FAILED (HTTP ${r.status}) check=${c?.status ?? '-'} ${String(c?.message ?? JSON.stringify(r.json) ?? '').split('\n')[0].slice(0, 240)}`);
+    }
+
+    // The same tiny call through the dispatch path a live grade uses (the API attaches the saved token itself).
+    const rt = await request('POST', `${API_BASE}/v1/admin/ai/pipelines/accounts/${encodeURIComponent(a.providerCode)}/access-token/verify-route`, {});
+    const rc = rt.json?.check;
+    if (rt.status === 200 && rc?.accepted) {
+      routePassed += 1;
+      out.push(`ROUTE ${a.providerCode}: OK (HTTP 200) check=${rc.status} credential=${rc.credential} model=${rc.model} durationMs=${rc.durationMs} responseLastServedAt=${rt.json?.status?.lastServedAt ?? '-'}`);
+    } else {
+      routeFailed += 1;
+      out.push(`ROUTE ${a.providerCode}: FAILED (HTTP ${rt.status}) check=${rc?.status ?? '-'} ${String(rc?.message ?? JSON.stringify(rt.json) ?? '').split('\n')[0].slice(0, 240)}`);
     }
   }
 
   for (const a of await accountsNow()) out.push(`AFTER ${a.providerCode}: ${show(a)}`);
   const missing = before.filter((x) => !x.accessToken?.hasToken).map((x) => x.providerCode);
-  out.push(`RESULT: ${passed} token(s) authenticated a live call, ${failed} failed${missing.length ? `, no token saved for ${missing.join(', ')}` : ''}.`);
+  out.push(`RESULT: ${passed} token(s) authenticated a live call (${failed} failed); ${routePassed} live-route call(s) served by the token (${routeFailed} failed)${missing.length ? `; no token saved for ${missing.join(', ')}` : ''}.`);
   console.log(out.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Codex access-token check\n\n\`\`\`\n${out.join('\n')}\n\`\`\`\n`);
-  process.exit(failed > 0 || passed === 0 ? 1 : 0);
+  process.exit(failed > 0 || routeFailed > 0 || passed === 0 ? 1 : 0);
 }
 
 // ── --status: progress of the newest runs (counts and ids only; starts nothing) ──

@@ -33,7 +33,9 @@ public sealed record CodexAccessTokenStatus(
     DateTimeOffset? LastVerifiedAt,
     string? LastVerifyStatus,
     string? LastVerifyMessage,
-    DateTimeOffset? LastFallbackAt);
+    DateTimeOffset? LastFallbackAt,
+    /// <summary>When a live call last came back marked as served by the token (throttled to one note per few minutes).</summary>
+    DateTimeOffset? LastServedAt = null);
 
 public interface ICodexAccessTokenStore
 {
@@ -58,6 +60,9 @@ public interface ICodexAccessTokenStore
     /// <summary>A live call named the stored login as the credential that served it although a token was sent: the
     /// sidecar refused the token. Recorded so the dashboard shows it; never changes routing.</summary>
     Task NoteFallbackAsync(string providerCode, CancellationToken ct);
+
+    /// <summary>A live call came back marked as served by the pasted token: positive evidence, throttled.</summary>
+    Task NoteServedAsync(string providerCode, CancellationToken ct, bool force = false);
 }
 
 public sealed class CodexAccessTokenStore(
@@ -75,12 +80,14 @@ public sealed class CodexAccessTokenStore(
     public const int ExpiringSoonDays = 14;
 
     private static readonly TimeSpan FallbackWriteGap = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan ServedWriteGap = TimeSpan.FromMinutes(5);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly IDataProtector _protector = dataProtection.CreateProtector(ProtectorPurpose);
 
     private sealed record Meta(
-        DateTimeOffset? ExpiresAt, bool NoExpiry, DateTimeOffset AddedAt, string? AddedBy, DateTimeOffset? FallbackAt);
+        DateTimeOffset? ExpiresAt, bool NoExpiry, DateTimeOffset AddedAt, string? AddedBy, DateTimeOffset? FallbackAt,
+        DateTimeOffset? ServedAt = null);
 
     /// <summary>The Codex accounts a token may be pasted for.</summary>
     public static bool IsCodexAccount(string? providerCode)
@@ -276,6 +283,26 @@ public sealed class CodexAccessTokenStore(
         }
     }
 
+    public async Task NoteServedAsync(string providerCode, CancellationToken ct, bool force = false)
+    {
+        var code = Normalize(providerCode);
+        if (code is null) return;
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+            var now = clock.GetUtcNow();
+            var meta = await ReadMetaAsync(db, code, ct);
+            if (meta is null || (!force && meta.ServedAt is { } at && now - at < ServedWriteGap)) return;
+            await WriteMetaAsync(db, code, meta with { ServedAt = now }, now, ct);
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not record that {Provider} served a call on its access token.", code);
+        }
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────
 
     private static Task<AiProviderAccount?> FindAccountAsync(LearnerDbContext db, string code, bool track, CancellationToken ct)
@@ -351,7 +378,7 @@ public sealed class CodexAccessTokenStore(
         return new CodexAccessTokenStatus(
             code, true, state, account.ApiKeyHint, meta?.ExpiresAt, meta?.NoExpiry ?? false, daysLeft,
             meta?.AddedAt ?? account.CreatedAt, meta?.AddedBy,
-            account.LastTestedAt, account.LastTestStatus, account.LastTestError, meta?.FallbackAt);
+            account.LastTestedAt, account.LastTestStatus, account.LastTestError, meta?.FallbackAt, meta?.ServedAt);
     }
 
     private static AuditEvent Audit(DateTimeOffset now, string actorId, string actorName, string action, string code, object details) => new()

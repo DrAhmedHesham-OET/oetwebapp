@@ -26,6 +26,12 @@ public interface ICodexSidecarCredentialChecker
     /// fallback). On-demand and admin-only (owner directive 2026-10-21): it runs when an admin saves or verifies a token,
     /// never on a schedule and never in CI. It costs a few output tokens of the account's subscription.</summary>
     Task<CodexTokenCheckResult> CheckAsync(string providerCode, string token, CancellationToken ct);
+
+    /// <summary>One tiny real call through the SAME dispatch path a live grade uses (<c>RegistryBackedProvider</c>, which
+    /// attaches the saved token), reporting which credential the sidecar says served it. Status: ok (the token served
+    /// it), fell_back (the token was refused and the stored login served it), no_token_sent, inactive, busy, error.
+    /// Admin click only, like <see cref="CheckAsync"/>.</summary>
+    Task<CodexTokenCheckResult> CheckViaRouteAsync(string providerCode, CancellationToken ct);
 }
 
 public sealed class CodexSidecarCredentialChecker(
@@ -79,6 +85,54 @@ public sealed class CodexSidecarCredentialChecker(
         {
             logger.LogWarning(ex, "Codex sidecar credential check could not reach {Provider}.", providerCode);
             return CodexTokenCheckResult.Fail("unreachable", "The Codex sidecar container could not be reached.");
+        }
+    }
+
+    public async Task<CodexTokenCheckResult> CheckViaRouteAsync(string providerCode, CancellationToken ct)
+    {
+        var code = (providerCode ?? string.Empty).Trim().ToLowerInvariant();
+        await using var scope = scopes.CreateAsyncScope();
+        var registry = scope.ServiceProvider.GetRequiredService<IAiProviderRegistry>();
+        var row = await registry.FindByCodeAsync(code, ct);
+        if (row is null)
+            return CodexTokenCheckResult.Fail("inactive", "The provider row is inactive, so no live call is routed to it. Enable it on AI Providers first.");
+        var provider = scope.ServiceProvider.GetServices<IAiModelProvider>().OfType<RegistryBackedProvider>().FirstOrDefault();
+        if (provider is null)
+            return CodexTokenCheckResult.Fail("error", "The registry-backed AI provider is not registered.");
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        linked.CancelAfter(CheckTimeout);
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
+            var completion = await provider.CompleteAsync(new AiProviderRequest
+            {
+                ProviderCode = code,
+                Model = row.DefaultModel,
+                SystemPrompt = "This is a connectivity check.",
+                UserPrompt = "Reply with the single word OK.",
+                MaxTokens = 64,
+            }, linked.Token);
+            var ms = (int)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            return completion.ServedCredential switch
+            {
+                WritingSubscriptionProviderDefaults.CredentialAccessToken => new CodexTokenCheckResult(
+                    "ok", true, null, WritingSubscriptionProviderDefaults.CredentialAccessToken, completion.ServedModel ?? row.DefaultModel, ms),
+                WritingSubscriptionProviderDefaults.CredentialStoredLogin => CodexTokenCheckResult.Fail(
+                    "fell_back", "On the live route the token was refused and the stored login served the call. Paste a new token."),
+                _ => CodexTokenCheckResult.Fail(
+                    "no_token_sent", "The live route sent no token (it is missing or expired), or the sidecar image is old. The call itself worked."),
+            };
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return CodexTokenCheckResult.Fail("busy", "The account's lane did not answer within 100 seconds (a grade may be running). Try again in a minute.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Codex live-route check failed for {Provider}.", code);
+            var message = ex.Message.Length <= 300 ? ex.Message : ex.Message[..300];
+            return CodexTokenCheckResult.Fail("error", message);
         }
     }
 

@@ -18,8 +18,21 @@ import {
   removeCodexAccessToken,
   saveCodexAccessToken,
   verifyCodexAccessToken,
+  verifyCodexAccessTokenRoute,
+  type CodexAccessTokenResponse,
   type CodexAccessTokenStatus,
 } from '@/lib/api/ai-pipelines';
+
+/** The latest server-side activity in a status, so the newer of two copies can be shown. */
+function stamp(s: CodexAccessTokenStatus | null | undefined): number {
+  if (!s) return 0;
+  return Math.max(
+    Date.parse(s.lastVerifiedAt ?? '') || 0,
+    Date.parse(s.lastServedAt ?? '') || 0,
+    Date.parse(s.lastFallbackAt ?? '') || 0,
+    Date.parse(s.addedAt ?? '') || 0,
+  );
+}
 
 function errorText(err: unknown): string {
   const e = err as { userMessage?: string; message?: string };
@@ -44,7 +57,7 @@ export function CodexAccessTokenPanel({
   status: CodexAccessTokenStatus | null | undefined;
   onChanged: () => void | Promise<void>;
 }) {
-  const current: CodexAccessTokenStatus = status ?? {
+  const empty: CodexAccessTokenStatus = {
     providerCode,
     hasToken: false,
     state: 'none',
@@ -58,12 +71,19 @@ export function CodexAccessTokenPanel({
     lastVerifyStatus: null,
     lastVerifyMessage: null,
     lastFallbackAt: null,
+    lastServedAt: null,
   };
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState('');
   const [expiresOn, setExpiresOn] = useState('');
   const [noExpiry, setNoExpiry] = useState(false);
-  const [busy, setBusy] = useState<'save' | 'verify' | 'remove' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'verify' | 'route' | 'remove' | null>(null);
+  // The server's answer to the last action. The dashboard overview is cached for up to a minute, so right after an
+  // action it can still hold the old status: the newer of the two copies is shown.
+  const [local, setLocal] = useState<{ status: CodexAccessTokenStatus; at: number } | null>(null);
+  const fromProps = status ?? empty;
+  const current = local && local.at >= stamp(fromProps) ? local.status : fromProps;
+  const remember = (res: Pick<CodexAccessTokenResponse, 'status'>) => setLocal({ status: res.status, at: Date.now() });
 
   const badge = STATE_BADGE[current.state];
 
@@ -80,6 +100,7 @@ export function CodexAccessTokenPanel({
         expiresAt: !noExpiry && expiresOn ? new Date(`${expiresOn}T23:59:59Z`).toISOString() : null,
         noExpiry,
       });
+      remember(res);
       setToken('');
       setExpiresOn('');
       setNoExpiry(false);
@@ -101,6 +122,7 @@ export function CodexAccessTokenPanel({
     setBusy('verify');
     try {
       const res = await verifyCodexAccessToken(providerCode);
+      remember(res);
       const check = res.check;
       if (check?.status === 'ok') {
         toast.success(`The token authenticated a live call${check.durationMs ? ` in ${(check.durationMs / 1000).toFixed(1)} s` : ''}.`);
@@ -117,11 +139,30 @@ export function CodexAccessTokenPanel({
     }
   }
 
+  async function verifyRoute() {
+    setBusy('route');
+    try {
+      const res = await verifyCodexAccessTokenRoute(providerCode);
+      remember(res);
+      const check = res.check;
+      if (check?.status === 'ok') {
+        toast.success(`A live-route call was served by the token${check.durationMs ? ` in ${(check.durationMs / 1000).toFixed(1)} s` : ''}.`);
+      } else {
+        toast.error(check?.message ?? 'The live route could not be verified.');
+      }
+      await onChanged();
+    } catch (err) {
+      toast.error(errorText(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function remove() {
     if (!window.confirm('Remove the saved access token? This account goes back to its stored device-code login.')) return;
     setBusy('remove');
     try {
-      await removeCodexAccessToken(providerCode);
+      remember(await removeCodexAccessToken(providerCode));
       toast.success('Access token removed. The stored login serves this account again.');
       await onChanged();
     } catch (err) {
@@ -162,6 +203,9 @@ export function CodexAccessTokenPanel({
               Last checked {new Date(current.lastVerifiedAt).toLocaleString()}
               {current.lastVerifyMessage ? ` · ${current.lastVerifyMessage}` : ''}
             </p>
+          )}
+          {current.lastServedAt && (
+            <p>Last live call served by the token {new Date(current.lastServedAt).toLocaleString()}</p>
           )}
           {current.lastFallbackAt && (
             <p className="text-admin-danger">
@@ -236,6 +280,9 @@ export function CodexAccessTokenPanel({
             <>
               <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void verify()}>
                 {busy === 'verify' ? 'Checking…' : 'Verify now'}
+              </Button>
+              <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void verifyRoute()}>
+                {busy === 'route' ? 'Checking…' : 'Test live route'}
               </Button>
               <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void remove()}>
                 Remove

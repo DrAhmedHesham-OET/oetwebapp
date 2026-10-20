@@ -479,13 +479,22 @@ public sealed class RegistryBackedProvider(
                     ct);
 
                 var body = await response.Content.ReadAsStringAsync(ct);
+                string? servedCredential = null;
                 if (codexTokenSent && response.IsSuccessStatusCode
-                    && response.Headers.TryGetValues(WritingSubscriptionProviderDefaults.CredentialHeaderName, out var servedBy)
-                    && servedBy.Contains(WritingSubscriptionProviderDefaults.CredentialStoredLogin, StringComparer.Ordinal))
+                    && response.Headers.TryGetValues(WritingSubscriptionProviderDefaults.CredentialHeaderName, out var servedBy))
                 {
-                    // The sidecar refused the pasted token and served this call from its stored login. The call is fine;
-                    // the dashboard is told so the owner can replace the token.
-                    await codexTokens!.NoteFallbackAsync(codexAccount!, ct);
+                    servedCredential = servedBy.FirstOrDefault();
+                    if (servedCredential == WritingSubscriptionProviderDefaults.CredentialStoredLogin)
+                    {
+                        // The sidecar refused the pasted token and served this call from its stored login. The call is fine;
+                        // the dashboard is told so the owner can replace the token.
+                        await codexTokens!.NoteFallbackAsync(codexAccount!, ct);
+                    }
+                    else if (servedCredential == WritingSubscriptionProviderDefaults.CredentialAccessToken)
+                    {
+                        // Positive evidence for the dashboard (throttled inside the store): the token served a live call.
+                        await codexTokens!.NoteServedAsync(codexAccount!, ct);
+                    }
                 }
 
                 if (!response.IsSuccessStatusCode)
@@ -523,7 +532,7 @@ public sealed class RegistryBackedProvider(
                 }
 
                 using var doc = JsonDocument.Parse(body);
-                return ReadNonStreamedCompletion(doc.RootElement, request, ubagFacade, openCode);
+                return ReadNonStreamedCompletion(doc.RootElement, request, ubagFacade, openCode, servedCredential);
             }
             catch (InvalidOperationException ex) when (openCode
                                                        && attempt < OpenCodeLengthRetryCeilings.Length
@@ -554,7 +563,7 @@ public sealed class RegistryBackedProvider(
     /// faults the streaming path throws so both routes behave identically.
     /// </summary>
     private static AiProviderCompletion ReadNonStreamedCompletion(
-        JsonElement root, AiProviderRequest request, bool ubagFacade, bool openCode)
+        JsonElement root, AiProviderRequest request, bool ubagFacade, bool openCode, string? servedCredential = null)
     {
         AiProviderPayloadBuilder.ReadOpenAiChoiceMessage(root, ubagFacade ? "UBAG provider" : "AI provider", out var choice, out var message);
         var text = AiProviderPayloadBuilder.ReadOpenAiMessageContent(message);
@@ -598,6 +607,7 @@ public sealed class RegistryBackedProvider(
         return new AiProviderCompletion
         {
             Text = text, Usage = usage, ToolCalls = toolCalls, FinishReason = toolCalls is { Count: > 0 } ? "tool_calls" : finishReason, ServedModel = servedModel,
+            ServedCredential = servedCredential,
             ReasoningContent = openCode && message.TryGetProperty("reasoning_content", out var reasoning)
                 && reasoning.ValueKind == JsonValueKind.String ? reasoning.GetString() : null,
         };

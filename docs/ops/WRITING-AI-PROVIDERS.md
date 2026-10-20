@@ -171,8 +171,12 @@ device-code login for that account. Content is never persisted outside the CLI's
      14 days. Remove returns the account to its login. Everything is audited (`CodexAccessToken*`); the token is never logged.
    - **Rollout order.** Sidecar image first (`Writing AI sidecars` workflow, backward compatible), then API + web. If the API
      is ahead of the sidecar, saving answers `outdated_sidecar` and nothing is stored.
-   - **Unverified until the first paste.** That the installed `codex` CLI reads `CODEX_ACCESS_TOKEN` is taken from OpenAI's
-     docs; the first "Check and save" is the proof, and its error text says what the CLI answered.
+   - **Proof (verified 2026-10-20 on all three accounts).** "Check and save" / "Verify now" prove the token on the sidecar alone;
+     **"Test live route"** (`POST .../access-token/verify-route`) makes the same tiny call through `RegistryBackedProvider`, the
+     dispatch path a live grade uses, and reads the `x-oet-credential` response header. Every live call that the sidecar marks
+     as served by the token also stamps `lastServedAt` (throttled to one write per 5 minutes) on the card. Manual run for all
+     accounts: `gh workflow run speaking-grader-calibration.yml -f codex_token_check=true` (token check + live-route check, statuses
+     only; it signs in as the admin account, which signs that account out of other sessions).
 5. **Smoke every account:**
    ```bash
    for engine in claude claude-2; do
