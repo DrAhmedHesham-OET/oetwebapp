@@ -6,6 +6,16 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10-20 21:32 | CI triage | CI triage | 39501158885 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 7776c1cd2 |
+| 2026-10-20 21:29 | CI triage | CI triage | 39500803800 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 7776c1cd2 |
+| 2026-10-20 21:29 | Deploy production | Deploy production | 39500803902 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 7776c1cd2 |
+| 2026-10-20 21:22 | Speaking Module CI | Speaking Module CI | 39499773642 | migrations-check=success secrets-scan=success | SUCCESS | 7776c1cd2 |
+| 2026-10-20 21:22 | Build images | Build images | 39499773786 | Syntax gate (seconds)=success Detect what changed=success Deployment contract guards=success Typecheck + lint=success Retag unchanged agent-gateway=success build-web=success build-api=success Retag unchanged db-backup=success build-agent-gateway=skipped build-backup=skipped Publish verified release provenance=success | SUCCESS | 7776c1cd2 |
+| 2026-10-20 21:07 | CI triage | CI triage | 39497818943 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 88a7afc93 |
+| 2026-10-20 21:04 | CI triage | CI triage | 39497419222 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 88a7afc93 |
+| 2026-10-20 21:04 | Deploy production | Deploy production | 39497419248 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 88a7afc93 |
+| 2026-10-20 20:57 | Speaking Module CI | Speaking Module CI | 39496427488 | migrations-check=success secrets-scan=success | SUCCESS | 88a7afc93 |
+| 2026-10-20 20:57 | Build images | Build images | 39496427547 | Detect what changed=success Syntax gate (seconds)=success Typecheck + lint=success Deployment contract guards=success Retag unchanged agent-gateway=success build-api=success build-web=success Retag unchanged db-backup=success build-agent-gateway=skipped build-backup=skipped Publish verified release provenance=success | SUCCESS | 88a7afc93 |
 | 2026-10-20 20:52 | CI triage | CI triage | 39495753976 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | bca7ede32 |
 | 2026-10-20 20:50 | CI triage | CI triage | 39495423375 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | bca7ede32 |
 | 2026-10-20 20:50 | Deploy production | Deploy production | 39495423420 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | bca7ede32 |
