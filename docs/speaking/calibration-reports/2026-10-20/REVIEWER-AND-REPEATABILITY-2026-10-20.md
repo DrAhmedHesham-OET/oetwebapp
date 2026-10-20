@@ -32,7 +32,7 @@ Approved repeatability thresholds (unchanged) on these small samples:
 | Threshold | Needs | Full Mock x5 | Cards x3 each |
 | --- | --- | --- | --- |
 | Criterion repeat | 80% | 89% (met) | 89% (met) |
-| /500 within 20 between repeats | 90% | 80% (not met; the 2 misses are exactly 20 apart, the 10-point step of the scale makes 20 the floor for a one-point raw difference) | 83% (not met) |
+| /500 within 20 between repeats | 90% | 80% (not met; 8 of 10 pairs). **Correction 21 Oct 2026:** the harness counts exactly 20 as within 20 (`d <= 20`, `SpeakingGraderCalibrationMetrics.Repeatability`, unchanged since the first harness commit), so a pair exactly 20 apart can never be a miss. The earlier note that the 2 misses were "exactly 20 apart" was wrong. The metric scores each grade through the leave-one-out fitted map, not the production map shown above; the 2 misses are the two pairs 2 raw points apart (30 vs 32), which that map puts 30 apart (the only whole-ten steps that give both 80% and a mean difference of 16). The 80% does not change | 83% (not met; 5 of 6 pairs, one miss) |
 | Pass stable | 95% | 100% (met) | 100% (met) |
 
 A pilot cannot pass by design; these are the advisory positions.
