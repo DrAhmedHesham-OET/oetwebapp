@@ -119,6 +119,42 @@ public static class InputValidator
                 .Select(part => int.Parse(part, CultureInfo.InvariantCulture)));
 
     /// <summary>
+    /// A comma-separated list of IP literals (the operator's own addresses, which the host keeps
+    /// reachable next to the primary). A host name is refused: a firewall rule needs the address.
+    /// </summary>
+    public static ValidationIssue? ValidateAddressList(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!TryParseAddress(part, out var kind, out _, out _, out _) || kind == AddressKind.Hostname)
+            {
+                return new ValidationIssue("sshAllowFrom", "address_list_invalid", "The list must hold IP addresses only (IPv4 or IPv6 literals).");
+            }
+
+            if (!seen.Add(part))
+            {
+                return new ValidationIssue("sshAllowFrom", "address_list_invalid", "The list must not repeat an address.");
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The validated address list as a canonical comma-separated string (empty when nothing was given).</summary>
+    public static string NormalizeAddressList(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? string.Empty
+            : string.Join(",", value
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(part => part.Trim()));
+
+    /// <summary>
     /// Syntactic parse only (no DNS, no policy): a canonical dotted-quad IPv4 (no leading zeros, no
     /// decimal/hex/octal shorthand), an IPv6 literal, or an FQDN whose last label is not numeric.
     /// </summary>

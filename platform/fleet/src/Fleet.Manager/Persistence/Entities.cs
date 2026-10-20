@@ -61,6 +61,12 @@ public sealed class HostEntity
     /// </summary>
     public string ExtraAllowPorts { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Addresses (IP literals, comma-separated) that may reach this host's SSH port besides the
+    /// primary: the operator's own machines. The fleet's firewall keeps them open.
+    /// </summary>
+    public string SshAllowFrom { get; set; } = string.Empty;
+
     public DateTimeOffset? LastStatusAt { get; set; }
 
     public string? LastStatusJson { get; set; }

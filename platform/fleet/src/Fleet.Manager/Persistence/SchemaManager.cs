@@ -19,7 +19,7 @@ public sealed record SchemaUpgrade(int ToVersion, IReadOnlyList<string> Statemen
 /// </summary>
 public sealed class SchemaManager
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     /// <summary>Empty at version 1. Add <c>new(2, new[] { "ALTER TABLE ..." })</c> and bump <see cref="CurrentVersion"/> together.</summary>
     public static readonly IReadOnlyList<SchemaUpgrade> Upgrades = new[]
@@ -32,6 +32,10 @@ public sealed class SchemaManager
         new SchemaUpgrade(3, new[]
         {
             "ALTER TABLE hosts ADD COLUMN extra_allow_ports TEXT NOT NULL DEFAULT '';",
+        }),
+        new SchemaUpgrade(4, new[]
+        {
+            "ALTER TABLE hosts ADD COLUMN ssh_allow_from TEXT NOT NULL DEFAULT '';",
         }),
     };
 

@@ -210,6 +210,11 @@ public static class FleetNodeCli
         {
             Console.WriteLine("  extra ports   " + view.ExtraAllowPorts + " (kept open for the manager and the operator only)");
         }
+
+        if (!string.IsNullOrWhiteSpace(view.SshAllowFrom))
+        {
+            Console.WriteLine("  ssh from      " + view.SshAllowFrom + " (beside the primary)");
+        }
         if (node is not null)
         {
             Console.WriteLine();
@@ -310,6 +315,7 @@ public static class FleetNodeCli
         var fingerprint = Get("--confirm-fingerprint");
         var keyPath = Get("--ssh-key");
         var allowPorts = Get("--allow-ports");
+        var sshAllowFrom = Get("--ssh-allow-from");
         var timeout = TimeSpan.FromSeconds(GetIntOption(options, "--timeout") ?? 3600);
 
         await StepUpAsync(services, options, ct);
@@ -318,7 +324,7 @@ public static class FleetNodeCli
         var hosts = services.GetRequiredService<HostService>();
         Console.Error.WriteLine("Validating inventory and opening the enrollment for " + nodeRef + " …");
         var added = await enrollment.AddHostAsync(
-            new AddHostRequest(nodeRef, displayName, host, port, region, provider, allowPorts),
+            new AddHostRequest(nodeRef, displayName, host, port, region, provider, allowPorts, sshAllowFrom),
             Actor,
             Guid.NewGuid().ToString("D"),
             ct);

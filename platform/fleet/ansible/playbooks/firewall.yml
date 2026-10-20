@@ -46,9 +46,12 @@
               {{ ((ubag_allow_ports | default('')) | trim | split(',')) | map('trim')
                  | select('match', '^[0-9]{1,5}$') | map('int') | reject('equalto', 0)
                  | difference([fleet_target_port | int]) | unique | list }}
-            # Ports this host must keep open next to the fleet's own SSH plane (a co-tenant service on
-            # the same machine). They are opened for the manager and the operator only, never for the
-            # whole internet.
+
+        # Ports this host must keep open next to the fleet's own SSH plane (a co-tenant service on
+        # the same machine). They are opened for the manager and the operator only, never for the
+        # whole internet. Its own task: a fact cannot read another fact set in the same task.
+        - name: Render the extra ports
+          ansible.builtin.set_fact:
             fleet_extra_ports: >-
               {{ ((fleet_extra_allow_ports | default('')) | trim | split(',')) | map('trim')
                  | select('match', '^[0-9]{1,5}$') | map('int') | reject('equalto', 0)

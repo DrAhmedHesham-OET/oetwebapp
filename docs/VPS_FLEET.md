@@ -7,6 +7,38 @@
 > Load all three before touching `platform/fleet/**` or the fleet rules of
 > `scripts/deploy/verify-pipeline-contract.mjs`.
 
+## AI-agent quick reference (copy, paste, done)
+
+Every command below is idempotent, audited, and needs **no prompt and no human code**. Run them
+from the repository root on any machine that can SSH to the primary (`FLEET_SSH`, default `vps`),
+or straight on the primary as `fleet <verb>`.
+
+```bash
+ops/fleet/fleet status                     # is the fleet alive? nodes, health, queue, fallbacks
+ops/fleet/fleet nodes                      # one line per node: status, version, kinds, heartbeat
+ops/fleet/fleet inspect <node>             # everything about one node (digest, policy, canary, tokens)
+ops/fleet/fleet rebalance                  # queue depth vs eligible capacity, per kind
+ops/fleet/fleet test <node>                # known-answer canary -> SMOKE TEST: PASS
+ops/fleet/fleet jobs --state Failed        # the dead-letter queue (needs an operator decision)
+ops/fleet/fleet op <operation-id>          # the step-by-step log of any operation
+
+# add a helper (the fingerprint comes from the provider console, out of band)
+ops/fleet/fleet add <name> --host <ip> --user root \
+  --confirm-fingerprint <first 12 hex of the console fingerprint> \
+  --ssh-key ~/.ssh/<bootstrap-key> --allow-ports <ports>
+
+# lifecycle
+ops/fleet/fleet drain <node>               # stop new claims, let leases finish
+ops/fleet/fleet enable <node>              # back into placement
+ops/fleet/fleet disable <node>             # out of placement, in-flight finishes
+ops/fleet/fleet remove <node>              # revoke, wipe the agent, delete the record
+ops/fleet/fleet upgrade --digest sha256:…  # roll a new agent image, one host at a time
+```
+
+Rules that make it agent-safe: every verb re-runs safely, `add` resumes where it stopped, the
+authenticator code is derived automatically on the primary (never asked for, never reused), and
+every state change is written to the audit chain (`fleet operations`).
+
 ## 30-second mental model
 
 ```text
@@ -134,6 +166,22 @@ ops/fleet/fleet add linode-01 --host <ip> --user root --confirm-fingerprint <12 
 the operator only** (never for the whole internet), are stored on the host record, and are
 re-applied by every later repair of that host. The same value is editable in the dashboard
 (Add helper → Advanced → *Extra inbound ports*) and is shown by `fleet inspect`.
+
+### Keeping the operator's own SSH access
+
+The same firewall makes SSH reachable from the **primary** and from the address the enrollment
+session came from — nothing else. On a machine that also serves something else, the owner (or an
+AI agent working from the owner's workstation) normally still wants a direct session, so the
+addresses are declared with the host:
+
+```bash
+ops/fleet/fleet add linode-01 --host <ip> --user root --confirm-fingerprint <12 hex> \
+  --ssh-key ~/.ssh/id_ed25519 --ssh-allow-from 203.0.113.7,198.51.100.9
+```
+
+`--ssh-allow-from` takes **IP literals** (a host name is refused: a firewall rule needs the
+address), is stored on the host record, and is re-applied by every later repair. The same value is
+in the dashboard (Add helper → Advanced → *Operator addresses for SSH*) and in `fleet inspect`.
 
 ### Authentication for privileged verbs
 

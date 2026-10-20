@@ -47,6 +47,11 @@
                     <input id="AllowPorts" name="AllowPorts" type="text" value="@Model.AllowPorts" maxlength="128" autocomplete="off" aria-describedby="AllowPorts-hint" />
                     <p class="hint" id="AllowPorts-hint">Comma-separated TCP ports this machine must keep serving next to the fleet's own SSH plane (for example a co-tenant service on the same VPS). They are opened for the primary and the operator only, never for the whole internet.</p>
                 </div>
+                <div class="field">
+                    <label for="SshAllowFrom">Operator addresses for SSH (optional)</label>
+                    <input id="SshAllowFrom" name="SshAllowFrom" type="text" value="@Model.SshAllowFrom" maxlength="256" autocomplete="off" aria-describedby="SshAllowFrom-hint" />
+                    <p class="hint" id="SshAllowFrom-hint">Comma-separated IP addresses that keep reaching this helper's SSH port next to the primary: your own workstation, for example. Without it, only the primary can open a session to this helper.</p>
+                </div>
             </details>
 
             @await Html.PartialAsync("_KeyFields", new KeyFieldsModel("add", Model.SshUser))

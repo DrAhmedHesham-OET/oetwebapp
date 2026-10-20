@@ -21,7 +21,8 @@ public sealed record AddHostRequest(
     int SshPort,
     string? Region,
     string? Provider,
-    string? ExtraAllowPorts);
+    string? ExtraAllowPorts,
+    string? SshAllowFrom);
 
 /// <summary><see cref="AlreadyExisted"/> is true when the call was a duplicate: nothing was created and the existing operation is returned.</summary>
 public sealed record AddHostResult(HostView Host, OperationView Operation, bool AlreadyExisted);
@@ -104,6 +105,7 @@ public sealed class EnrollmentService
         AddIfNotNull(issues, InputValidator.ValidateOptionalLabel("region", request.Region));
         AddIfNotNull(issues, InputValidator.ValidateOptionalLabel("provider", request.Provider));
         AddIfNotNull(issues, InputValidator.ValidatePortList(request.ExtraAllowPorts));
+        AddIfNotNull(issues, InputValidator.ValidateAddressList(request.SshAllowFrom));
         var address = await _guard.CheckAsync(request.Address, cancellationToken);
         if (!address.Allowed)
         {
@@ -128,7 +130,8 @@ public sealed class EnrollmentService
                 }
 
                 // A re-run of the same add command is how an enrollment resumes, so it also carries
-                // the ports the host must keep open: apply them before the steps run again.
+                // the ports the host must keep open and the addresses that may reach it: apply them
+                // before the steps run again.
                 var requestedPorts = InputValidator.NormalizePortList(request.ExtraAllowPorts);
                 if (requestedPorts.Length > 0 && requestedPorts != existing.ExtraAllowPorts)
                 {
@@ -139,6 +142,19 @@ public sealed class EnrollmentService
                         "host.allow_ports_updated",
                         existing.NodeRef,
                         new Dictionary<string, object?> { ["allowPorts"] = requestedPorts },
+                        cancellationToken);
+                }
+
+                var requestedAllowFrom = InputValidator.NormalizeAddressList(request.SshAllowFrom);
+                if (requestedAllowFrom.Length > 0 && requestedAllowFrom != existing.SshAllowFrom)
+                {
+                    await _hosts.UpdateAsync(existing.Id, h => h.SshAllowFrom = requestedAllowFrom, cancellationToken);
+                    existing.SshAllowFrom = requestedAllowFrom;
+                    await _audit.AppendAsync(
+                        actor,
+                        "host.ssh_allow_from_updated",
+                        existing.NodeRef,
+                        new Dictionary<string, object?> { ["sshAllowFrom"] = requestedAllowFrom },
                         cancellationToken);
                 }
 
@@ -158,6 +174,7 @@ public sealed class EnrollmentService
                 Region = string.IsNullOrWhiteSpace(request.Region) ? null : request.Region,
                 Provider = string.IsNullOrWhiteSpace(request.Provider) ? null : request.Provider,
                 ExtraAllowPorts = InputValidator.NormalizePortList(request.ExtraAllowPorts),
+                SshAllowFrom = InputValidator.NormalizeAddressList(request.SshAllowFrom),
                 Lifecycle = nameof(HostLifecycle.Enrolling),
                 CreatedAt = now,
                 UpdatedAt = now,

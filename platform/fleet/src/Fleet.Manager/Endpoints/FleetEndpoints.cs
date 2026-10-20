@@ -17,7 +17,7 @@ using Microsoft.Extensions.Options;
 namespace Fleet.Manager.Endpoints;
 
 // Request bodies. Every field is nullable so a missing property is a 422 from validation, never a 500.
-public sealed record AddHostBody(string? NodeRef, string? DisplayName, string? Address, int? SshPort, string? Region, string? Provider, string? AllowPorts);
+public sealed record AddHostBody(string? NodeRef, string? DisplayName, string? Address, int? SshPort, string? Region, string? Provider, string? AllowPorts, string? SshAllowFrom);
 
 public sealed record FingerprintBody(string? Fingerprint);
 
@@ -239,7 +239,7 @@ public static class FleetEndpoints
         api.MapPost("/hosts", async (AddHostBody body, EnrollmentService enrollment, HttpContext http, CancellationToken ct) =>
         {
             var result = await enrollment.AddHostAsync(
-                new AddHostRequest(body.NodeRef ?? string.Empty, body.DisplayName ?? string.Empty, body.Address ?? string.Empty, body.SshPort ?? 22, body.Region, body.Provider, body.AllowPorts),
+                new AddHostRequest(body.NodeRef ?? string.Empty, body.DisplayName ?? string.Empty, body.Address ?? string.Empty, body.SshPort ?? 22, body.Region, body.Provider, body.AllowPorts, body.SshAllowFrom),
                 Actor(http),
                 http.TraceIdentifier,
                 ct);
