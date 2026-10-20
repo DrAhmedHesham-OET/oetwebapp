@@ -1,7 +1,7 @@
 # Candidate Access Confirmation & Multi-Package Dashboard
 
 Brief: "Candidate Access Confirmation & Multi-Package Dashboard" (20 Oct 2026). Implemented 21 Oct 2026.
-Status: shipped; **not tested - owner QA** (the repo runs no automated QA anywhere; see AGENTS.md).
+Status: shipped; owner decisions of 20 Oct 2026 (second brief) implemented 21 Oct 2026. Verification status: see "Production verification" at the end.
 
 ## What the learner gets
 
@@ -88,7 +88,35 @@ Backend: `Domain/LearnerAccessActivation.cs`, `Data/LearnerDbContext.AccessActiv
 ## Known limits / remaining risks
 
 - Not tested - owner QA. Compile proof is the `Build images` run for the release SHA.
-- Admin allow-list scope tables (`UserRecallSetAccess`, `UserMaterialFolderAccess`, `UserVideoAccess`) **restrict** access, so saving them never announces "access active".
+- Admin allow-list scope tables restrict access when non-empty; an EMPTY list means "everything the package includes". The update notice says so plainly ("access is now limited to ...", "restored to everything included in your package").
 - The first-time add-on-only scaffold plan still appears in the existing subscription list (pre-existing behaviour); it only gets no "access ready" notice.
-- Link host in the email comes from `PlatformLinkService` (the configured web base URL), not a hard-coded www domain.
-- Email is sent to the account's registered address; the existing pipeline does not gate transactional mail on `EmailVerifiedAt`.
+- Official link: see "Official website link" below. Until the public edge redirects `www/dashboard` to the app, e-mails use the app host (the www URL currently ends in a 404).
+
+
+## Owner decisions of 20 Oct 2026 (second brief)
+
+### 1. Admin access changes -> "Your Access Has Been Updated"
+Newly activated access is "Access Granted"; every modification is "Your Access Has Been Updated". One consolidated notice per admin action
+(`AccessChangeRecorder`, staged on the admin service's own DbContext so it commits in the same transaction; the worker also merges rows that arrive in the same tick into one e-mail).
+
+| Admin action | Notice |
+|---|---|
+| Users > Access > Scope save: Recalls sets, material folders, videos added or removed | yes, names the items ("Added: Recalls - ..."); first list = "now limited to", cleared list = "restored to everything in your package" |
+| Module switches turned on / off / back to default | yes |
+| Overall access end date changed | yes |
+| Package removed / paused | yes ("Removed: X is no longer active", "Paused: X is temporarily unavailable") |
+| Package restored, revived by a date extension | yes (interceptor, status "Restored") |
+| Package start/end date changed, add-on removed | yes |
+| New package / add-on granted | "Access Granted" (existing) |
+| Unchanged re-save, routine content maintenance, automatically included new videos, Primary switch | no |
+
+Duplicates: no row when nothing changed; identical change within 10 minutes dropped; row id is unique per admin action.
+
+### 2. Official website link
+Required: `https://www.oetwithdrhesham.co.uk/dashboard`. **Measured on 20 Oct 2026: that URL answers 301 -> `https://oetwithdrhesham.co.uk/dashboard` -> 404**; the candidate app is on `app.oetwithdrhesham.co.uk`, whose `/dashboard` answers 307 -> `/sign-in?next=%2Fdashboard` (a logged-out learner signs in and returns to the dashboard).
+The www/apex host is served by the public edge outside this repository, so the fix is an edge redirect `www.oetwithdrhesham.co.uk/dashboard` -> `https://app.oetwithdrhesham.co.uk/dashboard` (and `/sign-in`). `AccessConfirmationLinkResolver` PROVES the official URL before using it: while it does not land on a working app page, e-mails use the app host; as soon as the redirect exists they switch to the official domain by themselves (30 min cache). All links: one base URL, no tokens, no staging hosts. Button text: "Open My Dashboard".
+
+### 3. Unverified e-mail addresses
+No access e-mail goes to an unverified address. The worker still grants/records everything: the dashboard popup and bell entry appear as usual, the existing e-mail-verification code request is sent (`EmailOtpService`, reuses a still-valid code, respects the cool-down), and the row is `EmailState = held_unverified`. When the address is verified (OTP or admin "verify email"), the next worker tick sends ONE consolidated e-mail for everything held (event key = hash of the activation ids, so a second slot or a retry cannot duplicate it). Rows whose access is no longer usable are dropped; holds older than 60 days are dropped. Admin > Notices > Access shows "held" and disables resend for held rows.
+
+Migration `20270216090000_AddAccessActivationEmailHoldAndChanges` (two nullable columns + an index; no backfill).

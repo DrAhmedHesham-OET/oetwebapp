@@ -31,11 +31,15 @@ export interface ActiveAccessResponse {
 export interface AccessConfirmationItem {
   id: string;
   productName: string;
-  category: ActiveAccessCategory;
-  label: 'new' | 'restored' | 'extended';
+  /** `change` is an admin access update (content or package added/removed, dates changed). */
+  category: ActiveAccessCategory | 'change';
+  /** `new` is newly activated access; every other value is a modification ("Your Access Has Been Updated"). */
+  label: 'new' | 'restored' | 'extended' | 'updated';
   actionLabel: string;
   actionPath: string;
   activatedAt: string;
+  /** The individual changes of an admin update, e.g. "Added: Recalls - Listening 2024". */
+  changes: string[];
 }
 
 export interface AccessConfirmationResponse {
@@ -60,6 +64,8 @@ export interface AccessActivationLedgerRow {
   deliveredAt: string | null;
   acknowledgedAt: string | null;
   emailEventId: string | null;
+  /** sent | held_unverified (address not verified yet: sent once it is) | skipped. */
+  emailState: string | null;
   emailStatus: string | null;
   emailError: string | null;
   emailAttemptedAt: string | null;

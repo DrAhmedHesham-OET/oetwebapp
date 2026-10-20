@@ -13,18 +13,24 @@ import {
 } from '@/lib/api/access-activations';
 import { queryKeys } from '@/lib/query/keys';
 
+/** Newly activated access is "Access Granted"; every modification is "Your Access Has Been Updated". */
+function isGrant(items: AccessConfirmationItem[]): boolean {
+  return items.every((item) => item.label === 'new');
+}
+
 function headingFor(items: AccessConfirmationItem[]): string {
-  if (items.every((item) => item.label === 'restored')) return 'Your access has been restored';
-  if (items.every((item) => item.label === 'extended')) return 'Your access has been extended';
-  return 'Your access is now active!';
+  return isGrant(items) ? 'Your access is now active!' : 'Your access has been updated';
 }
 
 function leadFor(items: AccessConfirmationItem[]): string {
-  if (items.every((item) => item.label === 'restored')) {
-    return 'Your access has been restored and is ready to use.';
-  }
-  if (items.every((item) => item.label === 'extended')) {
-    return 'Your access end date has been updated.';
+  if (!isGrant(items)) {
+    if (items.every((item) => item.label === 'restored')) {
+      return 'Your access has been restored and is ready to use.';
+    }
+    if (items.every((item) => item.label === 'extended')) {
+      return 'Your access end date has been updated.';
+    }
+    return 'Here is what has changed on your account.';
   }
   // A credits-only package is never described as course content.
   if (items.every((item) => item.category === 'assessment')) {
@@ -103,7 +109,9 @@ export function AccessGrantedModal({ userId, enabled }: { userId: string; enable
         <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success/10 text-success-strong">
           <Check className="h-7 w-7" aria-hidden="true" />
         </span>
-        <p className="mt-3 text-3xs font-bold uppercase tracking-[0.18em] text-success-strong">Access granted</p>
+        <p className="mt-3 text-3xs font-bold uppercase tracking-[0.18em] text-success-strong">
+          {isGrant(items) ? 'Access granted' : 'Access updated'}
+        </p>
         <h2 className="mt-1 text-xl font-bold text-navy">{headingFor(items)}</h2>
         <p className="mt-2 text-sm text-muted">{leadFor(items)}</p>
 
@@ -121,7 +129,17 @@ export function AccessGrantedModal({ userId, enabled }: { userId: string; enable
               </span>
               <div className="min-w-0 flex-1">
                 <p className="break-words text-sm font-bold text-navy">{item.productName}</p>
-                <p className="text-xs text-muted">Status: Active &middot; Available in your dashboard</p>
+                {item.changes.length > 0 ? (
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-muted">
+                    {item.changes.map((change) => (
+                      <li key={change} className="break-words">{change}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-muted">
+                    Status: {item.label === 'new' ? 'Active' : item.label === 'restored' ? 'Restored' : 'Updated'} &middot; Available in your dashboard
+                  </p>
+                )}
               </div>
               {single ? null : (
                 <Link

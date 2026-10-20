@@ -12458,12 +12458,19 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<DateTimeOffset?>("DeliveredAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("DetailsJson")
+                        .HasColumnType("text");
+
                     b.Property<DateTimeOffset>("EffectiveAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("EmailEventId")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<string>("EmailState")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
 
                     b.Property<string>("EntityId")
                         .IsRequired()
@@ -12525,6 +12532,8 @@ namespace OetLearner.Api.Data.Migrations
 
                     b.HasIndex("DedupeKey")
                         .IsUnique();
+
+                    b.HasIndex("EmailState");
 
                     b.HasIndex("Status", "EffectiveAt");
 

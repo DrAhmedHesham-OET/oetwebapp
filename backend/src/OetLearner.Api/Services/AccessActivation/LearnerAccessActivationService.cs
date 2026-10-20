@@ -31,7 +31,8 @@ public sealed record LearnerAccessConfirmationItem(
     string Label,
     string ActionLabel,
     string ActionPath,
-    DateTimeOffset ActivatedAt);
+    DateTimeOffset ActivatedAt,
+    IReadOnlyList<string> Changes);
 
 public sealed record LearnerAccessConfirmationResponse(IReadOnlyList<LearnerAccessConfirmationItem> Items);
 
@@ -53,6 +54,7 @@ public sealed record AccessActivationLedgerRow(
     DateTimeOffset? DeliveredAt,
     DateTimeOffset? AcknowledgedAt,
     string? EmailEventId,
+    string? EmailState,
     string? EmailStatus,
     string? EmailError,
     DateTimeOffset? EmailAttemptedAt,
@@ -76,6 +78,8 @@ public sealed record AccessActivationLedgerResponse(int Total, IReadOnlyList<Acc
 public sealed class LearnerAccessActivationService(
     LearnerDbContext db,
     NotificationService notifications,
+    IServiceScopeFactory scopeFactory,
+    AccessConfirmationLinkResolver links,
     TimeProvider clock,
     ILogger<LearnerAccessActivationService> logger)
 {
@@ -87,6 +91,9 @@ public sealed class LearnerAccessActivationService(
     private static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan StaleAfter = TimeSpan.FromDays(14);
     private static readonly TimeSpan ParentReleaseWindow = TimeSpan.FromDays(60);
+
+    /// <summary>How long a held confirmation e-mail waits for the learner to verify the address before it is dropped.</summary>
+    private static readonly TimeSpan HeldEmailWindow = TimeSpan.FromDays(60);
 
     private static readonly SubscriptionStatus[] AccessGrantingStatuses =
     {
@@ -110,7 +117,8 @@ public sealed class LearnerAccessActivationService(
         string ActionLabel,
         DateTimeOffset? StartsAt,
         DateTimeOffset? ExpiresAt,
-        string Label);
+        string Label,
+        IReadOnlyList<string>? Changes = null);
 
     private sealed record Resolution(Outcome Outcome, string? Reason, DateTimeOffset? RetryAt, ResolvedAccess? Access)
     {
@@ -131,6 +139,21 @@ public sealed class LearnerAccessActivationService(
         if (!await IsEnabledAsync(ct))
         {
             return 0;
+        }
+
+        // Held (unverified-address) confirmations whose address has since been verified go out first, once each.
+        try
+        {
+            await ReleaseHeldEmailsAsync(now, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Held access e-mail release failed; retried on the next tick.");
+            DetachUnsavedChanges();
         }
 
         // A claim older than the lease belongs to a worker that died: make it deliverable again.
@@ -217,10 +240,7 @@ public sealed class LearnerAccessActivationService(
         // Drop every half-finished change of the failed attempt (rows flipped to Delivered, notification events that
         // were staged) so a later save in this tick cannot persist them. Rows of other learners are untouched
         // (still Unchanged) and stay tracked.
-        foreach (var entry in db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged).ToList())
-        {
-            entry.State = EntityState.Detached;
-        }
+        DetachUnsavedChanges();
 
         await db.LearnerAccessActivations
             .Where(a => ids.Contains(a.Id) && a.Attempts >= MaxAttempts)
@@ -283,16 +303,7 @@ public sealed class LearnerAccessActivationService(
         }
 
         var firstName = FirstNameOf(learner!.DisplayName);
-        var emailItems = ready
-            .Select(r => new LearnerAccessEmailItem(
-                r.Access.Name,
-                r.Access.Category,
-                r.Access.Label,
-                r.Access.StartsAt?.ToString("O"),
-                r.Access.ExpiresAt?.ToString("O"),
-                r.Access.ActionLabel,
-                r.Access.ActionPath))
-            .ToList();
+        var emailItems = ready.Select(r => ToEmailItem(r.Access)).ToList();
 
         // One in-app record per item (the feed keeps item-level history). The dedupe key is the activation id, so a
         // retry after a partial failure returns the existing event instead of creating a second one.
@@ -317,19 +328,36 @@ public sealed class LearnerAccessActivationService(
             row.NotificationEventId = eventId;
         }
 
-        // ONE transactional email for everything activated together. The key is derived from the activation ids, so
-        // re-running the same set after a crash reuses the same event and can never send a duplicate.
-        var emailEventId = await notifications.CreateForLearnerAsync(
-            NotificationEventKey.LearnerAccessGrantedEmail,
-            userId,
-            "LearnerAccessEmail",
-            EmailKey(ready.Select(r => r.Row.Id)),
-            "v1",
-            EmailPayload(firstName, emailItems),
-            ct);
+        // The e-mail only ever goes to a VERIFIED address (owner decision, 20 Oct 2026). For an unverified one the access is
+        // granted as usual and the confirmation is shown in the dashboard and the bell; the e-mail is held, a verification
+        // request is sent, and ONE consolidated e-mail follows automatically once the address is verified.
+        var account = await db.ApplicationUserAccounts.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == learner.AuthAccountId, ct);
+        string? emailEventId = null;
+        string emailState;
+        if (account?.EmailVerifiedAt is not null)
+        {
+            // ONE transactional email for everything activated together. The key is derived from the activation ids, so
+            // re-running the same set after a crash reuses the same event and can never send a duplicate.
+            emailEventId = await notifications.CreateForLearnerAsync(
+                NotificationEventKey.LearnerAccessGrantedEmail,
+                userId,
+                "LearnerAccessEmail",
+                EmailKey(ready.Select(r => r.Row.Id)),
+                "v1",
+                EmailPayload(firstName, emailItems, await ResolveBasesAsync(ct)),
+                ct);
+            emailState = LearnerAccessEmailStates.Sent;
+        }
+        else
+        {
+            emailState = LearnerAccessEmailStates.HeldUnverified;
+            await RequestEmailVerificationAsync(account, ct);
+        }
 
         foreach (var (row, access) in ready)
         {
+            row.EmailState = emailState;
             row.ProductCode = Truncate(access.Code, 64);
             row.ProductName = Truncate(access.Name, 200);
             row.ProductCategory = access.Category;
@@ -350,10 +378,188 @@ public sealed class LearnerAccessActivationService(
         return settled;
     }
 
+    private static LearnerAccessEmailItem ToEmailItem(ResolvedAccess access)
+        => new(
+            access.Name,
+            access.Category,
+            access.Label,
+            access.StartsAt?.ToString("O"),
+            access.ExpiresAt?.ToString("O"),
+            access.ActionLabel,
+            access.ActionPath,
+            access.Changes);
+
+    /// <summary>
+    /// Sends the learner the existing e-mail-verification code (the same request the sign-up banner makes). It reuses a
+    /// still-valid pending code instead of sending another and respects the resend cool-down; a failure here must never
+    /// block the access confirmation itself.
+    /// </summary>
+    private async Task RequestEmailVerificationAsync(ApplicationUserAccount? account, CancellationToken ct)
+    {
+        if (account is null || string.IsNullOrWhiteSpace(account.Email))
+        {
+            return;
+        }
+
+        try
+        {
+            // A fresh scope (its own DbContext): the OTP service saves and may roll back on its own, and must never touch
+            // the worker's half-finished delivery state.
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var otpService = scope.ServiceProvider.GetRequiredService<EmailOtpService>();
+            await otpService.RequestEmailVerificationOtpAsync(account.Email, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not send the e-mail verification request while holding an access confirmation e-mail.");
+        }
+    }
+
+    /// <summary>
+    /// Sends the held confirmation, once, for every learner whose address has been verified since. The consolidated e-mail
+    /// is keyed by the activation ids, so it can never be duplicated (not by a second API slot, not by a retry).
+    /// </summary>
+    private async Task ReleaseHeldEmailsAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        // A hold that outlived its window is dropped in one statement (never e-mailed for access from months ago).
+        var heldBefore = now - HeldEmailWindow;
+        await db.LearnerAccessActivations
+            .Where(a => a.Status == LearnerAccessActivationStatuses.Delivered
+                && a.EmailState == LearnerAccessEmailStates.HeldUnverified
+                && a.DeliveredAt != null
+                && a.DeliveredAt < heldBefore)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.EmailState, LearnerAccessEmailStates.Skipped), ct);
+
+        // Only learners whose address is verified NOW: a learner who never verifies can never crowd the queue.
+        var held = await db.LearnerAccessActivations
+            .Where(a => a.Status == LearnerAccessActivationStatuses.Delivered
+                && a.EmailState == LearnerAccessEmailStates.HeldUnverified
+                && db.Users.Any(u => u.Id == a.UserId
+                    && db.ApplicationUserAccounts.Any(acc => acc.Id == u.AuthAccountId && acc.EmailVerifiedAt != null)))
+            .OrderBy(a => a.DeliveredAt)
+            .Take(MaxRowsPerTick)
+            .ToListAsync(ct);
+        if (held.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var group in held.GroupBy(r => r.UserId, StringComparer.Ordinal))
+        {
+            try
+            {
+                await ReleaseHeldForUserAsync(group.Key, group.ToList(), now, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Releasing the held access e-mail failed for learner {UserId}; it stays held and is retried.", group.Key);
+                DetachUnsavedChanges();
+            }
+        }
+    }
+
+    private async Task ReleaseHeldForUserAsync(
+        string userId,
+        List<LearnerAccessActivation> rows,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var learner = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
+        var account = learner is null || string.IsNullOrWhiteSpace(learner.AuthAccountId)
+            ? null
+            : await db.ApplicationUserAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == learner.AuthAccountId, ct);
+
+        if (account?.EmailVerifiedAt is null)
+        {
+            // Verified a moment ago and unverified again, or the account vanished: keep holding.
+            return;
+        }
+
+        var ready = new List<(LearnerAccessActivation Row, ResolvedAccess Access)>();
+        foreach (var row in rows)
+        {
+            var resolution = await ResolveAsync(row, now, ct);
+            if (resolution.Outcome == Outcome.Ready && resolution.Access is { } access)
+            {
+                ready.Add((row, access));
+            }
+            else if (resolution.Outcome == Outcome.Skip)
+            {
+                // The access is no longer usable: never e-mail a confirmation for something that is not active.
+                row.EmailState = LearnerAccessEmailStates.Skipped;
+            }
+
+            // Outcome.Wait (a start date moved into the future) stays held and goes out once the access really starts.
+        }
+
+        if (ready.Count > 0)
+        {
+            var eventId = await notifications.CreateForLearnerAsync(
+                NotificationEventKey.LearnerAccessGrantedEmail,
+                userId,
+                "LearnerAccessEmail",
+                EmailKey(ready.Select(r => r.Row.Id)),
+                "v1",
+                EmailPayload(
+                    FirstNameOf(learner!.DisplayName),
+                    ready.Select(r => ToEmailItem(r.Access)).ToList(),
+                    await ResolveBasesAsync(ct)),
+                ct);
+            foreach (var (row, _) in ready)
+            {
+                row.EmailEventId = eventId;
+                row.EmailState = LearnerAccessEmailStates.Sent;
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    private void DetachUnsavedChanges()
+    {
+        foreach (var entry in db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged).ToList())
+        {
+            entry.State = EntityState.Detached;
+        }
+    }
+
     // ── Resolution: live entitlement + saved catalogue ───────────────────────────────────────────
 
     private async Task<Resolution> ResolveAsync(LearnerAccessActivation row, DateTimeOffset now, CancellationToken ct)
     {
+        if (row.Kind == LearnerAccessActivationKinds.Change)
+        {
+            // An admin change is communicated as recorded: there is no entitlement to re-verify (a removal is true by
+            // definition, an addition is a content-scope grant that is live as soon as it is saved).
+            var changes = JsonSupport.Deserialize(row.DetailsJson, new List<AccessChangeEntry>())
+                .Select(c => c.Text)
+                .Where(text => !string.IsNullOrWhiteSpace(text))
+                .ToList();
+            if (changes.Count == 0)
+            {
+                return Resolution.Skip("no_changes");
+            }
+
+            return Resolution.Ready(new ResolvedAccess(
+                row.EntityId,
+                AccessChangeRecorder.Summarise(JsonSupport.Deserialize(row.DetailsJson, new List<AccessChangeEntry>())),
+                "change",
+                "/dashboard",
+                "Open dashboard",
+                null,
+                null,
+                LearnerAccessActivationLabels.Updated,
+                changes));
+        }
+
         if (row.Kind == LearnerAccessActivationKinds.Subscription)
         {
             var subscription = await db.Subscriptions.AsNoTracking()
@@ -586,16 +792,26 @@ public sealed class LearnerAccessActivationService(
 
     // ── Wording ──────────────────────────────────────────────────────────────────────────────────
 
+    // Newly activated access is "Access Granted" / "now active"; every modification (restored, extended, content or
+    // package changes, dates) is "Your Access Has Been Updated" (owner decision, 20 Oct 2026).
     private static string Headline(ResolvedAccess access)
         => access.Label switch
         {
-            LearnerAccessActivationLabels.Restored => $"Your access has been restored: {access.Name}",
-            LearnerAccessActivationLabels.Extended => $"Your access has been extended: {access.Name}",
+            LearnerAccessActivationLabels.Restored => $"Your access has been updated: {access.Name} restored",
+            LearnerAccessActivationLabels.Extended => $"Your access has been updated: {access.Name} extended",
+            LearnerAccessActivationLabels.Updated => $"Your access has been updated: {access.Name}",
             _ => $"Your access is now active: {access.Name}",
         };
 
     private static string Message(ResolvedAccess access)
     {
+        if (access.Label == LearnerAccessActivationLabels.Updated)
+        {
+            return access.Changes is { Count: > 0 }
+                ? string.Join(" ", access.Changes.Select(c => c.TrimEnd('.') + "."))
+                : "Your access has been updated.";
+        }
+
         var usable = access.Category == "assessment"
             ? "Open it from your Candidate Dashboard to start your practice and assessments."
             : "It is available in your Candidate Dashboard.";
@@ -608,11 +824,15 @@ public sealed class LearnerAccessActivationService(
         };
     }
 
-    private static Dictionary<string, object?> EmailPayload(string? firstName, IReadOnlyList<LearnerAccessEmailItem> items)
+    private async Task<(string Dashboard, string App)> ResolveBasesAsync(CancellationToken ct)
+        => (await links.ResolveBaseUrlAsync(ct), links.AppBaseUrl);
+
+    private static Dictionary<string, object?> EmailPayload(string? firstName, IReadOnlyList<LearnerAccessEmailItem> items, (string Dashboard, string App) bases)
     {
+        var allNew = items.All(i => i.Label == LearnerAccessActivationLabels.New);
         var plain = items.Count == 1
-            ? $"Your access to {items[0].Name} is ready."
-            : $"Your access to {items.Count} new items is ready.";
+            ? $"Your access to {items[0].Name} {(allNew ? "is ready" : "has been updated")}."
+            : allNew ? $"Your access to {items.Count} new items is ready." : $"Your access has been updated ({items.Count} changes).";
         return new Dictionary<string, object?>
         {
             ["firstName"] = firstName,
@@ -621,6 +841,10 @@ public sealed class LearnerAccessActivationService(
             ["itemsJson"] = JsonSupport.Serialize(items),
             ["templateId"] = LearnerAccessEmailTemplate.TemplateId,
             ["itemCount"] = items.Count,
+            // The dashboard button uses the official website once its dashboard link is proven to work; every other link
+            // (Recalls, videos, assessments ...) stays on the app host, which serves all of those routes.
+            ["baseUrl"] = bases.Dashboard,
+            ["appBaseUrl"] = bases.App,
         };
     }
 
@@ -787,7 +1011,8 @@ public sealed class LearnerAccessActivationService(
                 access.Label,
                 access.ActionLabel,
                 access.ActionPath,
-                row.DeliveredAt ?? row.CreatedAt));
+                row.DeliveredAt ?? row.CreatedAt,
+                access.Changes ?? Array.Empty<string>()));
         }
 
         return new LearnerAccessConfirmationResponse(items);
@@ -873,6 +1098,7 @@ public sealed class LearnerAccessActivationService(
                 r.DeliveredAt,
                 r.AcknowledgedAt,
                 r.EmailEventId,
+                r.EmailState,
                 attempt?.Status.ToString().ToLowerInvariant(),
                 attempt?.ErrorMessage ?? attempt?.ErrorCode,
                 attempt?.AttemptedAt,
@@ -912,23 +1138,24 @@ public sealed class LearnerAccessActivationService(
             return (false, "no_account");
         }
 
-        var item = new LearnerAccessEmailItem(
-            access.Name,
-            access.Category,
-            access.Label,
-            access.StartsAt?.ToString("O"),
-            access.ExpiresAt?.ToString("O"),
-            access.ActionLabel,
-            access.ActionPath);
+        // Never e-mail an unverified address (a held confirmation goes out by itself once the address is verified).
+        var verified = await db.ApplicationUserAccounts.AsNoTracking()
+            .AnyAsync(a => a.Id == learner.AuthAccountId && a.EmailVerifiedAt != null, ct);
+        if (!verified)
+        {
+            return (false, "email_unverified");
+        }
+
         var eventId = await notifications.CreateForLearnerAsync(
             NotificationEventKey.LearnerAccessGrantedEmail,
             row.UserId,
             "LearnerAccessEmail",
             $"{row.Id}-resend-{now:yyyyMMddHHmmss}",
             "v1",
-            EmailPayload(FirstNameOf(learner.DisplayName), new[] { item }),
+            EmailPayload(FirstNameOf(learner.DisplayName), new[] { ToEmailItem(access) }, await ResolveBasesAsync(ct)),
             ct);
         row.EmailEventId = eventId ?? row.EmailEventId;
+        row.EmailState = LearnerAccessEmailStates.Sent;
         await db.SaveChangesAsync(ct);
         return (true, null);
     }

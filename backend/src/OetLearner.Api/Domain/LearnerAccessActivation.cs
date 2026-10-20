@@ -10,6 +10,28 @@ public static class LearnerAccessActivationKinds
 
     /// <summary>A <see cref="SubscriptionItem"/> (add-on, assessment pack, credits package) that became usable.</summary>
     public const string Item = "item";
+
+    /// <summary>
+    /// One admin action that changed what a learner can reach (content added or removed, a package removed or paused,
+    /// dates changed). Carries its own item-level description in <see cref="LearnerAccessActivation.DetailsJson"/>.
+    /// </summary>
+    public const string Change = "change";
+}
+
+/// <summary>Where the access-confirmation e-mail for a delivered activation stands.</summary>
+public static class LearnerAccessEmailStates
+{
+    /// <summary>The e-mail event was handed to the notification pipeline (once).</summary>
+    public const string Sent = "sent";
+
+    /// <summary>
+    /// The learner's address is not verified: no access e-mail goes to it. The dashboard confirmation and the bell are
+    /// unaffected, a verification request was sent, and the one consolidated e-mail follows automatically on verification.
+    /// </summary>
+    public const string HeldUnverified = "held_unverified";
+
+    /// <summary>The held e-mail was dropped (the access is no longer usable, or the hold outlived its window).</summary>
+    public const string Skipped = "skipped";
 }
 
 /// <summary>Delivery state of one activation. Stored as plain lower-case text so it stays readable in SQL.</summary>
@@ -34,6 +56,9 @@ public static class LearnerAccessActivationLabels
     public const string New = "new";
     public const string Restored = "restored";
     public const string Extended = "extended";
+
+    /// <summary>An admin modified existing access (content added or removed, package removed or paused, dates changed).</summary>
+    public const string Updated = "updated";
 }
 
 /// <summary>Which authoritative state change produced the activation (developer evidence only).</summary>
@@ -53,6 +78,21 @@ public static class LearnerAccessActivationTriggers
 
     /// <summary>An add-on / assessment / credits item row created Active.</summary>
     public const string ItemAdded = "item_added";
+
+    /// <summary>Admin changed the learner's content scope (Recalls sets, materials, videos) or module switches.</summary>
+    public const string ContentChanged = "content_changed";
+
+    /// <summary>Admin removed a package from the learner.</summary>
+    public const string PackageRemoved = "package_removed";
+
+    /// <summary>Admin paused (suspended) a package.</summary>
+    public const string PackageSuspended = "package_suspended";
+
+    /// <summary>Admin changed a package's start or end date.</summary>
+    public const string DatesChanged = "dates_changed";
+
+    /// <summary>Admin removed an add-on / assessment item.</summary>
+    public const string AddonRemoved = "addon_removed";
 }
 
 /// <summary>
@@ -155,4 +195,11 @@ public class LearnerAccessActivation
 
     /// <summary>Server-side acknowledgement of the one-time dashboard confirmation (cross-device, never browser storage).</summary>
     public DateTimeOffset? AcknowledgedAt { get; set; }
+
+    /// <summary><see cref="LearnerAccessEmailStates"/>; null until the delivery decision is made.</summary>
+    [MaxLength(24)]
+    public string? EmailState { get; set; }
+
+    /// <summary>JSON array of the individual changes for a <see cref="LearnerAccessActivationKinds.Change"/> row.</summary>
+    public string? DetailsJson { get; set; }
 }

@@ -23,6 +23,8 @@ public partial class LearnerDbContext
             e.HasIndex(x => new { x.Status, x.EffectiveAt });
             // Dashboard: "what has this learner not yet acknowledged".
             e.HasIndex(x => new { x.UserId, x.Status });
+            // Worker: "which confirmation e-mails are held for an unverified address" - without a full scan of delivered rows.
+            e.HasIndex(x => x.EmailState);
         });
     }
 }

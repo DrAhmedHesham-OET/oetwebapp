@@ -544,10 +544,24 @@ public sealed partial class NotificationService
                 StringComparison.Ordinal))
         {
             // Candidate access confirmation: the branded template, rendered from the saved entitlement data in the payload.
+            // Every link uses the base URL the activation service resolved and proved at creation time (the official
+            // website once its dashboard link works, otherwise the app host). No tokens or per-learner data in any link.
+            var emailPayload = JsonSupport.Deserialize(notificationEvent.PayloadJson, new Dictionary<string, string?>());
+            emailPayload.TryGetValue("baseUrl", out var emailBaseUrl);
+            emailPayload.TryGetValue("appBaseUrl", out var emailAppBaseUrl);
+            // Only the dashboard button may use the (proven) official website; every other link stays on the app host.
+            string AbsoluteLink(string path)
+            {
+                var isDashboard = string.Equals(path.TrimEnd('/'), "/dashboard", StringComparison.OrdinalIgnoreCase);
+                var linkBase = isDashboard ? emailBaseUrl : emailAppBaseUrl;
+                return string.IsNullOrWhiteSpace(linkBase)
+                    ? platformLinks.BuildWebUrl(path)
+                    : $"{linkBase.TrimEnd('/')}/{path.TrimStart('/')}";
+            }
             (textBody, htmlBody) = OetLearner.Api.Services.AccessActivation.LearnerAccessEmailTemplate.Render(
                 notificationEvent.PayloadJson,
-                absoluteActionUrl,
-                path => platformLinks.BuildWebUrl(path));
+                AbsoluteLink("/dashboard"),
+                AbsoluteLink);
         }
         else
         {

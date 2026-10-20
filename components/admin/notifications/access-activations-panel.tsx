@@ -116,8 +116,15 @@ export function AccessActivationsPanel() {
             {row.emailError ? <p className="max-w-[18rem] break-words text-xs text-admin-fg-muted">{row.emailError}</p> : null}
             <p className="text-xs text-admin-fg-muted">{formatWhen(row.emailAttemptedAt)}</p>
           </div>
+        ) : row.emailState === 'held_unverified' ? (
+          <div className="space-y-1">
+            <Badge variant="warning">held</Badge>
+            <p className="max-w-[18rem] text-xs text-admin-fg-muted">
+              Address not verified. A verification request was sent; this email goes out once, automatically, after verification.
+            </p>
+          </div>
         ) : (
-          <span className="text-xs text-admin-fg-muted">-</span>
+          <span className="text-xs text-admin-fg-muted">{row.emailState === 'skipped' ? 'not sent' : '-'}</span>
         ),
     },
     {
@@ -130,7 +137,7 @@ export function AccessActivationsPanel() {
       key: 'actions',
       header: '',
       render: (row) =>
-        row.status === 'delivered' ? (
+        row.status === 'delivered' && row.emailState !== 'held_unverified' ? (
           <Button
             type="button"
             size="sm"

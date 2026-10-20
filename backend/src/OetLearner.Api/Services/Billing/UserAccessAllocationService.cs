@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.AccessActivation;
 
 namespace OetLearner.Api.Services.Billing;
 
@@ -168,6 +169,9 @@ public sealed class UserAccessAllocationService(
         {
             var wasPendingFulfilment = existing.Status == SubscriptionStatus.Pending;
 
+            var regrantStatusBefore = existing.Status;
+            var regrantStartBefore = existing.StartedAt;
+            var regrantEndBefore = existing.ExpiresAt;
             if (request.StartsAt.HasValue) existing.StartedAt = startsAt;
             if (request.ExpiresAt.HasValue) existing.ExpiresAt = request.ExpiresAt;
             // One-time plans have no billing renewal — keep NextRenewalAt pinned to
@@ -189,6 +193,16 @@ public sealed class UserAccessAllocationService(
             }
 
             if (request.MakePrimary) learner.CurrentPlanId = plan.Code;
+
+            // Re-granting a package the learner already uses with different dates is an access change (a pending order
+            // released by this grant is announced by the activation interceptor instead).
+            if (!wasPendingFulfilment && WasUsableByLearner(regrantStatusBefore))
+            {
+                var regrantChanges = await DescribeDateChangesAsync(
+                    plan.Code, regrantStartBefore, regrantEndBefore, existing.StartedAt, existing.ExpiresAt, false, ct);
+                await AccessChangeRecorder.StageAsync(db, userId, LearnerAccessActivationTriggers.DatesChanged, regrantChanges, timeProvider, ct);
+            }
+
             await db.SaveChangesAsync(ct);
             await TryGrantCourseGiftCreditsAsync(userId, plan, existing, startsAt, ct);
             if (aiPackageCreditService is not null)
@@ -301,10 +315,24 @@ public sealed class UserAccessAllocationService(
         // Expired/Cancelled already grant nothing, and the state machine keeps Expired
         // terminal — removing one of those again is a no-op rather than a 409.
         var statusChanged = false;
+        var statusBeforeRemoval = sub.Status;
         if (sub.Status is not (SubscriptionStatus.Expired or SubscriptionStatus.Cancelled))
         {
             SubscriptionStateMachine.Transition(sub, SubscriptionStatus.Cancelled, "admin_remove_package");
             statusChanged = true;
+        }
+
+        // Removing a package the learner could actually use is a real access change: tell them (one notice, same transaction).
+        if (statusChanged && WasUsableByLearner(statusBeforeRemoval))
+        {
+            var removedPlanName = await PlanNameAsync(sub.PlanId, ct);
+            await AccessChangeRecorder.StageAsync(
+                db,
+                userId,
+                LearnerAccessActivationTriggers.PackageRemoved,
+                new[] { new AccessChangeEntry("removed", removedPlanName, $"Removed: {removedPlanName} is no longer active on your account") },
+                timeProvider,
+                ct);
         }
 
         await RepointPrimaryAwayFromAsync(learner, sub, ct);
@@ -349,7 +377,20 @@ public sealed class UserAccessAllocationService(
     {
         var (learner, sub) = await LoadPackageAsync(userId, subscriptionId, ct);
 
+        var statusBeforeSuspend = sub.Status;
         SubscriptionStateMachine.Transition(sub, SubscriptionStatus.Suspended, "admin_suspend_package");
+
+        if (WasUsableByLearner(statusBeforeSuspend))
+        {
+            var pausedPlanName = await PlanNameAsync(sub.PlanId, ct);
+            await AccessChangeRecorder.StageAsync(
+                db,
+                userId,
+                LearnerAccessActivationTriggers.PackageSuspended,
+                new[] { new AccessChangeEntry("removed", pausedPlanName, $"Paused: {pausedPlanName} is temporarily unavailable on your account") },
+                timeProvider,
+                ct);
+        }
 
         await RepointPrimaryAwayFromAsync(learner, sub, ct);
         await db.SaveChangesAsync(ct);
@@ -422,6 +463,9 @@ public sealed class UserAccessAllocationService(
                 "The end date cannot be before the start date.");
         }
 
+        var previousStart = sub.StartedAt;
+        var previousEnd = sub.ExpiresAt;
+        var statusBeforeDates = sub.Status;
         sub.StartedAt = startsAt;
         sub.ExpiresAt = expiresAt;
         sub.ChangedAt = timeProvider.GetUtcNow();
@@ -438,6 +482,22 @@ public sealed class UserAccessAllocationService(
             && (expiresAt is null || expiresAt > timeProvider.GetUtcNow()))
         {
             SubscriptionStateMachine.Transition(sub, SubscriptionStatus.Active, "admin_date_override_extended");
+        }
+
+        // A revived (Expired -> Active) package is announced by the activation interceptor as "restored"; any other
+        // change to the dates of a package the learner can use is announced here.
+        var revived = statusBeforeDates == SubscriptionStatus.Expired && sub.Status == SubscriptionStatus.Active;
+        if (!revived && WasUsableByLearner(statusBeforeDates))
+        {
+            var dateChanges = await DescribeDateChangesAsync(
+                sub.PlanId,
+                previousStart,
+                previousEnd,
+                sub.StartedAt,
+                sub.ExpiresAt,
+                sub.Status == SubscriptionStatus.Expired,
+                ct);
+            await AccessChangeRecorder.StageAsync(db, userId, LearnerAccessActivationTriggers.DatesChanged, dateChanges, timeProvider, ct);
         }
 
         await db.SaveChangesAsync(ct);
@@ -600,6 +660,15 @@ public sealed class UserAccessAllocationService(
 
         if (items.Count > 0)
         {
+            // Removing an add-on the learner could use is a real access change: one notice, same transaction.
+            var removedAddonName = await AddonNameAsync(code, ct);
+            await AccessChangeRecorder.StageAsync(
+                db,
+                userId,
+                LearnerAccessActivationTriggers.AddonRemoved,
+                new[] { new AccessChangeEntry("removed", removedAddonName, $"Removed: {removedAddonName}") },
+                timeProvider,
+                ct);
             await db.SaveChangesAsync(ct);
         }
 
@@ -636,10 +705,20 @@ public sealed class UserAccessAllocationService(
             ?? throw ApiException.NotFound("user_not_found", "User not found.");
 
         var now = timeProvider.GetUtcNow();
+        // What this ONE admin save changes for the learner; sent as one consolidated "Your Access Has Been Updated" notice.
+        var accessChanges = new List<AccessChangeEntry>();
 
         if (request.Modules is not null)
         {
             var existing = await db.UserModuleOverrides.Where(o => o.UserId == userId).ToListAsync(ct);
+            accessChanges.AddRange(DescribeModuleChanges(
+                existing
+                    .GroupBy(o => o.ModuleKey, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.Last().Enabled, StringComparer.OrdinalIgnoreCase),
+                request.Modules
+                    .Where(m => !string.IsNullOrWhiteSpace(m.ModuleKey))
+                    .GroupBy(m => m.ModuleKey.Trim(), StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.Last().Enabled, StringComparer.OrdinalIgnoreCase)));
             db.UserModuleOverrides.RemoveRange(existing);
             foreach (var m in request.Modules)
             {
@@ -658,6 +737,18 @@ public sealed class UserAccessAllocationService(
         if (request.MaterialFolderIds is not null)
         {
             var existing = await db.UserMaterialFolderAccesses.Where(x => x.UserId == userId).ToListAsync(ct);
+            accessChanges.AddRange(await DescribeScopeChangeAsync(
+                "Course materials",
+                existing.Select(x => x.FolderId).ToHashSet(StringComparer.Ordinal),
+                request.MaterialFolderIds.Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => f.Trim()).ToHashSet(StringComparer.Ordinal),
+                async ids =>
+                {
+                    var idList = ids.ToList();
+                    var names = await db.MaterialFolders.AsNoTracking()
+                        .Where(f => idList.Contains(f.Id))
+                        .ToDictionaryAsync(f => f.Id, f => f.Name, StringComparer.Ordinal, ct);
+                    return idList.Select(id => names.TryGetValue(id, out var name) ? name : id).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+                }));
             db.UserMaterialFolderAccesses.RemoveRange(existing);
             foreach (var folderId in request.MaterialFolderIds.Where(f => !string.IsNullOrWhiteSpace(f)).Distinct())
             {
@@ -674,6 +765,18 @@ public sealed class UserAccessAllocationService(
         if (request.VideoIds is not null)
         {
             var existing = await db.UserVideoAccesses.Where(x => x.UserId == userId).ToListAsync(ct);
+            accessChanges.AddRange(await DescribeScopeChangeAsync(
+                "Videos",
+                existing.Select(x => x.VideoId).ToHashSet(StringComparer.Ordinal),
+                request.VideoIds.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim()).ToHashSet(StringComparer.Ordinal),
+                async ids =>
+                {
+                    var idList = ids.ToList();
+                    var titles = await db.LibraryVideos.AsNoTracking()
+                        .Where(v => idList.Contains(v.Id))
+                        .ToDictionaryAsync(v => v.Id, v => v.Title, StringComparer.Ordinal, ct);
+                    return idList.Select(id => titles.TryGetValue(id, out var title) ? title : id).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+                }));
             // The first video-scope timestamp is the boundary for automatic inclusion of
             // newly published videos. Preserve it when the explicit selection is edited so
             // an unrelated admin save cannot hide videos that were added since the first grant.
@@ -696,6 +799,18 @@ public sealed class UserAccessAllocationService(
         if (request.RecallSetCodes is not null)
         {
             var existing = await db.UserRecallSetAccesses.Where(x => x.UserId == userId).ToListAsync(ct);
+            accessChanges.AddRange(await DescribeScopeChangeAsync(
+                "Recalls",
+                existing.Select(x => x.RecallSetCode.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal),
+                request.RecallSetCodes.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim().ToLowerInvariant()).ToHashSet(StringComparer.Ordinal),
+                async codes =>
+                {
+                    var codeList = codes.ToList();
+                    var names = await db.RecallSetTags.AsNoTracking()
+                        .Where(t => codeList.Contains(t.Code))
+                        .ToDictionaryAsync(t => t.Code, t => t.DisplayName, StringComparer.Ordinal, ct);
+                    return codeList.Select(code => names.TryGetValue(code, out var name) ? name : code).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+                }));
             db.UserRecallSetAccesses.RemoveRange(existing);
             foreach (var code in request.RecallSetCodes.Where(c => !string.IsNullOrWhiteSpace(c)).Distinct())
             {
@@ -707,6 +822,22 @@ public sealed class UserAccessAllocationService(
                     CreatedAt = now,
                 });
             }
+        }
+
+        // The learner's overall access end date, when the admin deliberately changes it.
+        if (request.ClearAccessExpiry)
+        {
+            if (learner.AccessExpiresAt is not null)
+            {
+                accessChanges.Add(new AccessChangeEntry("updated", "Access dates", "Your overall access no longer ends on a set date"));
+            }
+        }
+        else if (request.AccessExpiresAt.HasValue && request.AccessExpiresAt != learner.AccessExpiresAt)
+        {
+            accessChanges.Add(new AccessChangeEntry(
+                "updated",
+                "Access dates",
+                $"Your overall access now ends on {request.AccessExpiresAt.Value.UtcDateTime:d MMMM yyyy}"));
         }
 
         if (request.ClearAccessExpiry)
@@ -722,6 +853,9 @@ public sealed class UserAccessAllocationService(
             // or re-sets it here.
             learner.AccessExpiresAtIsAdminCap = true;
         }
+
+        // Same transaction as the scope change itself; one row for the whole save.
+        await AccessChangeRecorder.StageAsync(db, userId, LearnerAccessActivationTriggers.ContentChanged, accessChanges, timeProvider, ct);
 
         await db.SaveChangesAsync(ct);
 
@@ -740,6 +874,143 @@ public sealed class UserAccessAllocationService(
             $"Updated per-user module/content scope + expiry for {userId}", ct);
         return await GetAccessAsync(userId, ct);
     }
+
+    // ── "Your Access Has Been Updated": describing what one admin action changed ─────────────────
+
+    private static string ModuleDisplayName(string moduleKey)
+    {
+        var words = moduleKey.Replace('-', ' ').Replace('_', ' ').Trim();
+        return words.Length == 0 ? moduleKey : char.ToUpperInvariant(words[0]) + words[1..];
+    }
+
+    /// <summary>Module switches: only a switch that actually turns a module on, off, or back to the package default counts.</summary>
+    private static List<AccessChangeEntry> DescribeModuleChanges(
+        IReadOnlyDictionary<string, bool> before,
+        IReadOnlyDictionary<string, bool> after)
+    {
+        var changes = new List<AccessChangeEntry>();
+        foreach (var key in before.Keys.Concat(after.Keys).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
+        {
+            bool? was = before.TryGetValue(key, out var previous) ? previous : null;
+            bool? now = after.TryGetValue(key, out var next) ? next : null;
+            var name = ModuleDisplayName(key);
+            if (now == true && was != true)
+            {
+                changes.Add(new AccessChangeEntry("added", "Modules", $"Added: {name} module turned on"));
+            }
+            else if (now == false && was != false)
+            {
+                changes.Add(new AccessChangeEntry("removed", "Modules", $"Removed: {name} module turned off"));
+            }
+            else if (now is null && was == false)
+            {
+                changes.Add(new AccessChangeEntry("added", "Modules", $"Restored: {name} module is back to your package default"));
+            }
+        }
+
+        return changes;
+    }
+
+    /// <summary>
+    /// Content allow-lists (Recalls sets, material folders, videos). An EMPTY list means "everything your package includes",
+    /// so the first list narrows access and clearing the list restores it; otherwise the difference is what was added or
+    /// removed. An unchanged save, and an automatically included new video, change nothing and so say nothing.
+    /// </summary>
+    private async Task<List<AccessChangeEntry>> DescribeScopeChangeAsync(
+        string area,
+        ISet<string> before,
+        ISet<string> after,
+        Func<IReadOnlyCollection<string>, Task<List<string>>> resolveNames)
+    {
+        var changes = new List<AccessChangeEntry>();
+        if (before.SetEquals(after))
+        {
+            return changes;
+        }
+
+        if (before.Count == 0)
+        {
+            changes.Add(new AccessChangeEntry(
+                "updated",
+                area,
+                $"{area} access is now limited to: {AccessChangeRecorder.NameList(await resolveNames(after.ToList()))}"));
+            return changes;
+        }
+
+        if (after.Count == 0)
+        {
+            changes.Add(new AccessChangeEntry("updated", area, $"{area}: access restored to everything included in your package"));
+            return changes;
+        }
+
+        var added = after.Except(before).ToList();
+        var removed = before.Except(after).ToList();
+        if (added.Count > 0)
+        {
+            changes.Add(new AccessChangeEntry("added", area, $"Added: {area} - {AccessChangeRecorder.NameList(await resolveNames(added))}"));
+        }
+
+        if (removed.Count > 0)
+        {
+            changes.Add(new AccessChangeEntry("removed", area, $"Removed: {area} - {AccessChangeRecorder.NameList(await resolveNames(removed))}"));
+        }
+
+        return changes;
+    }
+
+    /// <summary>A package the learner could actually use (or had paused): only its removal or change is worth announcing.</summary>
+    private static bool WasUsableByLearner(SubscriptionStatus status)
+        => status is SubscriptionStatus.Active or SubscriptionStatus.Trial or SubscriptionStatus.FreezeRequested
+            or SubscriptionStatus.Frozen or SubscriptionStatus.PastDue or SubscriptionStatus.Paused;
+
+    private async Task<List<AccessChangeEntry>> DescribeDateChangesAsync(
+        string planId,
+        DateTimeOffset previousStart,
+        DateTimeOffset? previousEnd,
+        DateTimeOffset newStart,
+        DateTimeOffset? newEnd,
+        bool nowExpired,
+        CancellationToken ct)
+    {
+        var changes = new List<AccessChangeEntry>();
+        var planName = await PlanNameAsync(planId, ct);
+        if (nowExpired)
+        {
+            changes.Add(new AccessChangeEntry("removed", planName, $"Removed: access to {planName} has ended"));
+            return changes;
+        }
+
+        if (newEnd != previousEnd)
+        {
+            changes.Add(new AccessChangeEntry(
+                "updated",
+                planName,
+                newEnd is { } end
+                    ? $"Updated: {planName} is now valid until {end.UtcDateTime:d MMMM yyyy}"
+                    : $"Updated: {planName} no longer has an end date"));
+        }
+
+        if (newStart != previousStart)
+        {
+            changes.Add(new AccessChangeEntry("updated", planName, $"Updated: {planName} now starts on {newStart.UtcDateTime:d MMMM yyyy}"));
+        }
+
+        return changes;
+    }
+
+    private async Task<string> PlanNameAsync(string planId, CancellationToken ct)
+        => await db.BillingPlans.AsNoTracking()
+               .Where(p => p.Code == planId || p.Id == planId)
+               .Select(p => p.Name)
+               .FirstOrDefaultAsync(ct)
+           ?? planId;
+
+    private async Task<string> AddonNameAsync(string addonCode, CancellationToken ct)
+        => await db.BillingAddOns.AsNoTracking()
+               .Where(a => a.Code == addonCode)
+               .Select(a => a.Name)
+               .FirstOrDefaultAsync(ct)
+           ?? addonCode;
 
     private async Task<string> EnsureStandaloneAddonSubscriptionAsync(string userId, CancellationToken ct)
     {

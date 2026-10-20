@@ -1593,6 +1593,7 @@ builder.Services.AddScoped<OetLearner.Api.Services.Admin.UserHardDeleteService>(
 builder.Services.AddScoped<NotificationService>();
 // Candidate access confirmation (brief of 20 Oct 2026): the interceptor records the outbox row in the grant's own
 // transaction; this worker delivers the bell entry + one transactional e-mail after the commit.
+builder.Services.AddScoped<OetLearner.Api.Services.AccessActivation.AccessConfirmationLinkResolver>();
 builder.Services.AddScoped<OetLearner.Api.Services.AccessActivation.LearnerAccessActivationService>();
 builder.Services.AddHostedService<OetLearner.Api.Services.AccessActivation.LearnerAccessActivationWorker>();
 builder.Services.AddScoped<INotificationCampaignService, NotificationCampaignService>();
