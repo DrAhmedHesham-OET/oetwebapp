@@ -230,8 +230,7 @@ if (flag('reviewer-health')) {
     // One 16-token call per active Codex account: which of the three logins is alive. Each is its own login.
     for (const provider of providers.filter((x) => x.isActive)) {
       const t = await request('POST', `${API_BASE}/v1/admin/ai/providers/${encodeURIComponent(provider.code)}/test-model`, { model: 'gpt-6.1-sol' });
-      out.push(`PROBE ${provider.code}: gpt-6.1-sol through its sidecar (HTTP ${t.status}) status=${t.json?.status} latencyMs=${t.json?.latencyMs} ${String(t.json?.errorMessage ?? '').split('
-')[0].slice(0, 160)}`);
+      out.push(`PROBE ${provider.code}: gpt-6.1-sol through its sidecar (HTTP ${t.status}) status=${t.json?.status} latencyMs=${t.json?.latencyMs} ${String(t.json?.errorMessage ?? '').split('\n')[0].slice(0, 160)}`);
     }
   }
 
@@ -324,8 +323,7 @@ if (flag('require-codex')) {
   const code = hop.providerCode ?? hop.provider;
   const t = await request('POST', `${API_BASE}/v1/admin/ai/providers/${encodeURIComponent(code)}/test-model`, { model: hop.model || 'gpt-6.1-sol' });
   if (t.json?.status !== 'ok') {
-    console.error(`require-codex: ${code} did not answer a real call (status=${t.json?.status}; ${String(t.json?.errorMessage ?? '').split('
-')[0].slice(0, 160)}). Re-login the Codex sidecar, then run again. Nothing was graded.`);
+    console.error(`require-codex: ${code} did not answer a real call (status=${t.json?.status}; ${String(t.json?.errorMessage ?? '').split('\n')[0].slice(0, 160)}). Re-login the Codex sidecar, then run again. Nothing was graded.`);
     process.exit(1);
   }
   console.log(`require-codex: ${code} answered a real call (${t.json.latencyMs} ms); the independent reviewer is available.`);
