@@ -6,6 +6,10 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10-20 18:11 | speaking-grader-calibration | speaking-grader-calibration | 39472649773 | calibrate=success | SUCCESS | 76c78ce33 |
+| 2026-10-20 17:54 | speaking-grader-calibration | speaking-grader-calibration | 39470192996 | calibrate=success | SUCCESS | 76c78ce33 |
+| 2026-10-20 17:53 | speaking-grader-calibration | speaking-grader-calibration | 39470039517 | calibrate=success | SUCCESS | 76c78ce33 |
+| 2026-10-20 17:52 | speaking-grader-calibration | speaking-grader-calibration | 39469808862 | calibrate=success | SUCCESS | 76c78ce33 |
 | 2026-10-20 02:53 | CI triage | CI triage | 39361342697 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | acd185667 |
 | 2026-10-20 02:50 | CI triage | CI triage | 39361127585 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | acd185667 |
 | 2026-10-20 02:50 | Deploy production | Deploy production | 39361127596 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | acd185667 |
