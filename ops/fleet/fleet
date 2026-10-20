@@ -17,6 +17,7 @@
 #   ops/fleet/fleet policy show [node-ref] | policy set <node-ref> --kinds a,b,c
 #   ops/fleet/fleet jobs [--state Failed] [--kind K] [--node R] | job <id>
 #   ops/fleet/fleet requeue|force-local|cancel <job-id>
+#   ops/fleet/fleet retry <operation-id>        (resume a failed enrollment or repair)
 #   ops/fleet/fleet rebalance
 #   ops/fleet/fleet tunnel                          (open the SSH tunnel for the dashboard UI)
 #
@@ -72,7 +73,7 @@ if [ "${FLEET_TOTP_REMOTE:-0}" = "1" ] || { [ -z "${FLEET_TOTP_SECRET_FILE:-}" ]
 fi
 
 # Privileged verbs need a TOTP; derive one automatically only from a secret file outside the repo.
-PRIVILEGED=" add drain enable disable remove rotate-token upgrade policy requeue force-local cancel "
+PRIVILEGED=" add drain enable disable remove rotate-token upgrade policy requeue force-local cancel retry "
 totp_line=""
 case "$PRIVILEGED" in
     *" $verb "*)

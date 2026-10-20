@@ -11,7 +11,13 @@
 
 Every command below is idempotent, audited, and needs **no prompt and no human code**. Run them
 from the repository root on any machine that can SSH to the primary (`FLEET_SSH`, default `vps`),
-or straight on the primary as `fleet <verb>`.
+or straight on the primary as `fleet <verb>`. On a machine without a POSIX shell (a Windows
+workstation), use the SSH form — it is exactly the same CLI:
+
+```bash
+ssh vps "fleet status"
+ssh vps "fleet add linode-01 --host <ip> --user root --confirm-fingerprint <12 hex> --ssh-key <path>"
+```
 
 ```bash
 ops/fleet/fleet status                     # is the fleet alive? nodes, health, queue, fallbacks
@@ -21,6 +27,7 @@ ops/fleet/fleet rebalance                  # queue depth vs eligible capacity, p
 ops/fleet/fleet test <node>                # known-answer canary -> SMOKE TEST: PASS
 ops/fleet/fleet jobs --state Failed        # the dead-letter queue (needs an operator decision)
 ops/fleet/fleet op <operation-id>          # the step-by-step log of any operation
+ops/fleet/fleet retry <operation-id>       # resume a failed enrollment or repair at the step it stopped on
 
 # add a helper (the fingerprint comes from the provider console, out of band)
 ops/fleet/fleet add <name> --host <ip> --user root \

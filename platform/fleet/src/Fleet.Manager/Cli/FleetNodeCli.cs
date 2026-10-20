@@ -44,6 +44,7 @@ public static class FleetNodeCli
             "inspect" => await FleetCli.RunWithServicesAsync((s, ct) => InspectAsync(s, args[1..], ct)),
             "operations" => await FleetCli.RunWithServicesAsync((s, ct) => OperationsAsync(s, args[1..], ct)),
             "op" => await FleetCli.RunWithServicesAsync((s, ct) => OperationAsync(s, args[1..], ct)),
+            "retry" => await FleetCli.RunWithServicesAsync((s, ct) => RetryAsync(s, args[1..], ct)),
             "add" => await FleetCli.RunWithServicesAsync((s, ct) => AddAsync(s, args[1..], ct)),
             "drain" => await FleetCli.RunWithServicesAsync((s, ct) => LifecycleAsync(s, "drain", args[1..], ct)),
             "enable" => await FleetCli.RunWithServicesAsync((s, ct) => LifecycleAsync(s, "enable", args[1..], ct)),
@@ -278,9 +279,51 @@ public static class FleetNodeCli
         return 0;
     }
 
-    private static async Task<int> OperationAsync(IServiceProvider services, string[] args, CancellationToken ct)
+    /// <summary>
+    /// Puts a failed operation back into play: it resumes at the step it stopped on (the same
+    /// operation, the same steps, nothing is created again). This is the scripted way out of a
+    /// failed enrollment or repair — the dashboard offers the same action. When the operation waits
+    /// for an owner credential again, it is taken from <c>--ssh-key PATH</c> or from stdin.
+    /// </summary>
+    private static async Task<int> RetryAsync(IServiceProvider services, string[] args, CancellationToken ct)
     {
         var (refs, options) = SplitArgs(args);
+        if (refs.Count == 0)
+        {
+            Console.Error.WriteLine("usage: retry <operation-id> [--ssh-key PATH]");
+            return 2;
+        }
+
+        await StepUpAsync(services, options, ct);
+        var enrollment = services.GetRequiredService<EnrollmentService>();
+        var hosts = services.GetRequiredService<HostService>();
+        var operation = await hosts.GetOperationAsync(refs[0], ct) ?? throw new FleetNotFoundException("The operation");
+
+        if (operation.Kind == "enroll" && operation.ResumeState == "Bootstrapping")
+        {
+            // The bootstrap needs the owner credential again (its copy in the vault has a lifetime).
+            var keyPath = GetOption(options, "--ssh-key");
+            var credential = keyPath is not null
+                ? await File.ReadAllTextAsync(keyPath, ct)
+                : await ReadRemainingStdinAsync(ct);
+            if (string.IsNullOrWhiteSpace(credential))
+            {
+                Console.Error.WriteLine("The operation needs the owner SSH credential again: pass --ssh-key PATH or pipe it on stdin.");
+                return 2;
+            }
+
+            Console.Error.WriteLine("Submitting the one-time owner credential (never echoed, never logged) …");
+            await enrollment.SetOwnerCredentialAsync(operation.Id, "root", credential, null, Actor, ct);
+        }
+
+        var retried = await enrollment.RetryAsync(refs[0], Actor, ct);
+        Console.WriteLine("operation " + retried.Id + " is " + retried.State + " (step " + (retried.CurrentStep ?? "-") + ")");
+        Console.WriteLine("watch with: op " + retried.Id);
+        return 0;
+    }
+
+    private static async Task<int> OperationAsync(IServiceProvider services, string[] args, CancellationToken ct)
+    {        var (refs, options) = SplitArgs(args);
         if (refs.Count == 0)
         {
             Console.Error.WriteLine("usage: op <operation-id> [--json]");
