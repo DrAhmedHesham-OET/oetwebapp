@@ -274,6 +274,8 @@ A **pack Speaking prompt** (`spk-form-b`), and a pack Listening recording once t
 back, never served silent, until an approved clip of them exists, and then the same mechanism serves them (the clip's own
 duration drives its time budget). The Listening parallel forms switch on recording by recording as clips are approved; a
 Speaking set switches on for a route once all four of its heard prompts have an approved clip.
+Withdrawing the approval of a clip while a candidate is mid-attempt on that prompt leaves that attempt without audio for it
+(reported as a technical failure), so withdraw only when no one is mid-test.
 
 What is **not** done by code: choosing the accents and voices, and listening to the clips and approving them (a person
 must). Until that is done the alternate Listening recordings and Speaking sets are written, validated and visible on the

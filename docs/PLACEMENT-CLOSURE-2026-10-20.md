@@ -96,3 +96,64 @@ response-time analysis, DIF / fairness, productive-score agreement with human be
 six-trait rubric), parallel forms and retest pools, accent-varied operational audio, external exam linking, and the move
 from the pilot bank to a global adaptive bank. These remain "Low or Moderate confidence, indicative estimate" until
 field data exists.
+
+---
+
+# Second pass (2026-10-21): content depth, retest forms, accent audio and exposure
+
+Response to the owner's order "IMPLEMENT 100% - LEAVE NOTHING BEHIND" on the same specification. The first pass (above)
+closed the journey, readiness, tutorial, Save & Exit, result and monitoring items. This pass closes what that pass named
+**DEFERRED (spec)** wherever it can be closed in code and authored content. Same verification stance: compiled in
+`Build images` only, nothing run locally, **nothing exercised on a real device or with a real microphone**. Every "DONE" is
+"implemented and compiled", not "tested - owner QA". Method `2.1.0-beta`, the routing ruleset and all scoring are
+**unchanged**; nothing here calls an AI provider.
+
+## Release identity
+
+| Release | SHA | Build images / Deploy production | Carries |
+|---|---|---|---|
+| 1 | `f4827cd22` | 39503520663 / 39504360112 (blue slot) | pack loader and per-pack switch, packs `ls-blueprint-1`, `rd-parallel-1`, `wrt-form-b`, retest selection, exposure ledger, accent-audio studio, Speaking dead-end fix, admin views |
+| 2 | `f632c1ef1` | 39505440051 / 39506221644 (green slot) | Speaking set B `spk-form-b`, Speaking set selection, inventory totals vs active, self-check checks |
+
+Both releases: web and API image digests match the SHA in the serving slot; `/api/health`, `/health/ready` and `/health/live` answer 200.
+The Listening pack `lsn-parallel-1` is written and twice audited but **not shipped yet** (see Deferred / owner actions).
+Owner switches: Admin > Placement > Content packs (each pack on/off, effective for the next attempt only).
+
+## PASS / FAIL against the items the first pass left open
+
+| Spec point | Result | What was done / where |
+|---|---|---|
+| 3 Language Systems blueprint: every construct present, a second non-overlapping confirmation block per band | DONE | pack `ls-blueprint-1`: 54 items over 7 bands; 53 of its 54 constructs are ones the pilot bank did not test; confirmation units take same-stimulus mates only |
+| 4 Reading parallel forms | DONE | pack `rd-parallel-1`: 14 further texts (28 questions), two at every band, with more gist, cohesion, inference and stance evidence |
+| 8/11 Writing retest form | DONE | pack `wrt-form-b`: a second complete set of the three scored tasks on all six routes; one set per attempt, kept on reload; a retest is served the set the candidate has met least |
+| 7/11 Speaking retest form | DONE (content) / OWNER (audio) | pack `spk-form-b`: a second set of the eight tasks on all six routes (48 tasks), identical to the pilot set in task type, weight, delivery, traits and task groups (enforced by the validator). A route serves it only once its four heard prompts have an approved clip, so nothing is ever silent |
+| 5 Listening parallel forms | WRITTEN / OWNER | `lsn-parallel-1` (14 recordings, 28 questions) exists and has passed two independent audits, but is held out of the index until a third check is applied; when it ships it is held back until each recording has an approved clip |
+| 5/12 Accent diversity | DONE (tooling) / OWNER (clips) | Admin > Placement > Listening audio and accents: another recording of the same script in a chosen accent and voices (ElevenLabs, admin click only); a person must listen and approve (the server refuses approval otherwise); each attempt hears one approved clip, the same on reload; no accent is ever scored; coverage is on the inventory |
+| 11 Retest overlap | DONE | the last three attempts (180 days) are remembered per candidate; unseen items are preferred, then the least-served; a thin band still delivers and never borrows another band |
+| 12 Exposure analysis | DONE | exposure ledger rebuilt from persisted attempts every 15 minutes (60-day window); top-served and "hot" items (35 percent of attempts at 20+ attempts) on the inventory |
+| 12 Content inventory | DONE | packs (loaded / skipped and why / switch / review record), Writing and Speaking sets per route, voices and accents, exposure, total vs active per cell |
+| 7 Speaking dead end | DONE | when no recording can be saved after both attempts the candidate can continue: the response is closed as an honest unusable response queued for a person, never a guessed score |
+
+## Quality control that was applied (and its limits)
+
+- Every pack is checked **whole** at server start: SHA-256, unique ids against the pilot bank and other packs, a key and a rationale for every item, 3-5 options, stimulus links, and for Writing and Speaking the pilot's task shape per route and set. One problem skips the whole pack and shows why on Admin > Placement; the pilot bank keeps serving and readiness is never affected.
+- The author checked every key against its stem or text, then an **independent reviewer audited each pack** (second defensible answer, wrong key, difficulty parity with the pilot twin, overlap, bias, regional wording); the Listening pack went through two audits and a rewrite; every finding was applied before a SHA was recorded.
+- **No human expert has reviewed any pack, and nothing in them is calibrated.** Difficulty is by authoring intent only, like the pilot bank. The review record on each pack says exactly this and the admin page shows it.
+
+## Owner actions still needed (in order)
+
+1. Keep `Beta only` ON. Run the real-device UAT (`docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md`, including the new admin rows 14A.12-14A.17) and approve.
+2. Have an English-language assessment expert review the packs (Admin > Placement > Content packs shows the record). A pack can be switched off there in one click.
+3. Add the ElevenLabs key (Admin > Voice design), make the clips for the Speaking set B prompts (four per route) and, when it ships, the Listening recordings, listen to each one in full, and approve. Until then those sets are written, validated and visible on the inventory ("waiting for audio"), and candidates are served the pilot content exactly as before.
+4. Choose and approve the accent variants you want (British, Australian, Indian, ...); a recording with no approved clip keeps its shipped voice.
+5. Paste a Gemini key on the `gemini-pronunciation-audio` provider row so Speaking is rated automatically (otherwise Speaking and Writing are queued for a person).
+6. After real traffic, read the Operations card (median / p95 assessment time, cost per completed attempt) and the exposure block.
+
+## Deferred (named, not silently complete)
+
+Item difficulty and discrimination, reliability and measurement error, CEFR standard setting, response-time analysis, DIF /
+fairness, productive-score agreement with human benchmarks (including anchoring the six-trait rubric), external exam
+linking, and the move from the pilot bank to a global adaptive bank. None of these can be produced without field data from
+real candidates, human raters and external reference scores; until then every result stays "Low or Moderate confidence,
+indicative estimate". Real-device checks (Safari, Chrome, screen readers, microphones, slow networks), the listening
+review of generated clips and the measured latency / cost figures are the owner's UAT.

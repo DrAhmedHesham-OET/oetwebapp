@@ -1,11 +1,11 @@
 # SESSION STATE
 
-Session: gepa-placement-native-closure
-Goal: Close the GEPA General English Placement Test for production (owner brief of 19 Oct 2026): merge the engine into the OET API as native C#, implement every P0/P1 journey item (goal, readiness check, tutorial, Save & Exit, two Speaking attempts, richer result, history), add the AI/cost audit, inventory matrix and gap analysis.
+Session: gepa-placement-second-pass
+Goal: Close what the 20 Oct placement closure left deferred wherever code and authored content can: content packs with whole-pack validation, parallel Language Systems / Reading / Writing / Listening / Speaking forms, a low-overlap retest policy with an exposure ledger, an accent-variant audio studio with human approval, and the Speaking dead end.
 Mode: verify
-Updated: 2026-10-20T14:00:00Z
+Updated: 2026-10-20T22:15:05Z
 Branch: main
-HEAD: c80f6953e
+HEAD: f632c1ef1
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -26,48 +26,47 @@ Rules
 
 ## Objective
 
-The standalone GEPA engine (Rust, gepa.polytronx.com) answered 502 in production, so the placement test could not run. The owner ordered it merged into this project and finished to the closure brief. The engine is now native C# under `Services/Placement/Engine/`, the frontend journey is completed, and `docs/PLACEMENT-NATIVE-ENGINE.md` carries the architecture, AI/cost audit, inventory matrix and gap analysis. Acceptance bar: Build images and Deploy production green for this SHA, live health ok; QA is the owner's.
+The owner ordered the placement specification implemented 100 percent ("LEAVE NOTHING BEHIND"). The first pass (20 Oct) closed the journey; this second pass closes what it named deferred wherever code and authored content can. New content ships as validated packs beside the approved pilot bank (never edited); retests prefer unseen content; the audio-dependent packs are held back until a person has listened to and approved a clip. Method 2.1.0-beta, routing and all scoring are unchanged; no AI provider is called. Acceptance bar: Build images and Deploy production green for this SHA, live health ok; QA is the owner's.
 
 ## Acceptance criteria
 
-- [x] AC-1 Native engine compiles in `Build images` (run 39316388942) and deployed (run 39317381539, readiness migrations ok); tables `PlacementEngineSessions`, `PlacementEngineReviewFlags`.
-- [x] AC-2 Journey (live; owner QA pending): goal, readiness check, tutorial, Save & Exit, 2 Speaking attempts (server-counted), 3 Writing tasks, richer result, history with change since previous.
-- [x] AC-3 Admin (live; owner QA pending): self-check, rater availability, sub-skill matrix, thin cells.
-- [ ] AC-4 Owner UAT per `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md`: Pending, not tested.
-- [ ] AC-5 Owner step: configure the Speaking rater row (`gemini-pronunciation-audio` key) so Speaking is scored automatically; without it responses queue for review.
+- [x] AC-1 Pack infrastructure, three live packs (`ls-blueprint-1`, `rd-parallel-1`, `wrt-form-b`), exposure ledger, retest selection and the audio studio compile and are live (Build images 39503520663, Deploy production 39504360112).
+- [x] AC-2 Speaking set B `spk-form-b` (independently audited) is live but held back until its heard prompts have approved clips (Build images 39505440051, Deploy production 39506221644).
+- [ ] AC-2b Listening pack `lsn-parallel-1` (rewritten after two independent audits): not shipped yet; ships held back like set B.
+- [ ] AC-3 Owner UAT per `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md` (new rows 14A.12-14A.17): Pending, not tested.
+- [ ] AC-4 Owner steps: expert review of the five packs, ElevenLabs key + clip approval, Gemini rater key.
 
 ## Decisions (do not revisit)
 
-- D-1 The engine is native C# in the API; no fifth release component, no second repository, no service token.
-- D-2 Goal is guidance only: it never changes difficulty, routing or scoring.
-- D-3 Recording attempts per Speaking task: 2, counted server-side; only the submitted attempt is rated.
-- D-4 Rating runs in the background on the direct AI path (`placement.*` feature codes); no provider configured means `pending_review`, never a simulated score. Human review only for unusable or non-informational-flag cases.
-- D-5 Sub-skills are indicators (at least 2 items), never bands; "coherence"/"cohesion"/"register" stay inside the five scored traits (DEFERRED to calibration).
+- D-1 The pilot bank under `Data/Placement/seed` is never edited; new content is a pack (SHA-256 in `packs/index.json`, validated whole, one problem skips the whole pack and never affects readiness).
+- D-2 A recording that does not exist is never served silent: pack Listening recordings and Speaking prompts wait for an approved clip (a person must listen; the server refuses approval without the listened confirmation).
+- D-3 Speaking and Writing alternate sets mirror the pilot set exactly (type, turn, weight, delivery, traits, group); a route serves a Speaking set only when all its heard prompts have an approved clip.
+- D-4 No accent is ever scored; grading is unchanged.
 
 ## Touched files
 
 | Path | Change |
 | --- | --- |
-| backend/src/OetLearner.Api/Services/Placement/Engine/*.cs | new: native engine (models, rules, reporting, audio probe, seed bank, assessment + productive + rating services, EF store, recording store, retention worker, self-check) |
-| backend/src/OetLearner.Api/Services/Placement/{PlacementGateway,PlacementHistory}.cs, Endpoints/PlacementEndpoints.cs, Program.cs | rewritten facade, new routes, richer history, DI |
-| backend/src/OetLearner.Api/{Domain/PlacementEngineEntities,Data/LearnerDbContext.PlacementEngine}.cs, Data/Migrations/20270212090000_AddPlacementEngine.cs + snapshot | new tables |
-| backend/src/OetLearner.Api/Data/Placement/** | item bank JSON + 52 mp3 |
-| Domain/AiEntities.cs, Services/Rulebook/AiFeaturePolicyRegistry.cs, Services/AiManagement/AiCredentialResolver.cs, docs/AI-USAGE-POLICY.md | feature codes |
-| components/placement/**, app/(learner)/placement-test/**, lib/api/{placement,admin-placement}.ts, register form, verify-email, admin placement panel | journey and admin UI |
-| docs/PLACEMENT-NATIVE-ENGINE.md, PLACEMENT-REAL-DEVICE-CHECKLIST.md, PLACEMENT-ROLLOUT-HANDOFF.md, AGENTS.md | docs and rules |
+| backend/src/OetLearner.Api/Services/Placement/Engine/{PlacementContentPacks,PlacementPackGate,PlacementExposureWorker,PlacementAudioCatalog,PlacementAudioCatalogWorker,PlacementAudioStudioService}.cs | new: pack loader and gate, exposure worker, audio catalog, worker and studio |
+| backend/src/OetLearner.Api/Services/Placement/Engine/{PlacementSeedBank,PlacementEngineModels,PlacementAssessmentService,PlacementProductiveService(.Review),PlacementEngineSelfCheck,PlacementEngineRegistration,PlacementReporting}.cs, Services/Placement/PlacementGateway.cs, Endpoints/PlacementEndpoints.cs | pack merge, task sets and forms, retest selection, same-stimulus mates, inventory, self-check, DI, routes |
+| backend/src/OetLearner.Api/Data/Placement/packs/*.json | five content packs and their index |
+| components/placement/placement-speaking-stage.tsx, lib/api/{placement,admin-placement}.ts, components/admin/review/panels/quality-placement-{audio-card,inventory-details,panel}.tsx | Speaking dead end; admin packs, sets, exposure and audio card |
+| docs/PLACEMENT-NATIVE-ENGINE.md, PLACEMENT-CLOSURE-2026-10-20.md, PLACEMENT-REAL-DEVICE-CHECKLIST.md | docs and owner UAT rows |
 
 ## Verification gates
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
 | static gate | pnpm run ship:gate | local:ship:gate | PASS |
-| build | build-images.yml | 39316388942 | PASS |
-| deploy | production-deploy.yml | 39317381539 | PASS |
+| build (packs, retest, audio studio) | build-images.yml | 39503520663 | PASS |
+| deploy (packs, retest, audio studio) | production-deploy.yml | 39504360112 | PASS |
+| build (Speaking set B) | build-images.yml | 39505440051 | PASS |
+| deploy (Speaking set B) | production-deploy.yml | 39506221644 | PASS |
 
 ## Blockers
 
-- None. Nothing was compiled or tested locally (owner directive 2026-10-06); the first compile is `Build images`.
+- None. Nothing was run or tested locally (owner directive 2026-10-06); the compile is `Build images`. The held-back packs wait for the owner's clip approval.
 
 ## Next action
 
-1. Owner: Admin > Placement > Run self-check (expect all green), paste a Gemini key on the `gemini-pronunciation-audio` row, then walk `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md` at https://app.oetwithdrhesham.co.uk/placement-test.
+1. Owner: walk `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md` (rows 14A.12-14A.17 for packs, retests and audio) at https://app.oetwithdrhesham.co.uk/placement-test, keep Beta only ON, add the ElevenLabs key, make and approve clips for the held-back recordings, and have an expert review the five packs.

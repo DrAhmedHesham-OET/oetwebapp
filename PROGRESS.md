@@ -1,6 +1,6 @@
 # PROGRESS — Durable Checkpoint Ledger
 
-Last updated: 2026-10-20
+Last updated: 2026-10-21
 
 ## How this file works
 
@@ -10,6 +10,13 @@ Last updated: 2026-10-20
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
+
+## Active checkpoint - Placement test: second closure pass, content packs / retest forms / accent audio (2026-10-21)
+
+- Owner order "IMPLEMENT 100% - LEAVE NOTHING BEHIND" on the same specification. Answer: addendum in `docs/PLACEMENT-CLOSURE-2026-10-20.md`; mechanism in `docs/PLACEMENT-NATIVE-ENGINE.md` 6B/6C. Method `2.1.0-beta`, the routing ruleset and all scoring unchanged; no AI provider is called.
+- Content packs (`Data/Placement/packs/`, SHA-256 index, each validated whole, per-pack on/off on Admin > Placement): `ls-blueprint-1` (54 LS items), `rd-parallel-1` (14 texts / 28 items), `wrt-form-b` (second Writing set per route), `spk-form-b` (second Speaking set per route, held back until its four heard prompts per route have an approved clip). `lsn-parallel-1` (14 recordings) is written and twice audited but not shipped yet.
+- Retest: last 3 attempts / 180 days remembered, unseen then least-exposed items preferred, one Writing/Speaking set per attempt, same-stimulus mates only, exposure ledger rebuilt every 15 min (60-day window). Accent-variant studio (ElevenLabs, admin click only, a person must listen and approve). Speaking dead end fixed.
+- Live at `f4827cd22` (Build images 39503520663, Deploy production 39504360112) and `f632c1ef1` (Build images 39505440051, Deploy production 39506221644); health ok, serving digests match. Not tested - owner QA. Owner steps: expert review of the packs, ElevenLabs clips + approval, Gemini rater key, real-device UAT.
 
 ## Active checkpoint - Candidate access confirmation + multi-package dashboard (2026-10-21)
 

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-18T00:30:00Z",
+  "updated": "2026-10-20T22:15:05Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -585,6 +585,109 @@
         "lib/catalog-website-packages.ts",
         "docs/WRITING-FINAL-FIX-PACK-2026-10-17.md",
         "AGENTS.md"
+      ]
+    },
+    {
+      "id": "PLC-01",
+      "title": "Pack infrastructure: loader, whole-pack validation, per-pack switch, session isolation",
+      "status": "done",
+      "owner": "gepa-placement-second-pass",
+      "blockedBy": [],
+      "verify": "static review only; compiled by Build images",
+      "evidence": [
+        "Not tested - owner QA; compiled by Build images 39503520663, live via Deploy production 39504360112"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Services/Placement/Engine/PlacementContentPacks.cs",
+        "backend/src/OetLearner.Api/Services/Placement/Engine/PlacementPackGate.cs"
+      ]
+    },
+    {
+      "id": "PLC-02",
+      "title": "Language Systems, Reading and Writing packs (ls-blueprint-1, rd-parallel-1, wrt-form-b) with independent audit",
+      "status": "done",
+      "owner": "gepa-placement-second-pass",
+      "blockedBy": [
+        "PLC-01"
+      ],
+      "verify": "static review only; compiled by Build images",
+      "evidence": [
+        "Not tested - owner QA; live via Deploy production 39504360112"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Data/Placement/packs/ls-blueprint-1.json",
+        "backend/src/OetLearner.Api/Data/Placement/packs/rd-parallel-1.json",
+        "backend/src/OetLearner.Api/Data/Placement/packs/wrt-form-b.json"
+      ]
+    },
+    {
+      "id": "PLC-03",
+      "title": "Retest: prior-seen preference, one set per attempt, same-stimulus mates, exposure ledger",
+      "status": "done",
+      "owner": "gepa-placement-second-pass",
+      "blockedBy": [
+        "PLC-01"
+      ],
+      "verify": "static review only; compiled by Build images",
+      "evidence": [
+        "Not tested - owner QA; live via Deploy production 39504360112"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Services/Placement/Engine/PlacementAssessmentService.cs",
+        "backend/src/OetLearner.Api/Services/Placement/Engine/PlacementExposureWorker.cs"
+      ]
+    },
+    {
+      "id": "PLC-04",
+      "title": "Accent-variant audio studio with human approval gate; Speaking dead end",
+      "status": "done",
+      "owner": "gepa-placement-second-pass",
+      "blockedBy": [
+        "PLC-01"
+      ],
+      "verify": "static review only; compiled by Build images",
+      "evidence": [
+        "Not tested - owner QA; live via Deploy production 39504360112"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Services/Placement/Engine/PlacementAudioStudioService.cs",
+        "components/admin/review/panels/quality-placement-audio-card.tsx"
+      ]
+    },
+    {
+      "id": "PLC-05",
+      "title": "Speaking set B (audited), held until its heard prompts have approved clips",
+      "status": "done",
+      "owner": "gepa-placement-second-pass",
+      "blockedBy": [
+        "PLC-02",
+        "PLC-04"
+      ],
+      "verify": "static review only; compiled by Build images",
+      "evidence": [
+        "Not tested - owner QA; compiled by Build images 39505440051, live via Deploy production 39506221644 (f632c1ef1)"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Data/Placement/packs/spk-form-b.json",
+        "backend/src/OetLearner.Api/Services/Placement/Engine/PlacementProductiveService.cs"
+      ]
+    },
+    {
+      "id": "PLC-06",
+      "title": "Listening pack lsn-parallel-1: apply the final audit, add to the index, ship held back until clips are approved",
+      "status": "pending",
+      "owner": "gepa-placement-second-pass",
+      "blockedBy": [
+        "PLC-02",
+        "PLC-04"
+      ],
+      "verify": "static review only; compiled by Build images",
+      "evidence": [
+        "Written and audited twice; not shipped yet"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Data/Placement/packs/lsn-parallel-1.json",
+        "backend/src/OetLearner.Api/Data/Placement/packs/index.json"
       ]
     }
   ]
