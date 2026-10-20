@@ -36,8 +36,35 @@ public static class BillingSubscriptionEndpoints
         LearnerDbContext db,
         CancellationToken ct)
     {
-        var sub = await GetCurrentSubscriptionAsync(db, GetUserId(http), ct);
+        var sub = await GetPrimaryOrCurrentSubscriptionAsync(db, GetUserId(http), ct);
         return sub is null ? TypedResults.NotFound() : TypedResults.Ok(await ProjectAsync(db, sub, ct));
+    }
+
+    /// <summary>
+    /// The learner's Primary package when it is one they currently own (the dashboard strip and billing summary follow
+    /// Primary, so granting a second package never swaps what the strip shows), otherwise the most recently changed one.
+    /// Only the read-only summary uses this; cancel / freeze / resume keep acting on the latest subscription.
+    /// </summary>
+    private static async Task<Subscription?> GetPrimaryOrCurrentSubscriptionAsync(LearnerDbContext db, string userId, CancellationToken ct)
+    {
+        var primaryPlanId = await db.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.CurrentPlanId)
+            .FirstOrDefaultAsync(ct);
+        if (!string.IsNullOrWhiteSpace(primaryPlanId))
+        {
+            var primary = await QueryUserSubscriptions(db, userId)
+                .Where(s => SubscriptionStateMachine.CurrentOwnershipStatuses.Contains(s.Status)
+                    && s.PlanId != Subscription.StandaloneAddonPlanId
+                    && s.PlanId == primaryPlanId)
+                .FirstOrDefaultAsync(ct);
+            if (primary is not null)
+            {
+                return primary;
+            }
+        }
+
+        return await GetCurrentSubscriptionAsync(db, userId, ct);
     }
 
     private static async Task<Ok<object>> ListMySubscriptions(

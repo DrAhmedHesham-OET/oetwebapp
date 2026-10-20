@@ -246,6 +246,37 @@ public sealed class UserAccessAllocationService(
         {
             subscription.NextRenewalAt = subscription.ExpiresAt ?? subscription.NextRenewalAt;
         }
+        // A second grant must never move Primary unless the admin asks for it. For a learner whose Primary is only IMPLICIT
+        // (no stored plan, or one that matches none of their packages) the "most recently changed" package would silently
+        // become Primary the moment this one is added, so pin the current Primary explicitly first.
+        if (!request.MakePrimary)
+        {
+            var ownedSubscriptions = await db.Subscriptions.AsNoTracking()
+                .Where(s => s.UserId == userId
+                    && s.PlanId != Subscription.StandaloneAddonPlanId
+                    && AccessGrantingStatuses.Contains(s.Status))
+                .ToListAsync(ct);
+            if (ownedSubscriptions.Count > 0)
+            {
+                var ownedPlanCodes = ownedSubscriptions.Select(s => s.PlanId).Distinct().ToList();
+                var ownedPlans = await db.BillingPlans.AsNoTracking()
+                    .Where(p => ownedPlanCodes.Contains(p.Code) || ownedPlanCodes.Contains(p.Id))
+                    .ToListAsync(ct);
+                var ownedPlanMap = new Dictionary<string, BillingPlan>(StringComparer.OrdinalIgnoreCase);
+                foreach (var ownedPlan in ownedPlans)
+                {
+                    ownedPlanMap.TryAdd(ownedPlan.Code, ownedPlan);
+                    ownedPlanMap.TryAdd(ownedPlan.Id, ownedPlan);
+                }
+
+                var currentPrimary = ResolvePrimarySubscription(ownedSubscriptions, learner.CurrentPlanId, ownedPlanMap);
+                if (currentPrimary is not null)
+                {
+                    learner.CurrentPlanId = currentPrimary.PlanId;
+                }
+            }
+        }
+
         db.Subscriptions.Add(subscription);
 
         if (request.MakePrimary || string.IsNullOrWhiteSpace(learner.CurrentPlanId))

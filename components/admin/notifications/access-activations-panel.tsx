@@ -113,7 +113,10 @@ export function AccessActivationsPanel() {
         row.emailEventId ? (
           <div className="space-y-1">
             <Badge variant={statusVariant(row.emailStatus ?? 'pending')}>{row.emailStatus ?? 'queued'}</Badge>
-            {row.emailError ? <p className="max-w-[18rem] break-words text-xs text-admin-fg-muted">{row.emailError}</p> : null}
+            {/* The pipeline stores the provider's event name here too; only a failed or bounced send is an error. */}
+            {row.emailError && (row.emailStatus === 'failed' || row.emailStatus === 'bounced')
+              ? <p className="max-w-[18rem] break-words text-xs text-admin-fg-muted">{row.emailError}</p>
+              : null}
             <p className="text-xs text-admin-fg-muted">{formatWhen(row.emailAttemptedAt)}</p>
           </div>
         ) : row.emailState === 'held_unverified' ? (
@@ -158,7 +161,7 @@ export function AccessActivationsPanel() {
         <CardHeader className="flex-col items-start gap-1">
           <CardTitle>Access activations</CardTitle>
           <CardDescription>
-            One row per course, package, Recalls product or assessment that became usable. Template {rows[0]?.templateId ?? 'learner-access-granted.v1'}.
+            One row per course, package, Recalls product or assessment that became usable. Template {rows[0]?.templateId ?? 'learner-access-granted.v2'}.
             {total > rows.length ? ` Showing the latest ${rows.length} of ${total}.` : ''}
           </CardDescription>
         </CardHeader>
