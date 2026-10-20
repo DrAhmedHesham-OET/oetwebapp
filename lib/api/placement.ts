@@ -969,6 +969,23 @@ export async function submitPlacementSpeaking(
   return readSubmitResult(payload);
 }
 
+/**
+ * A Speaking response whose recording cannot be found on the server (both attempts used, nothing stored to
+ * submit). The server closes it as an unusable response queued for a person and the test goes on, so the
+ * candidate is never stuck. A stored recording is refused here: it has to be submitted instead.
+ */
+export async function reportPlacementSpeakingUnavailable(
+  sessionId: string,
+  taskId: string,
+): Promise<PlacementSubmitResult> {
+  const payload = await apiRequest<ApiRecord>(
+    `/v1/placement/session/${encodeURIComponent(sessionId)}/speaking/${encodeURIComponent(taskId)}/unavailable`,
+    { method: 'POST' },
+    { maxRetries: 0 },
+  );
+  return readSubmitResult(payload);
+}
+
 // ── Writing ──────────────────────────────────────────────────────────
 
 export async function fetchPlacementWritingTasks(sessionId: string): Promise<PlacementWritingTask[]> {

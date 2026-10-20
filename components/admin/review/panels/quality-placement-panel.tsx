@@ -17,6 +17,7 @@ import {
   InventoryDetails,
   PLACEMENT_BANDS as BANDS,
 } from '@/components/admin/review/panels/quality-placement-inventory-details';
+import { PlacementAudioCard } from '@/components/admin/review/panels/quality-placement-audio-card';
 import { PlacementOpsCard } from '@/components/admin/review/panels/quality-placement-ops-card';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import { readErrorMessage } from '@/lib/read-error-message';
@@ -115,7 +116,16 @@ function ReviewAudio({ sessionId, taskId }: { sessionId: string; taskId: string 
   return <audio controls preload="metadata" src={url} className="w-full" />;
 }
 
-function InventoryCard({ inventory, error }: { inventory: PlacementInventory | null; error: string | null }) {
+function InventoryCard({
+  inventory,
+  error,
+  onChanged,
+}: {
+  inventory: PlacementInventory | null;
+  error: string | null;
+  /** Reload the inventory after a content pack is switched. */
+  onChanged?: () => void;
+}) {
   const cell = (module: string, band: string) =>
     inventory?.objective.find((row) => row.module === module && row.band === band) ?? null;
   // The server's own thin-band rule, so the colours, the KPI and the findings list agree.
@@ -185,7 +195,7 @@ function InventoryCard({ inventory, error }: { inventory: PlacementInventory | n
             </div>
             {/* Sub-skill and task-type matrices, empty / thin / duplicated / repeated / parallel-form findings,
                 over-represented domains and the Listening voice gap. */}
-            <InventoryDetails inventory={inventory} />
+            <InventoryDetails inventory={inventory} onChanged={onChanged} />
             <div className="grid gap-4 lg:grid-cols-2">
               {([
                 ['Speaking prompts', inventory.speaking, 'SPK'],
@@ -552,7 +562,9 @@ export default function AdminPlacementReviewPage() {
         </CardContent>
       </Card>
 
-      <InventoryCard inventory={inventory} error={inventoryError} />
+      <InventoryCard inventory={inventory} error={inventoryError} onChanged={() => void refresh()} />
+
+      <PlacementAudioCard />
 
       <SelfCheckCard />
 

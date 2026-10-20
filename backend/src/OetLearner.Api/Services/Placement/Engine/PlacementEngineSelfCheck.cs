@@ -92,8 +92,16 @@ public static class PlacementEngineSelfCheck
         });
         Check("bank: Listening audio present and healthy", () =>
         {
-            var gone = bank.LsnStimuli.Where(s => bank.ExcludedStimuli.Contains(s.StimulusId)).Select(s => s.StimulusId).ToList();
-            return (gone.Count == 0, gone.Count == 0 ? $"{bank.LsnStimuli.Count} stimuli playable" : "excluded: " + string.Join(", ", gone));
+            // The pilot stimuli must all play. A pack stimulus without its audio is held back on purpose
+            // (never served silent), so it is reported but does not fail the check.
+            var gone = bank.LsnStimuli
+                .Where(s => s.PackId == null && bank.ExcludedStimuli.Contains(s.StimulusId))
+                .Select(s => s.StimulusId)
+                .ToList();
+            var waiting = bank.LsnStimuli.Count(s => s.PackId != null && bank.ExcludedStimuli.Contains(s.StimulusId));
+            var pilot = bank.LsnStimuli.Count(s => s.PackId == null);
+            var note = waiting > 0 ? $"; {waiting} pack stimuli wait for audio" : string.Empty;
+            return (gone.Count == 0, gone.Count == 0 ? $"{pilot} pilot stimuli playable{note}" : "excluded: " + string.Join(", ", gone));
         });
         Check("bank: Speaking prompt audio present where candidates must hear it", () =>
         {
@@ -116,12 +124,90 @@ public static class PlacementEngineSelfCheck
                 .ToList();
             return (unmapped.Count == 0, unmapped.Count == 0 ? "all mapped" : "unmapped: " + string.Join(", ", unmapped.Take(8)));
         });
-        Check("bank: three scored Writing tasks per route", () =>
+        Check("bank: three scored Writing tasks per route and set", () =>
         {
-            var bad = PlacementRoutes.All
-                .Where(r => bank.WritingTasks.Count(t => t.Route == r && t.ScoredInWritingLevel) != 3)
-                .ToList();
-            return (bad.Count == 0, bad.Count == 0 ? "3 per route" : "routes off: " + string.Join(", ", bad));
+            var bad = new List<string>();
+            foreach (var route in PlacementRoutes.All)
+            {
+                var sets = bank.WritingTasks
+                    .Where(t => t.Route == route && t.ScoredInWritingLevel)
+                    .GroupBy(t => t.FormOrDefault, StringComparer.Ordinal)
+                    .ToList();
+                if (!sets.Any(g => g.Key == PlacementForms.Default)) bad.Add(route + " has no set " + PlacementForms.Default);
+                foreach (var set in sets)
+                {
+                    if (set.Count() != 3) bad.Add(route + " set " + set.Key + " holds " + set.Count());
+                }
+            }
+            return (bad.Count == 0, bad.Count == 0 ? "3 per route and set" : string.Join("; ", bad));
+        });
+        Check("packs: every listed content pack loaded (a skipped pack is shown with its reasons)", () =>
+        {
+            var skipped = bank.PackReports.Where(r => r.Status != "loaded").ToList();
+            var detail = bank.PackReports.Count == 0
+                ? "no packs listed"
+                : $"{bank.PackReports.Count - skipped.Count} of {bank.PackReports.Count} loaded"
+                    + (skipped.Count > 0 ? "; skipped: " + string.Join(" | ", skipped.Select(r => r.PackId + ": " + string.Join(", ", r.Problems.Take(3)))) : string.Empty);
+            return (skipped.Count == 0, detail);
+        });
+        Check("retest: a Reading stimulus the candidate has met is not chosen again while an unseen one exists", () =>
+        {
+            var session = new PlacementSessionState { ActivePackIds = new List<string>() };
+            var stimuli = bank.RdStimuli.Select(s => (s.StimulusId, s.Band, s.ItemIds, s.PackId)).ToList();
+            var band = PlacementBands.B1;
+            var first = PlacementAssessmentService.SelectStimulusId(stimuli, band, new HashSet<string>(), bank, session);
+            if (first == null) return (false, "no Reading stimulus at " + band);
+            foreach (var id in bank.RdStimuli.First(s => s.StimulusId == first).ItemIds)
+            {
+                session.PriorSeenItemIds.Add(id);
+            }
+            var second = PlacementAssessmentService.SelectStimulusId(stimuli, band, new HashSet<string>(), bank, session);
+            var spare = stimuli.Count(s => s.Band == band && session.AllowsPack(s.PackId)) > 1;
+            return (second != null && (!spare || second != first), $"first={first}, retest={second ?? "none"}");
+        });
+        Check("retest: a candidate who met Writing set A is served another set when one exists", () =>
+        {
+            var route = PlacementRoutes.B1B2;
+            var session = new PlacementSessionState
+            {
+                ActivePackIds = bank.PackReports.Where(r => r.Status == "loaded").Select(r => r.PackId).ToList(),
+            };
+            var hasAlternate = bank.WritingTasks.Any(t => t.Route == route && t.ScoredInWritingLevel
+                && t.FormOrDefault != PlacementForms.Default && session.AllowsPack(t.PackId));
+            var fresh = PlacementProductiveService.ChooseWritingForm(bank, session, route);
+            foreach (var t in bank.WritingTasks.Where(t => t.Route == route && t.ScoredInWritingLevel && t.FormOrDefault == PlacementForms.Default))
+            {
+                session.PriorSeenTaskIds.Add(t.TaskId);
+            }
+            var retest = PlacementProductiveService.ChooseWritingForm(bank, session, route);
+            var ok = fresh == PlacementForms.Default && (hasAlternate ? retest != PlacementForms.Default : retest == PlacementForms.Default);
+            return (ok, $"first attempt set {fresh}, retest set {retest}, alternate set {(hasAlternate ? "present" : "none")}");
+        });
+        Check("audio variants: an asset without an approved clip keeps its shipped recording; an approved clip is served stably", () =>
+        {
+            var variants = new List<PlacementAudioVariant>
+            {
+                new() { VariantId = "aaaaaaaaaaaa", AssetId = "LSN-X", Accent = "British", Extension = "wav", DurationSec = 10, Status = PlacementAudioStatus.Approved },
+                new() { VariantId = "bbbbbbbbbbbb", AssetId = "LSN-X", Accent = "Indian", Extension = "wav", DurationSec = 12, Status = PlacementAudioStatus.Pending },
+                new() { VariantId = "cccccccccccc", AssetId = "LSN-X", Accent = "Irish", Extension = "wav", DurationSec = 11, Status = PlacementAudioStatus.Rejected },
+            };
+            var shipped = PlacementAudioCatalog.Choose(variants, "LSN-OTHER", "ses_a", 9.5);
+            var served = PlacementAudioCatalog.Choose(variants, "LSN-X", "ses_a", 9.5);
+            var again = PlacementAudioCatalog.Choose(variants, "LSN-X", "ses_a", 9.5);
+            var ok = shipped.FileName == "LSN-OTHER.mp3" && shipped.VariantId == null && shipped.DurationSec == 9.5
+                && served.VariantId == "aaaaaaaaaaaa" && served.FileName == "LSN-X~aaaaaaaaaaaa.wav" && served.DurationSec == 10
+                && again.FileName == served.FileName;
+            return (ok, $"shipped={shipped.FileName}, approved={served.FileName}");
+        });
+        Check("audio variants: a conversation is split into turns by speaker and wrapped as a WAV", () =>
+        {
+            var turns = PlacementAudioStudioService.SplitSegments("A: Would you like tea or water? B: Water, please. A: Here you are.");
+            var single = PlacementAudioStudioService.SplitSegments("The bus comes at nine.");
+            var wav = PlacementAudioStudioService.BuildWav(new byte[48000], 24000);
+            var ok = turns.Count == 3 && turns[0].Speaker == 0 && turns[1].Speaker == 1 && turns[2].Speaker == 0
+                && turns[1].Text == "Water, please." && single.Count == 1 && single[0].Speaker == 0
+                && wav.Length == 44 + 48000 && wav[0] == (byte)'R' && wav[8] == (byte)'W';
+            return (ok, $"turns={turns.Count}, single={single.Count}, wav={wav.Length} bytes");
         });
         Check("bank: eight Speaking tasks per route", () =>
         {
@@ -278,8 +364,8 @@ public static class PlacementEngineSelfCheck
         });
         Check("evidence: three usable Writing tasks at 3/3 -> measured upper band; one -> insufficient", () =>
         {
-            var tasks = bank.WritingTasks.Where(t => t.Route == PlacementRoutes.B1B2 && t.ScoredInWritingLevel).ToList();
-            var three = PlacementEvidenceRules.EvaluateWriting(tasks.Select(t => (t, Rating("WRT", 3, 3, PlacementTraits.Writing))).ToList(), PlacementRoutes.B1B2);
+            var tasks = bank.WritingTasks.Where(t => t.Route == PlacementRoutes.B1B2 && t.ScoredInWritingLevel && t.FormOrDefault == PlacementForms.Default).ToList();
+            var three =PlacementEvidenceRules.EvaluateWriting(tasks.Select(t => (t, Rating("WRT", 3, 3, PlacementTraits.Writing))).ToList(), PlacementRoutes.B1B2);
             var one = PlacementEvidenceRules.EvaluateWriting(tasks.Take(1).Select(t => (t, Rating("WRT", 3, 3, PlacementTraits.Writing))).ToList(), PlacementRoutes.B1B2);
             return (three.Status == "measured" && three.Band == "B2" && one.Status == "insufficient_evidence", $"three={three.Band}, one={one.Status}");
         });
@@ -401,7 +487,7 @@ public static class PlacementEngineSelfCheck
             var speaking = bank.SpeakingTasks.Where(t => t.Route == PlacementRoutes.B1B2 && t.SpontaneousOrInteractive).Take(4).ToList();
             var legacy = PlacementEvidenceRules.EvaluateSpeaking(speaking.Select(t => (t, Rating("SPK", 3, 3, PlacementTraits.SpeakingLegacy))).ToList(), PlacementRoutes.B1B2);
             var current = PlacementEvidenceRules.EvaluateSpeaking(speaking.Select(t => (t, Rating("SPK", 3, 3, PlacementTraits.Speaking))).ToList(), PlacementRoutes.B1B2);
-            var writing = bank.WritingTasks.Where(t => t.Route == PlacementRoutes.B1B2 && t.ScoredInWritingLevel).ToList();
+            var writing = bank.WritingTasks.Where(t => t.Route == PlacementRoutes.B1B2 && t.ScoredInWritingLevel && t.FormOrDefault == PlacementForms.Default).ToList();
             var wLegacy = PlacementEvidenceRules.EvaluateWriting(writing.Select(t => (t, Rating("WRT", 3, 3, PlacementTraits.WritingLegacy))).ToList(), PlacementRoutes.B1B2);
             var wCurrent = PlacementEvidenceRules.EvaluateWriting(writing.Select(t => (t, Rating("WRT", 3, 3, PlacementTraits.Writing))).ToList(), PlacementRoutes.B1B2);
             var ok = legacy.Band == current.Band && wLegacy.Band == wCurrent.Band && current.Status == "measured" && wCurrent.Status == "measured";

@@ -4,6 +4,7 @@ import {
   fetchPlacementSpeakingTasks,
   isPlacementAttemptLimitError,
   reportPlacementEvent,
+  reportPlacementSpeakingUnavailable,
   resolvePlacementAudioUrl,
   speakingPromptMaxPlays,
   speakingTaskExpectsAudio,
@@ -214,6 +215,8 @@ function SpeakingTask({
   const [error, setError] = useState<string | null>(null);
   // Microphone permission was refused: show the numbered steps to allow it.
   const [micBlocked, setMicBlocked] = useState(false);
+  // "Continue" after the saved recording could not be found is in flight.
+  const [skipping, setSkipping] = useState(false);
   // Uploads of this task's recording that failed; reported with the final submit.
   const uploadFailuresRef = useRef(0);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -448,6 +451,21 @@ function SpeakingTask({
     }
   };
 
+  // The recording is gone from the server: the candidate carries on and a person checks this response.
+  const continueWithoutRecording = async () => {
+    setSkipping(true);
+    setError(null);
+    try {
+      const result = await reportPlacementSpeakingUnavailable(sessionId, task.taskId);
+      writeSavedAttempt(sessionId, task.taskId, null);
+      onSubmitted(result.status);
+    } catch (err) {
+      setError(readErrorMessage(err, 'Could not continue just now — please check your connection and try again.'));
+    } finally {
+      if (!unmountedRef.current) setSkipping(false);
+    }
+  };
+
   const prepSeconds = task.prepSeconds ?? 0;
   const responseSeconds = task.speakingSeconds ?? 60;
   const promptPath = task.audio ? resolvePlacementAudioUrl(task.audio.storagePath) : null;
@@ -594,10 +612,16 @@ function SpeakingTask({
         ) : null}
 
         {stuckWithoutRecording ? (
-          <p role="alert" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-navy">
-            Both recordings for this response were used, but the saved recording could not be found on this device. Please
-            contact support so we can complete this response for you.
-          </p>
+          <div role="alert" className="space-y-3 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-navy">
+            <p>
+              Both recordings for this response were used, but the saved recording could not be found. This is not your
+              fault. You can carry on with the test: this response will be checked by a person instead.
+            </p>
+            <button type="button" onClick={() => void continueWithoutRecording()} disabled={skipping} className={PRIMARY_BUTTON}>
+              {skipping ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CheckCircle2 className="h-4 w-4" aria-hidden />}
+              Continue with the test
+            </button>
+          </div>
         ) : null}
 
         {phase === 'prep' ? (

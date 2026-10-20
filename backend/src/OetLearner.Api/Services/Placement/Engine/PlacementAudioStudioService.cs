@@ -1,0 +1,428 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using OetLearner.Api.Configuration;
+using OetLearner.Api.Endpoints;
+using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.Conversation;
+using OetLearner.Api.Services.Conversation.Tts;
+
+namespace OetLearner.Api.Services.Placement.Engine;
+
+/// <summary>
+/// The admin side of audio variants (see <see cref="PlacementAudioCatalog"/>): list the recordings and their
+/// variants, make a new variant of a script with chosen synthetic voices (ElevenLabs, the platform's existing
+/// text-to-speech provider), and approve or reject it after a person has listened. Runs only on an admin
+/// click: never on a schedule, never in CI, never for a candidate. A conversation is voiced by two voices
+/// (speaker A and speaker B), a monologue or a prompt by one.
+/// </summary>
+public sealed class PlacementAudioStudioService
+{
+    private const int SampleRate = 24_000;
+    private const int GapMs = 350;
+    private const int MaxSegments = 24;
+    private const int MaxSegmentChars = 700;
+
+    private static readonly Regex SpeakerTurn = new(
+        @"(?<![A-Za-z0-9])(?<spk>[A-D]):\s*(?<text>.*?)(?=(?<![A-Za-z0-9])[A-D]:\s|\z)",
+        RegexOptions.Singleline | RegexOptions.CultureInvariant);
+
+    private readonly PlacementSeedBankProvider _banks;
+    private readonly PlacementAudioCatalog _catalog;
+    private readonly IFileStorage _storage;
+    private readonly IHttpClientFactory _httpFactory;
+    private readonly IConversationOptionsProvider _options;
+    private readonly TimeProvider _clock;
+    private readonly ILogger<PlacementAudioStudioService> _logger;
+
+    public PlacementAudioStudioService(
+        PlacementSeedBankProvider banks,
+        PlacementAudioCatalog catalog,
+        IFileStorage storage,
+        IHttpClientFactory httpFactory,
+        IConversationOptionsProvider options,
+        TimeProvider clock,
+        ILogger<PlacementAudioStudioService> logger)
+    {
+        _banks = banks;
+        _catalog = catalog;
+        _storage = storage;
+        _httpFactory = httpFactory;
+        _options = options;
+        _clock = clock;
+        _logger = logger;
+    }
+
+    private string Now() => _clock.GetUtcNow().ToString("o", CultureInfo.InvariantCulture);
+
+    private sealed record AudioAsset(
+        string AssetId, string Kind, string Band, string Script, int Speakers, double? OriginalDurationSec, bool ShippedAudio, string? PackId);
+
+    /// <summary>Every recording that can have variants: the Listening stimuli and the Speaking prompts that
+    /// are heard (they have a script and a shipped recording).</summary>
+    private List<AudioAsset> Assets()
+    {
+        var bank = _banks.Bank;
+        var assets = new List<AudioAsset>();
+        foreach (var stimulus in bank.LsnStimuli)
+        {
+            bank.MediaManifest.TryGetValue(stimulus.StimulusId, out var media);
+            assets.Add(new AudioAsset(
+                stimulus.StimulusId,
+                "listening",
+                stimulus.Band,
+                stimulus.Script,
+                Math.Max(1, stimulus.SpeakerCount),
+                media?.DurationSec,
+                !bank.ExcludedStimuli.Contains(stimulus.StimulusId),
+                stimulus.PackId));
+        }
+        foreach (var task in bank.SpeakingTasks)
+        {
+            var script = !string.IsNullOrWhiteSpace(task.AudioScript) ? task.AudioScript : task.InterlocutorLine;
+            if (string.IsNullOrWhiteSpace(script) || bank.Mp3PathFor(task.TaskId) == null)
+            {
+                continue;
+            }
+            bank.MediaManifest.TryGetValue(task.TaskId, out var media);
+            assets.Add(new AudioAsset(task.TaskId, "speaking_prompt", task.Route, script, 1, media?.DurationSec, true, null));
+        }
+        return assets;
+    }
+
+    private static object ToDto(PlacementAudioVariant v) => new
+    {
+        variant_id = v.VariantId,
+        asset_id = v.AssetId,
+        accent = v.Accent,
+        label = v.Label,
+        voices = v.Voices,
+        content_type = v.ContentType,
+        duration_sec = v.DurationSec,
+        size_bytes = v.SizeBytes,
+        status = v.Status,
+        created_at = v.CreatedAt,
+        created_by = v.CreatedBy,
+        reviewed_at = v.ReviewedAt,
+        reviewed_by = v.ReviewedBy,
+    };
+
+    /// <summary>Every recording with its variants, plus the accent coverage and whether the voice provider
+    /// is configured.</summary>
+    public async Task<object> ListAsync(CancellationToken ct)
+    {
+        var options = await _options.GetAsync(ct);
+        var variants = _catalog.Snapshot();
+        var assets = Assets()
+            .Select(a => new
+            {
+                asset_id = a.AssetId,
+                kind = a.Kind,
+                band = a.Band,
+                speakers = a.Speakers,
+                script = a.Script,
+                original_duration_sec = a.OriginalDurationSec,
+                pack_id = a.PackId,
+                shipped_audio = a.ShippedAudio,
+                // Served to candidates: it has a healthy shipped recording or an approved accent clip.
+                playable = a.ShippedAudio || _catalog.HasApproved(a.AssetId),
+                variants = variants
+                    .Where(v => string.Equals(v.AssetId, a.AssetId, StringComparison.Ordinal))
+                    .OrderBy(v => v.CreatedAt, StringComparer.Ordinal)
+                    .Select(ToDto)
+                    .ToList(),
+            })
+            .ToList();
+
+        var accents = variants
+            .Where(v => string.Equals(v.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal))
+            .GroupBy(v => v.Accent, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new { accent = g.Key, variants = g.Count(), assets = g.Select(v => v.AssetId).Distinct(StringComparer.Ordinal).Count() })
+            .ToList();
+
+        return new
+        {
+            generated_at = Now(),
+            provider = "elevenlabs",
+            configured = !string.IsNullOrWhiteSpace(options.ElevenLabsApiKey),
+            assets,
+            accents,
+        };
+    }
+
+    /// <summary>The voices the provider offers (id, name, labels such as accent and gender), so an admin can
+    /// choose by accent. Needs the ElevenLabs key set under Admin > Voice design.</summary>
+    public async Task<object> ListVoicesAsync(CancellationToken ct)
+    {
+        var options = await _options.GetAsync(ct);
+        if (string.IsNullOrWhiteSpace(options.ElevenLabsApiKey))
+        {
+            throw ApiException.Conflict("placement_audio_not_configured", "ElevenLabs is not configured. Add its API key under Admin > Voice design first.");
+        }
+
+        var client = _httpFactory.CreateClient("ConversationElevenLabsClient");
+        var baseUrl = ElevenLabsApiEndpoint.NormalizeBaseUrl(options.ElevenLabsTtsBaseUrl);
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/voices");
+        request.Headers.Add("xi-api-key", options.ElevenLabsApiKey);
+        using var response = await client.SendAsync(request, ct);
+        var text = await response.Content.ReadAsStringAsync(ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw ApiException.ServiceUnavailable(
+                "placement_audio_voices_failed",
+                $"ElevenLabs refused the voice list ({(int)response.StatusCode}): {Safe(text, options.ElevenLabsApiKey)}",
+                retryable: false);
+        }
+
+        var voices = VoiceDesignAdminEndpoints.ParseElevenLabsVoices(text)
+            .Select(v => new { voice_id = v.VoiceId, name = v.Name, category = v.Category, preview_url = v.PreviewUrl, labels = v.Labels })
+            .ToList();
+        return new { voices };
+    }
+
+    private static string Safe(string body, string apiKey)
+    {
+        var redacted = OetLearner.Api.Services.Rulebook.AiProviderConnectionTester.RedactSecrets(body, apiKey) ?? string.Empty;
+        return redacted.Length <= 300 ? redacted : redacted.Substring(0, 300);
+    }
+
+    /// <summary>Split a script into the turns to voice. "A: ... B: ..." scripts become one turn per speaker
+    /// label; anything else is a single turn by speaker A.</summary>
+    internal static List<(int Speaker, string Text)> SplitSegments(string script)
+    {
+        var result = new List<(int Speaker, string Text)>();
+        var text = (script ?? string.Empty).Trim();
+        if (text.Length == 0)
+        {
+            return result;
+        }
+
+        var matches = SpeakerTurn.Matches(text);
+        if (matches.Count == 0)
+        {
+            result.Add((0, Clip(text)));
+            return result;
+        }
+        foreach (Match match in matches)
+        {
+            var spoken = match.Groups["text"].Value.Trim();
+            if (spoken.Length == 0)
+            {
+                continue;
+            }
+            result.Add((match.Groups["spk"].Value[0] - 'A', Clip(spoken)));
+        }
+        return result;
+    }
+
+    private static string Clip(string text) => text.Length <= MaxSegmentChars ? text : text.Substring(0, MaxSegmentChars);
+
+    /// <summary>A mono 16-bit PCM WAV around the samples.</summary>
+    internal static byte[] BuildWav(byte[] pcm, int sampleRate)
+    {
+        using var memory = new MemoryStream(44 + pcm.Length);
+        using (var writer = new BinaryWriter(memory, Encoding.ASCII, leaveOpen: true))
+        {
+            writer.Write(Encoding.ASCII.GetBytes("RIFF"));
+            writer.Write(36 + pcm.Length);
+            writer.Write(Encoding.ASCII.GetBytes("WAVE"));
+            writer.Write(Encoding.ASCII.GetBytes("fmt "));
+            writer.Write(16);
+            writer.Write((short)1);
+            writer.Write((short)1);
+            writer.Write(sampleRate);
+            writer.Write(sampleRate * 2);
+            writer.Write((short)2);
+            writer.Write((short)16);
+            writer.Write(Encoding.ASCII.GetBytes("data"));
+            writer.Write(pcm.Length);
+            writer.Write(pcm);
+        }
+        return memory.ToArray();
+    }
+
+    private async Task<byte[]> SynthesizePcmAsync(ConversationOptions options, string voice, string text, CancellationToken ct)
+    {
+        var model = string.IsNullOrWhiteSpace(options.ElevenLabsModel) ? "eleven_multilingual_v2" : options.ElevenLabsModel;
+        var baseUrl = ElevenLabsApiEndpoint.NormalizeBaseUrl(options.ElevenLabsTtsBaseUrl);
+        var url = $"{baseUrl}/text-to-speech/{Uri.EscapeDataString(voice)}?output_format=pcm_{SampleRate.ToString(CultureInfo.InvariantCulture)}";
+        var payload = JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            ["text"] = text,
+            ["model_id"] = model,
+            ["voice_settings"] = new
+            {
+                stability = options.ElevenLabsStability,
+                similarity_boost = options.ElevenLabsSimilarityBoost,
+                style = options.ElevenLabsStyle,
+                use_speaker_boost = options.ElevenLabsUseSpeakerBoost,
+            },
+        });
+
+        var client = _httpFactory.CreateClient("ConversationElevenLabsClient");
+        using var request = new HttpRequestMessage(HttpMethod.Post, url);
+        request.Headers.Add("xi-api-key", options.ElevenLabsApiKey);
+        request.Headers.Add("Accept", "audio/pcm");
+        request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+
+        using var response = await client.SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync(ct);
+            _logger.LogWarning("Placement audio synthesis refused: status {Status}", (int)response.StatusCode);
+            throw ApiException.ServiceUnavailable(
+                "placement_audio_generation_failed",
+                $"ElevenLabs refused the request ({(int)response.StatusCode}): {Safe(body, options.ElevenLabsApiKey)}",
+                retryable: false);
+        }
+
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+        if (bytes.Length < 1000)
+        {
+            throw ApiException.ServiceUnavailable(
+                "placement_audio_generation_failed", "ElevenLabs returned almost no audio for a line.", retryable: false);
+        }
+        return bytes;
+    }
+
+    /// <summary>Make a new PENDING variant of an asset's script in the chosen accent and voices. A person must
+    /// listen and approve it before any candidate hears it.</summary>
+    public async Task<PlacementAudioVariant> GenerateAsync(
+        string assetId,
+        string accent,
+        IReadOnlyList<string> voiceIds,
+        string? label,
+        PlacementActor actor,
+        CancellationToken ct)
+    {
+        var cleanAccent = (accent ?? string.Empty).Trim();
+        if (cleanAccent.Length < 2 || cleanAccent.Length > 40 || !cleanAccent.All(c => char.IsLetter(c) || c == ' ' || c == '-'))
+        {
+            throw ApiException.Validation(
+                "placement_audio_accent_invalid", "Give the accent as a short plain label, for example British, Australian or Indian.");
+        }
+
+        var voices = (voiceIds ?? Array.Empty<string>())
+            .Select(v => (v ?? string.Empty).Trim())
+            .Where(v => v.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (voices.Count < 1 || voices.Count > 4 || voices.Any(v => v.Length > 64 || !v.All(char.IsAsciiLetterOrDigit)))
+        {
+            throw ApiException.Validation("placement_audio_voice_invalid", "Choose one voice for each speaker (at most four).");
+        }
+
+        var cleanLabel = string.IsNullOrWhiteSpace(label) ? null : label.Trim();
+        if (cleanLabel is { Length: > 80 })
+        {
+            throw ApiException.Validation("placement_audio_label_too_long", "The label must be 80 characters or fewer.");
+        }
+
+        var asset = Assets().FirstOrDefault(a => string.Equals(a.AssetId, assetId, StringComparison.Ordinal))
+            ?? throw ApiException.NotFound("placement_audio_asset_not_found", "That recording does not exist.");
+
+        var options = await _options.GetAsync(ct);
+        if (string.IsNullOrWhiteSpace(options.ElevenLabsApiKey))
+        {
+            throw ApiException.Conflict("placement_audio_not_configured", "ElevenLabs is not configured. Add its API key under Admin > Voice design first.");
+        }
+
+        var segments = SplitSegments(asset.Script);
+        if (segments.Count == 0 || segments.Count > MaxSegments)
+        {
+            throw ApiException.Validation("placement_audio_script_invalid", "That script cannot be voiced (it is empty or has too many turns).");
+        }
+
+        using var pcm = new MemoryStream();
+        var gap = new byte[SampleRate * 2 * GapMs / 1000];
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var voice = voices[Math.Min(segments[i].Speaker, voices.Count - 1)];
+            var audio = await SynthesizePcmAsync(options, voice, segments[i].Text, ct);
+            if (i > 0)
+            {
+                pcm.Write(gap, 0, gap.Length);
+            }
+            pcm.Write(audio, 0, audio.Length);
+        }
+
+        var samples = pcm.ToArray();
+        var wav = BuildWav(samples, SampleRate);
+        var variantId = Guid.NewGuid().ToString("N").Substring(0, 12);
+        var key = $"placement/audio-variants/{assetId}/{variantId}.wav";
+        using (var body = new MemoryStream(wav))
+        {
+            await _storage.WriteAsync(key, body, ct);
+        }
+
+        var variant = new PlacementAudioVariant
+        {
+            VariantId = variantId,
+            AssetId = assetId,
+            Accent = cleanAccent,
+            Label = cleanLabel,
+            Voices = voices,
+            StorageKey = key,
+            ContentType = "audio/wav",
+            Extension = "wav",
+            DurationSec = Math.Round((double)samples.Length / (SampleRate * 2), 2),
+            SizeBytes = wav.Length,
+            Status = PlacementAudioStatus.Pending,
+            CreatedAt = Now(),
+            CreatedBy = actor.Name ?? actor.Id,
+        };
+        await _catalog.MutateAsync(list =>
+        {
+            list.Add(variant);
+            return 0;
+        }, ct);
+
+        _logger.LogInformation(
+            "Placement audio variant {VariantId} made for {AssetId} ({Accent}, {Seconds}s); awaiting approval.",
+            variantId, assetId, cleanAccent, variant.DurationSec);
+        return variant;
+    }
+
+    /// <summary>Approve, reject or return to pending. Approval needs the reviewer to confirm that they
+    /// listened to the whole clip.</summary>
+    public async Task<PlacementAudioVariant> SetStatusAsync(
+        string variantId,
+        string status,
+        bool listened,
+        PlacementActor actor,
+        CancellationToken ct)
+    {
+        if (!PlacementAudioStatus.IsValid(status))
+        {
+            throw ApiException.Validation("placement_audio_status_invalid", "Status must be pending, approved or rejected.");
+        }
+        if (string.Equals(status, PlacementAudioStatus.Approved, StringComparison.Ordinal) && !listened)
+        {
+            throw ApiException.Validation("placement_audio_listen_required", "Listen to the whole clip before approving it.");
+        }
+
+        return await _catalog.MutateAsync(list =>
+        {
+            var variant = list.FirstOrDefault(v => string.Equals(v.VariantId, variantId, StringComparison.Ordinal))
+                ?? throw ApiException.NotFound("placement_audio_variant_not_found", "That variant does not exist.");
+            variant.Status = status;
+            variant.ReviewedAt = Now();
+            variant.ReviewedBy = actor.Name ?? actor.Id;
+            return variant;
+        }, ct);
+    }
+
+    /// <summary>The audio of a variant for the admin player (any status).</summary>
+    public async Task<(byte[] Bytes, string ContentType)> ReadVariantAsync(string variantId, CancellationToken ct)
+    {
+        var found = await _catalog.ReadAsync(variantId, null, false, ct);
+        if (found == null)
+        {
+            throw ApiException.NotFound("placement_audio_variant_not_found", "That variant or its audio does not exist.");
+        }
+        return found.Value;
+    }
+}

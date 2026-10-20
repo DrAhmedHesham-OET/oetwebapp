@@ -4,7 +4,15 @@ import { useState, type ReactNode } from 'react';
 import { InfoTip } from '@/components/admin/ui/info-tip';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import type { PlacementInventory, PlacementListeningVoices } from '@/lib/api/admin-placement';
+import { readErrorMessage } from '@/lib/read-error-message';
+import {
+  setPlacementPackEnabled,
+  type PlacementExposure,
+  type PlacementInventory,
+  type PlacementListeningVoices,
+  type PlacementPack,
+  type PlacementWritingForms,
+} from '@/lib/api/admin-placement';
 
 /**
  * Item-bank detail for Admin > Placement (closure specification, section 12): the
@@ -358,6 +366,7 @@ function Findings({ inventory }: { inventory: PlacementInventory }) {
 function ListeningVoicesBlock({ voices }: { voices: PlacementListeningVoices | null }) {
   if (!voices) return null;
   const configurations = Object.entries(voices.speakerConfigurations).sort((a, b) => a[0].localeCompare(b[0]));
+  const accents = Object.entries(voices.accents).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap items-center gap-2">
@@ -369,14 +378,207 @@ function ListeningVoicesBlock({ voices }: { voices: PlacementListeningVoices | n
       <p className="text-xs text-muted">
         {voices.stimuli} stimuli
         {configurations.length > 0 ? ` · ${configurations.map(([label, count]) => `${label} ×${count}`).join(' · ')}` : ''}
+        {voices.pendingVariants > 0 ? ` · ${voices.pendingVariants} accent clip${voices.pendingVariants === 1 ? '' : 's'} waiting for review` : ''}
       </p>
+      {accents.length > 0 ? (
+        <p className="text-xs text-muted">
+          Accents with an approved clip: {accents.map(([label, count]) => `${label} ×${count}`).join(' · ')}
+        </p>
+      ) : null}
       {voices.note ? <p className="text-xs text-muted">{voices.note}</p> : null}
     </div>
   );
 }
 
-/** Everything below the headline band table: matrices, findings and the voice gap. */
-export function InventoryDetails({ inventory }: { inventory: PlacementInventory }) {
+/* ───────────────────────── Content packs, Writing sets, exposure ───────────────────────── */
+
+const REVIEW_LABEL: Record<string, string> = {
+  pending: 'Pending',
+  author_checked: 'Author checked',
+  passed: 'Passed',
+  not_applicable: 'Not applicable',
+};
+
+function reviewLabel(value: string): string {
+  return REVIEW_LABEL[value] ?? value.replace(/_/g, ' ');
+}
+
+function reviewVariant(value: string): 'success' | 'warning' | 'slate' {
+  if (value === 'passed') return 'success';
+  if (value === 'not_applicable') return 'slate';
+  return 'warning';
+}
+
+const PACK_COUNT_LABELS: ReadonlyArray<readonly [string, string]> = [
+  ['LS', 'Language Systems items'],
+  ['RD', 'Reading items'],
+  ['RD_stimuli', 'Reading texts'],
+  ['LSN', 'Listening items'],
+  ['LSN_stimuli', 'Listening clips'],
+  ['WRT', 'Writing tasks'],
+];
+
+function packCountsText(counts: Record<string, number>): string {
+  return PACK_COUNT_LABELS.filter(([key]) => (counts[key] ?? 0) > 0)
+    .map(([key, label]) => `${counts[key]} ${label}`)
+    .join(' · ');
+}
+
+/**
+ * New questions and Writing task sets live in packs, apart from the approved pilot bank. Each pack is checked
+ * as a whole when the server starts; one problem skips the whole pack and the reasons are shown here, while
+ * the pilot bank keeps serving. Switching a pack off stops NEW attempts receiving its content.
+ */
+function ContentPacksBlock({ packs, onChanged }: { packs: PlacementPack[]; onChanged?: () => void }) {
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  if (packs.length === 0) {
+    return <p className="text-xs text-muted">Content packs: none listed.</p>;
+  }
+
+  const toggle = async (pack: PlacementPack) => {
+    setBusyId(pack.packId);
+    setError(null);
+    try {
+      await setPlacementPackEnabled(pack.packId, !pack.enabled);
+      onChanged?.();
+    } catch (err) {
+      setError(readErrorMessage(err, 'Could not change the content pack.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <section aria-label="Content packs" className="space-y-2">
+      <div className="flex items-center gap-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Content packs</p>
+        <InfoTip label="About content packs" className="h-7 w-7">
+          New questions and Writing task sets are kept apart from the approved pilot bank. A pack is checked as a
+          whole when the server starts; if anything is wrong the whole pack is skipped, the reasons are shown here and
+          the pilot bank keeps serving. Switching a pack off stops NEW attempts from receiving its content; an
+          attempt already in progress keeps the content it started with. Every pack is pilot content until an expert
+          signs it off.
+        </InfoTip>
+      </div>
+      {error ? (
+        <p role="alert" className="text-xs text-danger-strong">
+          {error}
+        </p>
+      ) : null}
+      <ul className="space-y-2">
+        {packs.map((pack) => {
+          const loaded = pack.status === 'loaded';
+          return (
+            <li key={pack.packId} className="space-y-1.5 rounded-lg border border-border p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-medium text-navy">{pack.title || pack.packId}</p>
+                <Badge variant={loaded ? 'success' : 'danger'}>{loaded ? 'Loaded' : 'Skipped'}</Badge>
+                {loaded ? <Badge variant={pack.enabled ? 'success' : 'warning'}>{pack.enabled ? 'On' : 'Switched off'}</Badge> : null}
+                <span className="font-mono text-xs text-muted">{pack.packId}</span>
+              </div>
+              {pack.purpose ? <p className="text-xs text-muted">{pack.purpose}</p> : null}
+              {packCountsText(pack.counts) ? <p className="text-xs text-muted">{packCountsText(pack.counts)}</p> : null}
+              <p className="text-xs text-muted">
+                {pack.author ? `Authored by ${pack.author}` : 'Author not recorded'}
+                {pack.authored ? ` on ${pack.authored}` : ''}
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                <span>Review:</span>
+                <Badge variant={reviewVariant(pack.review.keyRationale)}>Keys and rationale · {reviewLabel(pack.review.keyRationale)}</Badge>
+                <Badge variant={reviewVariant(pack.review.biasCultural)}>Bias and culture · {reviewLabel(pack.review.biasCultural)}</Badge>
+                <Badge variant={reviewVariant(pack.review.audioQc)}>Audio QC · {reviewLabel(pack.review.audioQc)}</Badge>
+                <Badge variant={reviewVariant(pack.review.expertSignoff)}>Expert sign-off · {reviewLabel(pack.review.expertSignoff)}</Badge>
+              </div>
+              {pack.review.notes ? <p className="text-xs text-muted">{pack.review.notes}</p> : null}
+              {pack.problems.length > 0 ? (
+                <ul className="list-disc space-y-0.5 pl-5 text-xs text-danger-strong">
+                  {pack.problems.map((problem, index) => (
+                    <li key={`${pack.packId}-problem-${index}`}>{problem}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {loaded ? (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={busyId === pack.packId}
+                  onClick={() => void toggle(pack)}
+                >
+                  {busyId === pack.packId ? 'Saving…' : pack.enabled ? 'Switch off for new attempts' : 'Switch on for new attempts'}
+                </Button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function WritingFormsBlock({ forms }: { forms: PlacementWritingForms[] }) {
+  if (forms.length === 0) return null;
+  return (
+    <div className="space-y-1">
+      <p className="text-xs font-medium text-muted">Writing task sets per route (a retest is served a set it has not met)</p>
+      <ul className="grid gap-x-6 gap-y-0.5 text-xs text-muted sm:grid-cols-2 lg:grid-cols-3">
+        {forms.map((row) => (
+          <li key={row.route}>
+            <span className="font-medium text-navy">{row.route}</span>:{' '}
+            {row.sets.length === 0
+              ? 'no set'
+              : row.sets.map((set) => `set ${set.form} (${set.tasks} tasks${set.packId ? `, pack ${set.packId}` : ''})`).join(' · ')}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ExposureBlock({ exposure }: { exposure: PlacementExposure | null }) {
+  if (!exposure) return null;
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-xs font-medium text-muted">Item exposure (attempts in the last 60 days)</p>
+        {exposure.hot.length > 0 ? (
+          <Badge variant="warning">{exposure.hot.length} hot</Badge>
+        ) : (
+          <Badge variant="slate">No hot items</Badge>
+        )}
+      </div>
+      <p className="text-xs text-muted">
+        {exposure.sessions} attempts counted · {exposure.items} items · {exposure.neverServed} never served
+        {exposure.refreshedAt ? ` · refreshed ${new Date(exposure.refreshedAt).toLocaleString()}` : ' · not refreshed yet'}.
+        Selection already serves the least exposed item first. An item met by {percent(exposure.hotShare)} or more of
+        the attempts (once {exposure.hotMinSessions} attempts back the figure) is hot: its band needs more parallel
+        items.
+      </p>
+      {exposure.top.length > 0 && exposure.sessions > 0 ? (
+        <ul className="text-xs text-muted">
+          {exposure.top.slice(0, 5).map((item) => (
+            <li key={item.itemId}>
+              <span className="font-mono text-navy">{item.itemId}</span> · {item.band} · met in {item.count} attempts (
+              {percent(item.share)})
+              {item.packId ? ` · pack ${item.packId}` : ''}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+/** Everything below the headline band table: matrices, findings, packs, Writing sets, exposure and the voice gap. */
+export function InventoryDetails({
+  inventory,
+  onChanged,
+}: {
+  inventory: PlacementInventory;
+  /** Called after an admin switches a content pack, so the page reloads the inventory. */
+  onChanged?: () => void;
+}) {
   const lsHasData = Object.keys(inventory.lsConstructs).length > 0;
   return (
     <div className="space-y-4">
@@ -390,6 +592,9 @@ export function InventoryDetails({ inventory }: { inventory: PlacementInventory 
       <TaskTypeMatrix inventory={inventory} moduleKey="RD" />
       <TaskTypeMatrix inventory={inventory} moduleKey="LSN" />
       <Findings inventory={inventory} />
+      <ContentPacksBlock packs={inventory.packs} onChanged={onChanged} />
+      <WritingFormsBlock forms={inventory.writingForms} />
+      <ExposureBlock exposure={inventory.exposure} />
       <ListeningVoicesBlock voices={inventory.listeningVoices} />
     </div>
   );
@@ -531,6 +736,14 @@ export function buildInventoryCsvRows(inventory: PlacementInventory): CsvRow[] {
         active: domain.count,
         subKey: domain.domain,
         share: domain.share,
+      }),
+    );
+  }
+  for (const pack of inventory.packs) {
+    rows.push(
+      csvRow('content_pack', pack.packId, pack.status, {
+        active: pack.enabled ? 1 : 0,
+        note: [packCountsText(pack.counts), ...pack.problems].filter(Boolean).join(' | '),
       }),
     );
   }

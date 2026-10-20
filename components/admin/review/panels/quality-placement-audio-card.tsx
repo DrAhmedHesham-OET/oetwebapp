@@ -1,0 +1,451 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { InfoTip } from '@/components/admin/ui/info-tip';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/form-controls';
+import { InlineAlert } from '@/components/ui/alert';
+import { fetchAuthorizedObjectUrl } from '@/lib/api/binary';
+import { readErrorMessage } from '@/lib/read-error-message';
+import {
+  fetchPlacementAudio,
+  fetchPlacementVoices,
+  generatePlacementAudioVariant,
+  resolvePlacementAudioVariantUrl,
+  setPlacementAudioVariantStatus,
+  type PlacementAudioAsset,
+  type PlacementAudioOverview,
+  type PlacementAudioVariant,
+  type PlacementVoice,
+} from '@/lib/api/admin-placement';
+
+/**
+ * Admin > Placement > Listening audio and accents (closure specification, sections 5 and 12). The shipped
+ * recordings are machine-voiced in one voice. Here an admin makes another recording of the SAME script in a
+ * different, legitimate accent, listens to it and approves it. Only approved clips are ever played to a
+ * candidate; a recording with no approved clip keeps its shipped audio. Grading is unchanged: it scores
+ * intelligibility and communication, never an accent.
+ */
+
+const ACCENT_SUGGESTIONS = [
+  'British',
+  'American',
+  'Australian',
+  'Indian',
+  'Irish',
+  'South African',
+  'Canadian',
+  'New Zealand',
+  'Nigerian',
+  'Singaporean',
+] as const;
+
+const STATUS_VARIANT: Record<string, 'success' | 'warning' | 'danger'> = {
+  approved: 'success',
+  pending: 'warning',
+  rejected: 'danger',
+};
+
+const KIND_LABEL: Record<string, string> = {
+  listening: 'Listening',
+  speaking_prompt: 'Speaking prompt',
+};
+
+function titleCase(text: string): string {
+  return text
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ');
+}
+
+function voiceLabel(voice: PlacementVoice): string {
+  const details = [voice.accent, voice.gender].filter(Boolean).join(', ');
+  return details ? `${voice.name} (${details})` : voice.name;
+}
+
+/** The clip, fetched with the admin's bearer token. */
+function VariantPlayer({ variantId }: { variantId: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    let created: string | null = null;
+    fetchAuthorizedObjectUrl(resolvePlacementAudioVariantUrl(variantId))
+      .then((objectUrl) => {
+        if (cancelled) {
+          URL.revokeObjectURL(objectUrl);
+          return;
+        }
+        created = objectUrl;
+        setUrl(objectUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [variantId]);
+
+  if (failed) return <p className="text-xs text-danger-strong">The clip could not be loaded.</p>;
+  if (!url) return <p className="text-xs text-muted">Loading the clip…</p>;
+  // eslint-disable-next-line jsx-a11y/media-has-caption -- reviewer playback of a synthetic clip
+  return <audio controls preload="metadata" src={url} className="w-full" />;
+}
+
+function VariantRow({ variant, onChanged }: { variant: PlacementAudioVariant; onChanged: () => void }) {
+  const [listened, setListened] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const change = async (status: 'pending' | 'approved' | 'rejected') => {
+    setBusy(true);
+    setError(null);
+    try {
+      await setPlacementAudioVariantStatus(variant.variantId, status, listened);
+      onChanged();
+    } catch (err) {
+      setError(readErrorMessage(err, 'Could not change this clip.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <li className="space-y-2 rounded-lg border border-border p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm font-medium text-navy">{variant.accent}</p>
+        <Badge variant={STATUS_VARIANT[variant.status] ?? 'warning'}>{titleCase(variant.status)}</Badge>
+        <span className="text-xs text-muted">
+          {variant.durationSec.toFixed(1)} s{variant.label ? ` · ${variant.label}` : ''}
+          {variant.reviewedBy ? ` · reviewed by ${variant.reviewedBy}` : ''}
+        </span>
+      </div>
+      <VariantPlayer variantId={variant.variantId} />
+      {variant.status !== 'approved' ? (
+        <label className="flex items-start gap-2 text-xs text-navy">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 accent-primary"
+            checked={listened}
+            onChange={(event) => setListened(event.target.checked)}
+          />
+          <span>I listened to the whole clip: the words match the script and the accent is clear and easy to follow.</span>
+        </label>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        {variant.status !== 'approved' ? (
+          <Button size="xs" disabled={busy || !listened} onClick={() => void change('approved')}>
+            Approve for candidates
+          </Button>
+        ) : (
+          <Button size="xs" variant="outline" disabled={busy} onClick={() => void change('pending')}>
+            Withdraw approval
+          </Button>
+        )}
+        {variant.status !== 'rejected' ? (
+          <Button size="xs" variant="outline" disabled={busy} onClick={() => void change('rejected')}>
+            Reject
+          </Button>
+        ) : null}
+      </div>
+      {error ? (
+        <p role="alert" className="text-xs text-danger-strong">
+          {error}
+        </p>
+      ) : null}
+    </li>
+  );
+}
+
+function GenerateForm({
+  asset,
+  voices,
+  voicesError,
+  onNeedVoices,
+  onCreated,
+}: {
+  asset: PlacementAudioAsset;
+  voices: PlacementVoice[] | null;
+  voicesError: string | null;
+  onNeedVoices: () => void;
+  onCreated: () => void;
+}) {
+  const [accent, setAccent] = useState('');
+  const [label, setLabel] = useState('');
+  // One voice per speaker (a conversation has two or three), in speaker order A, B, C.
+  const speakerCount = Math.min(4, Math.max(1, asset.speakers));
+  const [voiceIds, setVoiceIds] = useState<string[]>(() => Array.from({ length: speakerCount }, () => ''));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [made, setMade] = useState(false);
+
+  useEffect(() => {
+    onNeedVoices();
+  }, [onNeedVoices]);
+
+  const ready = accent.trim().length >= 2 && voiceIds.every((voiceId) => voiceId !== '');
+
+  const pickVoice = (index: number, voiceId: string) => {
+    setVoiceIds((current) => current.map((existing, position) => (position === index ? voiceId : existing)));
+    const picked = voices?.find((voice) => voice.voiceId === voiceId);
+    if (picked?.accent && accent.trim() === '') setAccent(titleCase(picked.accent));
+  };
+
+  const generate = async () => {
+    setBusy(true);
+    setError(null);
+    setMade(false);
+    try {
+      await generatePlacementAudioVariant(asset.assetId, {
+        accent: accent.trim(),
+        voiceIds,
+        label: label.trim() || undefined,
+      });
+      setMade(true);
+      onCreated();
+    } catch (err) {
+      setError(readErrorMessage(err, 'Could not make the clip.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const voiceOptions = (
+    <>
+      <option value="">Choose a voice…</option>
+      {(voices ?? []).map((voice) => (
+        <option key={voice.voiceId} value={voice.voiceId}>
+          {voiceLabel(voice)}
+        </option>
+      ))}
+    </>
+  );
+  const accentListId = `accents-${asset.assetId}`;
+
+  return (
+    <div className="space-y-2 rounded-lg border border-dashed border-border p-3">
+      <p className="text-xs font-medium text-navy">Make a new clip of this script</p>
+      {voicesError ? <p className="text-xs text-danger-strong">{voicesError}</p> : null}
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="space-y-1">
+          <label className="text-xs text-muted" htmlFor={`accent-${asset.assetId}`}>
+            Accent
+          </label>
+          <Input
+            id={`accent-${asset.assetId}`}
+            list={accentListId}
+            value={accent}
+            maxLength={40}
+            onChange={(event) => setAccent(event.target.value)}
+            placeholder="For example British"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs text-muted" htmlFor={`label-${asset.assetId}`}>
+            Note (optional)
+          </label>
+          <Input
+            id={`label-${asset.assetId}`}
+            value={label}
+            maxLength={80}
+            onChange={(event) => setLabel(event.target.value)}
+            placeholder="For example slower pace"
+          />
+        </div>
+        {voiceIds.map((voiceId, index) => (
+          <div key={`voice-${index}`} className="space-y-1">
+            <label className="text-xs text-muted" htmlFor={`voice-${index}-${asset.assetId}`}>
+              {speakerCount > 1 ? `Voice for speaker ${String.fromCharCode(65 + index)}` : 'Voice'}
+            </label>
+            <select
+              id={`voice-${index}-${asset.assetId}`}
+              className="min-h-9 w-full rounded-lg border border-border bg-surface px-2 text-sm text-navy"
+              value={voiceId}
+              onChange={(event) => pickVoice(index, event.target.value)}
+            >
+              {voiceOptions}
+            </select>
+          </div>
+        ))}
+      </div>
+      <datalist id={accentListId}>
+        {ACCENT_SUGGESTIONS.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button size="xs" disabled={busy || !ready} onClick={() => void generate()}>
+          {busy ? 'Making the clip… (up to a minute)' : 'Make the clip'}
+        </Button>
+        {made ? <span className="text-xs text-success-strong">Made. Listen to it below before approving.</span> : null}
+      </div>
+      {error ? (
+        <p role="alert" className="text-xs text-danger-strong">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function AssetRow({
+  asset,
+  voices,
+  voicesError,
+  onNeedVoices,
+  onChanged,
+}: {
+  asset: PlacementAudioAsset;
+  voices: PlacementVoice[] | null;
+  voicesError: string | null;
+  onNeedVoices: () => void;
+  onChanged: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const approved = asset.variants.filter((variant) => variant.status === 'approved').length;
+  const pending = asset.variants.filter((variant) => variant.status === 'pending').length;
+
+  return (
+    <li className="rounded-lg border border-border">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        className="flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left"
+      >
+        <span className="font-mono text-xs text-navy">{asset.assetId}</span>
+        <span className="text-xs text-muted">
+          {KIND_LABEL[asset.kind] ?? asset.kind} · {asset.band} · {asset.speakers} {asset.speakers === 1 ? 'speaker' : 'speakers'}
+        </span>
+        {approved > 0 ? (
+          <Badge variant="success">{approved} approved</Badge>
+        ) : asset.shippedAudio ? (
+          <Badge variant="slate">Shipped voice only</Badge>
+        ) : null}
+        {pending > 0 ? <Badge variant="warning">{pending} to review</Badge> : null}
+        {!asset.playable ? (
+          <Badge variant="warning">
+            {asset.packId ? 'Waiting for audio: not served until a clip is approved' : 'Shipped audio unavailable'}
+          </Badge>
+        ) : null}
+        {asset.packId ? <span className="text-xs text-muted">pack {asset.packId}</span> : null}
+      </button>
+      {open ? (
+        <div className="space-y-3 border-t border-border p-3">
+          <p className="whitespace-pre-line break-words text-xs leading-relaxed text-muted">{asset.script}</p>
+          {asset.variants.length > 0 ? (
+            <ul className="space-y-2">
+              {asset.variants.map((variant) => (
+                <VariantRow key={variant.variantId} variant={variant} onChanged={onChanged} />
+              ))}
+            </ul>
+          ) : null}
+          <GenerateForm
+            asset={asset}
+            voices={voices}
+            voicesError={voicesError}
+            onNeedVoices={onNeedVoices}
+            onCreated={onChanged}
+          />
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+export function PlacementAudioCard() {
+  const [overview, setOverview] = useState<PlacementAudioOverview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [voices, setVoices] = useState<PlacementVoice[] | null>(null);
+  const [voicesError, setVoicesError] = useState<string | null>(null);
+  const [voicesRequested, setVoicesRequested] = useState(false);
+
+  const load = useCallback(() => {
+    fetchPlacementAudio()
+      .then((result) => {
+        setOverview(result);
+        setError(null);
+      })
+      .catch((err) => setError(readErrorMessage(err, 'The audio list is not available yet.')));
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // The voice list is fetched once, the first time an asset's form opens.
+  const needVoices = useCallback(() => setVoicesRequested(true), []);
+  useEffect(() => {
+    if (!voicesRequested || voices !== null || voicesError !== null) return;
+    fetchPlacementVoices()
+      .then((result) => setVoices(result))
+      .catch((err) => setVoicesError(readErrorMessage(err, 'The voice list is not available.')));
+  }, [voices, voicesError, voicesRequested]);
+
+  const assets = overview?.assets ?? [];
+  const withApproved = assets.filter((asset) => asset.variants.some((variant) => variant.status === 'approved')).length;
+  const toReview = assets.reduce((sum, asset) => sum + asset.variants.filter((variant) => variant.status === 'pending').length, 0);
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <CardTitle>Listening audio and accents</CardTitle>
+          <InfoTip label="About audio and accents" className="h-7 w-7">
+            The shipped recordings are machine-voiced in one voice. Make another clip of the same script in a different,
+            legitimate accent, listen to all of it, then approve it. Only approved clips are played to candidates; each
+            attempt hears one approved clip of a recording (the same one every time it reloads). A recording with no
+            approved clip keeps its shipped audio. The test grades intelligibility, never an accent.
+          </InfoTip>
+        </div>
+        <Button variant="outline" size="sm" onClick={load}>
+          <RefreshCw className="mr-2 h-4 w-4" aria-hidden /> Refresh
+        </Button>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {error ? <InlineAlert variant="warning">{error}</InlineAlert> : null}
+        {!overview && !error ? <p className="text-sm text-muted">Loading…</p> : null}
+        {overview ? (
+          <>
+            {!overview.configured ? (
+              <InlineAlert variant="warning">
+                The voice provider (ElevenLabs) has no API key yet, so new clips cannot be made. Add the key under Admin &gt;
+                Voice design. Clips that already exist can still be reviewed.
+              </InlineAlert>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+              <span>
+                {withApproved} of {assets.length} recordings have an approved accent clip · {toReview} clip
+                {toReview === 1 ? '' : 's'} waiting for review
+              </span>
+              {overview.accents.map((entry) => (
+                <Badge key={entry.accent} variant="success">
+                  {entry.accent} · {entry.variants}
+                </Badge>
+              ))}
+              {overview.accents.length === 0 ? <Badge variant="warning">No accents approved yet</Badge> : null}
+            </div>
+            <ul className="space-y-2">
+              {assets.map((asset) => (
+                <AssetRow
+                  key={asset.assetId}
+                  asset={asset}
+                  voices={voices}
+                  voicesError={voicesError}
+                  onNeedVoices={needVoices}
+                  onChanged={load}
+                />
+              ))}
+            </ul>
+          </>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}

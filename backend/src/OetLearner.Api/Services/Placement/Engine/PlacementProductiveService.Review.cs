@@ -26,6 +26,12 @@ public sealed partial class PlacementProductiveService
     private const int RepeatedTopicMin = 4;
     private const double RepeatedTopicShare = 0.2;
 
+    /// <summary>Exposure cap (section 12): an item met by this share of the attempts in the window is "hot"
+    /// - selection already prefers the least exposed item, so a hot item means the band needs more parallel
+    /// items. Only reported once at least <see cref="HotItemMinSessions"/> attempts back the figure.</summary>
+    private const double HotItemShare = 0.35;
+    private const int HotItemMinSessions = 20;
+
     private static readonly string[] ReadingSubskillKeys = { "detail", "gist", "inference", "cohesion", "synthesis", "stance" };
     private static readonly string[] ListeningSubskillKeys = { "detail", "gist", "inference", "attitude", "discourse", "synthesis" };
 
@@ -771,9 +777,16 @@ public sealed partial class PlacementProductiveService
     /// counts (zero cells included), route x task-type counts, plus the closure-brief
     /// matrix - module x band x sub-skill, Language Systems grammar/vocabulary split,
     /// thin cells and over-represented domains.</summary>
-    public Task<object> GetInventoryAsync(CancellationToken ct)
+    public async Task<object> GetInventoryAsync(CancellationToken ct)
     {
         var bank = _banks.Bank;
+
+        // A content pack an admin has switched off serves no new attempt, so its items are not operational.
+        var switchedOff = await _packGate.SwitchedOffPackIdsAsync(bank, ct);
+        // A recording with no healthy shipped audio is served once an approved accent clip of it exists.
+        bool Operational(PlacementSeedBank seedBank, PlacementObjectiveItem item) =>
+            (IsOperational(seedBank, item) || (item.StimulusId != null && _audioCatalog.HasApproved(item.StimulusId)))
+            && (item.PackId == null || !switchedOff.Contains(item.PackId));
 
         var objective = new List<object>();
         var thin = new List<object>();
@@ -800,7 +813,7 @@ public sealed partial class PlacementProductiveService
                         continue;
                     }
                     total++;
-                    if (IsOperational(bank, item))
+                    if (Operational(bank, item))
                     {
                         active++;
                     }
@@ -858,7 +871,7 @@ public sealed partial class PlacementProductiveService
                 var unmapped = 0;
                 foreach (var item in bank.ItemsFor(module))
                 {
-                    if (!string.Equals(item.Band, band, StringComparison.Ordinal) || !IsOperational(bank, item))
+                    if (!string.Equals(item.Band, band, StringComparison.Ordinal) || !Operational(bank, item))
                     {
                         continue;
                     }
@@ -925,7 +938,7 @@ public sealed partial class PlacementProductiveService
             var unlabelled = 0;
             foreach (var item in bank.LsItems)
             {
-                if (!string.Equals(item.Band, band, StringComparison.Ordinal) || !IsOperational(bank, item))
+                if (!string.Equals(item.Band, band, StringComparison.Ordinal) || !Operational(bank, item))
                 {
                     continue;
                 }
@@ -955,7 +968,7 @@ public sealed partial class PlacementProductiveService
             overRepresented,
             PlacementModules.LanguageSystems,
             "items",
-            bank.LsItems.Where(i => IsOperational(bank, i)).Select(i => i.Domain));
+            bank.LsItems.Where(i => Operational(bank, i)).Select(i => i.Domain));
         AddOverRepresented(
             overRepresented,
             PlacementModules.Reading,
@@ -989,7 +1002,7 @@ public sealed partial class PlacementProductiveService
             var byBand = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
             foreach (var item in bank.ItemsFor(module))
             {
-                if (!IsOperational(bank, item)) continue;
+                if (!Operational(bank, item)) continue;
 
                 string taskType;
                 if (module == PlacementModules.Reading)
@@ -1048,11 +1061,11 @@ public sealed partial class PlacementProductiveService
             }
         }
         AddDuplicates(PlacementModules.LanguageSystems, "construct",
-            bank.LsItems.Where(i => IsOperational(bank, i)).Select(i => (i.Band, i.Construct)));
+            bank.LsItems.Where(i => Operational(bank, i)).Select(i => (i.Band, i.Construct)));
         AddDuplicates(PlacementModules.Reading, "evidence_focus",
-            bank.RdItems.Where(i => IsOperational(bank, i)).Select(i => (i.Band, i.EvidenceFocus)));
+            bank.RdItems.Where(i => Operational(bank, i)).Select(i => (i.Band, i.EvidenceFocus)));
         AddDuplicates(PlacementModules.Listening, "evidence_focus",
-            bank.LsnItems.Where(i => IsOperational(bank, i)).Select(i => (i.Band, i.EvidenceFocus)));
+            bank.LsnItems.Where(i => Operational(bank, i)).Select(i => (i.Band, i.EvidenceFocus)));
 
         // The same topic family used over and over (over-represented topics, below the whole-domain level).
         var repeatedTopics = new List<object>();
@@ -1078,7 +1091,7 @@ public sealed partial class PlacementProductiveService
                 }
             }
         }
-        AddTopics(PlacementModules.LanguageSystems, "items", bank.LsItems.Where(i => IsOperational(bank, i)).Select(i => i.TopicFamily));
+        AddTopics(PlacementModules.LanguageSystems, "items", bank.LsItems.Where(i => Operational(bank, i)).Select(i => i.TopicFamily));
         AddTopics(PlacementModules.Reading, "stimuli", bank.RdStimuli.Select(s => s.TopicFamily));
         AddTopics(PlacementModules.Listening, "stimuli", bank.LsnStimuli.Where(s => !bank.ExcludedStimuli.Contains(s.StimulusId)).Select(s => s.TopicFamily));
         AddTopics(PlacementModules.Speaking, "tasks", bank.SpeakingTasks.Select(t => t.TopicFamily));
@@ -1129,13 +1142,93 @@ public sealed partial class PlacementProductiveService
             var label = stimulus.SpeakerCount == 1 ? "1 speaker" : stimulus.SpeakerCount.ToString(CultureInfo.InvariantCulture) + " speakers";
             speakerConfigurations[label] = speakerConfigurations.TryGetValue(label, out var seenSpeakers) ? seenSpeakers + 1 : 1;
         }
+        // Accent-varied recordings are made, listened to and approved on Admin > Placement > Listening audio and
+        // accents; only APPROVED clips are ever played. The shipped recordings are one machine voice.
+        var audioVariants = _audioCatalog.Snapshot();
+        var approvedVariants = audioVariants
+            .Where(v => string.Equals(v.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal))
+            .ToList();
+        var accentCoverage = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in approvedVariants
+                     .Where(v => v.AssetId.StartsWith("LSN-", StringComparison.Ordinal))
+                     .GroupBy(v => v.Accent, StringComparer.OrdinalIgnoreCase))
+        {
+            accentCoverage[group.Key] = group.Select(v => v.AssetId).Distinct(StringComparer.Ordinal).Count();
+        }
+        var stimuliWithVariant = bank.LsnStimuli.Count(s => approvedVariants.Any(v => string.Equals(v.AssetId, s.StimulusId, StringComparison.Ordinal)));
         var listeningVoices = new
         {
-            accent_tracked = false,
+            accent_tracked = approvedVariants.Count > 0,
             stimuli = bank.LsnStimuli.Count,
+            stimuli_with_variant = stimuliWithVariant,
             speaker_configurations = speakerConfigurations,
-            note = "The bank records no voice or accent for any Listening stimulus; the audio is machine-voiced. "
-                + "Accent coverage is a content task: record or commission varied, internationally understandable voices and add a voice field to the stimulus metadata.",
+            accents = accentCoverage,
+            pending_variants = audioVariants.Count(v => string.Equals(v.Status, PlacementAudioStatus.Pending, StringComparison.Ordinal)),
+            note = approvedVariants.Count == 0
+                ? "No accent-varied clip is approved yet, so every Listening recording is the shipped machine voice. "
+                    + "Make a clip in a different accent under Listening audio and accents, listen to it, then approve it."
+                : $"{stimuliWithVariant} of {bank.LsnStimuli.Count} Listening recordings have an approved accent clip; "
+                    + "the others keep the shipped machine voice. Each attempt hears one approved clip of a recording.",
+        };
+
+        // Content packs: what loaded, what was skipped and why, which are switched on, and the review record.
+        var packs = bank.PackReports.Select(r => new
+        {
+            pack_id = r.PackId,
+            title = r.Title,
+            purpose = r.Purpose,
+            authored = r.Authored,
+            author = r.Author,
+            status = r.Status,
+            enabled = string.Equals(r.Status, "loaded", StringComparison.Ordinal) && !switchedOff.Contains(r.PackId),
+            problems = r.Problems,
+            counts = r.Counts,
+            review = r.Review,
+        }).ToList();
+
+        // Alternate Writing task sets per route: a retest needs a set the candidate has not met.
+        var writingForms = new List<object>();
+        foreach (var formRoute in PlacementRoutes.All)
+        {
+            var sets = bank.WritingTasks
+                .Where(t => t.ScoredInWritingLevel && string.Equals(t.Route, formRoute, StringComparison.Ordinal))
+                .GroupBy(t => t.FormOrDefault, StringComparer.Ordinal)
+                .OrderBy(g => g.Key, StringComparer.Ordinal)
+                .Select(g => new { form = g.Key, tasks = g.Count(), pack_id = g.Select(t => t.PackId).FirstOrDefault() })
+                .ToList();
+            writingForms.Add(new { route = formRoute, sets });
+        }
+
+        // Exposure (section 12): how often each item has been served, rebuilt from the persisted attempts.
+        var exposureCounts = bank.ExposureSnapshot();
+        var exposureSessions = bank.ExposureSessions;
+        int Served(string itemId) => exposureCounts.TryGetValue(itemId, out var n) ? n : 0;
+        var allItems = bank.LsItems.Concat(bank.RdItems).Concat(bank.LsnItems).ToList();
+        var topExposed = allItems
+            .Select(i => new { Item = i, Count = Served(i.ItemId) })
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Item.ItemId, StringComparer.Ordinal)
+            .Take(10)
+            .Select(x => new
+            {
+                item_id = x.Item.ItemId,
+                module = x.Item.Module,
+                band = x.Item.Band,
+                pack_id = x.Item.PackId,
+                count = x.Count,
+                share = exposureSessions > 0 ? Math.Round((double)x.Count / exposureSessions, 3) : 0.0,
+            })
+            .ToList();
+        var exposure = new
+        {
+            sessions = exposureSessions,
+            refreshed_at = bank.ExposureRefreshedAt?.ToString("o", CultureInfo.InvariantCulture),
+            items = allItems.Count,
+            never_served = allItems.Count(i => Served(i.ItemId) == 0),
+            top = topExposed,
+            hot = topExposed.Where(x => exposureSessions >= HotItemMinSessions && x.share >= HotItemShare).ToList(),
+            hot_share = HotItemShare,
+            hot_min_sessions = HotItemMinSessions,
         };
 
         var totals = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -1170,6 +1263,9 @@ public sealed partial class PlacementProductiveService
             repeated_topics = repeatedTopics,
             parallel_forms = parallelForms,
             listening_voices = listeningVoices,
+            packs,
+            writing_forms = writingForms,
+            exposure,
             thresholds = new
             {
                 thin_band_items = ThinBandItems,
@@ -1183,6 +1279,6 @@ public sealed partial class PlacementProductiveService
                 over_represented_share = OverRepresentedShare,
             },
         };
-        return Task.FromResult(inventory);
+        return inventory;
     }
 }

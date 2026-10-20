@@ -24,19 +24,31 @@ public sealed class PlacementAssessmentService
     private const int DescentBlockSize = 4;
     private const int AberrantRecheckSize = 2;
 
+    /// <summary>How many of a candidate's latest earlier attempts are read when a retest chooses items.</summary>
+    internal const int PriorAttemptsConsidered = 3;
+
+    /// <summary>Earlier attempts older than this no longer count as "seen" (a long gap is a fresh start).</summary>
+    internal const int PriorSeenWindowDays = 180;
+
     private readonly IPlacementSessionStore _store;
     private readonly PlacementSeedBankProvider _banks;
+    private readonly IPlacementPackGate _packGate;
+    private readonly PlacementAudioCatalog _audio;
     private readonly TimeProvider _clock;
     private readonly ILogger<PlacementAssessmentService> _logger;
 
     public PlacementAssessmentService(
         IPlacementSessionStore store,
         PlacementSeedBankProvider banks,
+        IPlacementPackGate packGate,
+        PlacementAudioCatalog audio,
         TimeProvider clock,
         ILogger<PlacementAssessmentService> logger)
     {
         _store = store;
         _banks = banks;
+        _packGate = packGate;
+        _audio = audio;
         _clock = clock;
         _logger = logger;
     }
@@ -228,6 +240,11 @@ public sealed class PlacementAssessmentService
                 sessionId, accommodations.ExtraTimePercent, accommodations.ExtraTimeApproval.ApprovalId);
         }
 
+        // Which content packs this attempt may use is decided once, here, and kept for its whole life.
+        session.ActivePackIds = await _packGate.ActivePackIdsAsync(_banks.Bank, ct);
+        // What this candidate met in their recent earlier attempts, so a retest prefers items they have not seen.
+        await FillPriorSeenAsync(session, candidateUid, ct);
+
         await _store.CreateAsync(session, ct);
 
         PlacementAccommodationsApplied? applied = null;
@@ -246,6 +263,49 @@ public sealed class PlacementAssessmentService
             RulesetVersion = _banks.Bank.RulesetVersion,
             AccommodationsApplied = applied,
         };
+    }
+
+    /// <summary>Record the item and task ids the candidate met in their latest earlier attempts (inside the
+    /// window) on the new session. Retest forms with low overlap come from preferring everything else:
+    /// the preference is soft, so a thin band still delivers and never borrows another band.</summary>
+    private async Task FillPriorSeenAsync(PlacementSessionState session, string candidateUid, CancellationToken ct)
+    {
+        try
+        {
+            var earlier = await _store.ListForCandidateAsync(candidateUid, PriorAttemptsConsidered, ct);
+            var cutoff = _clock.GetUtcNow().AddDays(-PriorSeenWindowDays);
+            foreach (var attempt in earlier)
+            {
+                if (!DateTimeOffset.TryParse(attempt.CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var created)
+                    || created < cutoff)
+                {
+                    continue;
+                }
+
+                foreach (var module in new[] { PlacementModules.LanguageSystems, PlacementModules.Reading, PlacementModules.Listening })
+                {
+                    var state = attempt.ObjectiveState(module);
+                    if (state == null) continue;
+                    foreach (var itemId in state.UsedItemIds)
+                    {
+                        session.PriorSeenItemIds.Add(itemId);
+                    }
+                }
+                foreach (var taskId in attempt.SpkState.TaskIds)
+                {
+                    session.PriorSeenTaskIds.Add(taskId);
+                }
+                foreach (var taskId in attempt.WrtState.TaskIds)
+                {
+                    session.PriorSeenTaskIds.Add(taskId);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A preference only: if the history cannot be read, the attempt starts without it.
+            _logger.LogWarning(ex, "Placement retest history could not be read for a new attempt.");
+        }
     }
 
     // ── Session state ────────────────────────────────────────────────────────
@@ -393,34 +453,74 @@ public sealed class PlacementAssessmentService
         return conflicts;
     }
 
-    /// <summary>The least-exposed stimulus at the band whose items are ALL unused
-    /// (scored by its most-exposed member), skipping audio-unhealthy stimuli.</summary>
-    private static string? SelectStimulusId(
-        IEnumerable<(string Id, string Band, List<string> Items)> stimuli,
+    /// <summary>The stimulus at the band whose items are ALL unused, skipping audio-unhealthy stimuli and
+    /// packs this attempt does not use. A stimulus the candidate has not met in an earlier attempt comes
+    /// first (low overlap between forms); among those, the least exposed (scored by its most-exposed
+    /// member) wins.</summary>
+    internal static string? SelectStimulusId(
+        IEnumerable<(string Id, string Band, List<string> Items, string? PackId)> stimuli,
         string band,
         HashSet<string> used,
-        PlacementSeedBank bank)
+        PlacementSeedBank bank,
+        PlacementSessionState session,
+        PlacementAudioCatalog? audio = null)
     {
         string? best = null;
-        var bestScore = int.MaxValue;
+        var bestSeen = int.MaxValue;
+        var bestExposure = int.MaxValue;
         foreach (var s in stimuli)
         {
             if (s.Band != band) continue;
-            if (bank.ExcludedStimuli.Contains(s.Id)) continue;
+            if (!session.AllowsPack(s.PackId)) continue;
+            // A stimulus whose shipped recording is missing or unhealthy is held back, unless an approved
+            // accent clip of it exists: that clip is what would be played.
+            if (bank.ExcludedStimuli.Contains(s.Id) && (audio == null || !audio.HasApproved(s.Id))) continue;
             if (s.Items.Any(id => used.Contains(id))) continue;
-            var score = 0;
+            var seen = s.Items.Any(id => session.PriorSeenItemIds.Contains(id)) ? 1 : 0;
+            var exposure = 0;
             foreach (var id in s.Items)
             {
                 var e = bank.ExposureOf(id);
-                if (e > score) score = e;
+                if (e > exposure) exposure = e;
             }
-            if (score < bestScore)
+            if (seen < bestSeen || (seen == bestSeen && exposure < bestExposure))
             {
                 best = s.Id;
-                bestScore = score;
+                bestSeen = seen;
+                bestExposure = exposure;
             }
         }
         return best;
+    }
+
+    /// <summary>The items of one confirmation unit. Language Systems takes one item. Reading and
+    /// Listening take the next candidate and then only its stimulus-mates, so a unit never mixes items of
+    /// two stimuli (the unit shows one text, or plays one clip).</summary>
+    private static List<PlacementObjectiveItem> PickConfirmationItems(
+        List<PlacementObjectiveItem> candidates,
+        string moduleName,
+        int want)
+    {
+        if (candidates.Count == 0 || want <= 0)
+        {
+            return new List<PlacementObjectiveItem>();
+        }
+        if (moduleName == PlacementModules.LanguageSystems)
+        {
+            return candidates.Take(want).ToList();
+        }
+
+        var first = candidates[0];
+        var picked = new List<PlacementObjectiveItem> { first };
+        foreach (var other in candidates.Skip(1))
+        {
+            if (picked.Count >= want) break;
+            if (first.StimulusId != null && string.Equals(other.StimulusId, first.StimulusId, StringComparison.Ordinal))
+            {
+                picked.Add(other);
+            }
+        }
+        return picked;
     }
 
     private static PlacementItemPayload Payload(PlacementObjectiveItem item, string module, string sessionId)
@@ -476,11 +576,13 @@ public sealed class PlacementAssessmentService
                 var candidates = bank.ItemsFor(moduleName)
                     .Where(i => i.Band == wantBand
                         && !mod.UsedItemIds.Contains(i.ItemId)
-                        && !(i.StimulusId != null && bank.ExcludedStimuli.Contains(i.StimulusId)))
-                    .OrderBy(i => bank.ExposureOf(i.ItemId))
+                        && session.AllowsPack(i.PackId)
+                        && !(i.StimulusId != null && bank.ExcludedStimuli.Contains(i.StimulusId) && !_audio.HasApproved(i.StimulusId)))
+                    .OrderBy(i => session.PriorSeenItemIds.Contains(i.ItemId) ? 1 : 0)
+                    .ThenBy(i => bank.ExposureOf(i.ItemId))
                     .ToList();
                 var want = Math.Max(Math.Min(Math.Min(remaining, candidates.Count), slice), 1);
-                var picked = candidates.Take(want).ToList();
+                var picked = PickConfirmationItems(candidates, moduleName, want);
 
                 if (picked.Count == 0)
                 {
@@ -541,7 +643,14 @@ public sealed class PlacementAssessmentService
                 }
 
                 var isLsn = moduleName == PlacementModules.Listening;
-                double? audioDuration = isLsn && stimulusId != null ? ListeningAudioDuration(bank, stimulusId) : null;
+                double? audioDuration = null;
+                if (isLsn && stimulusId != null)
+                {
+                    // The recording this attempt hears: an approved accent variant, else the shipped one.
+                    var choice = _audio.ChooseFor(stimulusId, session.SessionId, ListeningAudioDuration(bank, stimulusId));
+                    audioUrl = "/api/media/audio/" + choice.FileName;
+                    audioDuration = choice.DurationSec;
+                }
                 var budget = PlacementUnitTiming.ObjectiveBudgetSec(moduleName, wantBand, items.Count, audioDuration) * mult;
 
                 var unit = NewUnit(items, budget, _clock.GetUtcNow());
@@ -567,8 +676,9 @@ public sealed class PlacementAssessmentService
                 mod.Status = "in_progress";
                 var band = mod.Locator.Band;
                 var item = bank.LsItems
-                    .Where(i => i.Band == band && !mod.UsedItemIds.Contains(i.ItemId))
-                    .OrderBy(i => bank.ExposureOf(i.ItemId))
+                    .Where(i => i.Band == band && !mod.UsedItemIds.Contains(i.ItemId) && session.AllowsPack(i.PackId))
+                    .OrderBy(i => session.PriorSeenItemIds.Contains(i.ItemId) ? 1 : 0)
+                    .ThenBy(i => bank.ExposureOf(i.ItemId))
                     .FirstOrDefault();
                 if (item == null) return null;
 
@@ -585,7 +695,7 @@ public sealed class PlacementAssessmentService
                 mod.Status = "in_progress";
                 var band = mod.Locator.Band;
                 var id = SelectStimulusId(
-                    bank.RdStimuli.Select(s => (s.StimulusId, s.Band, s.ItemIds)), band, mod.UsedItemIds, bank);
+                    bank.RdStimuli.Select(s => (s.StimulusId, s.Band, s.ItemIds, s.PackId)), band, mod.UsedItemIds, bank, session);
                 if (id == null) return null;
                 var stim = bank.RdStimuli.First(s => s.StimulusId == id);
 
@@ -615,7 +725,7 @@ public sealed class PlacementAssessmentService
                 mod.Status = "in_progress";
                 var band = mod.Locator.Band;
                 var id = SelectStimulusId(
-                    bank.LsnStimuli.Select(s => (s.StimulusId, s.Band, s.ItemIds)), band, mod.UsedItemIds, bank);
+                    bank.LsnStimuli.Select(s => (s.StimulusId, s.Band, s.ItemIds, s.PackId)), band, mod.UsedItemIds, bank, session, _audio);
                 if (id == null) return null;
                 var stim = bank.LsnStimuli.First(s => s.StimulusId == id);
 
@@ -632,13 +742,15 @@ public sealed class PlacementAssessmentService
                     if (it != null) items.Add(Payload(it, PlacementModules.Listening, session.SessionId));
                 }
 
-                var audioDuration = ListeningAudioDuration(bank, stim.StimulusId);
+                // The recording this attempt hears: an approved accent variant, else the shipped one.
+                var choice = _audio.ChooseFor(stim.StimulusId, session.SessionId, ListeningAudioDuration(bank, stim.StimulusId));
+                var audioDuration = choice.DurationSec;
                 var budget = PlacementUnitTiming.ObjectiveBudgetSec(PlacementModules.Listening, band, items.Count, audioDuration) * mult;
                 var unit = NewUnit(items, budget, _clock.GetUtcNow());
                 unit.StimulusId = stim.StimulusId;
                 unit.StimulusText = null; // the script is strictly hidden from the candidate
                 unit.StimulusType = "Conversation";
-                unit.AudioUrl = $"/api/media/audio/{stim.StimulusId}.mp3";
+                unit.AudioUrl = "/api/media/audio/" + choice.FileName;
                 unit.AudioDurationSec = audioDuration;
                 unit.MaxPlays = PlacementUnitTiming.LsnMaxPlays;
                 mod.CurrentDeliveryUnit = unit;

@@ -48,7 +48,15 @@ public sealed class PlacementSeedBank
     /// <summary>Stimulus ids skipped by delivery because the boot-time audio health check failed them.</summary>
     public HashSet<string> ExcludedStimuli { get; private set; } = new(StringComparer.Ordinal);
 
-    private readonly ConcurrentDictionary<string, int> _exposure = new(StringComparer.Ordinal);
+    /// <summary>What happened to each content pack at load time (loaded, or skipped with the reasons).</summary>
+    public List<PlacementPackReport> PackReports { get; private set; } = new();
+
+    // The exposure ledger: how often each item has been served. It is seeded from the persisted attempts
+    // by PlacementExposureWorker (so a deploy or a second slot does not start from zero) and bumped live
+    // by delivery in between. Selection prefers the least exposed item, so this is only an ordering signal.
+    private volatile ConcurrentDictionary<string, int> _exposure = new(StringComparer.Ordinal);
+    private volatile int _exposureSessions;
+    private DateTimeOffset? _exposureRefreshedAt;
     private Dictionary<string, PlacementObjectiveItem> _itemIndex = new(StringComparer.Ordinal);
 
     public static readonly string[] AllBands = PlacementBands.All;
@@ -56,6 +64,75 @@ public sealed class PlacementSeedBank
     public int ExposureOf(string itemId) => _exposure.TryGetValue(itemId, out var n) ? n : 0;
 
     public void BumpExposure(string itemId) => _exposure.AddOrUpdate(itemId, 1, (_, n) => n + 1);
+
+    /// <summary>Replace the ledger with counts rebuilt from the persisted attempts of the last
+    /// <paramref name="sessions"/> sessions.</summary>
+    public void SetExposureBaseline(IReadOnlyDictionary<string, int> counts, int sessions, DateTimeOffset refreshedAt)
+    {
+        var next = new ConcurrentDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var pair in counts)
+        {
+            next[pair.Key] = pair.Value;
+        }
+        _exposure = next;
+        _exposureSessions = sessions;
+        _exposureRefreshedAt = refreshedAt;
+    }
+
+    /// <summary>Sessions the ledger was last rebuilt from (0 until the first refresh).</summary>
+    public int ExposureSessions => _exposureSessions;
+
+    public DateTimeOffset? ExposureRefreshedAt => _exposureRefreshedAt;
+
+    public IReadOnlyDictionary<string, int> ExposureSnapshot() => new Dictionary<string, int>(_exposure, StringComparer.Ordinal);
+
+    /// <summary>Add a validated pack to the bank (called by <see cref="PlacementPackLoader"/> only, before
+    /// the bank is published, so nothing reads it while it grows).</summary>
+    internal void MergePack(PlacementPackFile pack)
+    {
+        foreach (var item in pack.Items)
+        {
+            item.PackId = pack.PackId;
+            if (item.Module == PlacementModules.LanguageSystems) LsItems.Add(item);
+            else if (item.Module == PlacementModules.Reading) RdItems.Add(item);
+            else if (item.Module == PlacementModules.Listening) LsnItems.Add(item);
+        }
+        foreach (var stimulus in pack.ReadingStimuli)
+        {
+            stimulus.PackId = pack.PackId;
+            RdStimuli.Add(stimulus);
+        }
+        foreach (var stimulus in pack.ListeningStimuli)
+        {
+            stimulus.PackId = pack.PackId;
+            LsnStimuli.Add(stimulus);
+        }
+        foreach (var task in pack.WritingTasks)
+        {
+            task.PackId = pack.PackId;
+            WritingTasks.Add(task);
+        }
+        foreach (var pair in pack.Keys)
+        {
+            var key = pair.Value;
+            RestrictedKeys[pair.Key] = new PlacementRestrictedKey
+            {
+                ItemId = pair.Key,
+                Module = key.Module,
+                Band = key.Band,
+                KeyOptionId = key.KeyOptionId,
+                AuthoringLetter = key.AuthoringLetter,
+                AnswerText = key.AnswerText,
+                OptionCount = key.OptionCount,
+                EvidenceFocus = key.EvidenceFocus,
+                Rationale = key.Rationale,
+            };
+        }
+        foreach (var pair in pack.Media)
+        {
+            MediaManifest[pair.Key] = pair.Value;
+        }
+    }
 
     public PlacementObjectiveItem? FindItem(string itemId) =>
         _itemIndex.TryGetValue(itemId, out var item) ? item : null;
@@ -253,6 +330,26 @@ public sealed class PlacementSeedBank
         }
 
         MediaManifest = LoadMediaManifest(Path.Combine(root, "media_manifest.json"));
+
+        // Optional content packs (blueprint coverage, parallel forms). Each is validated as a whole and
+        // skipped whole when anything is wrong; this can never fail the pilot bank or the readiness gate.
+        try
+        {
+            PackReports = PlacementPackLoader.LoadInto(this, root);
+        }
+        catch (Exception ex)
+        {
+            PackReports = new List<PlacementPackReport>
+            {
+                new PlacementPackReport
+                {
+                    PackId = "(packs)",
+                    Title = "Content packs",
+                    Status = "skipped",
+                    Problems = new List<string> { "the packs could not be loaded: " + ex.GetType().Name },
+                },
+            };
+        }
 
         var index = new Dictionary<string, PlacementObjectiveItem>(StringComparer.Ordinal);
         foreach (var item in LsItems.Concat(RdItems).Concat(LsnItems))

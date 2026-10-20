@@ -253,8 +253,14 @@ public static class PlacementEndpoints
 
         // ── Shipped audio: Listening stimuli, Speaking prompts, sound check ─
         // Learner-gated (the player fetches it with the learner's bearer token).
-        placement.MapGet("/audio/{fileName}", (PlacementGateway gateway, string fileName) =>
-            Results.File(gateway.GetAudioPath(fileName), "audio/mpeg", enableRangeProcessing: true));
+        // A shipped recording, or an APPROVED accent variant of one (the file name carries ~variantId).
+        placement.MapGet("/audio/{fileName}", async (PlacementGateway gateway, string fileName, CancellationToken ct) =>
+        {
+            var audio = await gateway.OpenAudioAsync(fileName, ct);
+            return audio.Bytes is not null
+                ? Results.File(audio.Bytes, audio.ContentType, enableRangeProcessing: true)
+                : Results.File(audio.Path!, audio.ContentType, enableRangeProcessing: true);
+        });
 
         // ── Speaking ─────────────────────────────────────────────────────
         placement.MapGet("/session/{sessionId}/speaking/tasks", async (
@@ -355,6 +361,14 @@ public static class PlacementEndpoints
             return Results.Ok((await gateway.SubmitSpeakingAsync(
                 http.UserId(), sessionId, taskId, request.StoragePath, request.UploadFailures ?? 0, ct)).RootElement);
         });
+
+        // A Speaking response whose recording cannot be found on the server (both attempts used, nothing
+        // stored to submit). It is closed as an unusable response queued for a person, so the candidate is
+        // never stuck. A stored recording is never discarded this way: the server refuses and it is submitted.
+        placement.MapPost("/session/{sessionId}/speaking/{taskId}/unavailable", async (
+            HttpContext http, PlacementGateway gateway, string sessionId, string taskId, CancellationToken ct) =>
+            Results.Ok((await gateway.ReportSpeakingRecordingUnavailableAsync(
+                http.UserId(), sessionId, taskId, ct)).RootElement));
 
         // ── Writing ──────────────────────────────────────────────────────
         placement.MapGet("/session/{sessionId}/writing/tasks", async (
@@ -473,6 +487,107 @@ public static class PlacementEndpoints
                 new { taskId = StringProperty(body, "task_id") }, ct);
             return Results.Ok(result.RootElement);
         }).WithAdminWrite("AdminReviewOps");
+
+        // ── Content packs (blueprint coverage, parallel forms) ──────────
+        // An admin can switch a loaded pack off (or back on) for NEW attempts: a FeatureFlags row, written
+        // and audited here. An attempt keeps the packs it started with, so a running test never changes.
+        adminPlacement.MapPost("/packs/{packId}/state", async Task<IResult> (
+            HttpContext http, LearnerDbContext db, TimeProvider clock, PlacementGateway gateway,
+            string packId, [FromBody] PlacementPackStateRequest request, CancellationToken ct) =>
+        {
+            if (!gateway.LoadedPackIds().Contains(packId, StringComparer.Ordinal))
+            {
+                throw ApiException.NotFound("placement_pack_not_found", "That content pack is not loaded.");
+            }
+            var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
+            if (reason is { Length: > 200 })
+            {
+                throw ApiException.Validation("placement_pack_reason_too_long", "The reason must be 200 characters or fewer.");
+            }
+
+            var key = PlacementPackLoader.FlagKeyFor(packId);
+            var now = clock.GetUtcNow();
+            var owner = http.AdminName();
+            if (owner.Length > 128)
+            {
+                owner = owner.Substring(0, 128);
+            }
+            var flag = await db.FeatureFlags.FirstOrDefaultAsync(f => f.Key == key, ct);
+            if (flag is null)
+            {
+                flag = new FeatureFlag
+                {
+                    Id = $"FLG-{Guid.NewGuid():N}"[..12],
+                    Name = "Placement content pack: " + packId,
+                    Key = key,
+                    FlagType = FeatureFlagType.Operational,
+                    RolloutPercentage = 100,
+                    Description = "Switches the placement content pack " + packId
+                        + " on or off for new attempts. An attempt keeps the packs it started with. No row means on.",
+                    Owner = owner,
+                    CreatedAt = now,
+                };
+                db.FeatureFlags.Add(flag);
+            }
+            flag.Enabled = request.Enabled;
+            flag.UpdatedAt = now;
+            AddPlacementAuditEvent(db, http, "PlacementPackSwitched", "PlacementPack", packId, now,
+                new { packId, enabled = request.Enabled, reason });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { pack_id = packId, enabled = request.Enabled });
+        }).WithAdminWrite("AdminReviewOps");
+
+        // ── Listening audio and accents ─────────────────────────────────
+        // Another recording of the same script in a different, legitimate accent: made here with synthetic
+        // voices, listened to by a person and approved here. Only approved clips are ever played to a
+        // candidate. Runs on an admin click only.
+        adminPlacement.MapGet("/audio", async (PlacementAudioStudioService studio, CancellationToken ct) =>
+            Results.Ok(await studio.ListAsync(ct)))
+            .WithAdminRead("AdminReviewOps");
+
+        adminPlacement.MapGet("/audio/voices", async (PlacementAudioStudioService studio, CancellationToken ct) =>
+            Results.Ok(await studio.ListVoicesAsync(ct)))
+            .WithAdminRead("AdminReviewOps");
+
+        adminPlacement.MapPost("/audio/{assetId}/variants", async Task<IResult> (
+            HttpContext http, LearnerDbContext db, TimeProvider clock, PlacementAudioStudioService studio,
+            string assetId, [FromBody] PlacementAudioGenerateRequest request, CancellationToken ct) =>
+        {
+            var variant = await studio.GenerateAsync(
+                assetId,
+                request.Accent ?? string.Empty,
+                request.VoiceIds ?? new List<string>(),
+                request.Label,
+                new PlacementActor(http.UserId(), http.AdminName()),
+                ct);
+            AddPlacementAuditEvent(db, http, "PlacementAudioVariantMade", "PlacementAudio", variant.VariantId, clock.GetUtcNow(),
+                new { assetId, variantId = variant.VariantId, accent = variant.Accent, voices = variant.Voices.Count });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(variant);
+        }).WithAdminWrite("AdminReviewOps").RequireRateLimiting("PerUserWrite");
+
+        adminPlacement.MapPost("/audio/variants/{variantId}/state", async Task<IResult> (
+            HttpContext http, LearnerDbContext db, TimeProvider clock, PlacementAudioStudioService studio,
+            string variantId, [FromBody] PlacementAudioStateRequest request, CancellationToken ct) =>
+        {
+            var variant = await studio.SetStatusAsync(
+                variantId,
+                request.Status ?? string.Empty,
+                request.Listened ?? false,
+                new PlacementActor(http.UserId(), http.AdminName()),
+                ct);
+            AddPlacementAuditEvent(db, http, "PlacementAudioVariantReviewed", "PlacementAudio", variantId, clock.GetUtcNow(),
+                new { variantId, assetId = variant.AssetId, status = variant.Status, accent = variant.Accent });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(variant);
+        }).WithAdminWrite("AdminReviewOps");
+
+        adminPlacement.MapGet("/audio/variants/{variantId}/content", async Task<IResult> (
+            PlacementAudioStudioService studio, string variantId, CancellationToken ct) =>
+        {
+            var (bytes, contentType) = await studio.ReadVariantAsync(variantId, ct);
+            return Results.File(bytes, contentType, enableRangeProcessing: true);
+        }).WithAdminRead("AdminReviewOps");
 
         // ── Extra-time accommodations (admin-approved only) ─────────────
         // Candidates cannot enable extra time themselves; an admin grants it
@@ -862,6 +977,12 @@ public sealed record PlacementSpeakingSubmitRequest(string? StoragePath, int? Up
 /// telemetry the browser adds to a submission (a timer auto-submit; failed server autosaves).</summary>
 public sealed record PlacementWritingTextRequest(string Text, bool? AutoSubmitted = null, int? AutosaveErrors = null);
 public sealed record PlacementTelemetryRequest(string? SessionId, List<PlacementClientEvent>? Events);
+/// <summary>Admin request to switch one content pack on or off for new attempts.</summary>
+public sealed record PlacementPackStateRequest(bool Enabled, string? Reason);
+/// <summary>Admin request to make another recording of a script in a chosen accent and voices.</summary>
+public sealed record PlacementAudioGenerateRequest(string? Accent, List<string>? VoiceIds, string? Label);
+/// <summary>Admin request to approve, reject or return an audio variant to pending. Approval needs Listened.</summary>
+public sealed record PlacementAudioStateRequest(string? Status, bool? Listened);
 public sealed record PlacementUnitTechnicalRequest(string? Reason)
 {
     /// <summary>Mirrors the engine's accepted reasons; anything else is

@@ -1,0 +1,53 @@
+{
+  "note": "Content packs sit beside the approved pilot bank and never edit it. Each pack is checked as a whole when the server starts (checksum, unique ids, a key for every item, options, stimuli, task sets); one problem skips the whole pack and the reasons show on Admin > Placement. sha256 is the hash of the pack file with carriage returns removed.",
+  "packs": [
+    {
+      "pack_id": "ls-blueprint-1",
+      "file": "ls-blueprint-1.json",
+      "sha256": "e7009c9dabac66db6da03370e190616f9442746ac7b2d16c27d3a30fca7a6895",
+      "title": "Language Systems blueprint coverage",
+      "purpose": "Adds the constructs the pilot bank did not test (articles, agreement, questions and negatives, countability, reported speech, word formation, ellipsis, clefts, register and more) and gives every band a second non-overlapping confirmation block for retests. Grammar and vocabulary stay a diagnostic and never a fifth skill.",
+      "authored": "2026-10-21",
+      "author": "Claude (AI-authored pilot content)",
+      "review": {
+        "key_rationale": "author_checked",
+        "bias_cultural": "author_checked",
+        "audio_qc": "not_applicable",
+        "expert_signoff": "pending",
+        "notes": "The author checked every key against its stem and wrote the rationale, then an independent reviewer audited every item for a second defensible answer, band fit and bias, and the findings were applied. No human expert has reviewed this pack and nothing in it is calibrated: difficulty is by authoring intent only, like the pilot bank."
+      }
+    },
+    {
+      "pack_id": "rd-parallel-1",
+      "file": "rd-parallel-1.json",
+      "sha256": "db1bb7b24bf775c8a3c102f9b819389d17d7084e595cf62fcb489c37cd04d8a7",
+      "title": "Reading parallel forms",
+      "purpose": "Two more texts (four questions) at every band, so a retest meets different passages, and more gist, cohesion, inference and stance evidence where the pilot bank had little.",
+      "authored": "2026-10-21",
+      "author": "Claude (AI-authored pilot content)",
+      "review": {
+        "key_rationale": "author_checked",
+        "bias_cultural": "author_checked",
+        "audio_qc": "not_applicable",
+        "expert_signoff": "pending",
+        "notes": "The author checked every key against its text and wrote the rationale, then an independent reviewer audited every item and the findings were applied. No human expert has reviewed this pack and nothing in it is calibrated."
+      }
+    },
+    {
+      "pack_id": "wrt-form-b",
+      "file": "wrt-form-b.json",
+      "sha256": "007495d09d22c14c6c2c585828666708debb35fbe161b727a665c32cf5946fd1",
+      "title": "Writing task set B",
+      "purpose": "A second complete set of the three scored Writing tasks for every route, so a retest is served different tasks. Task types, weights and the evidence rules are unchanged.",
+      "authored": "2026-10-21",
+      "author": "Claude (AI-authored pilot content)",
+      "review": {
+        "key_rationale": "not_applicable",
+        "bias_cultural": "author_checked",
+        "audio_qc": "not_applicable",
+        "expert_signoff": "pending",
+        "notes": "Prompts are profession-neutral, supply any source text they refer to, and were audited by an independent reviewer whose findings were applied. No human expert has reviewed this pack and nothing in it is calibrated."
+      }
+    }
+  ]
+}

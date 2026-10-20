@@ -57,6 +57,8 @@ public sealed partial class PlacementProductiveService
     private readonly PlacementSeedBankProvider _banks;
     private readonly IPlacementRatingService _ratingService;
     private readonly IPlacementRecordingStore _recordings;
+    private readonly IPlacementPackGate _packGate;
+    private readonly PlacementAudioCatalog _audioCatalog;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly TimeProvider _clock;
     private readonly ILogger<PlacementProductiveService> _logger;
@@ -66,6 +68,8 @@ public sealed partial class PlacementProductiveService
         PlacementSeedBankProvider banks,
         IPlacementRatingService rating,
         IPlacementRecordingStore recordings,
+        IPlacementPackGate packGate,
+        PlacementAudioCatalog audioCatalog,
         IServiceScopeFactory scopeFactory,
         TimeProvider clock,
         ILogger<PlacementProductiveService> logger)
@@ -74,6 +78,8 @@ public sealed partial class PlacementProductiveService
         _banks = banks;
         _ratingService = rating;
         _recordings = recordings;
+        _packGate = packGate;
+        _audioCatalog = audioCatalog;
         _scopeFactory = scopeFactory;
         _clock = clock;
         _logger = logger;
@@ -342,6 +348,23 @@ public sealed partial class PlacementProductiveService
         };
     }
 
+    /// <summary>The prompt recording this attempt hears for a task: an approved accent variant of it, else the
+    /// shipped recording; null when the task has none.</summary>
+    private PlacementTaskAudio? PromptAudioForAttempt(PlacementSeedBank bank, string taskId, string sessionId)
+    {
+        var shipped = PromptAudioFor(bank, taskId);
+        if (shipped == null)
+        {
+            return null;
+        }
+        var choice = _audioCatalog.ChooseFor(taskId, sessionId, shipped.DurationSec > 0.0 ? shipped.DurationSec : null);
+        return new PlacementTaskAudio
+        {
+            StoragePath = "/api/media/audio/" + choice.FileName,
+            DurationSec = choice.DurationSec ?? shipped.DurationSec,
+        };
+    }
+
     public async Task<List<PlacementSpeakingTask>> GetSpeakingTasksAsync(string sessionId, CancellationToken ct)
     {
         var bank = _banks.Bank;
@@ -399,7 +422,7 @@ public sealed partial class PlacementProductiveService
             candidate.ResponseTotal = routeTasks.Count;
             // Prompt first: it reads the script, which the clone has already dropped.
             candidate.Prompt = CandidateSpeakingPrompt(task);
-            candidate.Audio = PromptAudioFor(bank, task.TaskId);
+            candidate.Audio = PromptAudioForAttempt(bank, task.TaskId, session.SessionId);
             if (!task.CandidateSeesText && candidate.Audio == null)
             {
                 _logger.LogError(
@@ -596,7 +619,113 @@ public sealed partial class PlacementProductiveService
         };
     }
 
+    /// <summary>A Speaking response whose recording is not on the server (both attempts are used, yet no
+    /// stored file can be submitted). The candidate must never be stuck on it: the response is closed as
+    /// an honest unusable response queued for a person - never a guessed score - and the assessment goes
+    /// on. A stored recording is never discarded this way; it must be submitted. Attempts that failed in
+    /// the browser never reach the server, so it cannot count them: the screen offers this only once
+    /// both are used, and misuse costs only the caller's own response (queued, at most once per task).</summary>
+    public async Task<PlacementSubmissionResult> ReportSpeakingRecordingUnavailableAsync(
+        string sessionId,
+        string taskId,
+        CancellationToken ct)
+    {
+        var session = await MutateIfAsync(
+            sessionId,
+            s =>
+            {
+                var spk = s.SpkState;
+                if (!spk.TaskIds.Contains(taskId))
+                {
+                    throw PlacementEngineException.Invalid("This task is not part of your Speaking assessment.");
+                }
+                if (spk.SubmittedTasks.Contains(taskId))
+                {
+                    throw PlacementEngineException.Conflict("task already submitted");
+                }
+                if (spk.Uploads.TryGetValue(taskId, out var stored) && stored.Count > 0)
+                {
+                    throw PlacementEngineException.Invalid("A saved recording exists for this response - submit it instead.");
+                }
+
+                s.StateVersion += 1;
+                spk.SubmittedTasks.Add(taskId);
+                var meta = MetaFor(spk, taskId);
+                meta.SubmittedAt = Now();
+                if (spk.SubmittedTasks.Count >= Math.Min(spk.TaskIds.Count, SpeakingCompleteCap))
+                {
+                    spk.Status = "complete";
+                    spk.CompletedAt ??= Now();
+                }
+                return true;
+            },
+            ct);
+
+        var route = session.SpkState.Route ?? session.ProductiveRoute ?? PlacementRoutes.B1B2;
+        var rating = BuildPendingReview(sessionId, taskId, PlacementModules.Speaking, route);
+        rating.UnusableReason = "recording_unavailable";
+        rating.Rationale = "The recording for this response could not be found, so it is queued for human review.";
+        rating.Flags = new List<string> { "recording_unavailable" };
+        NormalizeRating(rating, sessionId, taskId, PlacementModules.Speaking, route);
+
+        var added = await AppendRatingAsync(sessionId, taskId, PlacementModules.Speaking, rating, ct);
+        if (added)
+        {
+            _logger.LogWarning(
+                "Placement speaking recording unavailable: session {SessionId} task {TaskId}; queued for human review",
+                sessionId, taskId);
+            await PushRatingFlagAsync(sessionId, taskId, PlacementModules.Speaking, rating, ct);
+        }
+
+        return new PlacementSubmissionResult
+        {
+            Accepted = true,
+            TaskId = taskId,
+            Status = "unusable_queued_for_review",
+            Usable = false,
+            RatingId = rating.RatingId,
+        };
+    }
+
     // ── Writing ──────────────────────────────────────────────────────────────
+
+    /// <summary>The scored Writing tasks one attempt is served: ONE complete set of the route's tasks
+    /// ("A" is the pilot bank; "B", ... come from content packs the attempt may use). Bank order, so
+    /// the task types keep the order functional, mediation, extended.</summary>
+    private static List<PlacementWritingTask> WritingTasksForAttempt(PlacementSeedBank bank, PlacementSessionState session, string route)
+    {
+        var form = string.IsNullOrEmpty(session.WrtState.Form) ? PlacementForms.Default : session.WrtState.Form;
+        return bank.WritingTasks
+            .Where(t => t.ScoredInWritingLevel
+                && string.Equals(t.Route, route, StringComparison.Ordinal)
+                && string.Equals(t.FormOrDefault, form, StringComparison.Ordinal)
+                && session.AllowsPack(t.PackId))
+            .ToList();
+    }
+
+    /// <summary>Choose the Writing set for a new attempt: the set whose tasks this candidate has met least
+    /// in their recent earlier attempts (so a retest sees different tasks), the pilot set first. An
+    /// attempt that predates sets and already has tasks keeps the set those tasks belong to.</summary>
+    internal static string ChooseWritingForm(PlacementSeedBank bank, PlacementSessionState session, string route)
+    {
+        var wrt = session.WrtState;
+        if (wrt.TaskIds.Count > 0)
+        {
+            var issued = bank.WritingTasks.FirstOrDefault(t => string.Equals(t.TaskId, wrt.TaskIds[0], StringComparison.Ordinal));
+            return issued?.FormOrDefault ?? PlacementForms.Default;
+        }
+
+        var sets = bank.WritingTasks
+            .Where(t => t.ScoredInWritingLevel
+                && string.Equals(t.Route, route, StringComparison.Ordinal)
+                && session.AllowsPack(t.PackId))
+            .GroupBy(t => t.FormOrDefault, StringComparer.Ordinal)
+            .Select(g => new { Form = g.Key, Seen = g.Count(t => session.PriorSeenTaskIds.Contains(t.TaskId)) })
+            .OrderBy(x => x.Seen)
+            .ThenBy(x => x.Form, StringComparer.Ordinal)
+            .ToList();
+        return sets.Count > 0 ? sets[0].Form : PlacementForms.Default;
+    }
 
     public async Task<List<PlacementWritingTask>> GetWritingTasksAsync(string sessionId, CancellationToken ct)
     {
@@ -624,10 +753,14 @@ public sealed partial class PlacementProductiveService
                     wrt.StartedAt = Now();
                     changed = true;
                 }
-                var ids = bank.WritingTasks
-                    .Where(t => string.Equals(t.Route, routeNow, StringComparison.Ordinal) && t.ScoredInWritingLevel)
-                    .Select(t => t.TaskId)
-                    .ToList();
+                // ONE complete set of the route's tasks, chosen once and kept: a reload or another device
+                // always gets the same tasks, and a retest is served the set it has not met.
+                if (string.IsNullOrEmpty(wrt.Form))
+                {
+                    wrt.Form = ChooseWritingForm(bank, s, routeNow);
+                    changed = true;
+                }
+                var ids = WritingTasksForAttempt(bank, s, routeNow).Select(t => t.TaskId).ToList();
                 if (!wrt.TaskIds.SequenceEqual(ids))
                 {
                     wrt.TaskIds = ids;
@@ -644,12 +777,8 @@ public sealed partial class PlacementProductiveService
         // Only the scored tasks are delivered: the unscored integrated diagnostic has
         // no produced audio yet and its prompt would spell out the transcription
         // target. The evidence rules score the same set.
-        foreach (var task in bank.WritingTasks)
+        foreach (var task in WritingTasksForAttempt(bank, session, route))
         {
-            if (!string.Equals(task.Route, route, StringComparison.Ordinal) || !task.ScoredInWritingLevel)
-            {
-                continue;
-            }
             if (session.WrtState.SubmittedTasks.Contains(task.TaskId))
             {
                 continue;

@@ -106,6 +106,13 @@ public static class PlacementRoutes
     public static string UpperBand(string route) => PlacementBands.FromIndex(Math.Max(0, Index(route)) + 1) ?? PlacementBands.B2;
 }
 
+/// <summary>Task sets of the productive parts. The pilot bank is set "A"; an alternate complete set of a
+/// route's tasks (set "B", ...) comes from a content pack so a retest does not meet the same tasks.</summary>
+public static class PlacementForms
+{
+    public const string Default = "A";
+}
+
 public static class PlacementModules
 {
     public const string LanguageSystems = "LS";
@@ -212,6 +219,9 @@ public sealed class PlacementObjectiveItem
     [JsonPropertyName("topic_family")] public string? TopicFamily { get; set; }
     [JsonPropertyName("locator_candidate")] public bool LocatorCandidate { get; set; }
     [JsonPropertyName("stimulus_id")] public string? StimulusId { get; set; }
+    /// <summary>The content pack this item came from; null for the pilot bank. Set by the pack loader,
+    /// never read from JSON.</summary>
+    [JsonIgnore] public string? PackId { get; set; }
 }
 
 public sealed class PlacementReadingStimulus
@@ -224,6 +234,8 @@ public sealed class PlacementReadingStimulus
     [JsonPropertyName("text")] public string Text { get; set; } = string.Empty;
     [JsonPropertyName("word_count")] public int WordCount { get; set; }
     [JsonPropertyName("item_ids")] public List<string> ItemIds { get; set; } = new();
+    /// <summary>The content pack this stimulus came from; null for the pilot bank.</summary>
+    [JsonIgnore] public string? PackId { get; set; }
 }
 
 /// <summary>Listening stimulus, admin shape: the script (<c>text</c>) is server-only.</summary>
@@ -240,6 +252,8 @@ public sealed class PlacementListeningStimulus
     [JsonPropertyName("target_wpm")] public int TargetWpm { get; set; }
     [JsonPropertyName("word_count")] public int WordCount { get; set; }
     [JsonPropertyName("est_duration_sec")] public double EstDurationSec { get; set; }
+    /// <summary>The content pack this stimulus came from; null for the pilot bank.</summary>
+    [JsonIgnore] public string? PackId { get; set; }
 }
 
 public sealed class PlacementTaskAudio
@@ -324,6 +338,15 @@ public sealed class PlacementWritingTask
     [JsonPropertyName("scored_in_writing_level")] public bool ScoredInWritingLevel { get; set; }
     [JsonPropertyName("topic_family")] public string? TopicFamily { get; set; }
     [JsonPropertyName("timeLimitSeconds")] public int TimeLimitSeconds { get; set; } = 300;
+    /// <summary>Which complete set of the route's tasks this one belongs to. The pilot bank is one set
+    /// (null reads as "A"); an alternate set ("B", ...) lets a retest see different tasks. A session
+    /// is served ONE set, so the task types, weights and evidence rules are unchanged. Never sent to
+    /// the candidate.</summary>
+    [JsonPropertyName("form")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Form { get; set; }
+    /// <summary>The content pack this task came from; null for the pilot bank.</summary>
+    [JsonIgnore] public string? PackId { get; set; }
     [JsonPropertyName("audio_script")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? AudioScript { get; set; }
@@ -350,8 +373,13 @@ public sealed class PlacementWritingTask
     {
         var copy = (PlacementWritingTask)MemberwiseClone();
         copy.AudioScript = null;
+        copy.Form = null;
         return copy;
     }
+
+    /// <summary>The set this task belongs to: "A" when the seed names none.</summary>
+    [JsonIgnore]
+    public string FormOrDefault => string.IsNullOrWhiteSpace(Form) ? PlacementForms.Default : Form!;
 }
 
 public sealed class PlacementRestrictedKey
@@ -687,6 +715,10 @@ public sealed class PlacementProductiveState
     /// <summary>When the part was first opened / when its last task was submitted.</summary>
     [JsonPropertyName("started_at")] public string? StartedAt { get; set; }
     [JsonPropertyName("completed_at")] public string? CompletedAt { get; set; }
+    /// <summary>The task set ("A", "B", ...) this attempt was served; chosen once, so a reload or another
+    /// device always gets the same tasks. Null until the part is first opened (and on attempts that
+    /// predate task sets, which were all set "A").</summary>
+    [JsonPropertyName("form")] public string? Form { get; set; }
 
     public static PlacementProductiveState Create(string module) => new() { Module = module };
 }
@@ -754,8 +786,23 @@ public sealed class PlacementSessionState
     [JsonPropertyName("spk_state")] public PlacementProductiveState SpkState { get; set; } = PlacementProductiveState.Create(PlacementModules.Speaking);
     [JsonPropertyName("wrt_state")] public PlacementProductiveState WrtState { get; set; } = PlacementProductiveState.Create(PlacementModules.Writing);
     [JsonPropertyName("productive_route")] public string? ProductiveRoute { get; set; }
+    /// <summary>Item ids this candidate met in their recent earlier attempts. A retest prefers items that
+    /// are NOT in this set (low overlap between forms); it is a preference only, so a thin band still
+    /// delivers and never substitutes another band.</summary>
+    [JsonPropertyName("prior_seen_item_ids")] public HashSet<string> PriorSeenItemIds { get; set; } = new();
+    /// <summary>Speaking / Writing task ids met in recent earlier attempts (same preference for alternates).</summary>
+    [JsonPropertyName("prior_seen_task_ids")] public HashSet<string> PriorSeenTaskIds { get; set; } = new();
+    /// <summary>Content packs that were switched on when this attempt started; items from any other pack
+    /// are never served to it. Null on attempts that predate packs, which therefore use the pilot bank
+    /// alone and are not changed mid-way.</summary>
+    [JsonPropertyName("active_pack_ids")] public List<string>? ActivePackIds { get; set; }
     [JsonPropertyName("result_report")] public PlacementResultReport? ResultReport { get; set; }
     [JsonPropertyName("previous_reports")] public List<PlacementResultReport> PreviousReports { get; set; } = new();
+
+    /// <summary>True when an item or task that came from <paramref name="packId"/> may be served to this
+    /// attempt. The pilot bank (no pack) always may.</summary>
+    public bool AllowsPack(string? packId) =>
+        packId == null || (ActivePackIds != null && ActivePackIds.Contains(packId));
 
     public PlacementObjectiveState? ObjectiveState(string module) => module switch
     {

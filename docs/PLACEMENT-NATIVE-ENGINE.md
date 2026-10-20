@@ -233,6 +233,50 @@ communication, cohesion inside organisation, register inside `mechanics_register
 - **No benchmark was run** for the new traits (decision of record): the rubric is anchored by wording only, confidence
   stays Low or Moderate, and rubric anchoring against human-rated benchmarks stays on the deferred calibration list.
 
+### 6B. Content packs, task sets, low-overlap retests and exposure (second closure pass, 2026-10-21)
+
+The approved pilot bank above is never edited to grow it. New content ships as a **pack** under
+`Data/Placement/packs/`: one JSON file per pack, listed in `packs/index.json` with its SHA-256 (carriage returns
+removed, the same rule as the seed manifest), a purpose and the author's review record.
+
+| Piece | Behaviour |
+|---|---|
+| Loading | `PlacementPackLoader` validates each pack **as a whole** at first use: checksum, unique ids, a key and a rationale for every item, 3-5 distinct options, the key among them and equal to `answer_text`, module/prefix agreement (`LS-`, `RD-`, `LSN-`), a sub-skill mapping for every Reading/Listening evidence focus, stimulus-to-item links, and (Writing) exactly one task of each pilot type per route and set. **One problem skips the whole pack** and the reasons show on Admin > Placement; the pilot bank keeps serving and a pack can never make the engine "not ready". |
+| Isolation | Items and tasks carry `PackId`. A session stores the packs that were on when it started (`ActivePackIds`); it is never served any other pack. A session that predates packs (`null`) uses the pilot bank only, so nothing changes mid-attempt and a finished result is never re-derived from different content. |
+| Switch | Admin > Placement > Content packs: **Switch off / on for new attempts** (`POST /v1/admin/placement/packs/{id}/state`, audited). It writes a `FeatureFlags` row `placement_pack_<id>`; no row means on; an unreadable flag table means off (pilot bank only). |
+| Review record | Every pack declares `key_rationale`, `bias_cultural`, `audio_qc` and `expert_signoff`. The three shipped packs are **AI-authored pilot content**: keys and rationales were checked by their author and by a second reviewer pass; **no human expert has signed them off** (`expert_signoff: pending`) and nothing is calibrated. The page shows this. |
+| Shipped packs | `ls-blueprint-1` (54 Language Systems items: every construct of the specification's blueprint, 8 more at each of A1-C2 except B1 (9), and 5 more at Pre-A1, so each band holds two non-overlapping confirmation blocks); `rd-parallel-1` (14 Reading texts / 28 questions, two more texts at every band, with extra gist, cohesion, inference and stance evidence); `wrt-form-b` (a second complete set of the three scored Writing tasks for every route); not yet shipped: `lsn-parallel-1` (14 Listening recordings / 28 questions, written; an independent audit on 21 Oct found answer-length tells, cross-question leaks and weak distractors, which are being fixed first). When it ships it is **held back until a person has listened to a generated clip of each recording and approved it**, see 6C. |
+| Quality control | Each pack was written by the AI author, then audited by an independent reviewer who solved every item blind and looked for a second defensible answer, a wrong key, missing source text, band mismatches, regional vocabulary and bias; every finding was applied before shipping. That is a second pair of eyes, **not** an expert review. |
+| Writing sets | `form` on a task ("A" = pilot). The set is chosen once per attempt (`wrt.Form`): the set whose tasks the candidate met least in their recent attempts, the pilot set first; a reload or another device always gets the same set. Task types, weights and evidence rules are unchanged. Speaking has one fixed set per route (its audio-dependent tasks need produced prompt audio, see 6C). |
+| Low-overlap retests | At session creation the candidate's latest 3 attempts inside 180 days contribute the item and task ids they met (`PriorSeenItemIds`, `PriorSeenTaskIds`). Selection prefers items and stimuli that are **not** in that set, then the least exposed. It is a preference: a thin band still delivers and never borrows another band. |
+| Exposure cap | `PlacementExposureWorker` rebuilds the item-exposure ledger every 15 minutes from the persisted attempts of the last 60 days, so ordering survives a deploy and both blue/green slots. The admin page shows attempts counted, never-served items and **hot** items (met by 35 percent or more of the attempts once 20 attempts back the figure). |
+| Same-stimulus units | A Reading or Listening confirmation unit now takes the next item and then only its stimulus-mates, so one unit never mixes items of two texts or clips (a latent defect of the pilot engine: the unit showed only the last item's text). |
+
+Self-check (Admin > Placement) gained: packs loaded, a seen Reading stimulus is not chosen again while an unseen one
+exists, the Writing set rotates for a candidate who met set A, and the audio-variant choice.
+
+### 6C. Audio variants and accents (second closure pass, 2026-10-21)
+
+The shipped recordings are one machine voice. The specification asks for varied, internationally understandable
+accents on the operational audio. **Admin > Placement > Listening audio and accents** makes another recording of the
+**same script** in a chosen accent with chosen synthetic voices (ElevenLabs, the platform's existing text-to-speech
+provider and the key already under Admin > Voice design), on an admin click only. A conversation is voiced by two
+voices (speaker A and B), a monologue or a prompt by one. A new clip is **pending**; a person listens to the whole clip
+and approves it (the server refuses approval without the "I listened" confirmation). Only **approved** clips are ever
+played: each attempt hears one approved clip of a recording, chosen by a stable hash of the attempt and the recording
+(a reload plays the same clip; the clip's own duration drives the unit time budget). A recording with no approved clip
+keeps its shipped audio. Clips and the review index live in the platform file storage
+(`placement/audio-variants/...`), never in git or the database. Covers the 21 Listening stimuli and the Speaking
+prompts that are heard. Scoring is unchanged: grading assesses intelligibility and communication, never an accent.
+
+A **pack Listening recording** (the planned `lsn-parallel-1`) has no shipped audio. It is held back, never served silent, until an
+approved clip of it exists, and then the same mechanism serves it (the clip's own duration drives its time budget).
+So the Listening parallel forms switch on recording by recording as clips are approved.
+
+What is **not** done by code: choosing the accents and voices, listening to the clips and approving them (a person
+must), and alternate **Speaking** sets (48 tasks, 24 of which need produced prompt audio and a Speaking-specific
+authoring and benchmark pass) - Speaking keeps one fixed set per route.
+
 ## 7. Journey gap analysis (brief section 6 format; final PASS / FAIL table: `docs/PLACEMENT-CLOSURE-2026-10-20.md`)
 
 | Area | Status | Detail |
@@ -312,8 +356,17 @@ self-check* in Admin > Placement and confirm it is all green.
 
 ## 10. Deferred - calibration (a separate evidence programme, must not delay launch)
 
-Item difficulty and discrimination, reliability and error, exposure analysis, CEFR standard setting, response-time
-analysis, DIF / fairness, productive-score agreement with human benchmarks (including anchoring the six-trait rubric),
-parallel forms and retest pools, accent-variety audio (current audio is offline flite voices), external exam linking, and
-the move from pilot to a global adaptive bank. Until then: "indicative placement estimate", "diagnostic profile",
-confidence Low or Moderate, no stronger validation claim. The closure specification itself marks these DEFER.
+Item difficulty and discrimination, reliability and error, exposure analysis against real traffic, CEFR standard
+setting, response-time analysis, DIF / fairness, productive-score agreement with human benchmarks (including anchoring
+the six-trait rubric), external exam linking, and the move from pilot to a global adaptive bank. Until then:
+"indicative placement estimate", "diagnostic profile", confidence Low or Moderate, no stronger validation claim. The
+closure specification itself marks these DEFER (they need field data a developer cannot produce).
+
+**Closed in the second pass (2026-10-21), no longer deferred:** the Language Systems blueprint coverage, Reading and
+Writing parallel forms, the low-overlap retest policy and exposure cap (6B), and the accent-variety audio mechanism (6C).
+
+**Still open after the second pass, and why:** (1) an expert sign-off of the three packs (`expert_signoff: pending`);
+(2) Listening stimuli and Speaking prompt audio in more accents: the mechanism exists, but choosing voices, listening
+to the clips and approving them is a person's job; (3) alternate **Speaking** sets and new **Listening** stimuli, which
+need produced prompt audio first; (4) the real-device UAT and the measured production figures (latency, cost), which
+need real attempts.

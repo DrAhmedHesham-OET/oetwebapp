@@ -1,0 +1,218 @@
+using System.Text;
+using System.Text.Json.Serialization;
+using OetLearner.Api.Services.Content;
+
+namespace OetLearner.Api.Services.Placement.Engine;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Audio variants (closure specification sections 5 and 12: accent diversity).
+//
+// The shipped Listening and Speaking-prompt recordings are machine-voiced in one voice. A VARIANT is
+// another recording of the SAME script (same words, same questions) in a different, legitimate accent.
+// Variants are made on the admin page (Admin > Placement > Listening audio and accents), listened to by a
+// person and approved there; only APPROVED variants are ever served. An attempt hears one approved variant
+// of each asset, chosen by a stable hash of the attempt and the asset, so a reload plays the same clip.
+// An asset with no approved variant keeps its shipped recording. Scoring is unchanged: it grades
+// intelligibility and communication, never an accent.
+//
+// Variants live in the platform file storage (never in git, never in the database): the audio under
+// placement/audio-variants/{asset}/{variant}.wav and a small index with the review state.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// <summary>Review state of an audio variant.</summary>
+public static class PlacementAudioStatus
+{
+    public const string Pending = "pending";
+    public const string Approved = "approved";
+    public const string Rejected = "rejected";
+
+    public static bool IsValid(string? value) => value is Pending or Approved or Rejected;
+}
+
+public sealed class PlacementAudioVariant
+{
+    [JsonPropertyName("variant_id")] public string VariantId { get; set; } = string.Empty;
+    /// <summary>The Listening stimulus id (LSN-...) or Speaking task id (SPK-...) the recording belongs to.</summary>
+    [JsonPropertyName("asset_id")] public string AssetId { get; set; } = string.Empty;
+    /// <summary>A short plain label such as "British" or "Indian".</summary>
+    [JsonPropertyName("accent")] public string Accent { get; set; } = string.Empty;
+    [JsonPropertyName("label")] public string? Label { get; set; }
+    /// <summary>The synthetic voice ids used (one per speaker).</summary>
+    [JsonPropertyName("voices")] public List<string> Voices { get; set; } = new();
+    [JsonPropertyName("storage_key")] public string StorageKey { get; set; } = string.Empty;
+    [JsonPropertyName("content_type")] public string ContentType { get; set; } = "audio/wav";
+    [JsonPropertyName("extension")] public string Extension { get; set; } = "wav";
+    [JsonPropertyName("duration_sec")] public double DurationSec { get; set; }
+    [JsonPropertyName("size_bytes")] public long SizeBytes { get; set; }
+    /// <summary>pending | approved | rejected.</summary>
+    [JsonPropertyName("status")] public string Status { get; set; } = PlacementAudioStatus.Pending;
+    [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = string.Empty;
+    [JsonPropertyName("created_by")] public string? CreatedBy { get; set; }
+    [JsonPropertyName("reviewed_at")] public string? ReviewedAt { get; set; }
+    [JsonPropertyName("reviewed_by")] public string? ReviewedBy { get; set; }
+}
+
+public sealed class PlacementAudioIndex
+{
+    [JsonPropertyName("variants")] public List<PlacementAudioVariant> Variants { get; set; } = new();
+}
+
+/// <summary>The recording one attempt hears for one asset: the file name under /api/media/audio/, its
+/// duration, and (for a variant) which one it is.</summary>
+public sealed record PlacementAudioChoice(string FileName, double? DurationSec, string? VariantId, string? Accent);
+
+/// <summary>An audio file the learner endpoint serves: a path on disk (the shipped recordings) or the bytes of
+/// an approved variant from the platform file storage.</summary>
+public sealed record PlacementAudioFile(string? Path, byte[]? Bytes, string ContentType);
+
+public sealed class PlacementAudioCatalog
+{
+    public const string IndexKey = "placement/audio-variants/index.json";
+
+    private readonly IFileStorage _storage;
+    private readonly ILogger<PlacementAudioCatalog> _logger;
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private volatile IReadOnlyList<PlacementAudioVariant> _variants = Array.Empty<PlacementAudioVariant>();
+
+    public PlacementAudioCatalog(IFileStorage storage, ILogger<PlacementAudioCatalog> logger)
+    {
+        _storage = storage;
+        _logger = logger;
+    }
+
+    /// <summary>The variants as last read from storage (every status).</summary>
+    public IReadOnlyList<PlacementAudioVariant> Snapshot() => _variants;
+
+    public PlacementAudioVariant? Find(string variantId) =>
+        _variants.FirstOrDefault(v => string.Equals(v.VariantId, variantId, StringComparison.Ordinal));
+
+    /// <summary>True when the asset has at least one approved variant. An asset whose shipped recording is
+    /// missing or unhealthy (a pack stimulus that has no audio yet) is served once a clip is approved.</summary>
+    public bool HasApproved(string assetId) =>
+        _variants.Any(v => string.Equals(v.AssetId, assetId, StringComparison.Ordinal)
+            && string.Equals(v.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal));
+
+    /// <summary>The recording an attempt hears: one APPROVED variant chosen by a stable hash of the attempt and
+    /// the asset, else the shipped recording. Pure: the same inputs always give the same clip.</summary>
+    public static PlacementAudioChoice Choose(
+        IReadOnlyList<PlacementAudioVariant> variants,
+        string assetId,
+        string sessionId,
+        double? originalDurationSec)
+    {
+        var approved = variants
+            .Where(v => string.Equals(v.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal)
+                && string.Equals(v.AssetId, assetId, StringComparison.Ordinal))
+            .OrderBy(v => v.VariantId, StringComparer.Ordinal)
+            .ToList();
+        if (approved.Count == 0)
+        {
+            return new PlacementAudioChoice(assetId + ".mp3", originalDurationSec, null, null);
+        }
+
+        var chosen = approved[(int)(StableHash(sessionId + "|" + assetId) % (uint)approved.Count)];
+        return new PlacementAudioChoice(
+            assetId + "~" + chosen.VariantId + "." + chosen.Extension,
+            chosen.DurationSec > 0.0 ? chosen.DurationSec : originalDurationSec,
+            chosen.VariantId,
+            chosen.Accent);
+    }
+
+    public PlacementAudioChoice ChooseFor(string assetId, string sessionId, double? originalDurationSec) =>
+        Choose(_variants, assetId, sessionId, originalDurationSec);
+
+    /// <summary>FNV-1a over the text: stable across runs and processes (unlike string.GetHashCode).</summary>
+    private static uint StableHash(string text)
+    {
+        var hash = 2166136261u;
+        foreach (var ch in text)
+        {
+            hash ^= ch;
+            hash *= 16777619u;
+        }
+        return hash;
+    }
+
+    /// <summary>Re-read the index (the other blue/green slot may have changed it).</summary>
+    public async Task RefreshAsync(CancellationToken ct)
+    {
+        // Under the write lock, so a refresh never opens the index while this process is rewriting it.
+        await _writeLock.WaitAsync(ct);
+        try
+        {
+            _variants = await ReadIndexAsync(ct);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    private async Task<List<PlacementAudioVariant>> ReadIndexAsync(CancellationToken ct)
+    {
+        if (!await _storage.ExistsAsync(IndexKey, ct))
+        {
+            return new List<PlacementAudioVariant>();
+        }
+
+        await using var stream = await _storage.OpenReadAsync(IndexKey, ct);
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, ct);
+        var index = PlacementJson.Deserialize<PlacementAudioIndex>(Encoding.UTF8.GetString(buffer.ToArray()));
+        return index?.Variants ?? new List<PlacementAudioVariant>();
+    }
+
+    /// <summary>Read-modify-write of the shared index under a lock, re-reading it first so a change made by
+    /// the other slot is not overwritten. The mutator may throw to abort without writing.</summary>
+    public async Task<T> MutateAsync<T>(Func<List<PlacementAudioVariant>, T> mutate, CancellationToken ct)
+    {
+        await _writeLock.WaitAsync(ct);
+        try
+        {
+            var list = await ReadIndexAsync(ct);
+            var result = mutate(list);
+            var json = PlacementJson.Serialize(new PlacementAudioIndex { Variants = list });
+            using var body = new MemoryStream(Encoding.UTF8.GetBytes(json));
+            await _storage.WriteAsync(IndexKey, body, ct);
+            _variants = list.ToList();
+            _logger.LogInformation("Placement audio index written: {Count} variant(s).", list.Count);
+            return result;
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    /// <summary>The bytes of a variant, or null when it does not exist, belongs to another asset, is not
+    /// approved (when <paramref name="approvedOnly"/>) or its file is gone.</summary>
+    public async Task<(byte[] Bytes, string ContentType)?> ReadAsync(
+        string variantId,
+        string? assetId,
+        bool approvedOnly,
+        CancellationToken ct)
+    {
+        var variant = Find(variantId);
+        if (variant == null)
+        {
+            return null;
+        }
+        if (assetId != null && !string.Equals(variant.AssetId, assetId, StringComparison.Ordinal))
+        {
+            return null;
+        }
+        if (approvedOnly && !string.Equals(variant.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal))
+        {
+            return null;
+        }
+        if (!await _storage.ExistsAsync(variant.StorageKey, ct))
+        {
+            return null;
+        }
+
+        await using var stream = await _storage.OpenReadAsync(variant.StorageKey, ct);
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, ct);
+        return (buffer.ToArray(), variant.ContentType);
+    }
+}

@@ -17,6 +17,7 @@ public sealed class PlacementGateway(
     PlacementProductiveService productive,
     IPlacementRatingService rating,
     PlacementSeedBankProvider banks,
+    PlacementAudioCatalog audioCatalog,
     TimeProvider clock,
     ILogger<PlacementGateway> logger)
 {
@@ -220,6 +221,17 @@ public sealed class PlacementGateway(
             return Doc(await productive.SubmitSpeakingAsync(sessionId, taskId, storagePath, uploadFailures, ct));
         });
 
+    /// <summary>A Speaking response whose recording is not on the server: it is closed as an honest unusable
+    /// response queued for a person, so the candidate is never stuck on it. A stored recording is refused
+    /// here (it must be submitted).</summary>
+    public Task<JsonDocument> ReportSpeakingRecordingUnavailableAsync(
+        string uid, string sessionId, string taskId, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            return Doc(await productive.ReportSpeakingRecordingUnavailableAsync(sessionId, taskId, ct));
+        });
+
     // ── Writing ──────────────────────────────────────────────────────
 
     public Task<JsonDocument> GetWritingTasksAsync(string uid, string sessionId, CancellationToken ct) =>
@@ -290,6 +302,26 @@ public sealed class PlacementGateway(
             throw ApiException.NotFound("placement_audio_unavailable", "That audio is not available.");
         }
         return path;
+    }
+
+    /// <summary>The audio behind a /audio/{fileName} request: a shipped recording on disk
+    /// (<c>LSN-B1-S1.mp3</c>) or an APPROVED accent variant of one (<c>LSN-B1-S1~3f2a9c01d4be.wav</c>). A variant
+    /// that does not exist, belongs to another recording or is not approved is a 404, never another clip.</summary>
+    public async Task<PlacementAudioFile> OpenAudioAsync(string fileName, CancellationToken ct)
+    {
+        var dot = fileName.LastIndexOf('.');
+        var stem = dot > 0 ? fileName.Substring(0, dot) : fileName;
+        var tilde = stem.IndexOf('~');
+        if (tilde > 0 && tilde < stem.Length - 1)
+        {
+            var found = await audioCatalog.ReadAsync(stem.Substring(tilde + 1), stem.Substring(0, tilde), true, ct);
+            if (found == null)
+            {
+                throw ApiException.NotFound("placement_audio_unavailable", "That audio is not available.");
+            }
+            return new PlacementAudioFile(null, found.Value.Bytes, found.Value.ContentType);
+        }
+        return new PlacementAudioFile(GetAudioPath(fileName), null, "audio/mpeg");
     }
 
     // ── Reviewer surface (OET admin / expert console) ────────────────
@@ -368,6 +400,13 @@ public sealed class PlacementGateway(
 
     public Task<JsonDocument> GetInventoryAsync(CancellationToken ct) =>
         RunAsync(async () => Doc(await productive.GetInventoryAsync(ct)));
+
+    /// <summary>Ids of the content packs that loaded (the only ones an admin can switch on or off).</summary>
+    public IReadOnlyList<string> LoadedPackIds() =>
+        banks.Bank.PackReports
+            .Where(r => string.Equals(r.Status, "loaded", StringComparison.Ordinal))
+            .Select(r => r.PackId)
+            .ToList();
 
     /// <summary>On-demand admin self-check: golden cases through the pure engine rules and
     /// integrity checks of the shipped bank. Writes nothing, calls no AI provider.</summary>

@@ -174,6 +174,13 @@ public static class PlacementResultAssembler
         "idiomatic precision",
         "compatibility/interpretation",
         "tone",
+        // Added with the Language Systems blueprint pack (ls-blueprint-1): word-level and register choices.
+        "common verb",
+        "word formation",
+        "register choice",
+        "register and tact",
+        "near-synonym choice",
+        "reporting verb for a contested claim",
     };
 
     /// <summary>Grammar/vocabulary breakdown from (construct, correct) per

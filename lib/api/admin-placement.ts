@@ -241,12 +241,85 @@ export interface PlacementOverRepresented {
 }
 
 export interface PlacementListeningVoices {
-  /** False while the bank records no voice or accent for a stimulus. */
+  /** False until at least one accent-varied clip is approved. */
   accentTracked: boolean;
   stimuli: number;
+  /** Listening recordings with at least one approved accent clip (0 on a server that predates variants). */
+  stimuliWithVariant: number;
   /** For example "2 speakers" -> number of stimuli. */
   speakerConfigurations: Record<string, number>;
+  /** Accent label -> Listening recordings that have an approved clip in it. */
+  accents: Record<string, number>;
+  /** Clips made and not yet approved or rejected. */
+  pendingVariants: number;
   note: string;
+}
+
+/** The author's review record of a content pack. The words are the author's ("author_checked", "pending", ...). */
+export interface PlacementPackReview {
+  keyRationale: string;
+  biasCultural: string;
+  audioQc: string;
+  expertSignoff: string;
+  notes: string | null;
+}
+
+/**
+ * A content pack (blueprint coverage, parallel forms): new content kept apart from the approved pilot
+ * bank, validated as a whole and skipped whole when anything is wrong.
+ */
+export interface PlacementPack {
+  packId: string;
+  title: string;
+  purpose: string | null;
+  authored: string | null;
+  author: string | null;
+  /** 'loaded' | 'skipped'. */
+  status: string;
+  /** Loaded and not switched off: new attempts may be served its content. */
+  enabled: boolean;
+  /** Why a skipped pack was skipped. */
+  problems: string[];
+  /** LS / RD / RD_stimuli / LSN / LSN_stimuli / WRT counts. */
+  counts: Record<string, number>;
+  review: PlacementPackReview;
+}
+
+/** One complete set ("A" is the pilot bank) of the scored Writing tasks of a route. */
+export interface PlacementWritingFormSet {
+  form: string;
+  tasks: number;
+  packId: string | null;
+}
+
+export interface PlacementWritingForms {
+  route: string;
+  sets: PlacementWritingFormSet[];
+}
+
+export interface PlacementExposureItem {
+  itemId: string;
+  module: string;
+  band: string;
+  packId: string | null;
+  /** Attempts in the window that met the item. */
+  count: number;
+  /** 0..1 of the attempts in the window. */
+  share: number;
+}
+
+/** How often items are served, rebuilt from the persisted attempts of the last 60 days. */
+export interface PlacementExposure {
+  /** Attempts the figures rest on (0 until the first refresh). */
+  sessions: number;
+  refreshedAt: string | null;
+  items: number;
+  neverServed: number;
+  top: PlacementExposureItem[];
+  /** The top items whose share is at or above `hotShare`, once `hotMinSessions` attempts back the figure. */
+  hot: PlacementExposureItem[];
+  hotShare: number;
+  hotMinSessions: number;
 }
 
 /** The rules the server applied when it flagged cells; the UI quotes them rather than keeping its own copy. */
@@ -288,6 +361,12 @@ export interface PlacementInventory {
   parallelForms: PlacementParallelFormGap[];
   /** Null on a server that predates the field. */
   listeningVoices: PlacementListeningVoices | null;
+  /** Content packs; empty on a server that predates them. */
+  packs: PlacementPack[];
+  /** Alternate Writing task sets per route. */
+  writingForms: PlacementWritingForms[];
+  /** Null on a server that predates the field. */
+  exposure: PlacementExposure | null;
   thresholds: PlacementInventoryThresholds;
 }
 
@@ -383,12 +462,35 @@ function toNestedCounts(value: unknown): Record<string, Record<string, Record<st
   return out;
 }
 
+function toPackReview(value: unknown): PlacementPackReview {
+  const review: ApiRecord = toSectionRecord(value) ?? {};
+  return {
+    keyRationale: toText(review.key_rationale) || 'pending',
+    biasCultural: toText(review.bias_cultural) || 'pending',
+    audioQc: toText(review.audio_qc) || 'not_applicable',
+    expertSignoff: toText(review.expert_signoff) || 'pending',
+    notes: toNullableString(review.notes),
+  };
+}
+
+function toExposureItem(row: ApiRecord): PlacementExposureItem {
+  return {
+    itemId: String(row.item_id ?? ''),
+    module: String(row.module ?? ''),
+    band: String(row.band ?? ''),
+    packId: toNullableString(row.pack_id),
+    count: toCount(row.count),
+    share: toCount(row.share),
+  };
+}
+
 /** Active item counts by skill × CEFR band (objective) and route (speaking /
  *  writing) — owner spec §8.1 content-completeness check. */
 export async function fetchPlacementInventory(): Promise<PlacementInventory> {
   const payload = await apiRequest<ApiRecord>('/v1/admin/placement/inventory');
   const totals = (payload.totals ?? {}) as ApiRecord;
   const voices = toSectionRecord(payload.listening_voices);
+  const exposure = toSectionRecord(payload.exposure);
   const thresholds: ApiRecord = toSectionRecord(payload.thresholds) ?? {};
   return {
     generatedAt: String(payload.generated_at ?? ''),
@@ -458,8 +560,43 @@ export async function fetchPlacementInventory(): Promise<PlacementInventory> {
       ? {
           accentTracked: voices.accent_tracked === true,
           stimuli: toCount(voices.stimuli),
+          stimuliWithVariant: toCount(voices.stimuli_with_variant),
           speakerConfigurations: toCountMap(voices.speaker_configurations),
+          accents: toCountMap(voices.accents),
+          pendingVariants: toCount(voices.pending_variants),
           note: toText(voices.note),
+        }
+      : null,
+    packs: toRecordRows(payload.packs).map((row) => ({
+      packId: String(row.pack_id ?? ''),
+      title: String(row.title ?? ''),
+      purpose: toNullableString(row.purpose),
+      authored: toNullableString(row.authored),
+      author: toNullableString(row.author),
+      status: String(row.status ?? ''),
+      enabled: row.enabled === true,
+      problems: (Array.isArray(row.problems) ? row.problems : []).filter((p): p is string => typeof p === 'string'),
+      counts: toCountMap(row.counts),
+      review: toPackReview(row.review),
+    })),
+    writingForms: toRecordRows(payload.writing_forms).map((row) => ({
+      route: String(row.route ?? ''),
+      sets: toRecordRows(row.sets).map((set) => ({
+        form: String(set.form ?? ''),
+        tasks: toCount(set.tasks),
+        packId: toNullableString(set.pack_id),
+      })),
+    })),
+    exposure: exposure
+      ? {
+          sessions: toCount(exposure.sessions),
+          refreshedAt: toNullableString(exposure.refreshed_at),
+          items: toCount(exposure.items),
+          neverServed: toCount(exposure.never_served),
+          top: toRecordRows(exposure.top).map(toExposureItem),
+          hot: toRecordRows(exposure.hot).map(toExposureItem),
+          hotShare: toNumberOrNull(exposure.hot_share) ?? 0.35,
+          hotMinSessions: toNumberOrNull(exposure.hot_min_sessions) ?? 20,
         }
       : null,
     thresholds: {
@@ -478,6 +615,196 @@ export async function fetchPlacementInventory(): Promise<PlacementInventory> {
         toNumberOrNull(thresholds.over_represented_share) ?? DEFAULT_INVENTORY_THRESHOLDS.overRepresentedShare,
     },
   };
+}
+
+/**
+ * Switch a loaded content pack on or off for NEW attempts (an attempt keeps the packs it started with, so
+ * a running test never changes). Audited on the server; a pack with no switch row is on.
+ */
+export async function setPlacementPackEnabled(
+  packId: string,
+  enabled: boolean,
+  reason?: string,
+): Promise<{ packId: string; enabled: boolean }> {
+  const trimmed = reason?.trim();
+  const result = await apiRequest<ApiRecord>(`/v1/admin/placement/packs/${encodeURIComponent(packId)}/state`, {
+    method: 'POST',
+    body: JSON.stringify(trimmed ? { enabled, reason: trimmed } : { enabled }),
+  });
+  return { packId: String(result?.pack_id ?? packId), enabled: result?.enabled === true };
+}
+
+// ── Listening audio and accents ──────────────────────────────────────
+
+/**
+ * Another recording of the SAME script in a different, legitimate accent. A variant is made here, listened to
+ * by a person and approved here; only approved variants are ever served to a candidate.
+ */
+export interface PlacementAudioVariant {
+  variantId: string;
+  assetId: string;
+  accent: string;
+  label: string | null;
+  voices: string[];
+  contentType: string;
+  durationSec: number;
+  sizeBytes: number;
+  /** 'pending' | 'approved' | 'rejected'. */
+  status: string;
+  createdAt: string;
+  createdBy: string | null;
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+}
+
+/** A recording that can have variants: a Listening stimulus or a Speaking prompt that is heard. */
+export interface PlacementAudioAsset {
+  assetId: string;
+  /** 'listening' | 'speaking_prompt'. */
+  kind: string;
+  /** The CEFR band (Listening) or the route (Speaking prompt). */
+  band: string;
+  speakers: number;
+  script: string;
+  originalDurationSec: number | null;
+  /** The content pack the recording belongs to; null for the pilot bank. */
+  packId: string | null;
+  /** True when a healthy shipped recording exists. A pack recording has none until a clip is approved. */
+  shippedAudio: boolean;
+  /** Served to candidates: a healthy shipped recording or an approved accent clip exists. */
+  playable: boolean;
+  variants: PlacementAudioVariant[];
+}
+
+export interface PlacementAudioAccent {
+  accent: string;
+  variants: number;
+  assets: number;
+}
+
+export interface PlacementAudioOverview {
+  generatedAt: string;
+  /** True once the voice provider (ElevenLabs) has its key. */
+  configured: boolean;
+  assets: PlacementAudioAsset[];
+  /** Accents with at least one approved variant. */
+  accents: PlacementAudioAccent[];
+}
+
+export interface PlacementVoice {
+  voiceId: string;
+  name: string;
+  category: string | null;
+  accent: string | null;
+  gender: string | null;
+  labels: Record<string, string>;
+}
+
+function toAudioVariant(row: ApiRecord): PlacementAudioVariant {
+  return {
+    variantId: String(row.variant_id ?? ''),
+    assetId: String(row.asset_id ?? ''),
+    accent: String(row.accent ?? ''),
+    label: toNullableString(row.label),
+    voices: (Array.isArray(row.voices) ? row.voices : []).filter((v): v is string => typeof v === 'string'),
+    contentType: String(row.content_type ?? 'audio/wav'),
+    durationSec: toCount(row.duration_sec),
+    sizeBytes: toCount(row.size_bytes),
+    status: String(row.status ?? 'pending'),
+    createdAt: String(row.created_at ?? ''),
+    createdBy: toNullableString(row.created_by),
+    reviewedAt: toNullableString(row.reviewed_at),
+    reviewedBy: toNullableString(row.reviewed_by),
+  };
+}
+
+export async function fetchPlacementAudio(): Promise<PlacementAudioOverview> {
+  const payload = await apiRequest<ApiRecord>('/v1/admin/placement/audio');
+  return {
+    generatedAt: String(payload.generated_at ?? ''),
+    configured: payload.configured === true,
+    assets: toRecordRows(payload.assets).map((row) => ({
+      assetId: String(row.asset_id ?? ''),
+      kind: String(row.kind ?? ''),
+      band: String(row.band ?? ''),
+      speakers: Math.max(1, toCount(row.speakers)),
+      script: String(row.script ?? ''),
+      originalDurationSec: toNumberOrNull(row.original_duration_sec),
+      packId: toNullableString(row.pack_id),
+      shippedAudio: row.shipped_audio !== false,
+      playable: row.playable !== false,
+      variants: toRecordRows(row.variants).map(toAudioVariant),
+    })),
+    accents: toRecordRows(payload.accents).map((row) => ({
+      accent: String(row.accent ?? ''),
+      variants: toCount(row.variants),
+      assets: toCount(row.assets),
+    })),
+  };
+}
+
+/** The voices the provider offers, with the accent and gender labels it records. */
+export async function fetchPlacementVoices(): Promise<PlacementVoice[]> {
+  const payload = await apiRequest<ApiRecord>('/v1/admin/placement/audio/voices');
+  return toRecordRows(payload.voices).map((row) => {
+    const labels = toSectionRecord(row.labels) ?? {};
+    const text: Record<string, string> = {};
+    for (const [key, value] of Object.entries(labels)) {
+      if (typeof value === 'string') text[key] = value;
+    }
+    return {
+      voiceId: String(row.voice_id ?? ''),
+      name: String(row.name ?? row.voice_id ?? ''),
+      category: toNullableString(row.category),
+      accent: text.accent ?? null,
+      gender: text.gender ?? null,
+      labels: text,
+    };
+  });
+}
+
+export interface GeneratePlacementAudioInput {
+  accent: string;
+  /** One voice per speaker (a conversation has two). */
+  voiceIds: string[];
+  label?: string;
+}
+
+/** Make a new PENDING variant of one recording's script. It can take up to a minute. */
+export async function generatePlacementAudioVariant(
+  assetId: string,
+  input: GeneratePlacementAudioInput,
+): Promise<PlacementAudioVariant> {
+  const row = await apiRequest<ApiRecord>(
+    `/v1/admin/placement/audio/${encodeURIComponent(assetId)}/variants`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ accent: input.accent, voiceIds: input.voiceIds, label: input.label }),
+    },
+    { timeoutMs: 180_000, maxRetries: 0 },
+  );
+  return toAudioVariant(row ?? {});
+}
+
+/** Approve (after listening), reject or return a variant to pending. */
+export async function setPlacementAudioVariantStatus(
+  variantId: string,
+  status: 'pending' | 'approved' | 'rejected',
+  listened: boolean,
+): Promise<PlacementAudioVariant> {
+  const row = await apiRequest<ApiRecord>(`/v1/admin/placement/audio/variants/${encodeURIComponent(variantId)}/state`, {
+    method: 'POST',
+    body: JSON.stringify({ status, listened }),
+  });
+  return toAudioVariant(row ?? {});
+}
+
+/**
+ * API path of a variant's audio for the admin player. The route is Bearer-authorised, so fetch it with
+ * `fetchAuthorizedObjectUrl` and play the object URL (a bare `<audio src>` cannot send the token).
+ */
+export function resolvePlacementAudioVariantUrl(variantId: string): string {
+  return `/v1/admin/placement/audio/variants/${encodeURIComponent(variantId)}/content`;
 }
 
 // ── Operations report ────────────────────────────────────────────────

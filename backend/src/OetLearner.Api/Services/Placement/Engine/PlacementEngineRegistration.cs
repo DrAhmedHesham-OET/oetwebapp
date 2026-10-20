@@ -16,6 +16,15 @@ public static class PlacementEngineRegistration
         services.AddScoped<IPlacementSessionStore, EfPlacementSessionStore>();
         services.AddSingleton<IPlacementRecordingStore, PlacementRecordingStore>();
 
+        // Which content packs a new attempt may use (an admin can switch one off).
+        services.AddScoped<IPlacementPackGate, EfPlacementPackGate>();
+
+        // Audio variants (accent-varied recordings of the same scripts): the shared catalogue lives on the
+        // singleton file storage; the studio that makes and approves variants is admin-only and scoped.
+        services.AddSingleton<PlacementAudioCatalog>();
+        services.AddScoped<PlacementAudioStudioService>();
+        services.AddHostedService<PlacementAudioCatalogWorker>();
+
         // Engine services.
         services.AddScoped<IPlacementRatingService, PlacementRatingService>();
         services.AddScoped<PlacementAssessmentService>();
@@ -35,6 +44,9 @@ public static class PlacementEngineRegistration
 
         // Launch alerts delivered to the admins (in-app + email) for the critical rules.
         services.AddHostedService<PlacementAlertWorker>();
+
+        // Item-exposure ledger rebuilt from the persisted attempts (survives deploys and both slots).
+        services.AddHostedService<PlacementExposureWorker>();
 
         return services;
     }
