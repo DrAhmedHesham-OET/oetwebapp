@@ -346,6 +346,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   page('system', '/admin/notifications?tab=delivery', 'Notification delivery', 'delivery health failure queue recent deliveries'),
   page('system', '/admin/notifications?tab=email', 'Test email & mailbox', 'email preview test send transactional mailbox brevo unblock'),
   page('system', '/admin/notifications?tab=audit', 'Notification audit', 'policy change audit trail'),
+  page('system', '/admin/notifications?tab=access', 'Access activations', 'access ready email candidate confirmation course package activated resend delivery'),
   page('system', '/admin/security?tab=policy', 'Device policy', 'anti-sharing account sharing devices identities replacement otp'),
   page('system', '/admin/playbook?tab=reviews', 'Playbook: reviews', 'sla tutor calibration analytics weekly review'),
   page('system', '/admin/playbook?tab=billing', 'Playbook: billing', 'refund credits plan change proration'),

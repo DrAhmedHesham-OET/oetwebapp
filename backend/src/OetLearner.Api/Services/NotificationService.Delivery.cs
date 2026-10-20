@@ -536,8 +536,24 @@ public sealed partial class NotificationService
 
         var absoluteActionUrl = platformLinks.BuildWebUrl(notificationEvent.ActionUrl ?? "/");
         var subject = notificationEvent.Title;
-        var textBody = BuildPlainTextEmailBody(subject, notificationEvent.Body, absoluteActionUrl);
-        var htmlBody = BuildHtmlEmailBody(subject, notificationEvent.Body, absoluteActionUrl);
+        string textBody;
+        string htmlBody;
+        if (string.Equals(
+                notificationEvent.EventKey,
+                NotificationCatalog.GetKey(NotificationEventKey.LearnerAccessGrantedEmail),
+                StringComparison.Ordinal))
+        {
+            // Candidate access confirmation: the branded template, rendered from the saved entitlement data in the payload.
+            (textBody, htmlBody) = OetLearner.Api.Services.AccessActivation.LearnerAccessEmailTemplate.Render(
+                notificationEvent.PayloadJson,
+                absoluteActionUrl,
+                path => platformLinks.BuildWebUrl(path));
+        }
+        else
+        {
+            textBody = BuildPlainTextEmailBody(subject, notificationEvent.Body, absoluteActionUrl);
+            htmlBody = BuildHtmlEmailBody(subject, notificationEvent.Body, absoluteActionUrl);
+        }
 
         try
         {

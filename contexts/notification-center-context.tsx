@@ -23,6 +23,7 @@ import type {
 } from '@/lib/types/notifications';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getAppRuntimeKind } from '@/lib/runtime-signals';
+import { getQueryClient } from '@/components/providers/query-provider';
 import { useAuth } from './auth-context';
 import { useRuntimeConfig } from '@/app/providers/RuntimeConfigProvider';
 
@@ -88,6 +89,22 @@ const NotificationActionsContext = createContext<NotificationActionsValue | null
 const PAGE_SIZE = 20;
 const POLL_INTERVAL_MS = 30_000;
 const PUSH_STORAGE_KEY = 'oet.notification.push-registration';
+/** Feed event key of the per-item "your access is now active" record (backend NotificationEventKey.LearnerAccessGranted). */
+const ACCESS_GRANTED_EVENT_KEY = 'LearnerAccessGranted';
+
+/**
+ * The entitlement just changed on the server. Refetch everything that derives from it (subscription, entitlement,
+ * credits, Recalls, course content, the active-access list and the dashboard confirmation) so a learner who is already
+ * signed in sees the real access without logging out. Best effort: a failure here must never affect the feed.
+ */
+function announceAccessGranted() {
+  try {
+    void getQueryClient().invalidateQueries();
+  } catch {
+    // The server state is authoritative; the next navigation refetches anyway.
+  }
+}
+
 interface StoredPushRegistration {
   endpoint: string;
   subscriptionId: string;
@@ -272,6 +289,9 @@ export function NotificationCenterProvider({ children }: { children: ReactNode }
   const [isUpdatingPush, setIsUpdatingPush] = useState(false);
   const [toastState, setToastState] = useState<{ message: string; variant: ToastVariant } | null>(null);
   const hubConnectionRef = useRef<HubConnection | null>(null);
+  // Access-granted feed ids already seen in this session (null until the first feed load), so a live event or a
+  // fallback poll announces each activation exactly once and the first load never announces history.
+  const seenAccessGrantIdsRef = useRef<Set<string> | null>(null);
   // Preferences and the push configuration are only needed by the settings
   // surfaces, so they load on first use (ensureSettingsLoaded) instead of on
   // every page load. A learner who already granted browser push keeps the
@@ -330,6 +350,23 @@ export function NotificationCenterProvider({ children }: { children: ReactNode }
     };
   }, [isAuthenticated, fallbackWebPushPublicKey, pushConfigurationWanted]);
 
+  const noteAccessGrants = useCallback((items: NotificationFeedItem[], isInitialLoad: boolean) => {
+    const alreadyTracking = seenAccessGrantIdsRef.current !== null;
+    const seen = seenAccessGrantIdsRef.current ?? new Set<string>();
+    let sawNewActivation = false;
+    for (const item of items) {
+      if (item.eventKey !== ACCESS_GRANTED_EVENT_KEY || seen.has(item.id)) {
+        continue;
+      }
+      seen.add(item.id);
+      sawNewActivation = true;
+    }
+    seenAccessGrantIdsRef.current = seen;
+    if (sawNewActivation && alreadyTracking && !isInitialLoad) {
+      announceAccessGranted();
+    }
+  }, []);
+
   const refreshFeed = useCallback(async (options?: { reset?: boolean; silent?: boolean }) => {
     if (!isAuthenticated) {
       return;
@@ -344,6 +381,7 @@ export function NotificationCenterProvider({ children }: { children: ReactNode }
 
     try {
       const response = await fetchNotifications({ page: 1, pageSize: PAGE_SIZE });
+      noteAccessGrants(response.items, Boolean(options?.reset));
       setNotifications((current) => (options?.reset ? response.items : mergeFeedItems(current, response.items)));
       setUnreadCount(response.unreadCount);
       setTotalCount(response.totalCount);
@@ -359,7 +397,7 @@ export function NotificationCenterProvider({ children }: { children: ReactNode }
         setIsRefreshing(false);
       }
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, noteAccessGrants]);
 
   const loadMore = useCallback(async () => {
     if (!isAuthenticated || notifications.length >= totalCount || isRefreshing) {
@@ -526,6 +564,15 @@ export function NotificationCenterProvider({ children }: { children: ReactNode }
   }, []);
 
   const handleRealtimeEnvelope = useCallback((envelope: NotificationRealtimeEnvelope) => {
+    if (envelope.notification.eventKey === ACCESS_GRANTED_EVENT_KEY) {
+      const seen = seenAccessGrantIdsRef.current ?? new Set<string>();
+      if (!seen.has(envelope.notification.id)) {
+        seen.add(envelope.notification.id);
+        seenAccessGrantIdsRef.current = seen;
+        announceAccessGranted();
+      }
+    }
+
     let isNewItem = false;
     setNotifications((current) => {
       isNewItem = !current.some((item) => item.id === envelope.notification.id);
@@ -579,6 +626,7 @@ export function NotificationCenterProvider({ children }: { children: ReactNode }
       // The next account starts lazy again (see ensureSettingsLoaded).
       settingsRequestedRef.current = false;
       setSettingsRequested(false);
+      seenAccessGrantIdsRef.current = null;
       return;
     }
 

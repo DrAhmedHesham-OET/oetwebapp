@@ -1591,6 +1591,10 @@ builder.Services.AddHttpClient("SamiRouteManifest");
 builder.Services.AddHostedService<OetLearner.Api.Services.Companion.CompanionCorpusBootstrapHostedService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Admin.UserHardDeleteService>();
 builder.Services.AddScoped<NotificationService>();
+// Candidate access confirmation (brief of 20 Oct 2026): the interceptor records the outbox row in the grant's own
+// transaction; this worker delivers the bell entry + one transactional e-mail after the commit.
+builder.Services.AddScoped<OetLearner.Api.Services.AccessActivation.LearnerAccessActivationService>();
+builder.Services.AddHostedService<OetLearner.Api.Services.AccessActivation.LearnerAccessActivationWorker>();
 builder.Services.AddScoped<INotificationCampaignService, NotificationCampaignService>();
 builder.Services.AddScoped<PeerReviewService>();
 builder.Services.Configure<OetLearner.Api.Configuration.SoketiOptions>(builder.Configuration.GetSection("Soketi"));
@@ -3377,6 +3381,7 @@ app.MapUltimateReadinessAdminEndpoints();
 app.MapBillingCartEndpoints();
 app.MapBillingCheckoutEndpoints();
 app.MapBillingSubscriptionEndpoints();
+app.MapLearnerAccessActivationEndpoints();
 app.MapBillingPromoCodeEndpoints();
         app.MapAiPackageCreditEndpoints();
         app.MapLearnerAttemptHistoryEndpoints();

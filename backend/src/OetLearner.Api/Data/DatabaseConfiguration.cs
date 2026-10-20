@@ -15,6 +15,11 @@ public static class DatabaseConfiguration
     // snapshot rows, regardless of provider (Postgres, Sqlite, InMemory).
     private static readonly BillingCatalogVersionImmutabilityInterceptor BillingCatalogVersionImmutability = new();
 
+    // Stateless singleton too. Records the "learner access became usable" outbox row in the same
+    // transaction as the entitlement change, for every process that writes subscriptions (API slots
+    // and the ai-worker alike). It can never fail a save: see LearnerAccessActivationInterceptor.
+    private static readonly OetLearner.Api.Services.AccessActivation.LearnerAccessActivationInterceptor LearnerAccessActivationCapture = new();
+
     public static string ResolveConnectionString(IConfiguration configuration, bool isDevelopment)
     {
         var connectionString = configuration.GetConnectionString("DefaultConnection");
@@ -58,7 +63,7 @@ public static class DatabaseConfiguration
 
     public static void ConfigureDbContext(DbContextOptionsBuilder optionsBuilder, string connectionString)
     {
-        optionsBuilder.AddInterceptors(BillingCatalogVersionImmutability);
+        optionsBuilder.AddInterceptors(BillingCatalogVersionImmutability, LearnerAccessActivationCapture);
 
         if (connectionString.StartsWith("InMemory:", StringComparison.OrdinalIgnoreCase))
         {

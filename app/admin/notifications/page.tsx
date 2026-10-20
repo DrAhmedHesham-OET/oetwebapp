@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { EmptyState } from '@/components/admin/ui/empty-state';
 import { InfoTip } from '@/components/admin/ui/info-tip';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
+import { AccessActivationsPanel } from '@/components/admin/notifications/access-activations-panel';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Toast } from '@/components/ui/alert';
@@ -1204,6 +1205,8 @@ function AdminNotificationsPageInner() {
       ),
     },
     { id: 'audit', label: 'Audit', render: () => <div key="audit">{auditCard}</div> },
+    // Candidate "your access is ready" confirmations: trigger, masked recipient, item, delivery status, resend.
+    { id: 'access', label: 'Access', render: () => <AccessActivationsPanel key="access" /> },
   ];
 
   return (

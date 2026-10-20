@@ -159,7 +159,13 @@ public enum NotificationEventKey
 
     // Placement test launch alerts (closure specification section 18.3): readiness, server errors,
     // refused recordings, stuck assessments. Appended last so no stored value shifts.
-    AdminPlacementAlert
+    AdminPlacementAlert,
+
+    // Candidate access confirmation (brief of 20 Oct 2026). LearnerAccessGranted is the per-item bell/feed
+    // record; LearnerAccessGrantedEmail is the ONE transactional email shared by every item activated together
+    // (in-app off, so the feed shows each item exactly once). Appended last so no stored value shifts.
+    LearnerAccessGranted,
+    LearnerAccessGrantedEmail
 }
 
 public enum NotificationChannel

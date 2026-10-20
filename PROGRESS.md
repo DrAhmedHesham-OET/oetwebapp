@@ -11,6 +11,12 @@ Last updated: 2026-10-20
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
 
+## Active checkpoint - Candidate access confirmation + multi-package dashboard (2026-10-21)
+
+- Owner brief "Candidate Access Confirmation & Multi-Package Dashboard" (20 Oct 2026). Every activation path (auto payment, approval, Mark Fulfilled, manual/Quick Grant, add-ons, restores, future start) writes an outbox row in the grant's own transaction via an EF SaveChanges interceptor; a worker delivers one branded email + a bell entry per item after commit.
+- Learner: one-time server-acknowledged dashboard popup, live toast + query invalidation, "My Active Courses & Packages" under the Primary strip (`GET /v1/me/active-access`). Admin: Notices > Access tab with delivery status and safe resend.
+- Migration `20270215090000_AddLearnerAccessActivations` (one new table, no backfill). Reference and owner QA script: `docs/CANDIDATE-ACCESS-CONFIRMATION.md`. Not tested - owner QA.
+
 ## Active checkpoint - Placement test: closure specification applied (2026-10-20)
 
 - Owner order: implement the 17-page "Complete User Journey & Functional Specification" (19 Oct 2026) 100 percent. Answer: `docs/PLACEMENT-CLOSURE-2026-10-20.md` (PASS/FAIL by section, issues fixed, retention, cost, deferred calibration list).

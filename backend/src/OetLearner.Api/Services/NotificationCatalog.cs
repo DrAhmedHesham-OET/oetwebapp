@@ -90,6 +90,8 @@ public static class NotificationCatalog
         NotificationEventKey.LearnerInvoiceGenerated,
         NotificationEventKey.LearnerPaymentSucceeded,
         NotificationEventKey.LearnerRefundProcessed,
+        NotificationEventKey.LearnerAccessGranted,
+        NotificationEventKey.LearnerAccessGrantedEmail,
 
         // Speaking booking workflow contract: confirmation, access/reminder,
         // and the tutor-side assignment/reminder cannot be disabled or
@@ -174,6 +176,9 @@ public static class NotificationCatalog
             NotificationEventKey.TutorClassStarting15Min => $"Heads up: {ReadToken(tokens, "classTitle", "your class")} starts in 15 minutes",
             NotificationEventKey.TutorRecordingReady => $"Recording ready: {ReadToken(tokens, "classTitle", "your class")}",
             NotificationEventKey.TutorFeedbackReceivedDigest => $"You received {ReadToken(tokens, "feedbackCount", "new")} feedback responses today",
+            // Candidate access confirmation: the headline / subject are built from the saved catalogue name by the activation service.
+            NotificationEventKey.LearnerAccessGranted => ReadToken(tokens, "headline", "Your access is now active"),
+            NotificationEventKey.LearnerAccessGrantedEmail => ReadToken(tokens, "subject", "Your Access Is Ready | OET with Dr Ahmed Hesham"),
             _ when Entries.TryGetValue(key, out var entry) => entry.Label,
             _ => "Notification update"
         };
@@ -246,6 +251,8 @@ public static class NotificationCatalog
             NotificationEventKey.TutorClassStarting15Min => $"Your class {ReadToken(tokens, "classTitle", string.Empty)} starts in 15 minutes. Open the host link to join early and check audio.",
             NotificationEventKey.TutorRecordingReady => $"The recording and transcript for {ReadToken(tokens, "classTitle", "your class")} on {ReadToken(tokens, "sessionTime", "the scheduled time")} have finished processing and are available in your tutor workspace.",
             NotificationEventKey.TutorFeedbackReceivedDigest => $"Daily summary: you received {ReadToken(tokens, "feedbackCount", "new")} learner feedback responses across your classes in the last 24 hours.",
+            NotificationEventKey.LearnerAccessGranted => ReadToken(tokens, "message", "Your new access has been added to your account and is ready to use."),
+            NotificationEventKey.LearnerAccessGrantedEmail => ReadToken(tokens, "message", "Your new access has been added to your account and is ready to use."),
             _ when Entries.TryGetValue(key, out var entry) => entry.Description,
             _ => "A new notification is available."
         };
@@ -320,6 +327,9 @@ public static class NotificationCatalog
             NotificationEventKey.TutorClassStarting15Min => $"/expert/live-classes/{ReadToken(tokens, "sessionId", string.Empty)}/host",
             NotificationEventKey.TutorRecordingReady => $"/expert/live-classes/{ReadToken(tokens, "sessionId", string.Empty)}/recording",
             NotificationEventKey.TutorFeedbackReceivedDigest => "/expert/live-classes/feedback",
+            // The destination is an entitlement-checked route chosen by the activation service for the real product type.
+            NotificationEventKey.LearnerAccessGranted => ReadToken(tokens, "actionPath", "/dashboard"),
+            NotificationEventKey.LearnerAccessGrantedEmail => "/dashboard",
             _ => BuildFallbackActionUrl(key)
         };
 
@@ -476,7 +486,12 @@ public static class NotificationCatalog
             new(NotificationEventKey.LearnerClassFeedbackRequest, ApplicationUserRoles.Learner, "live_classes", "Class Feedback Request", "Ask learners to rate the live class twenty-four hours after it ends.", NotificationSeverity.Info, new(false, true, false, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.TutorClassStarting15Min, ApplicationUserRoles.Expert, "live_classes", "Class Starting In 15 Minutes", "Push a final-fifteen reminder to the tutor before their live class begins.", NotificationSeverity.Info, new(true, false, true, NotificationEmailMode.Off)),
             new(NotificationEventKey.TutorRecordingReady, ApplicationUserRoles.Expert, "live_classes", "Tutor Recording Ready", "Notify the tutor when their live class recording has finished processing.", NotificationSeverity.Info, new(true, true, false, NotificationEmailMode.Immediate)),
-            new(NotificationEventKey.TutorFeedbackReceivedDigest, ApplicationUserRoles.Expert, "live_classes", "Tutor Feedback Digest", "Daily 0600 UTC roll-up of learner feedback received on tutor's classes.", NotificationSeverity.Info, new(true, true, false, NotificationEmailMode.DailyDigest))
+            new(NotificationEventKey.TutorFeedbackReceivedDigest, ApplicationUserRoles.Expert, "live_classes", "Tutor Feedback Digest", "Daily 0600 UTC roll-up of learner feedback received on tutor's classes.", NotificationSeverity.Info, new(true, true, false, NotificationEmailMode.DailyDigest)),
+
+            // Candidate access confirmation (brief of 20 Oct 2026). Both are transactional and policy-protected: a learner
+            // preference, quiet hours, a frequency cap or a digest setting can never hold back "your access is ready".
+            new(NotificationEventKey.LearnerAccessGranted, ApplicationUserRoles.Learner, "billing", "Access Activated", "Tell a learner, in the bell and feed, that a course, package, Recalls product or assessment entitlement is now usable.", NotificationSeverity.Success, new(true, false, true, NotificationEmailMode.Off)),
+            new(NotificationEventKey.LearnerAccessGrantedEmail, ApplicationUserRoles.Learner, "billing", "Access Activated Email", "The one transactional email that lists everything activated together. Immediate, never a digest, never marketing.", NotificationSeverity.Success, new(false, true, false, NotificationEmailMode.Immediate))
         ];
     }
 

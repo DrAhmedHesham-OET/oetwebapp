@@ -17,6 +17,8 @@ export const queryKeys = {
     entitlement: (userId: string) => ['dashboard', userId, 'entitlement'] as const,
     subscription: (userId: string) => ['dashboard', userId, 'subscription'] as const,
     aiPackageCredits: (userId: string) => ['dashboard', userId, 'ai-package-credits'] as const,
+    activeAccess: (userId: string) => ['dashboard', userId, 'active-access'] as const,
+    accessConfirmations: (userId: string) => ['dashboard', userId, 'access-confirmations'] as const,
   },
   readiness: {
     _def: ['readiness'] as const,

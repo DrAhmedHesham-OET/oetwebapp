@@ -84,6 +84,8 @@ public static class DatabaseBootstrapper
         // Demo/test data (mock user, goals, settings) only in development or when explicitly enabled
         if (seedDemoData)
         {
+            // Seeded demo learners hold Active subscriptions nobody granted: record no "access ready" outbox rows for them.
+            using var noAccessActivationNotices = OetLearner.Api.Services.AccessActivation.LearnerAccessActivationInterceptor.Suppress();
             await SeedData.EnsureDemoDataAsync(db, cancellationToken);
             if (!db.Database.IsInMemory())
             {

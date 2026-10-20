@@ -1479,6 +1479,9 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
         // AI Learning Companion knowledge index (docs/ai-learning-companion/).
         OnModelCreatingCompanion(modelBuilder);
 
+        // Learner access-activation outbox (candidate "your access is ready" confirmation).
+        OnModelCreatingAccessActivations(modelBuilder);
+
         OnModelCreatingWritingScenarios(modelBuilder);
         OnModelCreatingWritingExemplars(modelBuilder);
         OnModelCreatingWritingSubmissions(modelBuilder);
@@ -1698,6 +1701,10 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
     // AI Learning Companion knowledge index. Implementation lives in
     // LearnerDbContext.Companion.cs.
     partial void OnModelCreatingCompanion(ModelBuilder modelBuilder);
+
+    // Learner access-activation outbox. Implementation lives in
+    // LearnerDbContext.AccessActivations.cs.
+    partial void OnModelCreatingAccessActivations(ModelBuilder modelBuilder);
 
     // Writing Module V2 — partial method declarations. Implementations live in
     // LearnerDbContext.Writing*.cs (one file per logical entity grouping).

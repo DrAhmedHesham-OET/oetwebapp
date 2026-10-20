@@ -36,6 +36,8 @@ import { AsyncStateWrapper } from '@/components/state';
 import { OnboardingChecklist } from '@/components/onboarding/onboarding-checklist';
 import { AppDownloadPromo, PostLoginAppModal } from '@/components/marketing/app-download-promo';
 import { PlacementDashboardCard } from '@/components/placement/placement-dashboard-card';
+import { AccessGrantedModal } from '@/components/domain/dashboard/access-granted-modal';
+import { ActiveAccessSection } from '@/components/domain/dashboard/active-access-section';
 import { AuthContext } from '@/contexts/auth-context';
 import { useDashboardHome } from '@/lib/hooks/use-dashboard-home';
 import {
@@ -371,6 +373,8 @@ export default function Dashboard() {
   return (
     <>
       <PostLoginAppModal />
+      {/* One-time "Your access is now active" confirmation; acknowledged on the server, never browser storage. */}
+      <AccessGrantedModal userId={queryUserId} enabled={supplementalQueriesEnabled} />
       {/* Keep the stable, useful dashboard context outside the authenticated
           data boundary. Slow critical API responses can fill the action
           cards below without leaving a learner staring at a full-page
@@ -395,6 +399,10 @@ export default function Dashboard() {
           )}
         />
       </div>
+
+      {/* Every active course / package / Recalls / assessment entitlement, directly under the Primary strip.
+          Primary stays a highlight, never a filter. Outside the data boundary so a slow dashboard feed never hides it. */}
+      <ActiveAccessSection userId={queryUserId} enabled={supplementalQueriesEnabled} />
 
       <AsyncStateWrapper
         status={asyncStatus}
