@@ -90,6 +90,19 @@ public static class WritingSubscriptionProviderDefaults
     public const string LaneHeaderName = "x-oet-lane";
 
     public const string LanePriorityValue = "priority";
+
+    /// <summary>Request header that carries an admin-pasted Codex access token to a Codex sidecar (marker-key rows ONLY,
+    /// owner directive 2026-10-21). The sidecar uses it for that one call, never stores or logs it, and falls back to its
+    /// own stored device-code login when it is absent or refused.</summary>
+    public const string AccessTokenHeaderName = "x-oet-access-token";
+
+    /// <summary>Response header a Codex sidecar sets to name the credential that served the call:
+    /// <see cref="CredentialAccessToken"/> or <see cref="CredentialStoredLogin"/>.</summary>
+    public const string CredentialHeaderName = "x-oet-credential";
+
+    public const string CredentialAccessToken = "access_token";
+
+    public const string CredentialStoredLogin = "login";
 }
 
 /// <summary>Idempotent startup seeder for the two Writing subscription provider rows.</summary>

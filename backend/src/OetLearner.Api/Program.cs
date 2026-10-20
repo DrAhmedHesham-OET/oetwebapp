@@ -2739,6 +2739,12 @@ builder.Services.AddSingleton<OetLearner.Api.Services.AiPipeline.ISubscriptionAc
     OetLearner.Api.Services.AiPipeline.SubscriptionAccountPool>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiPipeline.ISubscriptionAccountStateProvider,
     OetLearner.Api.Services.AiPipeline.SubscriptionAccountStateProvider>();
+// Codex access tokens (owner directive 2026-10-21): the admin-pasted per-account token, its encrypted store and the
+// on-demand sidecar check. Neither touches the saved order, the rotation pool or the Max record.
+builder.Services.AddSingleton<OetLearner.Api.Services.AiPipeline.ICodexAccessTokenStore,
+    OetLearner.Api.Services.AiPipeline.CodexAccessTokenStore>();
+builder.Services.AddSingleton<OetLearner.Api.Services.AiPipeline.ICodexSidecarCredentialChecker,
+    OetLearner.Api.Services.AiPipeline.CodexSidecarCredentialChecker>();
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingSubmissionService,
     OetLearner.Api.Services.Writing.WritingSubmissionService>();
 // Result-visibility config + learner-facing gated feedback (spec §15.2/§15.3, WS-B4 Section D/E).

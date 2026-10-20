@@ -80,7 +80,9 @@ public sealed record PipelineSubscriptionAccountView(
     string? LastQuotaErrorKind,
     DateTimeOffset? CooldownUntil,
     DateTimeOffset SampledAt,
-    bool Reachable);
+    bool Reachable,
+    /// <summary>A Codex account's pasted access token (never the token itself); null for a Claude account.</summary>
+    CodexAccessTokenStatus? AccessToken = null);
 
 /// <summary>The rotation policy the runtime is using right now.</summary>
 public sealed record SubscriptionPoolPolicyView(
@@ -342,6 +344,18 @@ public sealed class AiPipelineOverviewService(
             await using var scope = scopeFactory.CreateAsyncScope();
             var state = scope.ServiceProvider.GetRequiredService<ISubscriptionAccountStateProvider>();
             await accountPool.RefreshAsync(state, ct);
+            IReadOnlyDictionary<string, CodexAccessTokenStatus> tokens;
+            try
+            {
+                tokens = await scope.ServiceProvider.GetRequiredService<ICodexAccessTokenStore>().GetAllStatusesAsync(ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Token details are display-only: losing them must not hide the accounts themselves.
+                logger.LogDebug(ex, "Codex access token status unavailable; the dashboard omits it.");
+                tokens = new Dictionary<string, CodexAccessTokenStatus>();
+            }
+
             return accountPool.Accounts.Select(a => new PipelineSubscriptionAccountView(
                 a.ProviderCode,
                 a.Group,
@@ -355,7 +369,8 @@ public sealed class AiPipelineOverviewService(
                 a.LastQuotaErrorKind,
                 a.CooldownUntil,
                 a.SampledAt,
-                a.Reachable)).ToList();
+                a.Reachable,
+                tokens.GetValueOrDefault(a.ProviderCode))).ToList();
         }
         catch (Exception ex)
         {

@@ -388,6 +388,44 @@ export interface PipelineSubscriptionAccountView {
   sampledAt: string;
   /** false = the sidecar gave us no information at all; never "out of quota". */
   reachable: boolean;
+  /** A Codex account's pasted access token (owner directive 2026-10-21); never the token itself. Absent for Claude. */
+  accessToken?: CodexAccessTokenStatus | null;
+}
+
+/** none = nothing pasted; ok/expiring = verified; expired/rejected = the stored login serves the account instead. */
+export type CodexAccessTokenState = 'none' | 'ok' | 'expiring' | 'expired' | 'rejected' | 'unverified';
+
+export interface CodexAccessTokenStatus {
+  providerCode: string;
+  hasToken: boolean;
+  state: CodexAccessTokenState;
+  /** Last four characters, for recognition only. */
+  last4: string | null;
+  expiresAt: string | null;
+  noExpiry: boolean;
+  daysLeft: number | null;
+  addedAt: string | null;
+  addedBy: string | null;
+  lastVerifiedAt: string | null;
+  lastVerifyStatus: string | null;
+  lastVerifyMessage: string | null;
+  /** When a live call last found the token refused and was served by the stored login instead. */
+  lastFallbackAt: string | null;
+}
+
+export interface CodexAccessTokenCheck {
+  /** ok | quota | rejected | busy | outdated_sidecar | unreachable */
+  status: string;
+  accepted: boolean;
+  message: string | null;
+  credential: string | null;
+  model: string | null;
+  durationMs: number | null;
+}
+
+export interface CodexAccessTokenResponse {
+  status: CodexAccessTokenStatus;
+  check?: CodexAccessTokenCheck;
 }
 
 export interface SubscriptionPoolPolicyView {
@@ -464,6 +502,37 @@ export function drainSubscriptionAccount(
     drain,
     reason,
   });
+}
+
+/**
+ * Paste a Codex access token for one Codex account (owner directive 2026-10-21). The server checks it against that
+ * account's sidecar first and saves it only if it authenticated a real call. The token is write-only: it is never
+ * returned. Give the expiry date shown when the token was created, or `noExpiry`.
+ */
+export function saveCodexAccessToken(
+  providerCode: string,
+  input: { token: string; expiresAt?: string | null; noExpiry?: boolean; reason?: string },
+): Promise<CodexAccessTokenResponse> {
+  return apiClient.put<CodexAccessTokenResponse>(
+    `${base}/accounts/${encodeURIComponent(providerCode)}/access-token`,
+    { token: input.token, expiresAt: input.expiresAt ?? null, noExpiry: input.noExpiry ?? false, reason: input.reason },
+  );
+}
+
+/** One tiny real call on the saved token alone (no stored-login fallback). Admin click only. */
+export function verifyCodexAccessToken(providerCode: string): Promise<CodexAccessTokenResponse> {
+  return apiClient.post<CodexAccessTokenResponse>(
+    `${base}/accounts/${encodeURIComponent(providerCode)}/access-token/verify`,
+    {},
+  );
+}
+
+/** Remove the saved token; the account goes back to its stored device-code login. Audited. */
+export function removeCodexAccessToken(providerCode: string, reason?: string): Promise<{ status: CodexAccessTokenStatus }> {
+  const query = reason ? `?reason=${encodeURIComponent(reason)}` : '';
+  return apiClient.delete<{ status: CodexAccessTokenStatus }>(
+    `${base}/accounts/${encodeURIComponent(providerCode)}/access-token${query}`,
+  );
 }
 
 /** The percent of a window at which the runtime prefers another account. Audited. */

@@ -608,6 +608,101 @@ public static class AiPipelineAdminEndpoints
             return Results.Ok(new { providerCode = code, drained = dto.Drain, standing = pool.Accounts.FirstOrDefault(a => a.ProviderCode == code)?.Standing });
         }).RequireRateLimiting("PerUserWrite");
 
+        // Codex access tokens (owner directive 2026-10-21). An admin pastes a ChatGPT Business "Codex access token" for one
+        // of the three Codex accounts; it is checked against that account's sidecar FIRST (nothing is saved unless it
+        // authenticated a real call), then stored encrypted and sent on each call to that account. The token never comes back
+        // out of the API. None of this writes the saved order, the rotation state or the Max record.
+        group.MapPut("/accounts/{providerCode}/access-token", async (
+            string providerCode,
+            AccessTokenDto dto,
+            ICodexAccessTokenStore tokens,
+            ICodexSidecarCredentialChecker checker,
+            IAiPipelineOverviewService overview,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            var code = (providerCode ?? string.Empty).Trim().ToLowerInvariant();
+            if (!CodexAccessTokenStore.IsCodexAccount(code))
+                return new ApiErrorResult(400, "codex_account_unknown", $"'{code}' is not a Codex subscription account.");
+
+            var token = CodexAccessTokenFormat.Clean(dto.Token, out var tokenError);
+            if (token is null)
+                return new ApiErrorResult(400, "access_token_invalid", tokenError ?? "That is not a usable access token.");
+
+            // A JWT-shaped token states its own expiry; otherwise the admin enters the date shown when the token was
+            // created. A token can only be saved with an expiry (or an explicit "no expiration") so the dashboard can
+            // warn before it runs out.
+            var now = DateTimeOffset.UtcNow;
+            var fromToken = CodexAccessTokenFormat.TryReadJwtExpiry(token);
+            var expiresAt = dto.ExpiresAt;
+            if (fromToken is { } jwtExpiry) expiresAt = expiresAt is { } given && given < jwtExpiry ? given : jwtExpiry;
+            var noExpiry = dto.NoExpiry && fromToken is null;
+            if (expiresAt is null && !noExpiry)
+                return new ApiErrorResult(400, "access_token_expiry_required",
+                    "Enter the expiry date shown when you created the token, or tick No expiration if the token has none.");
+            if (expiresAt is { } at && at <= now)
+                return new ApiErrorResult(400, "access_token_expired", "That token has already expired. Create a new one.");
+
+            var check = await checker.CheckAsync(code, token, ct);
+            if (!check.Accepted)
+                return new ApiErrorResult(422, $"access_token_{check.Status}", check.Message ?? "The token could not be verified.");
+
+            var actor = Actor(http);
+            await tokens.SaveAsync(code, token, expiresAt, noExpiry, actor.Id, actor.Name, dto.Reason, check, ct);
+            overview.InvalidateCache();
+            return Results.Ok(new { status = await tokens.GetStatusAsync(code, ct), check = CheckView(check) });
+        }).RequireRateLimiting("PerUserWrite");
+
+        group.MapPost("/accounts/{providerCode}/access-token/verify", async (
+            string providerCode,
+            ICodexAccessTokenStore tokens,
+            ICodexSidecarCredentialChecker checker,
+            IAiPipelineOverviewService overview,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            var code = (providerCode ?? string.Empty).Trim().ToLowerInvariant();
+            if (!CodexAccessTokenStore.IsCodexAccount(code))
+                return new ApiErrorResult(400, "codex_account_unknown", $"'{code}' is not a Codex subscription account.");
+
+            var saved = await tokens.GetStatusAsync(code, ct);
+            if (!saved.HasToken)
+                return new ApiErrorResult(404, "access_token_missing", "No access token is saved for this account.");
+            var token = await tokens.GetActiveTokenAsync(code, ct);
+            if (token is null)
+                return new ApiErrorResult(409, "access_token_expired", "The saved token has expired. Paste a new one.");
+
+            var check = await checker.CheckAsync(code, token, ct);
+            // Only a real answer about the token is recorded; a busy lane, a restarting sidecar or an old image must not
+            // flip a good token to "unverified".
+            if (check.Status is "ok" or "quota" or "rejected")
+            {
+                var actor = Actor(http);
+                await tokens.RecordCheckAsync(code, check, actor.Id, actor.Name, ct);
+                overview.InvalidateCache();
+            }
+
+            return Results.Ok(new { status = await tokens.GetStatusAsync(code, ct), check = CheckView(check) });
+        }).RequireRateLimiting("PerUserWrite");
+
+        group.MapDelete("/accounts/{providerCode}/access-token", async (
+            string providerCode,
+            string? reason,
+            ICodexAccessTokenStore tokens,
+            IAiPipelineOverviewService overview,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            var code = (providerCode ?? string.Empty).Trim().ToLowerInvariant();
+            if (!CodexAccessTokenStore.IsCodexAccount(code))
+                return new ApiErrorResult(400, "codex_account_unknown", $"'{code}' is not a Codex subscription account.");
+            var actor = Actor(http);
+            if (!await tokens.RemoveAsync(code, actor.Id, actor.Name, reason, ct))
+                return new ApiErrorResult(404, "access_token_missing", "No access token is saved for this account.");
+            overview.InvalidateCache();
+            return Results.Ok(new { status = await tokens.GetStatusAsync(code, ct) });
+        }).RequireRateLimiting("PerUserWrite");
+
         group.MapGet("/credit-grants", async (IAiPipelineOverviewService overview, CancellationToken ct) =>
             Results.Ok(new { credits = (await overview.BuildAsync(null, ct)).Credits }));
 
@@ -806,6 +901,19 @@ public static class AiPipelineAdminEndpoints
         int? RenewalMonths = null);
 
     public sealed record DrainAccountDto(string ProviderCode, bool Drain, string? Reason);
+
+    /// <summary>The pasted Codex access token and its expiry (a date, or <c>NoExpiry</c>). Never echoed back.</summary>
+    public sealed record AccessTokenDto(string? Token, DateTimeOffset? ExpiresAt, bool NoExpiry, string? Reason);
+
+    private static object CheckView(CodexTokenCheckResult check) => new
+    {
+        status = check.Status,
+        accepted = check.Accepted,
+        message = check.Message,
+        credential = check.Credential,
+        model = check.Model,
+        durationMs = check.DurationMs,
+    };
 
     public sealed record LiveVoiceRateDto(
         string Provider,

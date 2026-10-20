@@ -132,7 +132,8 @@ public sealed class RegistryBackedProvider(
     IAiProviderRegistry registry,
     Microsoft.Extensions.Options.IOptions<OetLearner.Api.Configuration.AiProviderOptions> options,
     OetLearner.Api.Services.Ai.AiPlatformConcurrencyGate? platformGate = null,
-    IDataProtectionProvider? stateProtection = null) : IAiModelProvider
+    IDataProtectionProvider? stateProtection = null,
+    OetLearner.Api.Services.AiPipeline.ICodexAccessTokenStore? codexTokens = null) : IAiModelProvider
 {
     public string Name => "registry";
 
@@ -364,6 +365,25 @@ public sealed class RegistryBackedProvider(
                 WritingSubscriptionProviderDefaults.LanePriorityValue);
         }
 
+        // Codex access token (owner directive 2026-10-21): a keyless Codex subscription row whose admin pasted a token
+        // sends it to ITS OWN sidecar for this one call. Marker-key rows on an internal host only, so no public vendor
+        // ever receives it; with no usable token nothing is added and the sidecar's stored login serves the call.
+        var codexAccount = codexTokens is not null && WritingSubscriptionProviderDefaults.IsMarkerKey(apiKey)
+            && OetLearner.Api.Services.AiPipeline.CodexAccessTokenStore.IsCodexAccount(request.ProviderCode)
+            ? request.ProviderCode!.Trim().ToLowerInvariant()
+            : null;
+        var codexTokenSent = false;
+        if (codexAccount is not null)
+        {
+            var codexToken = await codexTokens!.GetActiveTokenAsync(codexAccount, ct);
+            if (codexToken is not null)
+            {
+                client.DefaultRequestHeaders.TryAddWithoutValidation(
+                    WritingSubscriptionProviderDefaults.AccessTokenHeaderName, codexToken);
+                codexTokenSent = true;
+            }
+        }
+
         var model = request.Model;
         var maxTokens = request.MaxTokens ?? 4096;
         if (openCode) maxTokens = Math.Max(maxTokens, OpenCodeMinMaxTokens);
@@ -459,6 +479,15 @@ public sealed class RegistryBackedProvider(
                     ct);
 
                 var body = await response.Content.ReadAsStringAsync(ct);
+                if (codexTokenSent && response.IsSuccessStatusCode
+                    && response.Headers.TryGetValues(WritingSubscriptionProviderDefaults.CredentialHeaderName, out var servedBy)
+                    && servedBy.Contains(WritingSubscriptionProviderDefaults.CredentialStoredLogin, StringComparer.Ordinal))
+                {
+                    // The sidecar refused the pasted token and served this call from its stored login. The call is fine;
+                    // the dashboard is told so the owner can replace the token.
+                    await codexTokens!.NoteFallbackAsync(codexAccount!, ct);
+                }
+
                 if (!response.IsSuccessStatusCode)
                 {
                     var status = (int)response.StatusCode;

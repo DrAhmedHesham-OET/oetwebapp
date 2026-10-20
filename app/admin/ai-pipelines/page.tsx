@@ -41,6 +41,7 @@ import { InfoTip } from '@/components/domain/admin/ai-pipelines/info-tip';
 import { PipelineGuide } from '@/components/domain/admin/ai-pipelines/pipeline-guide';
 import { CategoryHeading } from '@/components/domain/admin/ai-pipelines/category-heading';
 import { SubscriptionUsagePanel } from '@/components/domain/admin/ai-pipelines/subscription-usage-panel';
+import { CodexAccessTokenPanel } from '@/components/domain/admin/ai-pipelines/codex-access-token-panel';
 import { CreditEntitlementsPanel } from '@/components/domain/admin/ai-pipelines/credit-entitlements-panel';
 import { DailyReportPanel } from '@/components/domain/admin/ai-pipelines/daily-report-panel';
 import { AiMonitoringPanel } from '@/components/domain/admin/ai-pipelines/monitoring-panel';
@@ -1051,7 +1052,7 @@ export default function AiPipelinesPage() {
       <SettingsSection
         id="accounts"
         title="Subscription accounts"
-        description="Accounts rotate within their own group at the switch threshold or after a quota error. The saved order is never rewritten; Claude Max stays in every grading run."
+        description="Accounts rotate within their own group at the switch threshold or after a quota error. The saved order is never rewritten; Claude Max stays in every grading run. A Codex account can use a pasted access token instead of its stored login; the login stays as the fallback."
         actions={
           <div className="flex flex-wrap items-end gap-2">
             <Input
@@ -1095,6 +1096,7 @@ export default function AiPipelinesPage() {
                     account={account}
                     busy={accountsBusy === account.providerCode}
                     onDrain={(next) => void drainAccount(account, next)}
+                    onTokenChanged={() => loadOverview(overviewWindow)}
                   />
                 ))}
               </div>
@@ -1903,10 +1905,12 @@ function SubscriptionAccountCard({
   account,
   busy,
   onDrain,
+  onTokenChanged,
 }: {
   account: PipelineSubscriptionAccountView;
   busy: boolean;
   onDrain: (drain: boolean) => void;
+  onTokenChanged: () => void | Promise<void>;
 }) {
   const standingBadge = {
     serving: <Badge variant="success">Serving</Badge>,
@@ -1957,6 +1961,14 @@ function SubscriptionAccountCard({
             Last quota error {new Date(account.lastQuotaErrorAt).toLocaleString()}
             {account.cooldownUntil ? ` · parked until ${new Date(account.cooldownUntil).toLocaleString()}` : ''}
           </p>
+        )}
+
+        {account.group === 'codex' && (
+          <CodexAccessTokenPanel
+            providerCode={account.providerCode}
+            status={account.accessToken}
+            onChanged={onTokenChanged}
+          />
         )}
 
         <div className="flex items-center justify-between gap-2">

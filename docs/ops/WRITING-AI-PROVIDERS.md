@@ -150,6 +150,29 @@ device-code login for that account. Content is never persisted outside the CLI's
    Each `oet-writing-<engine>-n` container has its OWN credential volume, so a login is only ever
    valid for that account. Never copy `auth.json` between volumes: one credential in two containers
    is the OAuth refresh-token conflict the volumes exist to prevent.
+
+   **Codex access tokens (preferred for the Codex accounts, owner directive 2026-10-21).** Instead of the device-code
+   login, an admin pastes a ChatGPT Business "Codex access token" per account in `/admin/ai-pipelines` > Subscription
+   accounts > Access token (create it at `chatgpt.com/admin/access-tokens`, scope Codex, shown once, one per ChatGPT
+   account; OpenAI lets the creator choose a finite window, minimum one day, and Business workspace owners must enable
+   "Allow users to create personal access tokens"). How it works:
+   - **Save = check first.** The API sends the candidate token to that account's sidecar (`POST /v1/credential/check`, header
+     `x-oet-access-token`); the sidecar runs one tiny `codex exec` on it ALONE (no stored-login fallback) with a throwaway
+     `CODEX_HOME` and `CODEX_ACCESS_TOKEN`. Only an authenticated call saves it. The token is stored encrypted (Data Protection
+     purpose `AiProvider.PlatformKey.v1`) as one `AiProviderAccount` row labelled `codex-access-token` under the account's
+     provider row; expiry, who added it and the last fallback live in a `codex_token_meta.<providerCode>` FeatureFlag. No migration.
+   - **Every call.** `RegistryBackedProvider` adds the header for the three Codex rows only (marker key, internal host). The
+     sidecar uses it for that call, never stores or logs it and strips it from error text.
+   - **Fallback (kept until the owner says remove it).** No token, an expired token, or one the CLI refuses: the container's own
+     device-code login serves the call, as before. A refused token is noted (`x-oet-credential: login` response header) and the
+     dashboard shows "Token refused · stored login". `WRITING_CODEX_TOKEN_FALLBACK_TO_LOGIN=false` on a sidecar turns the
+     fallback off for that account. An admin "Verify now" never falls back, so it tells the truth about the token.
+   - **Rotation.** Paste the new token (it is checked first and replaces the old one only if it passes). Expiry warnings show at
+     14 days. Remove returns the account to its login. Everything is audited (`CodexAccessToken*`); the token is never logged.
+   - **Rollout order.** Sidecar image first (`Writing AI sidecars` workflow, backward compatible), then API + web. If the API
+     is ahead of the sidecar, saving answers `outdated_sidecar` and nothing is stored.
+   - **Unverified until the first paste.** That the installed `codex` CLI reads `CODEX_ACCESS_TOKEN` is taken from OpenAI's
+     docs; the first "Check and save" is the proof, and its error text says what the CLI answered.
 5. **Smoke every account:**
    ```bash
    for engine in claude claude-2; do
