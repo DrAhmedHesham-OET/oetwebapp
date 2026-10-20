@@ -189,6 +189,47 @@ if (flag('probe')) {
   process.exit(0);
 }
 
+// ── --set-review-hop <providerCode>: make one Codex account the FIRST hop of the speaking.grade.review plan (the audited admin
+// pipeline save). Everything else in the saved plan is kept as it is, including the API fallback hop. Reversible from the
+// pipeline page's history (rollback). Run only on the owner's say-so.
+if (flag('set-review-hop')) {
+  const code = arg('set-review-hop');
+  if (!code) throw new Error('--set-review-hop needs a provider code, for example writing-codex-sub-3.');
+  const model = arg('hop-model', 'gpt-6.1-sol');
+  const adminAi = `${API_BASE}/v1/admin/ai/pipelines`;
+  const show = (hops) => hops.map((h) => `${h.provider}/${h.model}${h.enabled ? '' : ' (off)'}`).join(' > ');
+  const read = async () => {
+    const plan = await request('GET', adminAi);
+    const found = (plan.json?.stages ?? []).find((x) => x.stageKey === 'speaking.grade.review');
+    if (!found) throw new Error(`the speaking.grade.review stage was not found (HTTP ${plan.status})`);
+    return found;
+  };
+  const stage = await read();
+  console.log(`before: version ${stage.version}, enabled ${stage.stageEnabled}: ${show(stage.hops)}`);
+  if (stage.hops[0]?.provider === code && stage.hops[0].enabled) {
+    console.log('already the first, enabled hop; nothing changed');
+    process.exit(0);
+  }
+  const template = stage.hops.find((h) => String(h.provider).includes('codex')) ?? { attempts: 2, budgetSeconds: 240 };
+  const keep = (h) => ({ provider: h.provider, model: h.model, enabled: h.enabled, attempts: h.attempts, budgetSeconds: h.budgetSeconds, benchmarkRunId: null });
+  const hops = [
+    { provider: code, model, enabled: true, attempts: template.attempts ?? 2, budgetSeconds: template.budgetSeconds ?? 240, benchmarkRunId: null },
+    ...stage.hops.filter((h) => h.provider !== code).map(keep),
+  ];
+  const saved = await request('PUT', `${adminAi}/speaking.grade.review`, {
+    stageEnabled: stage.stageEnabled,
+    hops,
+    expectedVersion: stage.version,
+    reason: arg('reason', `Owner order 20 Oct 2026: ${code} is the only Codex login that works, so it is the first Speaking review hop; the other hops and the API fallback are unchanged.`),
+    confirmation: null,
+  });
+  console.log(`save: HTTP ${saved.status} ${JSON.stringify(saved.json).slice(0, 500)}`);
+  if (saved.status !== 200) process.exit(1);
+  const after = await read();
+  console.log(`after: version ${after.version}, enabled ${after.stageEnabled}: ${show(after.hops)}; hop statuses: ${after.hops.map((h) => `${h.provider}=${h.status}`).join(', ')}`);
+  process.exit(0);
+}
+
 // ── --reviewer-health: is the independent Speaking reviewer route (Codex, GPT-6.1 Sol) working? Numbers and statuses only. ──
 if (flag('reviewer-health')) {
   const ai = (path) => request('GET', `${API_BASE}/v1/admin/ai${path}`);
