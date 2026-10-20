@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-20T22:15:05Z",
+  "updated": "2026-10-20T23:07:47Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -674,8 +674,8 @@
     },
     {
       "id": "PLC-06",
-      "title": "Listening pack lsn-parallel-1: apply the final audit, add to the index, ship held back until clips are approved",
-      "status": "pending",
+      "title": "Listening pack lsn-parallel-1: four audits applied, in the index, held back until clips are approved",
+      "status": "done",
       "owner": "gepa-placement-second-pass",
       "blockedBy": [
         "PLC-02",
@@ -683,7 +683,7 @@
       ],
       "verify": "static review only; compiled by Build images",
       "evidence": [
-        "Written and audited twice; not shipped yet"
+        "Not tested - owner QA; compiled by Build images 39510757607 and 39511883359, live via Deploy production 39511386061 (4651da908) and 39512521121 (0df446162)"
       ],
       "files": [
         "backend/src/OetLearner.Api/Data/Placement/packs/lsn-parallel-1.json",

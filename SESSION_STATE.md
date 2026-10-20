@@ -3,9 +3,9 @@
 Session: gepa-placement-second-pass
 Goal: Close what the 20 Oct placement closure left deferred wherever code and authored content can: content packs with whole-pack validation, parallel Language Systems / Reading / Writing / Listening / Speaking forms, a low-overlap retest policy with an exposure ledger, an accent-variant audio studio with human approval, and the Speaking dead end.
 Mode: verify
-Updated: 2026-10-20T22:15:05Z
+Updated: 2026-10-20T23:07:47Z
 Branch: main
-HEAD: f632c1ef1
+HEAD: 0df446162
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -32,7 +32,7 @@ The owner ordered the placement specification implemented 100 percent ("LEAVE NO
 
 - [x] AC-1 Pack infrastructure, three live packs (`ls-blueprint-1`, `rd-parallel-1`, `wrt-form-b`), exposure ledger, retest selection and the audio studio compile and are live (Build images 39503520663, Deploy production 39504360112).
 - [x] AC-2 Speaking set B `spk-form-b` (independently audited) is live but held back until its heard prompts have approved clips (Build images 39505440051, Deploy production 39506221644).
-- [ ] AC-2b Listening pack `lsn-parallel-1` (rewritten after two independent audits): not shipped yet; ships held back like set B.
+- [x] AC-2b Listening pack `lsn-parallel-1` (four independent audits, rewritten after each) is live, held back the same way (releases 4651da908 and 0df446162; final Build images 39511883359, Deploy production 39512521121).
 - [ ] AC-3 Owner UAT per `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md` (new rows 14A.12-14A.17): Pending, not tested.
 - [ ] AC-4 Owner steps: expert review of the five packs, ElevenLabs key + clip approval, Gemini rater key.
 
@@ -51,7 +51,7 @@ The owner ordered the placement specification implemented 100 percent ("LEAVE NO
 | backend/src/OetLearner.Api/Services/Placement/Engine/{PlacementSeedBank,PlacementEngineModels,PlacementAssessmentService,PlacementProductiveService(.Review),PlacementEngineSelfCheck,PlacementEngineRegistration,PlacementReporting}.cs, Services/Placement/PlacementGateway.cs, Endpoints/PlacementEndpoints.cs | pack merge, task sets and forms, retest selection, same-stimulus mates, inventory, self-check, DI, routes |
 | backend/src/OetLearner.Api/Data/Placement/packs/*.json | five content packs and their index |
 | components/placement/placement-speaking-stage.tsx, lib/api/{placement,admin-placement}.ts, components/admin/review/panels/quality-placement-{audio-card,inventory-details,panel}.tsx | Speaking dead end; admin packs, sets, exposure and audio card |
-| docs/PLACEMENT-NATIVE-ENGINE.md, PLACEMENT-CLOSURE-2026-10-20.md, PLACEMENT-REAL-DEVICE-CHECKLIST.md | docs and owner UAT rows |
+| docs/PLACEMENT-NATIVE-ENGINE.md, PLACEMENT-CLOSURE-2026-10-20.md, PLACEMENT-REAL-DEVICE-CHECKLIST.md, AGENTS.md | docs, owner UAT rows and the pack rule |
 
 ## Verification gates
 
@@ -62,6 +62,10 @@ The owner ordered the placement specification implemented 100 percent ("LEAVE NO
 | deploy (packs, retest, audio studio) | production-deploy.yml | 39504360112 | PASS |
 | build (Speaking set B) | build-images.yml | 39505440051 | PASS |
 | deploy (Speaking set B) | production-deploy.yml | 39506221644 | PASS |
+| build (Listening pack) | build-images.yml | 39510757607 | PASS |
+| deploy (Listening pack) | production-deploy.yml | 39511386061 | PASS |
+| build (Listening pack final fixes) | build-images.yml | 39511883359 | PASS |
+| deploy (Listening pack final fixes) | production-deploy.yml | 39512521121 | PASS |
 
 ## Blockers
 

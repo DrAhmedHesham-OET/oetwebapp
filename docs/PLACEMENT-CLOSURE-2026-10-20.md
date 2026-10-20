@@ -116,8 +116,10 @@ closed the journey, readiness, tutorial, Save & Exit, result and monitoring item
 |---|---|---|---|
 | 1 | `f4827cd22` | 39503520663 / 39504360112 (blue slot) | pack loader and per-pack switch, packs `ls-blueprint-1`, `rd-parallel-1`, `wrt-form-b`, retest selection, exposure ledger, accent-audio studio, Speaking dead-end fix, admin views |
 | 2 | `f632c1ef1` | 39505440051 / 39506221644 (green slot) | Speaking set B `spk-form-b`, Speaking set selection, inventory totals vs active, self-check checks |
+| 3 | `4651da908` | 39510757607 / 39511386061 (green slot) | Listening pack `lsn-parallel-1` (14 recordings, 28 questions), held back until each recording has an approved clip |
+| 4 | `0df446162` | 39511883359 / 39512521121 (blue slot) | Listening pack final audit fixes (C2 recording, one B2 distractor, C1 hedging) |
 
-Both releases: web and API image digests match the SHA in the serving slot; `/api/health`, `/health/ready` and `/health/live` answer 200.
+All four releases: web and API image digests match the SHA in the serving slot; `/api/health`, `/health/ready` and `/health/live` answer 200.
 Owner switches: Admin > Placement > Content packs (each pack on/off, effective for the next attempt only).
 
 ## PASS / FAIL against the items the first pass left open
