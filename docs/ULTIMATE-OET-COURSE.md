@@ -130,6 +130,26 @@ Known content gaps (owner decision, nothing was copied from Medicine):
   Full Course link, video scope and counts, papers, Writing task bank and approved grading pack, role-play cards,
   rulebook coverage, TutorBook and Sami. It is read-only and never runs on a schedule or in CI.
 
+## Full Basic English Course - free gift (owner order, 21 Oct 2026)
+
+Every Ultimate plan (all five professions) includes the existing Basic English Course as a free gift: all its video
+lessons, programs and learning materials, for every candidate whatever their English level or placement result, for the
+full 12 months, with no extra payment, approval or request.
+
+| Requirement | Implementation |
+| --- | --- |
+| Card feature, one tick, bold title + small gold badge, text underneath | `lib/catalog-website-packages.ts` (`ULTIMATE_FEATURES`, second line, after "Complete A–Z OET Course"); `components/domain/catalog/ultimate-package.tsx` (`UltimateFeatureList` splits "Title — FREE GIFT" into the bold title and `UltimateGiftBadge`). `withUltimateBasicEnglishGift` keeps the line on a card even when an older admin overlay replaced the list, like the Sami line. |
+| `BundledBasicEnglish = true` on all five | Migration `20270214090000_UltimateBasicEnglishGift`: plan rows + a new active version per plan + the `BasicEnglish` module (explicit lists only). |
+| Automatic activation on purchase | `SubscriptionBundleInitializer.ResolveBasicEnglish`: `BasicEnglishUnlocked = bundled flag OR Ultimate plan code`, so even a pending purchase pinned to an older version gets it. |
+| Existing active subscribers | Same migration backfills `Subscription.BasicEnglishUnlocked` (audited per subscription); `EffectiveEntitlementResolver` also grants the flag and the `BasicEnglish` module by plan code, so access exists at deploy time, not only after the backfill. |
+| Videos, materials, programs | Video Library and Materials already gate Basic English on the flag/module (`MaterialAccessService.ResolveBasicEnglishVideoScope`). `UltimateCoursePolicy.IncludedPlanCodes` adds the `basic-english` plan to the program/lesson rules (`ContentHierarchyService.WithIncludedFullCoursePlanIdsAsync`), Materials audiences and strategy guides. Expiry, suspension and freeze strip it with the rest of the plan. |
+| Sami | `CompanionCatalogTool` reports `bundled_basic_english`, `free_gift` / `free_gift_detail` and adds the gift line to an Ultimate plan's inclusions. |
+| Unchanged | Price (GBP 220), 12 months, unlimited L/R/W/S, the 3 personal Writing reviews, 1 private Speaking session, TutorBook, chatbot and priority support. |
+
+Verify in production: `/admin/ultimate-readiness` now has a "Full Basic English Course free gift" row per profession
+(plan bundles it, `basic-english` plan found, published Basic English videos, live subscriptions and stored flags).
+A per-learner admin DISABLE of the `BasicEnglish` module still wins (the escape hatch for a single account).
+
 ## Modified Allied Health is an umbrella (owner clarification, 16 Oct 2026)
 
 `ultimate-allied-health` and `full-allied-health` are the commercial package for every profession other than Medicine,

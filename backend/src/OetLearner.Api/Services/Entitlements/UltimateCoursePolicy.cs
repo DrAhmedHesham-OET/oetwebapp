@@ -63,6 +63,37 @@ public static class UltimateCoursePolicy
         };
     }
 
+    /// <summary>
+    /// Plan code of the existing standalone Basic English Course. Its programs, lessons, materials and videos are
+    /// what every Ultimate plan hands over as a free gift (owner order 2026-10-21).
+    /// </summary>
+    public const string BasicEnglishPlanCode = "basic-english";
+
+    /// <summary>Candidate-facing title of the Basic English gift line (mirrored by <c>lib/catalog-website-packages.ts</c>).</summary>
+    public const string BasicEnglishGiftTitle = "Full Basic English Course — FREE GIFT";
+
+    /// <summary>Candidate-facing explanation under the gift title (mirrored by <c>lib/catalog-website-packages.ts</c>).</summary>
+    public const string BasicEnglishGiftDescription =
+        "Build a strong foundation in English grammar, sentence structure, vocabulary and essential language skills before progressing through your OET preparation. Included for every candidate, regardless of their current English level.";
+
+    /// <summary>
+    /// Every plan code whose package rules, Materials audiences and content a live Ultimate subscription resolves:
+    /// its profession's Full Course(s) plus the Basic English Course gift. Empty for anything that is not an Ultimate plan.
+    /// </summary>
+    public static IReadOnlyList<string> IncludedPlanCodes(string? planCodeOrId)
+    {
+        var fullCourses = IncludedFullCourseCodes(planCodeOrId);
+        if (fullCourses.Count == 0) return [];
+        return [.. fullCourses, BasicEnglishPlanCode];
+    }
+
+    /// <summary>
+    /// The Basic English Course is a gift of every Ultimate plan, by plan code: it never depends on a stored bundle
+    /// flag, a placement result or an English-level check, so it also reaches subscriptions created before the gift
+    /// existed and ones pinned to an older plan version.
+    /// </summary>
+    public static bool GrantsBasicEnglish(string? planCodeOrId) => IsUltimatePlanCode(planCodeOrId);
+
     /// <summary>True for an Ultimate plan code or its <c>plan_</c> row Id (case-insensitive, trimmed).</summary>
     public static bool IsUltimatePlanCode(string? planCodeOrId)
     {

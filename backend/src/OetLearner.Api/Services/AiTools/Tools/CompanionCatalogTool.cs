@@ -8,6 +8,7 @@ using AddonEligibility = OetLearner.Api.Services.Billing.IAddonEligibilityServic
 using CatalogCodes = OetLearner.Api.Services.Billing.CatalogPackageCodes;
 using CatalogDoc = OetLearner.Api.Services.Billing.CatalogPresentationDocument;
 using SamiPackagePolicy = OetLearner.Api.Services.Entitlements.CompanionPackagePolicy;
+using UltimatePolicy = OetLearner.Api.Services.Entitlements.UltimateCoursePolicy;
 
 namespace OetLearner.Api.Services.AiTools.Tools;
 
@@ -371,8 +372,15 @@ public sealed class CompanionCatalogTool(LearnerDbContext db, AddonEligibility a
                 item["bundled_speaking_sessions"] = plan.BundledSpeakingSessions;
                 item["bundled_ai_credits"] = plan.BundledAiCredits;
                 item["bundled_tutor_book"] = plan.BundledTutorBook;
-                item["bundled_basic_english"] = plan.BundledBasicEnglish;
-                ApplyCopy(item, entry, plan.Description, ResolveFeatures(entry, linkedFeatures, null));
+                item["bundled_basic_english"] = plan.BundledBasicEnglish || UltimatePolicy.GrantsBasicEnglish(plan.Code);
+                ApplyCopy(item, entry, plan.Description, WithUltimateGift(plan.Code, ResolveFeatures(entry, linkedFeatures, null)));
+                if (UltimatePolicy.GrantsBasicEnglish(plan.Code))
+                {
+                    // Owner order 2026-10-21: every Ultimate plan includes the Full Basic English Course as a free
+                    // gift, automatically and for every candidate, whatever their English level.
+                    item["free_gift"] = UltimatePolicy.BasicEnglishGiftTitle;
+                    item["free_gift_detail"] = UltimatePolicy.BasicEnglishGiftDescription;
+                }
                 return item;
             }));
         }
@@ -748,6 +756,20 @@ public sealed class CompanionCatalogTool(LearnerDbContext db, AddonEligibility a
     /// </summary>
     private static List<string>? ResolveFeatures(JsonObject? entry, string? linkedFeaturesJson, string? aiFeaturesJson)
         => CatalogDoc.ReadEntryStrings(entry, "features") ?? ParseStrings(linkedFeaturesJson) ?? ParseStrings(aiFeaturesJson);
+
+    /// <summary>
+    /// An Ultimate plan's inclusions always carry the Basic English gift line, right after the first line (the
+    /// complete A-Z course), even when an older admin overlay saved a list without it. A plan with no copy at
+    /// all stays without a list (the <c>free_gift</c> field still states the gift).
+    /// </summary>
+    private static List<string>? WithUltimateGift(string planCode, List<string>? features)
+    {
+        if (features is null || !UltimatePolicy.GrantsBasicEnglish(planCode)) return features;
+        if (features.Any(f => f.Contains("Basic English", StringComparison.OrdinalIgnoreCase))) return features;
+        var withGift = new List<string>(features);
+        withGift.Insert(Math.Min(1, withGift.Count), $"{UltimatePolicy.BasicEnglishGiftTitle}\n{UltimatePolicy.BasicEnglishGiftDescription}");
+        return withGift;
+    }
 
     // Mirrors LearnerService.ResolveAiPackageGroup: admin-configured group wins, else the code prefix.
     private static string GroupFromCode(string code)

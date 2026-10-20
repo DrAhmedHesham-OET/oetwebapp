@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Rulebook;
 using OetLearner.Api.Services.Writing;
 
@@ -63,6 +64,7 @@ public static class UltimateReadinessCheck
             var checks = new List<UltimateReadinessItem>();
             await AddPlanChecksAsync(db, sku, checks, ct);
             await AddContentChecksAsync(db, sku, checks, ct);
+            await AddBasicEnglishGiftCheckAsync(db, sku, checks, ct);
             if (AlliedUmbrellaPolicy.IsUmbrellaPlanProfession(sku.Profession))
             {
                 // The umbrella has no generic Writing/Speaking bank: each allied profession is audited under its own key.
@@ -177,6 +179,53 @@ public static class UltimateReadinessCheck
         checks.Add(new("lr_papers", "Listening and Reading papers available",
             listening > 0 && reading > 0 ? "PASS" : "FAIL",
             $"Candidate-visible published papers: Listening {listening}, Reading {reading}."));
+    }
+
+    // ── Basic English Course gift (owner order 2026-10-21) ──────────────
+
+    private static async Task AddBasicEnglishGiftCheckAsync(
+        LearnerDbContext db, (string Code, string Profession, string Label, string Track) sku,
+        List<UltimateReadinessItem> checks, CancellationToken ct)
+    {
+        const string id = "basic_english_gift";
+        const string label = "Full Basic English Course free gift (every candidate)";
+
+        var plan = await db.BillingPlans.AsNoTracking()
+            .Where(p => p.Code == sku.Code)
+            .Select(p => new { p.Id, p.BundledBasicEnglish })
+            .FirstOrDefaultAsync(ct);
+        if (plan is null)
+        {
+            checks.Add(new(id, label, "FAIL", $"No plan with code {sku.Code}."));
+            return;
+        }
+
+        var problems = new List<string>();
+        if (!plan.BundledBasicEnglish) problems.Add("plan row does not bundle Basic English (the resolver still grants it by plan code)");
+
+        var coursePlanExists = await db.BillingPlans.AsNoTracking()
+            .AnyAsync(p => p.Code == UltimateCoursePolicy.BasicEnglishPlanCode, ct);
+        if (!coursePlanExists) problems.Add($"Basic English plan '{UltimateCoursePolicy.BasicEnglishPlanCode}' not found (its program rules cannot be inherited)");
+
+        var videos = await db.LibraryVideos.AsNoTracking()
+            .CountAsync(v => v.Status == ContentStatus.Published && v.SubtestCode == CourseContentMatrix.BasicEnglishSubtest, ct);
+
+        var flags = await db.Subscriptions.AsNoTracking()
+            .Where(s => (s.PlanId == sku.Code || s.PlanId == plan.Id)
+                        && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Trial))
+            .Select(s => s.BasicEnglishUnlocked)
+            .ToListAsync(ct);
+        var subscriptionNote = $"{flags.Count} live subscription(s), {flags.Count(f => f)} with the gift flag stored (all are granted by plan code)";
+
+        if (problems.Count > 0)
+        {
+            checks.Add(new(id, label, "FAIL", string.Join("; ", problems) + ". " + subscriptionNote + "."));
+            return;
+        }
+
+        checks.Add(new(id, label, videos > 0 ? "PASS" : "WARN",
+            $"Bundled on the plan and inherited by plan code; {videos} published Basic English video(s); {subscriptionNote}."
+            + (videos == 0 ? " No Basic English videos are published yet, so the gift has nothing to play until they are." : string.Empty)));
     }
 
     private static Task<int> CountPapersAsync(LearnerDbContext db, string subtest, string profession, CancellationToken ct)

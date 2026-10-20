@@ -373,10 +373,10 @@ public sealed class MaterialAccessService(
             .Select(l => l.SponsorId)
             .ToListAsync(ct);
 
-        // Ultimate: the code and the row id of every Full Course it includes, so a folder restricted to that
-        // Full Course's plan is visible to the Ultimate learner too.
+        // Ultimate: the code and the row id of every Full Course it includes (and the Basic English gift), so a
+        // folder restricted to one of those plans is visible to the Ultimate learner too.
         var includedPlanKeys = new HashSet<string>(StringComparer.Ordinal);
-        var includedCodes = UltimateCoursePolicy.IncludedFullCourseCodes(entitlement.PlanCode ?? entitlement.PlanId);
+        var includedCodes = UltimateCoursePolicy.IncludedPlanCodes(entitlement.PlanCode ?? entitlement.PlanId);
         if (includedCodes.Count > 0)
         {
             foreach (var code in includedCodes) includedPlanKeys.Add(code);

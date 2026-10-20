@@ -28,7 +28,7 @@ public static class SubscriptionBundleInitializer
         subscription.SpeakingSessionsRemaining = plan.BundledSpeakingSessions;
         subscription.AiCreditsRemaining = plan.BundledAiCredits;
         subscription.TutorBookUnlocked = plan.BundledTutorBook;
-        subscription.BasicEnglishUnlocked = plan.BundledBasicEnglish;
+        subscription.BasicEnglishUnlocked = ResolveBasicEnglish(plan.BundledBasicEnglish, plan.Code);
         subscription.AccessDurationDays = ResolveAccessDurationDays(plan.AccessDurationDays, plan.Code);
         subscription.ExpiresAt = ResolveExpiry(subscription, now, plan.AccessDurationDays, plan.Code);
     }
@@ -43,7 +43,7 @@ public static class SubscriptionBundleInitializer
         subscription.SpeakingSessionsRemaining = version.BundledSpeakingSessions;
         subscription.AiCreditsRemaining = version.BundledAiCredits;
         subscription.TutorBookUnlocked = version.BundledTutorBook;
-        subscription.BasicEnglishUnlocked = version.BundledBasicEnglish;
+        subscription.BasicEnglishUnlocked = ResolveBasicEnglish(version.BundledBasicEnglish, version.Code);
         subscription.AccessDurationDays = ResolveAccessDurationDays(version.AccessDurationDays, version.Code);
         subscription.ExpiresAt = ResolveExpiry(subscription, now, version.AccessDurationDays, version.Code);
     }
@@ -69,7 +69,7 @@ public static class SubscriptionBundleInitializer
         subscription.WritingAssessmentsRemaining = plan.BundledWritingAssessments;
         subscription.SpeakingSessionsRemaining = plan.BundledSpeakingSessions;
         subscription.TutorBookUnlocked = plan.BundledTutorBook;
-        subscription.BasicEnglishUnlocked = plan.BundledBasicEnglish;
+        subscription.BasicEnglishUnlocked = ResolveBasicEnglish(plan.BundledBasicEnglish, plan.Code);
         subscription.AccessDurationDays = ResolveAccessDurationDays(plan.AccessDurationDays, plan.Code);
         subscription.ExpiresAt = ResolveExpiry(subscription, now, plan.AccessDurationDays, plan.Code);
     }
@@ -85,7 +85,7 @@ public static class SubscriptionBundleInitializer
         subscription.WritingAssessmentsRemaining = version.BundledWritingAssessments;
         subscription.SpeakingSessionsRemaining = version.BundledSpeakingSessions;
         subscription.TutorBookUnlocked = version.BundledTutorBook;
-        subscription.BasicEnglishUnlocked = version.BundledBasicEnglish;
+        subscription.BasicEnglishUnlocked = ResolveBasicEnglish(version.BundledBasicEnglish, version.Code);
         subscription.AccessDurationDays = ResolveAccessDurationDays(version.AccessDurationDays, version.Code);
         subscription.ExpiresAt = ResolveExpiry(subscription, now, version.AccessDurationDays, version.Code);
     }
@@ -208,6 +208,11 @@ public static class SubscriptionBundleInitializer
     /// or for any package." The single exception, by plan code, is the Ultimate OET Course
     /// (owner brief 15 Oct 2026): 12 calendar months, see <see cref="UltimateCoursePolicy"/>.</summary>
     internal const int MaxAccessDurationDays = 180;
+
+    // Owner order 21 Oct 2026: every Ultimate plan gifts the Basic English Course by plan code, even when the plan
+    // version the buyer is pinned to (a pending purchase made before the gift) still carries the old bundle flag.
+    private static bool ResolveBasicEnglish(bool bundledBasicEnglish, string? planCode)
+        => bundledBasicEnglish || UltimateCoursePolicy.GrantsBasicEnglish(planCode);
 
     // Owner brief 15 Oct 2026 (Ultimate OET Course): the ONE package family allowed past the 180-day ceiling,
     // by plan code, for 12 calendar months. Every other package keeps the ceiling exactly as before.

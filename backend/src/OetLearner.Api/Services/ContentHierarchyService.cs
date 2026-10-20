@@ -205,17 +205,18 @@ public class ContentHierarchyService(LearnerDbContext db)
     // ── Package Access Resolution ──
 
     /// <summary>
-    /// The learner's plan ids plus, for an Ultimate plan, the plan id(s) of the Full Course(s) it includes, so an
-    /// Ultimate learner gets every program, module, lesson and material the matching Full Course package grants
-    /// (<see cref="Entitlements.UltimateCoursePolicy.IncludedFullCourseCodes"/>). A plan that is not Ultimate is
-    /// returned unchanged. Static so every package-rule reader (content access, strategy guides) shares one rule.
+    /// The learner's plan ids plus, for an Ultimate plan, the plan id(s) of the Full Course(s) it includes and of the
+    /// Basic English Course gift, so an Ultimate learner gets every program, module, lesson and material those
+    /// packages grant (<see cref="Entitlements.UltimateCoursePolicy.IncludedPlanCodes"/>). A plan that is not
+    /// Ultimate is returned unchanged. Static so every package-rule reader (content access, strategy guides) shares
+    /// one rule.
     /// </summary>
     public static async Task<List<string>> WithIncludedFullCoursePlanIdsAsync(
         LearnerDbContext db, IEnumerable<string> planIds, CancellationToken ct)
     {
         var result = planIds.Where(id => !string.IsNullOrEmpty(id)).Distinct(StringComparer.Ordinal).ToList();
         var codes = result
-            .SelectMany(id => Entitlements.UltimateCoursePolicy.IncludedFullCourseCodes(id))
+            .SelectMany(id => Entitlements.UltimateCoursePolicy.IncludedPlanCodes(id))
             .Distinct(StringComparer.Ordinal)
             .ToList();
         if (codes.Count == 0) return result;

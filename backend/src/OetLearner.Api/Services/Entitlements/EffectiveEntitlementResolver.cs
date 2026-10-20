@@ -649,10 +649,21 @@ public sealed class EffectiveEntitlementResolver : IEffectiveEntitlementResolver
                 trace.Add($"packages.{effectivePackages.Count}");
             }
 
+            // Ultimate (owner order 2026-10-21): the Basic English Course is a free gift of every live Ultimate
+            // package, granted by plan code (module + bundle flag below), so it never depends on a stored flag.
+            var ultimateGivesBasicEnglish = effectivePackages.Any(p => UltimateCoursePolicy.GrantsBasicEnglish(p.Plan.Code));
             var aggregatedEnabledModules = snapshot.EnabledModules
                 .Concat(effectivePackages.SelectMany(p => p.Modules))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
+            // Only into an explicit module list: a legacy empty list means "every module" and must stay that way.
+            if (ultimateGivesBasicEnglish && aggregatedEnabledModules.Length > 0)
+            {
+                aggregatedEnabledModules = aggregatedEnabledModules
+                    .Append(ModuleKeys.BasicEnglish)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
 
             snapshot = snapshot with
             {
@@ -686,7 +697,8 @@ public sealed class EffectiveEntitlementResolver : IEffectiveEntitlementResolver
                 SpeakingSessionsRemaining = effectivePackages.Sum(p => p.Sub.SpeakingSessionsRemaining),
                 AiCreditsRemaining = effectivePackages.Sum(p => p.Sub.AiCreditsRemaining),
                 TutorBookUnlocked = snapshot.TutorBookUnlocked || effectivePackages.Any(p => p.Sub.TutorBookUnlocked),
-                BasicEnglishUnlocked = effectivePackages.Any(p => p.Sub.BasicEnglishUnlocked),
+                BasicEnglishUnlocked = effectivePackages.Any(p => p.Sub.BasicEnglishUnlocked)
+                    || ultimateGivesBasicEnglish,
                 ExpiresAt = aggregatedExpiry,
                 ProductCategory = string.IsNullOrEmpty(primaryPkg.Plan.ProductCategory)
                     ? snapshot.ProductCategory

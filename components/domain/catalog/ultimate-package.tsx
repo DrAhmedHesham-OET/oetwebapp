@@ -5,7 +5,7 @@
 // never drift between them. Existing white rounded card, lavender chips, green left ticks and purple Add to cart;
 // subtle gold border + crown stamp only. The stamp never covers the price or the title.
 
-import { CheckCircle2, Crown, ShoppingCart } from 'lucide-react';
+import { CheckCircle2, Crown, Gift, ShoppingCart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cardClassName } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -52,6 +52,29 @@ export function UltimateStamp({ className }: { className?: string }) {
   );
 }
 
+/** Small subtle-gold badge beside a gift feature's bold title (owner order 21 Oct 2026). */
+export function UltimateGiftBadge({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full border border-gold/60 bg-gold/10 px-2 py-0.5 align-middle text-2xs font-bold uppercase tracking-wide text-gold-fg',
+        className,
+      )}
+    >
+      <Gift className="h-3 w-3 shrink-0" aria-hidden="true" />
+      Free gift
+    </span>
+  );
+}
+
+/** "Title — FREE GIFT" (or "— GIFT") marks a gift feature: the title stays bold, the suffix becomes the badge. */
+const GIFT_TITLE_SUFFIX = /\s*[—–-]\s*(?:FREE\s+)?GIFT\s*$/i;
+
+export function splitGiftTitle(title: string): { text: string; gift: boolean } {
+  const match = GIFT_TITLE_SUFFIX.exec(title);
+  return match ? { text: title.slice(0, match.index).trimEnd(), gift: true } : { text: title, gift: false };
+}
+
 export function UltimateDisclaimerChip({ className }: { className?: string }) {
   return (
     <span
@@ -70,13 +93,15 @@ export function UltimateFeatureList({ features }: { features: readonly string[] 
   return (
     <ul dir="ltr" className="space-y-2 text-left text-sm text-navy">
       {features.map((feature, index) => {
-        const [title, ...rest] = feature.split('\n');
+        const [rawTitle, ...rest] = feature.split('\n');
         const sub = rest.join(' ').trim();
+        const { text: title, gift } = splitGiftTitle(rawTitle);
         return (
           <li key={`${index}-${feature}`} className="flex items-start gap-2.5">
             <CheckCircle2 className="mt-0.5 h-5 w-5 flex-none text-success-strong" aria-hidden="true" />
             <span className="min-w-0 break-words">
               <span className={cn(isUltimatePriorityLine(title) && 'font-bold')}>{title}</span>
+              {gift ? <UltimateGiftBadge className="ms-2" /> : null}
               {sub ? <span className="mt-0.5 block text-xs font-normal leading-relaxed text-muted">{sub}</span> : null}
             </span>
           </li>
@@ -126,6 +151,11 @@ export function UltimateDetails({
             The complete A–Z OET course with every lesson, session and resource, the complete 2026 OET TutorBook of
             Recalls, personalised study planning and priority support. Your Super Intelligent OET Chatbot gives
             24/7 personalised guidance on the website.
+          </p>
+          <p className="mt-2">
+            The Full Basic English Course is included as a free gift for every candidate, with all its video lessons
+            and learning materials. It opens automatically when you buy, with no extra payment or request, and stays
+            available for the full 12 months.
           </p>
         </section>
         <section>
