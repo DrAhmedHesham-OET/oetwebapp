@@ -15,6 +15,7 @@
  *     [--list [--expect "5,5,4,4,3,2,2,3,2:390"]...]   (read-only: the newest marked performances, their ids and marks, and which expectation each matches)
  *     [--compare --before <runId>[,<runId>] --after <runId>[,<runId>]]   (read-only: writes before-after-report.md from finished runs)
  *     [--reviewer-health [--reviewer-probe]]   (is the independent Codex reviewer route healthy? --reviewer-probe adds one 16-token call per Codex account)
+ *     [--codex-token-check]   (one real small call per Codex account on its pasted access token alone, no stored-login fallback; statuses only)
  *     [--benchmark-route <providerCode> [--benchmark-feature speaking.grade.review] [--hop-model gpt-6.1-sol]]   (the owner's route benchmark; its run id is what a new Codex hop needs)
  *     [--set-review-hop <providerCode> [--benchmark-run <runId>]]   (put that Codex account first in the Speaking review plan; audited, reversible)
  *     [--require-codex]   (with a run: refuse to grade unless the independent Codex reviewer answers a real call)
@@ -317,6 +318,48 @@ if (flag('reviewer-health')) {
   console.log(out.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Speaking reviewer route health\n\n\`\`\`\n${out.join('\n')}\n\`\`\`\n`);
   process.exit(0);
+}
+
+// ── --codex-token-check: one real small call per Codex account on its pasted access token ALONE (owner order 2026-10-21). ──
+// The same admin check the dashboard's "Verify now" runs: the API asks that account's sidecar for one tiny `codex exec`
+// ("Reply with the single word OK") using only the saved token, with no fallback to the stored login. Statuses only: the API never
+// returns the token, so it cannot be printed here. Exit 1 when any saved token fails.
+if (flag('codex-token-check')) {
+  const accountsNow = async () => {
+    const o = await request('GET', `${API_BASE}/v1/admin/ai/pipelines/overview?window=today`);
+    if (o.status !== 200) throw new Error(`overview -> HTTP ${o.status}`);
+    return (o.json?.subscriptionAccounts ?? []).filter((a) => a.group === 'codex');
+  };
+  const show = (a) => {
+    const t = a.accessToken;
+    return t?.hasToken
+      ? `state=${t.state} last4=${t.last4} expires=${t.noExpiry ? 'never' : (t.expiresAt ?? '?')} daysLeft=${t.daysLeft ?? '-'} lastVerifyStatus=${t.lastVerifyStatus ?? '-'} lastVerifiedAt=${t.lastVerifiedAt ?? '-'} lastFallbackAt=${t.lastFallbackAt ?? '-'}`
+      : 'no token saved';
+  };
+  const out = [`codex access-token check at ${new Date().toISOString()}`];
+  const before = await accountsNow();
+  for (const a of before) out.push(`BEFORE ${a.providerCode}: ${show(a)}`);
+
+  let passed = 0;
+  let failed = 0;
+  for (const a of before.filter((x) => x.accessToken?.hasToken)) {
+    const r = await request('POST', `${API_BASE}/v1/admin/ai/pipelines/accounts/${encodeURIComponent(a.providerCode)}/access-token/verify`, {});
+    const c = r.json?.check;
+    if (r.status === 200 && c?.accepted) {
+      passed += 1;
+      out.push(`VERIFY ${a.providerCode}: OK (HTTP 200) check=${c.status} credential=${c.credential} model=${c.model} durationMs=${c.durationMs}${c.message ? ` note=${String(c.message).slice(0, 160)}` : ''}`);
+    } else {
+      failed += 1;
+      out.push(`VERIFY ${a.providerCode}: FAILED (HTTP ${r.status}) check=${c?.status ?? '-'} ${String(c?.message ?? JSON.stringify(r.json) ?? '').split('\n')[0].slice(0, 240)}`);
+    }
+  }
+
+  for (const a of await accountsNow()) out.push(`AFTER ${a.providerCode}: ${show(a)}`);
+  const missing = before.filter((x) => !x.accessToken?.hasToken).map((x) => x.providerCode);
+  out.push(`RESULT: ${passed} token(s) authenticated a live call, ${failed} failed${missing.length ? `, no token saved for ${missing.join(', ')}` : ''}.`);
+  console.log(out.join('\n'));
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Codex access-token check\n\n\`\`\`\n${out.join('\n')}\n\`\`\`\n`);
+  process.exit(failed > 0 || passed === 0 ? 1 : 0);
 }
 
 // ── --status: progress of the newest runs (counts and ids only; starts nothing) ──

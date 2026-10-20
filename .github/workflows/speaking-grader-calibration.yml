@@ -63,6 +63,11 @@ on:
         required: false
         default: false
         type: boolean
+      codex_token_check:
+        description: 'Owner-ordered: one real small call per Codex account on its pasted access token alone (no stored-login fallback); prints statuses and the token state before and after. Starts no grading run'
+        required: false
+        default: false
+        type: boolean
       benchmark_route:
         description: 'Owner-ordered: run the route benchmark for this Codex provider code (e.g. writing-codex-sub-3) on speaking.grade.review with gpt-6.1-sol; prints the run id a new hop needs. Starts no grading run'
         required: false
@@ -118,7 +123,7 @@ permissions:
 
 # A run that grades is serialized (the API allows one at a time); a read-only status/list/compare never waits behind one.
 concurrency:
-  group: speaking-grader-calibration${{ (inputs.status || inputs.probe || inputs.reviewer_health || inputs.set_review_hop != '' || inputs.benchmark_route != '' || inputs.list || inputs.compare) && format('-read-{0}', github.run_id) || '' }}
+  group: speaking-grader-calibration${{ (inputs.status || inputs.probe || inputs.reviewer_health || inputs.codex_token_check || inputs.set_review_hop != '' || inputs.benchmark_route != '' || inputs.list || inputs.compare) && format('-read-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -145,6 +150,7 @@ jobs:
           STATUS: ${{ inputs.status }}
           PROBE: ${{ inputs.probe }}
           REVIEWER_HEALTH: ${{ inputs.reviewer_health }}
+          CODEX_TOKEN_CHECK: ${{ inputs.codex_token_check }}
           REQUIRE_CODEX: ${{ inputs.require_codex }}
           SET_REVIEW_HOP: ${{ inputs.set_review_hop }}
           BENCHMARK_ROUTE: ${{ inputs.benchmark_route }}
@@ -164,6 +170,7 @@ jobs:
           if [ "$STATUS" = "true" ]; then ARGS="$ARGS --status"; fi
           if [ "$PROBE" = "true" ]; then ARGS="$ARGS --probe"; fi
           if [ "$REVIEWER_HEALTH" = "true" ]; then ARGS="$ARGS --reviewer-health"; fi
+          if [ "$CODEX_TOKEN_CHECK" = "true" ]; then ARGS="$ARGS --codex-token-check"; fi
           if [ "$REQUIRE_CODEX" = "true" ]; then ARGS="$ARGS --require-codex"; fi
           if [ -n "$SET_REVIEW_HOP" ]; then ARGS="$ARGS --set-review-hop $SET_REVIEW_HOP"; fi
           if [ -n "$BENCHMARK_ROUTE" ]; then ARGS="$ARGS --benchmark-route $BENCHMARK_ROUTE"; fi
