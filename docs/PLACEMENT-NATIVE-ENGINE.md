@@ -12,8 +12,7 @@ locally. A change is verified by compiling in `Build images` (`dotnet publish`, 
 post-deploy health proof, by the on-demand **Engine self-check** (Admin > Placement) and by the owner's own
 UAT. It is "not tested - owner QA" until the owner says otherwise.
 
-**Shipped:** merge `c80f6953e` (Build images run 39316388942, Deploy production run 39317381539); closure
-specification work: see `docs/PLACEMENT-CLOSURE-2026-10-20.md` for the SHA and run ids.
+**Shipped:** merge `c80f6953e` (Build images run 39316388942, Deploy production run 39317381539); closure specification live at `c427923f0` (Build images 39349505192, Deploy production 39350091544); details and evidence: `docs/PLACEMENT-CLOSURE-2026-10-20.md`.
 
 ## 1. Why it moved
 

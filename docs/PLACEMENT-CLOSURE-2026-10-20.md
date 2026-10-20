@@ -13,8 +13,8 @@ locally, no test or lint exists, and **no row below was exercised on a real devi
 
 | Item | Value |
 |---|---|
-| oetwebapp SHA | _filled by the ship wrapper after deploy (see the ledger row in `PROGRESS.md`)_ |
-| Build images / Deploy production run ids | _filled after deploy_ |
+| oetwebapp SHA | `c427923f0` (the closure commit `006271334` built red on another session's script syntax error; `c427923f0` carried it live) |
+| Build images / Deploy production run ids | 39349505192 / 39350091544 (green slot) |
 | Engine | native inside the OET API (the former separate GEPA service is retired; there is no "OET API -> GEPA connectivity" any more) |
 | `/health/ready` | database and migrations `ok`; the placement engine's own readiness is in Admin > Placement (Engine ready, manifest checksums, bank problems) |
 | `Placement.Enabled` / `Placement.BetaOnly` / owner access | read them on Admin > Runtime settings > Placement test (they are runtime settings, not code). **`BetaOnly` defaults to OFF at the server: keep it ON until the owner's UAT passes.** |
