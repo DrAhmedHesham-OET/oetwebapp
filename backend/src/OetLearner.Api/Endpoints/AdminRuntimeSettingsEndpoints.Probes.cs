@@ -83,8 +83,8 @@ public static partial class AdminRuntimeSettingsEndpoints
             "speakingcompliance" => Ok(sectionId, "Speaking compliance settings are configured via defaults or admin overrides.", testedAt),
             "speakingfeatures" => Ok(sectionId, $"Speaking V2 feature flag is {(settings.SpeakingFeatures.SpeakingV2Enabled ? "enabled" : "disabled")}.", testedAt),
             "placement" => Ok(sectionId, settings.Placement.PlacementEnabled
-                ? $"Placement test is enabled{(settings.Placement.BetaOnly ? $" (beta allowlist, {settings.Placement.BetaEmails?.Split(',', ';').Count(e => !string.IsNullOrWhiteSpace(e))} account(s))" : " for everyone")}."
-                : "Placement test is disabled.",
+                ? $"Placement test is enabled{(settings.Placement.BetaOnly ? $" (beta allowlist, {settings.Placement.BetaEmails?.Split(',', ';').Count(e => !string.IsNullOrWhiteSpace(e))} account(s))" : " for everyone")}; recordings and abandoned attempts are kept {settings.Placement.RetentionDays} days."
+                : $"Placement test is disabled; recordings and abandoned attempts are kept {settings.Placement.RetentionDays} days.",
                 testedAt),
             "checkoutcom" => await TestCheckoutComAsync(settings.CheckoutCom, httpClientFactory, sectionId, testedAt, ct),
             "bunnystream" => await TestBunnyStreamAsync(settings.BunnyStream, settings.VideoAttestation, httpClientFactory, sectionId, testedAt, ct),
