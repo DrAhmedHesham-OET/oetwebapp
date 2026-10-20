@@ -1,6 +1,6 @@
 {
   "pack_id": "lsn-parallel-1",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "listening_stimuli": [
     {
       "stimulus_id": "LSN-P3-PRE-S1",
@@ -214,7 +214,7 @@
       "stimulus_id": "LSN-P3-C2-S2",
       "band": "C2",
       "topic_family": "transport_options",
-      "text": "A city can improve its transport with a tram line or with more buses on the existing roads. The tram would be faster and carry far more people, but it would take years to build and serve a single corridor. Buses could be running within months, though they would share the same congested streets. If the aim is to ease pressure quickly, buses are the better bet; if it is to change where people choose to live and work, only a tram will do. What would be a mistake is choosing before deciding which of those aims matters more.",
+      "text": "A city can improve its transport with a tram line or with more buses on the existing roads. The tram would be faster and carry far more people, but it would take years to build and serve a single corridor. Buses could be running within months, though they would share the same congested streets. If the aim is to ease pressure quickly, buses are the better bet; if it is to change where people choose to live and work, only a tram will do. Which of those aims counts for more is, of course, the question nobody enjoys answering.",
       "item_ids": [
         "LSN-P3-C2-03",
         "LSN-P3-C2-04"
@@ -692,7 +692,7 @@
         },
         {
           "option_id": "opt_p3_0067",
-          "text": "To rent a quiet room away from other students"
+          "text": "To see as much of the country as possible"
         },
         {
           "option_id": "opt_p3_0068",
@@ -710,7 +710,7 @@
       "options": [
         {
           "option_id": "opt_p3_0069",
-          "text": "The programme is costing more than it should"
+          "text": "The programme may be costing more than it should"
         },
         {
           "option_id": "opt_p3_0070",
@@ -718,7 +718,7 @@
         },
         {
           "option_id": "opt_p3_0071",
-          "text": "The survey wording was misleading in places"
+          "text": "The survey wording may have been misleading in places"
         },
         {
           "option_id": "opt_p3_0072",
@@ -860,25 +860,25 @@
       "item_id": "LSN-P3-C2-03",
       "module": "LSN",
       "band": "C2",
-      "stem": "What does the speaker suggest about asking which option is better?",
+      "stem": "What does the speaker imply is the hardest part of the decision?",
       "evidence_focus": "inference",
       "stimulus_id": "LSN-P3-C2-S2",
       "options": [
         {
           "option_id": "opt_p3_0093",
-          "text": "It is premature until the aim has been settled"
+          "text": "Agreeing what the city most wants to achieve"
         },
         {
           "option_id": "opt_p3_0094",
-          "text": "It is easy, because trams carry far more people"
+          "text": "Predicting how many people would use a tram"
         },
         {
           "option_id": "opt_p3_0095",
-          "text": "It is pointless, because both choices are poor"
+          "text": "Persuading residents to accept the building work"
         },
         {
           "option_id": "opt_p3_0096",
-          "text": "It is unnecessary, since the city has decided"
+          "text": "Finding enough money to build a tram line"
         }
       ]
     },
@@ -886,13 +886,13 @@
       "item_id": "LSN-P3-C2-04",
       "module": "LSN",
       "band": "C2",
-      "stem": "A council needs visible results before the next election. What would the speaker most likely advise?",
+      "stem": "A council must show progress within a year. What would the speaker most likely advise?",
       "evidence_focus": "nuanced inference",
       "stimulus_id": "LSN-P3-C2-S2",
       "options": [
         {
           "option_id": "opt_p3_0097",
-          "text": "A tram, because it carries far more people"
+          "text": "A tram, because it would be faster once built"
         },
         {
           "option_id": "opt_p3_0098",
@@ -900,7 +900,7 @@
         },
         {
           "option_id": "opt_p3_0099",
-          "text": "Buses, since they could be running soon"
+          "text": "Buses, since they can be introduced far sooner"
         },
         {
           "option_id": "opt_p3_0100",
@@ -1175,20 +1175,20 @@
       "band": "C2",
       "key_option_id": "opt_p3_0093",
       "authoring_letter": "A",
-      "answer_text": "It is premature until the aim has been settled",
+      "answer_text": "Agreeing what the city most wants to achieve",
       "option_count": 4,
       "evidence_focus": "inference",
-      "rationale": "The speaker says it would be a mistake to choose before deciding which aim matters more, so the question is premature until the aim is settled."
+      "rationale": "Both options are described as fit for different aims, and the speaker ends by calling the question of which aim counts for more one \"nobody enjoys answering\": agreeing what the city most wants is the hard part."
     },
     "LSN-P3-C2-04": {
       "module": "LSN",
       "band": "C2",
       "key_option_id": "opt_p3_0099",
       "authoring_letter": "C",
-      "answer_text": "Buses, since they could be running soon",
+      "answer_text": "Buses, since they can be introduced far sooner",
       "option_count": 4,
       "evidence_focus": "nuanced inference",
-      "rationale": "If the aim is to ease pressure quickly, the speaker says buses are the better bet; a council needing early visible results has that aim."
+      "rationale": "A tram would take years to build while buses could be running within months, and the speaker says buses are the better bet if the aim is to ease pressure quickly; a council that must show progress within a year has that aim."
     }
   }
 }

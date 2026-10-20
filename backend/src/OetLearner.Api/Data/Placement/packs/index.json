@@ -52,7 +52,7 @@
     {
       "pack_id": "lsn-parallel-1",
       "file": "lsn-parallel-1.json",
-      "sha256": "c3fd30ec8c771d40ad655798305700477ccfdb2890ebc49fec4ae6148f15bbe8",
+      "sha256": "669ca7c1a16722148f8d3bb571f24543e3ad7bf8e3855b7565f7eb253792e4e4",
       "title": "Listening parallel forms (waiting for audio)",
       "purpose": "Two more recordings (four questions) at every band, written for a retest, with more gist, attitude, discourse and synthesis evidence. A recording is held back and never served silent until an approved clip of it exists: make the clip under Admin > Placement > Listening audio and accents, listen to it, then approve it.",
       "authored": "2026-10-21",
@@ -62,7 +62,7 @@
         "bias_cultural": "author_checked",
         "audio_qc": "pending",
         "expert_signoff": "pending",
-        "notes": "Scripts and questions were written by the author and audited by independent reviewers in three full passes, with a rewrite after each; every finding of those passes was applied (answer-length tells, answers leaking into the sibling question, weak or extreme distractors, C1/C2 items that tested stated facts, profession- and region-specific wording, topic concentration, mislabelled foci). The audio does not exist yet: each recording is switched on only when a person has listened to a generated clip of it and approved it. No human expert has reviewed this pack and nothing in it is calibrated."
+        "notes": "Scripts and questions were written by the author and audited by independent reviewers in four passes (three full, one focused on the final changes), with a rewrite after each; every finding was applied (answer-length tells, answers leaking into the sibling question, weak or extreme distractors, C1/C2 items that tested stated facts, profession- and region-specific wording, topic concentration, mislabelled foci). The audio does not exist yet: each recording is switched on only when a person has listened to a generated clip of it and approved it. No human expert has reviewed this pack and nothing in it is calibrated."
       }
     },
     {
