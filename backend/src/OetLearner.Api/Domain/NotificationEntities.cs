@@ -155,7 +155,11 @@ public enum NotificationEventKey
 
     // B9 — live tutor recording → review lifecycle
     ExpertPrivateSpeakingRecordingReady,
-    LearnerPrivateSpeakingRecordingReceived
+    LearnerPrivateSpeakingRecordingReceived,
+
+    // Placement test launch alerts (closure specification section 18.3): readiness, server errors,
+    // refused recordings, stuck assessments. Appended last so no stored value shifts.
+    AdminPlacementAlert
 }
 
 public enum NotificationChannel

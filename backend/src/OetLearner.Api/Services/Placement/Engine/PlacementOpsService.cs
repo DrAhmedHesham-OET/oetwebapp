@@ -76,7 +76,8 @@ public sealed record PlacementOpsCost(
     PlacementOpsCostWindow Last24h,
     PlacementOpsCostWindow Baseline14d,
     PlacementOpsCostWindow Last30d,
-    bool SpeakingPriceMissing);
+    bool SpeakingPriceMissing,
+    double SpeakingAudioSeconds30d);
 
 public sealed record PlacementOpsSnapshot(
     string GeneratedAt,
@@ -105,6 +106,7 @@ public sealed class PlacementOpsService(
     private const int NotReadyRepeatCount = 3;
     private const double CostSpikeFactor = 2.0;
     private const int CostSpikeMinAttempts = 5;
+    private static readonly TimeSpan PendingWindow = TimeSpan.FromDays(3);
     private static readonly TimeSpan PendingWarningAge = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan PendingCriticalAge = PlacementProductiveService.MaxAssessingAge;
 
@@ -221,6 +223,10 @@ public sealed class PlacementOpsService(
 
                     if (!hasLive)
                     {
+                        // An abandoned attempt older than the rating sweep's window is history, not a
+                        // queue: counting it would raise a stuck-assessment alert for ever.
+                        if (known && now - submittedAt > PendingWindow) continue;
+
                         pending++;
                         if (known)
                         {
@@ -409,7 +415,27 @@ public sealed class PlacementOpsService(
             Last30d: Window(now.AddDays(-30), now.AddMinutes(1)),
             // Speaking calls that used tokens but recorded no cost: the provider row has no price, so
             // the Speaking figure under-counts until a price is set on the gemini-pronunciation-audio row.
-            SpeakingPriceMissing: speakingCalls > 0 && speakingTokens > 0 && speakingCost == 0m);
+            SpeakingPriceMissing: speakingCalls > 0 && speakingTokens > 0 && speakingCost == 0m,
+            SpeakingAudioSeconds30d: SubmittedAudioSeconds(sessions, now.AddDays(-30)));
+    }
+
+    /// <summary>Seconds of Speaking audio that was submitted for assessment (the rated recording of
+    /// each task) in attempts started since <paramref name="since"/>, from the durations measured at
+    /// upload. A recording whose duration could not be measured adds nothing.</summary>
+    private static double SubmittedAudioSeconds(IReadOnlyList<PlacementSessionState> sessions, DateTimeOffset since)
+    {
+        double total = 0;
+        foreach (var session in sessions)
+        {
+            if (!TryParse(session.CreatedAt, out var created) || created < since) continue;
+            foreach (var pair in session.SpkState.AudioPaths)
+            {
+                if (!session.SpkState.Uploads.TryGetValue(pair.Key, out var attempts)) continue;
+                var upload = attempts.FirstOrDefault(u => string.Equals(u.StoragePath, pair.Value, StringComparison.Ordinal));
+                if (upload?.DurationSec is { } seconds && seconds > 0) total += seconds;
+            }
+        }
+        return Math.Round(total, 1);
     }
 
     // ── Alert rules (closure specification, section 18.3) ────────────────────

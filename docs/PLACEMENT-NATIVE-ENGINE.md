@@ -275,7 +275,7 @@ communication, cohesion inside organisation, register inside `mechanics_register
   the rating sweep (every 2 minutes) restarts a task that has no rating after 12 minutes and queues it for a person after
   30 minutes (`rating_timed_out`), so nothing is "being assessed" for ever. The operations card shows pending tasks, the
   oldest age and median / p95 seconds from submission to rating.
-- **Launch alerts** (Admin alert center `/admin/system/health?view=alerts`, computed live from the operations report):
+- **Launch alerts** (Admin alert center `/admin/system/health?view=alerts`, computed live from the operations report; every CRITICAL rule is also logged as an error and sent to the admins as an in-app notification plus an immediate email, at most once per rule per six hours, by `PlacementAlertWorker` every 5 minutes):
   readiness closed or repeatedly refusing attempts (critical); more than 2 percent of placement requests failing with a
   server error over 10 minutes, with at least 10 requests (critical); technical-media replacement above 5 percent over 15
   minutes, with at least 20 units (warning); 3 or more recordings refused as an unsupported format in 15 minutes

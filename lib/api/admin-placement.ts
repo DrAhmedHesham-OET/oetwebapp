@@ -579,6 +579,8 @@ export interface PlacementOpsCost {
   last30d: PlacementOpsCostWindow | null;
   /** True while the Speaking rater has no price set, so Speaking cost reads as $0. */
   speakingPriceMissing: boolean | null;
+  /** Seconds of Speaking audio submitted for assessment in the last 30 days (from upload durations). */
+  speakingAudioSeconds30d: number | null;
 }
 
 export interface PlacementOpsSnapshot {
@@ -674,6 +676,7 @@ function toOpsCost(row: ApiRecord): PlacementOpsCost {
     baseline14d: toOpsCostWindow(row.baseline14d),
     last30d: toOpsCostWindow(row.last30d),
     speakingPriceMissing: toBooleanOrNull(row.speakingPriceMissing),
+    speakingAudioSeconds30d: toNumberOrNull(row.speakingAudioSeconds30d),
   };
 }
 

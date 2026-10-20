@@ -561,10 +561,16 @@ export async function createPlacementSession(
     deviceClass: detectPlacementDeviceClass(),
   };
   if (detail) body.targetDetail = detail;
-  const created = await apiRequest<ApiRecord>('/v1/placement/session', {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
+  // `maxRetries: 0`: creating a session is not idempotent, so a silent replay after a network blip could
+  // open a second attempt; the screen shows the error and the candidate presses Start again.
+  const created = await apiRequest<ApiRecord>(
+    '/v1/placement/session',
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
+    },
+    { maxRetries: 0 },
+  );
   return {
     sessionId: String(created.session_id ?? ''),
     rulesetVersion: String(created.ruleset_version ?? 'unknown'),

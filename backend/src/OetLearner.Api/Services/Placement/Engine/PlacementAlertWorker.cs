@@ -1,0 +1,109 @@
+using OetLearner.Api.Domain;
+
+namespace OetLearner.Api.Services.Placement.Engine;
+
+/// <summary>
+/// Turns the placement launch alert rules (closure specification section 18.3) into messages an admin
+/// actually receives, instead of a list that only shows when somebody opens the admin alert center.
+/// Every five minutes it evaluates <see cref="PlacementOpsService"/>; each CRITICAL rule is logged as an
+/// error (so the error tracker sees it) and sent to the admins as an in-app notification and an
+/// immediate email (<see cref="NotificationEventKey.AdminPlacementAlert"/>), at most once per rule per
+/// six-hour window (the notification dedupe key carries the window). Warnings stay in the alert center and the log.
+/// It reads and notifies only: no AI provider is called, nothing about a candidate's attempt changes,
+/// and a failed pass is logged and retried at the next interval.
+/// </summary>
+public sealed class PlacementAlertWorker : BackgroundService
+{
+    private static readonly TimeSpan InitialDelay = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan PassInterval = TimeSpan.FromMinutes(5);
+
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ILogger<PlacementAlertWorker> _logger;
+
+    public PlacementAlertWorker(IServiceScopeFactory scopeFactory, ILogger<PlacementAlertWorker> logger)
+    {
+        _scopeFactory = scopeFactory;
+        _logger = logger;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await Task.Delay(InitialDelay, stoppingToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await PassOnceAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Placement alert pass failed.");
+            }
+
+            try
+            {
+                await Task.Delay(PassInterval, stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
+    private async Task PassOnceAsync(CancellationToken ct)
+    {
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        var ops = scope.ServiceProvider.GetRequiredService<PlacementOpsService>();
+        var alerts = await ops.GetAlertsAsync(ct);
+        if (alerts.Count == 0)
+        {
+            return;
+        }
+
+        var notifications = scope.ServiceProvider.GetRequiredService<NotificationService>();
+        // One message per rule per six-hour window: a rule that stays tripped reminds the admins four
+        // times a day instead of every pass (the dedupe key carries this bucket).
+        var utcNow = DateTimeOffset.UtcNow;
+        var bucket = utcNow.UtcDateTime.ToString("yyyy-MM-dd") + "T" + (utcNow.UtcDateTime.Hour / 6).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        foreach (var alert in alerts)
+        {
+            if (!string.Equals(alert.Severity, "critical", StringComparison.Ordinal))
+            {
+                _logger.LogWarning("PLACEMENT_ALERT {Code} ({Severity}): {Detail}", alert.Code, alert.Severity, alert.Detail);
+                continue;
+            }
+
+            _logger.LogError("PLACEMENT_ALERT {Code} (critical): {Detail}", alert.Code, alert.Detail);
+            try
+            {
+                await notifications.CreateForAdminsAsync(
+                    NotificationEventKey.AdminPlacementAlert,
+                    "placement_alert",
+                    alert.Code,
+                    bucket,
+                    new Dictionary<string, object?> { ["message"] = alert.Title + ": " + alert.Detail },
+                    ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The alert is already in the log and the alert center; a notification fault must not
+                // hide the other rules of this pass.
+                _logger.LogWarning(ex, "Could not notify the admins of placement alert {Code}.", alert.Code);
+            }
+        }
+    }
+}

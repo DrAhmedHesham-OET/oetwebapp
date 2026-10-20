@@ -50,7 +50,7 @@ not tested); **OWNER** = needs the owner or a real device; **DEFERRED** = the sp
 | 17 Engineering appendix (state map, source of truth, definition of done) | PASS | no parallel implementation was created; every module has an explicit timeout / refresh / failure outcome |
 | 18.1 Performance limits | DONE | ordinary actions show "Still working" after 2.5 s with Retry; Listening media timeout 30 s (client) with replacement; Speaking upload 90 s, no silent retry; resume is server-authoritative |
 | 18.2 Privacy, retention, access | DONE | readiness clip measured and discarded; retention configurable (`Placement.RetentionDays`); recordings and review data staff-only; recording playback / rescore / human score audited; no raw audio or candidate text in logs; account deletion (self-service and admin) removes recordings, attempts, results, grants |
-| 18.3 Monitoring and alerts | DONE | six launch rules in the admin alert center (readiness, 5xx rate, media failures, refused recordings, stuck assessments, cost spike) |
+| 18.3 Monitoring and alerts | DONE | six launch rules in the admin alert center (readiness, 5xx rate, media failures, refused recordings, stuck assessments, cost spike); the critical ones are also pushed to the admins (in-app + immediate email, once per rule per six hours, `PlacementAlertWorker`) |
 | 18.4 Release and rollback | DONE / OWNER | `BetaOnly` stays on until UAT; rollback = previous SHA (the new column and tables are additive; old sessions read unchanged); the stale `ASSESSMENT_READINESS_GATE=false` rollback text was corrected |
 
 ## Issues fixed in this release (found by the gap audit)

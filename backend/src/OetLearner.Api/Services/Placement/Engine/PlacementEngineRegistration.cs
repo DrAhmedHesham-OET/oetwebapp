@@ -33,6 +33,9 @@ public static class PlacementEngineRegistration
         // Rating sweep: restarts lost background ratings and queues overdue ones for a person.
         services.AddHostedService<PlacementRatingSweepWorker>();
 
+        // Launch alerts delivered to the admins (in-app + email) for the critical rules.
+        services.AddHostedService<PlacementAlertWorker>();
+
         return services;
     }
 }

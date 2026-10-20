@@ -419,8 +419,10 @@ function CostGroup({ cost }: { cost: PlacementOpsCost | null }) {
           <p className="text-xs text-muted">
             Provider calls, last 30 days: Speaking {formatInt(cost.speakingCalls30d)} · Writing{' '}
             {formatInt(cost.writingCalls30d)} · failed {formatInt(cost.failedCalls30d)} · prompt tokens{' '}
-            {formatInt(cost.promptTokens30d)} · completion tokens {formatInt(cost.completionTokens30d)}. Spend is read
-            from the AI usage log.
+            {formatInt(cost.promptTokens30d)} · completion tokens {formatInt(cost.completionTokens30d)} · Speaking audio
+            assessed{' '}
+            {cost.speakingAudioSeconds30d === null ? NO_VALUE : `${(cost.speakingAudioSeconds30d / 60).toFixed(1)} min`}.
+            Spend is read from the AI usage log.
           </p>
         </div>
       )}
