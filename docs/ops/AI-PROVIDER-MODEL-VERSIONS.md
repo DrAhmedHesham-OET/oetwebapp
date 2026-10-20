@@ -73,8 +73,8 @@ the mistake is caught before it reaches a candidate.
 
 | Code | Our model | Latest published | Status | Recommendation |
 | --- | --- | --- | --- | --- |
-| `elevenlabs-tts` | `eleven_multilingual_v2` | `eleven_v4` (flagship), `eleven_v4_turbo` (realtime), `eleven_flash_v2_5` (fastest/cheapest) | **Previous generation** | **Upgrade candidate.** See [Action C](#action-c--eleven_multilingual_v2--eleven_v4-family). |
-| `elevenlabs-stt` | `scribe_v2_realtime` | `scribe_v2_realtime` | Current | None — there is no `scribe_v3`. New sibling `scribe_v2_medical` (batch only, clinical fine-tune, ~35% fewer errors on clinical audio) is worth trialling for **Speaking** dictation. |
+| `elevenlabs-tts` | `eleven_multilingual_v2` | `eleven_v4` (flagship), `eleven_v4_turbo` (realtime), `eleven_flash_v2_5` (fastest/cheapest) | **Previous generation** — ElevenLabs's own page calls `eleven_multilingual_v2` "a previous generation emotionally-aware speech synthesis model" | **Upgrade candidate.** See [Action C](#action-c--eleven_multilingual_v2--the-eleven_v4-family). |
+| `elevenlabs-stt` | `scribe_v2_realtime` | `scribe_v2_realtime` | Current | None — there is no `scribe_v3`. New sibling `scribe_v2_medical` (batch only, clinical fine-tune, ~35% fewer errors on clinical audio, same API and price as `scribe_v2`, HIPAA-eligible with a BAA) is worth trialling for **Speaking** dictation. |
 | `azure-asr` | locale `en-GB` | locale-based | n/a (no model version) | None. |
 | `azure-phoneme` | locale `en-GB` | locale-based | n/a | None. |
 | `whisper-asr` | `whisper-1` | `gpt-transcribe` / `gpt-live-transcribe` | **DEPRECATED** | Same as the core `whisper-asr` row. |
@@ -91,7 +91,26 @@ the mistake is caught before it reaches a candidate.
 | `digitalocean-serverless` | `glm-5` | `glm-5.3-flash` / `glm-5.3` | Legacy model on the legacy route | Low priority: the route is the historical default for the grounded gateway; it is superseded by the registry-backed provider rows. |
 | `writing-claude-sub` legacy marker | — | — | — | `gpt-6-sol` is the retired Codex id and must never come back. |
 
-### 2.4 Models referenced in code but not provider rows
+### 2.4 OpenAI deprecation timeline (verified against the API deprecations page, 20 Oct 2026)
+
+This is the part with **deadlines**. OpenAI's deprecations page lists each model, its shutdown date and the
+recommended replacement:
+
+| Shutdown date | Model | Replacement | In this project? |
+| --- | --- | --- | --- |
+| **26 Feb 2027** | `whisper-1`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe`, `gpt-4o-transcribe-diarize` | `gpt-live-transcribe` or `gpt-transcribe` | **Yes — `whisper-1` is live** (both the `whisper-asr` registry row and `Speaking:Whisper:Model`) |
+| **26 Feb 2027** | `/v1/audio/translations` | `v1/realtime/translations` | No |
+| **14 Jan 2027** | `gpt-4o-2024-08-06`, `gpt-4o-2024-11-20`, `gpt-4o-mini-2024-07-18`, `gpt-4.1-2025-04-14`, `gpt-4.1-mini-2025-04-14` | `gpt-6-luna` | **Yes, indirectly** — `AiFeatureRouteResolver` falls back to `gpt-4o` / `gpt-4o-mini` for non-Anthropic routes and the admin UI presets offer `gpt-4o` / `gpt-4o-mini`. The dated snapshots behind those aliases are what retire. |
+| **6 Jan 2027** | `tts-1`, `tts-1-hd`, `gpt-4o-mini-tts-2025-03-20`, `gpt-4o-mini-tts-2025-12-15` | `gpt-realtime-2.1-mini` | Only as an admin preset (`gpt-4o-mini-tts`); the alias points at the `2025-12-15` snapshot, so it is on the same schedule. |
+| **20 Jan 2027** | `gpt-realtime`, `gpt-audio`, `gpt-4o-audio`, `gpt-4o-realtime`, `gpt-realtime-mini`, `gpt-audio-mini`, `gpt-4o-mini-realtime`, `gpt-4o-mini-audio` | `gpt-realtime-2.1`, `gpt-realtime-2.1-mini`, `gpt-audio-1.5` | No (we use `gpt-audio-1.5` and `gpt-live-1`, both current) |
+| **11 Dec 2026** | `gpt-5-2025-08-07`, `gpt-5-mini-2025-08-07`, `gpt-5-nano-2025-08-07`, `gpt-5-pro-2025-10-06`, `o3-2025-04-16`, `o3-pro-2025-06-10` | `gpt-5.6-sol` / `gpt-5.6-terra` / `gpt-5.6-luna` | No |
+| **1 Apr 2027** | `gpt-5.3-codex`, `gpt-5.4-nano`, `gpt-5.1` | `gpt-6-sol`, `gpt-6-luna` | No |
+| **1 Dec 2026** | `gpt-image-1-mini`, `gpt-image-1.5`, `chatgpt-image-latest` | `gpt-image-2.5-sunburst` / `gpt-image-2.5-flare` | No image generation in this project |
+
+The **only** OpenAI deprecation that touches a live route today is `whisper-1` (26 Feb 2027). The `gpt-4o` family is a
+**fallback and preset** concern, not a live route.
+
+### 2.5 Models referenced in code but not provider rows
 
 | Where | Model | Latest | Note |
 | --- | --- | --- | --- |
@@ -108,6 +127,7 @@ the mistake is caught before it reaches a candidate.
 | OpenAI (live voice) | `gpt-live-1` | `gpt-live-1` | **None — current** |
 | OpenAI (Realtime API) | not used | `gpt-realtime-2.1`, `gpt-realtime-2.1-mini` | n/a |
 | OpenAI (text) | `gpt-6.1-sol` | `gpt-6-astra` (flagship), `gpt-6.1-sol`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-{sol,terra,luna}` | **None — current** (Astra is 5x the price and not a drop-in) |
+| OpenAI (GPT-4 family) | `gpt-4o`, `gpt-4o-mini` as fallback hints and admin presets | `gpt-6-luna` | **Deprecated — 14 Jan 2027** (fallbacks and presets only, no live route) |
 | OpenAI (audio chat) | `gpt-audio-1.5` | `gpt-audio-1.5` | **None — current** |
 | OpenAI (STT) | `whisper-1` | `gpt-transcribe`, `gpt-live-transcribe`, `gpt-realtime-whisper` | **Deprecated — 26 Feb 2027** |
 | OpenAI (TTS) | not used (`gpt-4o-mini-tts` only as an admin preset) | `gpt-realtime-2.1-mini` | **Deprecated — 6 Jan 2027** (preset only) |
@@ -160,11 +180,25 @@ only through `AiPipelineStore`. None may be applied by an agent without the owne
 ### Action C — `eleven_multilingual_v2` → the `eleven_v4` family
 
 - **Where:** `AiVoiceProviderSeeder` (the `elevenlabs-tts` row) and `ConversationOptions.ElevenLabsModel`.
-- **Options:** `eleven_v4` (most emotive, 90+ languages, 10k chars, Text-to-Dialogue API), `eleven_v4_turbo`
-  (~100 ms realtime), `eleven_flash_v2_5` (~75 ms, 32 languages, 40k chars, 50% cheaper).
-- **Risk:** the request surface differs (`eleven_v3`+ moved to the Text-to-Dialogue endpoint). This is a code change.
-- **Bonus to evaluate:** `scribe_v2_medical` (batch STT, clinical fine-tune, ~35% fewer errors on clinical audio)
-  as a candidate for Speaking dictation.
+- **Options (from ElevenLabs' own model page, 20 Oct 2026):** `eleven_v4` (most emotive, 90+ languages, 10k
+  characters, **Text to Dialogue API**), `eleven_v4_turbo` (~100 ms median, realtime voice agents, 90+ languages,
+  **Text to Dialogue WebSocket**), `eleven_flash_v2_5` (~75 ms, 32 languages, 40k characters, 50% cheaper per
+  character — the documented pick for realtime conversational applications).
+- **Risk:** the request surface differs — `eleven_v3`+ and the v4 family moved to the Text-to-Dialogue endpoint, so
+  this is a code change, not a string swap. `eleven_multilingual_v2` also normalises numbers better than the Flash
+  models, which matters for anything that reads phone numbers or dates aloud.
+- **Bonus to evaluate:** `scribe_v2_medical` (batch STT, clinical fine-tune, ~35% fewer errors on clinical audio than
+  `scribe_v2`, same request shape and price, HIPAA-eligible with a BAA) as a candidate for Speaking dictation.
+
+### Action D — the `gpt-4o` family → `gpt-6-luna` (shutdown 14 Jan 2027)
+
+- **Where:** `AiFeatureRouteResolver`'s non-Anthropic fallback hints (`gpt-4o`, `gpt-4o-mini`) and the admin UI
+  presets (`app/admin/ai-providers/page.tsx`: `openai`, `openrouter`, `azure-openai` → `gpt-4o`; `copilot` →
+  `gpt-4o-mini`).
+- **Why:** OpenAI deprecated the dated `gpt-4o` / `gpt-4o-mini` / `gpt-4.1` snapshots on 14 Oct 2026; they shut down
+  on **14 Jan 2027** with `gpt-6-luna` as the recommended replacement ($0.10 in / $0.50 out per MTok).
+- **Risk:** low — these are fallback hints and admin presets, not live routes. The plain `gpt-4o` alias is not on the
+  deprecation list itself, so nothing breaks on the day; the point is to stop offering an id that is on its way out.
 
 ### Not recommended without an owner decision
 
@@ -204,7 +238,7 @@ Each row was checked against a first-party page on 20 Oct 2026:
 | DeepSeek | `api-docs.deepseek.com` |
 | Kimi / Moonshot | `platform.kimi.ai` |
 | TypeSafe Jev | `docs.typesafe.ai`, `typesafe.ai/blog` |
-| ElevenLabs | `docs.elevenlabs.io` |
+| ElevenLabs | `elevenlabs.io/docs/overview/models` |
 | OpenCode Go / Console | `opencode.ai/docs/zen`, `opencode.ai/console/go` |
 
 Re-check the **deprecation** column first: it is the only column that creates a deadline.
