@@ -217,7 +217,7 @@ public sealed class LearnerAccessActivationService(
             catch (Exception ex)
             {
                 logger.LogError(ex, "Access activation delivery failed for learner {UserId}; the rows stay queued for retry.", group.Key);
-                await ReleaseForRetryAsync(group.Select(r => r.Id).ToList(), now, ct);
+                await ReleaseForRetryAsync(group.Select(r => r.Id).ToList(), now, $"{ex.GetType().Name}: {ex.Message}", ct);
             }
         }
 
@@ -235,8 +235,10 @@ public sealed class LearnerAccessActivationService(
     }
 
     /// <summary>A failed attempt goes back to Pending with a capped backoff; the 8th failure stops retrying.</summary>
-    private async Task ReleaseForRetryAsync(IReadOnlyList<string> ids, DateTimeOffset now, CancellationToken ct)
+    private async Task ReleaseForRetryAsync(IReadOnlyList<string> ids, DateTimeOffset now, string failure, CancellationToken ct)
     {
+        // The last error is kept on the row (admin > Notices > Access shows it), so a stuck delivery explains itself.
+        var reason = "retry: " + Truncate(string.Join(' ', failure.Split(new[] { (char)13, (char)10 }, StringSplitOptions.RemoveEmptyEntries)), 56);
         // Drop every half-finished change of the failed attempt (rows flipped to Delivered, notification events that
         // were staged) so a later save in this tick cannot persist them. Rows of other learners are untouched
         // (still Unchanged) and stay tracked.
@@ -254,6 +256,7 @@ public sealed class LearnerAccessActivationService(
             .Where(a => ids.Contains(a.Id) && a.Attempts < MaxAttempts)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(a => a.Status, LearnerAccessActivationStatuses.Pending)
+                .SetProperty(a => a.StatusReason, reason)
                 .SetProperty(a => a.EffectiveAt, retryAt)
                 .SetProperty(a => a.ClaimedAt, (DateTimeOffset?)null), ct);
     }
