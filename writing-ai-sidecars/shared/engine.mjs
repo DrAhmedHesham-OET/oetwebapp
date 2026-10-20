@@ -81,6 +81,9 @@ const AUTH_PATTERNS = [
   /\brefresh token\b/i, // Codex: "... your refresh token was already used ..."
   /\bnot logged in\b/i,
   /\b(?:log|sign) in again\b/i,
+  // Codex access token (owner directive 2026-10-21): an expired, revoked or malformed token.
+  /\b(?:invalid|expired|revoked|rejected) (?:codex |chatgpt )?access token\b/i,
+  /\baccess token\b[^\n.]{0,80}\b(?:expired|revoked|invalid|rejected)\b/i,
 ];
 
 /** True when CLI error text indicates quota/rate exhaustion. */

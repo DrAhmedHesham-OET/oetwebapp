@@ -8,6 +8,21 @@ import { AuthExpiredError, LaneBusyError, QuotaExceededError } from './engine.mj
 const MAX_BODY_BYTES = 4 * 1024 * 1024; // 4 MiB — a tier-1 writing prompt is ~36k tokens.
 const LANE_BUSY_RETRY_AFTER_S = '30'; // the backend honours at most 30 s
 
+// Per-request account credential (Codex access token, owner directive 2026-10-21). The .NET backend decrypts
+// the token an admin pasted and sends it on the one call it belongs to; the sidecar never stores it, never
+// logs it and never echoes it. Trusted the same way as `x-oet-lane`: the sidecars publish no ports and sit
+// on the internal control network. A missing or malformed header is simply "no token": the container's own
+// stored login serves the request exactly as before.
+const ACCESS_TOKEN_HEADER = 'x-oet-access-token';
+const MAX_ACCESS_TOKEN_CHARS = 8192;
+
+function readAccessToken(req) {
+  const raw = req.headers[ACCESS_TOKEN_HEADER];
+  const value = (Array.isArray(raw) ? raw[0] : raw)?.trim();
+  if (!value || value.length > MAX_ACCESS_TOKEN_CHARS || /\s/.test(value)) return null;
+  return value;
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -66,9 +81,12 @@ function logFailure(engineName, req, url, status, code, startedAt) {
  *   `emit` and resolves true when it handled the request, or resolves false (before emitting anything)
  *   to decline, in which case the request is served by `onCompletion` exactly as before. An engine that
  *   passes no `onStream` (Codex) is unaffected, and so is every request without `stream: true`.
+ * @param {(ctx:{signal:AbortSignal, lane:'priority'|'normal', accessToken:string}) => Promise<object>} [opts.onCredentialCheck]
+ *   OPTIONAL. Serves `POST /v1/credential/check`: proves that the access token in `x-oet-access-token` (required)
+ *   really authenticates a call, with no fallback to the stored login. An engine that passes none answers 404.
  * @param {number} [opts.port]
  */
-export function createSidecarServer({ engineName, onCompletion, onStream, onUsage, lane, login, completionPath, port = 8080 }) {
+export function createSidecarServer({ engineName, onCompletion, onStream, onUsage, onCredentialCheck, lane, login, completionPath, port = 8080 }) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const startedAt = Date.now();
@@ -82,6 +100,7 @@ export function createSidecarServer({ engineName, onCompletion, onStream, onUsag
     // (Node lower-cases them); ONLY the exact value `priority` counts, a missing header or any other
     // value is the standard lane, which is exactly the old first-come first-served behaviour.
     const requestLane = req.headers['x-oet-lane'] === 'priority' ? 'priority' : 'normal';
+    const accessToken = readAccessToken(req);
     try {
       // Liveness only: the container healthcheck stays here, so a dead login never restart-loops it.
       if (req.method === 'GET' && url.pathname === '/healthz') {
@@ -99,6 +118,14 @@ export function createSidecarServer({ engineName, onCompletion, onStream, onUsag
       if (req.method === 'GET' && url.pathname === '/usage') {
         const usage = await onUsage();
         sendJson(res, 200, usage);
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/v1/credential/check' && typeof onCredentialCheck === 'function') {
+        if (!accessToken) {
+          sendJson(res, 400, { error: { code: 'access_token_required', message: 'Send the access token in the x-oet-access-token header.' } });
+          return;
+        }
+        sendJson(res, 200, await onCredentialCheck({ signal: abort.signal, lane: requestLane, accessToken }));
         return;
       }
       if (req.method === 'POST' && (url.pathname === completionPath || `/v1${url.pathname}` === completionPath)) {
@@ -125,7 +152,7 @@ export function createSidecarServer({ engineName, onCompletion, onStream, onUsag
           };
           let handled;
           try {
-            handled = await onStream(parsed, { signal: abort.signal, emit, lane: requestLane });
+            handled = await onStream(parsed, { signal: abort.signal, emit, lane: requestLane, accessToken });
           } catch (err) {
             // Nothing sent yet: the normal JSON error below. Part of an answer already sent: the
             // stream ends with an error event (a status line cannot be changed any more).
@@ -141,8 +168,11 @@ export function createSidecarServer({ engineName, onCompletion, onStream, onUsag
             return;
           }
         }
-        const body = await onCompletion(parsed, { signal: abort.signal, lane: requestLane });
-        sendJson(res, 200, body);
+        const body = await onCompletion(parsed, { signal: abort.signal, lane: requestLane, accessToken });
+        // An engine may name the credential that served the call (`oet_credential`); it travels as a response
+        // header so the OpenAI-shaped body stays exactly what the backend parser expects.
+        const { oet_credential: credential, ...payload } = body ?? {};
+        sendJson(res, 200, credential ? payload : body, credential ? { 'x-oet-credential': String(credential) } : {});
         return;
       }
       sendJson(res, 404, { error: { code: 'not_found', message: 'Unknown route' } });
