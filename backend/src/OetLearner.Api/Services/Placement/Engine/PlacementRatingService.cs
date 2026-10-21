@@ -702,6 +702,22 @@ public sealed class PlacementRatingService(
         {
             result.Steps.Add(await LiveCheckWritingFallbackAsync(ct));
         }
+        if (all || wanted == "opencode-audio")
+        {
+            // Owner order 2026-10-21 ("use DeepSeek for audio and check"): does DeepSeek V4.1 Flash on the existing
+            // OpenCode subscription HEAR a recording, and which other models of the same subscription do?
+            foreach (var candidate in OpenCodeAudioCheckModels)
+            {
+                result.Steps.Add(sampleAudio is not { Length: > 0 }
+                    ? new PlacementRatingLiveCheckStep
+                    {
+                        Name = "opencode_audio_" + candidate,
+                        Skipped = true,
+                        Detail = "Skipped: no approved sample recording exists yet.",
+                    }
+                    : await LiveCheckOpenCodeAudioAsync(candidate, sampleAudio, sampleMime, ct));
+            }
+        }
         if (all || wanted == "audio")
         {
             result.Steps.Add(sampleAudio is not { Length: > 0 }
@@ -764,6 +780,101 @@ public sealed class PlacementRatingService(
         catch (Exception ex)
         {
             step.Detail = $"The Writing fallback check failed unexpectedly ({ex.GetType().Name}).";
+        }
+        step.Seconds = Math.Round(timer.Elapsed.TotalSeconds, 1);
+        return step;
+    }
+
+    /// <summary>The OpenCode models the "opencode-audio" check tries on a real recording: DeepSeek V4.1 Flash first (the
+    /// owner's choice), then the models the public gateway listing marks as taking audio input. The listing is only a hint;
+    /// the check is the proof (a vendor page cannot be trusted for what a model really accepts).</summary>
+    public static readonly string[] OpenCodeAudioCheckModels = ["deepseek-v4.1-flash", "mimo-v2.6-flash", "mimo-v2.5"];
+
+    /// <summary>One real listening call to an OpenCode model with the recording attached as chat audio. Passes only when
+    /// the model returns a readable listening report that says speech is present and carries a transcript of real words.</summary>
+    private async Task<PlacementRatingLiveCheckStep> LiveCheckOpenCodeAudioAsync(string model, byte[] audio, string? mime, CancellationToken ct)
+    {
+        var step = new PlacementRatingLiveCheckStep { Name = "opencode_audio_" + model };
+        var timer = Stopwatch.StartNew();
+        try
+        {
+            var row = await registry.FindByCodeAsync(WritingFallbackProviderCode, ct);
+            var key = row is { IsActive: true } ? await registry.GetPlatformKeyAsync(WritingFallbackProviderCode, ct) : null;
+            var baseUrl = row is null || string.IsNullOrWhiteSpace(row.BaseUrl) ? null : row.BaseUrl.Trim().TrimEnd('/');
+            if (row is null || !row.IsActive || string.IsNullOrWhiteSpace(key)
+                || (baseUrl is not null && AiProviderConnectionTester.GetUnsafeBaseUrlReason(baseUrl) is not null))
+            {
+                step.Skipped = true;
+                step.Detail = "Skipped: the OpenCode provider row is not active with a key (Admin > AI providers).";
+                return step;
+            }
+
+            SpeakingAudioJoin joined;
+            using (var input = new MemoryStream(audio, writable: false))
+            {
+                joined = await transcoder.JoinToMp3Async(
+                    new[] { new SpeakingAudioClipInput(input, string.IsNullOrWhiteSpace(mime) ? "audio/wav" : mime) }, ct);
+            }
+
+            var request = new PlacementSpeakingRatingRequest
+            {
+                SessionId = "live-check",
+                CandidateUid = string.Empty,
+                TaskId = "live-check-opencode-audio",
+                Route = PlacementRoutes.B1B2,
+                TaskType = "extended_response",
+                PromptText = "Say one sentence about a recent news story.",
+                AudioBytes = audio,
+            };
+            var outcome = await InvokeProviderAsync(
+                new ProviderCall
+                {
+                    FeatureCode = AiFeatureCodes.PlacementSpeakingListen,
+                    TraceName = "placement.listen.check",
+                    ProviderCode = WritingFallbackProviderCode,
+                    Model = model,
+                    PromptVersion = ListenerPromptVersion,
+                    SystemPrompt = ListenerSystemPrompt,
+                    UserPrompt = BuildListenerUserPrompt(request, PlacementRoutes.B1B2),
+                    RequestHash = Convert.ToHexString(SHA256.HashData(joined.Mp3)) + ":oc-audio:" + model,
+                    ApiKey = key,
+                    BaseUrl = baseUrl,
+                    UserId = null,
+                    ResourceId = BuildResourceId(request.SessionId, request.TaskId) + "-" + model,
+                    MaxTokens = ListenMaxTokens,
+                    ResponseFormatJson = "json_object",
+                    Audio = joined.Mp3,
+                    AudioMime = "audio/mpeg",
+                    PricePerPromptK = row.PricePer1kPromptTokens,
+                    PricePerCompletionK = row.PricePer1kCompletionTokens,
+                    Deadline = FallbackDeadline,
+                    ThinkingEffort = "low",
+                },
+                1, ct);
+            if (outcome.Text is null)
+            {
+                step.Detail = $"{model} did not accept or answer the recording: {outcome.Failure?.Code ?? outcome.FailureReason}"
+                    + (outcome.Failure is null ? string.Empty : " - " + outcome.Failure.Detail);
+            }
+            else
+            {
+                var report = ParseListeningReport(outcome.Text);
+                var words = report is null ? 0 : report.Transcript.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+                step.Passed = report is { SpeechPresent: true } && words >= 5;
+                step.Detail = step.Passed
+                    ? $"{model} HEARD the recording: speech present, {words} word(s) transcribed, pace \"{report!.Pace}\"."
+                    : report is null
+                        ? $"{model} answered, but not with a readable listening report (it did not hear the recording)."
+                        : $"{model} answered, but reported speechPresent={report.SpeechPresent.ToString().ToLowerInvariant()} with {words} word(s): it did not hear the recording.";
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            step.Detail = $"The OpenCode audio check failed unexpectedly ({ex.GetType().Name}).";
         }
         step.Seconds = Math.Round(timer.Elapsed.TotalSeconds, 1);
         return step;

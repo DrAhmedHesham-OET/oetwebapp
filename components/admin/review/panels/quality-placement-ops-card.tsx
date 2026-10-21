@@ -511,6 +511,7 @@ const CHECK_STAGES: Array<{ stage: PlacementLiveCheckStage; label: string; hint:
   { stage: 'fallback', label: 'Check Writing fallback', hint: 'One real Writing rating by DeepSeek V4.1 Flash on the OpenCode subscription.' },
   { stage: 'speaking', label: 'Check Speaking rating', hint: 'One real Speaking rating: Gemini listens, ChatGPT 6 Sol rates (about 1 to 2 minutes).' },
   { stage: 'audio', label: 'Check Speaking audio fallback', hint: 'One real Speaking rating by the paid audio-capable fallback (needs its key).' },
+  { stage: 'opencode-audio', label: 'Check DeepSeek hearing audio', hint: 'Sends one approved sample recording to DeepSeek V4.1 Flash and to the audio-capable MiMo models on the OpenCode subscription, and reports which of them really hear it.' },
 ];
 
 const CHECK_STEP_LABEL: Record<string, string> = {
@@ -519,6 +520,9 @@ const CHECK_STEP_LABEL: Record<string, string> = {
   writing_fallback_rating: 'Writing fallback (DeepSeek)',
   speaking_rating: 'Speaking rating',
   speaking_audio_fallback_rating: 'Speaking audio fallback',
+  'opencode_audio_deepseek-v4.1-flash': 'Hears audio: DeepSeek V4.1 Flash',
+  'opencode_audio_mimo-v2.6-flash': 'Hears audio: MiMo V2.6 Flash',
+  'opencode_audio_mimo-v2.5': 'Hears audio: MiMo V2.5',
 };
 
 /**
