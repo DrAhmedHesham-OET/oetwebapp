@@ -160,6 +160,15 @@ public sealed class ListeningGradingService
                 .Select(q => q.QuestionNumber)
                 .ToListAsync(ct);
 
+        // Nothing to correct (the detector that picked this attempt is more lenient than the policy the attempt
+        // itself captured): leave every row exactly as it was, with no score, evaluation, version or audit write.
+        if (flippedNumbers.Count == 0 && result.RawScore == rawBefore && result.ScaledScore == scaledBefore)
+        {
+            _db.ChangeTracker.Clear();
+            return new ListeningRemarkResult(
+                attemptId, "unchanged", rawBefore, result.RawScore, scaledBefore, result.ScaledScore, flippedNumbers);
+        }
+
         await RefreshEvaluationAfterRemarkAsync(result, actorId, reason, ct);
 
         _db.AuditEvents.Add(new AuditEvent
@@ -189,7 +198,7 @@ public sealed class ListeningGradingService
 
         return new ListeningRemarkResult(
             attemptId,
-            flippedNumbers.Count == 0 ? "unchanged" : "remarked",
+            "remarked",
             rawBefore,
             result.RawScore,
             scaledBefore,

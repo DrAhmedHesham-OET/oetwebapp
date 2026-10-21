@@ -3842,7 +3842,9 @@ public sealed class ListeningLearnerService(
             Id = $"idem-{Guid.NewGuid():N}",
             Scope = SubmitIdempotencyScope,
             Key = key,
-            ResponseJson = JsonSerializer.Serialize(review),
+            // The script (tens of KB) is rebuilt from the paper on every review fetch; a replayed submit response does
+            // not need it, and the post-submit page always loads the review itself.
+            ResponseJson = JsonSerializer.Serialize(review with { ScriptAccess = null }),
             CreatedAt = DateTimeOffset.UtcNow,
         };
         db.IdempotencyRecords.Add(record);

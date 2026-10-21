@@ -80,16 +80,20 @@ public sealed class ListeningScriptRepairService(
             .Select(p => new { p.Id, p.Title, p.ExtractedTextJson })
             .ToDictionaryAsync(p => p.Id, StringComparer.Ordinal, ct);
 
-        var priorAttempts = (await db.AuditEvents.AsNoTracking()
-                .Where(e => e.Action == AttemptAction)
-                .Select(e => new { e.ResourceId, e.OccurredAt })
-                .ToListAsync(ct))
-            .Where(e => e.ResourceId != null)
-            .GroupBy(e => e.ResourceId!)
-            .ToDictionary(
-                group => group.Key,
-                group => (Count: group.Count(), Last: group.Max(e => e.OccurredAt)),
-                StringComparer.Ordinal);
+        // Read only when something needs repair, and through the indexed actor column: a cycle in which every script
+        // is already usable costs the two small queries above and nothing more.
+        Dictionary<string, (int Count, DateTimeOffset Last)>? priorAttempts = null;
+        async Task<Dictionary<string, (int Count, DateTimeOffset Last)>> LoadPriorAttemptsAsync()
+            => (await db.AuditEvents.AsNoTracking()
+                    .Where(e => e.ActorId == ActorId && e.Action == AttemptAction)
+                    .Select(e => new { e.ResourceId, e.OccurredAt })
+                    .ToListAsync(ct))
+                .Where(e => e.ResourceId != null)
+                .GroupBy(e => e.ResourceId!)
+                .ToDictionary(
+                    group => group.Key,
+                    group => (Count: group.Count(), Last: group.Max(e => e.OccurredAt)),
+                    StringComparer.Ordinal);
 
         var items = new List<ListeningScriptRepairItem>();
         var usable = 0;
@@ -121,13 +125,16 @@ public sealed class ListeningScriptRepairService(
                 continue;
             }
 
-            if (!force
-                && priorAttempts.TryGetValue(asset.Id, out var prior)
-                && (prior.Count >= MaxAutomaticAttempts || DateTimeOffset.UtcNow - prior.Last < MinimumGap))
+            if (!force)
             {
-                skipped++;
-                items.Add(Item(paper.Id, paper.Title, asset.Id, "skipped_attempt_limit", stateBefore, before.Length));
-                continue;
+                priorAttempts ??= await LoadPriorAttemptsAsync();
+                if (priorAttempts.TryGetValue(asset.Id, out var prior)
+                    && (prior.Count >= MaxAutomaticAttempts || DateTimeOffset.UtcNow - prior.Last < MinimumGap))
+                {
+                    skipped++;
+                    items.Add(Item(paper.Id, paper.Title, asset.Id, "skipped_attempt_limit", stateBefore, before.Length));
+                    continue;
+                }
             }
 
             attempted++;
@@ -196,6 +203,9 @@ public sealed class ListeningScriptRepairService(
         {
             logger.LogWarning(ex, "Listening script repair failed for asset {AssetId} of paper {PaperId}.", assetId, paperId);
             outcome = $"failed_{ex.GetType().Name}";
+            // A paper the failed write left tracked would make the audit save below throw the same error and end the
+            // whole run; detach it so the attempt is still recorded and the next paper is still read.
+            db.ChangeTracker.Clear();
         }
 
         var item = new ListeningScriptRepairItem(

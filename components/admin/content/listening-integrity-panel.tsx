@@ -97,7 +97,11 @@ export function ListeningIntegrityPanel({ canWrite }: { canWrite: boolean }) {
                   disabled={busy !== null}
                   onClick={() => {
                     if (!confirm(`Re-mark ${preview.affectedAttempts} attempt(s)? Stored scores change; each change is audited with the score before and after.`)) return;
-                    void run('remark', () => runListeningRemark(), setRemark);
+                    void run('remark', () => runListeningRemark(), (value) => {
+                      setRemark(value);
+                      // The attempts just re-marked no longer match; show the preview again only after a fresh look.
+                      setPreview(null);
+                    });
                   }}
                 >
                   {busy === 'remark' ? 'Re-marking…' : `Re-mark ${preview.affectedAttempts} attempt(s)`}

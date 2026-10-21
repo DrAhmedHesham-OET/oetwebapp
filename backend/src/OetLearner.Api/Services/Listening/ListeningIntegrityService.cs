@@ -682,6 +682,10 @@ public sealed class ListeningAuthoredVariantRemarkWorker(
             report.Skipped,
             report.Failed);
 
+        // A start that changed nothing (every candidate unchanged or on hold) leaves no audit row, so a restart
+        // loop can never fill the audit table.
+        if (report.Remarked == 0 && report.Failed == 0) return;
+
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
         db.AuditEvents.Add(new AuditEvent
         {

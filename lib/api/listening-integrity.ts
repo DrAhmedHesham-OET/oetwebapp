@@ -139,23 +139,36 @@ export interface ListeningScriptRepairReport {
 
 const base = '/v1/admin/listening/integrity';
 
+// These run real work on the server (grading every authored answer, re-marking attempts, re-reading PDFs with OCR).
+// The default 30 s timeout with two automatic retries would abort a healthy run and replay it, so each call waits
+// longer and is never retried (a replayed re-read would bill the OCR twice).
+const LONG_RUNNING = { timeoutMs: 240_000, maxRetries: 0 } as const;
+
 export const getListeningIntegrityReport = (): Promise<ListeningIntegrityReport> =>
-  apiRequest<ListeningIntegrityReport>(`${base}/report`);
+  apiRequest<ListeningIntegrityReport>(`${base}/report`, undefined, LONG_RUNNING);
 
 export const runListeningGradingSelfCheck = (): Promise<ListeningGradingSelfCheckReport> =>
-  apiRequest<ListeningGradingSelfCheckReport>(`${base}/grading-self-check`, { method: 'POST' });
+  apiRequest<ListeningGradingSelfCheckReport>(`${base}/grading-self-check`, { method: 'POST' }, LONG_RUNNING);
 
 export const getListeningRemarkPreview = (): Promise<ListeningRemarkPreview> =>
-  apiRequest<ListeningRemarkPreview>(`${base}/remark-preview`);
+  apiRequest<ListeningRemarkPreview>(`${base}/remark-preview`, undefined, LONG_RUNNING);
 
 export const runListeningRemark = (limit?: number): Promise<ListeningRemarkRunReport> =>
-  apiRequest<ListeningRemarkRunReport>(`${base}/remark`, {
-    method: 'POST',
-    body: JSON.stringify({ confirm: true, limit: limit ?? null }),
-  });
+  apiRequest<ListeningRemarkRunReport>(
+    `${base}/remark`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ confirm: true, limit: limit ?? null }),
+    },
+    LONG_RUNNING,
+  );
 
 export const runListeningScriptRepair = (force = false, limit = 3): Promise<ListeningScriptRepairReport> =>
-  apiRequest<ListeningScriptRepairReport>(`${base}/script-repair`, {
-    method: 'POST',
-    body: JSON.stringify({ force, limit }),
-  });
+  apiRequest<ListeningScriptRepairReport>(
+    `${base}/script-repair`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ force, limit }),
+    },
+    LONG_RUNNING,
+  );

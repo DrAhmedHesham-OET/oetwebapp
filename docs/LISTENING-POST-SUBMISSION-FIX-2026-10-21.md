@@ -58,7 +58,7 @@ Frontend:
 |---|---|---|
 | Parsed `verified` immediately | 11: Kaplan, Atlas Sample Tests 1, 2, 3, 4, 5, 9, Nova 12, 13, 14, 17 | Text is clean and A / B / C were found; every separate part and the full exam can show its script on deploy. |
 | Squashed text (words fused by an old extractor) | 10: Nova 1 to 10 (timed speaker captions) | Re-read automatically by the worker (PdfPig word boxes). A pdftotext re-read of all ten parses to A / B / C / C1 / C2 / A2. |
-| Unstructured text (page read as one line) | 7: Nova 11, 15, 16, 18, 19, 20 and the draft Listening Sample 1 | Re-read automatically; same result on a re-read. |
+| Unstructured text (page read as one line) | 7: Nova 11, 15, 16, 18, 19, 20 and the draft Listening Sample 1 | Re-read automatically. The current extractor already reads Nova 12, 13, 14 and 17 (same family) cleanly, and a pdftotext re-read of these six also splits into A / B / C / A2 / C2. |
 | No text layer (scans) | 7: Atlas Sample Tests 6, 7, 8 (CamScanner), 10, 11, 12, 13 | OCR by the worker (Mistral OCR, key present and tested 17 Oct). Result is **not known until the worker has run**; see section 8. |
 | Readable but not splittable | 2: Atlas Sample Tests 14, 15 | The attached PDF is a printout of an E2Language web page ("Show Transcript", scores, timestamps); it has no continuous script and no Part A transcript. **Source defect, reported, not repaired**: a full exam shows the original PDF; a separate part says the script is not available yet. A proper script PDF must be uploaded for these two. |
 
@@ -67,7 +67,7 @@ Until a paper's text is verified: a full exam opens the original script PDF; a s
 ## 5. Accepted-answer audit and marking proof
 
 - Before: 395 answers (177 attempts, 18 papers) marked wrong although they match an authored alternative exactly. After: `acceptSynonyms` is constant `true`; `POST /v1/admin/listening/integrity/grading-self-check` feeds every authored alternative, a case/spacing variant, a deliberately misspelt answer, an answer with extra words, a blank, every Part B/C option key, every option's text and an unknown key through `ListeningGradingService.Evaluate` and lists any failure. G01, G02, G03, G04, G05 and G06 are covered by that one report (it runs over all papers, which includes every 42-question full exam and its part equivalents).
-- Re-mark: `ListeningAuthoredVariantRemarkWorker` re-marks the affected attempts once after deploy (the one attempt on an administrator hold is skipped). Each change is an audit event `listening.marking.authored_variant_remark` with raw and scaled score before and after, so it can be traced and reversed. Preview and re-run: Admin > Content > Listening > Post-submission integrity.
+- Re-mark: `ListeningAuthoredVariantRemarkWorker` re-marks the affected attempts once after deploy (the one attempt on an administrator hold is skipped). Each change is an audit event `listening.marking.authored_variant_remark` with raw and scaled score before and after, so it can be traced and reversed. An attempt whose result would not change is left exactly as it was (no score, evaluation, version or audit write), so restarts never churn data. Preview and re-run: Admin > Content > Listening > Post-submission integrity.
 
 ## 6. Part B/C mapping
 

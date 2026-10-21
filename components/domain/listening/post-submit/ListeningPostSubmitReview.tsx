@@ -167,6 +167,9 @@ function useAuthorizedAudioSrc(rawUrl: string | null, retryKey: number) {
     return () => {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
+      // The blob URL is revoked, so the cached result for this key must not be reused when the learner returns to
+      // this section before the next download lands.
+      setResult((previous) => (previous?.key === effectKey ? null : previous));
     };
   }, [rawUrl, absolute, retryKey]);
 
@@ -275,7 +278,8 @@ export function ListeningPostSubmitReview({ attemptId }: { attemptId: string | u
     if (evidenceTimerRef.current) clearTimeout(evidenceTimerRef.current);
     evidenceTimerRef.current = null;
     element.currentTime = Math.max(0, startMs / 1000);
-    void element.play();
+    // play() rejects when the browser blocks autoplay or the evidence timer pauses it first; neither is an error here.
+    element.play().catch(() => undefined);
     if (endMs != null && endMs > startMs) {
       evidenceTimerRef.current = setTimeout(() => element.pause(), endMs - startMs);
     }
@@ -318,11 +322,17 @@ export function ListeningPostSubmitReview({ attemptId }: { attemptId: string | u
     if (activeSection !== section && audioSections.includes(section)) {
       // Load that section's file first, then seek once it has loaded.
       pendingSeekRef.current = { startMs: relStart, endMs: relEnd };
+      setMediaError(null);
       setAudioChoice(section);
       scrollToId('listening-audio-replay');
       return;
     }
-    if (element) seekAndPlay(element, relStart, relEnd);
+    if (element) {
+      seekAndPlay(element, relStart, relEnd);
+    } else {
+      // The player is still loading its file: seek as soon as it has loaded.
+      pendingSeekRef.current = { startMs: relStart, endMs: relEnd };
+    }
     scrollToId('listening-audio-replay');
   };
 
@@ -490,6 +500,7 @@ export function ListeningPostSubmitReview({ attemptId }: { attemptId: string | u
                   preload="metadata"
                   className="w-full"
                   onLoadedMetadata={() => {
+                    setMediaError(null);
                     const element = audioRef.current;
                     const pending = pendingSeekRef.current;
                     if (element && pending) {
