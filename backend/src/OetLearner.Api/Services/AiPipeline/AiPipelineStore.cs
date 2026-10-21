@@ -21,7 +21,10 @@ public sealed record AiPipelineHopInput(
     bool Enabled,
     int Attempts,
     int BudgetSeconds,
-    string? BenchmarkRunId);
+    string? BenchmarkRunId,
+    /// <param name="Effort">The reasoning effort of a grading stage (owner directive 2026-10-21). Null/blank =
+    /// the default depth. The stage's effort is saved on every hop and applied to every hop of that stage.</param>
+    string? Effort = null);
 
 public sealed record AiPipelineSaveRequest(
     string StageKey,
@@ -199,6 +202,17 @@ public sealed class AiPipelineStore(
         var config = await ReadAsync(stageKey, ct);
         var resolved = new List<AiPipelineResolvedHop>();
         var skipped = new List<string>();
+
+        // ONE effort for the whole grading stage (owner directive 2026-10-21): the first enabled hop's
+        // saved effort, applied to EVERY hop of that stage. The same candidate is then never graded at a
+        // different depth depending on which route served the run - the paid API hop and the Claude Max
+        // sidecar hop both run at this one effort (the sidecar honours the effort in the request).
+        // It is resolved BEFORE the credit guard and the account pool reorder or drop hops, so a hop that
+        // becomes the first one still runs at the stage's depth.
+        var stageEffort = AiPipelineStageKeys.IsGrading(stageKey)
+            ? AiPipelineEffort.Normalise(config.Hops.FirstOrDefault(h => h.Enabled)?.Effort)
+            : null;
+
         for (var i = 0; i < config.Hops.Count; i++)
         {
             var hop = config.Hops[i];
@@ -208,9 +222,11 @@ public sealed class AiPipelineStore(
                 continue;
             }
 
+            var effort = stageEffort ?? AiPipelineEffort.Normalise(hop.Effort);
+
             if (!AiPipelineStageKeys.UsesProviderRegistry(stageKey))
             {
-                resolved.Add(new AiPipelineResolvedHop(i, hop.Provider, hop.Model ?? string.Empty, hop.Attempts, hop.BudgetSeconds));
+                resolved.Add(new AiPipelineResolvedHop(i, hop.Provider, hop.Model ?? string.Empty, hop.Attempts, hop.BudgetSeconds, effort));
                 continue;
             }
 
@@ -225,7 +241,7 @@ public sealed class AiPipelineStore(
             {
                 // The registry could not be read: keep the hop and let the gateway decide, rather than silently dropping a provider.
                 logger.LogWarning("AI pipeline provider check for {Provider} failed ({Type}); keeping the hop.", hop.Provider, ex.GetType().Name);
-                resolved.Add(new AiPipelineResolvedHop(i, hop.Provider, hop.Model ?? string.Empty, hop.Attempts, hop.BudgetSeconds));
+                resolved.Add(new AiPipelineResolvedHop(i, hop.Provider, hop.Model ?? string.Empty, hop.Attempts, hop.BudgetSeconds, effort));
                 continue;
             }
 
@@ -240,7 +256,7 @@ public sealed class AiPipelineStore(
                 : string.Equals(hop.Provider, AiPipelineDefaults.ClaudeApiProvider, StringComparison.OrdinalIgnoreCase)
                     ? AiPipelineDefaults.ClaudeModel
                     : row.DefaultModel;
-            resolved.Add(new AiPipelineResolvedHop(i, hop.Provider, model, hop.Attempts, hop.BudgetSeconds));
+            resolved.Add(new AiPipelineResolvedHop(i, hop.Provider, model, hop.Attempts, hop.BudgetSeconds, effort));
         }
 
         return new AiPipelinePlan(stageKey, config.StageEnabled, config.Version, config.Source, resolved, skipped);
@@ -600,7 +616,10 @@ public sealed class AiPipelineStore(
             string.IsNullOrWhiteSpace(h.Model) ? null : h.Model.Trim(),
             h.Enabled,
             h.Attempts,
-            h.BudgetSeconds)).ToList();
+            h.BudgetSeconds,
+            // Kept as typed (lower-cased, blank -> null) so ValidateAsync can REJECT an unusable value
+            // with a clear error instead of silently dropping it.
+            string.IsNullOrWhiteSpace(h.Effort) ? null : h.Effort.Trim().ToLowerInvariant())).ToList();
 
     private async Task ValidateAsync(string key, bool stageEnabled, IReadOnlyList<AiPipelineHop> hops, CancellationToken ct)
     {
@@ -625,6 +644,9 @@ public sealed class AiPipelineStore(
                 throw new AiPipelineException(400, "ai_pipeline_attempts_invalid", "Attempts must be between 1 and 4.");
             if (h.BudgetSeconds is < 10 or > 1500)
                 throw new AiPipelineException(400, "ai_pipeline_budget_invalid", "The time limit per attempt must be between 10 and 1500 seconds.");
+            if (h.Effort is not null && !AiPipelineEffort.IsValid(h.Effort))
+                throw new AiPipelineException(400, "ai_pipeline_effort_invalid",
+                    $"'{h.Effort}' is not a reasoning effort. Use one of: {string.Join(", ", AiPipelineEffort.Allowed)}.");
         }
 
         if (!live)

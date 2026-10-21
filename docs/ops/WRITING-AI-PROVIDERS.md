@@ -440,9 +440,13 @@ speaking.grade
      this sidecar's working-directory slug; owner-console sessions use worktree paths (and its probe
      `/home/agent`), so they are unaffected. Until purged, those files stay for the console's 90-day
      retention sweep.
-- **Same effort/model semantics as Writing:** the gateway still sends adaptive thinking,
-  effort `max` and a large `max_tokens` for `speaking.grade`; the sidecar ignores all three and
-  runs Opus 5.5 at its own `WRITING_CLAUDE_EFFORT` (high).
+- **Same effort/model semantics as Writing (owner directive 2026-10-21):** the gateway sends adaptive
+  thinking, the stage's effort and a large `max_tokens` for `speaking.grade`; the sidecar honours the
+  MODEL and the EFFORT in the request and falls back to its own `WRITING_CLAUDE_EFFORT` (high) only
+  when the request names none. The stage's effort is ONE value for the whole stage, so the paid API
+  hop and this sidecar grade at the same depth. When the effort it ran at answers nothing, the sidecar
+  retries once at `WRITING_CLAUDE_SAFE_EFFORT` (high) instead of failing the grade and reports the
+  fallback in the `x-oet-effort-fallback` response header.
 - **Diagnostics:** every failed provider call writes one structured API log line
   (`AI provider call failed: feature=... provider=... http=... class=... type=... code=...
   requestId=... providerError=...`, provider text redacted and capped at 300 characters; only

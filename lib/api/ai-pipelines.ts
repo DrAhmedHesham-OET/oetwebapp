@@ -17,6 +17,12 @@ export interface PipelineHop {
   enabled: boolean;
   attempts: number;
   budgetSeconds: number;
+  /**
+   * The reasoning effort of a GRADING stage. One value for the whole stage (owner directive 2026-10-21):
+   * every step runs at it, so the same candidate is never graded at a different depth depending on which
+   * route served the run. null = the default depth ("high").
+   */
+  effort: string | null;
 }
 
 export interface PipelineHopView extends PipelineHop {
@@ -546,6 +552,35 @@ export function removeCodexAccessToken(providerCode: string, reason?: string): P
   return apiClient.delete<{ status: CodexAccessTokenStatus }>(
     `${base}/accounts/${encodeURIComponent(providerCode)}/access-token${query}`,
   );
+}
+
+/**
+ * One tiny real call on ONE model id at ONE effort, straight to that subscription account's sidecar, so the
+ * owner can prove a model (for example claude-haiku-5-5) is really served by that account's subscription.
+ * Admin click only: it writes nothing, never runs on a schedule and never runs in CI.
+ */
+export function probeSubscriptionModel(
+  providerCode: string,
+  input: { model?: string | null; effort?: string | null },
+): Promise<ClaudeModelProbeResult> {
+  return apiClient.post<ClaudeModelProbeResult>(
+    `${base}/accounts/${encodeURIComponent(providerCode)}/probe-model`,
+    { model: input.model ?? null, effort: input.effort ?? null },
+  );
+}
+
+export interface ClaudeModelProbeResult {
+  /** ok | unsupported_model | empty | quota | auth | busy | outdated_sidecar | unreachable | error */
+  status: string;
+  accepted: boolean;
+  message: string | null;
+  /** The model id that was asked for. */
+  model: string | null;
+  /** The model the account really served (a silent substitution shows up here). */
+  servedModel: string | null;
+  effort: string | null;
+  durationMs: number | null;
+  reply: string | null;
 }
 
 /** The percent of a window at which the runtime prefers another account. Audited. */

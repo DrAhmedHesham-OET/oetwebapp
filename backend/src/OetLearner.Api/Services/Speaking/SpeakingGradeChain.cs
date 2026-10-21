@@ -133,7 +133,10 @@ public static class SpeakingGradeChain
             try
             {
                 return await gateway.CompleteAsync(
-                    template with { Provider = hop.Provider, Model = hop.Model },
+                    // The stage's effort (one value for every hop of a grading stage, owner directive
+                    // 2026-10-21): the paid API hop and the Claude Max sidecar hop therefore grade at the
+                    // same depth. Null = the default depth.
+                    template with { Provider = hop.Provider, Model = hop.Model, ThinkingEffort = hop.Effort },
                     budget.Token);
             }
             catch (Exception ex) when (IsFailoverable(ex, ct))

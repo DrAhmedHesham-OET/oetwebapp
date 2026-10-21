@@ -111,7 +111,7 @@ public static class WritingGradeChain
     public static int ReviewApiResourceVersion(int epoch, int pass)
         => 7_000_000 + epoch * 256 + pass * 64;
 
-    internal sealed record Step(WritingGradeHop Hop, string Provider, string Model, int Attempts, int BudgetSeconds, int Index = 0);
+    internal sealed record Step(WritingGradeHop Hop, string Provider, string Model, int Attempts, int BudgetSeconds, int Index = 0, string? Effort = null);
 
     /// <summary>
     /// Slot of one attempt of an owner-configured plan (AI Pipeline Control Center). Keyed by the saved position of
@@ -152,7 +152,7 @@ public static class WritingGradeChain
         }
 
         var steps = plan.Hops
-            .Select(h => new Step(HopFor(h.Provider), h.Provider, h.Model, h.Attempts, h.BudgetSeconds, h.Index))
+            .Select(h => new Step(HopFor(h.Provider), h.Provider, h.Model, h.Attempts, h.BudgetSeconds, h.Index, h.Effort))
             .ToList();
         return RunPlanAsync(
             gateway,
@@ -301,6 +301,10 @@ public static class WritingGradeChain
                         {
                             Provider = step.Provider,
                             Model = step.Model,
+                            // The stage's effort (one value for every hop of a grading stage, owner directive
+                            // 2026-10-21): the paid API hop and the Claude Max sidecar hop therefore grade at
+                            // the same depth. Null = the default depth.
+                            ThinkingEffort = step.Effort,
                             ResourceVersion = resourceVersionFor(step, attempt),
                         },
                         linked.Token);

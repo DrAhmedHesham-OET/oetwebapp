@@ -64,6 +64,7 @@ public static class AiPipelineAdminEndpoints
                     h.Enabled,
                     h.Attempts,
                     h.BudgetSeconds,
+                    h.Effort,
                     status = !h.Enabled ? "disabled"
                         : usableIndexes.Contains(i) ? "ready"
                         : (plan.Skipped.FirstOrDefault(s => s.StartsWith(h.Provider + ":", StringComparison.Ordinal)) ?? "unavailable"),
@@ -101,10 +102,15 @@ public static class AiPipelineAdminEndpoints
                         .ToList();
                 }
 
+                // The depth this stage grades at. ONE effort for the whole stage (owner directive 2026-10-21):
+                // the API sends it to every hop, and the Claude Max sidecar honours the effort in the request,
+                // so the same candidate is never graded at a different depth depending on which route served
+                // the run.
+                var stageEffort = config.Hops.FirstOrDefault(h => h.Enabled)?.Effort;
                 var effortNote = key switch
                 {
                     AiPipelineStageKeys.SpeakingGrade or AiPipelineStageKeys.WritingGrade =>
-                        "Claude API runs adaptive thinking at effort HIGH. The Claude Max sidecar is pinned to effort HIGH (WRITING_CLAUDE_EFFORT).",
+                        $"Every step of this stage grades at effort {stageEffort ?? AiPipelineEffort.Default}. The Claude API and the Claude Max sidecar both run at that effort, so a candidate is never graded at a different depth depending on which route served the run.",
                     _ => null,
                 };
 
@@ -740,6 +746,21 @@ public static class AiPipelineAdminEndpoints
             return Results.Ok(new { status = await tokens.GetStatusAsync(code, ct) });
         }).RequireRateLimiting("PerUserWrite");
 
+        // Claude Max model probe (owner directive 2026-10-21). ONE tiny real call on ONE model id at ONE
+        // effort, straight to the account's sidecar, so the owner can prove that a model (for example
+        // claude-haiku-5-5) is really served by that account's subscription before it is saved as a hop.
+        // Admin click only: it never runs on a schedule, never in CI, and writes nothing.
+        group.MapPost("/accounts/{providerCode}/probe-model", async (
+            string providerCode,
+            ProbeModelDto dto,
+            IClaudeSidecarModelProbe probe,
+            CancellationToken ct) =>
+        {
+            var code = (providerCode ?? string.Empty).Trim().ToLowerInvariant();
+            var check = await probe.CheckAsync(code, dto.Model ?? string.Empty, dto.Effort, ct);
+            return Results.Ok(ProbeView(check));
+        }).RequireRateLimiting("PerUserWrite");
+
         group.MapGet("/credit-grants", async (IAiPipelineOverviewService overview, CancellationToken ct) =>
             Results.Ok(new { credits = (await overview.BuildAsync(null, ct)).Credits }));
 
@@ -950,6 +971,22 @@ public static class AiPipelineAdminEndpoints
         credential = check.Credential,
         model = check.Model,
         durationMs = check.DurationMs,
+    };
+
+    /// <summary>The model id (and the effort) to test on one subscription account. A blank model means the
+    /// account's own default model.</summary>
+    public sealed record ProbeModelDto(string? Model, string? Effort);
+
+    private static object ProbeView(ClaudeModelProbeResult probe) => new
+    {
+        status = probe.Status,
+        accepted = probe.Accepted,
+        message = probe.Message,
+        model = probe.Model,
+        servedModel = probe.ServedModel,
+        effort = probe.Effort,
+        durationMs = probe.DurationMs,
+        reply = probe.Reply,
     };
 
     public sealed record LiveVoiceRateDto(

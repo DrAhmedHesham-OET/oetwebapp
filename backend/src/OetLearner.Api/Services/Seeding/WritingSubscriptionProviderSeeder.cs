@@ -100,6 +100,11 @@ public static class WritingSubscriptionProviderDefaults
     /// <see cref="CredentialAccessToken"/> or <see cref="CredentialStoredLogin"/>.</summary>
     public const string CredentialHeaderName = "x-oet-credential";
 
+    /// <summary>Response header the Claude Max sidecar sets when it had to retry the call at a safe effort
+    /// because the effort it ran at answered nothing (owner directive 2026-10-21). The value is the effort the
+    /// retry actually used.</summary>
+    public const string EffortFallbackHeaderName = "x-oet-effort-fallback";
+
     public const string CredentialAccessToken = "access_token";
 
     public const string CredentialStoredLogin = "login";

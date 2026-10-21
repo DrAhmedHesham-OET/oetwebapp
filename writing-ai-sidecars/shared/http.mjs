@@ -84,9 +84,13 @@ function logFailure(engineName, req, url, status, code, startedAt) {
  * @param {(ctx:{signal:AbortSignal, lane:'priority'|'normal', accessToken:string}) => Promise<object>} [opts.onCredentialCheck]
  *   OPTIONAL. Serves `POST /v1/credential/check`: proves that the access token in `x-oet-access-token` (required)
  *   really authenticates a call, with no fallback to the stored login. An engine that passes none answers 404.
+ * @param {(body:object, ctx:{signal:AbortSignal, lane:'priority'|'normal'}) => Promise<object>} [opts.onModelCheck]
+ *   OPTIONAL. Serves `POST /v1/model/check`: one tiny real call on ONE model id and effort, so the owner can
+ *   prove that a model is really served by this account's subscription before saving it as a pipeline hop.
+ *   An engine that passes none answers 404.
  * @param {number} [opts.port]
  */
-export function createSidecarServer({ engineName, onCompletion, onStream, onUsage, onCredentialCheck, lane, login, completionPath, port = 8080 }) {
+export function createSidecarServer({ engineName, onCompletion, onStream, onUsage, onCredentialCheck, onModelCheck, lane, login, completionPath, port = 8080 }) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const startedAt = Date.now();
@@ -126,6 +130,17 @@ export function createSidecarServer({ engineName, onCompletion, onStream, onUsag
           return;
         }
         sendJson(res, 200, await onCredentialCheck({ signal: abort.signal, lane: requestLane, accessToken }));
+        return;
+      }
+      // One tiny real call on ONE model id and effort (admin click). The body is { model, effort }.
+      if (req.method === 'POST' && url.pathname === '/v1/model/check' && typeof onModelCheck === 'function') {
+        let parsed = {};
+        try {
+          parsed = JSON.parse(await readBody(req) || '{}');
+        } catch {
+          parsed = {}; // an unreadable body simply means "the defaults"
+        }
+        sendJson(res, 200, await onModelCheck(parsed, { signal: abort.signal, lane: requestLane }));
         return;
       }
       if (req.method === 'POST' && (url.pathname === completionPath || `/v1${url.pathname}` === completionPath)) {
@@ -169,10 +184,14 @@ export function createSidecarServer({ engineName, onCompletion, onStream, onUsag
           }
         }
         const body = await onCompletion(parsed, { signal: abort.signal, lane: requestLane, accessToken });
-        // An engine may name the credential that served the call (`oet_credential`); it travels as a response
-        // header so the OpenAI-shaped body stays exactly what the backend parser expects.
-        const { oet_credential: credential, ...payload } = body ?? {};
-        sendJson(res, 200, credential ? payload : body, credential ? { 'x-oet-credential': String(credential) } : {});
+        // An engine may name the credential that served the call (`oet_credential`) or the effort it fell
+        // back to (`oet_effort_fallback`); they travel as response headers so the OpenAI-shaped body stays
+        // exactly what the backend parser expects.
+        const { oet_credential: credential, oet_effort_fallback: effortFallback, ...payload } = body ?? {};
+        const headers = {};
+        if (credential) headers['x-oet-credential'] = String(credential);
+        if (effortFallback) headers['x-oet-effort-fallback'] = String(effortFallback);
+        sendJson(res, 200, payload, headers);
         return;
       }
       sendJson(res, 404, { error: { code: 'not_found', message: 'Unknown route' } });

@@ -132,6 +132,40 @@ the permanent order can never be flipped on 25 Oct 2026. A row that is already a
 | **Schedule a temporary change** | **Scheduled changes** (top of the page) | Arrange a card without saving, choose pipeline + time, **Schedule this order**. Cancel any pending one. |
 | **Undo** | Card → *History* → *Restore this*, or *Restore built-in order* | Nothing is ever deleted. |
 | **Prove it** | **Pipeline self-check** (optionally with live probe) | Plan follows saved order, disabled steps never called, what served since the change, scheduled changes. |
+| **Change how deep a grade thinks** | Grading card → **Grading effort** | One value for the whole stage. Every step grades at it. **Save order**. |
+| **Check that a model really works on an account** | **Subscription accounts** → a Claude Max card → **Test a model on this account** | One small live call on the model id you name. Writes nothing. |
+
+### Grading effort — one depth for the whole stage (owner directive 2026-10-21)
+
+* **Grading effort** on a grading card sets ONE value for that stage (default `high`, or `low` / `medium` / `high` /
+  `xhigh` / `max`). Every step of the stage grades at it, so the same candidate is **never** graded at a different
+  depth depending on which route happened to serve the run.
+* The value is sent to the route as the request's reasoning effort, and the **Claude Max sidecar now honours it**
+  (before, the API hop was pinned in code and the sidecar was pinned by its own environment variable, so the two could
+  disagree). One place, one value, both routes.
+* **Max** can spend the whole answer budget and answer nothing. When that happens the sidecar retries the same call once
+  at the safe effort (`high`) instead of failing the grade, and the API logs the fallback
+  (`x-oet-effort-fallback`) so it is never silent.
+* The stage's effort is saved on every step of that stage and shown in the step rows.
+
+### Testing a model on one subscription account (owner directive 2026-10-21)
+
+* Each **Claude Max** account card has **Test a model on this account**: one small live call on the model id you name
+  (blank = the model that account already uses) at the effort you choose. It answers which model **really** served the
+  call, so a model your plan does not include is visible instead of guessed.
+* Use it **before** saving a cheaper model as a step: e.g. `claude-haiku-5-5` is only proven on the Max plan once a
+  probe says so. A refusal is a normal answer ("Model refused"), not a platform failure.
+* It writes nothing, costs a few output tokens of that account's subscription, runs only when an admin clicks it, and
+  never runs on a schedule or in CI.
+
+### Which model for which job (owner guidance, 2026-10-21)
+
+* **Opus (`claude-opus-5-5`) grades the letters and the speaking assessments.** It is the approved grading model; the
+  card's *Model check* keeps it that way.
+* **Haiku is the cheap, fast tier.** It is a good fit for non-scoring work (explanations, vocabulary cards, assistant
+  chat, first-pass triage) and for a cheap extra hop, but it should not silently replace the grader on a scored
+  assessment. If you want it on a scoring step, probe it first and expect a benchmark run id only if the model leaves
+  Claude (Haiku is still Claude, so it does not need one).
 
 ### Scheduled changes — details
 
@@ -213,11 +247,13 @@ and `FloorUsd`; the grant and its spend are on *Credits & grants*.
 * Admin API (all under `/v1/admin/ai/pipelines`, permission `ai_config`): `GET ""` (stages, providers, schedules),
   `PUT /{stage}`, `GET /{stage}/history`, `POST /{stage}/rollback`, `POST /{stage}/restore-default`,
   `POST /schedules`, `DELETE /schedules/{id}`, `POST /self-check`, `GET /overview`, `GET /cost-breakdown`,
-  `GET|PUT /accounts…`, `GET|POST|DELETE /credit-grants…`.
+  `GET|PUT /accounts…`, `POST /accounts/{providerCode}/probe-model`, `GET|POST|DELETE /credit-grants…`.
 * Table `AiPipelineScheduledChanges` (migration `20270121090000_AddAiPipelineScheduledChanges`): `Id`, `StageKey`,
   `EffectiveAt`, `ChainJson`, `StageEnabled`, `Status` (`pending|applying|applied|cancelled|failed`), `Title`,
   `Reason`, `Outcome`, `AppliedVersion`, `AppliedAt`, `CreatedBy*`, `CreatedAt`.
 * Code: `Services/AiPipeline/AiPipelineStore.cs` (single writer, also applies due schedules),
   `AiPipelineOwnerSchedules.cs` (the two seeded changes), `AiPipelineScheduleWorker.cs`, `AiCreditGuard.cs`,
-  `SubscriptionAccountPool.cs`; `Services/Writing/WritingGradeChain.cs`, `Services/Speaking/SpeakingGradeChain.cs`.
+  `SubscriptionAccountPool.cs`, `ClaudeSidecarModelProbe.cs` (the admin model probe);
+  `Services/Writing/WritingGradeChain.cs`, `Services/Speaking/SpeakingGradeChain.cs`;
+  `writing-ai-sidecars/claude/server.mjs` (the sidecar: the request's effort, the empty-answer fallback, the model check).
 * Related: `docs/ops/ZAI-PROVIDER.md`, `docs/ops/AI-PIPELINE-COST-BREAKDOWN.md`, `docs/ops/WRITING-AI-PROVIDERS.md`.

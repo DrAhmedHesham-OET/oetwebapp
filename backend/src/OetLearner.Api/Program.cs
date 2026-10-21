@@ -2750,6 +2750,11 @@ builder.Services.AddSingleton<OetLearner.Api.Services.AiPipeline.ICodexAccessTok
     OetLearner.Api.Services.AiPipeline.CodexAccessTokenStore>();
 builder.Services.AddSingleton<OetLearner.Api.Services.AiPipeline.ICodexSidecarCredentialChecker,
     OetLearner.Api.Services.AiPipeline.CodexSidecarCredentialChecker>();
+// Claude Max model probe (owner directive 2026-10-21): one tiny real call on one model id at one effort, so the
+// owner can prove a model (for example claude-haiku-5-5) is really served by that account's subscription.
+// Admin click only; it writes nothing and never runs on a schedule or in CI.
+builder.Services.AddScoped<OetLearner.Api.Services.AiPipeline.IClaudeSidecarModelProbe,
+    OetLearner.Api.Services.AiPipeline.ClaudeSidecarModelProbe>();
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingSubmissionService,
     OetLearner.Api.Services.Writing.WritingSubmissionService>();
 // Result-visibility config + learner-facing gated feedback (spec §15.2/§15.3, WS-B4 Section D/E).

@@ -87,6 +87,8 @@ services:
       CLAUDE_CONFIG_DIR: /home/agent/.claude
       WRITING_CLAUDE_MODEL: ${WRITING_CLAUDE_MODEL:-claude-opus-5-5}
       WRITING_CLAUDE_EFFORT: ${WRITING_CLAUDE_EFFORT:-high}
+      # The depth a call falls back to when the effort it ran at answers nothing (grading included).
+      WRITING_CLAUDE_SAFE_EFFORT: ${WRITING_CLAUDE_SAFE_EFFORT:-high}
       WRITING_CLAUDE_WEEKLY_TOKEN_CAP: ${WRITING_CLAUDE_WEEKLY_TOKEN_CAP:-0}
       WRITING_CLAUDE_5H_TOKEN_CAP: ${WRITING_CLAUDE_5H_TOKEN_CAP:-0}
       # Reach the vendor through the shared egress allowlist proxy.
@@ -119,6 +121,7 @@ services:
       CLAUDE_CONFIG_DIR: /home/agent/.claude
       WRITING_CLAUDE_MODEL: ${WRITING_CLAUDE_2_MODEL:-claude-opus-5-5}
       WRITING_CLAUDE_EFFORT: ${WRITING_CLAUDE_2_EFFORT:-high}
+      WRITING_CLAUDE_SAFE_EFFORT: ${WRITING_CLAUDE_2_SAFE_EFFORT:-high}
       WRITING_CLAUDE_WEEKLY_TOKEN_CAP: ${WRITING_CLAUDE_2_WEEKLY_TOKEN_CAP:-0}
       WRITING_CLAUDE_5H_TOKEN_CAP: ${WRITING_CLAUDE_2_5H_TOKEN_CAP:-0}
       HTTPS_PROXY: ${WRITING_EGRESS_PROXY:-}

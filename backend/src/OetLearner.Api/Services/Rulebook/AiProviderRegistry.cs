@@ -1046,10 +1046,18 @@ public sealed class AnthropicProvider(
         }
 
         var finishReason = root.TryGetProperty("stop_reason", out var stopReason) ? stopReason.GetString() : null;
+        // The Claude Max sidecar names the effort it fell back to when the requested effort answered
+        // nothing (owner directive 2026-10-21). Absent header = the call ran at the effort it asked for.
+        string? effortFallback = null;
+        if (response.Headers.TryGetValues(WritingSubscriptionProviderDefaults.EffortFallbackHeaderName, out var fallbackHeader))
+        {
+            effortFallback = fallbackHeader.FirstOrDefault();
+        }
         return new AiProviderCompletion
         {
             Text = sb.ToString(), Usage = usage, ToolCalls = toolCalls, FinishReason = finishReason,
             ServedModel = root.TryGetProperty("model", out var served) ? served.GetString() : request.Model,
+            ServedEffortFallback = effortFallback,
             ProviderState = stateProtection is not null && !string.IsNullOrWhiteSpace(request.SessionKey)
                 ? AnthropicProviderState.Protect(stateProtection, request.SessionKey, contentParts.GetRawText()) : null,
         };

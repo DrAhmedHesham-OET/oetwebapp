@@ -121,10 +121,11 @@ public sealed class AiGatewayService(
            || string.Equals(featureCode, AiFeatureCodes.WritingSampleScore, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The approved grading effort (owner directive 2026-10-10: "Claude Opus 5.5 High"). The Claude Max
-    /// sidecar is pinned to <c>high</c> (WRITING_CLAUDE_EFFORT), so the paid-API hop must run the same effort, or
-    /// the same candidate would be graded at a different depth depending on which route served the run. The
-    /// previous API value was <c>max</c> for Speaking and unset (Claude's default) for Writing.
+    /// The approved grading effort (owner directive 2026-10-10: "Claude Opus 5.5 High"). It is the FALLBACK
+    /// depth, used when a stage has no effort of its own. The Claude Max sidecar is pinned to the same
+    /// value by default, and the sidecar honours the effort in the request, so the paid-API hop and the
+    /// Max hop always grade at one depth. The previous API value was <c>max</c> for Speaking and unset
+    /// (Claude's default) for Writing.
     /// </summary>
     internal const string GradingEffort = "high";
 
@@ -779,7 +780,14 @@ public sealed class AiGatewayService(
                         ToolChoice = tools.Count == 0 ? null : "auto",
                         ResponseFormatJson = request.ResponseFormatJson,
                         EnableExtendedThinking = request.EnableExtendedThinking || GradingMaxReasoning(featureCode),
-                        ThinkingEffort = GradingMaxReasoning(featureCode) ? GradingEffort : request.ThinkingEffort,
+                        // The effort the caller resolved for this run. For a GRADING feature it is the stage's
+                        // effort (owner directive 2026-10-21): ONE value for every hop of that stage, so the
+                        // paid API hop and the Claude Max sidecar hop grade at the same depth and the same
+                        // candidate is never graded at a different depth depending on which route served the
+                        // run. With no effort resolved, the approved default depth applies.
+                        ThinkingEffort = GradingMaxReasoning(featureCode)
+                            ? (OetLearner.Api.Services.AiPipeline.AiPipelineEffort.Normalise(request.ThinkingEffort) ?? GradingEffort)
+                            : request.ThinkingEffort,
                         LanePriority = request.LanePriority,
                     },
                     circuitProviderKey,
@@ -791,6 +799,16 @@ public sealed class AiGatewayService(
                 {
                     aggregatePromptTokens += completion.Usage.PromptTokens;
                     aggregateCompletionTokens += completion.Usage.CompletionTokens;
+                }
+
+                // A subscription sidecar that answered nothing at the requested effort retried once at a safe
+                // effort (owner directive 2026-10-21). The grade is good, but the fallback is never silent.
+                if (!string.IsNullOrWhiteSpace(completion.ServedEffortFallback))
+                {
+                    logger?.LogWarning(
+                        "AI call {FeatureCode} via {ProviderCode} answered nothing at effort {RequestedEffort} and was retried at {FallbackEffort}.",
+                        featureCode, selectedProviderCode ?? provider.Name,
+                        request.ThinkingEffort ?? GradingEffort, completion.ServedEffortFallback);
                 }
 
                 var calls = completion.ToolCalls;
@@ -2826,6 +2844,10 @@ public sealed class AiProviderCompletion
     /// <c>access_token</c> (an admin-pasted token) or <c>login</c> (its stored device-code login). Null for every
     /// other provider, and for a Codex call that sent no token. Display and admin checks only.</summary>
     public string? ServedCredential { get; init; }
+
+    /// <summary>The effort a subscription sidecar actually ran at after retrying an empty answer at a safe
+    /// effort (owner directive 2026-10-21). Null when the call ran at the effort it asked for.</summary>
+    public string? ServedEffortFallback { get; init; }
 }
 
 /// <summary>Phase 5 — chat-message envelope used by tool-calling providers.

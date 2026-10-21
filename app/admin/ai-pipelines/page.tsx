@@ -42,6 +42,7 @@ import { PipelineGuide } from '@/components/domain/admin/ai-pipelines/pipeline-g
 import { CategoryHeading } from '@/components/domain/admin/ai-pipelines/category-heading';
 import { SubscriptionUsagePanel } from '@/components/domain/admin/ai-pipelines/subscription-usage-panel';
 import { CodexAccessTokenPanel } from '@/components/domain/admin/ai-pipelines/codex-access-token-panel';
+import { ClaudeModelProbePanel } from '@/components/domain/admin/ai-pipelines/claude-model-probe-panel';
 import { CreditEntitlementsPanel } from '@/components/domain/admin/ai-pipelines/credit-entitlements-panel';
 import { DailyReportPanel } from '@/components/domain/admin/ai-pipelines/daily-report-panel';
 import { AiMonitoringPanel } from '@/components/domain/admin/ai-pipelines/monitoring-panel';
@@ -110,6 +111,7 @@ function toDraft(stage: PipelineStage): Draft {
       enabled: h.enabled,
       attempts: h.attempts,
       budgetSeconds: h.budgetSeconds,
+      effort: h.effort,
       benchmarkRunId: null,
     })),
     reason: '',
@@ -118,8 +120,21 @@ function toDraft(stage: PipelineStage): Draft {
 }
 
 function signature(stageEnabled: boolean, hops: DraftHop[]): string {
-  return JSON.stringify({ stageEnabled, hops: hops.map((h) => [h.provider, h.model ?? '', h.enabled, h.attempts, h.budgetSeconds]) });
+  return JSON.stringify({
+    stageEnabled,
+    hops: hops.map((h) => [h.provider, h.model ?? '', h.enabled, h.attempts, h.budgetSeconds, h.effort ?? '']),
+  });
 }
+
+/** The reasoning efforts a grading stage can run at (owner directive 2026-10-21). */
+const EFFORT_OPTIONS = [
+  { value: '', label: 'Default (high)' },
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+  { value: 'xhigh', label: 'Extra high' },
+  { value: 'max', label: 'Max' },
+];
 
 function statusBadge(status: string) {
   if (status === 'ready') return <Badge variant="success">Ready</Badge>;
@@ -658,6 +673,30 @@ export default function AiPipelinesPage() {
               />
             )}
 
+            {stage.kind === 'grading' && (
+              <div className="mb-4 flex flex-wrap items-end gap-3">
+                <NativeSelect
+                  label="Grading effort"
+                  value={draft.hops.find((h) => h.enabled)?.effort ?? draft.hops[0]?.effort ?? ''}
+                  options={EFFORT_OPTIONS}
+                  onChange={(e) =>
+                    patchDraft(stage.stageKey, (d) => ({
+                      ...d,
+                      // ONE effort for the whole stage: every step grades at it.
+                      hops: d.hops.map((h) => ({ ...h, effort: e.target.value || null })),
+                    }))
+                  }
+                  wrapperClassName="w-48"
+                />
+                <InfoTip label="grading effort">
+                  One effort for the whole stage: every step below grades at it, so the same candidate is never graded
+                  at a different depth depending on which route served the run. The Claude API and the Claude Max
+                  sidecar both run at it. &ldquo;Max&rdquo; can spend the whole answer budget and answer nothing; the
+                  sidecar then retries once at the safe effort instead of failing the grade.
+                </InfoTip>
+              </div>
+            )}
+
             {stage.kind === 'reviewer' && (
               <div className="mb-4 flex items-center gap-3">
                 <Switch
@@ -775,7 +814,7 @@ export default function AiPipelinesPage() {
                     const p = providerByCode.get(code);
                     patchDraft(stage.stageKey, (d) => ({
                       ...d,
-                      hops: [...d.hops, { provider: code, model: null, enabled: false, attempts: live ? 1 : 1, budgetSeconds: live ? 0 : 300, benchmarkRunId: null }],
+                      hops: [...d.hops, { provider: code, model: null, enabled: false, attempts: live ? 1 : 1, budgetSeconds: live ? 0 : 300, effort: d.hops[0]?.effort ?? null, benchmarkRunId: null }],
                     }));
                     if (p && !p.isActive) toast.info(`${p.name} is not active yet. Activate it under Providers before enabling the step.`);
                   }}
@@ -1970,6 +2009,8 @@ function SubscriptionAccountCard({
             onChanged={onTokenChanged}
           />
         )}
+
+        {account.group === 'claude-max' && <ClaudeModelProbePanel providerCode={account.providerCode} />}
 
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-admin-fg-muted">Drain this account</span>

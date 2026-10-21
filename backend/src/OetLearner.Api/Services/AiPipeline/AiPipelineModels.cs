@@ -42,7 +42,35 @@ public sealed record AiPipelineHop(
     string? Model,
     bool Enabled,
     int Attempts,
-    int BudgetSeconds);
+    int BudgetSeconds,
+    /// <param name="Effort">The reasoning effort of a GRADING stage, saved once for the whole stage (owner
+    /// directive 2026-10-21). Null = the default depth ("high"). Every hop of a grading stage runs at the SAME
+    /// effort, so a candidate is never graded at a different depth depending on which route served the run: the
+    /// paid API hop and the Claude Max sidecar hop both use it.</param>
+    string? Effort = null);
+
+/// <summary>The reasoning efforts a Claude 5 / OpenAI-style reasoning model accepts. A grading stage runs
+/// every hop at ONE of them (owner directive 2026-10-21).</summary>
+public static class AiPipelineEffort
+{
+    /// <summary>The proven-working depth (owner directive 2026-10-10) and the fallback the Claude Max
+    /// sidecar uses when the configured effort answers nothing.</summary>
+    public const string Default = "high";
+
+    public static readonly IReadOnlyList<string> Allowed = ["low", "medium", "high", "xhigh", "max"];
+
+    /// <summary>Normalises an owner-entered effort. Null/blank -> null (the default applies). An unknown
+    /// value -> null, so an unusable string is never sent to a provider; the save path rejects it earlier
+    /// with a clear error.</summary>
+    public static string? Normalise(string? value)
+    {
+        var text = (value ?? string.Empty).Trim().ToLowerInvariant();
+        return Allowed.Contains(text) ? text : null;
+    }
+
+    /// <summary>True when the value is an effort a provider accepts.</summary>
+    public static bool IsValid(string? value) => Normalise(value) is not null;
+}
 
 /// <summary>Where a resolved configuration came from. Only the first setup may come from the built-in default.</summary>
 public enum AiPipelineSource
@@ -68,7 +96,11 @@ public sealed record AiPipelineResolvedHop(
     string Provider,
     string Model,
     int Attempts,
-    int BudgetSeconds);
+    int BudgetSeconds,
+    /// <param name="Effort">The effort this hop runs at. For a grading stage it is the SAME value on every hop
+    /// of the stage (see <see cref="AiPipelineEffort"/>), so the depth never depends on which route served the
+    /// run. Null = the default depth.</param>
+    string? Effort = null);
 
 /// <summary>The plan of one run. <see cref="Skipped"/> lists hops left out and why, for logs and the self-check.</summary>
 public sealed record AiPipelinePlan(

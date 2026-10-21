@@ -33,6 +33,11 @@ import {
 
 const MODEL = process.env.WRITING_CLAUDE_MODEL || 'claude-opus-5-5';
 const EFFORT = (process.env.WRITING_CLAUDE_EFFORT || 'high').toLowerCase();
+// The depth a call falls back to when the effort it ran at answers nothing. "max" thinking can spend
+// the whole completion budget and return an empty grade (2026-09-29), so the fallback is the
+// proven-working depth. It applies to EVERY call, grading included: an empty answer is retried
+// once here instead of failing the grade. Owner-tunable per container (WRITING_CLAUDE_SAFE_EFFORT).
+const SAFE_EFFORT = (process.env.WRITING_CLAUDE_SAFE_EFFORT || 'high').toLowerCase();
 const TIMEOUT_MS = Number(process.env.WRITING_CLI_TIMEOUT_MS || 300000);
 const mutex = new Mutex();
 // This container is ONE Claude Max account (owner directive 2026-10-10): its own credential home
@@ -68,15 +73,20 @@ const login = loginProbe('claude', ['auth', 'status'], parseClaudeAuthStatus);
 // Interactive Sami conversation (staff assistants). The .NET adapter sets metadata.user_id to this
 // value only for a chat session; Writing/Speaking grading never does, so grading is untouched.
 const CHAT_USER_ID = 'oet-assistant-chat';
-const CHAT_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
+// The reasoning efforts the Claude CLI accepts. `output_config.effort` in the request body carries the
+// effort the API resolved for the call: a chat session may pick its own, and a GRADING call carries
+// the stage's effort, so the paid API hop and this sidecar grade at ONE depth (never a different
+// depth depending on which route served the run).
+const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 
 function isChat(body) {
   return Boolean(body && body.metadata && body.metadata.user_id === CHAT_USER_ID);
 }
 
-function chatEffort(body) {
+/** The effort the request asks for, or null when it asks for none (the pinned effort then applies). */
+function requestedEffort(body) {
   const effort = String((body && body.output_config && body.output_config.effort) || '').toLowerCase();
-  return CHAT_EFFORTS.has(effort) ? effort : null;
+  return EFFORTS.has(effort) ? effort : null;
 }
 
 function blockText(content) {
@@ -129,79 +139,82 @@ function buildPrompt(body) {
   return parts.filter(Boolean).join('\n\n');
 }
 
+/**
+ * One CLI run: `claude -p` with the prompt on stdin, every built-in tool removed, no session
+ * persistence and no auto-memory. Returns { text, inputTokens, outputTokens, effort, servedModel }.
+ * `servedModel` is the model the CLI really used (it reports it per model in `modelUsage`): a model the
+ * subscription silently substituted shows up there instead of the requested id.
+ */
+async function runAttempt({ model, effort, prompt, signal }) {
+  const args = [
+    '-p',
+    '--output-format', 'json',
+    '--model', model,
+    '--effort', effort,
+    '--no-session-persistence',
+    '--tools', '',
+    '--allowedTools', '',
+  ];
+
+  const result = await runCli('claude', args, {
+    timeoutMs: TIMEOUT_MS,
+    input: prompt,
+    // Aborted when the backend gives up on the request: the CLI is killed, not left running.
+    signal,
+    // cwd is always /tmp, so an auto-memory dir would be ONE store shared by every learner
+    // and by Writing and Speaking alike.
+    env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+  });
+
+  const events = parseJsonLines(result.stdout);
+  const final = events.find((e) => e && (e.type === 'result' || e.result)) || events[events.length - 1];
+  const failed = final && (final.is_error === true || final.subtype === 'error') ? final : null;
+  if (result.code !== 0 || failed) {
+    // Error text only: stderr plus the CLI's error result (or its plain-text stdout when there
+    // is no JSON). A successful result's model text and usage numbers are never scanned.
+    const err = cliError(
+      'Claude',
+      result.code !== 0 ? `claude exited ${result.code}` : 'claude error',
+      errorText(result.stderr, failed?.result, failed?.error, final ? null : result.stdout),
+    );
+    const failure = isAccountFailure(err);
+    if (failure !== null) accountUsage.noteFailure(failure, parseQuotaResetHint(err.message));
+    if (err instanceof AuthExpiredError) login.failed();
+    throw err;
+  }
+  if (!final) throw new Error('claude returned no parseable result event');
+  login.succeeded();
+
+  const text = typeof final.result === 'string'
+    ? final.result
+    : (typeof final.text === 'string' ? final.text : '');
+  const usage = final.usage || final.modelUsage || {};
+  const inputTokens = Number(usage.input_tokens ?? usage.inputTokens ?? 0) || 0;
+  const outputTokens = Number(usage.output_tokens ?? usage.outputTokens ?? 0) || 0;
+  const usageModels = final.modelUsage && typeof final.modelUsage === 'object' ? Object.keys(final.modelUsage) : [];
+  const servedModel = usageModels.includes(model) ? model : (usageModels[0] || null);
+  return { text, inputTokens, outputTokens, effort, servedModel };
+}
+
 async function complete(body, { signal, lane } = {}) {
   return mutex.run(async () => {
     const model = typeof body.model === 'string' && body.model ? body.model : MODEL;
     const chat = isChat(body);
     const prompt = chat ? buildChatPrompt(body) : buildPrompt(body);
-    // Grading always runs at the pinned effort. A chat session may ask for its own.
-    const effortToUse = chat ? (chatEffort(body) || EFFORT) : EFFORT;
+    // The effort the API resolved for this call (output_config.effort). For a GRADING call it is the
+    // stage's effort, which the API sends to EVERY hop of that stage, so the paid API and this
+    // sidecar grade at one depth. A request that carries none runs at the container's pinned effort.
+    const effortToUse = requestedEffort(body) || EFFORT;
 
-    // Auto-guard (owner directive 2026-09-29): run at the configured effort
-    // ("max"). Max thinking can consume the whole completion budget and emit an
-    // empty answer — if that happens, retry the SAME call at "high" so the
-    // subscription is not burned on an empty grade. The retry is reported via
-    // the `x-effort-fallback` field in the response so the backend can see it.
-    const attempt = async (effort) => {
-      // `-p` with no positional arg reads the prompt from stdin. `--tools ""` removes every
-      // built-in tool (`--allowedTools` only pre-approves tools, it never removes them), so the
-      // model only reads the prompt and answers: no FS/shell access. `--no-session-persistence`
-      // stops print mode writing prompt + reply to $CLAUDE_CONFIG_DIR/projects/-tmp/<id>.jsonl on
-      // the volume shared with the owner console.
-      const args = [
-        '-p',
-        '--output-format', 'json',
-        '--model', model,
-        '--effort', effort,
-        '--no-session-persistence',
-        '--tools', '',
-        '--allowedTools', '',
-      ];
-
-      const result = await runCli('claude', args, {
-        timeoutMs: TIMEOUT_MS,
-        input: prompt,
-        // Aborted when the backend gives up on the request: the CLI is killed, not left running.
-        signal,
-        // cwd is always /tmp, so an auto-memory dir would be ONE store shared by every learner
-        // and by Writing and Speaking alike.
-        env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
-      });
-
-      const events = parseJsonLines(result.stdout);
-      const final = events.find((e) => e && (e.type === 'result' || e.result)) || events[events.length - 1];
-      const failed = final && (final.is_error === true || final.subtype === 'error') ? final : null;
-      if (result.code !== 0 || failed) {
-        // Error text only: stderr plus the CLI's error result (or its plain-text stdout when there
-        // is no JSON). A successful result's model text and usage numbers are never scanned.
-        const err = cliError(
-          'Claude',
-          result.code !== 0 ? `claude exited ${result.code}` : 'claude error',
-          errorText(result.stderr, failed?.result, failed?.error, final ? null : result.stdout),
-        );
-        const failure = isAccountFailure(err);
-        if (failure !== null) accountUsage.noteFailure(failure, parseQuotaResetHint(err.message));
-        if (err instanceof AuthExpiredError) login.failed();
-        throw err;
-      }
-      if (!final) throw new Error('claude returned no parseable result event');
-      login.succeeded();
-
-      const text = typeof final.result === 'string'
-        ? final.result
-        : (typeof final.text === 'string' ? final.text : '');
-      const usage = final.usage || final.modelUsage || {};
-      const inputTokens = Number(usage.input_tokens ?? usage.inputTokens ?? 0) || 0;
-      const outputTokens = Number(usage.output_tokens ?? usage.outputTokens ?? 0) || 0;
-      return { text, inputTokens, outputTokens };
-    };
-
-    // Single attempt at the configured effort. No max→high fallback — the owner
-    // pinned effort=high everywhere, which is the proven-working setting.
-    let out = await attempt(effortToUse);
-    // Max reasoning can spend the whole budget and answer nothing; for a chat only, retry once at
-    // the pinned effort rather than show the administrator an empty reply.
-    if (!out.text.trim() && chat && effortToUse !== EFFORT) out = await attempt(EFFORT);
+    let out = await runAttempt({ model, effort: effortToUse, prompt, signal });
+    let usedEffort = effortToUse;
+    // Max reasoning can spend the whole budget and answer nothing; for EVERY call - grading included -
+    // retry once at the safe effort rather than fail the grade on an empty answer. The fallback is
+    // reported to the backend (x-oet-effort-fallback), so it is never invisible.
+    if (!out.text.trim() && effortToUse !== SAFE_EFFORT) {
+      out = await runAttempt({ model, effort: SAFE_EFFORT, prompt, signal });
+      usedEffort = SAFE_EFFORT;
+    }
     if (!out.text.trim()) throw new Error('claude returned empty completion');
 
     accountUsage.record(out.inputTokens, out.outputTokens);
@@ -211,12 +224,16 @@ async function complete(body, { signal, lane } = {}) {
       id: `msg_sidecar_${Date.now().toString(36)}`,
       type: 'message',
       role: 'assistant',
+      // The REQUESTED model, as before: the served model is reported by the model check only, so the
+      // backend's usage rows keep naming the model the owner configured.
       model,
       content: [{ type: 'text', text: out.text }],
       stop_reason: 'end_turn',
       usage: { input_tokens: out.inputTokens, output_tokens: out.outputTokens },
-      // The effort the call actually ran at (the pinned value for grading).
-      effort: effortToUse,
+      // The effort the call actually ran at.
+      effort: usedEffort,
+      // Set ONLY when the call fell back: the shared shell turns it into the x-oet-effort-fallback header.
+      ...(usedEffort !== effortToUse ? { oet_effort_fallback: usedEffort } : {}),
     };
   }, { signal, lane });
 }
@@ -233,7 +250,7 @@ async function stream(body, { signal, emit, lane }) {
   await mutex.run(async () => {
     const model = typeof body.model === 'string' && body.model ? body.model : MODEL;
     const prompt = buildChatPrompt(body);
-    const effortToUse = chatEffort(body) || EFFORT;
+    const effortToUse = requestedEffort(body) || EFFORT;
     const id = `msg_sidecar_${Date.now().toString(36)}`;
     let started = false;
 
@@ -315,8 +332,8 @@ async function stream(body, { signal, emit, lane }) {
 
     let out = await attempt(effortToUse);
     // As on the buffered route: max reasoning can spend the whole budget and say nothing; retry once at
-    // the pinned effort. Nothing has been sent to the client in that case, so it is safe.
-    if (!out.text.trim() && effortToUse !== EFFORT) out = await attempt(EFFORT);
+    // the safe effort. Nothing has been sent to the client in that case, so it is safe.
+    if (!out.text.trim() && effortToUse !== SAFE_EFFORT) out = await attempt(SAFE_EFFORT);
     if (!out.text.trim()) throw new Error('claude returned empty completion');
 
     accountUsage.record(out.inputTokens, out.outputTokens);
@@ -329,6 +346,58 @@ async function stream(body, { signal, emit, lane }) {
     emit('message_stop', { type: 'message_stop' });
   }, { signal, lane });
   return true;
+}
+
+/**
+ * `POST /v1/model/check`: ONE tiny real call on ONE model id and effort, so the owner can prove that a
+ * model (for example claude-haiku-5-5) is really served by this account's subscription before it is
+ * saved as a pipeline hop. It answers which model really served the call, so a silent substitution is
+ * visible. Admin click only; never on a schedule and never in CI.
+ */
+async function modelCheck(body, { signal, lane } = {}) {
+  const model = typeof body?.model === 'string' && body.model.trim() ? body.model.trim() : MODEL;
+  const effort = requestedEffort(body) || EFFORT;
+  const startedAt = Date.now();
+  return mutex.run(async () => {
+    try {
+      const out = await runAttempt({ model, effort, prompt: 'Reply with the single word OK.', signal });
+      if (!out.text.trim()) {
+        return {
+          ok: false, status: 'empty', model, effort,
+          message: 'The model answered with nothing.',
+          durationMs: Date.now() - startedAt,
+        };
+      }
+      return {
+        ok: true,
+        status: 'ok',
+        model,
+        servedModel: out.servedModel ?? model,
+        effort,
+        reply: out.text.trim().slice(0, 120),
+        durationMs: Date.now() - startedAt,
+      };
+    } catch (err) {
+      const message = String(err?.message || 'The model check failed.');
+      // The CLI refused this model id (unknown model, not on this plan, ...). Quota and dead-login
+      // answers are already typed by now, so they keep their own HTTP status.
+      if (isModelRefusal(message)) {
+        return {
+          ok: false, status: 'unsupported_model', model, effort,
+          message: message.slice(0, 300),
+          durationMs: Date.now() - startedAt,
+        };
+      }
+      throw err;
+    }
+  }, { signal, lane });
+}
+
+/** True when the CLI's error text says it refused the MODEL (not the quota, not the login). */
+function isModelRefusal(message) {
+  const text = String(message || '').toLowerCase();
+  if (!text.includes('model')) return false;
+  return /not found|invalid|unknown|unsupported|does not exist|no such|unavailable|not available/.test(text);
 }
 
 async function usageSnapshot() {
@@ -366,6 +435,7 @@ createSidecarServer({
   onCompletion: complete,
   onStream: stream,
   onUsage: usageSnapshot,
+  onModelCheck: modelCheck,
   lane: mutex,
   login,
   port: Number(process.env.PORT || 8080),
