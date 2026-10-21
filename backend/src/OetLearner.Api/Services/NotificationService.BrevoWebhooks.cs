@@ -159,20 +159,31 @@ public sealed partial class NotificationService
 
         var providerMessageId = EmailSendReceipt.NormalizeMessageId(
             ReadJsonString(webhookEvent.MessageIdHyphenated) ?? ReadJsonString(webhookEvent.MessageIdCamel));
+        var correlationId = ReadJsonString(webhookEvent.CustomHeader)?.Trim();
 
-        NotificationDeliveryAttempt? target;
-        if (providerMessageId is not null)
+        NotificationDeliveryAttempt? target = null;
+
+        // 1. The attempt id we sent as "X-Mailin-custom" comes back in the provider's event: the exact attempt, nothing else.
+        if (!string.IsNullOrWhiteSpace(correlationId) && correlationId.StartsWith("nda-", StringComparison.Ordinal))
         {
-            // The provider named the exact message: update that attempt, and only that one. A webhook for an e-mail this
-            // service did not record (an OTP, a password reset) must never be credited to some other notification.
+            target = await db.NotificationDeliveryAttempts
+                .Where(attempt => attempt.Id == correlationId && attempt.Channel == NotificationChannel.Email)
+                .FirstOrDefaultAsync(ct);
+        }
+
+        // 2. The provider's own message id, when the send reply gave it to us.
+        if (target is null && providerMessageId is not null)
+        {
             target = await db.NotificationDeliveryAttempts
                 .Where(attempt => attempt.Channel == NotificationChannel.Email && attempt.MessageId == providerMessageId)
                 .OrderByDescending(attempt => attempt.AttemptedAt)
                 .FirstOrDefaultAsync(ct);
         }
-        else
+
+        // 3. Neither matched (an older send, or a relay that does not echo the header): keep the previous behaviour and credit
+        //    the newest accepted e-mail of the last 24 hours. This never overrides 1 or 2.
+        if (target is null)
         {
-            // Older payloads carry no message id: fall back to the newest accepted e-mail of the last 24 hours.
             target = await db.NotificationDeliveryAttempts
                 .Where(attempt =>
                     attempt.AuthAccountId == authAccountId
@@ -277,5 +288,7 @@ public sealed partial class NotificationService
         // accepted too, because the send API spells it that way.
         // Read as raw JSON: a payload that spells the id as a number must never make the whole batch unreadable.
         [property: System.Text.Json.Serialization.JsonPropertyName("message-id")] JsonElement? MessageIdHyphenated = null,
-        [property: System.Text.Json.Serialization.JsonPropertyName("messageId")] JsonElement? MessageIdCamel = null);
+        [property: System.Text.Json.Serialization.JsonPropertyName("messageId")] JsonElement? MessageIdCamel = null,
+        // The value of the "X-Mailin-custom" header we sent (the delivery attempt id), echoed back by the provider.
+        [property: System.Text.Json.Serialization.JsonPropertyName("X-Mailin-custom")] JsonElement? CustomHeader = null);
 }

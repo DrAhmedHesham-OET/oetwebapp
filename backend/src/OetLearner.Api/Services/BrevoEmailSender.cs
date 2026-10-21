@@ -76,6 +76,11 @@ public sealed class BrevoEmailSender(
             }
         };
 
+        if (!string.IsNullOrWhiteSpace(message.CorrelationId))
+        {
+            request.Headers!["X-Mailin-custom"] = message.CorrelationId.Trim();
+        }
+
         if (message.TemplateKey is not null)
         {
             request.TemplateId = ResolveTemplateId(message.TemplateKey, emailSettings);

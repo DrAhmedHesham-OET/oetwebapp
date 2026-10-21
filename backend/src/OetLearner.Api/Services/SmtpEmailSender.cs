@@ -25,7 +25,10 @@ public sealed record EmailMessage(
     IReadOnlyCollection<EmailAttachment>? Attachments = null,
     EmailLane? Lane = null,
     string? Category = null,
-    string? EventKey = null);
+    string? EventKey = null,
+    // Sent to the provider as "X-Mailin-custom": the provider's delivery webhook echoes it back, so a delivered / bounced /
+    // blocked event is tied to the exact delivery attempt that sent the message.
+    string? CorrelationId = null);
 
 public interface IEmailSender
 {
@@ -36,11 +39,14 @@ public sealed class SmtpEmailSender(
     IOptions<SmtpOptions> options,
     IRuntimeSettingsProvider runtimeSettings,
     IWebHostEnvironment environment,
-    ILogger<SmtpEmailSender> logger) : IEmailSender
+    ILogger<SmtpEmailSender> logger) : IEmailReceiptSender
 {
     private readonly IOptions<SmtpOptions> _options = options;
 
     public async Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
+        => await SendWithReceiptAsync(message, cancellationToken);
+
+    public async Task<EmailSendReceipt> SendWithReceiptAsync(EmailMessage message, CancellationToken cancellationToken = default)
     {
         var emailSettings = (await runtimeSettings.GetAsync(cancellationToken)).Email;
         if (!emailSettings.SmtpEnabled)
@@ -52,7 +58,7 @@ public sealed class SmtpEmailSender(
                     message.To,
                     message.Subject,
                     message.TextBody);
-                return;
+                return new EmailSendReceipt("smtp-disabled", null);
             }
 
             throw new InvalidOperationException("SMTP is disabled and the application is not running in Development.");
@@ -85,6 +91,10 @@ public sealed class SmtpEmailSender(
         mimeMessage.To.Add(MailboxAddress.Parse(message.To));
         mimeMessage.Subject = message.Subject ?? string.Empty;
         mimeMessage.Headers.Add("X-OET-Email-Lane", lane.ToString().ToLowerInvariant());
+        if (!string.IsNullOrWhiteSpace(message.CorrelationId))
+        {
+            mimeMessage.Headers.Add("X-Mailin-custom", message.CorrelationId.Trim());
+        }
 
         var bodyBuilder = new BodyBuilder { TextBody = message.TextBody };
         if (!string.IsNullOrWhiteSpace(message.HtmlBody))
@@ -114,6 +124,8 @@ public sealed class SmtpEmailSender(
             : SecureSocketOptions.StartTlsWhenAvailable;
 
         using var smtpClient = new SmtpClient { Timeout = 30_000 };
+        string? smtpResponse = null;
+        smtpClient.MessageSent += (_, sent) => smtpResponse = sent.Response;
 
         try
         {
@@ -134,6 +146,10 @@ public sealed class SmtpEmailSender(
             logger.LogInformation(
                 "SMTP email sent successfully: To={To} Subject={Subject} ElapsedMs={ElapsedMs}",
                 message.To, message.Subject, sw.ElapsedMilliseconds);
+
+            // The relay's reply may carry its queue / message id (e.g. "250 OK queued as <...@smtp-relay...>"): it is kept as
+            // evidence, and used to match the provider's delivery event when it is in the reply.
+            return new EmailSendReceipt("smtp", ExtractMessageId(smtpResponse), Truncate(smtpResponse, 500));
         }
         catch (Exception ex)
         {
@@ -144,4 +160,21 @@ public sealed class SmtpEmailSender(
             throw;
         }
     }
+
+    private static readonly System.Text.RegularExpressions.Regex AngleBracketId =
+        new(@"<([^<>\s]+@[^<>\s]+)>", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private static string? ExtractMessageId(string? smtpResponse)
+    {
+        if (string.IsNullOrWhiteSpace(smtpResponse))
+        {
+            return null;
+        }
+
+        var match = AngleBracketId.Match(smtpResponse);
+        return match.Success ? EmailSendReceipt.NormalizeMessageId(match.Groups[1].Value) : null;
+    }
+
+    private static string? Truncate(string? value, int max)
+        => string.IsNullOrWhiteSpace(value) ? null : value.Length <= max ? value.Trim() : value[..max].Trim();
 }

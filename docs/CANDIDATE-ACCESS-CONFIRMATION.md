@@ -146,9 +146,11 @@ Fix (code):
   A marketing unsubscribe, a legacy global unsubscribe and a reminder opt-out never stop it. Auth/OTP e-mail rules are unchanged.
 - Self-heal: `LearnerAccessActivationService.RepairWronglySuppressedEmailsAsync` (every 10 min per process) re-sends ONCE the access e-mail whose only attempt was
   suppressed as `brevo_unsubscribed`, for a still-usable access and a verified address (event key = activation ids + `-repair`, so it cannot duplicate).
-- Provider evidence: `IEmailReceiptSender` / `BrevoEmailSender.SendWithReceiptAsync` store Brevo's message id on `NotificationDeliveryAttempt.MessageId`; the Brevo webhook
-  (`message-id`) now updates exactly that attempt (Sent = provider accepted -> Delivered / Opened / Clicked / Bounced; a bounce is final) instead of guessing the newest e-mail of
-  the account. A fan-out retry no longer re-sends an e-mail whose attempt moved past "Sent".
+- Provider evidence: production sends through MailKit SMTP (`SmtpEmailSender`, Brevo's relay), not the Brevo HTTP API, so BOTH senders now implement `IEmailReceiptSender`. Every
+  access e-mail carries its delivery-attempt id as the `X-Mailin-custom` header; Brevo echoes it in the delivery webhook, which now updates exactly that attempt
+  (Sent = provider accepted -> Delivered / Opened / Clicked / Bounced; a bounce is final). The SMTP server's own reply and any message id in it are kept on the attempt
+  (`MessageId`, `ResponsePayloadJson`) and matched second; only when neither matches does the webhook fall back to the old "newest accepted e-mail of the account"
+  guess. A fan-out retry no longer re-sends an e-mail whose attempt moved past "Sent".
 - Honest admin status: Admin > Notices > Access shows Held / Queued / Suppressed / Failed / Provider accepted / Delivered / Bounced with queued, accepted and delivered times,
   the provider message id, the error and the full retry history (`emailDelivery` on `GET /v1/admin/access-activations`), with an Email status filter. Resend refuses a second
   resend inside 60 s (`too_soon`).

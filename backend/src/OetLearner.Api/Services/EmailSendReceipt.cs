@@ -4,7 +4,8 @@ namespace OetLearner.Api.Services;
 /// What the e-mail provider answered when it accepted a message. "Accepted" is not "delivered": the message id is what
 /// lets the later provider webhook (delivered, bounced, blocked ...) be tied back to the exact delivery attempt.
 /// </summary>
-public sealed record EmailSendReceipt(string Provider, string? MessageId)
+/// <param name="ProviderResponse">The provider's own acceptance text (the SMTP server reply), kept as delivery evidence.</param>
+public sealed record EmailSendReceipt(string Provider, string? MessageId, string? ProviderResponse = null)
 {
     /// <summary>
     /// One spelling for a provider message id on both sides (the send response and the webhook), so the two always compare

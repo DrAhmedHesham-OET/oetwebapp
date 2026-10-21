@@ -583,20 +583,23 @@ public sealed partial class NotificationService
 
         try
         {
+            // The attempt id travels with the message ("X-Mailin-custom") and comes back in the provider's delivery webhook, so
+            // delivered / bounced / blocked is tied to THIS attempt and not to a guess. "Sent" only ever means the provider
+            // ACCEPTED the message; the provider's own reply and message id are kept on the attempt as evidence.
+            var attemptId = $"nda-{Guid.NewGuid():N}";
             var outbound = new EmailMessage(
                 account.Email,
                 subject,
                 textBody,
                 htmlBody,
                 Category: notificationEvent.Category,
-                EventKey: notificationEvent.EventKey);
+                EventKey: notificationEvent.EventKey,
+                CorrelationId: attemptId);
 
-            // "Sent" only ever means the provider ACCEPTED the message. The provider's message id is kept on the attempt so
-            // the delivery webhook (delivered, bounced, blocked ...) is tied to this exact attempt and not to a guess.
-            string? providerMessageId = null;
+            EmailSendReceipt? receipt = null;
             if (emailSender is IEmailReceiptSender receiptSender)
             {
-                providerMessageId = (await receiptSender.SendWithReceiptAsync(outbound, ct)).MessageId;
+                receipt = await receiptSender.SendWithReceiptAsync(outbound, ct);
             }
             else
             {
@@ -605,13 +608,16 @@ public sealed partial class NotificationService
 
             db.NotificationDeliveryAttempts.Add(new NotificationDeliveryAttempt
             {
-                Id = $"nda-{Guid.NewGuid():N}",
+                Id = attemptId,
                 NotificationEventId = notificationEvent.Id,
                 AuthAccountId = notificationEvent.RecipientAuthAccountId,
                 Channel = NotificationChannel.Email,
                 Status = NotificationDeliveryStatus.Sent,
                 Provider = emailSender.GetType().Name,
-                MessageId = providerMessageId,
+                MessageId = receipt?.MessageId,
+                ResponsePayloadJson = receipt is null
+                    ? "{}"
+                    : JsonSupport.Serialize(new { provider = receipt.Provider, response = receipt.ProviderResponse, messageId = receipt.MessageId }),
                 AttemptedAt = timeProvider.GetUtcNow(),
                 CompletedAt = timeProvider.GetUtcNow()
             });
