@@ -634,7 +634,10 @@ public sealed class ListeningGradingService
                     ActorName = "ListeningGradingService",
                     Action = "listening.marking.accepted_variant_used",
                     ResourceType = "ListeningAttemptAnswer",
-                    ResourceId = $"{attempt.Id}:{q.Id}",
+                    // AuditEvents.ResourceId is varchar(64) and "{attempt id}:{question id}" is 72 characters, so the
+                    // insert failed and aborted the whole grading save for any attempt that used an accepted
+                    // alternative. The question is in Details.
+                    ResourceId = attempt.Id,
                     Details = JsonSerializer.Serialize(new
                     {
                         attemptId = attempt.Id,
