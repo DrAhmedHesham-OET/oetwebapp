@@ -412,6 +412,28 @@ public sealed class PlacementGateway(
     /// integrity checks of the shipped bank. Writes nothing, calls no AI provider.</summary>
     public JsonDocument RunSelfCheck() => Doc(PlacementEngineSelfCheck.Run(banks.Bank));
 
+    /// <summary>On-demand admin live check of the rating chain (owner order 2026-10-21). The Speaking stage rates one
+    /// approved Speaking-prompt clip (a real human-sounding English recording from the audio studio) so the whole
+    /// listen-then-rate path is exercised; with no approved clip it reports the stage as skipped. Writes nothing
+    /// but the usual AI usage rows; never runs on a schedule.</summary>
+    public async Task<PlacementRatingLiveCheck> RunRatingLiveCheckAsync(string stage, CancellationToken ct)
+    {
+        byte[]? clip = null;
+        string? mime = null;
+        if (stage is "speaking" or "all")
+        {
+            var variant = audioCatalog.Snapshot().FirstOrDefault(v =>
+                string.Equals(v.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal)
+                && v.AssetId.StartsWith("SPK-", StringComparison.Ordinal));
+            if (variant is not null && await audioCatalog.ReadAsync(variant.VariantId, variant.AssetId, approvedOnly: true, ct) is { } file)
+            {
+                clip = file.Bytes;
+                mime = file.ContentType;
+            }
+        }
+        return await rating.RunLiveCheckAsync(stage, clip, mime, ct);
+    }
+
     /// <summary>Readiness of the native engine: item bank, checksums, and whether an
     /// automated rater is configured for Speaking and Writing.</summary>
     public async Task<JsonDocument> GetReadyZAsync(CancellationToken ct)

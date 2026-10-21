@@ -468,6 +468,11 @@ public static class AiFeatureCodes
     /// against the placement rubric (provider row <c>ubag</c>, model <c>chatgpt_web|GPT-6</c>). Direct call; a missing or
     /// failing provider leaves the task queued for human review, never a fabricated rating.</summary>
     public const string PlacementSpeakingRate = "placement.speaking.rate";
+    /// <summary>Placement Speaking listening step (owner order 2026-10-21): ChatGPT 6 Sol cannot hear audio through UBAG, so
+    /// UBAG's Gemini hears the recording first and returns a structured listening report (exact words, pauses, fillers,
+    /// unclear words, pronunciation notes) that <see cref="PlacementSpeakingRate"/> then rates. Direct call, one usage row
+    /// per physical call. The report is transient: it is never stored.</summary>
+    public const string PlacementSpeakingListen = "placement.speaking.listen";
     /// <summary>Placement Writing rating: a text rating of the candidate's response against the placement rubric
     /// (provider row <c>ubag</c>, model <c>chatgpt_web|GPT-6</c>). Direct call; a missing or failing provider leaves the task queued for
     /// human review, never a fabricated rating.</summary>

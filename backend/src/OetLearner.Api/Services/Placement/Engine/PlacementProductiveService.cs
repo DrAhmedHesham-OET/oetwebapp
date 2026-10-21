@@ -48,6 +48,14 @@ public sealed partial class PlacementProductiveService
     /// process (a blue/green overlap) has already ended and is never started a second time.</summary>
     private static readonly TimeSpan SweepRestartAfter = TimeSpan.FromMinutes(12);
 
+    /// <summary>Owner order 2026-10-21: after a TEMPORARY provider error (UBAG busy, unreachable, a failed browser
+    /// job ...) the task is not sent to a person; the rating sweep retries it automatically every 30 minutes.</summary>
+    public static readonly TimeSpan RatingRetryInterval = TimeSpan.FromMinutes(30);
+
+    /// <summary>How long a task may keep waiting for its automatic retries (48 attempts) before a person gets it, so a
+    /// response is still never "being assessed" for ever.</summary>
+    public static readonly TimeSpan RatingRetryWindow = TimeSpan.FromHours(24);
+
     /// <summary>"sessionId:taskId" → when a background rating for it started.
     /// Process-wide on purpose: it stops the status poll from starting a second
     /// rating for a task whose rating is still running.</summary>
@@ -207,6 +215,11 @@ public sealed partial class PlacementProductiveService
         }
         return false;
     }
+
+    /// <summary>The task is held for the automatic retry schedule: a temporary provider error was recorded and the
+    /// sweep (not the candidate's status poll) owns its next attempt.</summary>
+    private static bool InRetryMode(PlacementProductiveState state, string taskId) =>
+        state.TaskMeta.TryGetValue(taskId, out var meta) && !string.IsNullOrEmpty(meta.NextRatingAttemptAt);
 
     /// <summary>Submitted tasks that have no live rating row yet.</summary>
     private static List<string> PendingTaskIds(PlacementProductiveState state)
@@ -1137,11 +1150,20 @@ public sealed partial class PlacementProductiveService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Placement rating failed for session {SessionId} task {TaskId}; queuing for human review", sessionId, taskId);
+            // An unexpected failure (a store or storage hiccup, not the candidate's work) is held for the
+            // automatic retry like a provider error, instead of sending the response to a person at once.
+            _logger.LogError(ex, "Placement rating failed unexpectedly for session {SessionId} task {TaskId}; holding it for the automatic retry", sessionId, taskId);
             rating = BuildPendingReview(sessionId, taskId, module, route);
+            rating.UnusableReason = "rating_internal_error";
+            rating.RetryableFailure = true;
         }
 
         NormalizeRating(rating, sessionId, taskId, module, route);
+        if (rating.RetryableFailure && await HoldForRetryAsync(sessionId, taskId, module, rating, ct))
+        {
+            return;
+        }
+
         bool added;
         try
         {
@@ -1158,6 +1180,87 @@ public sealed partial class PlacementProductiveService
         {
             await PushRatingFlagAsync(sessionId, taskId, module, rating, ct);
         }
+    }
+
+    /// <summary>A temporary provider error ended the attempt: keep the task waiting and schedule the next automatic
+    /// attempt 30 minutes out (recording how many attempts failed and why, which the operations card shows). Returns
+    /// true when the task is being held. Returns false when it cannot be held any longer - it has been retried for a
+    /// whole <see cref="RatingRetryWindow"/> - in which case <paramref name="rating"/> is turned into the honest
+    /// queued-for-review row and the caller stores it.</summary>
+    private async Task<bool> HoldForRetryAsync(
+        string sessionId,
+        string taskId,
+        string module,
+        PlacementProductiveRating rating,
+        CancellationToken ct)
+    {
+        var now = _clock.GetUtcNow();
+        var reason = string.IsNullOrWhiteSpace(rating.UnusableReason) ? "rating_provider_unavailable" : rating.UnusableReason!;
+        if (reason.Length > 64) reason = reason[..64];
+        var held = false;
+        var attempts = 0;
+        var next = now.Add(RatingRetryInterval);
+
+        try
+        {
+            await MutateIfAsync(
+                sessionId,
+                s =>
+                {
+                    held = false;
+                    attempts = 0;
+                    var state = StateFor(s, module);
+                    if (!state.SubmittedTasks.Contains(taskId) || HasLiveRating(state, taskId))
+                    {
+                        return false;
+                    }
+
+                    var meta = MetaFor(state, taskId);
+                    meta.RatingAttempts += 1;
+                    attempts = meta.RatingAttempts;
+                    meta.LastRatingError = reason;
+                    meta.LastRatingErrorAt = now.ToString("o");
+                    s.StateVersion += 1;
+                    if (TryParseTime(meta.SubmittedAt, out var submittedAt) && now - submittedAt >= RatingRetryWindow)
+                    {
+                        meta.NextRatingAttemptAt = null;
+                        return true;
+                    }
+
+                    meta.NextRatingAttemptAt = next.ToString("o");
+                    held = true;
+                    return true;
+                },
+                ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Nothing could be stored: the task simply stays pending, so the sweep restarts it. Never a person.
+            _logger.LogError(ex, "Could not schedule the automatic rating retry for session {SessionId} task {TaskId}; the sweep will restart it", sessionId, taskId);
+            return true;
+        }
+
+        if (held)
+        {
+            _logger.LogWarning(
+                "Placement rating for session {SessionId} task {TaskId} hit a temporary provider error ({Reason}); automatic attempt {Attempts} failed, next attempt at {Next:O}.",
+                sessionId, taskId, reason, attempts, next);
+            return true;
+        }
+
+        if (attempts == 0)
+        {
+            // Rated or withdrawn meanwhile: nothing to hold and nothing to store.
+            return true;
+        }
+
+        _logger.LogWarning(
+            "Placement rating for session {SessionId} task {TaskId} still failing after {Attempts} automatic attempts over {Window}; queued for human review (last reason {Reason}).",
+            sessionId, taskId, attempts, RatingRetryWindow, reason);
+        rating.RetryableFailure = false;
+        rating.UnusableReason = "rating_retries_exhausted";
+        rating.Rationale = "The automated assessment could not be completed after repeated automatic retries, so this response is queued for human review.";
+        return false;
     }
 
     private static bool IsRatingInFlight(string sessionId, string taskId, DateTimeOffset now) =>
@@ -1189,6 +1292,42 @@ public sealed partial class PlacementProductiveService
                     var age = known ? now - submittedAt : TimeSpan.Zero;
                     var inFlight = IsRatingInFlight(session.SessionId, taskId, now);
 
+                    // A task held for the automatic retry schedule (a temporary provider error): the sweep owns
+                    // it. It is NOT queued for a person at 30 minutes; it is retried when its time comes, and
+                    // only after the whole retry window has passed (a safety net for a lost attempt).
+                    if (InRetryMode(state, taskId))
+                    {
+                        if (inFlight)
+                        {
+                            continue;
+                        }
+                        if (known && age > RatingRetryWindow + InFlightStaleAfter)
+                        {
+                            try
+                            {
+                                if (await QueueTimedOutRatingAsync(session, taskId, module, ct))
+                                {
+                                    queued++;
+                                }
+                            }
+                            catch (Exception ex) when (ex is not OperationCanceledException)
+                            {
+                                _logger.LogWarning(ex, "Placement sweep could not queue session {SessionId} task {TaskId} for review", session.SessionId, taskId);
+                            }
+                            continue;
+                        }
+                        if (TryParseTime(meta?.NextRatingAttemptAt, out var retryAt) && retryAt <= now
+                            && await ClaimRetryAsync(session.SessionId, taskId, module, now, ct))
+                        {
+                            _logger.LogInformation(
+                                "Placement sweep: automatic rating attempt {Attempt} for session {SessionId} task {TaskId} (last reason {Reason}).",
+                                (meta?.RatingAttempts ?? 0) + 1, session.SessionId, taskId, meta?.LastRatingError);
+                            StartBackgroundRating(session.SessionId, taskId, module);
+                            restarted++;
+                        }
+                        continue;
+                    }
+
                     if (known && age > MaxAssessingAge && !inFlight)
                     {
                         try
@@ -1215,6 +1354,45 @@ public sealed partial class PlacementProductiveService
         }
 
         return new PlacementSweepResult(sessions.Count, pending, restarted, queued);
+    }
+
+    /// <summary>Claims one scheduled automatic attempt: pushes the task's next-attempt time out past a whole attempt
+    /// (the stale window) so a second API process, or the next sweep, does not start the same attempt. If the attempt
+    /// then fails the usual way, HoldForRetryAsync sets the next time to 30 minutes after that failure; if the attempt
+    /// dies silently, the sweep tries again when this claim runs out. Returns true when this call won the claim.</summary>
+    private async Task<bool> ClaimRetryAsync(string sessionId, string taskId, string module, DateTimeOffset now, CancellationToken ct)
+    {
+        var claimed = false;
+        try
+        {
+            await MutateIfAsync(
+                sessionId,
+                s =>
+                {
+                    claimed = false;
+                    var state = StateFor(s, module);
+                    if (HasLiveRating(state, taskId) || !state.TaskMeta.TryGetValue(taskId, out var meta))
+                    {
+                        return false;
+                    }
+                    if (!TryParseTime(meta.NextRatingAttemptAt, out var due) || due > now)
+                    {
+                        return false;
+                    }
+
+                    meta.NextRatingAttemptAt = now.Add(InFlightStaleAfter).ToString("o");
+                    s.StateVersion += 1;
+                    claimed = true;
+                    return true;
+                },
+                ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Placement sweep could not claim the automatic retry of session {SessionId} task {TaskId}", sessionId, taskId);
+            return false;
+        }
+        return claimed;
     }
 
     /// <summary>Give up on a rating that never arrived: an honest, unusable, queued-for-review row (never
@@ -1427,6 +1605,11 @@ public sealed partial class PlacementProductiveService
                     return false;
                 }
                 state.Ratings.Add(rating.Clone());
+                // The retry schedule ends with the rating; the attempt count and last error stay as history.
+                if (state.TaskMeta.TryGetValue(taskId, out var retryMeta))
+                {
+                    retryMeta.NextRatingAttemptAt = null;
+                }
                 s.StateVersion += 1;
                 added = true;
                 return true;
@@ -1488,12 +1671,16 @@ public sealed partial class PlacementProductiveService
         var loaded = await LoadAsync(sessionId, ct);
         var session = loaded.Session;
 
+        // A task held for the automatic retry schedule is left to the sweep: starting it here on every status
+        // poll would hammer a provider that just failed and break the 30-minute rhythm.
         foreach (var pendingSpeaking in PendingTaskIds(session.SpkState))
         {
+            if (InRetryMode(session.SpkState, pendingSpeaking)) continue;
             StartBackgroundRating(sessionId, pendingSpeaking, PlacementModules.Speaking);
         }
         foreach (var pendingWriting in PendingTaskIds(session.WrtState))
         {
+            if (InRetryMode(session.WrtState, pendingWriting)) continue;
             StartBackgroundRating(sessionId, pendingWriting, PlacementModules.Writing);
         }
         return session;

@@ -2700,6 +2700,12 @@ public sealed class AiProviderRequest
     /// use is Gemini native-audio pronunciation scoring.</summary>
     public IReadOnlyList<AiProviderAudioAttachment>? AudioAttachments { get; init; }
 
+    /// <summary>UBAG facade only: send <see cref="AudioAttachments"/> (mp3 or wav) as OpenAI <c>input_audio</c>
+    /// parts of this chat turn, keeping the system and user messages and JSON mode, instead of the default
+    /// divert to the facade's transcription endpoint (which replaces the prompt with a "transcribe verbatim"
+    /// instruction). Off for every existing caller.</summary>
+    public bool AudioAsChatInput { get; init; }
+
     /// <summary>Inline image parts for OpenAI-compatible vision calls. Each
     /// entry carries the raw image bytes + mime type; the payload builder
     /// emits them as <c>image_url/data:</c> parts. Null/empty = text-only
@@ -2811,6 +2817,10 @@ public sealed class AiProviderCompletion
     /// <c>model</c> field on the completion). Lets the assistant stamp honest
     /// per-message provenance; null when the provider echoes nothing.</summary>
     public string? ServedModel { get; init; }
+
+    /// <summary>The UBAG facade's own job id for this call (<c>ubag_job_id</c>), so a request recorded here can be
+    /// looked up in UBAG (<c>GET /v1/jobs/{id}</c>). Null for every other provider.</summary>
+    public string? ProviderJobId { get; init; }
 
     /// <summary>A keyless Codex subscription sidecar names the credential that served the call:
     /// <c>access_token</c> (an admin-pasted token) or <c>login</c> (its stored device-code login). Null for every

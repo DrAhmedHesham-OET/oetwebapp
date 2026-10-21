@@ -10,22 +10,27 @@ import { InlineAlert } from '@/components/ui/alert';
 import { readErrorMessage } from '@/lib/read-error-message';
 import {
   fetchPlacementOps,
+  runPlacementRatingLiveCheck,
+  type PlacementLiveCheckStage,
+  type PlacementLiveCheckStep,
   type PlacementOpsAlert,
   type PlacementOpsCost,
   type PlacementOpsCostWindow,
   type PlacementOpsProcessing,
   type PlacementOpsSnapshot,
   type PlacementOpsTraffic,
+  type PlacementOpsTracking,
   type PlacementOpsTruth,
 } from '@/lib/api/admin-placement';
 
 /**
  * Placement operations: production truth, assessment latency and backlog, media /
  * upload / error health, cost per completed attempt and the launch alert rules
- * (owner closure specification, sections 13, 14 and 18). Read-only; the report is
- * built on the server from stored sessions, the AI usage log and in-process counters
- * and calls no AI provider. It loads on its own, so a failure here never blanks the
- * review queue or the item bank below it.
+ * (owner closure specification, sections 13, 14 and 18). The report is read-only: it
+ * is built on the server from stored sessions, the AI usage log and in-process
+ * counters and calls no AI provider. The one action is the explicit rating check (an
+ * admin click that runs a real rating through UBAG). It loads on its own, so a failure
+ * here never blanks the review queue or the item bank below it.
  */
 
 type Tone = 'default' | 'good' | 'warn' | 'bad';
@@ -209,7 +214,7 @@ function TruthGroup({ truth }: { truth: PlacementOpsTruth | null }) {
                     : 'Not configured'
               }
               tone={truth.speakingRaterConfigured === null ? 'default' : truth.speakingRaterConfigured ? 'good' : 'warn'}
-              hint={truth.speakingRaterConfigured === false ? 'Speaking responses go to human review.' : undefined}
+              hint={truth.speakingRaterConfigured === false ? 'UBAG is not ready for Speaking. Responses wait and are retried every 30 minutes.' : undefined}
             />
             <Stat
               label="Writing rater"
@@ -221,7 +226,7 @@ function TruthGroup({ truth }: { truth: PlacementOpsTruth | null }) {
                     : 'Not configured'
               }
               tone={truth.writingRaterConfigured === null ? 'default' : truth.writingRaterConfigured ? 'good' : 'warn'}
-              hint={truth.writingRaterConfigured === false ? 'Writing responses go to human review.' : undefined}
+              hint={truth.writingRaterConfigured === false ? 'UBAG is not ready for Writing. Responses wait and are retried every 30 minutes.' : undefined}
             />
           </dl>
           <p className="text-xs text-muted">
@@ -263,8 +268,27 @@ function ProcessingGroup({ processing }: { processing: PlacementOpsProcessing | 
             tone={processing.timedOutToReview30d !== null && processing.timedOutToReview30d > 0 ? 'warn' : 'default'}
             hint="Last 30 days"
           />
+          <Stat
+            label="Waiting for automatic retry"
+            value={formatInt(processing.waitingForRetry)}
+            tone={processing.waitingForRetry !== null && processing.waitingForRetry > 0 ? 'warn' : 'default'}
+            hint={
+              processing.waitingForRetry && processing.nextRetryAt
+                ? `Retried every 30 minutes. Next: ${formatTime(processing.nextRetryAt)}`
+                : 'A temporary UBAG error holds a response and retries it every 30 minutes'
+            }
+          />
+          <Stat
+            label="Retries ran out"
+            value={formatInt(processing.retriesExhausted30d)}
+            tone={processing.retriesExhausted30d !== null && processing.retriesExhausted30d > 0 ? 'bad' : 'default'}
+            hint="Unrated after a day of retries, sent to a person (last 30 days)"
+          />
         </dl>
       )}
+      {processing && processing.waitingForRetry ? (
+        <CountList title="Last error of the held responses" counts={processing.retryReasons} limit={6} />
+      ) : null}
     </Group>
   );
 }
@@ -359,6 +383,153 @@ function TrafficGroup({ traffic }: { traffic: PlacementOpsTraffic | null }) {
           </p>
         </div>
       )}
+    </Group>
+  );
+}
+
+function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) {
+  return (
+    <Group title="AI request tracking">
+      {!tracking ? (
+        <Unreported />
+      ) : (
+        <div className="space-y-3">
+          <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat label="Calls, last 24 hours" value={formatInt(tracking.calls24h)} hint="Listening step, Speaking and Writing ratings" />
+            <Stat
+              label="Failed, last 24 hours"
+              value={formatInt(tracking.failed24h)}
+              tone={tracking.failed24h !== null && tracking.failed24h > 0 ? 'warn' : 'default'}
+            />
+            <Stat label="Calls, last 30 days" value={formatInt(tracking.calls30d)} />
+            <Stat
+              label="Failed, last 30 days"
+              value={formatInt(tracking.failed30d)}
+              tone={tracking.failed30d !== null && tracking.failed30d > 0 ? 'warn' : 'default'}
+            />
+            <Stat label="Last successful call" value={tracking.lastSuccessAt ? formatTime(tracking.lastSuccessAt) : NO_VALUE} />
+          </dl>
+          <CountList title="Failures by reason (30 days)" counts={tracking.failuresByReason30d} limit={8} />
+          {tracking.recentFailures.length === 0 ? (
+            <p className="flex items-center gap-2 text-sm text-success-strong">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden /> No failed placement AI calls in the last 30 days.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] border-collapse text-sm">
+                <caption className="sr-only">Most recent failed placement AI calls</caption>
+                <thead>
+                  <tr className="border-b border-border text-left text-xs text-muted">
+                    <th scope="col" className="py-1.5 pr-3 font-medium">When</th>
+                    <th scope="col" className="px-2 py-1.5 font-medium">Step</th>
+                    <th scope="col" className="px-2 py-1.5 font-medium">Reason</th>
+                    <th scope="col" className="px-2 py-1.5 font-medium">What happened</th>
+                    <th scope="col" className="py-1.5 pl-2 font-medium">Trace (try, UBAG job)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tracking.recentFailures.map((failure, index) => (
+                    <tr key={`${failure.at}-${index}`} className="border-b border-border align-top last:border-0">
+                      <td className="py-1.5 pr-3 text-muted">{formatTime(failure.at)}</td>
+                      <td className="px-2 py-1.5 text-muted">{failure.feature.replace('placement.', '')}</td>
+                      <td className="px-2 py-1.5 font-medium text-navy">{failure.code}</td>
+                      <td className="break-words px-2 py-1.5 text-muted">{failure.message ?? NO_VALUE}</td>
+                      <td className="break-all py-1.5 pl-2 font-mono text-xs text-muted">{failure.trace ?? NO_VALUE}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="text-xs text-muted">
+            Every call is one row in the AI usage log (Admin &gt; AI usage). A successful call&apos;s trace carries the UBAG job
+            id (job_000000001315 style), which can be opened in UBAG at GET /v1/jobs/&lt;id&gt;. A temporary failure is
+            retried automatically; this list is the record of it.
+          </p>
+        </div>
+      )}
+    </Group>
+  );
+}
+
+const CHECK_STAGES: Array<{ stage: PlacementLiveCheckStage; label: string; hint: string }> = [
+  { stage: 'models', label: 'Check UBAG', hint: 'Lists the UBAG models. No browser job.' },
+  { stage: 'writing', label: 'Check Writing rating', hint: 'One real Writing rating on ChatGPT 6 Sol (about 20 seconds).' },
+  { stage: 'speaking', label: 'Check Speaking rating', hint: 'One real Speaking rating: Gemini listens, ChatGPT 6 Sol rates (about 1 to 2 minutes).' },
+];
+
+const CHECK_STEP_LABEL: Record<string, string> = {
+  facade_models: 'UBAG and its models',
+  writing_rating: 'Writing rating',
+  speaking_rating: 'Speaking rating',
+};
+
+/**
+ * On-demand check of the rating chain through the real provider (owner order 2026-10-21). Each button is an
+ * explicit admin click that runs one stage; nothing here runs on a schedule. A failure is shown plainly.
+ */
+function RatingCheckGroup() {
+  const [running, setRunning] = useState<PlacementLiveCheckStage | null>(null);
+  const [steps, setSteps] = useState<Record<string, PlacementLiveCheckStep>>({});
+  const [error, setError] = useState<string | null>(null);
+
+  const run = useCallback(async (stage: PlacementLiveCheckStage) => {
+    setRunning(stage);
+    setError(null);
+    try {
+      const result = await runPlacementRatingLiveCheck(stage);
+      setSteps((previous) => {
+        const next = { ...previous };
+        for (const step of result.steps) next[step.name] = step;
+        return next;
+      });
+    } catch (err) {
+      setError(readErrorMessage(err, 'The check could not be run.'));
+    } finally {
+      setRunning(null);
+    }
+  }, []);
+
+  const shown = Object.values(steps);
+  return (
+    <Group title="Rating check (ChatGPT 6 Sol on UBAG)">
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-2">
+          {CHECK_STAGES.map((item) => (
+            <Button
+              key={item.stage}
+              variant="outline"
+              size="sm"
+              onClick={() => void run(item.stage)}
+              disabled={running !== null}
+              title={item.hint}
+            >
+              {running === item.stage ? 'Running…' : item.label}
+            </Button>
+          ))}
+        </div>
+        <p className="text-xs text-muted">
+          Each button runs one real check through UBAG when you press it (never on a schedule). Speaking rates one approved
+          sample clip: Gemini on UBAG listens and ChatGPT 6 Sol rates what it heard.
+        </p>
+        {error ? <InlineAlert variant="warning">{error}</InlineAlert> : null}
+        {shown.length > 0 ? (
+          <ul className="space-y-1.5">
+            {shown.map((step) => (
+              <li key={step.name} className="rounded-lg border border-border px-3 py-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={step.skipped ? 'slate' : step.passed ? 'success' : 'danger'}>
+                    {step.skipped ? 'Skipped' : step.passed ? 'Passed' : 'Failed'}
+                  </Badge>
+                  <span className="text-sm font-medium text-navy">{CHECK_STEP_LABEL[step.name] ?? step.name}</span>
+                  {step.seconds !== null ? <span className="text-xs text-muted">{step.seconds.toFixed(1)} s</span> : null}
+                </div>
+                {step.detail ? <p className="mt-1 break-words text-xs text-muted">{step.detail}</p> : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
     </Group>
   );
 }
@@ -459,7 +630,8 @@ export function PlacementOpsCard({ reloadSignal = 0 }: { reloadSignal?: number }
           <CardTitle>Operations</CardTitle>
           <InfoTip label="About the operations report" className="h-7 w-7">
             Production flags and versions, how long a response takes to assess, media and upload health, the cost of one
-            completed attempt and the launch alert rules. Read-only; no AI provider is called.
+            completed attempt, the tracking of every AI call and the launch alert rules. The report is read-only; the
+            rating check calls UBAG only when you press one of its buttons.
           </InfoTip>
         </div>
         <div className="flex items-center gap-3">
@@ -490,6 +662,8 @@ export function PlacementOpsCard({ reloadSignal = 0 }: { reloadSignal?: number }
             <AlertsGroup alerts={snapshot.alerts} />
             <TruthGroup truth={snapshot.truth} />
             <ProcessingGroup processing={snapshot.processing} />
+            <TrackingGroup tracking={snapshot.tracking} />
+            <RatingCheckGroup />
             <TrafficGroup traffic={snapshot.traffic} />
             <CostGroup cost={snapshot.cost} />
           </>

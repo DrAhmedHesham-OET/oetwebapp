@@ -931,6 +931,34 @@ export interface PlacementOpsProcessing {
   medianSeconds: number | null;
   p95Seconds: number | null;
   timedOutToReview30d: number | null;
+  /** Responses held for the automatic 30-minute retry after a temporary provider error (a subset of pendingTasks). */
+  waitingForRetry: number | null;
+  /** When the earliest held response is next retried (ISO), if any. */
+  nextRetryAt: string | null;
+  /** Last error code of each held response, counted (for example ubag_overloaded). */
+  retryReasons: Record<string, number>;
+  /** Responses still unrated after a whole day of automatic retries, queued for a person (30 days). */
+  retriesExhausted30d: number | null;
+}
+
+export interface PlacementOpsRequestFailure {
+  at: string;
+  feature: string;
+  code: string;
+  message: string | null;
+  /** Policy trace of the call: carries the UBAG job id (ubag_job=...) and the attempt number (try=N). */
+  trace: string | null;
+}
+
+/** Tracking of every placement AI call (listening step, Speaking rating, Writing rating). */
+export interface PlacementOpsTracking {
+  calls24h: number | null;
+  failed24h: number | null;
+  calls30d: number | null;
+  failed30d: number | null;
+  failuresByReason30d: Record<string, number>;
+  lastSuccessAt: string | null;
+  recentFailures: PlacementOpsRequestFailure[];
 }
 
 export interface PlacementOpsTraffic {
@@ -988,6 +1016,7 @@ export interface PlacementOpsSnapshot {
   processing: PlacementOpsProcessing | null;
   traffic: PlacementOpsTraffic | null;
   cost: PlacementOpsCost | null;
+  tracking: PlacementOpsTracking | null;
   alerts: PlacementOpsAlert[];
 }
 
@@ -1025,6 +1054,28 @@ function toOpsProcessing(row: ApiRecord): PlacementOpsProcessing {
     medianSeconds: toNumberOrNull(row.medianSeconds),
     p95Seconds: toNumberOrNull(row.p95Seconds),
     timedOutToReview30d: toNumberOrNull(row.timedOutToReview30d),
+    waitingForRetry: toNumberOrNull(row.waitingForRetry),
+    nextRetryAt: toNullableString(row.nextRetryAt),
+    retryReasons: toCountMap(row.retryReasons),
+    retriesExhausted30d: toNumberOrNull(row.retriesExhausted30d),
+  };
+}
+
+function toOpsTracking(row: ApiRecord): PlacementOpsTracking {
+  return {
+    calls24h: toNumberOrNull(row.calls24h),
+    failed24h: toNumberOrNull(row.failed24h),
+    calls30d: toNumberOrNull(row.calls30d),
+    failed30d: toNumberOrNull(row.failed30d),
+    failuresByReason30d: toCountMap(row.failuresByReason30d),
+    lastSuccessAt: toNullableString(row.lastSuccessAt),
+    recentFailures: toRecordRows(row.recentFailures).map((failure) => ({
+      at: toText(failure.at),
+      feature: toText(failure.feature),
+      code: toText(failure.code),
+      message: toNullableString(failure.message),
+      trace: toNullableString(failure.trace),
+    })),
   };
 }
 
@@ -1086,17 +1137,62 @@ export async function fetchPlacementOps(): Promise<PlacementOpsSnapshot> {
   const processing = toSectionRecord(root.processing);
   const traffic = toSectionRecord(root.traffic);
   const cost = toSectionRecord(root.cost);
+  const tracking = toSectionRecord(root.tracking);
   return {
     generatedAt: toText(root.generatedAt),
     truth: truth ? toOpsTruth(truth) : null,
     processing: processing ? toOpsProcessing(processing) : null,
     traffic: traffic ? toOpsTraffic(traffic) : null,
     cost: cost ? toOpsCost(cost) : null,
+    tracking: tracking ? toOpsTracking(tracking) : null,
     alerts: toRecordRows(root.alerts).map((row) => ({
       code: toText(row.code),
       severity: toSeverity(row.severity),
       title: toText(row.title),
       detail: toText(row.detail),
+    })),
+  };
+}
+
+// ── Rating live check (owner order 2026-10-21) ───────────────────────
+
+export type PlacementLiveCheckStage = 'models' | 'writing' | 'speaking';
+
+export interface PlacementLiveCheckStep {
+  /** facade_models | writing_rating | speaking_rating. */
+  name: string;
+  passed: boolean;
+  skipped: boolean;
+  seconds: number | null;
+  detail: string;
+}
+
+export interface PlacementLiveCheck {
+  ok: boolean;
+  checkedAt: string;
+  raterModel: string;
+  listenerModel: string;
+  steps: PlacementLiveCheckStep[];
+}
+
+/**
+ * Runs one stage of the on-demand rating check through the real provider. A browser job takes up to a
+ * minute, so each stage is its own request. Admin click only; never automatic.
+ */
+export async function runPlacementRatingLiveCheck(stage: PlacementLiveCheckStage): Promise<PlacementLiveCheck> {
+  const payload = await apiRequest<ApiRecord>(`/v1/admin/placement/rating/live-check?stage=${stage}`, { method: 'POST' });
+  const root: ApiRecord = toSectionRecord(payload) ?? {};
+  return {
+    ok: toBooleanOrNull(root.ok) === true,
+    checkedAt: toText(root.checkedAt),
+    raterModel: toText(root.raterModel),
+    listenerModel: toText(root.listenerModel),
+    steps: toRecordRows(root.steps).map((step) => ({
+      name: toText(step.name),
+      passed: toBooleanOrNull(step.passed) === true,
+      skipped: toBooleanOrNull(step.skipped) === true,
+      seconds: toNumberOrNull(step.seconds),
+      detail: toText(step.detail),
     })),
   };
 }

@@ -343,6 +343,7 @@ public sealed class RegistryBackedProvider(
         // provider is the ubag row, so every STT caller keeps working with
         // zero call-site changes.
         if (request.AudioAttachments is { Count: > 0 }
+            && !request.AudioAsChatInput
             && string.Equals(request.ProviderCode, "ubag", StringComparison.OrdinalIgnoreCase))
         {
             return await CallUbagTranscriptionAsync(baseUrl, apiKey, request, ct);
@@ -604,10 +605,13 @@ public sealed class RegistryBackedProvider(
             : null;
 
         var finishReason = choice.TryGetProperty("finish_reason", out var finish) ? finish.GetString() : null;
+        var providerJobId = ubagFacade && root.TryGetProperty("ubag_job_id", out var jobEl) && jobEl.ValueKind == JsonValueKind.String
+            ? jobEl.GetString()
+            : null;
         return new AiProviderCompletion
         {
             Text = text, Usage = usage, ToolCalls = toolCalls, FinishReason = toolCalls is { Count: > 0 } ? "tool_calls" : finishReason, ServedModel = servedModel,
-            ServedCredential = servedCredential,
+            ServedCredential = servedCredential, ProviderJobId = providerJobId,
             ReasoningContent = openCode && message.TryGetProperty("reasoning_content", out var reasoning)
                 && reasoning.ValueKind == JsonValueKind.String ? reasoning.GetString() : null,
         };

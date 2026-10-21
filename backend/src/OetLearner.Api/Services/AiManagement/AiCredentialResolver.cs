@@ -82,6 +82,7 @@ public sealed class AiCredentialResolver(
         // General English placement ratings: the candidate's recording and text go to the platform's
         // own provider rows only; a learner-supplied BYOK key must never see (or fund) them.
         AiFeatureCodes.PlacementSpeakingRate,
+        AiFeatureCodes.PlacementSpeakingListen,
         AiFeatureCodes.PlacementWritingRate,
     };
 

@@ -606,6 +606,26 @@ public static class PlacementEndpoints
             return Results.Ok(result);
         }).WithAdminWrite("AdminReviewOps").RequireRateLimiting("PerUserWrite");
 
+        // Owner order 2026-10-21: on-demand live check of the rating chain through the real provider (UBAG: the model
+        // list, one Writing rating on ChatGPT 6 Sol, one Speaking rating = listening step + rating). One stage per call
+        // ("models" | "writing" | "speaking") because a browser job takes up to a minute. Admin click only; never on a
+        // schedule and never in CI; audited; writes nothing but the usual usage rows.
+        adminPlacement.MapPost("/rating/live-check", async Task<IResult> (
+            HttpContext http, LearnerDbContext db, TimeProvider clock, PlacementGateway gateway,
+            string? stage, CancellationToken ct) =>
+        {
+            var wanted = (stage ?? "models").Trim().ToLowerInvariant();
+            if (wanted is not ("models" or "writing" or "speaking" or "all"))
+            {
+                throw ApiException.Validation("placement_live_check_stage", "The stage must be models, writing, speaking or all.");
+            }
+            var result = await gateway.RunRatingLiveCheckAsync(wanted, ct);
+            AddPlacementAuditEvent(db, http, "PlacementRatingLiveCheck", "PlacementRating", wanted,
+                clock.GetUtcNow(), new { stage = wanted });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(result);
+        }).WithAdminWrite("AdminReviewOps").RequireRateLimiting("PerUserWrite");
+
         adminPlacement.MapGet("/audio/variants/{variantId}/content", async Task<IResult> (
             PlacementAudioStudioService studio, string variantId, CancellationToken ct) =>
         {

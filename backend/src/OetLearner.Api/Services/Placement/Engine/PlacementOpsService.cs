@@ -42,7 +42,26 @@ public sealed record PlacementOpsProcessing(
     int AssessedTasks30d,
     int? MedianSeconds,
     int? P95Seconds,
-    int TimedOutToReview30d);
+    int TimedOutToReview30d,
+    // Responses held for the automatic retry schedule after a temporary provider error (a subset of
+    // PendingTasks): how many, when the next attempt is due, and the last error code of each.
+    int WaitingForRetry,
+    string? NextRetryAt,
+    IReadOnlyDictionary<string, int> RetryReasons,
+    int RetriesExhausted30d);
+
+public sealed record PlacementOpsRequestFailure(string At, string Feature, string Code, string? Message, string? Trace);
+
+// Request tracking of every placement AI call (the listening step, the Speaking rating and the Writing rating): what
+// was asked, what failed and why, and the UBAG job id of each call (in the trace) so it can be looked up in UBAG.
+public sealed record PlacementOpsTracking(
+    int Calls24h,
+    int Failed24h,
+    int Calls30d,
+    int Failed30d,
+    IReadOnlyDictionary<string, int> FailuresByReason30d,
+    string? LastSuccessAt,
+    IReadOnlyList<PlacementOpsRequestFailure> RecentFailures);
 
 public sealed record PlacementOpsTraffic(
     int Requests10m,
@@ -85,6 +104,7 @@ public sealed record PlacementOpsSnapshot(
     PlacementOpsProcessing Processing,
     PlacementOpsTraffic Traffic,
     PlacementOpsCost Cost,
+    PlacementOpsTracking Tracking,
     IReadOnlyList<PlacementOpsAlert> Alerts);
 
 public sealed class PlacementOpsService(
@@ -162,9 +182,10 @@ public sealed class PlacementOpsService(
         var processing = BuildProcessing(sessions, flags, now);
         var traffic = BuildTraffic(sessions, now);
         var cost = await BuildCostAsync(sessions, now, ct);
-        var alerts = BuildAlerts(truth, processing, traffic, cost, now);
+        var tracking = await BuildTrackingAsync(now, ct);
+        var alerts = BuildAlerts(truth, processing, traffic, cost, tracking, now);
 
-        return new PlacementOpsSnapshot(now.ToString("o", CultureInfo.InvariantCulture), truth, processing, traffic, cost, alerts);
+        return new PlacementOpsSnapshot(now.ToString("o", CultureInfo.InvariantCulture), truth, processing, traffic, cost, tracking, alerts);
     }
 
     /// <summary>Only the alert list (the admin alert center).</summary>
@@ -209,6 +230,10 @@ public sealed class PlacementOpsService(
         double? oldest = null;
         var latencies = new List<double>();
         var timedOut = 0;
+        var waitingForRetry = 0;
+        var exhausted = 0;
+        DateTimeOffset? nextRetry = null;
+        var retryReasons = new Dictionary<string, int>(StringComparer.Ordinal);
 
         foreach (var session in sessions)
         {
@@ -228,6 +253,21 @@ public sealed class PlacementOpsService(
                         if (known && now - submittedAt > PendingWindow) continue;
 
                         pending++;
+
+                        // Held for the 30-minute automatic retry (a temporary provider error): waiting on
+                        // purpose, so it never counts toward the "assessments are not finishing" age.
+                        if (meta is not null && !string.IsNullOrEmpty(meta.NextRatingAttemptAt))
+                        {
+                            waitingForRetry++;
+                            if (TryParse(meta.NextRatingAttemptAt, out var nextAt) && (nextRetry is null || nextAt < nextRetry))
+                            {
+                                nextRetry = nextAt;
+                            }
+                            var why = string.IsNullOrWhiteSpace(meta.LastRatingError) ? "unknown" : meta.LastRatingError!;
+                            retryReasons[why] = retryReasons.TryGetValue(why, out var seen) ? seen + 1 : 1;
+                            continue;
+                        }
+
                         if (known)
                         {
                             var age = (now - submittedAt).TotalSeconds;
@@ -245,6 +285,10 @@ public sealed class PlacementOpsService(
                         if (string.Equals(first.UnusableReason, "rating_timed_out", StringComparison.Ordinal))
                         {
                             timedOut++;
+                        }
+                        else if (string.Equals(first.UnusableReason, "rating_retries_exhausted", StringComparison.Ordinal))
+                        {
+                            exhausted++;
                         }
                         else if (first.Rater != "human")
                         {
@@ -266,7 +310,11 @@ public sealed class PlacementOpsService(
             AssessedTasks30d: latencies.Count,
             MedianSeconds: Percentile(latencies, 0.5),
             P95Seconds: Percentile(latencies, 0.95),
-            TimedOutToReview30d: timedOut);
+            TimedOutToReview30d: timedOut,
+            WaitingForRetry: waitingForRetry,
+            NextRetryAt: nextRetry?.ToString("o", CultureInfo.InvariantCulture),
+            RetryReasons: retryReasons,
+            RetriesExhausted30d: exhausted);
     }
 
     // ── Traffic and media ────────────────────────────────────────────────────
@@ -364,7 +412,9 @@ public sealed class PlacementOpsService(
         var since = now.AddDays(-31);
         var rows = await db.AiUsageRecords
             .AsNoTracking()
-            .Where(r => (r.FeatureCode == AiFeatureCodes.PlacementSpeakingRate || r.FeatureCode == AiFeatureCodes.PlacementWritingRate)
+            .Where(r => (r.FeatureCode == AiFeatureCodes.PlacementSpeakingRate
+                    || r.FeatureCode == AiFeatureCodes.PlacementSpeakingListen
+                    || r.FeatureCode == AiFeatureCodes.PlacementWritingRate)
                 && r.CreatedAt >= since)
             .Select(r => new
             {
@@ -386,7 +436,8 @@ public sealed class PlacementOpsService(
         PlacementOpsCostWindow Window(DateTimeOffset from, DateTimeOffset to)
         {
             var attempts = completions.Count(t => t >= from && t < to);
-            var speaking = rows.Where(r => r.FeatureCode == AiFeatureCodes.PlacementSpeakingRate && r.CreatedAt >= from && r.CreatedAt < to)
+            var speaking = rows.Where(r => (r.FeatureCode == AiFeatureCodes.PlacementSpeakingRate || r.FeatureCode == AiFeatureCodes.PlacementSpeakingListen)
+                    && r.CreatedAt >= from && r.CreatedAt < to)
                 .Sum(r => r.CostEstimateUsd);
             var writing = rows.Where(r => r.FeatureCode == AiFeatureCodes.PlacementWritingRate && r.CreatedAt >= from && r.CreatedAt < to)
                 .Sum(r => r.CostEstimateUsd);
@@ -433,6 +484,46 @@ public sealed class PlacementOpsService(
         return Math.Round(total, 1);
     }
 
+    // ── Request tracking (owner order 2026-10-21) ────────────────────────────
+
+    private async Task<PlacementOpsTracking> BuildTrackingAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var since = now.AddDays(-30);
+        var rows = await db.AiUsageRecords
+            .AsNoTracking()
+            .Where(r => (r.FeatureCode == AiFeatureCodes.PlacementSpeakingRate
+                    || r.FeatureCode == AiFeatureCodes.PlacementSpeakingListen
+                    || r.FeatureCode == AiFeatureCodes.PlacementWritingRate)
+                && r.CreatedAt >= since)
+            .OrderByDescending(r => r.CreatedAt)
+            .Select(r => new { r.FeatureCode, r.CreatedAt, r.Outcome, r.ErrorCode, r.ErrorMessage, r.PolicyTrace })
+            .ToListAsync(ct);
+
+        var day = now.AddHours(-24);
+        var failures = rows.Where(r => r.Outcome != AiCallOutcome.Success).ToList();
+        var byReason = failures
+            .GroupBy(r => string.IsNullOrWhiteSpace(r.ErrorCode) ? "unknown" : r.ErrorCode!, StringComparer.Ordinal)
+            .OrderByDescending(g => g.Count())
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        var lastSuccess = rows.FirstOrDefault(r => r.Outcome == AiCallOutcome.Success);
+
+        return new PlacementOpsTracking(
+            Calls24h: rows.Count(r => r.CreatedAt >= day),
+            Failed24h: failures.Count(r => r.CreatedAt >= day),
+            Calls30d: rows.Count,
+            Failed30d: failures.Count,
+            FailuresByReason30d: byReason,
+            LastSuccessAt: lastSuccess?.CreatedAt.ToString("o", CultureInfo.InvariantCulture),
+            RecentFailures: failures.Take(10)
+                .Select(r => new PlacementOpsRequestFailure(
+                    r.CreatedAt.ToString("o", CultureInfo.InvariantCulture),
+                    r.FeatureCode,
+                    string.IsNullOrWhiteSpace(r.ErrorCode) ? "unknown" : r.ErrorCode!,
+                    r.ErrorMessage,
+                    r.PolicyTrace))
+                .ToList());
+    }
+
     // ── Alert rules (closure specification, section 18.3) ────────────────────
 
     private static string Minutes(double seconds) =>
@@ -443,6 +534,7 @@ public sealed class PlacementOpsService(
         PlacementOpsProcessing processing,
         PlacementOpsTraffic traffic,
         PlacementOpsCost cost,
+        PlacementOpsTracking tracking,
         DateTimeOffset now)
     {
         var alerts = new List<PlacementOpsAlert>();
@@ -494,16 +586,38 @@ public sealed class PlacementOpsService(
                 alerts.Add(new PlacementOpsAlert("placement_assessment_stuck", "critical", "Assessments are not finishing",
                     $"{processing.PendingTasks} response(s) are still waiting for their assessment; the oldest has waited {Minutes(oldest)}."));
             }
-            else if (age >= PendingWarningAge || processing.PendingTasks >= 10)
+            else if (age >= PendingWarningAge || processing.PendingTasks - processing.WaitingForRetry >= 10)
             {
                 alerts.Add(new PlacementOpsAlert("placement_assessment_slow", "warning", "Assessments are slow",
-                    $"{processing.PendingTasks} response(s) are waiting for their assessment; the oldest has waited {Minutes(oldest)}."));
+                    $"{processing.PendingTasks - processing.WaitingForRetry} response(s) are waiting for their assessment; the oldest has waited {Minutes(oldest)}."));
             }
         }
-        else if (processing.PendingTasks >= 10)
+        else if (processing.PendingTasks - processing.WaitingForRetry >= 10)
         {
             alerts.Add(new PlacementOpsAlert("placement_assessment_slow", "warning", "Assessments are queuing",
-                $"{processing.PendingTasks} response(s) are waiting for their assessment."));
+                $"{processing.PendingTasks - processing.WaitingForRetry} response(s) are waiting for their assessment."));
+        }
+
+        // (e2) Responses held for the automatic retry after a temporary provider error. They are not lost and not
+        // with a person: the rating sweep retries each one every 30 minutes (for up to a day) on its own.
+        if (processing.WaitingForRetry > 0)
+        {
+            var reasons = string.Join(", ", processing.RetryReasons.OrderByDescending(p => p.Value).Take(3).Select(p => $"{p.Key} x{p.Value}"));
+            alerts.Add(new PlacementOpsAlert("placement_provider_retrying", "warning", "Waiting for the AI provider",
+                $"{processing.WaitingForRetry} response(s) are held for an automatic retry every 30 minutes after a temporary UBAG problem ({reasons}). Next attempt: {processing.NextRetryAt ?? "soon"}. Nothing needs doing unless this does not clear."));
+        }
+        if (processing.RetriesExhausted30d > 0)
+        {
+            alerts.Add(new PlacementOpsAlert("placement_retries_exhausted", "critical", "Automatic retries ran out",
+                $"{processing.RetriesExhausted30d} response(s) in the last 30 days were still unrated after a day of automatic retries and were queued for human review. Check the UBAG provider."));
+        }
+
+        // (e3) Request tracking: placement AI calls failing in the last day.
+        if (tracking.Calls24h >= 4 && tracking.Failed24h * 4 >= tracking.Calls24h)
+        {
+            var top = tracking.FailuresByReason30d.Count == 0 ? "unknown" : tracking.FailuresByReason30d.First().Key;
+            alerts.Add(new PlacementOpsAlert("placement_ai_failures", "warning", "Placement AI calls are failing",
+                $"{tracking.Failed24h} of {tracking.Calls24h} placement AI calls failed in the last 24 hours (most common reason over 30 days: {top}). The Request tracking block lists each one with its UBAG job id."));
         }
 
         // (f) Cost per completed attempt above twice the recent stable baseline.

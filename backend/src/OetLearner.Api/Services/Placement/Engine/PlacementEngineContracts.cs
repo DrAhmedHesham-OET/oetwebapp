@@ -237,8 +237,36 @@ public interface IPlacementRatingService
     Task<PlacementProductiveRating> RateWritingAsync(PlacementWritingRatingRequest request, CancellationToken ct);
 
     /// <summary>Whether an automated rater is configured right now (for the
-    /// readiness endpoint). Cheap; no provider call.</summary>
+    /// readiness endpoint). Cheap: one model-list request to UBAG (cached for a minute), no rating call.</summary>
     Task<PlacementRatingAvailability> GetAvailabilityAsync(CancellationToken ct);
+
+    /// <summary>On-demand admin check of the rating chain through the real provider (owner order 2026-10-21).
+    /// <paramref name="stage"/> is <c>models</c> (the UBAG model list), <c>writing</c> (one Writing rating on
+    /// ChatGPT 6 Sol), <c>speaking</c> (the listening step then the rating, on <paramref name="sampleAudio"/>)
+    /// or <c>all</c>; the stages are separate requests because a browser job takes up to a minute. Writes nothing
+    /// but the usual usage rows; never runs on a schedule.</summary>
+    Task<PlacementRatingLiveCheck> RunLiveCheckAsync(string stage, byte[]? sampleAudio, string? sampleMime, CancellationToken ct);
+}
+
+/// <summary>Outcome of <see cref="IPlacementRatingService.RunLiveCheckAsync"/>. Admin API body, so plain (camelCase) names.</summary>
+public sealed class PlacementRatingLiveCheck
+{
+    public bool Ok { get; set; }
+    public string CheckedAt { get; set; } = string.Empty;
+    public string RaterModel { get; set; } = string.Empty;
+    public string ListenerModel { get; set; } = string.Empty;
+    public List<PlacementRatingLiveCheckStep> Steps { get; set; } = new();
+}
+
+public sealed class PlacementRatingLiveCheckStep
+{
+    /// <summary>facade_models | writing_rating | speaking_rating.</summary>
+    public string Name { get; set; } = string.Empty;
+    public bool Passed { get; set; }
+    public bool Skipped { get; set; }
+    public double Seconds { get; set; }
+    /// <summary>A plain sentence: what was checked and what came back (never candidate content).</summary>
+    public string Detail { get; set; } = string.Empty;
 }
 
 public sealed class PlacementRatingAvailability

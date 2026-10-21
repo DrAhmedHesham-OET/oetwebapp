@@ -292,7 +292,7 @@ internal static class AiProviderPayloadBuilder
     internal static List<object?> BuildOpenAiAudioParts(AiProviderRequest request)
     {
         var parts = new List<object?>();
-        if (!IsAudioChatModel(request.Model) || request.AudioAttachments is not { Count: > 0 }) return parts;
+        if (!(IsAudioChatModel(request.Model) || request.AudioAsChatInput) || request.AudioAttachments is not { Count: > 0 }) return parts;
 
         foreach (var audio in request.AudioAttachments)
         {

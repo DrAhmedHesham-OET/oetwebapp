@@ -118,9 +118,10 @@ any device through `GET /v1/placement/session/active`; the server's answer wins 
 | Step | Provider / model | Local or API | Notes |
 |---|---|---|---|
 | Speaking transcription | **none** | - | the original engine never transcribed (its transcription prompt was dead code); the recording goes to the rater as audio |
-| Speaking grading | **UBAG, provider row `ubag`, model ChatGPT 6 Sol (`chatgpt_web|GPT-6`)** | browser-session facade, price 0 | feature `placement.speaking.rate`; the recording is sent to the facade's audio endpoint, which attaches it to a browser job so the model listens to it; that endpoint forwards one prompt field, so the rater instructions and the task are sent together |
+| Speaking listening | **UBAG, provider row `ubag`, model Gemini (`gemini_web|3.8 Flash High`)** | browser-session facade, price 0 | feature `placement.speaking.listen`; ChatGPT cannot hear audio through UBAG (measured live 2026-10-21: "No audio recording was attached"), Gemini can. The recording is re-encoded to a small mono mp3 by ffmpeg (stdin/stdout only) and sent as an `input_audio` part; Gemini returns a structured JSON listening report (exact words, pauses, fillers, unclear words, pronunciation and delivery notes). It never rates. The report is transient: never stored or logged |
+| Speaking grading | **UBAG, provider row `ubag`, model ChatGPT 6 Sol (`chatgpt_web|GPT-6`)** | browser-session facade, price 0 | feature `placement.speaking.rate`; rates the listening report plus the measured facts (length, share of speech) against the rubric, JSON mode. Prompt version `speaking_rater@v2.2` |
 | Writing grading | **UBAG, provider row `ubag`, model ChatGPT 6 Sol (`chatgpt_web|GPT-6`)** | browser-session facade, price 0 | feature `placement.writing.rate`; a JSON-mode text call |
-| Anything unconfigured / failing | - | - | honest `pending_review` placeholder, `usable:false`, never a simulated score |
+| Anything unconfigured / failing | - | - | a TEMPORARY provider error keeps the task waiting and retried automatically every 30 minutes (section 8, "Automation"); only a task that cannot be rated for its own reasons, or that is still failing after a day, becomes the honest `pending_review` placeholder, `usable:false`, never a simulated score |
 
 Each call is one `AiUsageRecord` through the direct recorder (cost is visible per feature code in the AI usage admin).
 **Measured figures** (calls, tokens, cost per completed attempt, last 24 h / 14 days / 30 days) are on the Admin >
@@ -139,7 +140,7 @@ so recorded cost can under-count):
 | **Complete attempt** | **$0.06** | **$0.11** | **$0.23** |
 
 Only the submitted recording attempt is rated, so the two-attempt rule adds no AI cost. An admin rescore re-rates
-(one more call per task). Both costs read $0 on the usage record: UBAG's cost model is a browser session at a deliberate price of zero, so the operations card no longer raises an "unset price" note.
+(one more call per task; Speaking is two calls, the listening step and the rating). Both costs read $0 on the usage record: UBAG's cost model is a browser session at a deliberate price of zero, so the operations card no longer raises an "unset price" note.
 
 Human review is for uncertain or technical cases only: a response is queued when it is unusable or carries a
 flag other than the informational `audio_metrics_partial` (every browser recording has it, because webm / mp4 can only be
@@ -317,13 +318,17 @@ the inventory ("waiting for audio"), but candidates are served the pilot content
   `Retention days` (7-730, default 90; env fallback `Features:PlacementRetentionDays`). Keep `BetaOnly` on until the
   owner's real-device UAT passes. **Beta only defaults to OFF** at the server: enabling the test without it opens it to
   every learner. Setting `Enabled` off is the instant kill switch (the routes answer 404 within about 30 seconds).
-- **Automated rating (owner order 2026-10-21):** Speaking and Writing are both rated by the `ubag` provider row with the
-  ChatGPT 6 Sol model (`chatgpt_web|GPT-6`); no Gemini key is involved any more. The `ubag` row must be active with its key
-  (the `UBAG_OET_PAT` token) in Admin > AI providers. Admin > Placement shows "Automated rating On / Partial / Off".
-  Without it every Speaking / Writing response is queued for human review (never scored by guesswork). The browser job
-  takes roughly 10-60 seconds; the rating already runs in the background, and the 12-minute restart and 30-minute
-  `rating_timed_out` rules still bound it. Not tested: the Speaking audio path through the facade is unproven
-  until the first real recording is rated (a reply that is not a rating object is queued for a person, never scored).
+- **Automated rating (owner order 2026-10-21):** Speaking and Writing are rated by ChatGPT 6 Sol (`chatgpt_web|GPT-6`) on the
+  `ubag` provider row; no Gemini API key is involved any more. For Speaking, UBAG's Gemini first listens (section 5). The `ubag`
+  row must be active with its key (the `UBAG_OET_PAT` token) in Admin > AI providers. Admin > Placement shows "Automated rating
+  On / Partial / Off" (it also needs UBAG to answer and to offer both models). While it is off or UBAG is down, responses wait and
+  are retried automatically (below); nothing is ever scored by guesswork. A browser job takes roughly 10-60 seconds and the rating
+  runs in the background. Not tested: run the Rating check on the Operations card after a deploy; the chain was proven by hand
+  against live UBAG on 2026-10-21 (Gemini listened to a clip and returned a correct report in 47 seconds, Sol returned valid
+  rating JSON in 18 seconds), not through the deployed code.
+- **Automation of every UBAG task (owner order 2026-10-21).** Every Speaking and Writing rating is held in the session store until it is done; nothing is lost if a process dies. A **temporary** UBAG error (busy 429/503, unreachable, a failed or empty browser job, a timeout, a refused token, a missing model, the control plane saying not now) never sends the response to a person: the task stays "being assessed", the failure is recorded (`task_meta`: `rating_attempts`, `last_rating_error`, `next_rating_attempt_at`) and the rating sweep (every 2 minutes) starts the next automatic attempt when `next_rating_attempt_at` is due, **every 30 minutes**. Inside one attempt a failure that proves the browser job never finished (busy, failed job, empty reply) gets one quick second try after 20 seconds; a timeout is never replayed inside the attempt because the job may still be running. The status poll does not start attempts for a held task, so the 30-minute rhythm holds. After **24 hours** (48 attempts) a task that still cannot be rated is queued for a person with the reason `rating_retries_exhausted`; an unreadable recording (`audio_unreadable`), an empty recording or a non-English one go to a person at once, because retrying cannot change them. Admin > Placement > Operations shows how many responses are held, when the next attempt is due and the last error of each, and raises `placement_provider_retrying` (warning) and `placement_retries_exhausted` (critical).
+- **Request tracking.** Every physical provider call is one `AiUsageRecord` (feature `placement.speaking.listen`, `placement.speaking.rate`, `placement.writing.rate`); success rows carry the UBAG job id and the attempt in the policy trace (`placement.rate;try=1;ubag_job=job_000000001315`), failure rows carry the classified reason (`ubag_overloaded`, `ubag_timeout`, `ubag_unreachable`, `ubag_job_failed`, `ubag_empty_reply`, `ubag_auth`, `ubag_model_unavailable`, `ubag_not_configured`, `ubag_rejected`, `ubag_bad_reply`, `ai_control_plane_refused`, `ubag_error`) and one safe sentence, never a body, prompt or credential. The Operations card has an "AI request tracking" block (calls and failures over 24 hours and 30 days, failures by reason, the last 10 failures with their trace) and the alert `placement_ai_failures`. A job id opens in UBAG at `GET /v1/jobs/{id}`.
+- **Rating check (admin click only).** Operations > "Rating check" runs one stage through the real provider: `models` (the UBAG model list, no browser job), `writing` (one Writing rating), `speaking` (one approved sample clip: listen, then rate). `POST /v1/admin/placement/rating/live-check?stage=...`; audited, rate limited, never on a schedule and never in CI.
 - **Assessment processing:** a submission is stored first and rated in the background. `submitted_at` is stored per task;
   the rating sweep (every 2 minutes) restarts a task that has no rating after 12 minutes and queues it for a person after
   30 minutes (`rating_timed_out`), so nothing is "being assessed" for ever. The operations card shows pending tasks, the
