@@ -76,7 +76,8 @@ public interface IGeminiAudioTranscriber
 
 public sealed class GeminiAudioTranscriber(
     IAiProviderRegistry registry,
-    IHttpClientFactory httpClientFactory) : IGeminiAudioTranscriber
+    IHttpClientFactory httpClientFactory,
+    ILogger<GeminiAudioTranscriber> logger) : IGeminiAudioTranscriber
 {
     /// <summary>The registry row of the owner's Gemini route (the same row the Writing grading fallback uses).</summary>
     public const string Provider = "gemini-text";
@@ -171,6 +172,8 @@ public sealed class GeminiAudioTranscriber(
         if (string.IsNullOrWhiteSpace(apiKey)) return Array.Empty<string>();
 
         var found = new List<(double Version, bool Lite, string Id)>();
+        var everyName = new List<string>();
+        var status = "not_requested";
         try
         {
             var client = httpClientFactory.CreateClient("GeminiNativeClient");
@@ -178,6 +181,7 @@ public sealed class GeminiAudioTranscriber(
             using var request = new HttpRequestMessage(HttpMethod.Get, "models?pageSize=200");
             request.Headers.TryAddWithoutValidation("x-goog-api-key", apiKey);
             using var response = await client.SendAsync(request, ct);
+            status = ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture);
             if (response.IsSuccessStatusCode)
             {
                 using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
@@ -186,7 +190,9 @@ public sealed class GeminiAudioTranscriber(
                     foreach (var model in models.EnumerateArray())
                     {
                         if (!model.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String) continue;
-                        var match = UsableModelName.Match(name.GetString() ?? string.Empty);
+                        var fullName = name.GetString() ?? string.Empty;
+                        if (SupportsGenerateContent(model)) everyName.Add(fullName);
+                        var match = UsableModelName.Match(fullName);
                         if (!match.Success || !SupportsGenerateContent(model)) continue;
                         if (!double.TryParse(match.Groups["v"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var version)) continue;
                         found.Add((version, match.Groups["lite"].Success, match.Groups["id"].Value));
@@ -197,7 +203,16 @@ public sealed class GeminiAudioTranscriber(
         catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             // Discovery is a convenience; with no list the provider row's model is the only candidate.
+            status = ex.GetType().Name;
         }
+
+        // Logged at Warning so it is visible at the production log level: it is the only way to see what the key can use.
+        logger.LogWarning(
+            "{Event} status={Status} generateContent={Names} usable={Usable}",
+            "gemini.models.discovered",
+            status,
+            string.Join(',', everyName.Select(n => n.StartsWith("models/", StringComparison.Ordinal) ? n[7..] : n).Take(60)),
+            string.Join(',', found.Select(m => m.Id)));
 
         var ordered = found
             .OrderBy(m => m.Lite)

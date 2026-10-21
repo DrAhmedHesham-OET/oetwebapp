@@ -51,7 +51,7 @@ public sealed class ListeningScriptPdfService(
     internal const string RenderedAction = "listening.script.pdf_rendered";
 
     /// <summary>Bump when the layout changes, so every PDF is rendered again.</summary>
-    internal const int PdfRevision = 1;
+    internal const int PdfRevision = 2;
 
     /// <summary>The recovery brief covers Atlas 8 onward (8 is cleaned, 9 has no Part C Extract 2, 10-15 were missing).</summary>
     private const int FirstAtlasNumber = 8;
@@ -194,7 +194,10 @@ public sealed class ListeningScriptPdfService(
                 page.Size(PageSizes.A4);
                 page.MarginHorizontal(46);
                 page.MarginVertical(50);
-                page.DefaultTextStyle(t => t.FontSize(10.5f).FontFamily("Lato").LineHeight(1.35f));
+                // Ligatures off: with them on, the font draws "ti" and "tt" as single glyphs that the PDF text layer cannot map
+                // back, so copied or searched text lost those letters ("Prac ce", "ques ons"). The page looks the same.
+                page.DefaultTextStyle(t => t.FontSize(10.5f).FontFamily("Lato").LineHeight(1.35f)
+                    .DisableFontFeature("clig").DisableFontFeature("liga"));
 
                 page.Header().Column(col =>
                 {
