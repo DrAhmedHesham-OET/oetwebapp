@@ -279,6 +279,15 @@ function ProcessingGroup({ processing }: { processing: PlacementOpsProcessing | 
             }
           />
           <Stat
+            label="Sent to a person"
+            value={
+              processing.humanReviewRate30dPercent === null
+                ? NO_VALUE
+                : `${formatPercent(processing.humanReviewRate30dPercent)} (${formatInt(processing.humanReviewTasks30d)} of ${formatInt(processing.ratedTasks30d)})`
+            }
+            hint="Human-review rate of rated responses, last 30 days"
+          />
+          <Stat
             label="Retries ran out"
             value={formatInt(processing.retriesExhausted30d)}
             tone={processing.retriesExhausted30d !== null && processing.retriesExhausted30d > 0 ? 'bad' : 'default'}
@@ -409,6 +418,50 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
             />
             <Stat label="Last successful call" value={tracking.lastSuccessAt ? formatTime(tracking.lastSuccessAt) : NO_VALUE} />
           </dl>
+          {tracking.summary ? (
+            <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <Stat label="UBAG Speaking success" value={formatPercent(tracking.summary.ubagSpeakingSuccessRate30dPercent)} hint="Listening step and rating, 30 days" />
+              <Stat label="UBAG Writing success" value={formatPercent(tracking.summary.ubagWritingSuccessRate30dPercent)} hint="30 days" />
+              <Stat label="Writing fallback share" value={formatPercent(tracking.summary.writingFallbackRate30dPercent)} hint="Ratings served by DeepSeek (OpenCode)" />
+              <Stat label="Speaking fallback share" value={formatPercent(tracking.summary.speakingFallbackRate30dPercent)} hint="Ratings served by the audio fallback" />
+              <Stat
+                label="OpenCode usage"
+                value={`${formatInt(tracking.summary.openCodeCalls30d)} calls · ${formatInt(tracking.summary.openCodeTokens30d)} tokens`}
+                hint={`Last 24 hours: ${formatInt(tracking.summary.openCodeCalls24h)} calls · ${formatUsd(tracking.summary.openCodeCostUsd30d)} in 30 days`}
+              />
+            </dl>
+          ) : null}
+          {tracking.routes.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[700px] border-collapse text-sm">
+                <caption className="sr-only">Placement AI calls by provider route</caption>
+                <thead>
+                  <tr className="border-b border-border text-left text-xs text-muted">
+                    <th scope="col" className="py-1.5 pr-3 font-medium">Route</th>
+                    <th scope="col" className="px-2 py-1.5 text-right font-medium">Calls (30 d)</th>
+                    <th scope="col" className="px-2 py-1.5 text-right font-medium">Success (30 d)</th>
+                    <th scope="col" className="px-2 py-1.5 text-right font-medium">Success (24 h)</th>
+                    <th scope="col" className="px-2 py-1.5 text-right font-medium">Median</th>
+                    <th scope="col" className="px-2 py-1.5 text-right font-medium">95th pct</th>
+                    <th scope="col" className="py-1.5 pl-2 text-right font-medium">Tokens</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tracking.routes.map((route) => (
+                    <tr key={route.route} className="border-b border-border last:border-0">
+                      <th scope="row" className="py-1.5 pr-3 text-left font-medium text-navy">{route.label}</th>
+                      <td className="px-2 py-1.5 text-right tabular-nums text-muted">{formatInt(route.calls30d)}</td>
+                      <td className="px-2 py-1.5 text-right tabular-nums text-muted">{formatPercent(route.successRate30dPercent)}</td>
+                      <td className="px-2 py-1.5 text-right tabular-nums text-muted">{formatPercent(route.successRate24hPercent)}</td>
+                      <td className="px-2 py-1.5 text-right tabular-nums text-muted">{route.medianMs === null ? NO_VALUE : formatDuration(route.medianMs / 1000)}</td>
+                      <td className="px-2 py-1.5 text-right tabular-nums text-muted">{route.p95Ms === null ? NO_VALUE : formatDuration(route.p95Ms / 1000)}</td>
+                      <td className="py-1.5 pl-2 text-right tabular-nums text-muted">{formatInt(route.tokens30d)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
           <CountList title="Failures by reason (30 days)" counts={tracking.failuresByReason30d} limit={8} />
           {tracking.recentFailures.length === 0 ? (
             <p className="flex items-center gap-2 text-sm text-success-strong">
@@ -455,13 +508,17 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
 const CHECK_STAGES: Array<{ stage: PlacementLiveCheckStage; label: string; hint: string }> = [
   { stage: 'models', label: 'Check UBAG', hint: 'Lists the UBAG models. No browser job.' },
   { stage: 'writing', label: 'Check Writing rating', hint: 'One real Writing rating on ChatGPT 6 Sol (about 20 seconds).' },
+  { stage: 'fallback', label: 'Check Writing fallback', hint: 'One real Writing rating by DeepSeek V4.1 Flash on the OpenCode subscription.' },
   { stage: 'speaking', label: 'Check Speaking rating', hint: 'One real Speaking rating: Gemini listens, ChatGPT 6 Sol rates (about 1 to 2 minutes).' },
+  { stage: 'audio', label: 'Check Speaking audio fallback', hint: 'One real Speaking rating by the paid audio-capable fallback (needs its key).' },
 ];
 
 const CHECK_STEP_LABEL: Record<string, string> = {
   facade_models: 'UBAG and its models',
   writing_rating: 'Writing rating',
+  writing_fallback_rating: 'Writing fallback (DeepSeek)',
   speaking_rating: 'Speaking rating',
+  speaking_audio_fallback_rating: 'Speaking audio fallback',
 };
 
 /**

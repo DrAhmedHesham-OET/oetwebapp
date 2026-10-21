@@ -48,7 +48,12 @@ public sealed record PlacementOpsProcessing(
     int WaitingForRetry,
     string? NextRetryAt,
     IReadOnlyDictionary<string, int> RetryReasons,
-    int RetriesExhausted30d);
+    int RetriesExhausted30d,
+    // Of the responses rated in the last 30 days, how many ended with a person (an unusable or pending-review
+    // first rating, or a rating queued for review) and what share of the total that is.
+    int RatedTasks30d,
+    int HumanReviewTasks30d,
+    double? HumanReviewRate30dPercent);
 
 public sealed record PlacementOpsRequestFailure(string At, string Feature, string Code, string? Message, string? Trace);
 
@@ -61,7 +66,36 @@ public sealed record PlacementOpsTracking(
     int Failed30d,
     IReadOnlyDictionary<string, int> FailuresByReason30d,
     string? LastSuccessAt,
-    IReadOnlyList<PlacementOpsRequestFailure> RecentFailures);
+    IReadOnlyList<PlacementOpsRequestFailure> RecentFailures,
+    IReadOnlyList<PlacementOpsRouteStat> Routes,
+    PlacementOpsRouteSummary Summary);
+
+/// <summary>One provider route (a feature on a provider): its calls, success rate, latency, tokens and cost.</summary>
+public sealed record PlacementOpsRouteStat(
+    string Route,
+    string Label,
+    string Provider,
+    int Calls30d,
+    int Succeeded30d,
+    double? SuccessRate30dPercent,
+    int Calls24h,
+    int Succeeded24h,
+    double? SuccessRate24hPercent,
+    int? MedianMs,
+    int? P95Ms,
+    long Tokens30d,
+    decimal CostUsd30d);
+
+/// <summary>The headline monitoring figures the owner asked for (order of 2026-10-21).</summary>
+public sealed record PlacementOpsRouteSummary(
+    double? UbagSpeakingSuccessRate30dPercent,
+    double? UbagWritingSuccessRate30dPercent,
+    double? WritingFallbackRate30dPercent,
+    double? SpeakingFallbackRate30dPercent,
+    int OpenCodeCalls30d,
+    long OpenCodeTokens30d,
+    decimal OpenCodeCostUsd30d,
+    int OpenCodeCalls24h);
 
 public sealed record PlacementOpsTraffic(
     int Requests10m,
@@ -230,6 +264,8 @@ public sealed class PlacementOpsService(
         double? oldest = null;
         var latencies = new List<double>();
         var timedOut = 0;
+        var rated = 0;
+        var toPerson = 0;
         var waitingForRetry = 0;
         var exhausted = 0;
         DateTimeOffset? nextRetry = null;
@@ -280,6 +316,11 @@ public sealed class PlacementOpsService(
 
                     // The first rating of the task is the automated assessment; later ones are staff re-scores.
                     var first = ratings.OrderBy(r => r.CreatedAt, StringComparer.Ordinal).First();
+                    rated++;
+                    if (first.Rater == "pending_review" || !first.Usable || first.HumanReviewStatus == "queued")
+                    {
+                        toPerson++;
+                    }
                     if (TryParse(first.CreatedAt, out var ratedAt))
                     {
                         if (string.Equals(first.UnusableReason, "rating_timed_out", StringComparison.Ordinal))
@@ -314,7 +355,10 @@ public sealed class PlacementOpsService(
             WaitingForRetry: waitingForRetry,
             NextRetryAt: nextRetry?.ToString("o", CultureInfo.InvariantCulture),
             RetryReasons: retryReasons,
-            RetriesExhausted30d: exhausted);
+            RetriesExhausted30d: exhausted,
+            RatedTasks30d: rated,
+            HumanReviewTasks30d: toPerson,
+            HumanReviewRate30dPercent: rated == 0 ? null : Math.Round(100.0 * toPerson / rated, 1));
     }
 
     // ── Traffic and media ────────────────────────────────────────────────────
@@ -496,7 +540,11 @@ public sealed class PlacementOpsService(
                     || r.FeatureCode == AiFeatureCodes.PlacementWritingRate)
                 && r.CreatedAt >= since)
             .OrderByDescending(r => r.CreatedAt)
-            .Select(r => new { r.FeatureCode, r.CreatedAt, r.Outcome, r.ErrorCode, r.ErrorMessage, r.PolicyTrace })
+            .Select(r => new
+            {
+                r.FeatureCode, r.ProviderId, r.CreatedAt, r.Outcome, r.ErrorCode, r.ErrorMessage, r.PolicyTrace,
+                r.LatencyMs, r.PromptTokens, r.CompletionTokens, r.CostEstimateUsd,
+            })
             .ToListAsync(ct);
 
         var day = now.AddHours(-24);
@@ -506,6 +554,53 @@ public sealed class PlacementOpsService(
             .OrderByDescending(g => g.Count())
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         var lastSuccess = rows.FirstOrDefault(r => r.Outcome == AiCallOutcome.Success);
+
+        // Per route: the same feature served by different providers is different rows, so the fallback share and the
+        // success rate of the zero-cost primary are both readable.
+        (string Route, string Label, string Feature, string Provider)[] definitions =
+        [
+            ("speaking_listen_ubag", "Speaking: Gemini listens (UBAG)", AiFeatureCodes.PlacementSpeakingListen, PlacementRatingService.SpeakingProviderCode),
+            ("speaking_rate_ubag", "Speaking: ChatGPT 6 Sol rates (UBAG)", AiFeatureCodes.PlacementSpeakingRate, PlacementRatingService.SpeakingProviderCode),
+            ("speaking_audio_fallback", "Speaking: audio fallback (Gemini native)", AiFeatureCodes.PlacementSpeakingRate, PlacementRatingService.SpeakingAudioFallbackProviderCode),
+            ("writing_ubag", "Writing: ChatGPT 6 Sol (UBAG)", AiFeatureCodes.PlacementWritingRate, PlacementRatingService.WritingProviderCode),
+            ("writing_fallback", "Writing: DeepSeek V4.1 Flash (OpenCode)", AiFeatureCodes.PlacementWritingRate, PlacementRatingService.WritingFallbackProviderCode),
+        ];
+        double? Rate(int part, int whole) => whole == 0 ? null : Math.Round(100.0 * part / whole, 1);
+        var routeStats = new List<PlacementOpsRouteStat>();
+        foreach (var definition in definitions)
+        {
+            var set = rows.Where(r => r.FeatureCode == definition.Feature
+                && string.Equals(r.ProviderId, definition.Provider, StringComparison.OrdinalIgnoreCase)).ToList();
+            var ok = set.Where(r => r.Outcome == AiCallOutcome.Success).ToList();
+            var set24 = set.Where(r => r.CreatedAt >= day).ToList();
+            var latencies = ok.Select(r => (double)r.LatencyMs).OrderBy(x => x).ToList();
+            routeStats.Add(new PlacementOpsRouteStat(
+                definition.Route, definition.Label, definition.Provider,
+                set.Count, ok.Count, Rate(ok.Count, set.Count),
+                set24.Count, set24.Count(r => r.Outcome == AiCallOutcome.Success), Rate(set24.Count(r => r.Outcome == AiCallOutcome.Success), set24.Count),
+                Percentile(latencies, 0.5), Percentile(latencies, 0.95),
+                set.Sum(r => (long)r.PromptTokens + r.CompletionTokens),
+                Math.Round(set.Sum(r => r.CostEstimateUsd), 4)));
+        }
+        PlacementOpsRouteStat RouteOf(string key) => routeStats.First(r => r.Route == key);
+        double? Combined(params string[] keys)
+        {
+            var calls = keys.Sum(k => RouteOf(k).Calls30d);
+            var good = keys.Sum(k => RouteOf(k).Succeeded30d);
+            return Rate(good, calls);
+        }
+        double? FallbackShare(string primary, string fallback)
+        {
+            var whole = RouteOf(primary).Succeeded30d + RouteOf(fallback).Succeeded30d;
+            return Rate(RouteOf(fallback).Succeeded30d, whole);
+        }
+        var openCode = RouteOf("writing_fallback");
+        var summary = new PlacementOpsRouteSummary(
+            Combined("speaking_listen_ubag", "speaking_rate_ubag"),
+            Combined("writing_ubag"),
+            FallbackShare("writing_ubag", "writing_fallback"),
+            FallbackShare("speaking_rate_ubag", "speaking_audio_fallback"),
+            openCode.Calls30d, openCode.Tokens30d, openCode.CostUsd30d, openCode.Calls24h);
 
         return new PlacementOpsTracking(
             Calls24h: rows.Count(r => r.CreatedAt >= day),
@@ -521,7 +616,9 @@ public sealed class PlacementOpsService(
                     string.IsNullOrWhiteSpace(r.ErrorCode) ? "unknown" : r.ErrorCode!,
                     r.ErrorMessage,
                     r.PolicyTrace))
-                .ToList());
+                .ToList(),
+            Routes: routeStats,
+            Summary: summary);
     }
 
     // ── Alert rules (closure specification, section 18.3) ────────────────────

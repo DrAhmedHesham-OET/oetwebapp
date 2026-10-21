@@ -939,6 +939,10 @@ export interface PlacementOpsProcessing {
   retryReasons: Record<string, number>;
   /** Responses still unrated after a whole day of automatic retries, queued for a person (30 days). */
   retriesExhausted30d: number | null;
+  /** Responses rated in the last 30 days, and how many ended with a person (unusable, pending review or queued). */
+  ratedTasks30d: number | null;
+  humanReviewTasks30d: number | null;
+  humanReviewRate30dPercent: number | null;
 }
 
 export interface PlacementOpsRequestFailure {
@@ -959,6 +963,37 @@ export interface PlacementOpsTracking {
   failuresByReason30d: Record<string, number>;
   lastSuccessAt: string | null;
   recentFailures: PlacementOpsRequestFailure[];
+  /** Per provider route: calls, success rate, latency, tokens and cost. */
+  routes: PlacementOpsRouteStat[];
+  summary: PlacementOpsRouteSummary | null;
+}
+
+export interface PlacementOpsRouteStat {
+  route: string;
+  label: string;
+  provider: string;
+  calls30d: number | null;
+  succeeded30d: number | null;
+  successRate30dPercent: number | null;
+  calls24h: number | null;
+  succeeded24h: number | null;
+  successRate24hPercent: number | null;
+  medianMs: number | null;
+  p95Ms: number | null;
+  tokens30d: number | null;
+  costUsd30d: number | null;
+}
+
+/** The headline monitoring figures: UBAG success rates, fallback shares and OpenCode usage. */
+export interface PlacementOpsRouteSummary {
+  ubagSpeakingSuccessRate30dPercent: number | null;
+  ubagWritingSuccessRate30dPercent: number | null;
+  writingFallbackRate30dPercent: number | null;
+  speakingFallbackRate30dPercent: number | null;
+  openCodeCalls30d: number | null;
+  openCodeTokens30d: number | null;
+  openCodeCostUsd30d: number | null;
+  openCodeCalls24h: number | null;
 }
 
 export interface PlacementOpsTraffic {
@@ -1058,6 +1093,9 @@ function toOpsProcessing(row: ApiRecord): PlacementOpsProcessing {
     nextRetryAt: toNullableString(row.nextRetryAt),
     retryReasons: toCountMap(row.retryReasons),
     retriesExhausted30d: toNumberOrNull(row.retriesExhausted30d),
+    ratedTasks30d: toNumberOrNull(row.ratedTasks30d),
+    humanReviewTasks30d: toNumberOrNull(row.humanReviewTasks30d),
+    humanReviewRate30dPercent: toNumberOrNull(row.humanReviewRate30dPercent),
   };
 }
 
@@ -1076,6 +1114,31 @@ function toOpsTracking(row: ApiRecord): PlacementOpsTracking {
       message: toNullableString(failure.message),
       trace: toNullableString(failure.trace),
     })),
+    routes: toRecordRows(row.routes).map((route) => ({
+      route: toText(route.route),
+      label: toText(route.label),
+      provider: toText(route.provider),
+      calls30d: toNumberOrNull(route.calls30d),
+      succeeded30d: toNumberOrNull(route.succeeded30d),
+      successRate30dPercent: toNumberOrNull(route.successRate30dPercent),
+      calls24h: toNumberOrNull(route.calls24h),
+      succeeded24h: toNumberOrNull(route.succeeded24h),
+      successRate24hPercent: toNumberOrNull(route.successRate24hPercent),
+      medianMs: toNumberOrNull(route.medianMs),
+      p95Ms: toNumberOrNull(route.p95Ms),
+      tokens30d: toNumberOrNull(route.tokens30d),
+      costUsd30d: toNumberOrNull(route.costUsd30d),
+    })),
+    summary: ((summary) => summary ? {
+      ubagSpeakingSuccessRate30dPercent: toNumberOrNull(summary.ubagSpeakingSuccessRate30dPercent),
+      ubagWritingSuccessRate30dPercent: toNumberOrNull(summary.ubagWritingSuccessRate30dPercent),
+      writingFallbackRate30dPercent: toNumberOrNull(summary.writingFallbackRate30dPercent),
+      speakingFallbackRate30dPercent: toNumberOrNull(summary.speakingFallbackRate30dPercent),
+      openCodeCalls30d: toNumberOrNull(summary.openCodeCalls30d),
+      openCodeTokens30d: toNumberOrNull(summary.openCodeTokens30d),
+      openCodeCostUsd30d: toNumberOrNull(summary.openCodeCostUsd30d),
+      openCodeCalls24h: toNumberOrNull(summary.openCodeCalls24h),
+    } : null)(toSectionRecord(row.summary)),
   };
 }
 
@@ -1156,7 +1219,7 @@ export async function fetchPlacementOps(): Promise<PlacementOpsSnapshot> {
 
 // ── Rating live check (owner order 2026-10-21) ───────────────────────
 
-export type PlacementLiveCheckStage = 'models' | 'writing' | 'speaking';
+export type PlacementLiveCheckStage = 'models' | 'writing' | 'fallback' | 'speaking' | 'audio';
 
 export interface PlacementLiveCheckStep {
   /** facade_models | writing_rating | speaking_rating. */

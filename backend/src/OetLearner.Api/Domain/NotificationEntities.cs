@@ -165,7 +165,12 @@ public enum NotificationEventKey
     // record; LearnerAccessGrantedEmail is the ONE transactional email shared by every item activated together
     // (in-app off, so the feed shows each item exactly once). Appended last so no stored value shifts.
     LearnerAccessGranted,
-    LearnerAccessGrantedEmail
+    LearnerAccessGrantedEmail,
+
+    // Placement test result ready (owner order 2026-10-21): the candidate may leave while Speaking and Writing are
+    // assessed; when the last rating lands the finished result is stored and this tells them. Appended last so no
+    // stored value shifts.
+    LearnerPlacementResultReady
 }
 
 public enum NotificationChannel

@@ -1179,6 +1179,55 @@ public sealed partial class PlacementProductiveService
         if (added)
         {
             await PushRatingFlagAsync(sessionId, taskId, module, rating, ct);
+            await FinalizeIfAssessedAsync(sessionId, ct);
+        }
+    }
+
+    /// <summary>When the last submitted task has its rating, store the candidate's finished result in the history
+    /// (the dashboard and history read it) and send the result-ready notification, so a candidate who left the page
+    /// finds the result without opening it first (owner order 2026-10-21). Idempotent: a finished result is stored
+    /// as it is, and the notification is deduplicated per session. Never throws: the rating is already saved.</summary>
+    private async Task FinalizeIfAssessedAsync(string sessionId, CancellationToken ct)
+    {
+        try
+        {
+            var loaded = await _store.GetAsync(sessionId, ct);
+            if (loaded is null)
+            {
+                return;
+            }
+            var session = loaded.Session;
+            var complete = session.SpkState.Status == "complete" && session.WrtState.Status == "complete";
+            if (!complete || PendingTaskIds(session.SpkState).Count > 0 || PendingTaskIds(session.WrtState).Count > 0)
+            {
+                return;
+            }
+
+            var report = await ComputeFullResultAsync(sessionId, ct);
+            if (report.Processing)
+            {
+                return;
+            }
+
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<OetLearner.Api.Data.LearnerDbContext>();
+            using var document = System.Text.Json.JsonSerializer.SerializeToDocument(report, PlacementJson.Options);
+            await PlacementResultStore.UpsertAsync(db, session.CandidateUid, sessionId, document.RootElement, ct);
+
+            var notifications = scope.ServiceProvider.GetRequiredService<NotificationService>();
+            await notifications.CreateForLearnerAsync(
+                OetLearner.Api.Domain.NotificationEventKey.LearnerPlacementResultReady,
+                session.CandidateUid,
+                "placement_result",
+                sessionId,
+                "result",
+                new Dictionary<string, object?> { ["actionPath"] = "/placement-test/history" },
+                ct);
+            _logger.LogInformation("Placement result stored and the candidate notified for session {SessionId}.", sessionId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Could not store the finished placement result or notify the candidate for session {SessionId}; it appears when they next open it.", sessionId);
         }
     }
 
@@ -1410,6 +1459,7 @@ public sealed partial class PlacementProductiveService
         {
             _logger.LogWarning("Placement rating timed out for session {SessionId} task {TaskId}; queued for human review", session.SessionId, taskId);
             await PushRatingFlagAsync(session.SessionId, taskId, module, rating, ct);
+            await FinalizeIfAssessedAsync(session.SessionId, ct);
         }
         return added;
     }
@@ -1494,6 +1544,7 @@ public sealed partial class PlacementProductiveService
             AudioBytes = audio,
             AudioMime = mime,
             Metrics = metrics,
+            PriorFailedAttempts = spk.TaskMeta.TryGetValue(taskId, out var attemptMeta) ? attemptMeta.RatingAttempts : 0,
         };
         return await _ratingService.RateSpeakingAsync(request, ct);
     }

@@ -615,9 +615,9 @@ public static class PlacementEndpoints
             string? stage, CancellationToken ct) =>
         {
             var wanted = (stage ?? "models").Trim().ToLowerInvariant();
-            if (wanted is not ("models" or "writing" or "speaking" or "all"))
+            if (wanted is not ("models" or "writing" or "fallback" or "speaking" or "audio" or "all"))
             {
-                throw ApiException.Validation("placement_live_check_stage", "The stage must be models, writing, speaking or all.");
+                throw ApiException.Validation("placement_live_check_stage", "The stage must be models, writing, fallback, speaking, audio or all.");
             }
             var result = await gateway.RunRatingLiveCheckAsync(wanted, ct);
             AddPlacementAuditEvent(db, http, "PlacementRatingLiveCheck", "PlacementRating", wanted,
@@ -901,68 +901,11 @@ public static class PlacementEndpoints
     private static string Iso(DateTimeOffset value)
         => value.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
 
-    /// <summary>Persist (or refresh) the OET-owned result history row for a
-    /// completed placement session.</summary>
-    private static async Task UpsertPlacementResultAsync(
+    /// <summary>Persist (or refresh) the OET-owned result history row for a completed placement session
+    /// (shared with the rating pipeline, which also writes it when the last rating lands).</summary>
+    private static Task UpsertPlacementResultAsync(
         LearnerDbContext db, string learnerId, string sessionId, JsonElement report, CancellationToken ct)
-    {
-        var resultJson = report.GetRawText();
-        var allSkillsMeasured = true;
-        if (report.TryGetProperty("skills", out var skills) && skills.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var skill in skills.EnumerateArray())
-            {
-                if (skill.TryGetProperty("status", out var status)
-                    && !string.Equals(status.GetString(), "measured", StringComparison.Ordinal))
-                {
-                    allSkillsMeasured = false;
-                    break;
-                }
-            }
-        }
-        // A report whose Speaking or Writing is still being assessed is stored as
-        // "processing" and replaced by the final report the next time the full
-        // result is read.
-        var processing = report.TryGetProperty("processing", out var proc) && proc.ValueKind == JsonValueKind.True;
-
-        // The routing-ruleset version the attempt was measured under rides on the
-        // report; older reports fall back to the wording version.
-        var rulesetVersion = StringProperty(report, "rulesetVersion")
-            ?? StringProperty(report, "wordingVersion")
-            ?? StringProperty(report, "wording_version")
-            ?? "unknown";
-        if (rulesetVersion.Length > 32)
-        {
-            rulesetVersion = rulesetVersion.Substring(0, 32);
-        }
-
-        var rowStatus = processing ? "processing" : allSkillsMeasured ? "completed" : "partial";
-        var now = DateTime.UtcNow;
-        var existing = await db.PlacementResults
-            .SingleOrDefaultAsync(r => r.SessionId == sessionId, ct);
-        if (existing is not null)
-        {
-            existing.ResultJson = resultJson;
-            existing.RulesetVersion = rulesetVersion;
-            existing.Status = rowStatus;
-            existing.UpdatedAt = now;
-        }
-        else
-        {
-            db.PlacementResults.Add(new PlacementResult
-            {
-                Id = $"place_{Guid.NewGuid():N}",
-                LearnerUserId = learnerId,
-                SessionId = sessionId,
-                RulesetVersion = rulesetVersion,
-                ResultJson = resultJson,
-                Status = rowStatus,
-                CreatedAt = now,
-                UpdatedAt = now,
-            });
-        }
-        await db.SaveChangesAsync(ct);
-    }
+        => PlacementResultStore.UpsertAsync(db, learnerId, sessionId, report, ct);
 
     private static string? StringProperty(JsonElement element, string name)
         => element.ValueKind == JsonValueKind.Object

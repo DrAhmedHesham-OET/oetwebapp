@@ -209,6 +209,9 @@ public sealed class PlacementSpeakingRatingRequest
     public string PromptText { get; set; } = string.Empty;
     public string? AudioScript { get; set; }
     public byte[]? AudioBytes { get; set; }
+    /// <summary>How many earlier automatic attempts at this task ended in a temporary provider error. The paid
+    /// audio-capable model is only used once this reaches PlacementRatingService.SpeakingAudioFallbackAfterFailedAttempts.</summary>
+    public int PriorFailedAttempts { get; set; }
     /// <summary>"audio/wav" | "audio/mp4" | "audio/webm" | "application/octet-stream".</summary>
     public string AudioMime { get; set; } = "application/octet-stream";
     public PlacementAudioMetrics Metrics { get; set; } = new();

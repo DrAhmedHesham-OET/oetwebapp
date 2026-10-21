@@ -179,6 +179,7 @@ public static class NotificationCatalog
             // Candidate access confirmation: the headline / subject are built from the saved catalogue name by the activation service.
             NotificationEventKey.LearnerAccessGranted => ReadToken(tokens, "headline", "Your access is now active"),
             NotificationEventKey.LearnerAccessGrantedEmail => ReadToken(tokens, "subject", "Your Access Is Ready | OET with Dr Ahmed Hesham"),
+            NotificationEventKey.LearnerPlacementResultReady => "Your placement test result is ready",
             _ when Entries.TryGetValue(key, out var entry) => entry.Label,
             _ => "Notification update"
         };
@@ -253,6 +254,7 @@ public static class NotificationCatalog
             NotificationEventKey.TutorFeedbackReceivedDigest => $"Daily summary: you received {ReadToken(tokens, "feedbackCount", "new")} learner feedback responses across your classes in the last 24 hours.",
             NotificationEventKey.LearnerAccessGranted => ReadToken(tokens, "message", "Your new access has been added to your account and is ready to use."),
             NotificationEventKey.LearnerAccessGrantedEmail => ReadToken(tokens, "message", "Your new access has been added to your account and is ready to use."),
+            NotificationEventKey.LearnerPlacementResultReady => "Your responses have been assessed. Open your placement test to see your Indicative CEFR Placement Estimate.",
             _ when Entries.TryGetValue(key, out var entry) => entry.Description,
             _ => "A new notification is available."
         };
@@ -330,6 +332,7 @@ public static class NotificationCatalog
             // The destination is an entitlement-checked route chosen by the activation service for the real product type.
             NotificationEventKey.LearnerAccessGranted => ReadToken(tokens, "actionPath", "/dashboard"),
             NotificationEventKey.LearnerAccessGrantedEmail => "/dashboard",
+            NotificationEventKey.LearnerPlacementResultReady => ReadToken(tokens, "actionPath", "/placement-test/history"),
             _ => BuildFallbackActionUrl(key)
         };
 
@@ -491,6 +494,7 @@ public static class NotificationCatalog
             // Candidate access confirmation (brief of 20 Oct 2026). Both are transactional and policy-protected: a learner
             // preference, quiet hours, a frequency cap or a digest setting can never hold back "your access is ready".
             new(NotificationEventKey.LearnerAccessGranted, ApplicationUserRoles.Learner, "billing", "Access Activated", "Tell a learner, in the bell and feed, that a course, package, Recalls product or assessment entitlement is now usable.", NotificationSeverity.Success, new(true, false, true, NotificationEmailMode.Off)),
+            new(NotificationEventKey.LearnerPlacementResultReady, ApplicationUserRoles.Learner, "results", "Placement Result Ready", "Tell a candidate, in the bell, by email and by push, that their placement test result is ready after it was assessed while they were away.", NotificationSeverity.Success, new(true, true, true, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerAccessGrantedEmail, ApplicationUserRoles.Learner, "billing", "Access Activated Email", "The one transactional email that lists everything activated together. Immediate, never a digest, never marketing.", NotificationSeverity.Success, new(false, true, false, NotificationEmailMode.Immediate))
         ];
     }
