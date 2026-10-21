@@ -37,6 +37,20 @@ public static class ListeningScriptMarkers
         => !string.IsNullOrWhiteSpace(text)
             && text.AsSpan().TrimStart().StartsWith(HeaderPrefix.AsSpan(), StringComparison.Ordinal);
 
+    /// <summary>A numeric field of the provenance header (for example <c>revision=1</c>); 0 when the field is absent.</summary>
+    public static int ReadHeaderNumber(string? text, string key)
+    {
+        if (!IsMarked(text)) return 0;
+
+        var firstLine = text!.TrimStart().Split('\n', 2)[0];
+        var match = Regex.Match(
+            firstLine,
+            $@"\b{Regex.Escape(key)}=(\d+)\b",
+            RegexOptions.CultureInvariant,
+            TimeSpan.FromSeconds(1));
+        return match.Success && int.TryParse(match.Groups[1].Value, out var value) ? value : 0;
+    }
+
     /// <summary>The sections of a marked script in the order they were written; empty when there is none.</summary>
     public static IReadOnlyList<(string Code, string Body)> Split(string text)
     {

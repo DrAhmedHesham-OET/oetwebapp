@@ -230,7 +230,12 @@ public static class ListeningScriptTranscriptChecks
                 foreach (var item in root.EnumerateArray())
                 {
                     if (item.ValueKind == JsonValueKind.String) AddTrimmed(into, item.GetString());
+                    else if (item.ValueKind == JsonValueKind.Number) AddTrimmed(into, item.GetRawText());
                 }
+            }
+            else if (root.ValueKind == JsonValueKind.Number)
+            {
+                AddTrimmed(into, root.GetRawText());
             }
         }
         catch (JsonException)

@@ -43,6 +43,7 @@ public static class AiCostBearingHostedServiceRegistration
         typeof(ListeningScriptRepairWorker),
         typeof(ListeningAuthoredVariantRemarkWorker),
         typeof(ListeningScriptTranscriptionWorker),
+        typeof(ListeningScriptMaintenanceWorker),
     ];
 
     public static void Add(
@@ -79,6 +80,9 @@ public static class AiCostBearingHostedServiceRegistration
             // Listening script recovery (owner brief 21 Oct 2026): a paper whose Audio Script was never supplied gets
             // its script transcribed from its own audio (Gemini, cross-read by Whisper). Paid, so ai-worker only.
             services.AddHostedService<ListeningScriptTranscriptionWorker>();
+            // Exact audited corrections to supplied scripts, the per-part script PDFs and the integrity snapshot. The
+            // worker is the only writer of script text besides the repair/transcription workers, so it runs in the ai-worker.
+            services.AddHostedService<ListeningScriptMaintenanceWorker>();
         }
 
         if (isWorker)

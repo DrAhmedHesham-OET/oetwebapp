@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
@@ -9,6 +10,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.Conversation;
 using OetLearner.Api.Services.Rulebook;
 using OetLearner.Api.Services.Settings;
 
@@ -44,6 +46,7 @@ public sealed record ListeningScriptSectionOutcome(
     int CompletionTokens,
     decimal CostUsd,
     int Calls,
+    int BilledCalls,
     string? FinishReason,
     double? WhisperAgreement,
     int? AnswerKeyHits,
@@ -106,6 +109,7 @@ public sealed class ListeningScriptTranscriptionService(
     IGeminiAudioTranscriber transcriber,
     IDirectAiCallRecorder recorder,
     IRuntimeSettingsProvider runtimeSettings,
+    IConversationOptionsProvider conversationOptions,
     IHttpClientFactory httpClientFactory,
     TimeProvider clock,
     ILogger<ListeningScriptTranscriptionService> logger) : IListeningScriptTranscriptionService
@@ -116,8 +120,17 @@ public sealed class ListeningScriptTranscriptionService(
     /// </summary>
     internal const int PromptRevision = 1;
 
-    internal const string PromptVersionLabel = "lst-transcribe.v1";
-    internal const string CrossCheckPromptLabel = "lst-whisper.v1";
+    /// <summary>
+    /// Bump when the checks a transcript must pass before it is stored get stricter. A stored transcript below this
+    /// revision is checked again (its drafts are reused, so no Gemini call is repeated) and re-stored.
+    /// 1 = Gemini transcript, Part A answer coverage; 2 = adds the Whisper cross-read as a requirement, the word-count
+    /// ratio, and the Part B headings check.
+    /// </summary>
+    internal const int VerificationRevision = 2;
+
+    // The label is part of an AI operation's identity, so it follows the revision: a new prompt is a new operation.
+    internal static readonly string PromptVersionLabel = $"lst-transcribe.v{PromptRevision}";
+    internal static readonly string CrossCheckPromptLabel = $"lst-whisper.v{PromptRevision}";
 
     internal const string ActorId = "system:listening-script-transcribe";
     internal const string DraftAction = "listening.script.transcribe_draft";
@@ -126,18 +139,29 @@ public sealed class ListeningScriptTranscriptionService(
     internal const string RunAction = "listening.script.transcribe_run";
 
     /// <summary>Provider calls allowed per section and revision, counting refused and rejected ones.</summary>
-    internal const int MaxCallsPerSection = 4;
+    internal const int MaxCallsPerSection = 6;
 
     /// <summary>Whisper reads allowed per section and revision.</summary>
     internal const int MaxCrossChecksPerSection = 2;
 
     /// <summary>Runs per paper and revision before the worker leaves a paper alone (a person must look at it).</summary>
-    internal const int MaxRunsPerRevision = 3;
+    internal const int MaxRunsPerRevision = 6;
 
     private static readonly TimeSpan MinimumGapBetweenRuns = TimeSpan.FromMinutes(10);
 
-    /// <summary>A transcript is not stored when a section's two readings agree less than this.</summary>
-    internal const double MinAgreementToStore = 0.55;
+    /// <summary>Pause before the second attempt in one run, so a rate limit or an overloaded service has time to clear.</summary>
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(45);
+
+    /// <summary>
+    /// A transcript is not stored when a section's two readings agree less than this. A transcript that is accurate but
+    /// cut short agrees at about 2r/(1+r) of the recogniser's length r, so 0.75 also catches one missing a third of the audio.
+    /// </summary>
+    internal const double MinAgreementToStore = 0.75;
+
+    /// <summary>... or when the transcript has fewer than this share, or more than the other share, of the other recogniser's words.</summary>
+    internal const double MinWordRatioToStore = 0.70;
+
+    internal const double MaxWordRatioToStore = 1.40;
 
     /// <summary>... or when fewer than this share of Part A's authored answers are heard in it.</summary>
     internal const double MinAnswerCoverageToStore = 0.60;
@@ -163,7 +187,10 @@ public sealed class ListeningScriptTranscriptionService(
         foreach (var asset in assets.OrderBy(a => a.PaperId, StringComparer.Ordinal))
         {
             var text = ListeningScriptRepairService.ReadAssetText(asset.Json, asset.Id);
-            if (NeedsTranscript(text, asset.CreatedAt, now) is not null) needing.Add(asset.PaperId);
+            if (NeedsTranscript(text, asset.CreatedAt, now) is not null && !needing.Contains(asset.PaperId))
+            {
+                needing.Add(asset.PaperId);
+            }
         }
 
         if (needing.Count == 0) return needing;
@@ -176,22 +203,91 @@ public sealed class ListeningScriptTranscriptionService(
         var candidates = new List<string>();
         foreach (var paperId in needing)
         {
-            var mine = runs.Where(r => r.ResourceId == paperId && ReadPromptRevision(r.Details) == PromptRevision).ToList();
-            if (mine.Count >= MaxRunsPerRevision) continue;
-            if (mine.Count > 0 && now - mine.Max(r => r.OccurredAt) < MinimumGapBetweenRuns) continue;
+            var mine = runs
+                .Where(r => r.ResourceId == paperId)
+                .Select(r => (r.OccurredAt, Summary: ReadRunSummary(r.Details)))
+                .Where(r => r.Summary.Revision == PromptRevision)
+                .OrderBy(r => r.OccurredAt)
+                .ToList();
+
+            // A run that billed a call, or concluded something (held, stored, failed), counts toward the cap. A run that
+            // only met a refusal (quota, overload, audio not ready) cost nothing and does not; instead each such run in a
+            // row doubles the wait before the next, so a lasting refusal is tried now and then, not every ten minutes.
+            if (mine.Count(r => r.Summary.Billed > 0 || r.Summary.Outcome is "held" or "stored" or "failed") >= MaxRunsPerRevision)
+            {
+                continue;
+            }
+
+            var trailingRefused = 0;
+            for (var i = mine.Count - 1; i >= 0; i--)
+            {
+                if (mine[i].Summary.Billed > 0 || mine[i].Summary.Outcome is not ("incomplete" or "skipped")) break;
+                trailingRefused++;
+            }
+
+            if (mine.Count > 0)
+            {
+                var wait = TimeSpan.FromMinutes(Math.Min(MaximumRefusedBackoff.TotalMinutes, MinimumGapBetweenRuns.TotalMinutes * Math.Pow(3, Math.Max(0, trailingRefused - 1))));
+                if (now - mine[^1].OccurredAt < wait) continue;
+            }
+
             candidates.Add(paperId);
         }
 
         return candidates;
     }
 
+    private static readonly TimeSpan MaximumRefusedBackoff = TimeSpan.FromHours(2);
+
+    /// <summary>The prompt revision, outcome and number of billed calls recorded in a run event; zeros for an older shape.</summary>
+    private static (int Revision, string? Outcome, int Billed) ReadRunSummary(string? details)
+    {
+        if (string.IsNullOrWhiteSpace(details)) return (0, null, 0);
+        try
+        {
+            using var document = JsonDocument.Parse(details);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return (0, null, 0);
+
+            var revision = root.TryGetProperty("PromptRevision", out var r) && r.ValueKind == JsonValueKind.Number && r.TryGetInt32(out var number)
+                ? number
+                : 0;
+            var outcome = root.TryGetProperty("Outcome", out var o) && o.ValueKind == JsonValueKind.String ? o.GetString() : null;
+            var billed = 0;
+            if (root.TryGetProperty("Sections", out var sections) && sections.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var section in sections.EnumerateArray())
+                {
+                    if (section.TryGetProperty("BilledCalls", out var b) && b.ValueKind == JsonValueKind.Number && b.TryGetInt32(out var n))
+                    {
+                        billed += n;
+                    }
+                }
+            }
+
+            return (revision, outcome, billed);
+        }
+        catch (JsonException)
+        {
+            return (0, null, 0);
+        }
+    }
+
     /// <summary>
-    /// Why a paper's cached script text is not a usable script, or null when it is (or is already a transcript).
-    /// Real scripts that merely read badly are the repair worker's concern and are never replaced here.
+    /// Why a paper's cached script text is not a usable script, or null when it is (or is already a transcript that
+    /// passed the current checks). Real scripts that merely read badly are the repair worker's concern and are never
+    /// replaced here.
     /// </summary>
     internal static string? NeedsTranscript(string? text, DateTimeOffset assetCreatedAt, DateTimeOffset now)
     {
-        if (ListeningScriptMarkers.IsMarked(text)) return null;
+        if (ListeningScriptMarkers.IsMarked(text))
+        {
+            // A transcript stored under an older prompt or weaker checks is checked again; its drafts are reused.
+            return ListeningScriptMarkers.ReadHeaderNumber(text, "revision") < PromptRevision
+                || ListeningScriptMarkers.ReadHeaderNumber(text, "verification") < VerificationRevision
+                    ? "transcript_needs_reverification"
+                    : null;
+        }
 
         // Give the PDF reader and the OCR repair a chance first: a fresh upload is read by the content worker within minutes.
         if (now - assetCreatedAt < TimeSpan.FromHours(6)) return null;
@@ -301,9 +397,23 @@ public sealed class ListeningScriptTranscriptionService(
         var hold = new List<string>();
         foreach (var section in sections)
         {
-            if (section.WhisperAgreement is double agreement && agreement < MinAgreementToStore)
+            // Part B and C have no answer key to be heard in them, so the second recogniser is the only independent
+            // evidence the transcript is the audio. A section it could not read is held, never stored on one reading.
+            if (section.WhisperAgreement is not double agreement)
+            {
+                hold.Add($"no_crosscheck:{section.Section}");
+            }
+            else if (agreement < MinAgreementToStore)
             {
                 hold.Add($"low_agreement:{section.Section}:{agreement:0.00}");
+            }
+
+            foreach (var flag in section.Flags)
+            {
+                if (flag.StartsWith("word_count_ratio_severe:", StringComparison.Ordinal))
+                {
+                    hold.Add($"{flag}:{section.Section}");
+                }
             }
         }
 
@@ -316,7 +426,8 @@ public sealed class ListeningScriptTranscriptionService(
 
         if (hold.Count > 0) return await EndAsync("held", string.Join(';', hold));
 
-        var header = $"[[OET-LISTENING-SCRIPT v1 source=audio-transcript engine=gemini model={model} revision={PromptRevision} generated={clock.GetUtcNow():yyyy-MM-dd}]]";
+        var generated = clock.GetUtcNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var header = $"[[OET-LISTENING-SCRIPT v1 source=audio-transcript engine=gemini model={model} revision={PromptRevision} verification={VerificationRevision} generated={generated}]]";
         var combined = ListeningScriptMarkers.Build(header, texts);
         var parsed = ListeningScriptParser.Parse(combined);
         if (parsed.Status != ListeningScriptStatus.Verified)
@@ -324,9 +435,18 @@ public sealed class ListeningScriptTranscriptionService(
             return await EndAsync("held", $"parse_{parsed.Status}:{string.Join(',', parsed.Issues)}");
         }
 
+        // Part B is six separate extracts; the candidate's review shows a heading before each, which needs all six
+        // "question NN" announcements to start a turn.
+        var partB = parsed.Sections.FirstOrDefault(s => s.Code == "B");
+        var headings = partB?.Lines.Count(l => l.Kind == "heading") ?? 0;
+        if (headings != 6) return await EndAsync("held", $"part_b_headings:{headings}");
+
         try
         {
-            await extraction.ReplaceAssetTextAsync(paperId, scriptAsset.Id, combined, ct);
+            if (await extraction.ReplaceAssetTextAsync(paperId, scriptAsset.Id, combined, ct) <= 0)
+            {
+                return await EndAsync("failed", "store_wrote_nothing");
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -348,7 +468,8 @@ public sealed class ListeningScriptTranscriptionService(
 
     private sealed record SectionResult(ListeningScriptSectionOutcome Outcome, string? Text, bool Fatal);
 
-    private sealed record CallResult(SectionDraft? Draft, string? Failure, bool Fatal, bool Retryable);
+    private sealed record CallResult(
+        SectionDraft? Draft, string? Failure, bool Fatal, bool Retryable, TimeSpan? RetryAfter = null, bool Billed = false);
 
     /// <summary>One audio file per section. Part B's six question rows (B1..B6) all point at the one file, which is section B.</summary>
     private static (List<SectionAudio> Plan, List<string> Missing) PlanSections(IEnumerable<ContentPaperAsset> audioAssets)
@@ -382,6 +503,11 @@ public sealed class ListeningScriptTranscriptionService(
         CancellationToken ct)
     {
         var flags = new List<string>();
+        if (item.Media.SizeBytes > MaxInlineAudioBytes)
+        {
+            return Failed(item.Code, $"audio_too_large_for_inline:{item.Media.SizeBytes}", fatal: false);
+        }
+
         byte[] bytes;
         try
         {
@@ -408,41 +534,68 @@ public sealed class ListeningScriptTranscriptionService(
         var geminiMime = GeminiMime(item.Media);
 
         var draft = await FindDraftAsync(paperId, item.Code, sha, ct);
-        var calls = 0;
+        var callsMade = 0;
+        var billedMade = 0;
         string? failure = null;
         var fatal = false;
         if (draft is null)
         {
-            calls = await CountCallsAsync(paperId, item.Code, ct);
+            // Two counters on purpose. Every recorded call, whatever came of it, gives the next call its own identity;
+            // only the calls the provider actually answered (and may have billed) count toward the spending bound, so a
+            // quota or overload refusal costs nothing and never uses up the allowance.
+            var callNo = await CountCallsAsync(paperId, item.Code, ct);
+            var billed = await CountBilledCallsAsync(paperId, item.Code, ct);
             for (var attempt = 0; attempt < 2 && draft is null; attempt++)
             {
-                if (calls >= MaxCallsPerSection)
+                if (billed >= MaxCallsPerSection)
                 {
                     failure ??= "call_limit_reached";
                     break;
                 }
 
-                calls++;
-                var call = await CallOnceAsync(paperId, item, bytes, geminiMime, sha, calls, ct);
+                callNo++;
+                callsMade++;
+                var call = await CallOnceAsync(paperId, item, bytes, geminiMime, sha, callNo, ct);
+                if (call.Billed)
+                {
+                    billed++;
+                    billedMade++;
+                }
+
                 draft = call.Draft;
                 failure = call.Failure;
                 if (call.Fatal) fatal = true;
                 if (draft is not null || fatal || !call.Retryable) break;
+                if (attempt == 0) await Task.Delay(call.RetryAfter ?? RetryDelay, ct);
             }
         }
 
-        if (draft is null) return Failed(item.Code, failure ?? "no_transcript", fatal);
+        if (draft is null) return Failed(item.Code, failure ?? "no_transcript", fatal, callsMade, billedMade);
+
+        // A draft kept from an earlier run is cleaned again with today's rules (idempotent).
+        var text = Sanitize(draft.Text);
 
         var crossCheck = await FindCrossCheckAsync(paperId, item.Code, sha, ct)
             ?? await CrossCheckAsync(paperId, item, bytes, sha, draft, ct);
 
-        var words = ListeningScriptTranscriptChecks.CountWords(draft.Text);
-        var uncertain = ListeningScriptTranscriptChecks.CountUncertain(draft.Text);
+        var words = ListeningScriptTranscriptChecks.CountWords(text);
+        var uncertain = ListeningScriptTranscriptChecks.CountUncertain(text);
         double? wordsPerMinute = item.Media.DurationSeconds is int seconds and > 0 ? words / (seconds / 60d) : null;
         if (wordsPerMinute is double wpm && (wpm < 40 || wpm > 230)) flags.Add($"words_per_minute_out_of_range:{wpm:0}");
         if (uncertain > 0) flags.Add($"uncertain_marks:{uncertain}");
-        if (crossCheck is null) flags.Add("no_whisper_crosscheck");
-        else if (crossCheck.Agreement < 0.80) flags.Add($"low_agreement:{crossCheck.Agreement:0.00}");
+        if (crossCheck is null)
+        {
+            flags.Add("no_whisper_crosscheck");
+        }
+        else
+        {
+            if (crossCheck.Agreement < 0.80) flags.Add($"low_agreement:{crossCheck.Agreement:0.00}");
+
+            // Agreement alone cannot see a transcript that is accurate but cut short, so the two word counts are compared.
+            var ratio = crossCheck.TranscriptWords / (double)Math.Max(1, crossCheck.WhisperWords);
+            if (ratio < MinWordRatioToStore || ratio > MaxWordRatioToStore) flags.Add($"word_count_ratio_severe:{ratio:0.00}");
+            else if (ratio < 0.80 || ratio > 1.25) flags.Add($"word_count_ratio:{ratio:0.00}");
+        }
 
         int? keyHits = null;
         int? keyTotal = null;
@@ -450,7 +603,7 @@ public sealed class ListeningScriptTranscriptionService(
         if (AnswerRange(item.Code) is { } range)
         {
             var cover = ListeningScriptTranscriptChecks.CoverAnswers(
-                draft.Text,
+                text,
                 answerKey.Where(a => a.Number >= range.First && a.Number <= range.Last));
             if (cover.Total > 0)
             {
@@ -463,15 +616,15 @@ public sealed class ListeningScriptTranscriptionService(
 
         var outcome = new ListeningScriptSectionOutcome(
             item.Code, "ok", null, words, uncertain, wordsPerMinute, draft.PromptTokens, draft.CompletionTokens,
-            draft.CostUsd + (crossCheck?.CostUsd ?? 0m), calls, draft.FinishReason, crossCheck?.Agreement,
+            draft.CostUsd + (crossCheck?.CostUsd ?? 0m), callsMade, billedMade, draft.FinishReason, crossCheck?.Agreement,
             keyHits, keyTotal, missingAnswers, flags);
-        return new SectionResult(outcome, draft.Text, Fatal: false);
+        return new SectionResult(outcome, text, Fatal: false);
     }
 
-    private static SectionResult Failed(string code, string failure, bool fatal)
+    private static SectionResult Failed(string code, string failure, bool fatal, int callsMade = 0, int billedMade = 0)
         => new(
             new ListeningScriptSectionOutcome(
-                code, "failed", failure, 0, 0, null, 0, 0, 0m, 0, null, null, null, null,
+                code, "failed", failure, 0, 0, null, 0, 0, 0m, callsMade, billedMade, null, null, null, null,
                 Array.Empty<int>(), Array.Empty<string>()),
             null,
             fatal);
@@ -564,11 +717,21 @@ public sealed class ListeningScriptTranscriptionService(
         catch (Exception ex)
         {
             var code = ErrorCode(ex);
-            await RecordCallAsync(paperId, item.Code, callNo, "failed", code, Truncate(ex.Message, 500), ct);
+            // The audit keeps the provider's own words (bounded, no key, no audio): "quota exceeded" alone does not say
+            // which quota, and which one it is decides whether to wait a minute or to fund the account.
+            var detail = ex is GeminiAudioTranscriptionException { ProviderBody: { } providerBody }
+                ? $"{Truncate(ex.Message, 1500)} | {providerBody}"
+                : ex.Message;
+            await RecordCallAsync(paperId, item.Code, callNo, "failed", code, Truncate(detail, 4000), ct);
             var retryable = ex is GeminiAudioTranscriptionException { Retryable: true }
                 || ex is TaskCanceledException
                 || ex is HttpRequestException;
-            return new CallResult(null, $"{code}: {Truncate(ex.Message, 200)}", IsFatal(code), retryable);
+            var retryAfter = (ex as GeminiAudioTranscriptionException)?.RetryAfter;
+
+            // A refusal by status (quota, overload, bad request) was never processed, so it was not billed; a timeout or an
+            // unexpected local error may have been, so it counts toward the spending bound.
+            var billed = code == "timeout" || code.StartsWith("error_", StringComparison.Ordinal);
+            return new CallResult(null, $"{code}: {Truncate(ex.Message, 200)}", IsFatal(code), retryable, retryAfter, billed);
         }
 
         transcript = transcript with { Text = Sanitize(transcript.Text) };
@@ -576,7 +739,7 @@ public sealed class ListeningScriptTranscriptionService(
         if (rejection is not null)
         {
             await RecordCallAsync(paperId, item.Code, callNo, "rejected", rejection, null, ct);
-            return new CallResult(null, rejection, Fatal: false, Retryable: true);
+            return new CallResult(null, rejection, Fatal: false, Retryable: true, Billed: true);
         }
 
         var draft = new SectionDraft(
@@ -584,7 +747,7 @@ public sealed class ListeningScriptTranscriptionService(
             transcript.CompletionTokens, transcript.CostUsd, transcript.LatencyMs, transcript.FinishReason, callNo);
         await AuditAsync(DraftAction, "ContentPaper", $"{paperId}:{item.Code}", draft, ct);
         await RecordCallAsync(paperId, item.Code, callNo, "ok", null, null, ct);
-        return new CallResult(draft, null, Fatal: false, Retryable: false);
+        return new CallResult(draft, null, Fatal: false, Retryable: false, Billed: true);
     }
 
     /// <summary>Why a finished provider answer cannot be a complete transcript of this section, or null when it can.</summary>
@@ -606,12 +769,13 @@ public sealed class ListeningScriptTranscriptionService(
 
         if (code == "B")
         {
-            // The six extracts are told apart by the announcer's "Now look at question 25" ... "question 30".
+            // The six extracts are told apart by the announcer's "Now look at question 25" ... "question 30", and the
+            // review heads each extract only when the announcement STARTS a turn (after an optional speaker label).
             var missing = Enumerable.Range(25, 6)
                 .Where(number => !Regex.IsMatch(
                     transcript.Text,
-                    $@"question\s*{number}\b",
-                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                    $@"^(?:[^\n:]{{1,30}}:\s*)?(?:now\s+look\s+at\s+)?question\s*{number}\b",
+                    RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant,
                     TimeSpan.FromSeconds(2)))
                 .ToList();
             if (missing.Count > 0) return "part_b_announcements_missing:" + string.Join(',', missing);
@@ -621,6 +785,12 @@ public sealed class ListeningScriptTranscriptionService(
     }
 
     private static readonly Regex Bullet = new(@"^[-*•]\s+", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    // "...end of extract one. Now look at question 26." on ONE narrator line: the announcement must start its own line.
+    private static readonly Regex MidAnnouncement = new(
+        @"(?<=[.!?])\s+((?:now\s+look\s+at\s+)?question\s*(?:2[5-9]|30)\b)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
 
     /// <summary>
     /// Removes the markdown a model sometimes adds despite the instruction (code fences, bold markers, bullets). The words
@@ -635,6 +805,11 @@ public sealed class ListeningScriptTranscriptionService(
             if (line.Length == 0 || line.StartsWith("```", StringComparison.Ordinal)) continue;
 
             line = Bullet.Replace(line.Replace("**", string.Empty).Replace("__", string.Empty), string.Empty).Trim();
+            if (line.StartsWith("Narrator:", StringComparison.Ordinal))
+            {
+                line = MidAnnouncement.Replace(line, "\nNarrator: $1");
+            }
+
             if (line.Length > 0) lines.Add(line);
         }
 
@@ -642,7 +817,7 @@ public sealed class ListeningScriptTranscriptionService(
     }
 
     private static bool IsFatal(string code)
-        => code is "provider_keyless" or "provider_inactive" or "http_401" or "http_403" or "http_404";
+        => code is "provider_keyless" or "provider_inactive" or "quota_unavailable" or "http_400" or "http_401" or "http_403" or "http_404";
 
     private static string ErrorCode(Exception ex) => ex switch
     {
@@ -693,21 +868,15 @@ public sealed class ListeningScriptTranscriptionService(
     private async Task<SectionCrossCheck?> CrossCheckAsync(
         string paperId, SectionAudio item, byte[] bytes, string sha, SectionDraft draft, CancellationToken ct)
     {
-        var whisper = (await runtimeSettings.GetAsync(ct)).SpeakingWhisper;
-        if (!whisper.IsConfigured
-            || string.IsNullOrWhiteSpace(whisper.ApiKey)
-            || string.IsNullOrWhiteSpace(whisper.BaseUrl))
-        {
-            return null;
-        }
+        var credentials = await ResolveWhisperAsync(ct);
+        if (credentials is null) return null;
+        var (whisperBaseUrl, whisperApiKey, model) = credentials.Value;
 
         var label = item.Code + "w";
-        var calls = await CountCallsAsync(paperId, label, ct);
-        if (calls >= MaxCrossChecksPerSection) return null;
-        var callNo = calls + 1;
+        if (await CountBilledCallsAsync(paperId, label, ct) >= MaxCrossChecksPerSection) return null;
+        var callNo = await CountCallsAsync(paperId, label, ct) + 1;
 
         const string provider = "whisper-asr";
-        var model = string.IsNullOrWhiteSpace(whisper.Model) ? "whisper-1" : whisper.Model.Trim();
         var seconds = item.Media.DurationSeconds ?? 0;
         var cost = Math.Round(seconds / 60m * WhisperUsdPerMinute, 4);
 
@@ -748,7 +917,7 @@ public sealed class ListeningScriptTranscriptionService(
             {
                 try
                 {
-                    var text = await WhisperReadAsync(whisper.BaseUrl, whisper.ApiKey!, model, bytes, item.Media, ct);
+                    var text = await WhisperReadAsync(whisperBaseUrl, whisperApiKey, model, bytes, item.Media, ct);
                     var usageId = await recorder.RecordSuccessAsync(
                         context, provider, model, usage: null, (int)stopwatch.ElapsedMilliseconds,
                         "listening.script.crosscheck", cost, CancellationToken.None,
@@ -793,6 +962,30 @@ public sealed class ListeningScriptTranscriptionService(
             theirs.Count, ours.Count, cost);
         await AuditAsync(CrossCheckAction, "ContentPaper", $"{paperId}:{item.Code}", result, ct);
         return result;
+    }
+
+    /// <summary>
+    /// The credentials the platform's Whisper recogniser uses, with the same precedence as
+    /// <c>WhisperConversationAsrProvider</c>: the conversation options (environment or admin) first, then the admin
+    /// Speaking settings. Null when neither supplies both a key and an endpoint.
+    /// </summary>
+    private async Task<(string BaseUrl, string ApiKey, string Model)?> ResolveWhisperAsync(CancellationToken ct)
+    {
+        var options = await conversationOptions.GetAsync(ct);
+        var apiKey = string.IsNullOrWhiteSpace(options.WhisperApiKey) ? null : options.WhisperApiKey.Trim();
+        var baseUrl = string.IsNullOrWhiteSpace(options.WhisperBaseUrl) ? null : options.WhisperBaseUrl.Trim();
+        var model = string.IsNullOrWhiteSpace(options.WhisperModel) ? null : options.WhisperModel.Trim();
+
+        if (apiKey is null || baseUrl is null)
+        {
+            var admin = (await runtimeSettings.GetAsync(ct)).SpeakingWhisper;
+            apiKey ??= string.IsNullOrWhiteSpace(admin.ApiKey) ? null : admin.ApiKey.Trim();
+            baseUrl ??= string.IsNullOrWhiteSpace(admin.BaseUrl) ? null : admin.BaseUrl.Trim();
+            model ??= string.IsNullOrWhiteSpace(admin.Model) ? null : admin.Model.Trim();
+        }
+
+        if (apiKey is null || baseUrl is null) return null;
+        return (baseUrl, apiKey, model ?? "whisper-1");
     }
 
     private async Task<string> WhisperReadAsync(
@@ -841,8 +1034,15 @@ public sealed class ListeningScriptTranscriptionService(
             var draft = TryRead<SectionDraft>(details);
             if (draft is not null
                 && draft.Revision == PromptRevision
-                && string.Equals(draft.AudioSha256, sha, StringComparison.OrdinalIgnoreCase))
+                && string.Equals(draft.AudioSha256, sha, StringComparison.OrdinalIgnoreCase)
+                && Validate(
+                    code,
+                    new GeminiAudioTranscript(
+                        Sanitize(draft.Text), draft.FinishReason, draft.PromptTokens, draft.CompletionTokens,
+                        draft.Model, draft.LatencyMs, draft.CostUsd)) is null)
             {
+                // A draft that passed the checks of its day but fails today's (for example a Part B announcement that
+                // does not start a turn) is not reused: that section is transcribed again.
                 return draft;
             }
         }
@@ -873,11 +1073,32 @@ public sealed class ListeningScriptTranscriptionService(
         return null;
     }
 
+    /// <summary>Every call recorded for this section and revision, whatever came of it: the identity of the next call.</summary>
     private Task<int> CountCallsAsync(string paperId, string label, CancellationToken ct)
     {
         var resourceId = $"{paperId}:{label}:{PromptRevision}";
         return db.AuditEvents.AsNoTracking()
             .CountAsync(e => e.ActorId == ActorId && e.Action == CallAction && e.ResourceId == resourceId, ct);
+    }
+
+    /// <summary>
+    /// The calls the provider answered or that may have been billed (a transcript, a rejected transcript, a timeout or an
+    /// unexpected local error): the spending bound. A call refused by status (quota, overload) is not among them.
+    /// </summary>
+    private Task<int> CountBilledCallsAsync(string paperId, string label, CancellationToken ct)
+    {
+        var resourceId = $"{paperId}:{label}:{PromptRevision}";
+        return db.AuditEvents.AsNoTracking()
+            .CountAsync(
+                e => e.ActorId == ActorId
+                    && e.Action == CallAction
+                    && e.ResourceId == resourceId
+                    && e.Details != null
+                    && (e.Details.Contains("\"Outcome\":\"ok\"")
+                        || e.Details.Contains("\"Outcome\":\"rejected\"")
+                        || e.Details.Contains("\"Code\":\"timeout\"")
+                        || e.Details.Contains("\"Code\":\"error_")),
+                ct);
     }
 
     private Task RecordCallAsync(
@@ -942,6 +1163,14 @@ public sealed class ListeningScriptTranscriptionService(
     private async Task<byte[]> ReadAudioAsync(string storagePath, CancellationToken ct)
     {
         await using var stream = await storage.OpenReadAsync(storagePath, ct);
+        if (stream.CanSeek && stream.Length <= MaxInlineAudioBytes)
+        {
+            // Read straight into one exactly-sized array: a MemoryStream plus ToArray() would hold the file twice.
+            var exact = new byte[(int)stream.Length];
+            await stream.ReadExactlyAsync(exact, ct);
+            return exact;
+        }
+
         using var buffer = new MemoryStream();
         await stream.CopyToAsync(buffer, ct);
         return buffer.ToArray();
@@ -964,7 +1193,7 @@ public sealed class ListeningScriptTranscriptionService(
 /// <summary>
 /// Periodically transcribes the scripts that were never supplied. Registered through
 /// <see cref="Ai.AiCostBearingHostedServiceRegistration"/> because the calls are paid: in production only the ai-worker
-/// runs it. A cycle in which no paper needs a script costs one small query.
+/// runs it. A cycle in which no paper needs a script reads each Listening paper's cached script text once and calls nothing.
 /// </summary>
 public sealed class ListeningScriptTranscriptionWorker(
     IServiceScopeFactory scopeFactory,
@@ -1000,7 +1229,7 @@ public sealed class ListeningScriptTranscriptionWorker(
 
         if (paperIds.Count == 0) return;
 
-        var parallel = Math.Clamp(configuration.GetValue("Listening:ScriptTranscription:MaxParallelPapers", 3), 1, 6);
+        var parallel = Math.Clamp(configuration.GetValue("Listening:ScriptTranscription:MaxParallelPapers", 2), 1, 6);
         logger.LogInformation(
             "{Event} papers={Papers} parallel={Parallel}", "listening.script.transcribe_tick", paperIds.Count, parallel);
 

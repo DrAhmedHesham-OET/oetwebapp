@@ -1355,6 +1355,9 @@ builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningIntegrity
 // Listening script recovery (owner brief 21 Oct 2026): scripts that were never supplied are transcribed from the paper's own audio.
 builder.Services.AddScoped<OetLearner.Api.Services.Listening.IGeminiAudioTranscriber, OetLearner.Api.Services.Listening.GeminiAudioTranscriber>();
 builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningScriptTranscriptionService, OetLearner.Api.Services.Listening.ListeningScriptTranscriptionService>();
+// ... and the maintenance that keeps them right: audited exact corrections, the per-part script PDFs, the integrity snapshot.
+builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningScriptMaintenanceService, OetLearner.Api.Services.Listening.ListeningScriptMaintenanceService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningScriptPdfService, OetLearner.Api.Services.Listening.ListeningScriptPdfService>();
 // Listening Part A AI-assisted data entry: Mistral OCR (PDF→Markdown) + Claude
 // (structures into the canonical note-completion manifest). Drafts are staged
 // for human review and approved through ListeningAuthoringService.ImportManifestAsync.

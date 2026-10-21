@@ -1,0 +1,252 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Data;
+using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Content;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
+
+namespace OetLearner.Api.Services.Listening;
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Per-part script PDFs (owner brief, 21 Oct 2026): for each Atlas exam, one clearly named readable file per part,
+//   "Atlas 11 — Part A Script (A1, A2)", "Atlas 11 — Part B Script (B1–B6)", "Atlas 11 — Part C Script (C1, C2)".
+//
+// They are rendered from the SAME verified, parsed script text a candidate reads after submitting (the structured text
+// stays the source of truth), so a PDF can never say something the review page does not. Nothing is generated here:
+// a paper whose script is not verified gets no PDF. A part is re-rendered only when its text changes.
+//
+// The files are written through IFileStorage under listening-script-pdfs/{paperId}/ and each render is an audit event.
+// They are not attached to the paper's assets: a paper has exactly one Audio Script asset and the learner review reads
+// it by role.
+// ═════════════════════════════════════════════════════════════════════════════
+
+public sealed record ListeningScriptPdfFile(
+    string PaperId,
+    string PaperTitle,
+    string Part,
+    string DisplayName,
+    string StorageKey,
+    int Bytes,
+    string Sha256,
+    string Fingerprint);
+
+public interface IListeningScriptPdfService
+{
+    /// <summary>Renders the per-part PDFs of every Atlas paper whose verified script changed since they were last rendered.</summary>
+    Task<IReadOnlyList<ListeningScriptPdfFile>> RenderPendingAsync(CancellationToken ct);
+}
+
+public sealed class ListeningScriptPdfService(
+    LearnerDbContext db,
+    IFileStorage storage,
+    ILogger<ListeningScriptPdfService> logger) : IListeningScriptPdfService
+{
+    internal const string ActorId = "system:listening-script-pdf";
+    internal const string RenderedAction = "listening.script.pdf_rendered";
+
+    /// <summary>Bump when the layout changes, so every PDF is rendered again.</summary>
+    internal const int PdfRevision = 1;
+
+    /// <summary>The recovery brief covers Atlas 8 onward (8 is cleaned, 9 has no Part C Extract 2, 10-15 were missing).</summary>
+    private const int FirstAtlasNumber = 8;
+
+    private static readonly Regex AtlasTitle = new(
+        @"Atlas\b.*\bSample Test (?<n>\d+)\b",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
+        TimeSpan.FromSeconds(2));
+
+    static ListeningScriptPdfService()
+    {
+        // QuestPDF Community licence is free for organisations under USD 1M ARR (accepted explicitly, as elsewhere here).
+        QuestPDF.Settings.License = LicenseType.Community;
+    }
+
+    public async Task<IReadOnlyList<ListeningScriptPdfFile>> RenderPendingAsync(CancellationToken ct)
+    {
+        var papers = await db.ContentPapers.AsNoTracking()
+            .Where(p => p.SubtestCode == "listening" && p.Status != ContentStatus.Archived)
+            .Select(p => new { p.Id, p.Title, p.ExtractedTextJson })
+            .ToListAsync(ct);
+        var scriptAssets = await db.ContentPaperAssets.AsNoTracking()
+            .Where(a => a.Role == PaperAssetRole.AudioScript && a.IsPrimary)
+            .Select(a => new { a.PaperId, a.Id })
+            .ToListAsync(ct);
+
+        var rendered = new List<ListeningScriptPdfFile>();
+        foreach (var paper in papers.OrderBy(p => p.Title, StringComparer.Ordinal))
+        {
+            ct.ThrowIfCancellationRequested();
+            var match = AtlasTitle.Match(paper.Title);
+            if (!match.Success) continue;
+
+            var asset = scriptAssets.FirstOrDefault(a => a.PaperId == paper.Id);
+            if (asset is null) continue;
+
+            var document = ListeningScriptParser.Parse(ListeningScriptRepairService.ReadAssetText(paper.ExtractedTextJson, asset.Id));
+            if (document.Status != ListeningScriptStatus.Verified) continue;
+
+            var number = match.Groups["n"].Value;
+            if (!int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var atlasNumber) || atlasNumber < FirstAtlasNumber)
+            {
+                continue;
+            }
+
+            foreach (var group in document.Sections.GroupBy(s => s.Part, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
+            {
+                var sections = group.ToList();
+                var fingerprint = Fingerprint(paper.Id, group.Key, sections);
+                var resourceId = $"{paper.Id}:{group.Key}";
+                if (await db.AuditEvents.AsNoTracking().AnyAsync(
+                        e => e.ActorId == ActorId
+                            && e.Action == RenderedAction
+                            && e.ResourceId == resourceId
+                            && e.Details != null
+                            && e.Details.Contains(fingerprint),
+                        ct))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var displayName = DisplayName(number, group.Key, sections);
+                    var bytes = Render(displayName, $"OET Listening · Practice test transcript · {paper.Title}", sections);
+                    var key = $"listening-script-pdfs/{paper.Id}/atlas-{number}-part-{group.Key.ToLowerInvariant()}-script.pdf";
+                    using (var stream = new MemoryStream(bytes))
+                    {
+                        await storage.WriteAsync(key, stream, ct);
+                    }
+
+                    var file = new ListeningScriptPdfFile(
+                        paper.Id, paper.Title, group.Key, displayName, key, bytes.Length,
+                        Convert.ToHexString(SHA256.HashData(bytes)), fingerprint);
+                    rendered.Add(file);
+                    db.AuditEvents.Add(new AuditEvent
+                    {
+                        Id = Guid.NewGuid().ToString("N"),
+                        OccurredAt = DateTimeOffset.UtcNow,
+                        ActorId = ActorId,
+                        ActorName = nameof(ListeningScriptPdfService),
+                        Action = RenderedAction,
+                        ResourceType = "ContentPaper",
+                        ResourceId = resourceId,
+                        Details = JsonSerializer.Serialize(file),
+                    });
+                    await db.SaveChangesAsync(ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Rendering the Part {Part} script PDF failed for paper {PaperId}.", group.Key, paper.Id);
+                    db.ChangeTracker.Clear();
+                }
+            }
+        }
+
+        return rendered;
+    }
+
+    /// <summary>"Atlas 11 — Part A Script (A1, A2)", "Atlas 11 — Part B Script (B1–B6)", "Atlas 11 — Part C Script (C1, C2)".</summary>
+    internal static string DisplayName(string number, string part, IReadOnlyList<ListeningScriptSection> sections)
+    {
+        var codes = part == "B"
+            ? "B1–B6"
+            : sections.Count > 1
+                ? string.Join(", ", sections.Select(s => s.Code))
+                : null;
+        return codes is null
+            ? $"Atlas {number} — Part {part} Script"
+            : $"Atlas {number} — Part {part} Script ({codes})";
+    }
+
+    private static string Fingerprint(string paperId, string part, IReadOnlyList<ListeningScriptSection> sections)
+    {
+        var builder = new StringBuilder();
+        builder.Append(PdfRevision).Append('|').Append(paperId).Append('|').Append(part);
+        foreach (var section in sections)
+        {
+            builder.Append('|').Append(section.Code);
+            foreach (var line in section.Lines)
+            {
+                builder.Append('\n').Append(line.Kind).Append('\t').Append(line.Speaker).Append('\t').Append(line.Text);
+            }
+        }
+
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString())));
+    }
+
+    internal static byte[] Render(string displayName, string subtitle, IReadOnlyList<ListeningScriptSection> sections)
+    {
+        return Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.MarginHorizontal(46);
+                page.MarginVertical(50);
+                page.DefaultTextStyle(t => t.FontSize(10.5f).FontFamily("Lato").LineHeight(1.35f));
+
+                page.Header().Column(col =>
+                {
+                    col.Item().Text(displayName).FontSize(16).Bold();
+                    col.Item().PaddingBottom(6).Text(subtitle).FontSize(9).FontColor(Colors.Grey.Darken1);
+                });
+
+                page.Content().PaddingTop(8).Column(col =>
+                {
+                    col.Spacing(4);
+                    foreach (var section in sections)
+                    {
+                        col.Item().PaddingTop(10).Text(section.Title).FontSize(13).Bold();
+                        foreach (var line in section.Lines)
+                        {
+                            ComposeLine(col, line);
+                        }
+                    }
+                });
+
+                page.Footer().Row(row =>
+                {
+                    row.RelativeItem().Text(displayName).FontSize(8).FontColor(Colors.Grey.Darken1);
+                    row.AutoItem().Text(t =>
+                    {
+                        t.DefaultTextStyle(s => s.FontSize(8).FontColor(Colors.Grey.Darken1));
+                        t.Span("Page ");
+                        t.CurrentPageNumber();
+                        t.Span(" of ");
+                        t.TotalPages();
+                    });
+                });
+            });
+        }).GeneratePdf();
+    }
+
+    private static void ComposeLine(ColumnDescriptor col, ListeningScriptLine line)
+    {
+        switch (line.Kind)
+        {
+            case "heading":
+                col.Item().PaddingTop(8).Text(line.Text).FontSize(11.5f).Bold();
+                break;
+            case "cue":
+                col.Item().Text(line.Text).FontSize(9.5f).Italic().FontColor(Colors.Grey.Darken1);
+                break;
+            default:
+                col.Item().Text(t =>
+                {
+                    if (!string.IsNullOrWhiteSpace(line.Speaker)) t.Span(line.Speaker + ": ").Bold();
+                    t.Span(line.Text);
+                });
+                break;
+        }
+    }
+}

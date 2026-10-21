@@ -1,6 +1,10 @@
+using System.Buffers;
+using System.Buffers.Text;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using OetLearner.Api.Services.Rulebook;
 
 namespace OetLearner.Api.Services.Listening;
@@ -13,6 +17,13 @@ namespace OetLearner.Api.Services.Listening;
 // said (text, why it stopped, token counts). It does NOT decide whether a transcript is acceptable, record usage or
 // retry; ListeningScriptTranscriptionService owns the operation lease, the usage record and every check, so that
 // exactly one usage row exists per physical provider call.
+//
+// Two things it does own, both learned from the first production run:
+//   • Memory. A section's audio is up to about 8 MB. The request body is built as ONE byte array (JSON prefix, the
+//     audio base64-encoded straight into it, JSON suffix) instead of through strings and a serializer, which held
+//     several 20 MB copies per call and ran the worker out of memory when papers ran side by side.
+//   • Pace. Calls from this process start at least MinimumSpacing apart, so a burst of papers cannot trip a
+//     per-minute quota, and a 429 reports how long the provider asked callers to wait.
 //
 // The key is the platform's: the `gemini-text` row's own key, or the live-voice Gemini key it shares when none is
 // pasted on the row (AiProviderRegistry.GetPlatformKeyAsync). It is never read from, written to or logged by
@@ -38,6 +49,12 @@ public sealed class GeminiAudioTranscriptionException(string code, string messag
 
     /// <summary>True for a status that is worth asking again (rate limit, overload, server error).</summary>
     public bool Retryable { get; } = retryable;
+
+    /// <summary>How long the provider asked callers to wait before asking again, when it said.</summary>
+    public TimeSpan? RetryAfter { get; init; }
+
+    /// <summary>The provider's own error body, bounded (it holds no key and none of the request). Diagnostic only.</summary>
+    public string? ProviderBody { get; init; }
 }
 
 public interface IGeminiAudioTranscriber
@@ -68,6 +85,17 @@ public sealed class GeminiAudioTranscriber(
     // Generous on purpose: a thinking model spends part of this budget before it writes a word, and a transcript that is
     // cut short is worse than one that cost a few extra tokens. The longest section is about 1,300 spoken words.
     private const int MaxOutputTokens = 32_768;
+
+    /// <summary>Calls from this process start at least this far apart (a per-minute quota is the usual limit on a small plan).</summary>
+    internal static readonly TimeSpan MinimumSpacing = TimeSpan.FromSeconds(13);
+
+    private static readonly SemaphoreSlim Turn = new(1, 1);
+    private static DateTimeOffset lastCallStartedAt = DateTimeOffset.MinValue;
+
+    private static readonly Regex RetryDelayField = new(
+        @"""retryDelay""\s*:\s*""(?<s>\d+(?:\.\d+)?)s""",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
 
     public string ProviderCode => Provider;
 
@@ -107,60 +135,51 @@ public sealed class GeminiAudioTranscriber(
         var model = string.IsNullOrWhiteSpace(row.DefaultModel) ? DefaultModel : row.DefaultModel.Trim();
         var modelPath = model.StartsWith("models/", StringComparison.OrdinalIgnoreCase) ? model : $"models/{model}";
 
-        var payload = new Dictionary<string, object?>
-        {
-            ["contents"] = new object[]
-            {
-                new Dictionary<string, object?>
-                {
-                    ["role"] = "user",
-                    ["parts"] = new object[]
-                    {
-                        new Dictionary<string, object?> { ["text"] = instruction },
-                        new Dictionary<string, object?>
-                        {
-                            ["inline_data"] = new Dictionary<string, object?>
-                            {
-                                ["mime_type"] = mimeType,
-                                ["data"] = Convert.ToBase64String(audio),
-                            },
-                        },
-                    },
-                },
-            },
-            ["generationConfig"] = new Dictionary<string, object?>
-            {
-                ["temperature"] = 0,
-                ["maxOutputTokens"] = MaxOutputTokens,
-            },
-        };
+        var body = BuildRequestBody(audio, mimeType, instruction);
+
+        await WaitForTurnAsync(ct);
 
         var client = httpClientFactory.CreateClient("GeminiNativeClient");
         client.BaseAddress = new Uri(NativeBaseUrl + "/");
 
         var stopwatch = Stopwatch.StartNew();
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"{modelPath}:generateContent")
-        {
-            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
-        };
+        using var content = new ByteArrayContent(body);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{modelPath}:generateContent") { Content = content };
         request.Headers.TryAddWithoutValidation("x-goog-api-key", apiKey);
         using var response = await client.SendAsync(request, ct);
-        var body = await response.Content.ReadAsStringAsync(ct);
+        var responseBody = await response.Content.ReadAsStringAsync(ct);
         stopwatch.Stop();
 
         if (!response.IsSuccessStatusCode)
         {
             var status = (int)response.StatusCode;
-            throw new GeminiAudioTranscriptionException(
-                $"http_{status}",
-                $"Gemini returned {status}: {ReadErrorMessage(body)}",
-                retryable: status is 408 or 429 or >= 500);
+            var lower = responseBody.ToLowerInvariant();
+
+            // A quota that is zero (or spent for the day) is not cured by asking again in a minute; say so, so the caller
+            // stops instead of spending its attempts. A per-minute limit is worth another try after the asked-for wait.
+            var code = $"http_{status}";
+            var retryable = status is 408 or 429 or >= 500;
+            if (status == 429 && (lower.Contains("limit: 0", StringComparison.Ordinal)
+                    || lower.Contains("perday", StringComparison.Ordinal)
+                    || lower.Contains("per day", StringComparison.Ordinal)
+                    || lower.Contains("billing", StringComparison.Ordinal) && lower.Contains("prepay", StringComparison.Ordinal)))
+            {
+                code = "quota_unavailable";
+                retryable = false;
+            }
+
+            throw new GeminiAudioTranscriptionException(code, $"Gemini returned {status}: {ReadErrorMessage(responseBody)}", retryable)
+            {
+                RetryAfter = ReadRetryAfter(responseBody),
+                ProviderBody = Truncate(responseBody, 2500),
+            };
         }
 
         JsonDocument document;
         try
         {
-            document = JsonDocument.Parse(body);
+            document = JsonDocument.Parse(responseBody);
         }
         catch (JsonException)
         {
@@ -183,9 +202,9 @@ public sealed class GeminiAudioTranscriber(
                     finish = reason.GetString();
                 }
 
-                if (first.TryGetProperty("content", out var content)
-                    && content.ValueKind == JsonValueKind.Object
-                    && content.TryGetProperty("parts", out var parts)
+                if (first.TryGetProperty("content", out var content2)
+                    && content2.ValueKind == JsonValueKind.Object
+                    && content2.TryGetProperty("parts", out var parts)
                     && parts.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var part in parts.EnumerateArray())
@@ -230,6 +249,60 @@ public sealed class GeminiAudioTranscriber(
         }
     }
 
+    /// <summary>
+    /// The request as one UTF-8 byte array: <c>{"contents":[{"role":"user","parts":[{"text":...},{"inline_data":{...,"data":"</c>,
+    /// the audio base64-encoded straight into the array, then the closing JSON. No intermediate string holds the audio.
+    /// </summary>
+    internal static byte[] BuildRequestBody(byte[] audio, string mimeType, string instruction)
+    {
+        var prefix = Encoding.UTF8.GetBytes(
+            "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":" + JsonSerializer.Serialize(instruction)
+            + "},{\"inline_data\":{\"mime_type\":" + JsonSerializer.Serialize(mimeType) + ",\"data\":\"");
+        var suffix = Encoding.UTF8.GetBytes(
+            "\"}}]}],\"generationConfig\":{\"temperature\":0,\"maxOutputTokens\":"
+            + MaxOutputTokens.ToString(CultureInfo.InvariantCulture) + "}}");
+
+        var encodedLength = Base64.GetMaxEncodedToUtf8Length(audio.Length);
+        var body = new byte[prefix.Length + encodedLength + suffix.Length];
+        prefix.CopyTo(body, 0);
+        var status = Base64.EncodeToUtf8(audio, body.AsSpan(prefix.Length, encodedLength), out _, out var written);
+        if (status != OperationStatus.Done)
+        {
+            throw new GeminiAudioTranscriptionException("audio_encode_failed", "The audio could not be encoded for the request.", retryable: false);
+        }
+
+        suffix.CopyTo(body, prefix.Length + written);
+        return written == encodedLength ? body : body[..(prefix.Length + written + suffix.Length)];
+    }
+
+    private static async Task WaitForTurnAsync(CancellationToken ct)
+    {
+        await Turn.WaitAsync(ct);
+        try
+        {
+            var wait = lastCallStartedAt + MinimumSpacing - DateTimeOffset.UtcNow;
+            if (wait > TimeSpan.Zero) await Task.Delay(wait, ct);
+            lastCallStartedAt = DateTimeOffset.UtcNow;
+        }
+        finally
+        {
+            Turn.Release();
+        }
+    }
+
+    private static TimeSpan? ReadRetryAfter(string body)
+    {
+        var match = RetryDelayField.Match(body);
+        if (!match.Success
+            || !double.TryParse(match.Groups["s"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
+            || seconds <= 0)
+        {
+            return null;
+        }
+
+        return TimeSpan.FromSeconds(Math.Min(seconds + 2, 120));
+    }
+
     private static int ReadInt(JsonElement parent, string name)
         => parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
             ? number
@@ -248,7 +321,7 @@ public sealed class GeminiAudioTranscriber(
             {
                 var status = error.TryGetProperty("status", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
                 var message = error.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null;
-                return Truncate($"{status} {message}".Trim(), 300);
+                return Truncate($"{status} {message}".Trim(), 1200);
             }
         }
         catch (JsonException)
@@ -256,7 +329,7 @@ public sealed class GeminiAudioTranscriber(
             // Not JSON: fall through to the raw, bounded text.
         }
 
-        return Truncate(body.Trim(), 300);
+        return Truncate(body.Trim(), 1200);
     }
 
     private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
