@@ -438,7 +438,7 @@ public sealed class PlacementRatingService(
                 PromptVersion = ListenerPromptVersion,
                 SystemPrompt = ListenerSystemPrompt,
                 UserPrompt = BuildListenerUserPrompt(request, route),
-                RequestHash = audioHash + ":listen",
+                RequestHash = TaggedHash(audioHash, "listen"),
                 ApiKey = apiKey,
                 BaseUrl = baseUrl,
                 UserId = userId,
@@ -588,7 +588,7 @@ public sealed class PlacementRatingService(
                 PromptVersion = SpeakingAudioPromptVersion,
                 SystemPrompt = BuildSystemPrompt(SpeakingDirectAudioSystemPromptTemplate, lowerBand, upperBand),
                 UserPrompt = BuildSpeakingDirectAudioUserPrompt(request, route, lowerBand, upperBand),
-                RequestHash = Convert.ToHexString(SHA256.HashData(mp3)) + ":audio",
+                RequestHash = TaggedHash(Convert.ToHexString(SHA256.HashData(mp3)), "audio"),
                 ApiKey = key,
                 BaseUrl = baseUrl,
                 UserId = NormalizeUserId(request.CandidateUid),
@@ -836,7 +836,7 @@ public sealed class PlacementRatingService(
                     PromptVersion = ListenerPromptVersion,
                     SystemPrompt = ListenerSystemPrompt,
                     UserPrompt = BuildListenerUserPrompt(request, PlacementRoutes.B1B2),
-                    RequestHash = Convert.ToHexString(SHA256.HashData(joined.Mp3)) + ":oc-audio:" + model,
+                    RequestHash = TaggedHash(Convert.ToHexString(SHA256.HashData(joined.Mp3)), "oc-audio:" + model),
                     ApiKey = key,
                     BaseUrl = baseUrl,
                     UserId = null,
@@ -1163,7 +1163,7 @@ public sealed class PlacementRatingService(
                 PromptVersion = WritingPromptVersion,
                 SystemPrompt = systemPrompt,
                 UserPrompt = userPrompt,
-                RequestHash = requestHash + ":fb",
+                RequestHash = TaggedHash(requestHash, "fb"),
                 ApiKey = key,
                 BaseUrl = baseUrl,
                 UserId = userId,
@@ -2121,6 +2121,12 @@ public sealed class PlacementRatingService(
     /// <summary>At most 64 characters: a deterministic prefix per session and task, plus a per-call suffix
     /// so a re-rating (an admin regeneration, a retry after a pending_review) is a new operation instead
     /// of a refused duplicate.</summary>
+    /// <summary>A request hash for a second call of the same payload (the listening step, a fallback model). The operation
+    /// table's RequestHash column holds 64 characters, so a tag is mixed INTO the hash, never appended to it (an appended
+    /// ":listen" made 71 characters and the control plane refused every one of those calls).</summary>
+    private static string TaggedHash(string hash, string tag) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hash + "|" + tag)));
+
     private static string BuildResourceId(string? sessionId, string? taskId)
     {
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes((sessionId ?? string.Empty) + "|" + (taskId ?? string.Empty))));
