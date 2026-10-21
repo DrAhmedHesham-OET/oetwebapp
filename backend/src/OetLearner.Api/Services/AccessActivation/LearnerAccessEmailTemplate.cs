@@ -78,9 +78,10 @@ public static class LearnerAccessEmailTemplate
     {
         if (AllNew(items))
         {
+            // Owner copy (brief of 21 Oct 2026): "Your access to [package] is now active."
             return items.Count == 1
-                ? $"Your access to {Clean(items[0].Name)} has been successfully activated on your {BrandName} account."
-                : $"Your access to the following items has been successfully activated on your {BrandName} account.";
+                ? $"Your access to {Clean(items[0].Name)} is now active."
+                : "Your access to the following items is now active.";
         }
 
         return $"We have updated your access on your {BrandName} account. Here is what has changed.";
@@ -88,16 +89,15 @@ public static class LearnerAccessEmailTemplate
 
     private static string UsageSentence(IReadOnlyList<LearnerAccessEmailItem> items)
     {
-        if (!AllNew(items) && items.All(i => i.Label == LearnerAccessActivationLabels.Updated))
+        if (!AllNew(items))
         {
             return "You can see everything you currently have access to in your Candidate Dashboard.";
         }
 
-        // Credits-only / assessment access never promises course content.
-        var assessmentOnly = items.All(i => i.Category == "assessment");
-        return assessmentOnly
-            ? "You can now sign in using your registered account and access your newly activated practice and assessments directly from your Candidate Dashboard."
-            : "You can now sign in using your registered account and access your newly activated content or assessments directly from your Candidate Dashboard.";
+        // Owner copy (brief of 21 Oct 2026). It names no content, so a credits-only package never promises a course.
+        return items.Count == 1
+            ? "You can open it from your OET dashboard."
+            : "You can open them from your OET dashboard.";
     }
 
     private static string? FormatDate(string? iso)
@@ -210,7 +210,7 @@ public static class LearnerAccessEmailTemplate
         }
 
         var intro = allNew && items.Count == 1
-            ? $"Your access to <strong>{E(Clean(items[0].Name))}</strong> has been successfully activated on your {E(BrandName)} account."
+            ? $"Your access to <strong>{E(Clean(items[0].Name))}</strong> is now active."
             : E(IntroPlain(items));
 
         return $$"""

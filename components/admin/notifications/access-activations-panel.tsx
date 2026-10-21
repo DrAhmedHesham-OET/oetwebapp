@@ -13,6 +13,8 @@ import {
   fetchAdminAccessActivations,
   resendAdminAccessActivationEmail,
   type AccessActivationLedgerRow,
+  type AccessEmailDelivery,
+  type AccessEmailStage,
 } from '@/lib/api/access-activations';
 
 type ToastState = { message: string; variant: 'success' | 'error' } | null;
@@ -22,6 +24,56 @@ function statusVariant(status: string): 'success' | 'warning' | 'danger' | 'defa
   if (status === 'failed' || status === 'bounced') return 'danger';
   if (status === 'pending' || status === 'processing' || status === 'skipped' || status === 'suppressed') return 'warning';
   return 'default';
+}
+
+/** The honest e-mail stages the owner asked to see: never "sent" merely because an e-mail event was created. */
+const EMAIL_STAGE_LABEL: Record<AccessEmailStage, string> = {
+  held: 'Held',
+  queued: 'Queued',
+  suppressed: 'Suppressed',
+  failed: 'Failed',
+  accepted: 'Provider accepted',
+  delivered: 'Delivered',
+  bounced: 'Bounced',
+  skipped: 'Not sent',
+  none: 'No e-mail',
+};
+
+function stageVariant(stage: AccessEmailStage): 'success' | 'warning' | 'danger' | 'default' {
+  if (stage === 'delivered') return 'success';
+  if (stage === 'failed' || stage === 'bounced') return 'danger';
+  if (stage === 'held' || stage === 'queued' || stage === 'suppressed' || stage === 'accepted') return 'warning';
+  return 'default';
+}
+
+function EmailDeliveryCell({ delivery }: { delivery: AccessEmailDelivery }) {
+  return (
+    <div className="space-y-1">
+      <Badge variant={stageVariant(delivery.stage)}>{EMAIL_STAGE_LABEL[delivery.stage] ?? delivery.label}</Badge>
+      <ul className="space-y-0.5 text-xs text-admin-fg-muted">
+        {delivery.queuedAt ? <li>Queued {formatWhen(delivery.queuedAt)}</li> : null}
+        {delivery.acceptedAt ? <li>Provider accepted {formatWhen(delivery.acceptedAt)}</li> : null}
+        {delivery.deliveredAt ? <li>Delivered {formatWhen(delivery.deliveredAt)}</li> : null}
+      </ul>
+      {delivery.providerMessageId ? (
+        <p className="max-w-[18rem] break-all text-xs text-admin-fg-muted">Message id {delivery.providerMessageId}</p>
+      ) : null}
+      {delivery.error ? <p className="max-w-[18rem] break-words text-xs text-admin-fg-muted">{delivery.error}</p> : null}
+      {delivery.history.length > 1 ? (
+        <details className="text-xs text-admin-fg-muted">
+          <summary className="cursor-pointer">Retry history ({delivery.history.length})</summary>
+          <ol className="mt-1 space-y-0.5">
+            {delivery.history.map((attempt, index) => (
+              <li key={`${attempt.attemptedAt}-${index}`}>
+                {formatWhen(attempt.attemptedAt)} &middot; {attempt.status}
+                {attempt.error ? ` - ${attempt.error}` : ''}
+              </li>
+            ))}
+          </ol>
+        </details>
+      ) : null}
+    </div>
+  );
 }
 
 function formatWhen(value: string | null): string {
@@ -39,6 +91,7 @@ export function AccessActivationsPanel() {
   const [rows, setRows] = useState<AccessActivationLedgerRow[]>([]);
   const [total, setTotal] = useState(0);
   const [status, setStatus] = useState('');
+  const [emailStage, setEmailStage] = useState('');
   const [loading, setLoading] = useState(true);
   const [resendingId, setResendingId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState>(null);
@@ -69,7 +122,7 @@ export function AccessActivationsPanel() {
         await load();
       } catch (error) {
         setToast({
-          message: error instanceof Error ? error.message : 'The email could not be resent (the access may no longer be usable).',
+          message: error instanceof Error ? error.message : 'The email could not be resent. Wait a minute between resends; the access must still be usable and the address verified.',
           variant: 'error',
         });
       } finally {
@@ -110,7 +163,9 @@ export function AccessActivationsPanel() {
       key: 'email',
       header: 'Email',
       render: (row) =>
-        row.emailEventId ? (
+        row.emailDelivery && row.emailDelivery.stage !== 'none' ? (
+          <EmailDeliveryCell delivery={row.emailDelivery} />
+        ) : row.emailEventId ? (
           <div className="space-y-1">
             <Badge variant={statusVariant(row.emailStatus ?? 'pending')}>{row.emailStatus ?? 'queued'}</Badge>
             {/* The pipeline stores the provider's event name here too; only a failed or bounced send is an error. */}
@@ -180,6 +235,19 @@ export function AccessActivationsPanel() {
                 ]}
               />
             </div>
+            <div className="w-56">
+              <Select
+                label="Email status"
+                value={emailStage}
+                onChange={(event) => setEmailStage(event.target.value)}
+                options={[
+                  { value: '', label: 'All' },
+                  ...(Object.keys(EMAIL_STAGE_LABEL) as AccessEmailStage[])
+                    .filter((stage) => stage !== 'none')
+                    .map((stage) => ({ value: stage, label: EMAIL_STAGE_LABEL[stage] })),
+                ]}
+              />
+            </div>
             <Button type="button" variant="secondary" size="sm" onClick={() => void load()} loading={loading}>
               <RefreshCw className="mr-1 h-4 w-4" aria-hidden="true" />
               Refresh
@@ -188,7 +256,11 @@ export function AccessActivationsPanel() {
           {rows.length === 0 && !loading ? (
             <EmptyState title="No access activations yet" description="A row appears the moment a learner's access becomes usable." />
           ) : (
-            <DataTable columns={columns} data={rows} keyExtractor={(row) => row.id} />
+            <DataTable
+              columns={columns}
+              data={emailStage ? rows.filter((row) => row.emailDelivery?.stage === emailStage) : rows}
+              keyExtractor={(row) => row.id}
+            />
           )}
         </CardContent>
       </Card>

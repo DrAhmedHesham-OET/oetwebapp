@@ -13,6 +13,18 @@ namespace OetLearner.Api.Services;
 
 public sealed partial class NotificationService
 {
+    // Once the provider has accepted a message, the provider webhook moves the attempt on (delivered, opened, clicked,
+    // bounced). Every one of those means "this e-mail already left", so a retried or duplicated fan-out job must not send
+    // it again just because the status is no longer exactly "Sent".
+    private static readonly NotificationDeliveryStatus[] EmailHandedToProviderStatuses =
+    [
+        NotificationDeliveryStatus.Sent,
+        NotificationDeliveryStatus.Delivered,
+        NotificationDeliveryStatus.Opened,
+        NotificationDeliveryStatus.Clicked,
+        NotificationDeliveryStatus.Bounced
+    ];
+
     public async Task ProcessFanoutAsync(BackgroundJobItem job, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(job.ResourceId))
@@ -154,7 +166,7 @@ public sealed partial class NotificationService
                 .AnyAsync(attempt =>
                     attempt.NotificationEventId == notificationEvent.Id
                     && attempt.Channel == NotificationChannel.Email
-                    && attempt.Status == NotificationDeliveryStatus.Sent, ct);
+                    && EmailHandedToProviderStatuses.Contains(attempt.Status), ct);
             if (emailAlreadySent)
             {
                 continue;
@@ -506,7 +518,7 @@ public sealed partial class NotificationService
             .AnyAsync(attempt =>
                 attempt.NotificationEventId == notificationEvent.Id
                 && attempt.Channel == NotificationChannel.Email
-                && attempt.Status == NotificationDeliveryStatus.Sent, ct);
+                && EmailHandedToProviderStatuses.Contains(attempt.Status), ct);
         if (emailAlreadySent)
         {
             return;
@@ -571,13 +583,26 @@ public sealed partial class NotificationService
 
         try
         {
-            await emailSender.SendAsync(new EmailMessage(
+            var outbound = new EmailMessage(
                 account.Email,
                 subject,
                 textBody,
                 htmlBody,
                 Category: notificationEvent.Category,
-                EventKey: notificationEvent.EventKey), ct);
+                EventKey: notificationEvent.EventKey);
+
+            // "Sent" only ever means the provider ACCEPTED the message. The provider's message id is kept on the attempt so
+            // the delivery webhook (delivered, bounced, blocked ...) is tied to this exact attempt and not to a guess.
+            string? providerMessageId = null;
+            if (emailSender is IEmailReceiptSender receiptSender)
+            {
+                providerMessageId = (await receiptSender.SendWithReceiptAsync(outbound, ct)).MessageId;
+            }
+            else
+            {
+                await emailSender.SendAsync(outbound, ct);
+            }
+
             db.NotificationDeliveryAttempts.Add(new NotificationDeliveryAttempt
             {
                 Id = $"nda-{Guid.NewGuid():N}",
@@ -586,6 +611,7 @@ public sealed partial class NotificationService
                 Channel = NotificationChannel.Email,
                 Status = NotificationDeliveryStatus.Sent,
                 Provider = emailSender.GetType().Name,
+                MessageId = providerMessageId,
                 AttemptedAt = timeProvider.GetUtcNow(),
                 CompletedAt = timeProvider.GetUtcNow()
             });

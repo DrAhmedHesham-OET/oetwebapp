@@ -3,10 +3,15 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Entitlements;
 
 namespace OetLearner.Api.Services.AccessActivation;
 
-/// <summary>One row of "My Active Courses &amp; Packages".</summary>
+/// <summary>
+/// One row of "My Active Courses &amp; Packages". The Admin-designated Primary is the first item and carries its own
+/// genuine details (<see cref="Features"/>, <see cref="RemainingDays"/>); a Primary that is not usable right now is still
+/// listed, with its honest <see cref="Status"/> (never a false "active"). No price or money field exists on purpose.
+/// </summary>
 public sealed record LearnerActiveAccessItem(
     string Id,
     string Kind,
@@ -19,9 +24,14 @@ public sealed record LearnerActiveAccessItem(
     DateTimeOffset? ExpiresAt,
     string ActionLabel,
     string ActionPath,
-    bool CreditsInLedger);
+    bool CreditsInLedger,
+    string StatusLabel = "Active",
+    int? RemainingDays = null,
+    IReadOnlyList<string>? Features = null,
+    bool IncludesCompanion = false);
 
-public sealed record LearnerActiveAccessResponse(int Count, IReadOnlyList<LearnerActiveAccessItem> Items);
+/// <summary><see cref="Count"/> is the number of items the learner can use right now; <see cref="Items"/> may also hold an unusable Primary.</summary>
+public sealed record LearnerActiveAccessResponse(int Count, IReadOnlyList<LearnerActiveAccessItem> Items, string? PrimaryId = null);
 
 /// <summary>One unacknowledged "Your access is now active" confirmation for the dashboard.</summary>
 public sealed record LearnerAccessConfirmationItem(
@@ -58,7 +68,33 @@ public sealed record AccessActivationLedgerRow(
     string? EmailStatus,
     string? EmailError,
     DateTimeOffset? EmailAttemptedAt,
-    string TemplateId);
+    string TemplateId,
+    AccessEmailDelivery? EmailDelivery = null);
+
+/// <summary>One real delivery attempt of the access e-mail, newest last: what the provider and the policy actually did.</summary>
+public sealed record AccessEmailAttempt(
+    string Status,
+    DateTimeOffset AttemptedAt,
+    DateTimeOffset? CompletedAt,
+    string? ErrorCode,
+    string? Error,
+    string? ProviderMessageId);
+
+/// <summary>
+/// Where the access e-mail honestly stands. Stage is one of held | queued | suppressed | failed | accepted | delivered |
+/// bounced | skipped | none. "Sent" is never claimed because an e-mail event was created: it needs a provider acceptance,
+/// and "delivered" needs the provider's own delivery event.
+/// </summary>
+public sealed record AccessEmailDelivery(
+    string Stage,
+    string Label,
+    DateTimeOffset? QueuedAt,
+    DateTimeOffset? AcceptedAt,
+    DateTimeOffset? DeliveredAt,
+    string? ProviderMessageId,
+    string? Error,
+    int AttemptCount,
+    IReadOnlyList<AccessEmailAttempt> History);
 
 public sealed record AccessActivationLedgerResponse(int Total, IReadOnlyList<AccessActivationLedgerRow> Items);
 
@@ -94,6 +130,20 @@ public sealed class LearnerAccessActivationService(
 
     /// <summary>How long a held confirmation e-mail waits for the learner to verify the address before it is dropped.</summary>
     private static readonly TimeSpan HeldEmailWindow = TimeSpan.FromDays(60);
+
+    /// <summary>How far back the repair sweep looks for an access e-mail that was suppressed by mistake.</summary>
+    private static readonly TimeSpan RepairWindow = TimeSpan.FromDays(30);
+
+    /// <summary>The repair sweep reads delivery attempts, so it runs at most this often per process.</summary>
+    private static readonly TimeSpan RepairInterval = TimeSpan.FromMinutes(10);
+
+    private static long nextRepairTicks;
+
+    /// <summary>A resend of the same activation within this window is refused (an accidental double click is not a retry).</summary>
+    private static readonly TimeSpan ResendCooldown = TimeSpan.FromSeconds(60);
+
+    /// <summary>The only reason code an earlier rule wrongly treated as a block on essential access e-mail.</summary>
+    private const string WronglyAppliedSuppressionReason = "brevo_unsubscribed";
 
     private static readonly SubscriptionStatus[] AccessGrantingStatuses =
     {
@@ -153,6 +203,21 @@ public sealed class LearnerAccessActivationService(
         catch (Exception ex)
         {
             logger.LogError(ex, "Held access e-mail release failed; retried on the next tick.");
+            DetachUnsavedChanges();
+        }
+
+        // An access e-mail that an earlier (since corrected) suppression rule swallowed is re-sent once, automatically.
+        try
+        {
+            await RepairWronglySuppressedEmailsAsync(now, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Access e-mail repair sweep failed; retried later.");
             DetachUnsavedChanges();
         }
 
@@ -526,6 +591,137 @@ public sealed class LearnerAccessActivationService(
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// Self-heal for the access e-mail incident of 21 Oct 2026: two learners received the dashboard confirmation but no
+    /// e-mail, because an old marketing-unsubscribe row (a legacy global suppression, reason "brevo_unsubscribed") was
+    /// treated as a block on an essential service notice. The rule is fixed; this sweep sends, once, the e-mail those
+    /// learners never got. It only acts on a still-usable access, a verified address and an e-mail that was suppressed
+    /// for exactly that reason, and the repair event is keyed to the activations so it can never be duplicated.
+    /// </summary>
+    private async Task RepairWronglySuppressedEmailsAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var due = Volatile.Read(ref nextRepairTicks);
+        if (now.UtcTicks < due
+            || Interlocked.CompareExchange(ref nextRepairTicks, (now + RepairInterval).UtcTicks, due) != due)
+        {
+            return;
+        }
+
+        var since = now - RepairWindow;
+        var suppressedEventIds = await db.NotificationDeliveryAttempts.AsNoTracking()
+            .Where(a => a.Channel == NotificationChannel.Email
+                && a.Status == NotificationDeliveryStatus.Suppressed
+                && a.ErrorCode == WronglyAppliedSuppressionReason
+                && a.AttemptedAt >= since)
+            .Select(a => a.NotificationEventId)
+            .Distinct()
+            .Take(200)
+            .ToListAsync(ct);
+        if (suppressedEventIds.Count == 0)
+        {
+            return;
+        }
+
+        var rows = await db.LearnerAccessActivations
+            .Where(a => a.Status == LearnerAccessActivationStatuses.Delivered
+                && a.EmailState == LearnerAccessEmailStates.Sent
+                && a.EmailEventId != null
+                && suppressedEventIds.Contains(a.EmailEventId))
+            .OrderBy(a => a.DeliveredAt)
+            .Take(MaxRowsPerTick)
+            .ToListAsync(ct);
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        // An event that already received a good attempt (an admin resend, a later fix) needs no repair.
+        var heldEventIds = rows.Select(r => r.EmailEventId!).Distinct().ToList();
+        var alreadyFine = (await db.NotificationDeliveryAttempts.AsNoTracking()
+                .Where(a => heldEventIds.Contains(a.NotificationEventId)
+                    && a.Channel == NotificationChannel.Email
+                    && (a.Status == NotificationDeliveryStatus.Sent
+                        || a.Status == NotificationDeliveryStatus.Delivered
+                        || a.Status == NotificationDeliveryStatus.Opened
+                        || a.Status == NotificationDeliveryStatus.Clicked))
+                .Select(a => a.NotificationEventId)
+                .Distinct()
+                .ToListAsync(ct))
+            .ToHashSet(StringComparer.Ordinal);
+
+        foreach (var group in rows
+            .Where(r => !alreadyFine.Contains(r.EmailEventId!))
+            .GroupBy(r => (r.UserId, EventId: r.EmailEventId!)))
+        {
+            try
+            {
+                await RepairForUserAsync(group.Key.UserId, group.ToList(), now, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Repairing the suppressed access e-mail failed for learner {UserId}.", group.Key.UserId);
+                DetachUnsavedChanges();
+            }
+        }
+    }
+
+    private async Task RepairForUserAsync(
+        string userId,
+        List<LearnerAccessActivation> rows,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var learner = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
+        var account = learner is null || string.IsNullOrWhiteSpace(learner.AuthAccountId)
+            ? null
+            : await db.ApplicationUserAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == learner.AuthAccountId, ct);
+        if (account?.EmailVerifiedAt is null)
+        {
+            return;
+        }
+
+        var ready = new List<(LearnerAccessActivation Row, ResolvedAccess Access)>();
+        foreach (var row in rows)
+        {
+            var resolution = await ResolveAsync(row, now, ct);
+            if (resolution.Outcome == Outcome.Ready && resolution.Access is { } access)
+            {
+                ready.Add((row, access));
+            }
+        }
+
+        if (ready.Count == 0)
+        {
+            return;
+        }
+
+        var eventId = await notifications.CreateForLearnerAsync(
+            NotificationEventKey.LearnerAccessGrantedEmail,
+            userId,
+            "LearnerAccessEmail",
+            EmailKey(ready.Select(r => r.Row.Id)) + "-repair",
+            "v1",
+            EmailPayload(FirstNameOf(learner!.DisplayName), ready.Select(r => ToEmailItem(r.Access)).ToList(), await ResolveBasesAsync(ct)),
+            ct);
+        if (eventId is null)
+        {
+            return;
+        }
+
+        foreach (var (row, _) in ready)
+        {
+            row.EmailEventId = eventId;
+            row.EmailState = LearnerAccessEmailStates.Sent;
+        }
+
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("Re-sent the access e-mail for learner {UserId} that a legacy unsubscribe row had suppressed ({Count} item(s)).", userId, ready.Count);
+    }
+
     private void DetachUnsavedChanges()
     {
         foreach (var entry in db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged).ToList())
@@ -876,8 +1072,10 @@ public sealed class LearnerAccessActivationService(
     // ── Learner reads ────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Everything the learner can use right now: started, within expiry, entitlement released, access-granting status.
-    /// Primary is a highlight, never a filter. Pending, upcoming, frozen, suspended and expired items are not listed.
+    /// Everything the learner can use right now (started, within expiry, entitlement released, access-granting status),
+    /// with the Admin-designated Primary first. Primary is a role, not a filter: it never hides another package, and a
+    /// Primary that is paused, frozen, expired or still awaiting release is listed with its honest status instead of
+    /// vanishing or pretending to be active. Pending, upcoming and expired items other than the Primary are not listed.
     /// </summary>
     public async Task<LearnerActiveAccessResponse> GetActiveAccessAsync(string userId, CancellationToken ct)
     {
@@ -893,31 +1091,103 @@ public sealed class LearnerAccessActivationService(
             .ToListAsync(ct);
 
         var courses = effective.Where(s => s.PlanId != Subscription.StandaloneAddonPlanId).ToList();
-        var plans = await LoadPlansAsync(courses.Select(s => s.PlanId).Distinct().ToList(), ct);
 
-        var primary = courses.FirstOrDefault(s => !string.IsNullOrWhiteSpace(learner?.PrimaryPlanCode)
-                && string.Equals(s.PlanId, learner!.PrimaryPlanCode, StringComparison.OrdinalIgnoreCase))
-            ?? courses.FirstOrDefault(s => string.Equals(s.PlanId, learner?.CurrentPlanId, StringComparison.OrdinalIgnoreCase))
+        // Every course row that was ever released to this learner, so a Primary that is no longer usable (paused, frozen,
+        // expired, past due) can still be shown honestly. A draft, an order still awaiting release and a cancelled package are
+        // not owned access: they are never featured, and never told to the learner as active.
+        var everyCourse = await db.Subscriptions.AsNoTracking()
+            .Where(s => s.UserId == userId
+                && s.PlanId != Subscription.StandaloneAddonPlanId
+                && s.Status != SubscriptionStatus.Draft
+                && s.Status != SubscriptionStatus.Pending
+                && s.Status != SubscriptionStatus.Cancelled)
+            .OrderByDescending(s => s.ChangedAt)
+            .ToListAsync(ct);
+
+        var plans = await LoadPlansAsync(everyCourse.Select(s => s.PlanId).Distinct().ToList(), ct);
+
+        bool IsPlan(Subscription subscription, string? code)
+        {
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                return false;
+            }
+
+            if (string.Equals(subscription.PlanId, code, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return plans.TryGetValue(subscription.PlanId, out var plan)
+                && (string.Equals(plan.Code, code, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(plan.Id, code, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // The designation is read from the server and nothing else: not the newest payment, not the list order, not the
+        // study-plan id that CurrentPlanId is overwritten with. When the designated plan has a usable row that row wins,
+        // otherwise its newest row is featured with whatever state it is really in.
+        Subscription? primary = null;
+        if (!string.IsNullOrWhiteSpace(learner?.PrimaryPlanCode))
+        {
+            primary = courses.FirstOrDefault(s => IsPlan(s, learner.PrimaryPlanCode))
+                ?? everyCourse.FirstOrDefault(s => IsPlan(s, learner.PrimaryPlanCode));
+        }
+
+        primary ??= courses.FirstOrDefault(s => string.Equals(s.PlanId, learner?.CurrentPlanId, StringComparison.OrdinalIgnoreCase))
             ?? courses.FirstOrDefault();
 
         var result = new List<LearnerActiveAccessItem>();
-        foreach (var subscription in courses.OrderByDescending(s => s.Id == primary?.Id).ThenByDescending(s => s.StartedAt))
+        var usableCount = 0;
+
+        LearnerActiveAccessItem BuildCourseItem(Subscription subscription)
         {
             plans.TryGetValue(subscription.PlanId, out var plan);
             var (category, path, label) = ClassifyPlan(plan?.ProductCategory, plan?.Code ?? subscription.PlanId);
-            result.Add(new LearnerActiveAccessItem(
+            var (status, statusLabel, usable) = CourseStatus(subscription, now);
+            var isPrimary = primary is not null && subscription.Id == primary.Id;
+            return new LearnerActiveAccessItem(
                 subscription.Id,
                 LearnerAccessActivationKinds.Subscription,
                 plan?.Name ?? subscription.PlanId,
                 category,
                 CategoryLabel(category),
-                "active",
-                subscription.Id == primary?.Id,
+                status,
+                isPrimary,
                 subscription.StartedAt,
                 subscription.ExpiresAt,
-                label,
-                path,
-                false));
+                usable ? label : "View status",
+                usable ? path : (status == "paused" && subscription.Status == SubscriptionStatus.Frozen ? "/freeze" : "/billing"),
+                false,
+                statusLabel,
+                RemainingDaysOf(subscription, now, usable),
+                // Inclusions are written only for access that is usable now: an expired or paused package lists nothing it cannot give.
+                isPrimary && usable ? BuildFeatures(subscription, plan) : null,
+                CompanionPackagePolicy.IsEligible(plan?.ProductCategory, plan?.Code ?? subscription.PlanId) && usable);
+        }
+
+        if (primary is not null)
+        {
+            var featured = BuildCourseItem(primary);
+            result.Add(featured);
+            if (featured.Status == "active")
+            {
+                usableCount++;
+            }
+        }
+
+        foreach (var subscription in courses.OrderByDescending(s => s.StartedAt))
+        {
+            if (primary is not null && subscription.Id == primary.Id)
+            {
+                continue;
+            }
+
+            var other = BuildCourseItem(subscription);
+            result.Add(other);
+            if (other.Status == "active")
+            {
+                usableCount++;
+            }
         }
 
         var parentIds = effective.Select(s => s.Id).ToList();
@@ -958,11 +1228,163 @@ public sealed class LearnerAccessActivationService(
                     item.EndsAt,
                     label,
                     path,
-                    category == "assessment"));
+                    category == "assessment",
+                    "Active",
+                    item.EndsAt is { } itemEnd ? DaysUntil(itemEnd, now) : null,
+                    null,
+                    false));
+                usableCount++;
             }
         }
 
-        return new LearnerActiveAccessResponse(result.Count, result);
+        return new LearnerActiveAccessResponse(usableCount, result, primary?.Id);
+    }
+
+    /// <summary>
+    /// The learner-facing state of one course row. "Active" is claimed only for access that is usable right now; every other
+    /// state says what it really is, so a paused or expired Primary never wears an Active badge.
+    /// </summary>
+    private static (string Status, string Label, bool Usable) CourseStatus(Subscription subscription, DateTimeOffset now)
+    {
+        if (subscription.Status == SubscriptionStatus.Frozen)
+        {
+            return ("paused", "Frozen", false);
+        }
+
+        if (subscription.Status is SubscriptionStatus.Suspended or SubscriptionStatus.Paused
+            || (subscription.PausedUntil is { } pausedUntil && pausedUntil > now))
+        {
+            return ("paused", "Paused", false);
+        }
+
+        if (subscription.Status == SubscriptionStatus.Cancelled)
+        {
+            return ("cancelled", "Cancelled", false);
+        }
+
+        if (subscription.Status == SubscriptionStatus.Pending)
+        {
+            return ("pending", "Awaiting activation", false);
+        }
+
+        if (subscription.Status == SubscriptionStatus.PastDue)
+        {
+            return ("past_due", "Payment due", false);
+        }
+
+        if (subscription.Status == SubscriptionStatus.Expired
+            || (subscription.ExpiresAt is { } end && end <= now))
+        {
+            return ("expired", "Expired", false);
+        }
+
+        if (subscription.StartedAt > now)
+        {
+            return ("upcoming", $"Starts {subscription.StartedAt.UtcDateTime:d MMM yyyy}", false);
+        }
+
+        return AccessGrantingStatuses.Contains(subscription.Status)
+            ? ("active", subscription.Status == SubscriptionStatus.Trial ? "Trial" : "Active", true)
+            : ("pending", "Unavailable", false);
+    }
+
+    private static int? RemainingDaysOf(Subscription subscription, DateTimeOffset now, bool usable)
+    {
+        if (!usable)
+        {
+            return subscription.Status == SubscriptionStatus.Frozen ? subscription.PreservedRemainingDays : null;
+        }
+
+        return subscription.ExpiresAt is { } end ? DaysUntil(end, now) : null;
+    }
+
+    private static int DaysUntil(DateTimeOffset end, DateTimeOffset now)
+        => Math.Max(0, (int)Math.Ceiling((end - now).TotalDays));
+
+    /// <summary>
+    /// The genuine inclusions of ONE package, taken from that package's own row and plan, never from the account-wide
+    /// totals: a second purchase's Writing assessments or Tutor Book are never attributed to the Primary. Nothing is
+    /// written unless this package really carries it, and no price or amount of money appears.
+    /// </summary>
+    internal static IReadOnlyList<string> BuildFeatures(Subscription subscription, BillingPlan? plan)
+    {
+        const int unlimitedFrom = 100_000;
+        var features = new List<string>();
+
+        static string Counted(int remaining, int bundled, string singular, string plural)
+        {
+            if (remaining >= unlimitedFrom)
+            {
+                return $"Unlimited {plural}";
+            }
+
+            if (bundled > remaining)
+            {
+                return $"{remaining} of {bundled} {plural} remaining";
+            }
+
+            return remaining == 1 ? $"1 {singular}" : $"{remaining} {plural}";
+        }
+
+        if (subscription.WritingAssessmentsRemaining > 0)
+        {
+            features.Add(Counted(subscription.WritingAssessmentsRemaining, plan?.BundledWritingAssessments ?? 0, "Writing Assessment", "Writing Assessments"));
+        }
+
+        if (subscription.SpeakingSessionsRemaining > 0)
+        {
+            features.Add(Counted(subscription.SpeakingSessionsRemaining, plan?.BundledSpeakingSessions ?? 0, "Speaking Session", "Speaking Sessions"));
+        }
+
+        var modules = plan is null
+            ? Array.Empty<string>()
+            : EffectiveEntitlementResolver.ParseDashboardModules(plan.DashboardModulesJson).ToArray();
+        var hasModule = (string key) => modules.Any(m => string.Equals(m, key, StringComparison.OrdinalIgnoreCase));
+
+        if (hasModule(ModuleKeys.VideoLibrary))
+        {
+            features.Add("Video Library");
+        }
+
+        if (hasModule(ModuleKeys.MaterialsLibrary))
+        {
+            features.Add("Course Materials");
+        }
+
+        if (hasModule(ModuleKeys.Recalls))
+        {
+            features.Add("Recalls");
+        }
+
+        foreach (var subtest in new[] { "Listening", "Reading", "Writing", "Speaking" })
+        {
+            if (hasModule(subtest))
+            {
+                features.Add($"{subtest} Practice");
+            }
+        }
+
+        if (hasModule(ModuleKeys.Mocks))
+        {
+            features.Add("Mock exams");
+        }
+
+        var isBasicEnglishPlan = string.Equals(plan?.ProductCategory, "foundation", StringComparison.OrdinalIgnoreCase);
+        if (isBasicEnglishPlan || hasModule(ModuleKeys.BasicEnglish))
+        {
+            features.Add(isBasicEnglishPlan ? "Basic English lessons and study resources" : "Basic English Course");
+        }
+        else if (subscription.BasicEnglishUnlocked || UltimateCoursePolicy.GrantsBasicEnglish(plan?.Code ?? subscription.PlanId))
+        {
+            features.Add("Basic English Course included");
+        }
+
+        if (subscription.TutorBookUnlocked || hasModule("TutorBook"))
+        {
+            features.Add("Tutor Book Included");
+        }
+
+        return features;
     }
 
     private async Task<Dictionary<string, BillingPlan>> LoadPlansAsync(IReadOnlyList<string> planCodes, CancellationToken ct)
@@ -1073,18 +1495,27 @@ public sealed class LearnerAccessActivationService(
             : await db.NotificationDeliveryAttempts.AsNoTracking()
                 .Where(a => emailEventIds.Contains(a.NotificationEventId) && a.Channel == NotificationChannel.Email)
                 .ToListAsync(ct);
-        var latestAttempt = attempts
+        var attemptsByEvent = attempts
             .GroupBy(a => a.NotificationEventId, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.AttemptedAt).First(), StringComparer.Ordinal);
+            .ToDictionary(g => g.Key, g => g.OrderBy(a => a.AttemptedAt).ToList(), StringComparer.Ordinal);
+        var events = emailEventIds.Count == 0
+            ? new Dictionary<string, NotificationEvent>(StringComparer.Ordinal)
+            : await db.NotificationEvents.AsNoTracking()
+                .Where(e => emailEventIds.Contains(e.Id))
+                .ToDictionaryAsync(e => e.Id, StringComparer.Ordinal, ct);
 
         var items = rows.Select(r =>
         {
-            NotificationDeliveryAttempt? attempt = null;
+            var history = r.EmailEventId is not null && attemptsByEvent.TryGetValue(r.EmailEventId, out var found)
+                ? found
+                : new List<NotificationDeliveryAttempt>();
+            NotificationEvent? emailEvent = null;
             if (r.EmailEventId is not null)
             {
-                latestAttempt.TryGetValue(r.EmailEventId, out attempt);
+                events.TryGetValue(r.EmailEventId, out emailEvent);
             }
 
+            var attempt = history.Count > 0 ? history[^1] : null;
             emails.TryGetValue(r.UserId, out var email);
             return new AccessActivationLedgerRow(
                 r.Id,
@@ -1105,9 +1536,12 @@ public sealed class LearnerAccessActivationService(
                 r.EmailEventId,
                 r.EmailState,
                 attempt?.Status.ToString().ToLowerInvariant(),
-                attempt?.ErrorMessage ?? attempt?.ErrorCode,
+                attempt is { Status: NotificationDeliveryStatus.Failed or NotificationDeliveryStatus.Suppressed or NotificationDeliveryStatus.Bounced }
+                    ? attempt.ErrorMessage ?? attempt.ErrorCode
+                    : null,
                 attempt?.AttemptedAt,
-                LearnerAccessEmailTemplate.TemplateId);
+                LearnerAccessEmailTemplate.TemplateId,
+                BuildEmailDelivery(r, emailEvent, history));
         }).ToList();
 
         return new AccessActivationLedgerResponse(total, items);
@@ -1151,6 +1585,18 @@ public sealed class LearnerAccessActivationService(
             return (false, "email_unverified");
         }
 
+        if (row.EmailEventId is not null)
+        {
+            var lastEventAt = await db.NotificationEvents.AsNoTracking()
+                .Where(e => e.Id == row.EmailEventId)
+                .Select(e => (DateTimeOffset?)e.CreatedAt)
+                .FirstOrDefaultAsync(ct);
+            if (lastEventAt is { } last && now - last < ResendCooldown)
+            {
+                return (false, "too_soon");
+            }
+        }
+
         var eventId = await notifications.CreateForLearnerAsync(
             NotificationEventKey.LearnerAccessGrantedEmail,
             row.UserId,
@@ -1163,6 +1609,106 @@ public sealed class LearnerAccessActivationService(
         row.EmailState = LearnerAccessEmailStates.Sent;
         await db.SaveChangesAsync(ct);
         return (true, null);
+    }
+
+    /// <summary>
+    /// Folds the activation's e-mail state, the notification event and every real delivery attempt into ONE honest stage.
+    /// The activation only records that the event was handed to the notification pipeline; whether the policy suppressed it,
+    /// the provider refused it, accepted it or delivered it is read from the attempts, never assumed.
+    /// </summary>
+    internal static AccessEmailDelivery BuildEmailDelivery(
+        LearnerAccessActivation row,
+        NotificationEvent? emailEvent,
+        IReadOnlyList<NotificationDeliveryAttempt> attempts)
+    {
+        var history = attempts
+            .OrderBy(a => a.AttemptedAt)
+            .Select(a => new AccessEmailAttempt(
+                a.Status.ToString().ToLowerInvariant(),
+                a.AttemptedAt,
+                a.CompletedAt,
+                a.ErrorCode,
+                a.Status is NotificationDeliveryStatus.Failed or NotificationDeliveryStatus.Suppressed or NotificationDeliveryStatus.Bounced
+                    ? a.ErrorMessage ?? a.ErrorCode
+                    : null,
+                a.MessageId))
+            .ToList();
+
+        static AccessEmailDelivery Of(string stage, string label, IReadOnlyList<AccessEmailAttempt> history) =>
+            new(stage, label, null, null, null, null, null, history.Count, history);
+
+        if (row.EmailState == LearnerAccessEmailStates.HeldUnverified)
+        {
+            return Of("held", "Held until the address is verified", history);
+        }
+
+        if (row.EmailState == LearnerAccessEmailStates.Skipped)
+        {
+            return Of("skipped", "Not sent (access no longer usable)", history);
+        }
+
+        if (row.EmailEventId is null)
+        {
+            return Of("none", "No e-mail", history);
+        }
+
+        var accepted = attempts
+            .Where(a => a.Status is NotificationDeliveryStatus.Sent or NotificationDeliveryStatus.Delivered
+                or NotificationDeliveryStatus.Opened or NotificationDeliveryStatus.Clicked or NotificationDeliveryStatus.Bounced)
+            .OrderBy(a => a.AttemptedAt)
+            .LastOrDefault();
+        var delivered = attempts
+            .Where(a => a.Status is NotificationDeliveryStatus.Delivered or NotificationDeliveryStatus.Opened or NotificationDeliveryStatus.Clicked)
+            .OrderBy(a => a.CompletedAt ?? a.AttemptedAt)
+            .LastOrDefault();
+        var latest = attempts.OrderBy(a => a.AttemptedAt).LastOrDefault();
+        var queuedAt = emailEvent?.CreatedAt;
+
+        string stage;
+        string label;
+        string? error = null;
+        if (delivered is not null)
+        {
+            (stage, label) = ("delivered", "Delivered");
+        }
+        else if (latest is { Status: NotificationDeliveryStatus.Bounced })
+        {
+            (stage, label) = ("bounced", "Bounced");
+            error = latest.ErrorMessage ?? latest.ErrorCode;
+        }
+        else if (accepted is not null)
+        {
+            (stage, label) = ("accepted", "Provider accepted (delivery not yet confirmed)");
+        }
+        else if (latest is { Status: NotificationDeliveryStatus.Suppressed or NotificationDeliveryStatus.Unsubscribed })
+        {
+            (stage, label) = ("suppressed", "Suppressed");
+            error = latest.ErrorMessage ?? latest.ErrorCode;
+        }
+        else if (latest is { Status: NotificationDeliveryStatus.Failed or NotificationDeliveryStatus.Expired })
+        {
+            (stage, label) = ("failed", "Failed (retrying)");
+            error = latest.ErrorMessage ?? latest.ErrorCode;
+        }
+        else if (emailEvent is { State: AsyncState.Failed })
+        {
+            (stage, label) = ("failed", "Failed");
+        }
+        else
+        {
+            (stage, label) = ("queued", "Queued");
+        }
+
+        return new AccessEmailDelivery(
+            stage,
+            label,
+            queuedAt,
+            accepted?.AttemptedAt,
+            delivered is null ? null : delivered.CompletedAt ?? delivered.AttemptedAt,
+            (delivered ?? accepted)?.MessageId,
+            error,
+            attempts.Count,
+            history);
     }
 
     private static string MaskEmail(string? email)

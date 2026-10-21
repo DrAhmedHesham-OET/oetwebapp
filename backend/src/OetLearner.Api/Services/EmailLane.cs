@@ -103,6 +103,30 @@ public static class EmailLanes
     public static bool IsAuthReason(string? reasonCode)
         => string.Equals(reasonCode, "brevo_unsubscribed", StringComparison.OrdinalIgnoreCase);
 
+    // Reasons that protect the recipient and the sender reputation: a mailbox that bounced hard, flagged us as spam,
+    // does not exist or is blocked at the provider. Nothing else (a marketing unsubscribe, a reminder opt-out) is one.
+    private static readonly HashSet<string> DeliverabilitySafetyReasons = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "brevo_hard_bounce",
+        "brevo_blocked",
+        "brevo_spam",
+        "brevo_invalid_email",
+        "brevo_error"
+    };
+
+    public static bool IsDeliverabilitySafetyReason(string? reasonCode)
+        => !string.IsNullOrWhiteSpace(reasonCode) && DeliverabilitySafetyReasons.Contains(reasonCode.Trim());
+
+    /// <summary>
+    /// An essential service notice (access granted or changed, receipts, booking confirmations): the catalogue marks it
+    /// policy-protected, so a learner's promotional choices never switch it off. Only address-safety blocks and an
+    /// admin's explicit suppression stop it.
+    /// </summary>
+    public static bool IsEssentialServiceEvent(string? eventKey)
+        => !string.IsNullOrWhiteSpace(eventKey)
+           && NotificationCatalog.TryParseKey(eventKey.Trim(), out var key)
+           && NotificationCatalog.IsPolicyProtected(key);
+
     public static (string Email, string Name) ResolveSender(EmailSettingsSnapshot settings, EmailLane lane)
         => lane switch
         {

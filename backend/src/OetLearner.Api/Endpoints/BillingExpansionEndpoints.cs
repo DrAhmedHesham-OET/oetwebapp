@@ -552,7 +552,7 @@ public static class BillingExpansionEndpoints
         if (user is not null && !string.IsNullOrWhiteSpace(targetPlanCode))
         {
             user.CurrentPlanId = targetPlanCode;
-            user.PrimaryPlanCode = targetPlanCode;
+            user.AdoptPrimaryPlanWhenNone(targetPlanCode);
         }
 
         if (!gatewayReceiptWasApprovedInThisPass)

@@ -2,16 +2,13 @@
 
 import dynamic from 'next/dynamic';
 import { useContext, useEffect } from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MotionItem } from '@/components/ui/motion-primitives';
 import {
-  ArrowRight,
   BookOpen,
   Calendar,
   CheckCircle2,
-  CreditCard,
   FilePenLine,
   Flag,
   Headphones,
@@ -20,7 +17,6 @@ import {
   Shield,
   Star,
   Timer,
-  Wallet,
 } from 'lucide-react';
 import { Button, Card, CardContent, CardHeader, CardTitle } from '@/components/ui';
 import { InlineAlert } from '@/components/ui/alert';
@@ -35,22 +31,18 @@ import { CreditBalanceCard, hasVisibleCreditActivity } from '@/components/domain
 import { AsyncStateWrapper } from '@/components/state';
 import { OnboardingChecklist } from '@/components/onboarding/onboarding-checklist';
 import { AppDownloadPromo, PostLoginAppModal } from '@/components/marketing/app-download-promo';
-import { PlacementDashboardCard } from '@/components/placement/placement-dashboard-card';
 import { AccessGrantedModal } from '@/components/domain/dashboard/access-granted-modal';
 import { ActiveAccessSection } from '@/components/domain/dashboard/active-access-section';
+import { StudyPlanSection } from '@/components/domain/dashboard/study-plan-section';
 import { AuthContext } from '@/contexts/auth-context';
 import { useDashboardHome } from '@/lib/hooks/use-dashboard-home';
 import {
   learnerGetScoringPolicy,
   fetchMyAiPackageCredits,
   fetchMyEntitlementSnapshot,
-  fetchSubscriptionMe,
   type MyEntitlementSnapshot,
-  type SubscriptionMe,
 } from '@/lib/api';
 import { queryKeys } from '@/lib/query/hooks';
-import { calculateDaysLeft } from '@/lib/format-allowance';
-import { formatMoney } from '@/lib/money';
 import type { SubTest } from '@/lib/mock-data';
 import type { LearnerSurfaceCardModel } from '@/lib/learner-surface';
 
@@ -82,137 +74,6 @@ function taskAllowedByEntitlement(task: { subTest: SubTest }, entitlement: MyEnt
   const subTest = task.subTest.toLowerCase();
   if (modules.has(subTest)) return true;
   return subTest === 'speaking' && modules.has('speakingsession');
-}
-
-function daysLeftLabel(value: string | null | undefined): string {
-  // Shared semantics: calculateDaysLeft clamps to 0 once the end has passed, so 0 is "expired".
-  const days = calculateDaysLeft(value);
-  if (days === null) return 'Not scheduled';
-  if (days === 0) return 'Expired';
-  return days === 1 ? '1 day left' : `${days} days left`;
-}
-
-function subscriptionStatusLabel(subscription: SubscriptionMe | null, entitlement: MyEntitlementSnapshot | null) {
-  if (subscription?.pausedUntil || entitlement?.isFrozen) return 'Paused';
-  if (!subscription) return 'No active subscription';
-  if (subscription.status === 'trialing') return 'Trial';
-  if (subscription.status === 'past_due') return 'Past due';
-  if (subscription.status === 'cancelled' || subscription.status === 'canceled') return 'Cancelled';
-  if (subscription.status === 'active') return 'Active';
-  if (subscription.status === 'expired') return 'Expired';
-  return subscription.status ? subscription.status.replace(/_/g, ' ') : 'Active';
-}
-
-function subscriptionStatusClass(subscription: SubscriptionMe | null, entitlement: MyEntitlementSnapshot | null) {
-  const status = subscriptionStatusLabel(subscription, entitlement).toLowerCase();
-  if (status === 'active' || status === 'trial') return 'bg-success/10 text-success-strong';
-  if (status === 'past due') return 'bg-warning/10 text-warning-strong';
-  if (status === 'paused') return 'bg-warning/10 text-warning-strong';
-  if (status === 'cancelled' || status === 'expired') return 'bg-danger/10 text-danger-strong';
-  return 'bg-background-light text-muted';
-}
-
-function DashboardSubscriptionStrip({
-  subscription,
-  entitlement,
-  isLoading,
-  hasError,
-  onReloadPaymentStatus,
-}: {
-  subscription: SubscriptionMe | null;
-  entitlement: MyEntitlementSnapshot | null;
-  isLoading: boolean;
-  hasError: boolean;
-  onReloadPaymentStatus?: () => void;
-}) {
-  const expiryDate = entitlement?.expiresAt ?? subscription?.nextRenewalAt ?? null;
-  const planName = subscription?.planName ?? 'No active subscription';
-  const statusLabel = subscriptionStatusLabel(subscription, entitlement);
-  // The billing interval is an enum ("one_time"); show it as words, never the raw identifier.
-  const intervalLabel = subscription ? subscription.interval.replace(/_/g, '-') : '';
-  const priceLabel = subscription
-    ? `${formatMoney(subscription.price, { currency: subscription.currency })} / ${intervalLabel}`
-    : null;
-  // An "unlimited" balance is stored as a very large sentinel number; learners see the word, not 1999998.
-  const remainingLabel = (count: number, noun: string) => (count >= 100_000 ? `Unlimited ${noun}` : `${count} ${noun}`);
-  const facts = [
-    !isLoading && !hasError ? { icon: Timer, label: daysLeftLabel(expiryDate) } : null,
-    priceLabel ? { icon: Wallet, label: priceLabel } : null,
-    entitlement?.writingAssessmentsRemaining && entitlement.writingAssessmentsRemaining > 0
-      ? { icon: FilePenLine, label: remainingLabel(entitlement.writingAssessmentsRemaining, 'writing') }
-      : null,
-    entitlement?.speakingSessionsRemaining && entitlement.speakingSessionsRemaining > 0
-      ? { icon: Mic, label: remainingLabel(entitlement.speakingSessionsRemaining, 'speaking') }
-      : null,
-    // No legacy "AI credits" chip: entitlement.aiCreditsRemaining is never decremented on
-    // spend, so it overstates the balance. The ledger-backed card below is authoritative.
-    entitlement?.tutorBookUnlocked ? { icon: BookOpen, label: 'Tutor Book' } : null,
-  ].filter(Boolean) as { icon: typeof Timer; label: string }[];
-
-  return (
-    <div
-      // The loaded facts row is taller than the initial subscription label.
-      // Reserve the common mobile footprint so live entitlement data cannot
-      // push the action surface down and accumulate CLS during hydration.
-      className="flex min-h-[104px] flex-col gap-2.5"
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <CreditCard className="h-4 w-4" aria-hidden="true" />
-        </span>
-        <span className="min-w-0 flex-1 truncate text-sm font-bold text-navy">
-          {isLoading ? 'Loading subscription…' : hasError ? 'Payment & subscription status unavailable' : planName}
-        </span>
-        {hasError && onReloadPaymentStatus ? (
-          <button
-            type="button"
-            onClick={onReloadPaymentStatus}
-            className="touch-expand shrink-0 rounded-md bg-lavender/60 px-2 py-1 text-xs font-semibold text-primary transition-colors hover:bg-lavender"
-          >
-            Reload payment status
-          </button>
-        ) : null}
-        {!isLoading && !hasError ? (
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-3xs font-bold uppercase tracking-wide ${subscriptionStatusClass(subscription, entitlement)}`}>
-            {statusLabel}
-          </span>
-        ) : null}
-      </div>
-
-      {facts.length > 0 ? (
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-          {facts.map(({ icon: Icon, label }) => (
-            <span
-              key={label}
-              className="flex min-w-0 items-center gap-1.5 rounded-lg bg-background-light px-2.5 py-1.5 text-2xs font-semibold text-navy ring-1 ring-border/70 transition-colors hoverable:bg-lavender/50 hoverable:ring-primary/25"
-            >
-              <Icon className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-              {/* Wraps instead of cutting the text ("GBP 135.00 / one-ti…") in the narrow 2-column chips. */}
-              <span className="min-w-0 break-words">{label}</span>
-            </span>
-          ))}
-        </div>
-      ) : null}
-
-      {entitlement?.includesCompanion && !isLoading && !hasError ? (
-        // Owner decision 3: eligible learners see the inclusion plainly, with a way in.
-        <Link
-          href="/companion"
-          className="flex min-h-11 items-center gap-2 rounded-lg bg-lavender/60 px-2.5 py-1.5 text-xs font-semibold text-primary ring-1 ring-primary/20 transition-colors hover:bg-lavender"
-        >
-          <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0">Includes Sami &mdash; your Personal OET Learning Companion</span>
-        </Link>
-      ) : null}
-
-      <Link
-        href="/catalog"
-        className="touch-expand -mx-2 inline-flex items-center gap-1 self-start rounded-lg px-2 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
-      >
-        See all catalog <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-      </Link>
-    </div>
-  );
 }
 
 export default function Dashboard() {
@@ -249,12 +110,6 @@ export default function Dashboard() {
     staleTime: 2 * 60_000,
     enabled: supplementalQueriesEnabled,
   });
-  const subscriptionQuery = useQuery({
-    queryKey: queryKeys.dashboard.subscription(queryUserId),
-    queryFn: fetchSubscriptionMe,
-    staleTime: 2 * 60_000,
-    enabled: supplementalQueriesEnabled,
-  });
   const aiPackageCreditsQuery = useQuery({
     queryKey: queryKeys.dashboard.aiPackageCredits(queryUserId),
     queryFn: fetchMyAiPackageCredits,
@@ -263,10 +118,7 @@ export default function Dashboard() {
   });
   const scoringPolicy = scoringPolicyQuery.data ?? null;
   const entitlement = entitlementQuery.data ?? null;
-  const subscription = subscriptionQuery.data ?? null;
   const aiPackageCredits = aiPackageCreditsQuery.data ?? null;
-  const subscriptionLoading = subscriptionQuery.isPending;
-  const subscriptionError = Boolean(subscriptionQuery.error);
   const { home, profile, readiness, tasks, engagement, loadedAt } = data;
   const freeze = home?.freeze?.currentFreeze ?? null;
 
@@ -289,6 +141,7 @@ export default function Dashboard() {
     void Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.entitlement(queryUserId) }),
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.subscription(queryUserId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.activeAccess(queryUserId) }),
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.aiPackageCredits(queryUserId) }),
     ]);
   }, [purchaseSuccess, queryClient, queryUserId, supplementalQueriesEnabled]);
@@ -362,11 +215,6 @@ export default function Dashboard() {
       label: 'Open Mock Center',
       href: nextMockRecommendation.route ?? '/mocks',
     },
-    secondaryAction: {
-      label: 'View Study Plan',
-      href: '/study-plan',
-      variant: 'secondary',
-    },
   }
     : null;
 
@@ -388,21 +236,16 @@ export default function Dashboard() {
           title="Keep today's priorities and exam signals in view"
           description="Decide your next action, check your readiness, and move forward with confidence."
           highlights={dashboardHeroHighlights}
-          footer={(
-            <DashboardSubscriptionStrip
-              subscription={subscription}
-              entitlement={entitlement}
-              isLoading={subscriptionLoading}
-              hasError={subscriptionError}
-              onReloadPaymentStatus={() => void subscriptionQuery.refetch()}
-            />
-          )}
         />
       </div>
 
-      {/* Every active course / package / Recalls / assessment entitlement, directly under the Primary strip.
-          Primary stays a highlight, never a filter. Outside the data boundary so a slow dashboard feed never hides it. */}
+      {/* ONE always-present package card: the Admin-designated Primary featured with its genuine details, every other
+          active product as a compact row. Primary stays a role, never a filter. Outside the data boundary so a slow
+          dashboard feed never hides it. */}
       <ActiveAccessSection userId={queryUserId} enabled={supplementalQueriesEnabled} />
+
+      {/* ONE concise Study Plan entry with one dynamic call to action and a verified progress summary. */}
+      <StudyPlanSection userId={queryUserId} enabled={supplementalQueriesEnabled} />
 
       <AsyncStateWrapper
         status={asyncStatus}
@@ -487,31 +330,23 @@ export default function Dashboard() {
 
           <OnboardingChecklist />
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {nextActionCard ? (
-              <MotionItem>
-                <div data-tour="learner-dashboard-next-action" className="h-full">
-                  <LearnerSurfaceCard card={nextActionCard} className="min-h-[260px]" />
-                </div>
-              </MotionItem>
-            ) : null}
-            {nextMockCard ? (
-              <MotionItem delayIndex={1}>
-                <LearnerSurfaceCard card={nextMockCard} className="min-h-[260px]" />
-              </MotionItem>
-            ) : null}
-            {/* Self-gating: renders nothing unless the learner can open the test. */}
-            <PlacementDashboardCard className="min-h-[260px]" />
-            {!nextActionCard && !nextMockCard ? (
-              <LearnerEmptyState
-                className="lg:col-span-2"
-                icon={Sparkles}
-                title="No live dashboard priorities yet"
-                description="Complete onboarding or open your study plan to create the evidence that powers next actions."
-                primaryAction={{ label: 'Open Study Plan', href: '/study-plan' }}
-              />
-            ) : null}
-          </div>
+          {/* The free placement test lives in the side menu (and keeps its own routes); it no longer takes dashboard space. */}
+          {nextActionCard || nextMockCard ? (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              {nextActionCard ? (
+                <MotionItem>
+                  <div data-tour="learner-dashboard-next-action" className="h-full">
+                    <LearnerSurfaceCard card={nextActionCard} className="min-h-[260px]" />
+                  </div>
+                </MotionItem>
+              ) : null}
+              {nextMockCard ? (
+                <MotionItem delayIndex={1}>
+                  <LearnerSurfaceCard card={nextMockCard} className="min-h-[260px]" />
+                </MotionItem>
+              ) : null}
+            </div>
+          ) : null}
 
           <div data-tour="learner-dashboard-skills">
             <LearnerSkillSwitcher compact />

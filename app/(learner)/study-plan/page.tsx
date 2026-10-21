@@ -29,6 +29,7 @@ import { fetchStudyPlanSnapshot, updateStudyPlanTask, type StudyPlanFinalDay } f
 import type { StudyPlanTask, SubTest } from '@/lib/mock-data';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { LearnerSkeleton } from '@/components/domain/learner-skeletons';
+import { StudyPlanProgressPanel } from '@/components/domain/dashboard/study-plan-progress-panel';
 
 const SUBTEST_ICONS: Record<SubTest, React.ElementType> = {
   Reading: BookOpen,
@@ -302,6 +303,9 @@ export default function StudyPlanPage() {
           ) : null}
         </section>
       ) : null}
+
+      {/* The saved goal and the verified four-subtest progress: the same summary the dashboard and Sami read. */}
+      <StudyPlanProgressPanel />
 
       <AsyncStateWrapper
         status={asyncStatus}

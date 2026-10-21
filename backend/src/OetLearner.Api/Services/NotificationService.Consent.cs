@@ -364,17 +364,46 @@ public sealed partial class NotificationService
     private static bool RequiresExplicitConsent(NotificationChannel channel)
         => channel is NotificationChannel.Sms or NotificationChannel.WhatsApp;
 
-    private static bool SuppressionAppliesToEvent(string? suppressionEventKey, string eventKey, string category)
+    private static bool SuppressionAppliesToEvent(
+        string? suppressionEventKey,
+        string eventKey,
+        string category,
+        string? reasonCode = null,
+        string? createdByAdminId = null)
+    {
+        // A suppression written for exactly this event is an explicit choice and always applies.
+        if (!string.IsNullOrWhiteSpace(suppressionEventKey)
+            && string.Equals(suppressionEventKey, eventKey, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!ScopeCoversEvent(suppressionEventKey, eventKey, category))
+        {
+            return false;
+        }
+
+        // Essential service notices (access granted or changed, receipts, booking confirmations) do not depend on the
+        // learner's promotional choices. A legacy global row or a "__non_auth__" row written for a marketing
+        // unsubscribe used to swallow them (the access e-mail for two learners was suppressed as "brevo_unsubscribed").
+        // Only an address-safety block (hard bounce, spam complaint, invalid or provider-blocked address) and an
+        // admin's own suppression still stop them.
+        if (!EmailLanes.IsAuthEvent(eventKey) && EmailLanes.IsEssentialServiceEvent(eventKey))
+        {
+            var madeByAdmin = !string.IsNullOrWhiteSpace(createdByAdminId)
+                && !createdByAdminId.StartsWith("system:", StringComparison.OrdinalIgnoreCase);
+            return madeByAdmin || EmailLanes.IsDeliverabilitySafetyReason(reasonCode);
+        }
+
+        return true;
+    }
+
+    private static bool ScopeCoversEvent(string? suppressionEventKey, string eventKey, string category)
     {
         if (string.IsNullOrWhiteSpace(suppressionEventKey))
         {
             // Legacy global email suppressions must never block OTP / verification / reset.
             return !EmailLanes.IsAuthEvent(eventKey);
-        }
-
-        if (string.Equals(suppressionEventKey, eventKey, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
         }
 
         if (string.Equals(suppressionEventKey, EmailLanes.MarketingSuppressionEventKey, StringComparison.OrdinalIgnoreCase))
@@ -470,7 +499,8 @@ public sealed partial class NotificationService
                 suppression.ReasonCode,
                 suppression.Reason,
                 suppression.StartsAt,
-                suppression.ExpiresAt
+                suppression.ExpiresAt,
+                suppression.CreatedByAdminId
             })
             .ToListAsync(ct);
 
@@ -478,7 +508,7 @@ public sealed partial class NotificationService
             .Where(suppression =>
                 (!suppression.StartsAt.HasValue || suppression.StartsAt <= now)
                 && (!suppression.ExpiresAt.HasValue || suppression.ExpiresAt > now)
-                && SuppressionAppliesToEvent(suppression.EventKey, eventKey, category))
+                && SuppressionAppliesToEvent(suppression.EventKey, eventKey, category, suppression.ReasonCode, suppression.CreatedByAdminId))
             .OrderByDescending(suppression => string.Equals(suppression.EventKey, eventKey, StringComparison.OrdinalIgnoreCase))
             .ThenBy(suppression => suppression.ExpiresAt ?? DateTimeOffset.MaxValue)
             .FirstOrDefault();

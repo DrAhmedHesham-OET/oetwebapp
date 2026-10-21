@@ -7,25 +7,39 @@ import { apiRequest } from './client';
 
 export type ActiveAccessCategory = 'course' | 'recalls' | 'assessment' | 'book' | 'package';
 
+/** The honest state of a listed product. Only `active` is usable right now; a Primary may be listed in any state. */
+export type ActiveAccessStatus = 'active' | 'upcoming' | 'pending' | 'paused' | 'past_due' | 'expired' | 'cancelled';
+
 export interface ActiveAccessItem {
   id: string;
   kind: 'subscription' | 'item';
   name: string;
   category: ActiveAccessCategory;
   categoryLabel: string;
-  status: 'active';
+  status: ActiveAccessStatus;
+  /** The learner-facing word for `status` ("Active", "Trial", "Paused", "Expired" ...). */
+  statusLabel: string;
   isPrimary: boolean;
   startsAt: string | null;
   expiresAt: string | null;
+  /** Server-computed whole days of access left (days preserved for a frozen package); null when there is no expiry. */
+  remainingDays: number | null;
   actionLabel: string;
   actionPath: string;
   /** Assessment / credits products: the balance itself lives in the existing credits ledger. */
   creditsInLedger: boolean;
+  /** The genuine inclusions of THIS package (featured Primary only), one per line. Never a fixed template. */
+  features: string[] | null;
+  /** True only when this package really includes Sami. */
+  includesCompanion: boolean;
 }
 
 export interface ActiveAccessResponse {
+  /** Products usable right now (the "N active" badge). */
   count: number;
+  /** The Admin-designated Primary first, then every other product. */
   items: ActiveAccessItem[];
+  primaryId: string | null;
 }
 
 export interface AccessConfirmationItem {
@@ -44,6 +58,43 @@ export interface AccessConfirmationItem {
 
 export interface AccessConfirmationResponse {
   items: AccessConfirmationItem[];
+}
+
+/** One real delivery attempt of the access e-mail (what the policy and the provider actually did), oldest first. */
+export interface AccessEmailAttempt {
+  status: string;
+  attemptedAt: string;
+  completedAt: string | null;
+  errorCode: string | null;
+  error: string | null;
+  providerMessageId: string | null;
+}
+
+/**
+ * Where the access e-mail honestly stands. `accepted` means the provider took the message; `delivered` needs the provider's own
+ * delivery event. An e-mail event that was merely created is `queued`, never "sent".
+ */
+export type AccessEmailStage =
+  | 'held'
+  | 'queued'
+  | 'suppressed'
+  | 'failed'
+  | 'accepted'
+  | 'delivered'
+  | 'bounced'
+  | 'skipped'
+  | 'none';
+
+export interface AccessEmailDelivery {
+  stage: AccessEmailStage;
+  label: string;
+  queuedAt: string | null;
+  acceptedAt: string | null;
+  deliveredAt: string | null;
+  providerMessageId: string | null;
+  error: string | null;
+  attemptCount: number;
+  history: AccessEmailAttempt[];
 }
 
 export interface AccessActivationLedgerRow {
@@ -70,6 +121,8 @@ export interface AccessActivationLedgerRow {
   emailError: string | null;
   emailAttemptedAt: string | null;
   templateId: string;
+  /** The honest e-mail stage with timestamps and every attempt; older servers omit it. */
+  emailDelivery?: AccessEmailDelivery | null;
 }
 
 export interface AccessActivationLedgerResponse {

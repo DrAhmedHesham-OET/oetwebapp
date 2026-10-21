@@ -25,11 +25,14 @@ public sealed class BrevoEmailSender(
     IOptions<BrevoOptions> options,
     IRuntimeSettingsProvider runtimeSettings,
     IWebHostEnvironment environment,
-    ILogger<BrevoEmailSender> logger) : IEmailSender
+    ILogger<BrevoEmailSender> logger) : IEmailReceiptSender
 {
     private readonly IOptions<BrevoOptions> _options = options;
 
     public async Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
+        => await SendWithReceiptAsync(message, cancellationToken);
+
+    public async Task<EmailSendReceipt> SendWithReceiptAsync(EmailMessage message, CancellationToken cancellationToken = default)
     {
         var effective = await runtimeSettings.GetAsync(cancellationToken);
         var emailSettings = effective.Email;
@@ -43,7 +46,7 @@ public sealed class BrevoEmailSender(
                     message.To,
                     message.Subject,
                     message.TextBody);
-                return;
+                return new EmailSendReceipt("brevo-disabled", null);
             }
 
             throw new InvalidOperationException("Brevo is disabled and the application is not running in Development.");
@@ -107,6 +110,26 @@ public sealed class BrevoEmailSender(
             logger.LogError("Brevo send failed. Status={StatusCode} Response={Response}", (int)response.StatusCode, payload);
             throw new InvalidOperationException($"Brevo email send failed with status {(int)response.StatusCode}.");
         }
+
+        return new EmailSendReceipt("brevo", await ReadMessageIdAsync(response, cancellationToken));
+    }
+
+    /// <summary>
+    /// Brevo answers a transactional send with <c>{"messageId":"&lt;...@smtp-relay.mailin.fr&gt;"}</c>. A body that cannot be
+    /// read never fails a send that Brevo already accepted: the receipt simply carries no id.
+    /// </summary>
+    private async Task<string?> ReadMessageIdAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var body = await response.Content.ReadFromJsonAsync<BrevoSendResponse>(cancellationToken: cancellationToken);
+            return EmailSendReceipt.NormalizeMessageId(body?.MessageId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Brevo accepted a send but its response body could not be read.");
+            return null;
+        }
     }
 
     private static int ResolveTemplateId(string templateKey, EmailSettings emailSettings)
@@ -136,6 +159,9 @@ public sealed class BrevoEmailSender(
         public IReadOnlyCollection<string>? Tags { get; set; }
         public Dictionary<string, string>? Headers { get; set; }
     }
+
+    private sealed record BrevoSendResponse(
+        [property: System.Text.Json.Serialization.JsonPropertyName("messageId")] string? MessageId);
 
     private sealed record BrevoSender(string Email, string Name);
 

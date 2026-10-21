@@ -13,6 +13,54 @@ export async function fetchStudyPlan(): Promise<StudyPlanTask[]> {
 }
 
 /**
+ * What the candidate has really done in one OET subtest, counted from recorded attempts and released results. Attempted,
+ * completed, graded, pending and failed are different things; an opened page or a spent credit is never progress.
+ */
+export interface StudyPlanSubtestProgress {
+  subtest: 'listening' | 'reading' | 'writing' | 'speaking';
+  label: string;
+  attempted: number;
+  completed: number;
+  graded: number;
+  pending: number;
+  failed: number;
+  /** Scaled 0-500; null when the subtest has no scored result (Writing reports its band instead). */
+  latestScore: number | null;
+  latestDisplay: string | null;
+  latestAt: string | null;
+  previousScore: number | null;
+  previousDisplay: string | null;
+  trend: 'improving' | 'steady' | 'declining' | 'not_enough_data';
+  targetScore: number | null;
+  weakAreas: string[];
+  source: string;
+}
+
+/**
+ * The one factual summary (saved goal, plan state, verified four-subtest progress) read by the dashboard section, the
+ * Study Plan page and Sami. `state` is `not_set_up` (no goal yet), `plan_pending` (goal saved, plan not built yet) or `ready`.
+ */
+export interface StudyPlanSummary {
+  state: 'not_set_up' | 'plan_pending' | 'ready';
+  hasGoals: boolean;
+  hasPlan: boolean;
+  examDate: string | null;
+  daysToExam: number | null;
+  studyHoursPerWeek: number | null;
+  planItemsTotal: number;
+  planItemsCompleted: number;
+  planItemsPending: number;
+  ctaLabel: string;
+  ctaHref: string;
+  progress: StudyPlanSubtestProgress[];
+  generatedAt: string;
+}
+
+export async function fetchStudyPlanSummary(): Promise<StudyPlanSummary> {
+  return apiRequest<StudyPlanSummary>('/v1/study-plan/summary');
+}
+
+/**
  * F-076 (G04) — the final-24-hours mode. `examDate` is null unless the learner's
  * date is CONFIRMED (a placeholder written at onboarding is refused, so the
  * countdown never invents a deadline); `daysRemaining` is then null too.

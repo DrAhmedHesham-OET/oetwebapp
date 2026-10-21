@@ -116,6 +116,7 @@ public static class LearnerEndpoints
 
         v1.MapGet("/learner/dashboard", async (HttpContext http, LearnerService service, CancellationToken ct) => Results.Ok(await service.GetDashboardAsync(http.UserId(), ct)));
         v1.MapGet("/study-plan", async (HttpContext http, LearnerService service, CancellationToken ct) => Results.Ok(await service.GetStudyPlanAsync(http.UserId(), ct)));
+        v1.MapGet("/study-plan/summary", async (HttpContext http, OetLearner.Api.Services.Planner.IStudyPlanSummaryService summary, CancellationToken ct) => Results.Ok(await summary.GetAsync(http.UserId(), ct)));
         v1.MapPost("/study-plan/regenerate", async (HttpContext http, LearnerService service, CancellationToken ct) => Results.Ok(await service.RegenerateStudyPlanAsync(http.UserId(), ct)));
         v1.MapPost("/study-plan/items/{itemId}/complete", async (HttpContext http, string itemId, LearnerService service, CancellationToken ct) => Results.Ok(await service.CompleteStudyPlanItemAsync(http.UserId(), itemId, ct)));
         v1.MapPost("/study-plan/items/{itemId}/skip", async (HttpContext http, string itemId, LearnerService service, CancellationToken ct) => Results.Ok(await service.SkipStudyPlanItemAsync(http.UserId(), itemId, ct)));

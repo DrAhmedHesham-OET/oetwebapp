@@ -157,23 +157,72 @@ public sealed partial class NotificationService
             return;
         }
 
-        var recent = await db.NotificationDeliveryAttempts
-            .Where(attempt =>
-                attempt.AuthAccountId == authAccountId
-                && attempt.Channel == NotificationChannel.Email
-                && attempt.Status == NotificationDeliveryStatus.Sent
-                && attempt.AttemptedAt >= now.AddHours(-24))
-            .OrderByDescending(attempt => attempt.AttemptedAt)
-            .FirstOrDefaultAsync(ct);
-        if (recent is null)
+        var providerMessageId = EmailSendReceipt.NormalizeMessageId(
+            ReadJsonString(webhookEvent.MessageIdHyphenated) ?? ReadJsonString(webhookEvent.MessageIdCamel));
+
+        NotificationDeliveryAttempt? target;
+        if (providerMessageId is not null)
+        {
+            // The provider named the exact message: update that attempt, and only that one. A webhook for an e-mail this
+            // service did not record (an OTP, a password reset) must never be credited to some other notification.
+            target = await db.NotificationDeliveryAttempts
+                .Where(attempt => attempt.Channel == NotificationChannel.Email && attempt.MessageId == providerMessageId)
+                .OrderByDescending(attempt => attempt.AttemptedAt)
+                .FirstOrDefaultAsync(ct);
+        }
+        else
+        {
+            // Older payloads carry no message id: fall back to the newest accepted e-mail of the last 24 hours.
+            target = await db.NotificationDeliveryAttempts
+                .Where(attempt =>
+                    attempt.AuthAccountId == authAccountId
+                    && attempt.Channel == NotificationChannel.Email
+                    && attempt.Status == NotificationDeliveryStatus.Sent
+                    && attempt.AttemptedAt >= now.AddHours(-24))
+                .OrderByDescending(attempt => attempt.AttemptedAt)
+                .FirstOrDefaultAsync(ct);
+        }
+
+        if (target is null || !ShouldAdvanceDeliveryStatus(target.Status, status.Value))
         {
             return;
         }
 
-        recent.Status = status.Value;
-        recent.ErrorCode = $"brevo_{webhookEvent.Event.ToLowerInvariant()}";
-        recent.ErrorMessage = string.IsNullOrWhiteSpace(webhookEvent.Reason) ? webhookEvent.Event : webhookEvent.Reason;
-        recent.CompletedAt = now;
+        target.Status = status.Value;
+        target.ErrorCode = $"brevo_{webhookEvent.Event!.ToLowerInvariant()}";
+        target.ErrorMessage = string.IsNullOrWhiteSpace(webhookEvent.Reason) ? webhookEvent.Event : webhookEvent.Reason;
+        target.CompletedAt = now;
+    }
+
+    private static string? ReadJsonString(JsonElement? element)
+        => element is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
+
+    /// <summary>
+    /// A provider event only ever moves an attempt FORWARD (sent, delivered, opened, clicked). A late or repeated
+    /// "delivered" never downgrades an opened e-mail, and a bounce or complaint always wins over a delivery.
+    /// </summary>
+    private static bool ShouldAdvanceDeliveryStatus(NotificationDeliveryStatus current, NotificationDeliveryStatus incoming)
+    {
+        // A bounce, a complaint or an unsubscribe is final: a later event never turns it back into a delivery.
+        if (current == incoming
+            || current is NotificationDeliveryStatus.Bounced or NotificationDeliveryStatus.Failed or NotificationDeliveryStatus.Unsubscribed)
+        {
+            return false;
+        }
+
+        static int Rank(NotificationDeliveryStatus status) => status switch
+        {
+            NotificationDeliveryStatus.Sent => 1,
+            NotificationDeliveryStatus.Delivered => 2,
+            NotificationDeliveryStatus.Opened => 3,
+            NotificationDeliveryStatus.Clicked => 4,
+            _ => 0
+        };
+
+        var terminalNegative = incoming is NotificationDeliveryStatus.Bounced
+            or NotificationDeliveryStatus.Failed
+            or NotificationDeliveryStatus.Unsubscribed;
+        return terminalNegative || Rank(incoming) > Rank(current);
     }
 
     private static NotificationDeliveryStatus? MapBrevoDeliveryStatus(string eventName)
@@ -223,5 +272,10 @@ public sealed partial class NotificationService
     private sealed record BrevoWebhookEvent(
         [property: System.Text.Json.Serialization.JsonPropertyName("event")] string? Event,
         [property: System.Text.Json.Serialization.JsonPropertyName("email")] string? Email,
-        [property: System.Text.Json.Serialization.JsonPropertyName("reason")] string? Reason);
+        [property: System.Text.Json.Serialization.JsonPropertyName("reason")] string? Reason,
+        // Brevo's transactional webhook names the message "message-id" ("<...@smtp-relay.mailin.fr>"); "messageId" is
+        // accepted too, because the send API spells it that way.
+        // Read as raw JSON: a payload that spells the id as a number must never make the whole batch unreadable.
+        [property: System.Text.Json.Serialization.JsonPropertyName("message-id")] JsonElement? MessageIdHyphenated = null,
+        [property: System.Text.Json.Serialization.JsonPropertyName("messageId")] JsonElement? MessageIdCamel = null);
 }

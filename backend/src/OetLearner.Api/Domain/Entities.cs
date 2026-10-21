@@ -40,6 +40,19 @@ public class LearnerUser
     [MaxLength(64)]
     public string? PrimaryPlanCode { get; set; }
 
+    /// <summary>
+    /// A purchase, a payment approval or a legacy admin grant never moves a Primary that is already designated (owner brief
+    /// 21 Oct 2026: neither purchase order nor list order may override it); it only fills an empty one. Only an explicit
+    /// "Set primary" / "Make primary" (or the removal of the Primary package) changes a designated Primary.
+    /// </summary>
+    public void AdoptPrimaryPlanWhenNone(string? planCode)
+    {
+        if (!string.IsNullOrWhiteSpace(planCode) && string.IsNullOrWhiteSpace(PrimaryPlanCode))
+        {
+            PrimaryPlanCode = planCode;
+        }
+    }
+
     [MaxLength(32)]
     public string? ActiveProfessionId { get; set; }
 

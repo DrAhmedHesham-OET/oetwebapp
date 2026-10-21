@@ -118,9 +118,10 @@ export const mainNavItems: NavItem[] = [
 
 // Learner workspace nav keeps the core practice modules plus Recalls,
 // Progress, and Billing. Speaking is surfaced here as a primary learner
-// module; the more operational surfaces (Study Plan, Readiness, History,
-// Escalations) remain addressable by URL and visible to admins/tutors via
-// `mainNavItems`, but stay out of the learner workspace nav.
+// module. My Study Plan and the Free English Placement Test are in the side
+// menu (owner brief 21 Oct 2026); the more operational surfaces (Readiness,
+// History, Escalations) remain addressable by URL and visible to admins/tutors
+// via `mainNavItems`, but stay out of the learner workspace nav.
 //
 // Cross-platform parity rule (13 Sep 2026 addendum): Recalls, Course
 // Materials and Videos are PRIMARY learner areas — they carry no moduleKey /
@@ -130,13 +131,15 @@ export const mainNavItems: NavItem[] = [
 // nav link always renders.
 export const learnerMainNavItems: NavItem[] = [
   { href: '/', label: 'Dashboard', mobileLabel: 'Home', icon: <LayoutDashboard className="w-5 h-5" />, matchPrefix: '/' },
+  // Free General English placement test, second in the side menu (owner brief 21 Oct 2026: it left the dashboard). Shown only
+  // when the learner can actually open it (flag on + inside any active beta) — see usePlacementAccess. It is NOT one of the
+  // bottom-nav items (learnerMobileNavItems picks its own seven).
+  { href: PLACEMENT_NAV_HREF, label: 'Placement Test', sidebarLabel: 'Free English Placement Test', icon: <ClipboardCheck className="w-5 h-5" />, matchPrefix: PLACEMENT_NAV_HREF },
+  { href: '/study-plan', label: 'Study Plan', sidebarLabel: 'My Study Plan', icon: <CalendarCheck className="w-5 h-5" />, matchPrefix: '/study-plan' },
   { href: '/listening', label: 'Listening', mobileLabel: 'Listen', sidebarLabel: 'Listening Practice', icon: <Headphones className="w-5 h-5" />, matchPrefix: '/listening' },
   { href: '/reading', label: 'Reading', mobileLabel: 'Read', sidebarLabel: 'Reading Practice', icon: <BookOpen className="w-5 h-5" />, matchPrefix: '/reading' },
   { href: '/writing', label: 'Writing', mobileLabel: 'Write', sidebarLabel: 'Writing Practice', icon: <FilePenLine className="w-5 h-5" />, matchPrefix: '/writing' },
   { href: '/speaking', label: 'Speaking', mobileLabel: 'Speak', sidebarLabel: 'Speaking Practice', icon: <Mic className="w-5 h-5" />, matchPrefix: '/speaking' },
-  // Free General English placement test. Shown only when the learner can
-  // actually open it (flag on + inside any active beta) — see usePlacementAccess.
-  { href: PLACEMENT_NAV_HREF, label: 'Placement Test', icon: <ClipboardCheck className="w-5 h-5" />, matchPrefix: PLACEMENT_NAV_HREF },
   { href: '/mocks', label: 'Mocks', icon: <FileQuestion className="w-5 h-5" />, matchPrefix: '/mocks', moduleKey: 'Mocks' },
   { href: '/recalls', label: 'Recalls', icon: <Brain className="w-5 h-5" />, matchPrefix: '/recalls' },
   { href: '/materials', label: 'Materials', sidebarLabel: 'Course Materials', icon: <FolderOpen className="w-5 h-5" />, matchPrefix: '/materials' },

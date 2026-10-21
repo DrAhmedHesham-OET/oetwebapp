@@ -125,3 +125,57 @@ Migration `20270216090000_AddAccessActivationEmailHoldAndChanges` (two nullable 
 Production testing (21 Oct 2026) showed the Primary badge moving after a second grant and after a dashboard visit: `Users.CurrentPlanId` holds a billing plan code AND is overwritten with the study-plan id on every dashboard load, so it can never be the durable Primary. `Users.PrimaryPlanCode` (migration `20270217090000_AddLearnerPrimaryPlanCode`, nullable, no backfill) is written only by Primary-aware code: purchase/fulfilment, admin create, "Set primary", and a grant without "Make primary" pins the current Primary first. Readers (`GetActiveAccessAsync`, `GET /v1/subscriptions/me`, admin and learner subscription views) prefer it and fall back to `CurrentPlanId` (null = the most recently changed package, the old behaviour). A new grant never changes Primary unless "Make primary" is ticked.
 
 Production proof (test learner, release `74860cf03`): Set primary persisted across two dashboard loads; granting Basic English, a Writing add-on and Listening Recalls (Make primary off) left Primary on "Full Condensed Recorded Course + TutorBook"; suspend, restore and remove of Listening Recalls each produced a single "Access Updated" popup ("Paused", "Restored", "Removed") and the dashboard list followed.
+
+
+## Final brief of 21 Oct 2026 (one dashboard, one true Primary, real e-mails, one Study Plan)
+
+Owner brief `OET_Final_Candidate_Dashboard_Primary_Package_Email_StudyPlan_Brief.pdf`. Not tested - owner QA; compile proof is the `Build images` run for the release SHA.
+
+### 1. P0 incident: the two access e-mails that never arrived (diagnosed on production, read-only, 22 Oct 2026)
+
+Production evidence: the 14 access e-mails of the last 14 days that were not held had either a delivered attempt (14) or ONE suppressed attempt
+(`brevo_unsubscribed`, "Brevo reported 'unsubscribed' for this address", 2 events). Active e-mail suppressions: 13 legacy GLOBAL rows
+(`EventKey` null, reason `brevo_unsubscribed`), 14 `__marketing__`, 7 `__non_auth__` hard bounces, 7 legacy global `brevo_blocked`, 1 legacy global `brevo_spam`.
+Root cause: `NotificationService.Consent.SuppressionAppliesToEvent` treated a legacy global row (and `__non_auth__`) as covering every non-auth event, so a
+learner who once unsubscribed from marketing lost the policy-protected "Access Activated Email" (a marketing unsubscribe is not a block on a service notice).
+The queue, the activation worker and Brevo were fine.
+
+Fix (code):
+- `EmailLanes.IsEssentialServiceEvent` (= the catalogue's policy-protected events) and `IsDeliverabilitySafetyReason`. For an essential event a suppression applies only when it is
+  for exactly that event, was made by an admin, or is an address-safety block (`brevo_hard_bounce`, `brevo_blocked`, `brevo_spam`, `brevo_invalid_email`, `brevo_error`).
+  A marketing unsubscribe, a legacy global unsubscribe and a reminder opt-out never stop it. Auth/OTP e-mail rules are unchanged.
+- Self-heal: `LearnerAccessActivationService.RepairWronglySuppressedEmailsAsync` (every 10 min per process) re-sends ONCE the access e-mail whose only attempt was
+  suppressed as `brevo_unsubscribed`, for a still-usable access and a verified address (event key = activation ids + `-repair`, so it cannot duplicate).
+- Provider evidence: `IEmailReceiptSender` / `BrevoEmailSender.SendWithReceiptAsync` store Brevo's message id on `NotificationDeliveryAttempt.MessageId`; the Brevo webhook
+  (`message-id`) now updates exactly that attempt (Sent = provider accepted -> Delivered / Opened / Clicked / Bounced; a bounce is final) instead of guessing the newest e-mail of
+  the account. A fan-out retry no longer re-sends an e-mail whose attempt moved past "Sent".
+- Honest admin status: Admin > Notices > Access shows Held / Queued / Suppressed / Failed / Provider accepted / Delivered / Bounced with queued, accepted and delivered times,
+  the provider message id, the error and the full retry history (`emailDelivery` on `GET /v1/admin/access-activations`), with an Email status filter. Resend refuses a second
+  resend inside 60 s (`too_soon`).
+
+### 2. One package card, one true Primary
+
+`GET /v1/me/active-access` returns the Admin-designated Primary FIRST with its own genuine details (`features`, `remainingDays`, `statusLabel`, `includesCompanion`) and every other
+usable product after it; `count` is the usable number. The Primary is read from `Users.PrimaryPlanCode` only (never purchase order or list order). A Primary that is paused, frozen,
+expired or past due is listed with its honest status and "View status"; a draft, a pending order and a cancelled package are not owned access and are never featured. The features come from
+that package's own subscription row and plan (writing / speaking balances, Tutor Book, Basic English, plan modules); nothing is taken from account-wide totals and no price is returned.
+`components/domain/dashboard/active-access-section.tsx` always renders (loading, error with retry, "No active courses or packages yet", one, many), featured Primary + compact rows
+in the same card; the separate `DashboardSubscriptionStrip` and the price chip are gone. A purchase, a payment approval and an admin grant now only FILL an empty Primary
+(`LearnerUser.AdoptPrimaryPlanWhenNone`); only "Set primary" / "Make primary" (or removing the Primary package) changes it.
+
+### 3. Navigation and Study Plan
+
+The Placement card left the dashboard (its routes, resume, history and results are untouched); the side menu lists "Free English Placement Test" second and "My Study Plan" third
+(bottom navigation unchanged). The dashboard has ONE "My Study Plan" section (`study-plan-section.tsx`) with one dynamic call to action (`Set Up My Study Plan` -> `/goals` before a goal exists,
+`Open My Study Plan` -> `/study-plan` afterwards) and a short verified progress summary; the duplicate "View Full Plan", "Build Study Plan", "View Study Plan" and "No live dashboard priorities" prompts are removed.
+`GET /v1/study-plan/summary` (`StudyPlanSummaryService`) is the one factual summary read by the dashboard, the Study Plan page (`study-plan-progress-panel.tsx`) and Sami: saved goal, plan state and,
+per subtest, attempted / completed / graded / pending / failed, latest and previous result, trend, target and weak areas. Listening and Reading come from the paper attempts, Writing from released
+graded letters only (a letter inside its release window never moves anything), Speaking from the same results the History page shows, weak areas from the learner's own evidenced errors.
+Sami (`companion_get_study_plan`) reads the saved goal, targets and this progress so it never re-asks; `companion_preview_study_plan` accepts `target_scores`, lists what `will_save`, and
+`companion_create_study_plan` saves exam date, hours, weak subjects and target scores to the same goal only after the learner confirms in a later message.
+
+### Known limits
+
+- The e-mail repair covers the one wrongly applied reason (`brevo_unsubscribed`); a hard bounce, spam complaint, blocked or invalid address is still, correctly, never e-mailed.
+- "Unavailable days" are not a stored goal field; Sami's availability service (night shifts, long shifts, travel mode) already shapes the plan, and the Goals page keeps weekly hours.
+- Inbox receipt proof for the two recipients needs the owner's inboxes; the admin ledger and the provider webhook now show accepted vs delivered with the message id.

@@ -85,11 +85,11 @@ public sealed class CompanionStudyPlanProposalStore(LearnerDbContext db, TimePro
     /// without this a confirmed new exam date was previewed, then ignored, and the plan was rebuilt for the old
     /// date while the assistant said the new date was applied. Returns what the plan will now be built from.
     /// </summary>
-    public async Task<(DateOnly? ExamDate, int? StudyHoursPerWeek, bool ExamDateChanged)> ApplyConfirmedGoalAsync(
+    public async Task<(DateOnly? ExamDate, int? StudyHoursPerWeek, bool ExamDateChanged, bool TargetsChanged)> ApplyConfirmedGoalAsync(
         string userId, CompanionStudyPlanProposal proposal, CancellationToken ct)
     {
         var goal = await db.Goals.FirstOrDefaultAsync(g => g.UserId == userId, ct);
-        if (goal is null) return (null, null, false);
+        if (goal is null) return (null, null, false, false);
 
         var changed = false;
         if (proposal.ExamDate is { } examDate && goal.TargetExamDate != examDate)
@@ -116,13 +116,44 @@ public sealed class CompanionStudyPlanProposalStore(LearnerDbContext db, TimePro
             }
         }
 
+        // Target scores the learner confirmed are saved to the same goal the Goals page edits, so every consumer of the
+        // goal (the dashboard, the Study Plan page, Sami) reads one value and the learner is never asked twice.
+        var targetsChanged = false;
+        if (proposal.TargetScores is { Count: > 0 } targets)
+        {
+            foreach (var (subtest, score) in targets)
+            {
+                switch (subtest)
+                {
+                    case "listening" when goal.TargetListeningScore != score:
+                        goal.TargetListeningScore = score;
+                        targetsChanged = true;
+                        break;
+                    case "reading" when goal.TargetReadingScore != score:
+                        goal.TargetReadingScore = score;
+                        targetsChanged = true;
+                        break;
+                    case "writing" when goal.TargetWritingScore != score:
+                        goal.TargetWritingScore = score;
+                        targetsChanged = true;
+                        break;
+                    case "speaking" when goal.TargetSpeakingScore != score:
+                        goal.TargetSpeakingScore = score;
+                        targetsChanged = true;
+                        break;
+                }
+            }
+
+            changed |= targetsChanged;
+        }
+
         if (changed)
         {
             goal.UpdatedAt = clock.GetUtcNow();
             await db.SaveChangesAsync(ct);
         }
 
-        return (goal.TargetExamDate, goal.StudyHoursPerWeek, examDateChanged);
+        return (goal.TargetExamDate, goal.StudyHoursPerWeek, examDateChanged, targetsChanged);
     }
 }
 
@@ -136,16 +167,18 @@ public sealed record CompanionStudyPlanProposal(
     int TotalWeeks,
     int MinutesPerDay,
     string Tier,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    IReadOnlyDictionary<string, int>? TargetScores = null);
 
 /// <summary>Study-plan tools for the AI Learning Companion (WU10).</summary>
 public sealed class CompanionGetStudyPlanTool(
     ICompanionContextResolver contexts,
     ICompanionDestinationRegistry destinations,
-    Microsoft.EntityFrameworkCore.DbContextOptions<Data.LearnerDbContext> dbOptions) : IAiToolExecutor
+    Microsoft.EntityFrameworkCore.DbContextOptions<Data.LearnerDbContext> dbOptions,
+    IStudyPlanSummaryService summaries) : IAiToolExecutor
 {
     public string Code => "companion_get_study_plan";
-    public string Description => "Get the learner's current study plan overview: dates, item counts, upcoming items, and goal values.";
+    public string Description => "Get the learner's saved study goals (exam date, target scores, weekly hours, weak subjects), current study plan overview (dates, item counts, upcoming items) and the verified progress in each of the four OET subtests. Read these saved values instead of asking the learner again.";
     public AiToolCategory Category => AiToolCategory.Read;
     public string JsonSchemaArgs => "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
 
@@ -163,6 +196,33 @@ public sealed class CompanionGetStudyPlanTool(
             .OrderByDescending(p => p.Version)
             .FirstOrDefaultAsync(ct);
 
+        // The saved goal and the verified progress are read BEFORE the plan, so a learner without a plan yet still has
+        // their saved exam date and targets available and is never asked to repeat them.
+        var savedGoal = await db.Goals.AsNoTracking().FirstOrDefaultAsync(g => g.UserId == ctx.UserId, ct);
+        var summary = await summaries.GetAsync(ctx.UserId!, ct);
+        var progress = summary.Progress.Select(p => new
+        {
+            subtest = p.Subtest,
+            attempted = p.Attempted,
+            completed = p.Completed,
+            graded = p.Graded,
+            pending = p.Pending,
+            failed = p.Failed,
+            latest_result = p.LatestDisplay,
+            previous_result = p.PreviousDisplay,
+            trend = p.Trend,
+            target_score = p.TargetScore,
+            weak_areas = p.WeakAreas,
+        }).ToList();
+        var savedTargets = new
+        {
+            listening = savedGoal?.TargetListeningScore,
+            reading = savedGoal?.TargetReadingScore,
+            writing = savedGoal?.TargetWritingScore,
+            speaking = savedGoal?.TargetSpeakingScore,
+        };
+        const string progressBasis = "Counted from the learner's recorded attempts and released results only: attempted, completed, graded, pending and failed are different things. A result that is not listed does not exist yet; never estimate or invent one, and never infer progress from page visits or credits spent.";
+
         if (plan is null)
         {
             return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
@@ -170,6 +230,15 @@ public sealed class CompanionGetStudyPlanTool(
                 today = today.ToString("yyyy-MM-dd"),
                 has_plan = false,
                 placeholder = true,
+                goal = new
+                {
+                    exam_date = summary.ExamDate?.ToString("yyyy-MM-dd"),
+                    exam_date_confirmed_by_learner = summary.HasGoals,
+                    study_hours_per_week = summary.StudyHoursPerWeek,
+                    target_scores = savedTargets,
+                },
+                progress,
+                progress_basis = progressBasis,
             }));
         }
 
@@ -191,7 +260,7 @@ public sealed class CompanionGetStudyPlanTool(
             })
             .ToList();
 
-        var goal = await db.Goals.AsNoTracking().FirstOrDefaultAsync(g => g.UserId == ctx.UserId, ct);
+        var goal = savedGoal;
 
         return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
         {
@@ -209,9 +278,13 @@ public sealed class CompanionGetStudyPlanTool(
             goal = new
             {
                 exam_date = goal?.TargetExamDate?.ToString("yyyy-MM-dd"),
+                exam_date_confirmed_by_learner = summary.HasGoals,
                 study_hours_per_week = goal?.StudyHoursPerWeek,
                 weak_subtests = goal?.WeakSubtestsJson,
+                target_scores = savedTargets,
             },
+            progress,
+            progress_basis = progressBasis,
             url = (await destinations.ResolveAsync("study.plan", context, ct)).Url,
         }));
     }
@@ -224,7 +297,7 @@ public sealed class CompanionPreviewStudyPlanTool(
     CompanionStudyPlanProposalStore store) : IAiToolExecutor
 {
     public string Code => "companion_preview_study_plan";
-    public string Description => "Preview what a study-plan regeneration would produce for the learner's current goals. Never mutates the plan.";
+    public string Description => "Preview what a study-plan regeneration would produce for the learner's current goals, optionally with a new exam date, weekly hours, weak subjects or target scores (0-500 per subtest). Never mutates the plan or the goals.";
     public AiToolCategory Category => AiToolCategory.Read;
     public string JsonSchemaArgs => """
     {
@@ -232,7 +305,17 @@ public sealed class CompanionPreviewStudyPlanTool(
       "properties":{
         "exam_date":{"type":"string","maxLength":10},
         "study_hours_per_week":{"type":"integer","minimum":1,"maximum":80},
-        "weak_subtests":{"type":"array","items":{"type":"string","enum":["reading","writing","listening","speaking"]},"maxItems":4}
+        "weak_subtests":{"type":"array","items":{"type":"string","enum":["reading","writing","listening","speaking"]},"maxItems":4},
+        "target_scores":{
+          "type":"object",
+          "properties":{
+            "listening":{"type":"integer","minimum":0,"maximum":500},
+            "reading":{"type":"integer","minimum":0,"maximum":500},
+            "writing":{"type":"integer","minimum":0,"maximum":500},
+            "speaking":{"type":"integer","minimum":0,"maximum":500}
+          },
+          "additionalProperties":false
+        }
       },
       "additionalProperties":false
     }
@@ -264,6 +347,20 @@ public sealed class CompanionPreviewStudyPlanTool(
         if (args.TryGetProperty("weak_subtests", out var ws) && ws.ValueKind == JsonValueKind.Array)
             weakSubtests = ws.EnumerateArray().Select(x => x.GetString()!).ToList();
 
+        // Target scores (0-500 per subtest) the learner wants to change. They are held in the proposal and saved only when
+        // the learner confirms in a later message; the preview itself never writes anything.
+        Dictionary<string, int>? targetScores = null;
+        if (args.TryGetProperty("target_scores", out var ts) && ts.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var subtest in new[] { "listening", "reading", "writing", "speaking" })
+            {
+                if (!ts.TryGetProperty(subtest, out var value) || value.ValueKind != JsonValueKind.Number) continue;
+                if (!value.TryGetInt32(out var score) || score is < 0 or > 500)
+                    return new AiToolExecutionResult(AiToolOutcome.ArgsInvalid, null, "invalid_target_score", $"{subtest} target score must be a whole number from 0 to 500");
+                (targetScores ??= new Dictionary<string, int>())[subtest] = score;
+            }
+        }
+
         var overrides = new StudyPlanGoalOverrides(examDate, hoursPerWeek, weakSubtests);
         var preview = await generator.PreviewAsync(ctx.UserId!, overrides, ct);
 
@@ -287,7 +384,8 @@ public sealed class CompanionPreviewStudyPlanTool(
             TotalWeeks: preview.TotalWeeks,
             MinutesPerDay: preview.MinutesPerDay,
             Tier: preview.Tier,
-            CreatedAt: DateTimeOffset.UtcNow);
+            CreatedAt: DateTimeOffset.UtcNow,
+            TargetScores: targetScores);
         await store.StoreAsync(ctx.UserId!, ctx.ThreadId!, proposal, ct);
 
         // Regeneration keeps only the items already completed or in progress (StudyPlanGenerator.GenerateAsync);
@@ -308,6 +406,14 @@ public sealed class CompanionPreviewStudyPlanTool(
             pending_items = preview.PendingItemCount,
             completed_items = preview.CompletedItemCount,
             approx_task_count = preview.ApproxTaskCount,
+            will_save = new
+            {
+                exam_date = examDate?.ToString("yyyy-MM-dd"),
+                study_hours_per_week = hoursPerWeek,
+                weak_subtests = weakSubtests,
+                target_scores = targetScores,
+            },
+            saving_note = "Nothing is saved by this preview. When the learner agrees in a later message, the values in will_save are saved to their goals (the same goals the Goals page shows) and the plan is rebuilt from them.",
             regeneration_keeps = planExists
                 ? "Only items already completed or in progress stay in the plan."
                 : "There is no saved plan with items yet, so nothing existing is affected.",
@@ -342,7 +448,7 @@ public sealed class CompanionCreateStudyPlanTool(
     IStudyPlanGenerator generator) : IAiToolExecutor
 {
     public string Code => "companion_create_study_plan";
-    public string Description => "Create or regenerate the learner's study plan using the proposal previewed earlier, and save the exam date, weekly hours and weak subjects that were previewed. Call only after the learner agrees in a later message.";
+    public string Description => "Create or regenerate the learner's study plan using the proposal previewed earlier, and save the exam date, target scores, weekly hours and weak subjects that were previewed to the learner's goals. Call only after the learner agrees in a later message; never claim anything was saved unless this tool returned created=true.";
     public AiToolCategory Category => AiToolCategory.Write;
     public string JsonSchemaArgs => "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
 
@@ -397,7 +503,8 @@ public sealed class CompanionCreateStudyPlanTool(
                 exam_date_used = applied.ExamDate?.ToString("yyyy-MM-dd"),
                 exam_date_changed_by_this_confirmation = applied.ExamDateChanged,
                 study_hours_per_week_used = applied.StudyHoursPerWeek,
-                instruction = "Say the exam date the plan was built for (exam_date_used) and whether it was just updated. rescheduled_for_shifts counts items moved off the learner's night-shift days; never say they were moved because of missed days.",
+                target_scores_saved = applied.TargetsChanged,
+                instruction = "Say the exam date the plan was built for (exam_date_used) and whether it was just updated. If target_scores_saved is true, say the new target scores were saved to their goals. rescheduled_for_shifts counts items moved off the learner's night-shift days; never say they were moved because of missed days.",
                 url = "study.plan",
             }));
         }

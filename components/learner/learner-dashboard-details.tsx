@@ -6,7 +6,6 @@ import Link from 'next/link';
 import {
   ArrowRight,
   BookOpen,
-  Calendar,
   CheckCircle2,
   FilePenLine,
   Flag,
@@ -19,7 +18,6 @@ import {
 } from 'lucide-react';
 import { Button, Card, CardContent, CardHeader, CardLink, CardTitle, ProgressBar } from '@/components/ui';
 import { LearnerSurfaceSectionHeader, ReadinessMeter, WeakestLinkCard } from '@/components/domain';
-import { LearnerEmptyState } from '@/components/domain/learner-empty-state';
 import { LearnerFreshnessIndicator } from '@/components/domain/learner-freshness-indicator';
 import { PronunciationDashboardTile } from '@/components/domain/pronunciation';
 import { SafeRichText } from '@/components/domain/grammar/grammar-content-renderer';
@@ -131,15 +129,15 @@ export function LearnerDashboardDetails({
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       <div className="space-y-6 lg:col-span-8">
         <section data-tour="learner-dashboard-today">
+          {/* The one "My Study Plan" entry (with its single call to action) sits above; this is only today's real task list. */}
           <LearnerSurfaceSectionHeader
-            title="Today&apos;s Study Plan"
-            description={`${completedToday} of ${todayTasks.length} scheduled tasks completed.`}
+            title="Today&apos;s Tasks"
+            description={todayTasks.length > 0
+              ? `${completedToday} of ${todayTasks.length} scheduled tasks completed.`
+              : 'No tasks are scheduled for today.'}
             action={(
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <LearnerFreshnessIndicator updatedAt={loadedAt} source="loaded" staleAfterMinutes={30} />
-                <Button variant="primary" size="sm" className="ml-auto" onClick={() => router.push('/study-plan')}>
-                  View Full Plan <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Button>
               </div>
             )}
             className="mb-4"
@@ -186,16 +184,7 @@ export function LearnerDashboardDetails({
                   ) : null}
                 </MotionItem>
               );
-            }) : (
-              <LearnerEmptyState
-                compact
-                icon={Calendar}
-                title="No live tasks scheduled today"
-                description="Tasks appear from your server-backed study plan after onboarding or new practice evidence."
-                primaryAction={{ label: 'Build Study Plan', href: '/study-plan' }}
-                secondaryAction={{ label: 'Start Practice', href: '/writing' }}
-              />
-            )}
+            }) : null}
           </div>
         </section>
 

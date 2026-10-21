@@ -199,8 +199,15 @@ public partial class AdminService
         var learner = await db.Users.FirstOrDefaultAsync(u => u.Id == subscription.UserId, ct);
         if (learner is not null)
         {
+            // Changing the plan of the Primary package keeps it Primary under its new code; changing another package never
+            // takes the Primary over.
+            var changedPackageWasPrimary = string.IsNullOrWhiteSpace(learner.PrimaryPlanCode)
+                || string.Equals(learner.PrimaryPlanCode, previousPlanId, StringComparison.OrdinalIgnoreCase);
             learner.CurrentPlanId = targetPlan.Code;
-            learner.PrimaryPlanCode = targetPlan.Code;
+            if (changedPackageWasPrimary)
+            {
+                learner.PrimaryPlanCode = targetPlan.Code;
+            }
         }
 
         var creditedAmount = 0;
@@ -801,7 +808,8 @@ public partial class AdminService
         }
         db.Subscriptions.Add(subscription);
         learner.CurrentPlanId = plan.Code;
-        learner.PrimaryPlanCode = plan.Code;
+        // An admin grant of a further package never moves the designated Primary (only "Set primary" does); it fills an empty one.
+        learner.AdoptPrimaryPlanWhenNone(plan.Code);
 
         var creditedAmount = 0;
         if (request.GrantIncludedCredits && plan.IncludedCredits > 0)
