@@ -3,9 +3,9 @@
 Session: gepa-placement-second-pass
 Goal: Close what the 20 Oct placement closure left deferred wherever code and authored content can: content packs with whole-pack validation, parallel Language Systems / Reading / Writing / Listening / Speaking forms, a low-overlap retest policy with an exposure ledger, an accent-variant audio studio with human approval, and the Speaking dead end.
 Mode: verify
-Updated: 2026-10-20T23:07:47Z
+Updated: 2026-10-21T00:02:57Z
 Branch: main
-HEAD: 0df446162
+HEAD: dd5756562
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -33,8 +33,9 @@ The owner ordered the placement specification implemented 100 percent ("LEAVE NO
 - [x] AC-1 Pack infrastructure, three live packs (`ls-blueprint-1`, `rd-parallel-1`, `wrt-form-b`), exposure ledger, retest selection and the audio studio compile and are live (Build images 39503520663, Deploy production 39504360112).
 - [x] AC-2 Speaking set B `spk-form-b` (independently audited) is live but held back until its heard prompts have approved clips (Build images 39505440051, Deploy production 39506221644).
 - [x] AC-2b Listening pack `lsn-parallel-1` (four independent audits, rewritten after each) is live, held back the same way (releases 4651da908 and 0df446162; final Build images 39511883359, Deploy production 39512521121).
-- [ ] AC-3 Owner UAT per `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md` (new rows 14A.12-14A.17): Pending, not tested.
-- [ ] AC-4 Owner steps: expert review of the five packs, ElevenLabs key + clip approval, Gemini rater key.
+- [x] AC-2c Owner order 2026-10-21 (approve and publish everything): the five packs carry `expert_signoff: owner_approved` and the audio card has a one-click "Make and approve every clip" run (`POST /v1/admin/placement/audio/bulk`); live in dd5756562 (Build images 39517800370, Deploy production 39518480778).
+- [ ] AC-3 Owner UAT per `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md` (admin rows 14A.12-14A.17): Pending, not tested.
+- [ ] AC-4 Owner clicks: Beta only OFF (runtime setting), ElevenLabs key, then "Make and approve every clip" once; Gemini rater key.
 
 ## Decisions (do not revisit)
 
@@ -66,6 +67,8 @@ The owner ordered the placement specification implemented 100 percent ("LEAVE NO
 | deploy (Listening pack) | production-deploy.yml | 39511386061 | PASS |
 | build (Listening pack final fixes) | build-images.yml | 39511883359 | PASS |
 | deploy (Listening pack final fixes) | production-deploy.yml | 39512521121 | PASS |
+| build (bulk clip run, owner approval) | build-images.yml | 39517800370 | PASS |
+| deploy (bulk clip run, owner approval) | production-deploy.yml | 39518480778 | PASS |
 
 ## Blockers
 
@@ -73,4 +76,4 @@ The owner ordered the placement specification implemented 100 percent ("LEAVE NO
 
 ## Next action
 
-1. Owner: walk `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md` (rows 14A.12-14A.17 for packs, retests and audio) at https://app.oetwithdrhesham.co.uk/placement-test, keep Beta only ON, add the ElevenLabs key, make and approve clips for the held-back recordings, and have an expert review the five packs.
+1. Owner: turn Beta only OFF (Admin > Runtime settings > Placement test), add the ElevenLabs key, press "Make and approve every clip" once on Admin > Placement > Listening audio and accents (Speaking set B and the Listening pack then serve), then walk `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md` (admin rows 14A.12-14A.17) at https://app.oetwithdrhesham.co.uk/placement-test.

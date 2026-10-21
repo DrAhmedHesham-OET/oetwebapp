@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-20T23:07:47Z",
+  "updated": "2026-10-21T00:02:57Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -687,6 +687,27 @@
       ],
       "files": [
         "backend/src/OetLearner.Api/Data/Placement/packs/lsn-parallel-1.json",
+        "backend/src/OetLearner.Api/Data/Placement/packs/index.json"
+      ]
+    },
+    {
+      "id": "PLC-07",
+      "title": "Owner order: approve and publish everything - one-click bulk clip run, owner approval recorded on all five packs",
+      "status": "done",
+      "owner": "gepa-placement-second-pass",
+      "blockedBy": [
+        "PLC-04",
+        "PLC-05",
+        "PLC-06"
+      ],
+      "verify": "static review only; compiled by Build images",
+      "evidence": [
+        "Not tested - owner QA; compiled by Build images 39517800370, live via Deploy production 39518480778 (dd5756562)"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Services/Placement/Engine/PlacementAudioStudioService.cs",
+        "backend/src/OetLearner.Api/Endpoints/PlacementEndpoints.cs",
+        "components/admin/review/panels/quality-placement-audio-card.tsx",
         "backend/src/OetLearner.Api/Data/Placement/packs/index.json"
       ]
     }
