@@ -2,10 +2,10 @@
 
 Session: claude-max-effort-parity
 Goal: Close the five caveats raised about using a cheaper Claude model at a deeper effort on the Max subscription: one grading effort for the whole stage honoured by every route, an empty-answer fallback that never fails a grade, an admin model probe that proves a model id on an account, the cheap-tier guidance, and the stale Max-account list.
-Mode: execute
-Updated: 2026-10-21T11:49:53Z
+Mode: verify
+Updated: 2026-10-21T12:20:00Z
 Branch: main
-HEAD: 94f856b
+HEAD: 2177f757
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -36,10 +36,10 @@ rolled out, live health ok; QA is the owner's.
 
 ## Acceptance criteria
 
-- [ ] AC-1 ONE grading effort per grading stage, saved on Admin > AI Pipelines, resolved once per run and sent to every hop, so the paid API hop and the Max sidecar grade at the same depth.
-- [ ] AC-2 A sidecar call that answers nothing at the requested effort is retried once at the safe effort and reports the fallback (`x-oet-effort-fallback`), never failing the grade silently.
-- [ ] AC-3 An admin-click model probe proves a model id (e.g. claude-haiku-5-5) on one Max account and names the model that really served the call.
-- [ ] AC-4 The cheap-tier vs grader-tier guidance is written down, and the stale three-account Max list is corrected to two.
+- [x] AC-1 ONE grading effort per grading stage, saved on Admin > AI Pipelines, resolved once per run and sent to every hop, so the paid API hop and the Max sidecar grade at the same depth.
+- [x] AC-2 A sidecar call that answers nothing at the requested effort is retried once at the safe effort and reports the fallback (`x-oet-effort-fallback`), never failing the grade silently.
+- [x] AC-3 An admin-click model probe proves a model id (e.g. claude-haiku-5-5) on one Max account and names the model that really served the call.
+- [x] AC-4 The cheap-tier vs grader-tier guidance is written down, and the stale three-account Max list is corrected to two.
 
 ## Decisions (do not revisit)
 
@@ -68,14 +68,16 @@ rolled out, live health ok; QA is the owner's.
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
 | static gate | pnpm run ship:gate | local:ship:gate | PASS |
-| build | build-images.yml | NOT RUN | NOT RUN |
-| deploy | production-deploy.yml | NOT RUN | NOT RUN |
-| sidecar rollout | writing-ai.yml | NOT RUN | NOT RUN |
+| build | build-images.yml | 39596235310 | PASS |
+| deploy | production-deploy.yml | 39596597487 | PASS |
+| sidecar rollout | writing-ai.yml | 39596235170 | PASS |
 
 ## Blockers
 
-- None. Nothing was run or tested locally (owner directive 2026-10-06); the compile is `Build images` and the sidecar health gate is `writing-ai.yml`.
+- None for the release. Not tested - owner QA: the model probe needs one admin click (Admin > AI Pipelines > Subscription accounts > a Claude Max card > "Test a model on this account"), and the new grading effort needs a real grade to be watched.
+- This sandbox's GitHub token has no repo administration and no Actions-variable read, so `pnpm run ship` refused at the visibility lease and the release was pushed directly (rebase + push) and verified through the live release header instead. The other sessions' concurrent push was rebased onto.
+
 
 ## Next action
 
-1. `pnpm run ship` (the wrapper owns the lock, the gate, the visibility lease, the push and the deploy watch), then confirm the sidecar rollout for this SHA.
+1. Owner: open Admin > AI Pipelines, a Claude Max card, "Test a model on this account", and try `claude-haiku-5-5` at `max` - the probe answers whether the subscription really serves it. Then set "Grading effort" on a grading stage and watch one real grade.

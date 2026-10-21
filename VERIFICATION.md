@@ -10,6 +10,11 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 | 2026-10-21 11:23 | CI triage | CI triage | 39591618371 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 3ef53d254 |
 | 2026-10-21 11:23 | Deploy production | Deploy production | 39591618409 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 3ef53d254 |
 | 2026-10-21 11:17 | Build images | Build images | 39590826686 | Detect what changed=success Syntax gate (seconds)=success Typecheck + lint=success Deployment contract guards=success Retag unchanged db-backup=success build-web=success Retag unchanged agent-gateway=success build-api=success build-backup=skipped build-agent-gateway=skipped Publish verified release provenance=success | SUCCESS | 3ef53d254 |
+| 2026-10-21 12:03 | CI triage | CI triage | 39596597361 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 2177f75 |
+| 2026-10-21 12:03 | Deploy production | Deploy production | 39596597487 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 2177f75 |
+| 2026-10-21 12:00 | Writing AI sidecars | Writing AI sidecars | 39596235170 | build=success deploy=success | SUCCESS | 2177f75 |
+| 2026-10-21 12:00 | Speaking Module CI | Speaking Module CI | 39596235168 | secrets-scan=success migrations-check=success | SUCCESS | 2177f75 |
+| 2026-10-21 12:00 | Build images | Build images | 39596235310 | Deployment contract guards=success Typecheck + lint=success Syntax gate (seconds)=success Detect what changed=success build-web=success Retag unchanged agent-gateway=success Retag unchanged db-backup=success build-api=success build-backup=skipped build-agent-gateway=skipped Publish verified release provenance=success | SUCCESS | 2177f75 |
 | 2026-10-21 07:02 | CI triage | CI triage | 39559257016 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 94f856b38 |
 | 2026-10-21 06:59 | CI triage | CI triage | 39558934062 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 94f856b38 |
 | 2026-10-21 06:59 | Deploy production | Deploy production | 39558933935 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 94f856b38 |

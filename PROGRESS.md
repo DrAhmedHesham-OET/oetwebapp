@@ -11,6 +11,15 @@ Last updated: 2026-10-21
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
 
+## Active checkpoint - Claude Max: one grading effort per stage, empty-answer fallback, model probe (2026-10-21)
+
+- Owner order: fix the five caveats raised about running a cheaper Claude model at a deeper effort on the Max subscription (Haiku + max thinking).
+- Depth parity: the grading effort is ONE value per grading stage (Admin > AI Pipelines > "Grading effort"; default `high`, or low/medium/high/xhigh/max), saved on every hop and resolved once per run; the request carries it to every hop and the Claude Max sidecar honours `output_config.effort` instead of a second pinned value. The same candidate is never graded at a different depth depending on which route served the run.
+- Empty answers: a sidecar call that answers nothing at the requested effort retries ONCE at the safe effort (`WRITING_CLAUDE_SAFE_EFFORT`, high) instead of failing the grade - for grading, not only for chat - and reports the fallback in `x-oet-effort-fallback` (logged by the gateway).
+- Model probe: an admin-click probe (`POST /v1/admin/ai/pipelines/accounts/{code}/probe-model`, sidecar `POST /v1/model/check`) runs ONE tiny real call on a named model id and effort on that account's own subscription and names the model that really served it, so a model id is proven before it is saved as a step. Writes nothing, never in CI.
+- Live at `2177f75` (Build images 39596235310, Deploy production 39596597487, Writing AI sidecars 39596235170; web + API both report `x-oet-release 2177f757`, green slot, health ok). Not tested - owner QA: the probe needs one admin click.
+- Docs: `docs/ops/AI-PIPELINE-ADMIN-GUIDE.md` (effort, probe, cheap-tier vs grader-tier), `docs/ops/WRITING-AI-PROVIDERS.md`; the stale three-account Claude Max list in `AGENTS.md` corrected to two (the pool is primary + slot 2).
+
 ## Active checkpoint - Placement test: second closure pass, content packs / retest forms / accent audio (2026-10-21)
 
 - Owner order "IMPLEMENT 100% - LEAVE NOTHING BEHIND" on the same specification. Answer: addendum in `docs/PLACEMENT-CLOSURE-2026-10-20.md`; mechanism in `docs/PLACEMENT-NATIVE-ENGINE.md` 6B/6C. Method `2.1.0-beta`, the routing ruleset and all scoring unchanged; no AI provider is called.
