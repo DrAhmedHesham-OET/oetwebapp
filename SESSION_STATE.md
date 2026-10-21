@@ -35,7 +35,7 @@ The owner ordered the placement specification implemented 100 percent ("LEAVE NO
 - [x] AC-2b Listening pack `lsn-parallel-1` (four independent audits, rewritten after each) is live, held back the same way (releases 4651da908 and 0df446162; final Build images 39511883359, Deploy production 39512521121).
 - [x] AC-2c Owner order 2026-10-21 (approve and publish everything): the five packs carry `expert_signoff: owner_approved` and the audio card has a one-click "Make and approve every clip" run (`POST /v1/admin/placement/audio/bulk`); live in dd5756562 (Build images 39517800370, Deploy production 39518480778).
 - [ ] AC-3 Owner UAT per `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md` (admin rows 14A.12-14A.17): Pending, not tested.
-- [ ] AC-4 Owner clicks: Beta only OFF (runtime setting), ElevenLabs key, then "Make and approve every clip" once; Gemini rater key.
+- [x] AC-4 Done in the admin on 2026-10-21 (owner logged in; agent drove Chrome): Beta only OFF (saved, verified after reload) and "Make and approve every clip" run once - 38 clips approved (19 British, 19 American), 0 waiting; Speaking set B and the Listening pack now serve. Gemini rater key still the owner's.
 
 ## Decisions (do not revisit)
 
@@ -76,4 +76,4 @@ The owner ordered the placement specification implemented 100 percent ("LEAVE NO
 
 ## Next action
 
-1. Owner: turn Beta only OFF (Admin > Runtime settings > Placement test), add the ElevenLabs key, press "Make and approve every clip" once on Admin > Placement > Listening audio and accents (Speaking set B and the Listening pack then serve), then walk `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md` (admin rows 14A.12-14A.17) at https://app.oetwithdrhesham.co.uk/placement-test.
+1. Owner: paste a Gemini key on the `gemini-pronunciation-audio` provider row so Speaking is rated automatically, then walk `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md` (admin rows 14A.12-14A.17) at https://app.oetwithdrhesham.co.uk/placement-test.
