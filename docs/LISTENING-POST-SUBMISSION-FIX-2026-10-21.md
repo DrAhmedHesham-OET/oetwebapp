@@ -52,22 +52,36 @@ Frontend:
 | Part A extracts with a note body of exactly 12 gaps | 60 of 60 |
 | Submitted attempts with an intact question-version pin | 411 of 411 (so the re-mark meets no drift) |
 
-## 4. Transcript audit (state before the repair worker ran)
+## 4. Transcript audit (measured in production, 21 Oct 2026)
 
-| Class | Papers | Meaning |
+| Class | Papers | Result |
 |---|---|---|
-| Parsed `verified` immediately | 11: Kaplan, Atlas Sample Tests 1, 2, 3, 4, 5, 9, Nova 12, 13, 14, 17 | Text is clean and A / B / C were found; every separate part and the full exam can show its script on deploy. |
-| Squashed text (words fused by an old extractor) | 10: Nova 1 to 10 (timed speaker captions) | Re-read automatically by the worker (PdfPig word boxes). A pdftotext re-read of all ten parses to A / B / C / C1 / C2 / A2. |
-| Unstructured text (page read as one line) | 7: Nova 11, 15, 16, 18, 19, 20 and the draft Listening Sample 1 | Re-read automatically. The current extractor already reads Nova 12, 13, 14 and 17 (same family) cleanly, and a pdftotext re-read of these six also splits into A / B / C / A2 / C2. |
-| No text layer (scans) | 7: Atlas Sample Tests 6, 7, 8 (CamScanner), 10, 11, 12, 13 | OCR by the worker (Mistral OCR, key present and tested 17 Oct). Result is **not known until the worker has run**; see section 8. |
-| Readable but not splittable | 2: Atlas Sample Tests 14, 15 | The attached PDF is a printout of an E2Language web page ("Show Transcript", scores, timestamps); it has no continuous script and no Part A transcript. **Source defect, reported, not repaired**: a full exam shows the original PDF; a separate part says the script is not available yet. A proper script PDF must be uploaded for these two. |
+| Readable and split into A / B / C when first checked | 11: Kaplan, Atlas Sample Tests 1, 2, 3, 4, 5, 9, Nova 12, 13, 14, 17 | `verified` from the first minute of the deploy. |
+| Squashed or unstructured text (old extractor) | 17: Nova 1 to 11, 15, 16, 18, 19, 20 and the draft Listening Sample 1 | Re-read by the ai-worker at 12:08 UTC from the PDF text layer: every one is now clean text and `verified`. |
+| Scans stamped "Scanned by CamScanner" | 3: Atlas Sample Tests 6, 7, 8 | The first re-read (12:08 UTC) left them unread: each page's 21-character watermark passed the 20-character per-page minimum, so the page images were never recognised. Fixed in `c95cdeabe`; re-read at 12:29 UTC by Mistral OCR: 25.5k characters each, `verified`. |
+| The PDF itself says the script was never supplied | 4: Atlas Sample Tests 10, 11, 12, 13 | OCR shows the collection's own stand-in page ("Sorry, this part is missing"). **Source defect, reported, not repaired**: no script exists for these four. Reported as `script_source_reports_missing` and not re-read. |
+| Readable but not splittable | 2: Atlas Sample Tests 14, 15 | The attached PDF is a printout of an E2Language web page ("Show Transcript", scores, timestamps) with no continuous script. **Source defect, reported, not repaired**. |
 
-Until a paper's text is verified: a full exam opens the original script PDF; a separate part shows "The script for this section is not available yet." Nothing is ever fabricated and a separate part never receives other parts' text.
+Result: **31 of 37 papers (30 of 36 published, plus the draft) show their script**; the 6 published papers without one are 10, 11, 12, 13, 14 and 15. Until a paper's text is verified: a full exam opens the original script PDF; a separate part shows "The script for this section is not available yet." Nothing is fabricated and a separate part never receives other parts' text.
+
+Section sizes of the verified scripts (A1 / A2 / B / C1 / C2, characters) are between 3.0k and 8.5k each; no section is empty. **Source mismatch found: Atlas Sample Test 8.** Its PDF opens with a page from Practice Test 2 (the Sarah Croft heading) before Practice Test 3's own text (Robert Miller), so its A1 tab starts with a stray extract heading. The script text is exactly what the PDF contains; replace the PDF with a clean Practice Test 3 script.
 
 ## 5. Accepted-answer audit and marking proof
 
 - Before: 395 answers (177 attempts, 18 papers) marked wrong although they match an authored alternative exactly. After: `acceptSynonyms` is constant `true`; `POST /v1/admin/listening/integrity/grading-self-check` feeds every authored alternative, a case/spacing variant, a deliberately misspelt answer, an answer with extra words, a blank, every Part B/C option key, every option's text and an unknown key through `ListeningGradingService.Evaluate` and lists any failure. G01, G02, G03, G04, G05 and G06 are covered by that one report (it runs over all papers, which includes every 42-question full exam and its part equivalents).
 - Re-mark: `ListeningAuthoredVariantRemarkWorker` re-marks the affected attempts once after deploy (the one attempt on an administrator hold is skipped). Each change is an audit event `listening.marking.authored_variant_remark` with raw and scaled score before and after, so it can be traced and reversed. An attempt whose result would not change is left exactly as it was (no score, evaluation, version or audit write), so restarts never churn data. Preview and re-run: Admin > Content > Listening > Post-submission integrity.
+
+**Production result (21 Oct 2026).** The first re-mark (12:13 UTC) failed for all 176 attempts, and the failure was a real defect: when grading credits an answer through an authored alternative it writes a `listening.marking.accepted_variant_used` audit row whose `ResourceId` was `"{attempt id}:{question id}"`, 72 characters, in a `varchar(64)` column. The insert failed and rolled back the whole grading save. It had never run before because every attempt had alternatives switched off; with them on, a learner submit that used an alternative would have failed the same way (no Listening attempt was active in the window). Fixed in `838a22d89` (the reference is now the attempt id; the question stays in Details). After that deploy (`c95cdeabe`) the re-mark ran at 12:30 UTC:
+
+| Measure | Value |
+|---|---|
+| Attempts re-marked | 176 (0 unchanged, 0 failed; the attempts on an administrator hold are left alone) |
+| Answers newly credited | 394 (+394 raw points; 1 to 8 points per attempt) |
+| Full 42-question attempts whose scaled score changed | 64, of which **13 moved from below 350 to 350 or above** |
+| Evaluations updated | 176, each with an audit event holding the score before and after |
+| Answers still marked wrong that equal an authored alternative | 0 (was 393 before) |
+
+Reading has the same `"{attempt id}:{question id}"` audit row behind its own accepted-variants switch, which is off; it needs the same one-line change before that switch is ever turned on (not changed here).
 
 ## 6. Part B/C mapping
 
@@ -79,10 +93,11 @@ New or replaced Audio Script PDFs are re-read automatically if the text is weak;
 
 ## 8. Blockers and exceptions (explicit)
 
-1. Atlas Sample Tests 14 and 15: script PDF is a web-page printout (see section 4). Needs a proper script PDF.
-2. Atlas Sample Tests 6, 7, 8, 10, 11, 12, 13: scanned script PDFs. OCR output quality is checked by the integrity report after the worker has run; an OCR text that does not split into A / B / C stays `whole_only` or `unreadable` and is listed there.
-3. Reading uses the same default (`ShortAnswerAcceptSynonyms = false`) for its own marking. It was not changed here (outside this specification); check it separately.
-4. Device UI evidence (Android, iPhone, tablet, desktop) and a recorded candidate journey are owner QA.
+1. **Atlas Sample Tests 10, 11, 12, 13:** the Audio Script PDF is the collection's "this part is missing" stand-in page. No script exists. Upload the real script PDFs.
+2. **Atlas Sample Tests 14, 15:** the script PDF is a web-page printout (section 4). Upload proper script PDFs.
+3. **Atlas Sample Test 8:** the script PDF starts with a page from Practice Test 2 (section 4). Replace it with a clean Practice Test 3 script.
+4. Reading uses the same default (`ShortAnswerAcceptSynonyms = false`) and the same overlong audit `ResourceId` behind it (section 5). Not changed here (outside this specification); fix before turning that switch on.
+5. Device UI evidence (Android, iPhone, tablet, desktop) and a recorded candidate journey are owner QA. The admin panel (Content > Listening > Post-submission integrity) needs an administrator sign-in and was not exercised from here; the figures in this file are production database reads and worker logs.
 
 ## 9. Manual acceptance checklist (owner QA)
 
@@ -97,3 +112,12 @@ New or replaced Audio Script PDFs are re-read automatically if the text is weak;
 ## 10. Rollback
 
 Code: `gh workflow run production-deploy.yml -f sha=<previous-sha>`. Data: the only data writes are audit-evidenced: re-marked scores (`listening.marking.authored_variant_remark`, before and after values) and replaced script text (`listening.script.repair_attempt`, with the old and new state and length; the old text is not retained, but the PDF is, and a forced re-read reproduces it).
+
+## 11. Release evidence
+
+| Release | Build images | Deploy production | What it carried |
+|---|---|---|---|
+| `32276a856` | 39595491175 | 39596597487 | the post-submit page, script parser, access gate, accepted-answer marking, workers, admin panel |
+| `c95cdeabe` | 39598480890 | 39599406174 | scanner-watermark OCR fix, "source missing" handling, the audit-row length fix |
+
+Live health after the last deploy: web `/api/health`, API `/health/ready` and `/health/live` all 200; the ship watcher proved `LIVE_SHA_OK c95cdeabe` on the green slot with both serving images matching. Worker log lines (ai-worker): `listening.script.repair_tick papers=37 usable=30 attempted=3 replaced=3 skipped=4` and `listening.authored_variant_remark.run candidates=176 remarked=176 unchanged=0 skipped=0 failed=0`.

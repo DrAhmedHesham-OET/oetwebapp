@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-21T11:40:00Z",
+  "updated": "2026-10-21T12:40:00Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -733,7 +733,7 @@
       ],
       "verify": "static review only; compiled by Build images",
       "evidence": [
-        "Not tested - owner QA"
+        "Not tested - owner QA; compiled by Build images 39595491175 and 39598480890, live via Deploy production 39596597487 and 39599406174. Production: 31 of 37 papers show script text (17 re-read by the worker, 3 scans read by OCR after the watermark fix, 11 already readable)"
       ],
       "files": [
         "backend/src/OetLearner.Api/Services/Listening/ListeningScriptParser.cs",
@@ -753,7 +753,7 @@
       ],
       "verify": "static review only; compiled by Build images",
       "evidence": [
-        "Not tested - owner QA"
+        "Re-mark live: 176 attempts, 394 answers credited, 13 attempts moved to or above 350, 0 answers still wrong that match an authored alternative (audit events listening.marking.authored_variant_remark). A first run failed on a varchar(64) audit ResourceId, fixed in 838a22d89"
       ],
       "files": [
         "backend/src/OetLearner.Api/Services/Listening/ListeningGradingService.cs",
@@ -773,7 +773,7 @@
       ],
       "verify": "static review only; next build in Build images",
       "evidence": [
-        "Not tested - owner QA"
+        "Not tested - owner QA; compiled by Build images 39595491175 and 39598480890 (next build)"
       ],
       "files": [
         "components/domain/listening/post-submit/ListeningPostSubmitReview.tsx",
@@ -785,7 +785,7 @@
     {
       "id": "LIS-05",
       "title": "Ship, watch Build images and Deploy production, verify read-only on production, record evidence",
-      "status": "in_progress",
+      "status": "done",
       "owner": "listening-post-submission-fix",
       "blockedBy": [
         "LIS-02",
@@ -793,7 +793,9 @@
         "LIS-04"
       ],
       "verify": "pnpm run ship; ax:record; read-only VPS checks",
-      "evidence": [],
+      "evidence": [
+        "Build images 39595491175 / 39598480890, Deploy production 39596597487 / 39599406174, LIVE_SHA_OK c95cdeabe (green slot), health 200; worker logs show repair_tick usable=30 replaced=3 and remark run remarked=176 failed=0"
+      ],
       "files": [
         "docs/LISTENING-POST-SUBMISSION-FIX-2026-10-21.md"
       ]

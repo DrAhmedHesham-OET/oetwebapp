@@ -11,6 +11,13 @@ Last updated: 2026-10-21
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
 
+## Active checkpoint - Listening post-submission review: scripts, accepted answers, one player (2026-10-21)
+
+- Owner brief "Listening Post-Submission Review - Complete Fix" (21 Oct 2026, LIS-01..08). Production audited read-only: no script was removed; a separate-part review never got the whole-paper PDF and the text cached on each paper was never shown; the policy flag ShortAnswerAcceptSynonyms=false marked 393 authored-alternative answers wrong in 176 attempts.
+- One post-submit page (`ListeningPostSubmitReview`, both routes): one audio player (A1|A2|B|C1|C2 tabs), one inline Show Script (plain text from the paper's own script PDF, gated to the submitted parts), "C - option text", Part A note lines, Unanswered vs Incorrect. Accepted answers always count in both graders; audited re-mark worker; script re-read worker (OCR for scans); publish gate. Admin > Content > Listening > Post-submission integrity.
+- Live at `c95cdeabe` (Build images 39598480890, Deploy production 39599406174; first release `32276a856`: 39595491175 / 39596597487). Measured: 31 of 37 papers show a script; 176 attempts re-marked (394 answers credited, 13 attempts moved to 350+). Two defects found by production use and fixed: scanner-watermark pages never recognised, and a 72-char audit ResourceId in a varchar(64) that failed every credited alternative.
+- Open: Atlas ST10-13 (PDF says script missing), ST14-15 (web printouts), ST8 (page from Practice Test 2) need proper script PDFs; Reading has the same overlong audit row behind its off switch. Reference: `docs/LISTENING-POST-SUBMISSION-FIX-2026-10-21.md`. Not tested - owner QA.
+
 ## Active checkpoint - Claude Max: one grading effort per stage, empty-answer fallback, model probe (2026-10-21)
 
 - Owner order: fix the five caveats raised about running a cheaper Claude model at a deeper effort on the Max subscription (Haiku + max thinking).
