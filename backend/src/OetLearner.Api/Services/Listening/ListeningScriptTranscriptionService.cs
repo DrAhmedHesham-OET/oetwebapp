@@ -149,7 +149,10 @@ public sealed class ListeningScriptTranscriptionService(
 
     private static readonly TimeSpan MinimumGapBetweenRuns = TimeSpan.FromMinutes(10);
 
-    /// <summary>Pause before the second attempt in one run, so a rate limit or an overloaded service has time to clear.</summary>
+    /// <summary>Attempts at one section in one run; each waits longer than the last (or the provider's own retry delay).</summary>
+    private const int MaxAttemptsPerRun = 3;
+
+    /// <summary>Pause before the second attempt (twice that before the third), so a rate limit or an overload can clear.</summary>
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(45);
 
     /// <summary>
@@ -206,7 +209,7 @@ public sealed class ListeningScriptTranscriptionService(
             var mine = runs
                 .Where(r => r.ResourceId == paperId)
                 .Select(r => (r.OccurredAt, Summary: ReadRunSummary(r.Details)))
-                .Where(r => r.Summary.Revision == PromptRevision)
+                .Where(r => r.Summary.Revision == PromptRevision && !r.Summary.Legacy)
                 .OrderBy(r => r.OccurredAt)
                 .ToList();
 
@@ -239,37 +242,46 @@ public sealed class ListeningScriptTranscriptionService(
 
     private static readonly TimeSpan MaximumRefusedBackoff = TimeSpan.FromHours(2);
 
-    /// <summary>The prompt revision, outcome and number of billed calls recorded in a run event; zeros for an older shape.</summary>
-    private static (int Revision, string? Outcome, int Billed) ReadRunSummary(string? details)
+    /// <summary>
+    /// The prompt revision, outcome and number of billed calls recorded in a run event. <c>Legacy</c> marks a run written
+    /// before billed calls were recorded (the first production run, which died of memory and a request burst rather than
+    /// of anything about the papers): it neither counts toward the cap nor lengthens the wait.
+    /// </summary>
+    private static (int Revision, string? Outcome, int Billed, bool Legacy) ReadRunSummary(string? details)
     {
-        if (string.IsNullOrWhiteSpace(details)) return (0, null, 0);
+        if (string.IsNullOrWhiteSpace(details)) return (0, null, 0, true);
         try
         {
             using var document = JsonDocument.Parse(details);
             var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return (0, null, 0);
+            if (root.ValueKind != JsonValueKind.Object) return (0, null, 0, true);
 
             var revision = root.TryGetProperty("PromptRevision", out var r) && r.ValueKind == JsonValueKind.Number && r.TryGetInt32(out var number)
                 ? number
                 : 0;
             var outcome = root.TryGetProperty("Outcome", out var o) && o.ValueKind == JsonValueKind.String ? o.GetString() : null;
             var billed = 0;
+            var recordsBilledCalls = false;
             if (root.TryGetProperty("Sections", out var sections) && sections.ValueKind == JsonValueKind.Array)
             {
                 foreach (var section in sections.EnumerateArray())
                 {
                     if (section.TryGetProperty("BilledCalls", out var b) && b.ValueKind == JsonValueKind.Number && b.TryGetInt32(out var n))
                     {
+                        recordsBilledCalls = true;
                         billed += n;
                     }
                 }
             }
 
-            return (revision, outcome, billed);
+            // A run that stopped before any section started (paper missing, audio incomplete) has no sections at all and
+            // is still a current-shape event when it carries the Outcome of a current run.
+            var current = recordsBilledCalls || outcome is "skipped" or "failed" or "held" or "stored";
+            return (revision, outcome, billed, !current);
         }
         catch (JsonException)
         {
-            return (0, null, 0);
+            return (0, null, 0, true);
         }
     }
 
@@ -545,7 +557,7 @@ public sealed class ListeningScriptTranscriptionService(
             // quota or overload refusal costs nothing and never uses up the allowance.
             var callNo = await CountCallsAsync(paperId, item.Code, ct);
             var billed = await CountBilledCallsAsync(paperId, item.Code, ct);
-            for (var attempt = 0; attempt < 2 && draft is null; attempt++)
+            for (var attempt = 0; attempt < MaxAttemptsPerRun && draft is null; attempt++)
             {
                 if (billed >= MaxCallsPerSection)
                 {
@@ -566,7 +578,10 @@ public sealed class ListeningScriptTranscriptionService(
                 failure = call.Failure;
                 if (call.Fatal) fatal = true;
                 if (draft is not null || fatal || !call.Retryable) break;
-                if (attempt == 0) await Task.Delay(call.RetryAfter ?? RetryDelay, ct);
+                if (attempt < MaxAttemptsPerRun - 1)
+                {
+                    await Task.Delay(call.RetryAfter ?? TimeSpan.FromSeconds(RetryDelay.TotalSeconds * (attempt + 1)), ct);
+                }
             }
         }
 
