@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using OetLearner.Api.Configuration;
 using OetLearner.Api.Domain;
@@ -73,6 +74,46 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
     /// </summary>
     private const int MinPageChars = 20;
 
+    /// <summary>
+    /// The text layer a scanning app stamps on every page ("Scanned by CamScanner") is not the page's text: the page
+    /// is an image. Without this a 21-character watermark passed the per-page minimum above, so a scanned script
+    /// was kept as a column of watermarks and never recognised.
+    /// </summary>
+    private static readonly Regex ScannerWatermark = new(
+        @"scanned\s+(?:by|with|using)\s+(?:cam\s?scanner|adobe\s+scan|microsoft\s+lens|genius\s+scan|tiny\s?scanner)|cam\s?scanner",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
+    /// <summary>Length of <paramref name="text"/> without scanning-app watermarks; the text itself when it has none.</summary>
+    internal static int EffectiveTextLength(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        if (text.IndexOf("scan", StringComparison.OrdinalIgnoreCase) < 0) return text.Length;
+        try
+        {
+            return ScannerWatermark.Replace(text, string.Empty).Length;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return text.Length;
+        }
+    }
+
+    /// <summary>True when what is left of a page's text, once scanning-app watermarks are removed, is too short to be a text layer.</summary>
+    internal static bool IsWatermarkOnlyPage(string text)
+    {
+        if (text.IndexOf("scan", StringComparison.OrdinalIgnoreCase) < 0) return false;
+        try
+        {
+            if (!ScannerWatermark.IsMatch(text)) return false;
+            return ScannerWatermark.Replace(text, string.Empty).Count(char.IsLetter) < MinPageChars;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
+
     private const string AzureClientName = "AzureDocIntel";
 
     private readonly ILogger<AutoPdfTextExtractor> _logger;
@@ -119,7 +160,7 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
 
         ms.Position = 0;
         var pages = await _pdfPig.ExtractPagesAsync(ms, ct);
-        var embeddedLength = pages.Sum(page => page.Length);
+        var embeddedLength = pages.Sum(page => EffectiveTextLength(page));
         if (embeddedLength >= options.MinTextLengthForSuccess) return pages;
 
         ms.Position = 0;
@@ -171,7 +212,7 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
         var damaged = new HashSet<int>();
         for (var i = 0; i < total; i++)
         {
-            if (texts[i].Length < MinPageChars) weak.Add(i);
+            if (texts[i].Length < MinPageChars || IsWatermarkOnlyPage(texts[i])) weak.Add(i);
             else if (PdfPigPdfTextExtractor.LooksDamaged(texts[i])) { weak.Add(i); damaged.Add(i); }
         }
 
@@ -444,7 +485,7 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
         }
 
         // auto: only fall back when PdfPig produced too little text (scanned PDF).
-        if ((pdfPigText?.Length ?? 0) >= options.MinTextLengthForSuccess) return pdfPigText ?? string.Empty;
+        if (EffectiveTextLength(pdfPigText) >= options.MinTextLengthForSuccess) return pdfPigText ?? string.Empty;
 
         var best = pdfPigText ?? string.Empty;
 

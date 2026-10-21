@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
@@ -34,7 +35,8 @@ public sealed record ListeningScriptRepairItem(
     int? CharactersAfter,
     string? Provider,
     string? OcrStatus,
-    string ParseStatus);
+    string ParseStatus,
+    int EngineRevision);
 
 public sealed record ListeningScriptRepairReport(
     int PapersChecked,
@@ -60,8 +62,28 @@ public sealed class ListeningScriptRepairService(
 {
     internal const string AttemptAction = "listening.script.repair_attempt";
     internal const int MaxAutomaticAttempts = 3;
+
+    /// <summary>
+    /// Behaviour of the PDF reader this service drives. The attempt limit counts attempts made with the current
+    /// revision only: when the reader improves, a PDF it could not read before is given its attempts again.
+    /// 1 = text layer, OCR for pages with no text; 2 = a page whose text is only a scanning-app watermark is read too.
+    /// </summary>
+    internal const int EngineRevision = 2;
+
     private const string ActorId = "system:listening-script-repair";
     private static readonly TimeSpan MinimumGap = TimeSpan.FromHours(6);
+
+    /// <summary>Some collections ship a stand-in page ("Sorry, this part is missing") where a script should be.</summary>
+    private static readonly Regex MissingSourcePlaceholder = new(
+        @"this\s+part\s+is\s+missing",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
+    /// <summary>True when the text is the PDF's own notice that the script was never supplied; there is nothing to read.</summary>
+    internal static bool ReportsMissingSource(string? text)
+        => !string.IsNullOrWhiteSpace(text)
+            && text.Length < ListeningScriptTextQuality.MinimumCharacters
+            && MissingSourcePlaceholder.IsMatch(text);
 
     public async Task<ListeningScriptRepairReport> RepairAsync(bool force, int? limit, CancellationToken ct)
     {
@@ -86,9 +108,9 @@ public sealed class ListeningScriptRepairService(
         async Task<Dictionary<string, (int Count, DateTimeOffset Last)>> LoadPriorAttemptsAsync()
             => (await db.AuditEvents.AsNoTracking()
                     .Where(e => e.ActorId == ActorId && e.Action == AttemptAction)
-                    .Select(e => new { e.ResourceId, e.OccurredAt })
+                    .Select(e => new { e.ResourceId, e.OccurredAt, e.Details })
                     .ToListAsync(ct))
-                .Where(e => e.ResourceId != null)
+                .Where(e => e.ResourceId != null && ReadRevision(e.Details) >= EngineRevision)
                 .GroupBy(e => e.ResourceId!)
                 .ToDictionary(
                     group => group.Key,
@@ -112,6 +134,15 @@ public sealed class ListeningScriptRepairService(
             if (stateBefore == ListeningScriptTextState.Ok && !force)
             {
                 usable++;
+                continue;
+            }
+
+            if (!force && ReportsMissingSource(before))
+            {
+                // The PDF itself says the script was never supplied: reading it again cannot help, and a new PDF
+                // is a new asset that is read in its own right.
+                skipped++;
+                items.Add(Item(paper.Id, paper.Title, asset.Id, "skipped_source_reports_missing", stateBefore, before.Length));
                 continue;
             }
 
@@ -185,7 +216,13 @@ public sealed class ListeningScriptRepairService(
                 || (ListeningScriptTextQuality.Rank(stateAfter) == ListeningScriptTextQuality.Rank(stateBefore)
                     && after.Length > before.Length * 1.1);
 
-            if (better)
+            if (ReportsMissingSource(after))
+            {
+                // Keep what the PDF says, so the next cycle knows there is nothing to read and does not re-bill OCR.
+                await extraction.ReplaceAssetTextAsync(paperId, assetId, after, ct);
+                outcome = "source_reports_missing";
+            }
+            else if (better)
             {
                 await extraction.ReplaceAssetTextAsync(paperId, assetId, after, ct);
                 outcome = "replaced";
@@ -219,7 +256,8 @@ public sealed class ListeningScriptRepairService(
             after?.Length,
             provider,
             ocrStatus,
-            ListeningScriptParser.Parse(outcome == "replaced" ? after : before).Status);
+            ListeningScriptParser.Parse(outcome is "replaced" or "source_reports_missing" ? after : before).Status,
+            EngineRevision);
 
         db.AuditEvents.Add(new AuditEvent
         {
@@ -244,7 +282,27 @@ public sealed class ListeningScriptRepairService(
         ListeningScriptTextState stateBefore,
         int charactersBefore)
         => new(paperId, title, assetId, outcome, stateBefore.ToString(), charactersBefore, null, null, null, null,
-            ListeningScriptStatus.NoText);
+            ListeningScriptStatus.NoText, EngineRevision);
+
+    /// <summary>The reader revision recorded in an attempt's audit details; 0 for an attempt made before it was recorded.</summary>
+    private static int ReadRevision(string? details)
+    {
+        if (string.IsNullOrWhiteSpace(details)) return 0;
+        try
+        {
+            using var document = JsonDocument.Parse(details);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("EngineRevision", out var value)
+                && value.ValueKind == JsonValueKind.Number
+                && value.TryGetInt32(out var revision)
+                    ? revision
+                    : 0;
+        }
+        catch (JsonException)
+        {
+            return 0;
+        }
+    }
 
     /// <summary>The cached text of one asset: <c>ExtractedTextJson[assetId]</c> when it is a string.</summary>
     internal static string? ReadAssetText(string? extractedTextJson, string assetId)

@@ -21,6 +21,7 @@ type Busy = 'report' | 'selfcheck' | 'preview' | 'remark' | 'repair' | null;
 
 const BLOCKER_LABEL: Record<string, string> = {
   script_asset_missing: 'No Audio Script PDF attached',
+  script_source_reports_missing: 'The script PDF itself says the script was never supplied: upload the real script',
   script_no_text: 'Script PDF has no readable text (scan or cover page)',
   script_unreadable: 'Script text is fused or damaged',
   script_whole_only: 'Script is readable but Part A / B / C were not found',
@@ -28,6 +29,15 @@ const BLOCKER_LABEL: Record<string, string> = {
   choice_shape: 'A Part B/C question does not have exactly 3 options and 1 correct',
   printed_key_variant_missing: 'A printed alternative is missing from the structured key',
   audio_missing: 'No audio attached',
+};
+
+const OUTCOME_LABEL: Record<string, string> = {
+  replaced: 'text replaced',
+  no_improvement: 'no better text found',
+  source_reports_missing: 'the PDF says the script was never supplied',
+  skipped_source_reports_missing: 'skipped: the PDF says the script was never supplied',
+  skipped_attempt_limit: 'skipped: attempt limit reached',
+  skipped_not_a_pdf: 'skipped: not a PDF',
 };
 
 /**
@@ -225,7 +235,7 @@ export function ListeningIntegrityPanel({ canWrite }: { canWrite: boolean }) {
                 <ul className="list-disc space-y-1 pl-4">
                   {repair.items.map((item) => (
                     <li key={item.assetId}>
-                      {item.title} · {item.outcome} · {item.stateBefore} ({item.charactersBefore.toLocaleString()} chars)
+                      {item.title} · {OUTCOME_LABEL[item.outcome] ?? item.outcome} · {item.stateBefore} ({item.charactersBefore.toLocaleString()} chars)
                       {item.stateAfter ? ` → ${item.stateAfter} (${(item.charactersAfter ?? 0).toLocaleString()} chars, ${item.provider ?? 'text'})` : ''} · script {item.parseStatus}
                     </li>
                   ))}

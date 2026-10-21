@@ -236,6 +236,7 @@ public sealed class ListeningIntegrityService(
 
             var blockers = new List<string>();
             if (script is null) blockers.Add("script_asset_missing");
+            else if (ListeningScriptRepairService.ReportsMissingSource(text)) blockers.Add("script_source_reports_missing");
             else if (document.Status != ListeningScriptStatus.Verified) blockers.Add("script_" + document.Status);
             if (placeholderStems > 0 && relational && !notesAligned) blockers.Add("part_a_prompts_unavailable");
             if (choiceErrors > 0) blockers.Add("choice_shape");

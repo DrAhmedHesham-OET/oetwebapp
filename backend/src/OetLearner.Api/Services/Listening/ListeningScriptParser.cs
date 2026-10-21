@@ -41,7 +41,9 @@ public static class ListeningScriptParser
 
     // ── Cleaning ────────────────────────────────────────────────────────────
     private static readonly Regex PageOf = Rx(@"[ \t]*\bPage\s+\d+\s+of\s+\d+\b[ \t]*", Ci);
-    private static readonly Regex FurnitureLine = Rx(@"^.*(?:occupationalenglishtest\.org|Cambridge Boxhill|ABN 51 988 559 414).*$", CiMultiline);
+    private static readonly Regex FurnitureLine = Rx(@"^.*(?:occupationalenglishtest\.org|Cambridge Boxhill|ABN 51 988 559 414|Scanned (?:by|with) CamScanner).*$", CiMultiline);
+    // Printed-book page footer left by a scan: "62 PRACTICE TEST 1" or "PRACTICE TEST 1 69".
+    private static readonly Regex BookFooter = Rx(@"^[ \t]*(?:\d{1,3}[ \t]+)?PRACTICE TEST \d+(?:[ \t]+\d{1,3})?[ \t]*$", CiMultiline);
     private static readonly Regex OetHeader = Rx(@"^[ \t]*Occupational English Test \(OET\)[ \t]*[-–—]+[ \t]*Listening Audio Script[ \t]*$", CiMultiline);
     private static readonly Regex NovaHeader = Rx(@"^[ \t]*NOVA PRACTICE SERIES[ \t]*[-–—]+[ \t]*LISTENING TEST \d+(?: AUDIO SCRIPT)?[ \t]*$", CiMultiline);
     private static readonly Regex StrayNumber = Rx(@"^[ \t]*\d{1,3}[ \t]*$", CiMultiline);
@@ -222,6 +224,7 @@ public static class ListeningScriptParser
         // Page furniture.
         t = PageOf.Replace(t, " ");
         t = FurnitureLine.Replace(t, string.Empty);
+        t = BookFooter.Replace(t, string.Empty);
         t = OetHeader.Replace(t, string.Empty);
         t = NovaHeader.Replace(t, string.Empty);
         t = StrayNumber.Replace(t, string.Empty);
