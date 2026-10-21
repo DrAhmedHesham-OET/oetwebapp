@@ -56,22 +56,22 @@ public interface IListeningScriptAudioAuditService
 public sealed class ListeningScriptAudioAuditService(
     LearnerDbContext db,
     IFileStorage storage,
-    IDirectAiCallRecorder recorder,
     IListeningWhisperClient whisper,
+    IListeningWhisperSectionReader sectionReader,
     TimeProvider clock,
     ILogger<ListeningScriptAudioAuditService> logger) : IListeningScriptAudioAuditService
 {
-    /// <summary>Bump to audit every paper again.</summary>
-    internal const int AuditRevision = 1;
+    /// <summary>
+    /// Bump to audit every paper again (a section already read is never read twice, so this is cheap).
+    /// 1 = each section read as one file; 2 = a section the recogniser lost its place in (a loop after a long silence) is read
+    /// again in pieces by <see cref="IListeningWhisperSectionReader"/>, and every paper is measured again.
+    /// </summary>
+    internal const int AuditRevision = 2;
 
     internal const string ActorId = "system:listening-script-audit";
     internal const string TextAction = "listening.script.whisper_text";
-    internal const string CallAction = "listening.script.audit_call";
     internal const string AuditAction = "listening.script.audio_audit";
 
-    private const string PromptLabel = "lst-audit.v1";
-    private const decimal WhisperUsdPerMinute = 0.006m;
-    private const int MaxReadsPerSection = 3;
     private const int MaxInlineAudioBytes = 24 * 1024 * 1024;
 
     /// <summary>A section matches its audio at this agreement and length ratio or better; anything else is flagged for a person.</summary>
@@ -292,6 +292,10 @@ public sealed class ListeningScriptAudioAuditService(
         }
 
         var sha = Convert.ToHexString(SHA256.HashData(bytes));
+
+        // A section read as one file by the first revision of this audit is reused (it was paid for), unless the recogniser
+        // lost its place in it after a long silence (a loop, or far too few words for the audio): that section is read
+        // again, in pieces.
         var resourceId = $"{paperId}:{code}";
         var kept = await db.AuditEvents.AsNoTracking()
             .Where(e => e.ActorId == ActorId && e.Action == TextAction && e.ResourceId == resourceId)
@@ -302,102 +306,20 @@ public sealed class ListeningScriptAudioAuditService(
         foreach (var details in kept)
         {
             var text = ReadKeptText(details, sha);
-            if (text is not null) return text;
+            if (text is not null && !WhisperLoopGuard.HasLoop(text) && !WhisperLoopGuard.IsCutShort(text, media.DurationSeconds)) return text;
         }
 
-        var label = $"{code}a";
-        var callResourceId = $"{paperId}:{label}";
-        var calls = await db.AuditEvents.AsNoTracking()
-            .CountAsync(e => e.ActorId == ActorId && e.Action == CallAction && e.ResourceId == callResourceId, ct);
-        var billed = await db.AuditEvents.AsNoTracking()
-            .CountAsync(
-                e => e.ActorId == ActorId
-                    && e.Action == CallAction
-                    && e.ResourceId == callResourceId
-                    && e.Details != null
-                    && (e.Details.Contains("\"Outcome\":\"ok\"") || e.Details.Contains("\"Code\":\"timeout\"")),
-                ct);
-        if (billed >= MaxReadsPerSection) return null;
-        var callNo = calls + 1;
+        var read = await sectionReader.ReadAsync(new WhisperSectionRequest(paperId, code, media, bytes, sha, credentials), ct);
+        if (read is null) return null;
 
-        const string provider = "whisper-asr";
-        var seconds = media.DurationSeconds ?? 0;
-        var cost = Math.Round(seconds / 60m * WhisperUsdPerMinute, 4);
-        var lease = await recorder.BeginOperationAsync(new DirectAiOperationRequest
+        if (read.LoopsCut > 0)
         {
-            FeatureCode = AiFeatureCodes.AdminListeningScriptTranscribe,
-            Module = "listening",
-            ResourceId = $"lst:{paperId}:{label}",
-            ResourceType = "listening_script_audit",
-            ResourceVersion = callNo,
-            RequestHash = Hash($"{sha}|audit{AuditRevision}|{credentials.Model}|{label}"),
-            PromptVersion = PromptLabel,
-            ModelRoute = provider,
-            OperationClass = AiBudgetClasses.ClassForFeature(AiFeatureCodes.AdminListeningScriptTranscribe),
-            AllowRetryAfterFailure = false,
-        }, ct);
-        if (!lease.CanProceed)
-        {
-            await RecordCallAsync(callResourceId, callNo, "refused", $"lease_{lease.Disposition}", lease.Reason, ct);
-            return null;
+            logger.LogInformation(
+                "{Event} paper={PaperId} section={Section} loops_cut={Loops} pieces={Pieces}",
+                "listening.script.audit_loop_cut", paperId, code, read.LoopsCut, read.Pieces);
         }
 
-        var context = new AiUsageContext(
-            UserId: null,
-            AuthAccountId: null,
-            TenantId: null,
-            FeatureCode: AiFeatureCodes.AdminListeningScriptTranscribe,
-            RulebookVersion: null,
-            PromptTemplateId: PromptLabel,
-            SystemPrompt: null,
-            UserPrompt: null,
-            StartedAt: clock.GetUtcNow());
-        var stopwatch = Stopwatch.StartNew();
-        string heard;
-        try
-        {
-            heard = await DirectAiOperationReconciler.RunAsync(recorder, lease, provider, async () =>
-            {
-                try
-                {
-                    var text = await whisper.ReadAsync(credentials, bytes, media, ct);
-                    var usageId = await recorder.RecordSuccessAsync(
-                        context, provider, credentials.Model, usage: null, (int)stopwatch.ElapsedMilliseconds,
-                        "listening.script.audit", cost, CancellationToken.None,
-                        operationId: lease.OperationId, attemptNumber: lease.AttemptNumber);
-                    await recorder.CompleteOperationAsync(
-                        lease.OperationId!, AiOperationState.Completed, usageId, provider, credentials.Model,
-                        CancellationToken.None, lease.BudgetReservation);
-                    return text;
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    await recorder.RecordFailureAsync(
-                        context, provider, credentials.Model, AiCallOutcome.ProviderError, ErrorCode(ex), Truncate(ex.Message, 500),
-                        (int)stopwatch.ElapsedMilliseconds, "listening.script.audit.failed", CancellationToken.None,
-                        operationId: lease.OperationId, attemptNumber: lease.AttemptNumber);
-                    throw;
-                }
-            }, ct);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Whisper read failed for the script audit of paper {PaperId} section {Section}.", paperId, code);
-            await RecordCallAsync(callResourceId, callNo, "failed", ErrorCode(ex), Truncate(ex.Message, 500), ct);
-            return null;
-        }
-
-        await RecordCallAsync(callResourceId, callNo, "ok", null, null, ct);
-        await AuditAsync(TextAction, resourceId, new { AudioSha256 = sha, credentials.Model, Text = heard, CostUsd = cost }, ct);
-        return heard;
+        return read.Text;
     }
 
     private static string? ReadKeptText(string? details, string sha)
@@ -423,9 +345,6 @@ public sealed class ListeningScriptAudioAuditService(
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────
-
-    private Task RecordCallAsync(string resourceId, int callNo, string outcome, string? code, string? message, CancellationToken ct)
-        => AuditAsync(CallAction, resourceId, new { CallNo = callNo, Outcome = outcome, Code = code, Message = message, AuditRevision }, ct);
 
     private async Task AuditAsync(string action, string resourceId, object details, CancellationToken ct)
     {
@@ -477,16 +396,6 @@ public sealed class ListeningScriptAudioAuditService(
         }
     }
 
-    private static string ErrorCode(Exception ex) => ex switch
-    {
-        TaskCanceledException => "timeout",
-        HttpRequestException => "transport_error",
-        _ => "error_" + ex.GetType().Name,
-    };
-
-    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-
-    private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
 }
 
 /// <summary>

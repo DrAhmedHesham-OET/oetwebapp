@@ -45,6 +45,7 @@ public sealed record ListeningScriptSectionOutcome(
     int Calls,
     int BilledCalls,
     string? FinishReason,
+    string? Model,
     double? WhisperAgreement,
     int? AnswerKeyHits,
     int? AnswerKeyTotal,
@@ -88,7 +89,11 @@ internal sealed record SectionDraft(
     string? FinishReason,
     int CallNo);
 
-/// <summary>How closely the independent recogniser's reading of the same audio matches the transcript.</summary>
+/// <summary>
+/// How closely the independent recogniser's reading of the same audio matches the transcript. <c>Reader</c> 2 = the audio was
+/// read in pieces with the recogniser's silence loops cut (<see cref="IListeningWhisperSectionReader"/>); 0 = one read of the
+/// whole file, which loses its place after a long silence and so cannot be trusted when it disagrees.
+/// </summary>
 internal sealed record SectionCrossCheck(
     string Section,
     int Revision,
@@ -97,7 +102,8 @@ internal sealed record SectionCrossCheck(
     double Agreement,
     int WhisperWords,
     int TranscriptWords,
-    decimal CostUsd);
+    decimal CostUsd,
+    int Reader = 0);
 
 public sealed class ListeningScriptTranscriptionService(
     LearnerDbContext db,
@@ -106,6 +112,7 @@ public sealed class ListeningScriptTranscriptionService(
     IGeminiAudioTranscriber transcriber,
     IDirectAiCallRecorder recorder,
     IListeningWhisperClient whisper,
+    IListeningWhisperSectionReader sectionReader,
     TimeProvider clock,
     ILogger<ListeningScriptTranscriptionService> logger) : IListeningScriptTranscriptionService
 {
@@ -125,7 +132,9 @@ public sealed class ListeningScriptTranscriptionService(
 
     // The label is part of an AI operation's identity, so it follows the revision: a new prompt is a new operation.
     internal static readonly string PromptVersionLabel = $"lst-transcribe.v{PromptRevision}";
-    internal static readonly string CrossCheckPromptLabel = $"lst-whisper.v{PromptRevision}";
+
+    /// <summary>The cross-check reader this build writes (see <see cref="SectionCrossCheck"/>).</summary>
+    internal const int CrossCheckReader = 2;
 
     internal const string ActorId = "system:listening-script-transcribe";
     internal const string DraftAction = "listening.script.transcribe_draft";
@@ -135,9 +144,6 @@ public sealed class ListeningScriptTranscriptionService(
 
     /// <summary>Gemini calls the provider answered (a transcript, or one the checks rejected) allowed per section and revision.</summary>
     internal const int MaxCallsPerSection = 6;
-
-    /// <summary>Whisper reads that may have been billed (an answer or a timeout) allowed per section and revision.</summary>
-    internal const int MaxCrossChecksPerSection = 4;
 
     /// <summary>Runs per paper and revision before the worker leaves a paper alone (a person must look at it).</summary>
     internal const int MaxRunsPerRevision = 6;
@@ -165,7 +171,6 @@ public sealed class ListeningScriptTranscriptionService(
     internal const double MinAnswerCoverageToStore = 0.60;
 
     private const int MaxInlineAudioBytes = 14 * 1024 * 1024;
-    private const decimal WhisperUsdPerMinute = 0.006m;
 
     // ── Candidates ──────────────────────────────────────────────────────────
 
@@ -442,7 +447,10 @@ public sealed class ListeningScriptTranscriptionService(
         }
 
         var generated = clock.GetUtcNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var header = $"[[OET-LISTENING-SCRIPT v1 source=audio-transcript engine=gemini model={model} revision={PromptRevision} verification={VerificationRevision} generated={generated}]]";
+        // The models that actually wrote the sections (a spent or overloaded model is replaced by another mid-paper).
+        var writers = sections.Select(s => s.Model).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var modelLabel = writers.Count == 0 ? model : string.Join('+', writers);
+        var header = $"[[OET-LISTENING-SCRIPT v1 source=audio-transcript engine=gemini model={modelLabel} revision={PromptRevision} verification={VerificationRevision} generated={generated}]]";
         var combined = ListeningScriptMarkers.Build(header, texts);
         var parsed = ListeningScriptParser.Parse(combined);
         if (parsed.Status != ListeningScriptStatus.Verified)
@@ -652,15 +660,15 @@ public sealed class ListeningScriptTranscriptionService(
 
         var outcome = new ListeningScriptSectionOutcome(
             item.Code, "ok", null, words, uncertain, wordsPerMinute, draft.PromptTokens, draft.CompletionTokens,
-            draft.CostUsd + (crossCheck?.CostUsd ?? 0m), callsMade, billedMade, draft.FinishReason, crossCheck?.Agreement,
-            keyHits, keyTotal, missingAnswers, flags);
+            draft.CostUsd + (crossCheck?.CostUsd ?? 0m), callsMade, billedMade, draft.FinishReason, draft.Model,
+            crossCheck?.Agreement, keyHits, keyTotal, missingAnswers, flags);
         return new SectionResult(outcome, text, Fatal: false);
     }
 
     private static SectionResult Failed(string code, string failure, bool fatal, int callsMade = 0, int billedMade = 0)
         => new(
             new ListeningScriptSectionOutcome(
-                code, "failed", failure, 0, 0, null, 0, 0, 0m, callsMade, billedMade, null, null, null, null,
+                code, "failed", failure, 0, 0, null, 0, 0, 0m, callsMade, billedMade, null, null, null, null, null,
                 Array.Empty<int>(), Array.Empty<string>()),
             null,
             fatal);
@@ -771,7 +779,7 @@ public sealed class ListeningScriptTranscriptionService(
             // Quota spent on this model for the day, or the model overloaded: when this key can see another Flash model, try
             // it at once. The transcriber remembers the model that failed, so ResolveModelAsync now names a different one.
             var alternative = false;
-            if (code == "quota_unavailable" || code is "http_500" or "http_502" or "http_503" or "http_504")
+            if (code == "quota_unavailable" || code is "http_404" or "http_500" or "http_502" or "http_503" or "http_504")
             {
                 var next = await transcriber.ResolveModelAsync(ct);
                 alternative = !string.Equals(next, model, StringComparison.OrdinalIgnoreCase);
@@ -922,96 +930,20 @@ public sealed class ListeningScriptTranscriptionService(
     {
         var credentials = await whisper.ResolveAsync(ct);
         if (credentials is null) return null;
-        var model = credentials.Model;
 
-        var label = item.Code + "w";
-        if (await CountBilledCallsAsync(paperId, label, ct) >= MaxCrossChecksPerSection) return null;
-        var callNo = await CountCallsAsync(paperId, label, ct) + 1;
-
-        const string provider = "whisper-asr";
-        var seconds = item.Media.DurationSeconds ?? 0;
-        var cost = Math.Round(seconds / 60m * WhisperUsdPerMinute, 4);
-
-        var lease = await recorder.BeginOperationAsync(new DirectAiOperationRequest
-        {
-            FeatureCode = AiFeatureCodes.AdminListeningScriptTranscribe,
-            Module = "listening",
-            ResourceId = $"lst:{paperId}:{label}",
-            ResourceType = "listening_script_crosscheck",
-            ResourceVersion = callNo,
-            RequestHash = Hash($"{sha}|{PromptRevision}|{model}|{label}"),
-            PromptVersion = CrossCheckPromptLabel,
-            ModelRoute = provider,
-            OperationClass = AiBudgetClasses.ClassForFeature(AiFeatureCodes.AdminListeningScriptTranscribe),
-            AllowRetryAfterFailure = false,
-        }, ct);
-        if (!lease.CanProceed)
-        {
-            await RecordCallAsync(paperId, label, callNo, "refused", $"lease_{lease.Disposition}", lease.Reason, ct);
-            return null;
-        }
-
-        var context = new AiUsageContext(
-            UserId: null,
-            AuthAccountId: null,
-            TenantId: null,
-            FeatureCode: AiFeatureCodes.AdminListeningScriptTranscribe,
-            RulebookVersion: null,
-            PromptTemplateId: CrossCheckPromptLabel,
-            SystemPrompt: null,
-            UserPrompt: null,
-            StartedAt: clock.GetUtcNow());
-        var stopwatch = Stopwatch.StartNew();
-        string whisperText;
-        try
-        {
-            whisperText = await DirectAiOperationReconciler.RunAsync(recorder, lease, provider, async () =>
-            {
-                try
-                {
-                    var text = await whisper.ReadAsync(credentials, bytes, item.Media, ct);
-                    var usageId = await recorder.RecordSuccessAsync(
-                        context, provider, model, usage: null, (int)stopwatch.ElapsedMilliseconds,
-                        "listening.script.crosscheck", cost, CancellationToken.None,
-                        operationId: lease.OperationId, attemptNumber: lease.AttemptNumber);
-                    await recorder.CompleteOperationAsync(
-                        lease.OperationId!, AiOperationState.Completed, usageId, provider, model,
-                        CancellationToken.None, lease.BudgetReservation);
-                    return text;
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    await recorder.RecordFailureAsync(
-                        context, provider, model, AiCallOutcome.ProviderError, ErrorCode(ex), Truncate(ex.Message, 500),
-                        (int)stopwatch.ElapsedMilliseconds, "listening.script.crosscheck.failed", CancellationToken.None,
-                        operationId: lease.OperationId, attemptNumber: lease.AttemptNumber);
-                    throw;
-                }
-            }, ct);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Whisper cross-read failed for paper {PaperId} section {Section}.", paperId, item.Code);
-            await RecordCallAsync(paperId, label, callNo, "failed", ErrorCode(ex), Truncate(ex.Message, 500), ct);
-            return null;
-        }
-
-        await RecordCallAsync(paperId, label, callNo, "ok", null, null, ct);
+        // The audio is read in pieces by the shared reader: one call and one usage record per piece, the pieces kept so a
+        // section that stops half way resumes, and the recogniser's loop after a long silence cut. A null answer is a
+        // piece that could not be read yet (the section is held as "no_crosscheck" and tried again next run).
+        var read = await sectionReader.ReadAsync(
+            new WhisperSectionRequest(paperId, item.Code, item.Media, bytes, sha, credentials), ct);
+        if (read is null) return null;
 
         var ours = ListeningScriptTranscriptChecks.Tokens(draft.Text);
-        var theirs = ListeningScriptTranscriptChecks.Tokens(whisperText);
+        var theirs = ListeningScriptTranscriptChecks.Tokens(read.Text);
         var result = new SectionCrossCheck(
-            item.Code, PromptRevision, sha, model,
+            item.Code, PromptRevision, sha, credentials.Model,
             Math.Round(ListeningScriptTranscriptChecks.Agreement(ours, theirs), 4),
-            theirs.Count, ours.Count, cost);
+            theirs.Count, ours.Count, read.CostUsd, CrossCheckReader);
         await AuditAsync(CrossCheckAction, "ContentPaper", $"{paperId}:{item.Code}", result, ct);
         return result;
     }
@@ -1062,13 +994,25 @@ public sealed class ListeningScriptTranscriptionService(
             var check = TryRead<SectionCrossCheck>(details);
             if (check is not null
                 && check.Revision == PromptRevision
-                && string.Equals(check.AudioSha256, sha, StringComparison.OrdinalIgnoreCase))
+                && string.Equals(check.AudioSha256, sha, StringComparison.OrdinalIgnoreCase)
+                && (check.Reader >= CrossCheckReader || IsAgreeing(check)))
             {
                 return check;
             }
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// A cross-check made by reading the whole file at once is kept only when it agreed: the recogniser loses its place after
+    /// a long silence, and the words it never wrote look exactly like a disagreement. An agreeing reading cannot have been cut
+    /// short; a disagreeing one is made again with the piece reader.
+    /// </summary>
+    private static bool IsAgreeing(SectionCrossCheck check)
+    {
+        var ratio = check.TranscriptWords / (double)Math.Max(1, check.WhisperWords);
+        return check.Agreement >= MinAgreementToStore && ratio >= MinWordRatioToStore && ratio <= MaxWordRatioToStore;
     }
 
     /// <summary>Every call recorded for this section and revision, whatever came of it: the identity of the next call.</summary>

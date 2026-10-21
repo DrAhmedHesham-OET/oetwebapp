@@ -19,7 +19,11 @@ public interface IListeningWhisperClient
     /// <summary>The endpoint, key and model, or null when the platform has no Whisper credentials.</summary>
     Task<WhisperCredentials?> ResolveAsync(CancellationToken ct);
 
-    /// <summary>The recogniser's plain-text transcript of the audio. A refusal (rate limit, outage) throws <see cref="HttpRequestException"/> with the status.</summary>
+    /// <summary>
+    /// One physical call: the recogniser's plain-text transcript of this audio. A refusal (rate limit, outage) throws
+    /// <see cref="HttpRequestException"/> with the status. A long recording is read in pieces by
+    /// <see cref="IListeningWhisperSectionReader"/>, one call (and one usage record) per piece.
+    /// </summary>
     Task<string> ReadAsync(WhisperCredentials credentials, byte[] audio, MediaAsset media, CancellationToken ct);
 }
 

@@ -51,7 +51,9 @@ public static class ListeningScriptParser
     private static readonly Regex MarkdownBold = Rx(@"(?<!\*)\*\*(?!\*)|__", Ci);
     private static readonly Regex MarkdownHeading = Rx(@"^[ \t]{0,3}#{1,6}[ \t]*", CiMultiline);
     private static readonly Regex PauseCue = Rx(@"(?<!\w)(pau\s?se\s*:\s*\d+\s*(?:seconds?|secs?|minutes?))", Ci);
-    private static readonly Regex SoundMarker = Rx(@"-{2,}\*{3}-{2,}", Ci);
+    // The extract-start sound, written as a line of its own between extracts. Inside a sentence ("... you'll hear this
+    // sound: ---***---.") it stays in the sentence: a marker followed by a full stop is not split out of its line.
+    private static readonly Regex SoundMarker = Rx(@"-{2,}\*{3}-{2,}(?![.\w])", Ci);
     private static readonly Regex Whitespace = Rx(@"\s+", Ci);
     private static readonly Regex MultiSpace = Rx(@"[ \t]{2,}", Ci);
 

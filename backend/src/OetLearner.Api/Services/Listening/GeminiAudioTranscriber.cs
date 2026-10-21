@@ -317,6 +317,11 @@ public sealed class GeminiAudioTranscriber(
             {
                 MarkCooling(model);
             }
+            else if (status == 404)
+            {
+                // "No longer available to new users" and the like: that model will not answer today (or ever).
+                MarkUnavailable(model, TimeSpan.FromHours(24));
+            }
 
             throw new GeminiAudioTranscriptionException(code, $"Gemini returned {status}: {ReadErrorMessage(responseBody)}", retryable)
             {
