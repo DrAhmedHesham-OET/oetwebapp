@@ -123,7 +123,9 @@ public static class ListeningScriptParser
 
         try
         {
-            return ParseCore(scriptText!);
+            return ListeningScriptMarkers.IsMarked(scriptText)
+                ? ParseMarked(scriptText!)
+                : ParseCore(scriptText!);
         }
         catch (RegexMatchTimeoutException)
         {
@@ -133,6 +135,34 @@ public static class ListeningScriptParser
 
     private static ListeningScriptDocument Failed(string status, int length, string issue)
         => new(status, "none", Array.Empty<ListeningScriptSection>(), new[] { issue }, length);
+
+    /// <summary>
+    /// A script transcribed from the paper's own audio (<see cref="ListeningScriptMarkers"/>): every section sits under
+    /// its own marker, so nothing is located by anchors. It is verified only when Part A, Part B and Part C are each
+    /// present and not empty; otherwise it is reported whole-only and a separate part is refused, never guessed.
+    /// </summary>
+    private static ListeningScriptDocument ParseMarked(string raw)
+    {
+        var sections = new List<ListeningScriptSection>();
+        foreach (var (code, body) in ListeningScriptMarkers.Split(raw))
+        {
+            var part = code[..1];
+            var title = code.Length == 2 ? $"Part {part} · Extract {code[1]}" : $"Part {part}";
+            sections.Add(Section(code, part, title, body, headings: code == "B"));
+        }
+
+        var issues = new List<string>();
+        foreach (var required in new[] { "A", "B", "C" })
+        {
+            if (sections.All(section => section.Part != required)) issues.Add($"part_{required.ToLowerInvariant()}_not_found");
+        }
+
+        if (sections.Any(section => section.Lines.Count == 0)) issues.Add("empty_section");
+
+        return issues.Count == 0
+            ? new ListeningScriptDocument(ListeningScriptStatus.Verified, "text", sections, Array.Empty<string>(), raw.Length)
+            : new ListeningScriptDocument(ListeningScriptStatus.WholeOnly, "text", Array.Empty<ListeningScriptSection>(), issues, raw.Length);
+    }
 
     private static ListeningScriptDocument ParseCore(string raw)
     {

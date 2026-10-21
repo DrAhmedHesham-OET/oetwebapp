@@ -1352,6 +1352,9 @@ builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningBackfillS
 // admin integrity report / grading self-check / re-mark. The two workers register through AiCostBearingHostedServiceRegistration.
 builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningScriptRepairService, OetLearner.Api.Services.Listening.ListeningScriptRepairService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningIntegrityService, OetLearner.Api.Services.Listening.ListeningIntegrityService>();
+// Listening script recovery (owner brief 21 Oct 2026): scripts that were never supplied are transcribed from the paper's own audio.
+builder.Services.AddScoped<OetLearner.Api.Services.Listening.IGeminiAudioTranscriber, OetLearner.Api.Services.Listening.GeminiAudioTranscriber>();
+builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningScriptTranscriptionService, OetLearner.Api.Services.Listening.ListeningScriptTranscriptionService>();
 // Listening Part A AI-assisted data entry: Mistral OCR (PDF→Markdown) + Claude
 // (structures into the canonical note-completion manifest). Drafts are staged
 // for human review and approved through ListeningAuthoringService.ImportManifestAsync.

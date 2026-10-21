@@ -209,7 +209,7 @@ public static class AiFeaturePolicyDefaults
     /// "jev." judgments carry only the caller-built state + questions; there
     /// is no system prompt to ground. "placement." rates General English placement tasks, which
     /// have no OET rulebook at all (PlacementRatingService builds its own rubric prompt).</summary>
-    private static readonly string[] UngroundedPrefixes = { "ocr.", "stt.", "listening.parta.", "listening.partbc.", "jev.", "placement." };
+    private static readonly string[] UngroundedPrefixes = { "ocr.", "stt.", "listening.parta.", "listening.partbc.", "jev.", "placement.", "admin.listening.script_transcribe" };
 
     public static IReadOnlyDictionary<string, AiFeaturePolicyStaticDefault> All { get; } = Build();
 

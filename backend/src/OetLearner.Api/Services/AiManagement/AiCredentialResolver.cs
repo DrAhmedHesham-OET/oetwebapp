@@ -64,6 +64,7 @@ public sealed class AiCredentialResolver(
         AiFeatureCodes.AdminReadingDraft,
         AiFeatureCodes.AdminListeningSkillTag,
         AiFeatureCodes.AdminListeningTranscriptSegment,
+        AiFeatureCodes.AdminListeningScriptTranscribe,
         AiFeatureCodes.AdminWritingDraft,
         AiFeatureCodes.WritingModelAnswerPregenerate,
         // Secondary Writing reviewer: the letter and case notes go to the platform's own

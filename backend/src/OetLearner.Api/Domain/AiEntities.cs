@@ -387,6 +387,11 @@ public static class AiFeatureCodes
     public const string AdminListeningSkillTag = "admin.listening.skill_tag";
     public const string AdminListeningTranscriptSegment = "admin.listening.transcript_segment";
 
+    // Listening script recovery (owner brief 21 Oct 2026): a paper whose Audio Script was never supplied gets its
+    // script transcribed from the paper's own audio (Gemini) and cross-read by a second recogniser (Whisper). Direct
+    // calls made by ListeningScriptTranscriptionService, never feature-routed, admin-batch budget class.
+    public const string AdminListeningScriptTranscribe = "admin.listening.script_transcribe";
+
     // AI Assistant (multi-role conversational agent — Phases A–H)
     public const string AiAssistantAdmin = "ai_assistant.admin";
     public const string AiAssistantExpert = "ai_assistant.expert";

@@ -284,7 +284,10 @@ public sealed class ReadingGradingService(
                     ActorName = "ReadingGradingService",
                     Action = "reading.marking.accepted_variant_used",
                     ResourceType = "ReadingAttemptAnswer",
-                    ResourceId = $"{attempt.Id}:{q.Id}",
+                    // AuditEvents.ResourceId is varchar(64): "{attempt id}:{question id}" is 72 characters and aborted the whole
+                    // grading save for any credited alternative (the same fault Listening hit on 21 Oct 2026). The question id
+                    // is in Details.
+                    ResourceId = attempt.Id,
                     Details = JsonSerializer.Serialize(new
                     {
                         attemptId = attempt.Id,

@@ -42,6 +42,7 @@ public static class AiCostBearingHostedServiceRegistration
         typeof(ContentTextExtractionWorker),
         typeof(ListeningScriptRepairWorker),
         typeof(ListeningAuthoredVariantRemarkWorker),
+        typeof(ListeningScriptTranscriptionWorker),
     ];
 
     public static void Add(
@@ -75,6 +76,9 @@ public static class AiCostBearingHostedServiceRegistration
             // for an accepted alternative. Both are idempotent and run in the ai-worker only.
             services.AddHostedService<ListeningScriptRepairWorker>();
             services.AddHostedService<ListeningAuthoredVariantRemarkWorker>();
+            // Listening script recovery (owner brief 21 Oct 2026): a paper whose Audio Script was never supplied gets
+            // its script transcribed from its own audio (Gemini, cross-read by Whisper). Paid, so ai-worker only.
+            services.AddHostedService<ListeningScriptTranscriptionWorker>();
         }
 
         if (isWorker)
