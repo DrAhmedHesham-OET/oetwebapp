@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -10,9 +9,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Content;
-using OetLearner.Api.Services.Conversation;
 using OetLearner.Api.Services.Rulebook;
-using OetLearner.Api.Services.Settings;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -108,9 +105,7 @@ public sealed class ListeningScriptTranscriptionService(
     IContentTextExtractionService extraction,
     IGeminiAudioTranscriber transcriber,
     IDirectAiCallRecorder recorder,
-    IRuntimeSettingsProvider runtimeSettings,
-    IConversationOptionsProvider conversationOptions,
-    IHttpClientFactory httpClientFactory,
+    IListeningWhisperClient whisper,
     TimeProvider clock,
     ILogger<ListeningScriptTranscriptionService> logger) : IListeningScriptTranscriptionService
 {
@@ -150,7 +145,7 @@ public sealed class ListeningScriptTranscriptionService(
     private static readonly TimeSpan MinimumGapBetweenRuns = TimeSpan.FromMinutes(10);
 
     /// <summary>Attempts at one section in one run; each waits longer than the last (or the provider's own retry delay).</summary>
-    private const int MaxAttemptsPerRun = 3;
+    private const int MaxAttemptsPerRun = 6;
 
     /// <summary>Pause before the second attempt (twice that before the third), so a rate limit or an overload can clear.</summary>
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(45);
@@ -599,7 +594,7 @@ public sealed class ListeningScriptTranscriptionService(
                 if (draft is not null || fatal || !call.Retryable) break;
                 if (attempt < MaxAttemptsPerRun - 1)
                 {
-                    await Task.Delay(call.RetryAfter ?? TimeSpan.FromSeconds(RetryDelay.TotalSeconds * (attempt + 1)), ct);
+                    await Task.Delay(call.RetryAfter ?? TimeSpan.FromSeconds(RetryDelay.TotalSeconds * Math.Min(attempt + 1, 3)), ct);
                 }
             }
         }
@@ -773,10 +768,10 @@ public sealed class ListeningScriptTranscriptionService(
             // unexpected local error may have been, so it counts toward the spending bound.
             var billed = code == "timeout" || code.StartsWith("error_", StringComparison.Ordinal);
 
-            // Quota spent on this model for the day: when this key can see another Flash model, try it at once. The spent
-            // model is remembered by the transcriber, so ResolveModelAsync now names a different one.
+            // Quota spent on this model for the day, or the model overloaded: when this key can see another Flash model, try
+            // it at once. The transcriber remembers the model that failed, so ResolveModelAsync now names a different one.
             var alternative = false;
-            if (code == "quota_unavailable")
+            if (code == "quota_unavailable" || code is "http_500" or "http_502" or "http_503" or "http_504")
             {
                 var next = await transcriber.ResolveModelAsync(ct);
                 alternative = !string.Equals(next, model, StringComparison.OrdinalIgnoreCase);
@@ -925,9 +920,9 @@ public sealed class ListeningScriptTranscriptionService(
     private async Task<SectionCrossCheck?> CrossCheckAsync(
         string paperId, SectionAudio item, byte[] bytes, string sha, SectionDraft draft, CancellationToken ct)
     {
-        var credentials = await ResolveWhisperAsync(ct);
+        var credentials = await whisper.ResolveAsync(ct);
         if (credentials is null) return null;
-        var (whisperBaseUrl, whisperApiKey, model) = credentials.Value;
+        var model = credentials.Model;
 
         var label = item.Code + "w";
         if (await CountBilledCallsAsync(paperId, label, ct) >= MaxCrossChecksPerSection) return null;
@@ -974,7 +969,7 @@ public sealed class ListeningScriptTranscriptionService(
             {
                 try
                 {
-                    var text = await WhisperReadAsync(whisperBaseUrl, whisperApiKey, model, bytes, item.Media, ct);
+                    var text = await whisper.ReadAsync(credentials, bytes, item.Media, ct);
                     var usageId = await recorder.RecordSuccessAsync(
                         context, provider, model, usage: null, (int)stopwatch.ElapsedMilliseconds,
                         "listening.script.crosscheck", cost, CancellationToken.None,
@@ -1019,63 +1014,6 @@ public sealed class ListeningScriptTranscriptionService(
             theirs.Count, ours.Count, cost);
         await AuditAsync(CrossCheckAction, "ContentPaper", $"{paperId}:{item.Code}", result, ct);
         return result;
-    }
-
-    /// <summary>
-    /// The credentials the platform's Whisper recogniser uses, with the same precedence as
-    /// <c>WhisperConversationAsrProvider</c>: the conversation options (environment or admin) first, then the admin
-    /// Speaking settings. Null when neither supplies both a key and an endpoint.
-    /// </summary>
-    private async Task<(string BaseUrl, string ApiKey, string Model)?> ResolveWhisperAsync(CancellationToken ct)
-    {
-        var options = await conversationOptions.GetAsync(ct);
-        var apiKey = string.IsNullOrWhiteSpace(options.WhisperApiKey) ? null : options.WhisperApiKey.Trim();
-        var baseUrl = string.IsNullOrWhiteSpace(options.WhisperBaseUrl) ? null : options.WhisperBaseUrl.Trim();
-        var model = string.IsNullOrWhiteSpace(options.WhisperModel) ? null : options.WhisperModel.Trim();
-
-        if (apiKey is null || baseUrl is null)
-        {
-            var admin = (await runtimeSettings.GetAsync(ct)).SpeakingWhisper;
-            apiKey ??= string.IsNullOrWhiteSpace(admin.ApiKey) ? null : admin.ApiKey.Trim();
-            baseUrl ??= string.IsNullOrWhiteSpace(admin.BaseUrl) ? null : admin.BaseUrl.Trim();
-            model ??= string.IsNullOrWhiteSpace(admin.Model) ? null : admin.Model.Trim();
-        }
-
-        if (apiKey is null || baseUrl is null) return null;
-        return (baseUrl, apiKey, model ?? "whisper-1");
-    }
-
-    private async Task<string> WhisperReadAsync(
-        string baseUrl, string apiKey, string model, byte[] bytes, MediaAsset media, CancellationToken ct)
-    {
-        using var form = new MultipartFormDataContent();
-        var file = new ByteArrayContent(bytes);
-        file.Headers.ContentType = new MediaTypeHeaderValue("audio/mpeg");
-        form.Add(file, "file", "audio." + SafeExtension(media.Format));
-        form.Add(new StringContent(model), "model");
-        form.Add(new StringContent("en"), "language");
-        form.Add(new StringContent("0"), "temperature");
-        form.Add(new StringContent("text"), "response_format");
-
-        var client = httpClientFactory.CreateClient("ConversationWhisperClient");
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        using var response = await client.PostAsync($"{baseUrl.TrimEnd('/')}/audio/transcriptions", form, ct);
-        var body = await response.Content.ReadAsStringAsync(ct);
-        if (!response.IsSuccessStatusCode)
-        {
-            // An HttpRequestException with the status, so a refusal (rate limit, outage) is classed as a transport error and
-            // is not counted as a billed read: the cross-read is mandatory, and must stay retryable.
-            throw new HttpRequestException(
-                $"Whisper returned {(int)response.StatusCode}: {Truncate(body, 200)}", null, response.StatusCode);
-        }
-
-        return body.Trim();
-    }
-
-    private static string SafeExtension(string? format)
-    {
-        var cleaned = new string((format ?? string.Empty).Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
-        return cleaned.Length is > 0 and <= 5 ? cleaned : "mp3";
     }
 
     // ── Audit trail ─────────────────────────────────────────────────────────

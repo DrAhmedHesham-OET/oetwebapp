@@ -1358,6 +1358,9 @@ builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningScriptTra
 // ... and the maintenance that keeps them right: audited exact corrections, the per-part script PDFs, the integrity snapshot.
 builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningScriptMaintenanceService, OetLearner.Api.Services.Listening.ListeningScriptMaintenanceService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningScriptPdfService, OetLearner.Api.Services.Listening.ListeningScriptPdfService>();
+// ... and the measured check of every supplied script against its own audio (the platform's Whisper recogniser as the second reader).
+builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningWhisperClient, OetLearner.Api.Services.Listening.ListeningWhisperClient>();
+builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningScriptAudioAuditService, OetLearner.Api.Services.Listening.ListeningScriptAudioAuditService>();
 // Listening Part A AI-assisted data entry: Mistral OCR (PDF→Markdown) + Claude
 // (structures into the canonical note-completion manifest). Drafts are staged
 // for human review and approved through ListeningAuthoringService.ImportManifestAsync.

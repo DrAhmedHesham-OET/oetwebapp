@@ -153,11 +153,17 @@ public sealed class GeminiAudioTranscriber(
     }
 
     private static void MarkExhausted(string model, double? retrySeconds)
+        => MarkUnavailable(model, TimeSpan.FromSeconds(Math.Clamp(retrySeconds ?? 6 * 3600d, 600d, 24 * 3600d)));
+
+    /// <summary>A model that is overloaded (5xx) is left alone for a few minutes and another is used meanwhile.</summary>
+    private static void MarkCooling(string model) => MarkUnavailable(model, TimeSpan.FromMinutes(3));
+
+    private static void MarkUnavailable(string model, TimeSpan wait)
     {
-        var wait = TimeSpan.FromSeconds(Math.Clamp(retrySeconds ?? 6 * 3600d, 600d, 24 * 3600d));
         lock (ModelGate)
         {
-            ExhaustedUntil[model] = DateTimeOffset.UtcNow + wait;
+            var until = DateTimeOffset.UtcNow + wait;
+            if (!ExhaustedUntil.TryGetValue(model, out var existing) || existing < until) ExhaustedUntil[model] = until;
         }
     }
 
@@ -306,6 +312,10 @@ public sealed class GeminiAudioTranscriber(
                 code = "quota_unavailable";
                 retryable = false;
                 MarkExhausted(model, ReadRetrySeconds(responseBody));
+            }
+            else if (status is 500 or 502 or 503 or 504)
+            {
+                MarkCooling(model);
             }
 
             throw new GeminiAudioTranscriptionException(code, $"Gemini returned {status}: {ReadErrorMessage(responseBody)}", retryable)

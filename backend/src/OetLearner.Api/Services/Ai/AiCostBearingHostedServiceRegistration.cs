@@ -44,6 +44,7 @@ public static class AiCostBearingHostedServiceRegistration
         typeof(ListeningAuthoredVariantRemarkWorker),
         typeof(ListeningScriptTranscriptionWorker),
         typeof(ListeningScriptMaintenanceWorker),
+        typeof(ListeningScriptAudioAuditWorker),
     ];
 
     public static void Add(
@@ -83,6 +84,8 @@ public static class AiCostBearingHostedServiceRegistration
             // Exact audited corrections to supplied scripts, the per-part script PDFs and the integrity snapshot. The
             // worker is the only writer of script text besides the repair/transcription workers, so it runs in the ai-worker.
             services.AddHostedService<ListeningScriptMaintenanceWorker>();
+            // Measures how closely each supplied script matches its own audio (Whisper reads, kept so none is paid for twice).
+            services.AddHostedService<ListeningScriptAudioAuditWorker>();
         }
 
         if (isWorker)
