@@ -76,19 +76,21 @@ public sealed class ListeningScriptMaintenanceService(
     [
         new(
             "atlas8-stray-intro",
-            @"Sample Test 8$",
-            @"(?s)You hear a consultant endocrinologist talking to a patient called Sarah Croft\..*?---\*\*\*---\s*",
+            @"^Atlas\b.*\bSample Test 8\s*$",
+            // Bounded, so a copy whose Sarah Croft block has no marker of its own fails closed instead of deleting on to
+            // the next marker (on the real text the block is about 230 characters).
+            @"(?s)You hear a consultant endocrinologist talking to a patient called Sarah Croft\.(?:(?!---\*\*\*---).){0,900}---\*\*\*---\s*",
             string.Empty,
             "Removes the introduction of another paper's Extract 1 (Sarah Croft); the answer key and audio are Robert Miller's."),
         new(
             "atlas8-legacy-heading",
-            @"Sample Test 8$",
+            @"^Atlas\b.*\bSample Test 8\s*$",
             @"OCCUPATIONAL ENGLISH TEST\. PRACTICE TEST 2\. LISTENING TEST\.",
             "OCCUPATIONAL ENGLISH TEST. SAMPLE TEST 8. LISTENING TEST.",
             "Corrects the legacy heading that named Practice Test 2."),
         new(
             "atlas8-page-title",
-            @"Sample Test 8$",
+            @"^Atlas\b.*\bSample Test 8\s*$",
             @"(?m)^#[ \t]*Practice Test 3[ \t]*\r?\n",
             string.Empty,
             "Removes the stray page title scanned from the printed book."),
@@ -102,6 +104,7 @@ public sealed class ListeningScriptMaintenanceService(
             .ToListAsync(ct);
         var scriptAssets = await db.ContentPaperAssets.AsNoTracking()
             .Where(a => a.Role == PaperAssetRole.AudioScript && a.IsPrimary)
+            .OrderBy(a => a.DisplayOrder)
             .Select(a => new { a.PaperId, a.Id })
             .ToListAsync(ct);
 
@@ -138,7 +141,8 @@ public sealed class ListeningScriptMaintenanceService(
                     after = find.Replace(text, correction.Replacement, 1);
                     try
                     {
-                        await extraction.ReplaceAssetTextAsync(paper.Id, asset.Id, after, ct);
+                        // 0 means nothing was written (the paper is gone): leave the correction open, not closed as applied.
+                        if (await extraction.ReplaceAssetTextAsync(paper.Id, asset.Id, after, ct) <= 0) continue;
                         outcome = "applied";
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -155,6 +159,13 @@ public sealed class ListeningScriptMaintenanceService(
                 else
                 {
                     outcome = count == 0 ? "not_found" : "ambiguous";
+                }
+
+                if (outcome != "applied")
+                {
+                    // Closed for good below, so say so: a one-character drift in the real text would otherwise go unseen.
+                    logger.LogWarning(
+                        "Script correction {Correction} for paper {PaperId} was not applied: {Outcome}.", correction.Id, paper.Id, outcome);
                 }
 
                 var item = new ListeningScriptCorrectionItem(paper.Id, paper.Title, correction.Id, outcome, text.Length, after.Length);
@@ -187,12 +198,15 @@ public sealed class ListeningScriptMaintenanceService(
     {
         if (!force && !await SnapshotIsDueAsync(ct)) return false;
 
+        // Stamped before the report is built: a script that changes while it is being built is then newer than the
+        // snapshot and makes the next one due.
+        var startedAt = DateTimeOffset.UtcNow;
         var report = await integrity.BuildReportAsync(ct);
         var selfCheck = await integrity.RunGradingSelfCheckAsync(ct);
         db.AuditEvents.Add(new AuditEvent
         {
             Id = Guid.NewGuid().ToString("N"),
-            OccurredAt = DateTimeOffset.UtcNow,
+            OccurredAt = startedAt,
             ActorId = ActorId,
             ActorName = nameof(ListeningScriptMaintenanceService),
             Action = SnapshotAction,
@@ -276,14 +290,44 @@ public sealed class ListeningScriptMaintenanceWorker(
 
     public async Task RunOnceAsync(CancellationToken ct)
     {
-        using var scope = scopeFactory.CreateScope();
-        var maintenance = scope.ServiceProvider.GetRequiredService<IListeningScriptMaintenanceService>();
-        var pdfs = scope.ServiceProvider.GetRequiredService<IListeningScriptPdfService>();
+        IReadOnlyList<ListeningScriptCorrectionItem> corrections = Array.Empty<ListeningScriptCorrectionItem>();
+        IReadOnlyList<ListeningScriptPdfFile> files = Array.Empty<ListeningScriptPdfFile>();
+        var snapshot = false;
 
-        var corrections = await maintenance.ApplyCorrectionsAsync(ct);
-        var files = await pdfs.RenderPendingAsync(ct);
-        var snapshot = await maintenance.WriteIntegritySnapshotAsync(
-            force: corrections.Any(item => item.Outcome == "applied"), ct);
+        // Each step has its own scope and its own failure handling: a step that throws must not stop the ones after it.
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var maintenance = scope.ServiceProvider.GetRequiredService<IListeningScriptMaintenanceService>();
+            corrections = await maintenance.ApplyCorrectionsAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Listening script corrections failed.");
+        }
+
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var pdfs = scope.ServiceProvider.GetRequiredService<IListeningScriptPdfService>();
+            files = await pdfs.RenderPendingAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Listening script PDFs failed.");
+        }
+
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var maintenance = scope.ServiceProvider.GetRequiredService<IListeningScriptMaintenanceService>();
+            snapshot = await maintenance.WriteIntegritySnapshotAsync(
+                force: corrections.Any(item => item.Outcome == "applied"), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Listening integrity snapshot failed.");
+        }
 
         if (corrections.Count > 0 || files.Count > 0 || snapshot)
         {

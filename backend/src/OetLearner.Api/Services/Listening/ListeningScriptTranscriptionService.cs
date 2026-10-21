@@ -138,11 +138,11 @@ public sealed class ListeningScriptTranscriptionService(
     internal const string CrossCheckAction = "listening.script.transcribe_crosscheck";
     internal const string RunAction = "listening.script.transcribe_run";
 
-    /// <summary>Provider calls allowed per section and revision, counting refused and rejected ones.</summary>
+    /// <summary>Gemini calls the provider answered (a transcript, or one the checks rejected) allowed per section and revision.</summary>
     internal const int MaxCallsPerSection = 6;
 
-    /// <summary>Whisper reads allowed per section and revision.</summary>
-    internal const int MaxCrossChecksPerSection = 2;
+    /// <summary>Whisper reads that may have been billed (an answer or a timeout) allowed per section and revision.</summary>
+    internal const int MaxCrossChecksPerSection = 4;
 
     /// <summary>Runs per paper and revision before the worker leaves a paper alone (a person must look at it).</summary>
     internal const int MaxRunsPerRevision = 6;
@@ -215,7 +215,8 @@ public sealed class ListeningScriptTranscriptionService(
 
             // A run that billed a call, or concluded something (held, stored, failed), counts toward the cap. A run that
             // only met a refusal (quota, overload, audio not ready) cost nothing and does not; instead each such run in a
-            // row doubles the wait before the next, so a lasting refusal is tried now and then, not every ten minutes.
+            // row triples the wait before the next (10 minutes, then 30 at most), so a lasting refusal is tried now and then,
+            // not every ten minutes.
             if (mine.Count(r => r.Summary.Billed > 0 || r.Summary.Outcome is "held" or "stored" or "failed") >= MaxRunsPerRevision)
             {
                 continue;
@@ -240,7 +241,8 @@ public sealed class ListeningScriptTranscriptionService(
         return candidates;
     }
 
-    private static readonly TimeSpan MaximumRefusedBackoff = TimeSpan.FromHours(2);
+    // A refused call costs nothing, so the cap is short: once the account is funded the job resumes within half an hour.
+    private static readonly TimeSpan MaximumRefusedBackoff = TimeSpan.FromMinutes(30);
 
     /// <summary>
     /// The prompt revision, outcome and number of billed calls recorded in a run event. <c>Legacy</c> marks a run written
@@ -436,7 +438,13 @@ public sealed class ListeningScriptTranscriptionService(
             hold.Add($"low_answer_key_coverage:{keyHits}/{keyTotal}");
         }
 
-        if (hold.Count > 0) return await EndAsync("held", string.Join(';', hold));
+        if (hold.Count > 0)
+        {
+            // A missing second reading is a gap to fill, not a verdict on the transcript: that run does not count toward
+            // the cap, so a Whisper outage cannot use up the paper's runs.
+            var onlyMissingReadings = hold.All(h => h.StartsWith("no_crosscheck:", StringComparison.Ordinal));
+            return await EndAsync(onlyMissingReadings ? "incomplete" : "held", string.Join(';', hold));
+        }
 
         var generated = clock.GetUtcNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var header = $"[[OET-LISTENING-SCRIPT v1 source=audio-transcript engine=gemini model={model} revision={PromptRevision} verification={VerificationRevision} generated={generated}]]";
@@ -452,6 +460,17 @@ public sealed class ListeningScriptTranscriptionService(
         var partB = parsed.Sections.FirstOrDefault(s => s.Code == "B");
         var headings = partB?.Lines.Count(l => l.Kind == "heading") ?? 0;
         if (headings != 6) return await EndAsync("held", $"part_b_headings:{headings}");
+
+        // The calls above took minutes. A real script written meanwhile (the repair worker, an admin upload) must not be
+        // replaced by a transcript, so the paper's text is read again and the write goes ahead only if it still needs one.
+        var currentJson = await db.ContentPapers.AsNoTracking()
+            .Where(p => p.Id == paperId)
+            .Select(p => p.ExtractedTextJson)
+            .FirstOrDefaultAsync(ct);
+        if (NeedsTranscript(ListeningScriptRepairService.ReadAssetText(currentJson, scriptAsset.Id), scriptAsset.CreatedAt, clock.GetUtcNow()) is null)
+        {
+            return await EndAsync("skipped", "script_changed_during_run");
+        }
 
         try
         {
@@ -590,8 +609,15 @@ public sealed class ListeningScriptTranscriptionService(
         // A draft kept from an earlier run is cleaned again with today's rules (idempotent).
         var text = Sanitize(draft.Text);
 
-        var crossCheck = await FindCrossCheckAsync(paperId, item.Code, sha, ct)
-            ?? await CrossCheckAsync(paperId, item, bytes, sha, draft, ct);
+        // A kept cross-read describes the transcript it was made against; when the section was transcribed again (the old
+        // draft failed a stricter check) its word counts no longer match and the new text is read again.
+        var crossCheck = await FindCrossCheckAsync(paperId, item.Code, sha, ct);
+        if (crossCheck is not null && crossCheck.TranscriptWords != ListeningScriptTranscriptChecks.Tokens(draft.Text).Count)
+        {
+            crossCheck = null;
+        }
+
+        crossCheck ??= await CrossCheckAsync(paperId, item, bytes, sha, draft, ct);
 
         var words = ListeningScriptTranscriptChecks.CountWords(text);
         var uncertain = ListeningScriptTranscriptChecks.CountUncertain(text);
@@ -699,7 +725,7 @@ public sealed class ListeningScriptTranscriptionService(
             {
                 try
                 {
-                    var result = await transcriber.TranscribeAsync(bytes, mime, Instruction(item.Code), ct);
+                    var result = await transcriber.TranscribeAsync(bytes, mime, Instruction(item.Code), model, ct);
                     var usage = new AiUsage { PromptTokens = result.PromptTokens, CompletionTokens = result.CompletionTokens };
                     var usageId = await recorder.RecordSuccessAsync(
                         context, GeminiAudioTranscriber.Provider, result.Model, usage, result.LatencyMs,
@@ -746,7 +772,23 @@ public sealed class ListeningScriptTranscriptionService(
             // A refusal by status (quota, overload, bad request) was never processed, so it was not billed; a timeout or an
             // unexpected local error may have been, so it counts toward the spending bound.
             var billed = code == "timeout" || code.StartsWith("error_", StringComparison.Ordinal);
-            return new CallResult(null, $"{code}: {Truncate(ex.Message, 200)}", IsFatal(code), retryable, retryAfter, billed);
+
+            // Quota spent on this model for the day: when this key can see another Flash model, try it at once. The spent
+            // model is remembered by the transcriber, so ResolveModelAsync now names a different one.
+            var alternative = false;
+            if (code == "quota_unavailable")
+            {
+                var next = await transcriber.ResolveModelAsync(ct);
+                alternative = !string.Equals(next, model, StringComparison.OrdinalIgnoreCase);
+            }
+
+            return new CallResult(
+                null,
+                $"{code}: {Truncate(ex.Message, 200)}",
+                IsFatal(code) && !alternative,
+                retryable || alternative,
+                alternative ? TimeSpan.Zero : retryAfter,
+                billed);
         }
 
         transcript = transcript with { Text = Sanitize(transcript.Text) };
@@ -1021,7 +1063,10 @@ public sealed class ListeningScriptTranscriptionService(
         var body = await response.Content.ReadAsStringAsync(ct);
         if (!response.IsSuccessStatusCode)
         {
-            throw new InvalidOperationException($"Whisper returned {(int)response.StatusCode}: {Truncate(body, 200)}");
+            // An HttpRequestException with the status, so a refusal (rate limit, outage) is classed as a transport error and
+            // is not counted as a billed read: the cross-read is mandatory, and must stay retryable.
+            throw new HttpRequestException(
+                $"Whisper returned {(int)response.StatusCode}: {Truncate(body, 200)}", null, response.StatusCode);
         }
 
         return body.Trim();

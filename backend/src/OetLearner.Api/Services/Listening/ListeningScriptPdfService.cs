@@ -69,8 +69,9 @@ public sealed class ListeningScriptPdfService(
 
     public async Task<IReadOnlyList<ListeningScriptPdfFile>> RenderPendingAsync(CancellationToken ct)
     {
+        // Only the Atlas collection is rendered, so only its papers' (large) cached text is loaded.
         var papers = await db.ContentPapers.AsNoTracking()
-            .Where(p => p.SubtestCode == "listening" && p.Status != ContentStatus.Archived)
+            .Where(p => p.SubtestCode == "listening" && p.Status != ContentStatus.Archived && p.Title.Contains("Atlas"))
             .Select(p => new { p.Id, p.Title, p.ExtractedTextJson })
             .ToListAsync(ct);
         var scriptAssets = await db.ContentPaperAssets.AsNoTracking()
@@ -85,22 +86,22 @@ public sealed class ListeningScriptPdfService(
             var match = AtlasTitle.Match(paper.Title);
             if (!match.Success) continue;
 
-            var asset = scriptAssets.FirstOrDefault(a => a.PaperId == paper.Id);
-            if (asset is null) continue;
-
-            var document = ListeningScriptParser.Parse(ListeningScriptRepairService.ReadAssetText(paper.ExtractedTextJson, asset.Id));
-            if (document.Status != ListeningScriptStatus.Verified) continue;
-
             var number = match.Groups["n"].Value;
             if (!int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var atlasNumber) || atlasNumber < FirstAtlasNumber)
             {
                 continue;
             }
 
+            var asset = scriptAssets.FirstOrDefault(a => a.PaperId == paper.Id);
+            if (asset is null) continue;
+
+            var document = ListeningScriptParser.Parse(ListeningScriptRepairService.ReadAssetText(paper.ExtractedTextJson, asset.Id));
+            if (document.Status != ListeningScriptStatus.Verified) continue;
+
             foreach (var group in document.Sections.GroupBy(s => s.Part, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
             {
                 var sections = group.ToList();
-                var fingerprint = Fingerprint(paper.Id, group.Key, sections);
+                var fingerprint = Fingerprint(paper.Id, number, group.Key, sections);
                 var resourceId = $"{paper.Id}:{group.Key}";
                 if (await db.AuditEvents.AsNoTracking().AnyAsync(
                         e => e.ActorId == ActorId
@@ -168,10 +169,10 @@ public sealed class ListeningScriptPdfService(
             : $"Atlas {number} — Part {part} Script ({codes})";
     }
 
-    private static string Fingerprint(string paperId, string part, IReadOnlyList<ListeningScriptSection> sections)
+    private static string Fingerprint(string paperId, string number, string part, IReadOnlyList<ListeningScriptSection> sections)
     {
         var builder = new StringBuilder();
-        builder.Append(PdfRevision).Append('|').Append(paperId).Append('|').Append(part);
+        builder.Append(PdfRevision).Append('|').Append(paperId).Append('|').Append(number).Append('|').Append(part);
         foreach (var section in sections)
         {
             builder.Append('|').Append(section.Code);

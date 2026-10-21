@@ -64,10 +64,14 @@ public interface IGeminiAudioTranscriber
     /// <summary>The provider row exists, is active and a platform key resolves for it.</summary>
     Task<bool> IsConfiguredAsync(CancellationToken ct);
 
-    /// <summary>The model a call will use, as read from the provider row.</summary>
+    /// <summary>
+    /// The model the next call should use: the provider row's model, or, while its daily quota is spent, the next Gemini
+    /// Flash model this key can see whose quota is not (a separate quota applies to each model).
+    /// </summary>
     Task<string> ResolveModelAsync(CancellationToken ct);
 
-    Task<GeminiAudioTranscript> TranscribeAsync(byte[] audio, string mimeType, string instruction, CancellationToken ct);
+    Task<GeminiAudioTranscript> TranscribeAsync(
+        byte[] audio, string mimeType, string instruction, string? modelOverride, CancellationToken ct);
 }
 
 public sealed class GeminiAudioTranscriber(
@@ -109,11 +113,128 @@ public sealed class GeminiAudioTranscriber(
     public async Task<string> ResolveModelAsync(CancellationToken ct)
     {
         var row = await registry.FindByCodeAsync(Provider, ct);
-        return string.IsNullOrWhiteSpace(row?.DefaultModel) ? DefaultModel : row!.DefaultModel.Trim();
+        var primary = string.IsNullOrWhiteSpace(row?.DefaultModel) ? DefaultModel : row!.DefaultModel.Trim();
+        if (!IsExhausted(primary)) return primary;
+
+        foreach (var candidate in await DiscoverModelsAsync(ct))
+        {
+            if (!string.Equals(candidate, primary, StringComparison.OrdinalIgnoreCase) && !IsExhausted(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return primary;
+    }
+
+    // ── Model fallback ──────────────────────────────────────────────────────
+    // A plan without billing allows a small number of requests per model per day (observed 21 Oct 2026: 20). When the
+    // model in use answers "quota unavailable", the next Flash model this key can see is used instead, and the spent one is
+    // remembered until the time the provider named. The transcript is checked the same way whichever model wrote it.
+
+    private static readonly Dictionary<string, DateTimeOffset> ExhaustedUntil = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly object ModelGate = new();
+    private static DateTimeOffset discoveredAt = DateTimeOffset.MinValue;
+    private static IReadOnlyList<string> discoveredModels = Array.Empty<string>();
+
+    // Stable ids only: no preview, experimental, image, audio-output or live variants.
+    private static readonly Regex UsableModelName = new(
+        @"^models/(?<id>gemini-(?<v>\d+(?:\.\d+)?)-flash(?<lite>-lite)?)$",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
+    private static bool IsExhausted(string model)
+    {
+        lock (ModelGate)
+        {
+            return ExhaustedUntil.TryGetValue(model, out var until) && until > DateTimeOffset.UtcNow;
+        }
+    }
+
+    private static void MarkExhausted(string model, double? retrySeconds)
+    {
+        var wait = TimeSpan.FromSeconds(Math.Clamp(retrySeconds ?? 6 * 3600d, 600d, 24 * 3600d));
+        lock (ModelGate)
+        {
+            ExhaustedUntil[model] = DateTimeOffset.UtcNow + wait;
+        }
+    }
+
+    private async Task<IReadOnlyList<string>> DiscoverModelsAsync(CancellationToken ct)
+    {
+        lock (ModelGate)
+        {
+            if (DateTimeOffset.UtcNow - discoveredAt < TimeSpan.FromMinutes(30)) return discoveredModels;
+        }
+
+        var apiKey = await registry.GetPlatformKeyAsync(Provider, ct);
+        if (string.IsNullOrWhiteSpace(apiKey)) return Array.Empty<string>();
+
+        var found = new List<(double Version, bool Lite, string Id)>();
+        try
+        {
+            var client = httpClientFactory.CreateClient("GeminiNativeClient");
+            client.BaseAddress = new Uri(NativeBaseUrl + "/");
+            using var request = new HttpRequestMessage(HttpMethod.Get, "models?pageSize=200");
+            request.Headers.TryAddWithoutValidation("x-goog-api-key", apiKey);
+            using var response = await client.SendAsync(request, ct);
+            if (response.IsSuccessStatusCode)
+            {
+                using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+                if (document.RootElement.TryGetProperty("models", out var models) && models.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var model in models.EnumerateArray())
+                    {
+                        if (!model.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String) continue;
+                        var match = UsableModelName.Match(name.GetString() ?? string.Empty);
+                        if (!match.Success || !SupportsGenerateContent(model)) continue;
+                        if (!double.TryParse(match.Groups["v"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var version)) continue;
+                        found.Add((version, match.Groups["lite"].Success, match.Groups["id"].Value));
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            // Discovery is a convenience; with no list the provider row's model is the only candidate.
+        }
+
+        var ordered = found
+            .OrderBy(m => m.Lite)
+            .ThenByDescending(m => m.Version)
+            .Select(m => m.Id)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        lock (ModelGate)
+        {
+            discoveredModels = ordered;
+            discoveredAt = DateTimeOffset.UtcNow;
+        }
+
+        return ordered;
+    }
+
+    private static bool SupportsGenerateContent(JsonElement model)
+    {
+        if (!model.TryGetProperty("supportedGenerationMethods", out var methods) || methods.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+
+        foreach (var method in methods.EnumerateArray())
+        {
+            if (method.ValueKind == JsonValueKind.String
+                && string.Equals(method.GetString(), "generateContent", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public async Task<GeminiAudioTranscript> TranscribeAsync(
-        byte[] audio, string mimeType, string instruction, CancellationToken ct)
+        byte[] audio, string mimeType, string instruction, string? modelOverride, CancellationToken ct)
     {
         if (audio.Length == 0)
         {
@@ -132,7 +253,9 @@ public sealed class GeminiAudioTranscriber(
             throw new GeminiAudioTranscriptionException("provider_keyless", "No Gemini API key resolves for the platform.", retryable: false);
         }
 
-        var model = string.IsNullOrWhiteSpace(row.DefaultModel) ? DefaultModel : row.DefaultModel.Trim();
+        var model = !string.IsNullOrWhiteSpace(modelOverride)
+            ? modelOverride.Trim()
+            : string.IsNullOrWhiteSpace(row.DefaultModel) ? DefaultModel : row.DefaultModel.Trim();
         var modelPath = model.StartsWith("models/", StringComparison.OrdinalIgnoreCase) ? model : $"models/{model}";
 
         var body = BuildRequestBody(audio, mimeType, instruction);
@@ -167,6 +290,7 @@ public sealed class GeminiAudioTranscriber(
             {
                 code = "quota_unavailable";
                 retryable = false;
+                MarkExhausted(model, ReadRetrySeconds(responseBody));
             }
 
             throw new GeminiAudioTranscriptionException(code, $"Gemini returned {status}: {ReadErrorMessage(responseBody)}", retryable)
@@ -290,18 +414,20 @@ public sealed class GeminiAudioTranscriber(
         }
     }
 
-    private static TimeSpan? ReadRetryAfter(string body)
+    /// <summary>The wait the provider asked for, in seconds, exactly as stated; null when it did not say.</summary>
+    private static double? ReadRetrySeconds(string body)
     {
         var match = RetryDelayField.Match(body);
-        if (!match.Success
-            || !double.TryParse(match.Groups["s"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
-            || seconds <= 0)
-        {
-            return null;
-        }
-
-        return TimeSpan.FromSeconds(Math.Min(seconds + 2, 120));
+        return match.Success
+            && double.TryParse(match.Groups["s"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
+            && seconds > 0
+                ? seconds
+                : null;
     }
+
+    /// <summary>The same wait, capped at two minutes: how long a caller is willing to hold a run for it.</summary>
+    private static TimeSpan? ReadRetryAfter(string body)
+        => ReadRetrySeconds(body) is double seconds ? TimeSpan.FromSeconds(Math.Min(seconds + 2, 120)) : null;
 
     private static int ReadInt(JsonElement parent, string name)
         => parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
