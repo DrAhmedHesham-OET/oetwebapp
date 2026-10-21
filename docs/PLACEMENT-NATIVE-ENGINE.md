@@ -118,15 +118,15 @@ any device through `GET /v1/placement/session/active`; the server's answer wins 
 | Step | Provider / model | Local or API | Notes |
 |---|---|---|---|
 | Speaking transcription | **none** | - | the original engine never transcribed (its transcription prompt was dead code); the recording goes to the rater as audio |
-| Speaking grading | Gemini native audio, provider row `gemini-pronunciation-audio`, model `gemini-3.5-flash` (row default) | paid API | feature `placement.speaking.rate`; needs the row's key (or the Pronunciation Gemini key) |
-| Writing grading | Gemini, provider row `gemini-text`, model `gemini-3.5-flash` | paid API | feature `placement.writing.rate`; key falls back to the live-voice Gemini key |
+| Speaking grading | **UBAG, provider row `ubag`, model ChatGPT 6 Sol (`chatgpt_web|GPT-6`)** | browser-session facade, price 0 | feature `placement.speaking.rate`; the recording is sent to the facade's audio endpoint, which attaches it to a browser job so the model listens to it; that endpoint forwards one prompt field, so the rater instructions and the task are sent together |
+| Writing grading | **UBAG, provider row `ubag`, model ChatGPT 6 Sol (`chatgpt_web|GPT-6`)** | browser-session facade, price 0 | feature `placement.writing.rate`; a JSON-mode text call |
 | Anything unconfigured / failing | - | - | honest `pending_review` placeholder, `usable:false`, never a simulated score |
 
 Each call is one `AiUsageRecord` through the direct recorder (cost is visible per feature code in the AI usage admin).
 **Measured figures** (calls, tokens, cost per completed attempt, last 24 h / 14 days / 30 days) are on the Admin >
 Placement operations card; the table below is the pre-launch ESTIMATE.
 
-**Estimated cost** (estimates, not measurements; prices are the seeded `gemini-text` row: $1.5 / $9 per million
+**Estimated cost** (the pre-launch Gemini estimate, kept for reference: since the owner order of 2026-10-21 every rating runs on the UBAG row at a price of zero, so the recorded cost reads $0; prices were the `gemini-text` row: $1.5 / $9 per million
 input / output tokens; audio counted at 32 tokens per second; thinking tokens are not itemised by the native provider,
 so recorded cost can under-count):
 
@@ -139,8 +139,7 @@ so recorded cost can under-count):
 | **Complete attempt** | **$0.06** | **$0.11** | **$0.23** |
 
 Only the submitted recording attempt is rated, so the two-attempt rule adds no AI cost. An admin rescore re-rates
-(one more call per task). Speaking cost is $0 on the usage record until prices are set on the
-`gemini-pronunciation-audio` row (the operations card says so when it sees tokens without cost).
+(one more call per task). Both costs read $0 on the usage record: UBAG's cost model is a browser session at a deliberate price of zero, so the operations card no longer raises an "unset price" note.
 
 Human review is for uncertain or technical cases only: a response is queued when it is unusable or carries a
 flag other than the informational `audio_metrics_partial` (every browser recording has it, because webm / mp4 can only be
@@ -318,10 +317,13 @@ the inventory ("waiting for audio"), but candidates are served the pilot content
   `Retention days` (7-730, default 90; env fallback `Features:PlacementRetentionDays`). Keep `BetaOnly` on until the
   owner's real-device UAT passes. **Beta only defaults to OFF** at the server: enabling the test without it opens it to
   every learner. Setting `Enabled` off is the instant kill switch (the routes answer 404 within about 30 seconds).
-- **Automated rating (owner step):** Writing uses the `gemini-text` row (active, key falls back to the live-voice Gemini key).
-  Speaking uses the `gemini-pronunciation-audio` row, which is seeded without a key: paste a Gemini key on that row in
-  Admin > AI providers (or set the Pronunciation Gemini key). Admin > Placement shows "Automated rating On / Partial / Off".
-  Without it every Speaking / Writing response is queued for human review (never scored by guesswork).
+- **Automated rating (owner order 2026-10-21):** Speaking and Writing are both rated by the `ubag` provider row with the
+  ChatGPT 6 Sol model (`chatgpt_web|GPT-6`); no Gemini key is involved any more. The `ubag` row must be active with its key
+  (the `UBAG_OET_PAT` token) in Admin > AI providers. Admin > Placement shows "Automated rating On / Partial / Off".
+  Without it every Speaking / Writing response is queued for human review (never scored by guesswork). The browser job
+  takes roughly 10-60 seconds; the rating already runs in the background, and the 12-minute restart and 30-minute
+  `rating_timed_out` rules still bound it. Not tested: the Speaking audio path through the facade is unproven
+  until the first real recording is rated (a reply that is not a rating object is queued for a person, never scored).
 - **Assessment processing:** a submission is stored first and rated in the background. `submitted_at` is stored per task;
   the rating sweep (every 2 minutes) restarts a task that has no rating after 12 minutes and queues it for a person after
   30 minutes (`rating_timed_out`), so nothing is "being assessed" for ever. The operations card shows pending tasks, the

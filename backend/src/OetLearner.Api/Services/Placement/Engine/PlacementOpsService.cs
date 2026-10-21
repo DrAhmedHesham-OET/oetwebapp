@@ -399,13 +399,8 @@ public sealed class PlacementOpsService(
                 attempts == 0 ? null : Math.Round(total / attempts, 4));
         }
 
-        var speakingCalls = rows.Count(r => r.FeatureCode == AiFeatureCodes.PlacementSpeakingRate);
-        var speakingTokens = rows.Where(r => r.FeatureCode == AiFeatureCodes.PlacementSpeakingRate)
-            .Sum(r => (long)r.PromptTokens + r.CompletionTokens);
-        var speakingCost = rows.Where(r => r.FeatureCode == AiFeatureCodes.PlacementSpeakingRate).Sum(r => r.CostEstimateUsd);
-
         return new PlacementOpsCost(
-            SpeakingCalls30d: speakingCalls,
+            SpeakingCalls30d: rows.Count(r => r.FeatureCode == AiFeatureCodes.PlacementSpeakingRate),
             WritingCalls30d: rows.Count(r => r.FeatureCode == AiFeatureCodes.PlacementWritingRate),
             FailedCalls30d: rows.Count(r => r.Outcome != AiCallOutcome.Success),
             PromptTokens30d: rows.Sum(r => (long)r.PromptTokens),
@@ -413,9 +408,9 @@ public sealed class PlacementOpsService(
             Last24h: Window(now.AddHours(-24), now.AddMinutes(1)),
             Baseline14d: Window(now.AddDays(-15), now.AddHours(-24)),
             Last30d: Window(now.AddDays(-30), now.AddMinutes(1)),
-            // Speaking calls that used tokens but recorded no cost: the provider row has no price, so
-            // the Speaking figure under-counts until a price is set on the gemini-pronunciation-audio row.
-            SpeakingPriceMissing: speakingCalls > 0 && speakingTokens > 0 && speakingCost == 0m,
+            // The rater is the UBAG row, whose cost model is a browser session at a deliberate price of zero
+            // (owner order 2026-10-21), so a zero Speaking cost is expected and never an unset price.
+            SpeakingPriceMissing: false,
             SpeakingAudioSeconds30d: SubmittedAudioSeconds(sessions, now.AddDays(-30)));
     }
 
@@ -528,7 +523,7 @@ public sealed class PlacementOpsService(
         if (truth.Enabled && (!truth.SpeakingRaterConfigured || !truth.WritingRaterConfigured))
         {
             alerts.Add(new PlacementOpsAlert("placement_rater_missing", "warning", "Automated assessment is not fully configured",
-                "Responses are queued for human review until a Gemini key is set on the missing rater (Admin > AI providers)."));
+                "Responses are queued for human review until the UBAG provider is active with its key (Admin > AI providers)."));
         }
         if (cost.SpeakingPriceMissing)
         {

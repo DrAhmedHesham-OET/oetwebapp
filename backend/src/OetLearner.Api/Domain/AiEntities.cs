@@ -464,12 +464,12 @@ public static class AiFeatureCodes
     // they are indicative placement ratings, not OET scoring, so the budget-class heuristics land
     // on InteractiveLearning.
 
-    /// <summary>Placement Speaking rating: Gemini native audio listens to the candidate's recording and rates it
-    /// against the placement rubric (provider row <c>gemini-pronunciation-audio</c>). Direct call; a missing or
+    /// <summary>Placement Speaking rating: ChatGPT 6 Sol listens to the candidate's recording and rates it
+    /// against the placement rubric (provider row <c>ubag</c>, model <c>chatgpt_web|GPT-6</c>). Direct call; a missing or
     /// failing provider leaves the task queued for human review, never a fabricated rating.</summary>
     public const string PlacementSpeakingRate = "placement.speaking.rate";
     /// <summary>Placement Writing rating: a text rating of the candidate's response against the placement rubric
-    /// (provider row <c>gemini-text</c>). Direct call; a missing or failing provider leaves the task queued for
+    /// (provider row <c>ubag</c>, model <c>chatgpt_web|GPT-6</c>). Direct call; a missing or failing provider leaves the task queued for
     /// human review, never a fabricated rating.</summary>
     public const string PlacementWritingRate = "placement.writing.rate";
 

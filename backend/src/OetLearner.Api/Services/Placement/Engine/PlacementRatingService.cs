@@ -7,21 +7,24 @@ using Microsoft.Extensions.Options;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.Seeding;
 
 namespace OetLearner.Api.Services.Placement.Engine;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Automated rating of a placement Speaking recording and Writing text.
 //
-// Port of the original engine's Gemini client (server/src/ai/client.rs, prompts.rs,
+// Port of the original engine's rater client (server/src/ai/client.rs, prompts.rs,
 // rating.rs) onto the platform's AI control plane.
 //
 //   * General English placement has NO OET rulebook, so this uses the DIRECT recorder
 //     path (IDirectAiCallRecorder lease -> provider -> usage row), never the grounded
 //     gateway. Feature codes: placement.speaking.rate / placement.writing.rate.
-//   * Speaking: Gemini NATIVE audio (provider row gemini-pronunciation-audio) through
-//     GeminiNativeProvider. Writing: JSON-mode text call on the Gemini text row
-//     (gemini-text) through RegistryBackedProvider.
+//   * Owner order 2026-10-21: every placement AI task runs on the UBAG provider row (ubag),
+//     model ChatGPT 6 Sol (chatgpt_web|GPT-6), through RegistryBackedProvider. Writing:
+//     a JSON-mode text call. Speaking: the recording rides the facade's audio endpoint, which
+//     attaches it to a browser job so the model listens to it; the facade carries only one
+//     prompt field, so the system and user prompts are sent together as that prompt.
 //   * Honesty contract: a rating is either grounded in the real recording / text and
 //     produced by a configured provider, or it is a usable:false "pending_review"
 //     placeholder queued for a human. Scores are never simulated. Only caller
@@ -34,27 +37,29 @@ public sealed class PlacementRatingService(
     IAiProviderRegistry registry,
     IHttpClientFactory httpClientFactory,
     IOptions<OetLearner.Api.Configuration.AiProviderOptions> providerOptions,
-    IOptions<OetLearner.Api.Configuration.PronunciationOptions> pronunciationOptions,
     IDirectAiCallRecorder recorder,
     TimeProvider clock,
     ILogger<PlacementRatingService> logger) : IPlacementRatingService
 {
-    /// <summary>Registry row that hears the Speaking recording (Gemini native audio).</summary>
-    public const string SpeakingProviderCode = "gemini-pronunciation-audio";
+    /// <summary>Registry row that hears the Speaking recording (UBAG facade).</summary>
+    public const string SpeakingProviderCode = UbagProviderRouteDefaults.ProviderCode;
 
-    /// <summary>Registry row that rates the Writing text (Gemini text, OpenAI-compatible endpoint).</summary>
-    public const string WritingProviderCode = "gemini-text";
+    /// <summary>Registry row that rates the Writing text (UBAG facade, OpenAI-compatible endpoint).</summary>
+    public const string WritingProviderCode = UbagProviderRouteDefaults.ProviderCode;
+
+    /// <summary>ChatGPT 6 Sol, the UBAG model every placement rating uses (owner order 2026-10-21).
+    /// Fixed here rather than read from the row, so changing the row's default model never changes who rates.</summary>
+    public const string RatingModel = UbagProviderRouteDefaults.DefaultModel;
 
     public const string SpeakingPromptVersion = "speaking_rater@v2.1";
     public const string WritingPromptVersion = "writing_rater@v2.1";
     public const string RatingRubricVersion = PlacementMethod.Version;
     public const string RatingBenchmarkSet = "pilot-v2";
 
-    private const string DefaultModel = "gemini-3.5-flash";
     private const double RatingTemperature = 0.2;
 
-    // Output budgets include the model's own reasoning tokens on Gemini, so they are well above the
-    // few hundred tokens the JSON object itself needs. Only the tokens actually used are billed.
+    // Output budgets include the model's own reasoning tokens, so they are well above the
+    // few hundred tokens the JSON object itself needs. Only the tokens actually used are counted.
     private const int SpeakingMaxTokens = 6000;
     private const int WritingMaxTokens = 4000;
 
@@ -107,7 +112,7 @@ public sealed class PlacementRatingService(
             logger.LogWarning(ex, "Placement Speaking rating failed unexpectedly for task {TaskId}; queued for human review.", request.TaskId);
             return PendingReview(
                 request.SessionId, request.TaskId, PlacementModules.Speaking, EffectiveRoute(request.Route),
-                SpeakingPromptVersion, UnavailableReason, SpeakingUnavailableRationale, DefaultModel);
+                SpeakingPromptVersion, UnavailableReason, SpeakingUnavailableRationale, RatingModel);
         }
     }
 
@@ -127,7 +132,7 @@ public sealed class PlacementRatingService(
             logger.LogWarning(ex, "Placement Writing rating failed unexpectedly for task {TaskId}; queued for human review.", request.TaskId);
             return PendingReview(
                 request.SessionId, request.TaskId, PlacementModules.Writing, EffectiveRoute(request.Route),
-                WritingPromptVersion, UnavailableReason, WritingUnavailableRationale, DefaultModel);
+                WritingPromptVersion, UnavailableReason, WritingUnavailableRationale, RatingModel);
         }
     }
 
@@ -162,22 +167,7 @@ public sealed class PlacementRatingService(
     {
         var row = await registry.FindByCodeAsync(providerCode, ct);
         if (row is null || !row.IsActive) return false;
-        return !string.IsNullOrWhiteSpace(await ResolvePlatformKeyAsync(providerCode, ct));
-    }
-
-    /// <summary>The platform credential for a rater row. AiVoiceProviderSeeder creates the Gemini native-audio
-    /// row KEYLESS when its credential lives in the Pronunciation options, so for that row (and only that
-    /// row) the options key is the second source, exactly the chain GeminiNativeProvider itself applies.
-    /// The key is only ever handed to the provider request, never logged.</summary>
-    private async Task<string?> ResolvePlatformKeyAsync(string providerCode, CancellationToken ct)
-    {
-        var key = await registry.GetPlatformKeyAsync(providerCode, ct);
-        if (string.IsNullOrWhiteSpace(key)
-            && string.Equals(providerCode, SpeakingProviderCode, StringComparison.Ordinal))
-        {
-            key = pronunciationOptions.Value.GeminiApiKey;
-        }
-        return key;
+        return !string.IsNullOrWhiteSpace(await registry.GetPlatformKeyAsync(providerCode, ct));
     }
 
     // ── Speaking ─────────────────────────────────────────────────────────────
@@ -187,7 +177,7 @@ public sealed class PlacementRatingService(
         var route = EffectiveRoute(request.Route);
         var metrics = request.Metrics ?? new PlacementAudioMetrics();
         var row = await registry.FindByCodeAsync(SpeakingProviderCode, ct);
-        var model = ModelFor(row, DefaultModel);
+        const string model = RatingModel;
 
         // 1. Usability gate on the MEASURED properties. An unmeasured (null) property never fails it.
         var gate = CheckSpeakingUsability(metrics.DurationSec, metrics.ClippingRatio, metrics.SpeechRatio);
@@ -214,7 +204,7 @@ public sealed class PlacementRatingService(
         string? apiKey = null;
         if (row is not null && row.IsActive)
         {
-            apiKey = await ResolvePlatformKeyAsync(SpeakingProviderCode, ct);
+            apiKey = await registry.GetPlatformKeyAsync(SpeakingProviderCode, ct);
         }
         if (row is null || !row.IsActive || string.IsNullOrWhiteSpace(apiKey))
         {
@@ -271,7 +261,6 @@ public sealed class PlacementRatingService(
             AudioMime = ResolveAudioMime(audio, request.AudioMime),
             PricePerPromptK = row.PricePer1kPromptTokens,
             PricePerCompletionK = row.PricePer1kCompletionTokens,
-            NativeGemini = true,
         };
 
         var outcome = await InvokeProviderAsync(call, ct);
@@ -297,7 +286,7 @@ public sealed class PlacementRatingService(
         var candidateText = request.CandidateText ?? string.Empty;
         var promptText = request.PromptText ?? string.Empty;
         var row = await registry.FindByCodeAsync(WritingProviderCode, ct);
-        var model = ModelFor(row, DefaultModel);
+        const string model = RatingModel;
 
         // 1. Usability gate (fewer than 5 words, or the prompt copied back).
         var gate = CheckWritingUsability(candidateText, promptText);
@@ -367,7 +356,6 @@ public sealed class PlacementRatingService(
             AudioMime = null,
             PricePerPromptK = row.PricePer1kPromptTokens,
             PricePerCompletionK = row.PricePer1kCompletionTokens,
-            NativeGemini = false,
         };
 
         var outcome = await InvokeProviderAsync(call, ct);
@@ -405,7 +393,6 @@ public sealed class PlacementRatingService(
         public string? AudioMime { get; init; }
         public decimal PricePerPromptK { get; init; }
         public decimal PricePerCompletionK { get; init; }
-        public bool NativeGemini { get; init; }
     }
 
     private sealed class ProviderOutcome
@@ -511,18 +498,21 @@ public sealed class PlacementRatingService(
 
     private async Task<AiProviderCompletion> SendToProviderAsync(ProviderCall call, CancellationToken ct)
     {
-        if (call.NativeGemini)
+        var provider = new RegistryBackedProvider(httpClientFactory, registry, providerOptions);
+        if (call.Audio is { Length: > 0 })
         {
-            // The audio row speaks the Gemini NATIVE dialect, which RegistryBackedProvider (OpenAI-compatible
-            // only) refuses, so the native adapter is used directly.
-            var native = new GeminiNativeProvider(httpClientFactory, registry, pronunciationOptions);
-            return await native.CompleteAsync(
+            // A UBAG request that carries audio goes to the facade's audio endpoint, which attaches the
+            // recording to a browser job and forwards ONE prompt field (the system prompt is not sent), so
+            // the instructions and the task travel together. The explicit last line stops the model answering
+            // with a plain transcript, which would never parse as a rating.
+            return await provider.CompleteAsync(
                 new AiProviderRequest
                 {
                     ProviderCode = call.ProviderCode,
                     Model = call.Model,
                     SystemPrompt = call.SystemPrompt,
-                    UserPrompt = call.UserPrompt,
+                    UserPrompt = call.SystemPrompt + "\n\n" + call.UserPrompt
+                        + "\nListen to the attached recording and answer with the JSON rating object only. Do not transcribe it.",
                     Temperature = RatingTemperature,
                     MaxTokens = call.MaxTokens,
                     ApiKeyOverride = call.ApiKey,
@@ -532,14 +522,13 @@ public sealed class PlacementRatingService(
                         new AiProviderAudioAttachment
                         {
                             MimeType = call.AudioMime ?? "audio/webm",
-                            Data = call.Audio ?? Array.Empty<byte>(),
+                            Data = call.Audio,
                         },
                     },
                 },
                 ct);
         }
 
-        var provider = new RegistryBackedProvider(httpClientFactory, registry, providerOptions);
         return await provider.CompleteAsync(
             new AiProviderRequest
             {
@@ -1057,15 +1046,6 @@ public sealed class PlacementRatingService(
     {
         var candidate = (route ?? string.Empty).Trim();
         return PlacementRoutes.Index(candidate) >= 0 ? candidate : PlacementRoutes.B1B2;
-    }
-
-    private static string ModelFor(AiProvider? row, string fallback)
-    {
-        if (row is not null && !string.IsNullOrWhiteSpace(row.DefaultModel))
-        {
-            return row.DefaultModel.Trim();
-        }
-        return fallback;
     }
 
     private static string? NormalizeUserId(string? candidateUid)

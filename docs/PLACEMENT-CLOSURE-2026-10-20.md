@@ -76,18 +76,19 @@ not tested); **OWNER** = needs the owner or a real device; **DEFERRED** = the sp
 - **Retention:** 90 days (configurable 7-730 on Runtime settings) for Speaking recordings and abandoned attempts; a session
   awaiting staff review is kept at most 30 days longer; a session with a result keeps its answers, ratings and Writing text;
   the history row is permanent until the account is deleted. Transcripts are never produced.
-- **AI providers (production, from the code):** Speaking and Writing are rated by Gemini through the direct AI path
-  (`placement.speaking.rate` on the `gemini-pronunciation-audio` row, `placement.writing.rate` on the `gemini-text` row,
-  model `gemini-3.5-flash`); there is **no separate transcription step**; the audio goes to the rater. Unconfigured or failing
-  means an honest queued-for-review placeholder, never a guessed score.
+- **AI providers (production, from the code; changed 2026-10-21 by the owner's order):** Speaking and Writing are rated by the
+  UBAG provider (`ubag` row) with the ChatGPT 6 Sol model (`chatgpt_web|GPT-6`) through the direct AI path
+  (`placement.speaking.rate`, `placement.writing.rate`); there is **no separate transcription step**; the audio goes to the rater.
+  Unconfigured or failing means an honest queued-for-review placeholder, never a guessed score. The only other AI-like call in
+  placement is ElevenLabs text-to-speech for clip making, which UBAG cannot do.
 - **Estimated marginal cost per complete attempt:** about **$0.11** (range $0.06-$0.23): Speaking $0.08 (8 tasks), Writing
   $0.022 (3 tasks), transcription $0. **Measured** figures replace this estimate on the Operations card once there is
-  traffic; Speaking reads low until a price is set on the `gemini-pronunciation-audio` provider row. Subscription and
+  traffic; UBAG is priced at zero by design, so recorded AI cost reads $0. Subscription and
   fixed infrastructure costs are not marginal API spend and are not included.
 
 ## Owner actions still needed
 
-1. Paste a Gemini key on the `gemini-pronunciation-audio` provider row (or set the Pronunciation Gemini key) and set its price, so Speaking is rated automatically.
+1. Make sure the `ubag` provider row is active with its key (Admin > AI providers), so Speaking and Writing are rated automatically by ChatGPT 6 Sol.
 2. Keep `Beta only` ON; run the UAT checklist (sections 1-14 on real devices, 14A as admin) and approve.
 3. After the first real attempts, read the Operations card: median / p95 assessment time and cost per completed attempt.
 
@@ -150,7 +151,7 @@ Owner switches: Admin > Placement > Content packs (each pack on/off, effective f
 2. Add the ElevenLabs key (Admin > Voice design), then on Admin > Placement > Listening audio and accents press **Make and approve every clip** once (choose one or two voice sets, tick both boxes). It makes and approves the clips for the 24 Speaking set B prompts and the 14 Listening recordings; until it has run those two packs are written, validated and visible on the inventory ("waiting for audio"), and candidates are served the pilot content exactly as before.
 3. Run the real-device UAT (`docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md`, including the admin rows 14A.12-14A.17). Optional: an English-language assessment expert may still review the packs; a pack can be switched off on Admin > Placement > Content packs in one click.
 4. Run the bulk step again with other accents (British, Australian, Indian, ...) for more variety; a recording with several approved clips plays one per attempt.
-5. Paste a Gemini key on the `gemini-pronunciation-audio` provider row so Speaking is rated automatically (otherwise Speaking and Writing are queued for a person).
+5. Make sure the `ubag` provider row is active with its key so Speaking and Writing are rated automatically by ChatGPT 6 Sol (otherwise they are queued for a person).
 6. After real traffic, read the Operations card (median / p95 assessment time, cost per completed attempt) and the exposure block.
 
 ## Deferred (named, not silently complete)
