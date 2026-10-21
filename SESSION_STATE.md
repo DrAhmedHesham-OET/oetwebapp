@@ -1,11 +1,11 @@
 # SESSION STATE
 
-Session: claude-max-effort-parity
-Goal: Close the five caveats raised about using a cheaper Claude model at a deeper effort on the Max subscription: one grading effort for the whole stage honoured by every route, an empty-answer fallback that never fails a grade, an admin model probe that proves a model id on an account, the cheap-tier guidance, and the stale Max-account list.
+Session: final-dashboard-primary-email-studyplan
+Goal: Deliver the 21 Oct 2026 final brief: one always-present package card with the Admin-designated Primary featured with its genuine details, the two never-delivered access e-mails diagnosed and fixed with honest delivery status, the Placement card moved to the side menu, and one Study Plan entry with verified four-subtest progress shared with Sami.
 Mode: verify
-Updated: 2026-10-21T12:20:00Z
+Updated: 2026-10-21T20:30:00Z
 Branch: main
-HEAD: 2177f757
+HEAD: edebbadc
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -26,58 +26,50 @@ Rules
 
 ## Objective
 
-The owner asked to fix the five caveats raised about running a cheaper Claude model at a deeper effort on the
-Max subscription. The defects behind them: the paid API hop and the Claude Max sidecar each had their own
-pinned grading effort (so the same candidate could be graded at different depths depending on which route
-served the run); an empty answer at a deep effort failed the grade instead of retrying; no way existed to
-prove a model id on an account before saving it; and the repo still listed three Claude Max accounts when
-there are two. Acceptance bar: Build images and Deploy production green for this SHA, the sidecar image
-rolled out, live health ok; QA is the owner's.
+Owner brief `OET_Final_Candidate_Dashboard_Primary_Package_Email_StudyPlan_Brief.pdf` (21 Oct 2026). Two candidates received no access e-mail: production audit (read-only) showed both are verified accounts with a legacy GLOBAL `brevo_unsubscribed` suppression that swallowed the policy-protected access e-mail. Acceptance bar: Build images and Deploy production green, live release headers on the SHA, the wrongly suppressed e-mail re-sent, the dashboard and Study Plan changes live. QA is the owner's.
 
 ## Acceptance criteria
 
-- [x] AC-1 ONE grading effort per grading stage, saved on Admin > AI Pipelines, resolved once per run and sent to every hop, so the paid API hop and the Max sidecar grade at the same depth.
-- [x] AC-2 A sidecar call that answers nothing at the requested effort is retried once at the safe effort and reports the fallback (`x-oet-effort-fallback`), never failing the grade silently.
-- [x] AC-3 An admin-click model probe proves a model id (e.g. claude-haiku-5-5) on one Max account and names the model that really served the call.
-- [x] AC-4 The cheap-tier vs grader-tier guidance is written down, and the stale three-account Max list is corrected to two.
+- [x] AC-1 An essential service e-mail ignores marketing / legacy suppressions and honours only address-safety blocks, event-specific rows and admin suppressions; the one wrongly suppressed e-mail per learner is re-sent once.
+- [x] AC-2 Admin > Notices > Access shows Held / Queued / Suppressed / Failed / Provider accepted / Delivered / Bounced with times, the provider message id and retry history; provider delivery events update the exact attempt (SMTP relay `X-Mailin-custom`, message id, then the old fallback).
+- [x] AC-3 `GET /v1/me/active-access` returns the Admin-designated Primary first with its own genuine details and honest status; the dashboard card always renders, no price, the separate subscription strip is gone; purchases and legacy grants no longer move a designated Primary.
+- [x] AC-4 The Placement card left the dashboard (side menu: Free English Placement Test, My Study Plan); one "My Study Plan" section with one dynamic CTA and verified four-subtest progress (`GET /v1/study-plan/summary`) shared with the Study Plan page and Sami; Sami saves target scores only on confirmation.
 
 ## Decisions (do not revisit)
 
-- D-1 The effort is a property of the STAGE, not of a hop: every hop of a grading stage runs at the same value, so depth never depends on which route served the run. Reversing this re-opens the divergence caveat.
-- D-2 The sidecar honours the effort in the request (`output_config.effort`); its env value is only the fallback for a request that names none. One source of truth, not two pins.
-- D-3 The empty-answer fallback applies to EVERY call, grading included, and is logged by the gateway. The proven-working depth stays `high`.
-- D-4 The probe is admin-click only: it writes nothing, calls no provider outside the account's own sidecar, and never runs on a schedule or in CI.
+- D-1 Production e-mail goes through MailKit SMTP (Brevo relay), not the Brevo HTTP API: delivery correlation must work on SMTP (`X-Mailin-custom` = attempt id, SMTP reply kept as evidence) — the first release matched only Brevo message ids and stopped recording delivered events until the hotfix (`edebbadcd`). Reversing this loses delivered / bounced evidence.
+- D-2 A suppression applies to an essential (policy-protected) service event only when it is for that exact event, was made by an admin, or is an address-safety reason (hard bounce, blocked, spam, invalid, error). Reversing this re-opens the incident.
+- D-3 The Primary is `Users.PrimaryPlanCode` only; a purchase, a payment approval or a legacy grant only FILLS an empty Primary. A paused / expired Primary is shown with its honest status; draft, pending and cancelled rows are never featured.
+- D-4 Progress counts full 42-question Listening / Reading papers only, Writing released graded letters only, Speaking the History page's results; weak areas come from the learner's own evidenced errors.
 
 ## Touched files
 
 | Path | Change |
 | --- | --- |
-| writing-ai-sidecars/claude/server.mjs | the request's effort, the empty-answer fallback for every call, `POST /v1/model/check`, the served model |
-| writing-ai-sidecars/shared/http.mjs | the model-check route, the `x-oet-effort-fallback` header |
-| docker-compose.writing-ai.yml, writing-ai-sidecars/.env.example | `WRITING_CLAUDE_SAFE_EFFORT` (the fallback depth) |
-| backend/src/OetLearner.Api/Services/AiPipeline/{AiPipelineModels,AiPipelineStore}.cs | the stage effort on the hop, the plan resolution, the save validation |
-| backend/src/OetLearner.Api/Services/{Writing/WritingGradeChain,Speaking/SpeakingGradeChain}.cs | the stage effort on each hop's request |
-| backend/src/OetLearner.Api/Services/Rulebook/{AiGatewayService,AiProviderRegistry}.cs | the grading effort from the caller, the fallback header, the log line |
-| backend/src/OetLearner.Api/Services/AiPipeline/ClaudeSidecarModelProbe.cs | new: the admin model probe |
-| backend/src/OetLearner.Api/Endpoints/AiPipelineAdminEndpoints.cs, Program.cs | the probe endpoint, the hop effort, the truthful effort note |
-| app/admin/ai-pipelines/page.tsx, components/domain/admin/ai-pipelines/claude-model-probe-panel.tsx, lib/api/ai-pipelines.ts | the grading-effort control, the model probe, the client |
-| AGENTS.md, docs/ops/AI-PIPELINE-ADMIN-GUIDE.md, docs/ops/WRITING-AI-PROVIDERS.md, docs/env/speaking.md | the rules, the owner guide, the two-account correction |
+| backend/.../Services/{EmailLane,NotificationService.Consent,NotificationService.Delivery,NotificationService.BrevoWebhooks,BrevoEmailSender,SmtpEmailSender,EmailSendReceipt}.cs | essential-event suppression rule, receipts, correlation header, webhook matching |
+| backend/.../Services/AccessActivation/{LearnerAccessActivationService,LearnerAccessEmailTemplate}.cs | active-access Primary + features, honest e-mail stages, repair sweep, resend cooldown, brief copy |
+| backend/.../Services/StudyPlan/StudyPlanSummaryService.cs, Endpoints/LearnerEndpoints.cs, Program.cs | the one study-plan summary + endpoint |
+| backend/.../Services/AiTools/Tools/CompanionStudyPlanTools.cs | Sami reads saved goals / progress, saves target scores on confirmation |
+| backend/.../Domain/Entities.cs, AdminService.Subscriptions.cs, LearnerService.Fulfillment.cs, ManualPaymentService.cs, BillingExpansionEndpoints.cs | Primary only filled, never overridden |
+| app/(learner)/page.tsx, study-plan/page.tsx, components/domain/dashboard/*, components/layout/sidebar.tsx, components/learner/learner-dashboard-details.tsx | unified package card, Study Plan section, side menu, removed duplicates |
+| components/admin/notifications/access-activations-panel.tsx, lib/api/{access-activations,study-plan}.ts, lib/query/keys.ts | honest e-mail stages, summary client |
+| docs/CANDIDATE-ACCESS-CONFIRMATION.md | incident evidence and the final-brief section |
 
 ## Verification gates
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
 | static gate | pnpm run ship:gate | local:ship:gate | PASS |
-| build | build-images.yml | 39596235310 | PASS |
-| deploy | production-deploy.yml | 39596597487 | PASS |
-| sidecar rollout | writing-ai.yml | 39596235170 | PASS |
+| build (first release e5591648) | build-images.yml | 39664115507 | PASS |
+| deploy (first release e5591648) | production-deploy.yml | 39665512364 | PASS |
+| build (hotfix edebbadcd) | build-images.yml | 39667507253 | PASS |
+| deploy (hotfix edebbadcd) | production-deploy.yml | 39668058402 | PASS |
 
 ## Blockers
 
-- None for the release. Not tested - owner QA: the model probe needs one admin click (Admin > AI Pipelines > Subscription accounts > a Claude Max card > "Test a model on this account"), and the new grading effort needs a real grade to be watched.
-- This sandbox's GitHub token has no repo administration and no Actions-variable read, so `pnpm run ship` refused at the visibility lease and the release was pushed directly (rebase + push) and verified through the live release header instead. The other sessions' concurrent push was rebased onto.
-
+- Not tested - owner QA. Inbox receipt proof for the two recipients needs the owner's inboxes: their repair e-mails were sent at 19:55 UTC on release `e5591648` (SMTP accepted); that release matched delivery events only by Brevo message id, so no delivered event was recorded for them. Use Admin > Notices > Access > Resend email on both rows (60 s cooldown) to get a delivered event on the corrected release.
+- "Unavailable days" is not a stored goal field (Sami's availability service shapes the plan; the Goals page keeps weekly hours).
 
 ## Next action
 
-1. Owner: open Admin > AI Pipelines, a Claude Max card, "Test a model on this account", and try `claude-haiku-5-5` at `max` - the probe answers whether the subscription really serves it. Then set "Grading effort" on a grading stage and watch one real grade.
+1. Owner: open Admin > Notices > Access, check the two repaired rows, click Resend email on each, and confirm the rows reach "Delivered" and the inboxes show the e-mail; then walk the dashboard with a multi-package test learner (Primary switch, paused / expired Primary, 360 px).

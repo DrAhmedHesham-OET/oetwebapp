@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-21T12:40:00Z",
+  "updated": "2026-10-21T20:35:00Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -798,6 +798,54 @@
       ],
       "files": [
         "docs/LISTENING-POST-SUBMISSION-FIX-2026-10-21.md"
+      ]
+    },
+    {
+      "id": "DSH-01",
+      "title": "Diagnose the two never-delivered access e-mails on production (read-only) and fix the essential-event suppression rule, the repair sweep, honest delivery stages and webhook correlation",
+      "status": "done",
+      "owner": "final-dashboard-primary-email-studyplan",
+      "blockedBy": [],
+      "verify": "pnpm run ship; read-only production evidence",
+      "evidence": [
+        "Root cause: legacy global brevo_unsubscribed rows (8 and 20 Aug) on two verified accounts; Build images 39664115507 / 39667507253, Deploy production 39665512364 / 39668058402; repair e-mails sent 19:55 UTC"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Services/EmailLane.cs",
+        "backend/src/OetLearner.Api/Services/NotificationService.Consent.cs",
+        "backend/src/OetLearner.Api/Services/SmtpEmailSender.cs"
+      ]
+    },
+    {
+      "id": "DSH-02",
+      "title": "One always-present package card with the Admin-designated Primary featured (genuine per-package details, honest status, no price); purchases and legacy grants only fill an empty Primary",
+      "status": "done",
+      "owner": "final-dashboard-primary-email-studyplan",
+      "blockedBy": [],
+      "verify": "pnpm run ship; read-only production evidence",
+      "evidence": [
+        "live at edebbadcd"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Services/AccessActivation/LearnerAccessActivationService.cs",
+        "components/domain/dashboard/active-access-section.tsx",
+        "app/(learner)/page.tsx"
+      ]
+    },
+    {
+      "id": "DSH-03",
+      "title": "Placement card to the side menu, one My Study Plan section, verified four-subtest summary shared with the Study Plan page and Sami (target scores saved on confirmation)",
+      "status": "done",
+      "owner": "final-dashboard-primary-email-studyplan",
+      "blockedBy": [],
+      "verify": "pnpm run ship; read-only production evidence",
+      "evidence": [
+        "live at edebbadcd"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Services/StudyPlan/StudyPlanSummaryService.cs",
+        "components/domain/dashboard/study-plan-section.tsx",
+        "backend/src/OetLearner.Api/Services/AiTools/Tools/CompanionStudyPlanTools.cs"
       ]
     }
   ]

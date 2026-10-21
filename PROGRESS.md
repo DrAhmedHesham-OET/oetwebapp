@@ -1,6 +1,6 @@
 # PROGRESS — Durable Checkpoint Ledger
 
-Last updated: 2026-10-21
+Last updated: 2026-10-22
 
 ## How this file works
 
@@ -10,6 +10,15 @@ Last updated: 2026-10-21
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
+
+## Active checkpoint - Final candidate dashboard brief: one package card, real access e-mails, one Study Plan (2026-10-22)
+
+- Owner brief of 21 Oct 2026 (`OET_Final_Candidate_Dashboard_Primary_Package_Email_StudyPlan_Brief.pdf`). Not tested - owner QA; compile proof is the Build images run for the SHA.
+- P0 e-mail root cause (production, read-only): the two learners whose access e-mail never arrived are verified accounts with a legacy GLOBAL `brevo_unsubscribed` suppression (Brevo webhook rows of 8 and 20 Aug); `SuppressionAppliesToEvent` let it swallow the policy-protected access e-mail (attempt status Suppressed, reason `brevo_unsubscribed`). Fixed: essential service events honour only address-safety blocks, event-specific rows and admin suppressions; the wrongly suppressed e-mail is re-sent once by the activation worker; Brevo message ids are stored on the attempt and the webhook updates that exact attempt; Admin > Notices > Access shows Held / Queued / Suppressed / Failed / Provider accepted / Delivered / Bounced with times, message id and retries.
+- Dashboard: ONE always-present "My Active Courses & Packages" card, the Admin-designated Primary featured with its own genuine details (per-package counters, plan modules, Tutor Book, Basic English, Sami only when eligible), honest status for a paused / expired Primary, other products compact, no price; the separate subscription strip is gone. Purchases, payment approvals and legacy admin grants no longer move a designated Primary (`LearnerUser.AdoptPrimaryPlanWhenNone`).
+- Navigation and Study Plan: the Placement card left the dashboard (side menu: Free English Placement Test second, My Study Plan third; bottom nav unchanged); ONE "My Study Plan" section with one dynamic CTA and a verified four-subtest progress summary (`GET /v1/study-plan/summary`, shared with the Study Plan page and Sami); Sami reads saved goals and progress and saves target scores only after the learner confirms.
+- Live: first release `e5591648` (Build images 39664115507, Deploy production 39665512364), then hotfix `edebbadcd` (Build images 39667507253, Deploy production 39668058402; web + API report `x-oet-release edebbadcd`, blue slot, health ok). The first release matched Brevo delivery events by message id only, but production sends through MailKit SMTP (Brevo relay): the hotfix tags every e-mail with `X-Mailin-custom` = attempt id, stores the SMTP reply and matches id, then message id, then the old fallback. The two repaired e-mails (sent 19:55 UTC, SMTP accepted) therefore stay "Sent"; Admin > Notices > Access > Resend email gets a Delivered event.
+- Docs: `docs/CANDIDATE-ACCESS-CONFIRMATION.md` ("Final brief of 21 Oct 2026"). Open: inbox receipt proof for the two recipients needs the owner's inboxes; "unavailable days" is not a stored goal field.
 
 ## Active checkpoint - Listening post-submission review: scripts, accepted answers, one player (2026-10-21)
 
