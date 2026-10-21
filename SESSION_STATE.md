@@ -1,11 +1,11 @@
 # SESSION STATE
 
-Session: gepa-placement-second-pass
-Goal: Close what the 20 Oct placement closure left deferred wherever code and authored content can: content packs with whole-pack validation, parallel Language Systems / Reading / Writing / Listening / Speaking forms, a low-overlap retest policy with an exposure ledger, an accent-variant audio studio with human approval, and the Speaking dead end.
-Mode: verify
-Updated: 2026-10-21T00:02:57Z
+Session: listening-post-submission-fix
+Goal: Every submitted Listening scope (full exam, separate Part A/B/C) shows its complete source-verified script as inline text with one audio player and one Show Script control, every authored accepted answer is credited by the real marking logic, Part B/C review shows the option key plus text, and new papers cannot publish without a readable script.
+Mode: execute
+Updated: 2026-10-21T11:39:24Z
 Branch: main
-HEAD: dd5756562
+HEAD: 3ef53d254
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -26,54 +26,49 @@ Rules
 
 ## Objective
 
-The owner ordered the placement specification implemented 100 percent ("LEAVE NOTHING BEHIND"). The first pass (20 Oct) closed the journey; this second pass closes what it named deferred wherever code and authored content can. New content ships as validated packs beside the approved pilot bank (never edited); retests prefer unseen content; the audio-dependent packs are held back until a person has listened to and approved a clip. Method 2.1.0-beta, routing and all scoring are unchanged; no AI provider is called. Acceptance bar: Build images and Deploy production green for this SHA, live health ok; QA is the owner's.
+The owner's 21 Oct 2026 specification (LIS-01..LIS-08, tests T01-T08 / G01-G06 / U01-U08) was ordered implemented 100 percent. Production audit (read-only) showed no script was deleted: separate-part reviews never received the whole-paper PDF, the script text cached on each paper was never used, and the policy flag `ShortAnswerAcceptSynonyms=false` made every authored accepted answer score wrong (395 answers in 177 attempts). Acceptance bar: Build images and Deploy production green for this SHA, live health ok; QA is the owner's.
 
 ## Acceptance criteria
 
-- [x] AC-1 Pack infrastructure, three live packs (`ls-blueprint-1`, `rd-parallel-1`, `wrt-form-b`), exposure ledger, retest selection and the audio studio compile and are live (Build images 39503520663, Deploy production 39504360112).
-- [x] AC-2 Speaking set B `spk-form-b` (independently audited) is live but held back until its heard prompts have approved clips (Build images 39505440051, Deploy production 39506221644).
-- [x] AC-2b Listening pack `lsn-parallel-1` (four independent audits, rewritten after each) is live, held back the same way (releases 4651da908 and 0df446162; final Build images 39511883359, Deploy production 39512521121).
-- [x] AC-2c Owner order 2026-10-21 (approve and publish everything): the five packs carry `expert_signoff: owner_approved` and the audio card has a one-click "Make and approve every clip" run (`POST /v1/admin/placement/audio/bulk`); live in dd5756562 (Build images 39517800370, Deploy production 39518480778).
-- [ ] AC-3 Owner UAT per `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md` (admin rows 14A.12-14A.17): Pending, not tested.
-- [x] AC-4 Done in the admin on 2026-10-21 (owner logged in; agent drove Chrome): Beta only OFF (saved, verified after reload) and "Make and approve every clip" run once - 38 clips approved (19 British, 19 American), 0 waiting; Speaking set B and the Listening pack now serve. Gemini rater key still the owner's.
+- [ ] AC-1 A submitted separate Part A / B / C or full exam shows the complete script of exactly what was submitted, as inline text, with no timestamp dependency; unsubmitted parts are never sent by the server.
+- [ ] AC-2 One Audio Replay player (A1 | A2 | B | C1 | C2 tabs) and one inline Show Script control; Extract Map, "Accent not specified" and the duplicate script cards are gone.
+- [ ] AC-3 Every authored accepted answer is marked correct by `ListeningGradingService` and `ListeningLearnerGradingService`; the 177 affected attempts are re-marked with an audit event each.
+- [ ] AC-4 Part B/C review shows "C - option text" from the option key; Part A shows its printed note line instead of the generic stem; Unanswered is distinct from Incorrect; Report this answer says what it does.
+- [ ] AC-5 A Listening paper whose script PDF has no readable text cannot be published; an unreadable script is re-read (OCR for scans) automatically.
+- [ ] AC-6 Admin evidence: Admin > Content > Listening > Post-submission integrity (report, grading self-check, re-mark preview and run, script re-read).
 
 ## Decisions (do not revisit)
 
-- D-1 The pilot bank under `Data/Placement/seed` is never edited; new content is a pack (SHA-256 in `packs/index.json`, validated whole, one problem skips the whole pack and never affects readiness).
-- D-2 A recording that does not exist is never served silent: pack Listening recordings and Speaking prompts wait for an approved clip (a person must listen; the server refuses approval without the listened confirmation).
-- D-3 Speaking and Writing alternate sets mirror the pilot set exactly (type, turn, weight, delivery, traits, group); a route serves a Speaking set only when all its heard prompts have an approved clip.
-- D-4 No accent is ever scored; grading is unchanged.
+- D-1 The script shown is the text cached from the paper's own Audio Script PDF, parsed deterministically into A1/A2/B/C1/C2; nothing is generated or borrowed from another paper. A part that cannot be located is reported missing, never guessed.
+- D-2 The whole-paper PDF is offered only for a full exam (it would expose parts a separate-part learner never sat).
+- D-3 Authored accepted answers always earn credit (`acceptSynonyms` fixed true; policy default true). Fuzzy matching, unlisted synonyms and misspellings stay refused. Reversing this re-breaks 177 attempts.
+- D-4 Re-marking runs once through `ListeningAuthoredVariantRemarkWorker` (ai-worker only), per attempt, audited with score before and after; admin-hold attempts are left alone.
+- D-5 The admin checks are an owner-requested carve-out (AGENTS.md): on an admin click or the idempotent worker, never in CI, no AI model.
 
 ## Touched files
 
 | Path | Change |
 | --- | --- |
-| backend/src/OetLearner.Api/Services/Placement/Engine/{PlacementContentPacks,PlacementPackGate,PlacementExposureWorker,PlacementAudioCatalog,PlacementAudioCatalogWorker,PlacementAudioStudioService}.cs | new: pack loader and gate, exposure worker, audio catalog, worker and studio |
-| backend/src/OetLearner.Api/Services/Placement/Engine/{PlacementSeedBank,PlacementEngineModels,PlacementAssessmentService,PlacementProductiveService(.Review),PlacementEngineSelfCheck,PlacementEngineRegistration,PlacementReporting}.cs, Services/Placement/PlacementGateway.cs, Endpoints/PlacementEndpoints.cs | pack merge, task sets and forms, retest selection, same-stimulus mates, inventory, self-check, DI, routes |
-| backend/src/OetLearner.Api/Data/Placement/packs/*.json | five content packs and their index |
-| components/placement/placement-speaking-stage.tsx, lib/api/{placement,admin-placement}.ts, components/admin/review/panels/quality-placement-{audio-card,inventory-details,panel}.tsx | Speaking dead end; admin packs, sets, exposure and audio card |
-| docs/PLACEMENT-NATIVE-ENGINE.md, PLACEMENT-CLOSURE-2026-10-20.md, PLACEMENT-REAL-DEVICE-CHECKLIST.md, AGENTS.md | docs, owner UAT rows and the pack rule |
+| backend/src/OetLearner.Api/Services/Listening/{ListeningScriptModels,ListeningScriptParser,ListeningScriptAccessBuilder,ListeningPartANotes,ListeningAnswerKey,ListeningScriptRepairService,ListeningIntegrityService}.cs | new: script parser, access gate, Part A note prompts, answer-key helpers, script re-read worker, integrity report / self-check / re-mark |
+| backend/src/OetLearner.Api/Endpoints/ListeningIntegrityAdminEndpoints.cs | new: admin routes |
+| backend/src/OetLearner.Api/Services/Listening/{ListeningLearnerService,ListeningGradingService,ListeningLearnerGradingService,ListeningPolicyResolver,ListeningStructureService}.cs, Services/Content/ContentTextExtractionService.cs, Services/Ai/AiCostBearingHostedServiceRegistration.cs, Program.cs | edit: review DTO, marking, publish gate, DI, workers |
+| components/domain/listening/post-submit/*, lib/api/listening-integrity.ts, components/admin/content/listening-integrity-panel.tsx | new: post-submit page parts, admin client and panel |
+| app/(learner)/listening/{review,results}/[id]/page.tsx, components/domain/results/{answer-comparison-card,report-answer-control,listening-part-breakdown}.tsx, lib/listening-api.ts, app/admin/content/listening/{page,policy/page}.tsx | edit: one post-submit page, DTO types, admin wiring |
+| components/domain/listening/ListeningFullTranscriptViewer.tsx | delete |
+| docs/LISTENING-POST-SUBMISSION-FIX-2026-10-21.md, docs/LISTENING*.md, docs/listening/*.md, AGENTS.md | docs and the carve-out |
 
 ## Verification gates
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
-| static gate | pnpm run ship:gate | local:ship:gate | PASS |
-| build (packs, retest, audio studio) | build-images.yml | 39503520663 | PASS |
-| deploy (packs, retest, audio studio) | production-deploy.yml | 39504360112 | PASS |
-| build (Speaking set B) | build-images.yml | 39505440051 | PASS |
-| deploy (Speaking set B) | production-deploy.yml | 39506221644 | PASS |
-| build (Listening pack) | build-images.yml | 39510757607 | PASS |
-| deploy (Listening pack) | production-deploy.yml | 39511386061 | PASS |
-| build (Listening pack final fixes) | build-images.yml | 39511883359 | PASS |
-| deploy (Listening pack final fixes) | production-deploy.yml | 39512521121 | PASS |
-| build (bulk clip run, owner approval) | build-images.yml | 39517800370 | PASS |
-| deploy (bulk clip run, owner approval) | production-deploy.yml | 39518480778 | PASS |
+| static gate | pnpm run ship:gate | NOT RUN | NOT RUN |
+| build | build-images.yml | NOT RUN | NOT RUN |
+| deploy | production-deploy.yml | NOT RUN | NOT RUN |
 
 ## Blockers
 
-- None. Nothing was run or tested locally (owner directive 2026-10-06); the compile is `Build images`. The held-back packs wait for the owner's clip approval.
+- Nothing was compiled or tested locally (owner directive 2026-10-06); the compile is `Build images`. Known source defects to report, not fix: ST14 and ST15 Audio Script PDFs are web printouts (no Part A/B/C structure); scanned scripts depend on the OCR re-read.
 
 ## Next action
 
-1. Owner: paste a Gemini key on the `gemini-pronunciation-audio` provider row so Speaking is rated automatically, then walk `docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md` (admin rows 14A.12-14A.17) at https://app.oetwithdrhesham.co.uk/placement-test.
+1. Commit explicit paths, `pnpm run ship:gate`, then `pnpm run ship`; after the deploy verify read-only on the VPS (audit events, script states) and record the evidence in `docs/LISTENING-POST-SUBMISSION-FIX-2026-10-21.md`.

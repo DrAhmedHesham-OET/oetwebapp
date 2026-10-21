@@ -774,7 +774,8 @@ public sealed class ListeningLearnerService(
                     listeningPolicy.LearningReplayAllowed,
                     listeningPolicy.LearningEvidenceLoopEnabled,
                     shortAnswerNormalisation = listeningPolicy.ShortAnswerNormalisation,
-                    listeningPolicy.ShortAnswerAcceptSynonyms,
+                    // Authored accepted answers always earn credit (owner spec LIS-05); the snapshot says so.
+                    shortAnswerAcceptSynonyms = true,
                     listeningPolicy.ScreenReaderOptimised,
                     listeningPolicy.ShowExplanationsAfterSubmit,
                     listeningPolicy.ShowExplanationsOnlyIfWrong,
@@ -2038,7 +2039,8 @@ public sealed class ListeningLearnerService(
                 policy.LearningReplayAllowed,
                 policy.LearningEvidenceLoopEnabled,
                 policy.ShortAnswerNormalisation,
-                policy.ShortAnswerAcceptSynonyms,
+                // Authored accepted answers always earn credit (owner spec LIS-05); the snapshot says so.
+                shortAnswerAcceptSynonyms = true,
                 policy.ScreenReaderOptimised,
                 policy.ShowExplanationsAfterSubmit,
                 policy.ShowExplanationsOnlyIfWrong,
@@ -2996,6 +2998,12 @@ public sealed class ListeningLearnerService(
             if (!string.IsNullOrWhiteSpace(url)) audioUrlBySection[section] = url;
         }
 
+        // The paper's own Audio Script text, cached on the paper by ContentTextExtractionService.
+        var scriptAssetId = assetByRole.GetValueOrDefault(PaperAssetRole.AudioScript)?.Id;
+        var scriptText = scriptAssetId is null
+            ? null
+            : ReadString(questionMap.GetValueOrDefault(scriptAssetId));
+
         return new ListeningSource(
             Id: paper.Id,
             SourceKind: "content_paper",
@@ -3019,7 +3027,48 @@ public sealed class ListeningLearnerService(
             UsesRelationalStructure: usesRelationalStructure,
             QuestionPaperUrlByPart: questionPaperByPart,
             AudioUrlByPart: audioUrlBySection,
-            PaperRevisionId: paper.PublishedRevisionId);
+            PaperRevisionId: paper.PublishedRevisionId,
+            ScriptText: scriptText);
+    }
+
+    /// <summary>
+    /// Replace a placeholder Part A prompt ("See PDF", or the one generic sentence repeated on every item) with the
+    /// printed note line the item's gap belongs to. A prompt the author actually wrote is never touched.
+    /// </summary>
+    private static IReadOnlyList<ListeningQuestion> ApplyPartAPrompts(
+        IReadOnlyList<ListeningQuestion> questions,
+        IReadOnlyList<ListeningExtractMetaDto> extracts)
+    {
+        var result = questions.ToList();
+        foreach (var extractCode in new[] { "A1", "A2" })
+        {
+            var numbers = result
+                .Where(q => string.Equals(q.PartCode, extractCode, StringComparison.OrdinalIgnoreCase))
+                .Select(q => q.Number)
+                .OrderBy(number => number)
+                .ToList();
+            if (numbers.Count == 0) continue;
+
+            var notesBody = extracts
+                .FirstOrDefault(e => string.Equals(e.PartCode, extractCode, StringComparison.OrdinalIgnoreCase))
+                ?.NotesBody;
+            var prompts = ListeningPartANotes.BuildGapPrompts(notesBody, numbers);
+            var aligned = prompts.Count == numbers.Count;
+
+            for (var gap = 0; gap < numbers.Count; gap++)
+            {
+                var index = result.FindIndex(q => q.Number == numbers[gap]
+                    && string.Equals(q.PartCode, extractCode, StringComparison.OrdinalIgnoreCase));
+                if (index < 0 || !ListeningPartANotes.IsPlaceholderPrompt(result[index].Text)) continue;
+
+                result[index] = result[index] with
+                {
+                    Text = aligned ? prompts[gap] : ListeningPartANotes.FallbackPrompt(extractCode, gap + 1),
+                };
+            }
+        }
+
+        return result;
     }
 
     private static ListeningSource BuildLegacySource(ContentItem item)
@@ -3323,7 +3372,8 @@ public sealed class ListeningLearnerService(
             OptionDistractorCategory: options.Select(option => option.DistractorCategory is null ? null : DistractorCategoryString(option.DistractorCategory.Value)).ToList(),
             SpeakerAttitude: question.SpeakerAttitude is null ? null : SpeakerAttitudeString(question.SpeakerAttitude.Value),
             TranscriptEvidenceStartMs: question.TranscriptEvidenceStartMs,
-            TranscriptEvidenceEndMs: question.TranscriptEvidenceEndMs);
+            TranscriptEvidenceEndMs: question.TranscriptEvidenceEndMs,
+            CorrectOptionKey: correctOption?.OptionKey?.Trim().ToUpperInvariant());
     }
 
     /// <summary>
@@ -3918,7 +3968,11 @@ public sealed class ListeningLearnerService(
         bool RequiresAdminReview = false,
         string? AdminReviewReason = null)
     {
-        var orderedQuestions = Source.Questions.OrderBy(q => q.Number).ToList();
+        // Review-only: a placeholder Part A stem is replaced by the printed note line the gap belongs to.
+        // The exam player keeps receiving the source questions untouched.
+        var orderedQuestions = ApplyPartAPrompts(Source.Questions, Source.Extracts)
+            .OrderBy(q => q.Number)
+            .ToList();
         var items = orderedQuestions
             .Select(q => ReviewItemDto(
                 q,
@@ -3952,6 +4006,15 @@ public sealed class ListeningLearnerService(
             .Select(item => item.QuestionId)
             .ToList();
 
+        // The script a learner may read is the script of what they submitted: a separate part gets that part
+        // only, a full exam gets A + B + C. Text comes from the paper's own Audio Script PDF; the PDF itself is
+        // offered only for a full exam (Source.AudioScriptUrl is already withheld from a part-scoped attempt).
+        var submittedParts = orderedQuestions
+            .Select(q => ListeningParentPartFromCode(q.PartCode))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var scriptAccess = ListeningScriptAccessBuilder.Build(Source.ScriptText, Source.AudioScriptUrl, submittedParts);
+
         return new ListeningReviewDto(
             EvaluationId: Evaluation?.Id,
             AttemptId: AttemptId,
@@ -3984,7 +4047,8 @@ public sealed class ListeningLearnerService(
                 Sections: BuildSectionTimeUsed(AudioCueTimelineJson)),
             InvalidCount: items.Count(i => i.IsInvalid),
             RequiresAdminReview: RequiresAdminReview,
-            AdminReviewReason: AdminReviewReason);
+            AdminReviewReason: AdminReviewReason,
+            ScriptAccess: scriptAccess);
     }
 
     private static ListeningReviewItemDto ReviewItemDto(
@@ -4018,6 +4082,8 @@ public sealed class ListeningLearnerService(
                 DistractorExplanation: q.DistractorExplanation)
             : null;
         var optionAnalysis = BuildOptionAnalysis(q);
+        var options = q.Options.Select(CleanListeningOption).ToList();
+        var isMcq = IsMultipleChoiceQuestionType(q.Type);
         return new ListeningReviewItemDto(
             QuestionId: q.Id,
             Number: q.Number,
@@ -4034,9 +4100,10 @@ public sealed class ListeningLearnerService(
             // incomplete authored item has no approved explanation. The
             // learner projection carries null so the UI can state the
             // unavailable-evidence condition without implying a reason.
-            Explanation: q.Explanation,
+            // A bare "Printed answer key: C" is the key restated, not an explanation.
+            Explanation: ListeningAnswerKey.IsPrintedKeyOnly(q.Explanation) ? null : q.Explanation,
             ErrorType: errorType,
-            Options: q.Options.Select(CleanListeningOption).ToList(),
+            Options: options,
             Transcript: transcript,
             DistractorExplanation: q.DistractorExplanation,
             OptionAnalysis: optionAnalysis,
@@ -4044,7 +4111,43 @@ public sealed class ListeningLearnerService(
             TranscriptEvidenceStartMs: q.TranscriptEvidenceStartMs,
             TranscriptEvidenceEndMs: q.TranscriptEvidenceEndMs,
             ScoreOverride: null,
-            MissReason: deterministicAnswer?.MissReason);
+            MissReason: deterministicAnswer?.MissReason,
+            CorrectOptionKey: isMcq ? ResolveCorrectOptionKey(q, options) : null,
+            LearnerOptionKey: isMcq ? ResolveLearnerOptionKey(learnerAnswer, options) : null,
+            AcceptedAlternatives: isMcq ? null : ListeningAnswerKey.Alternatives(q.CorrectAnswer, q.AcceptedAnswers),
+            SectionCode: SectionForPartCode(q.PartCode));
+    }
+
+    /// <summary>Key (A/B/C) of the correct option: the authored key, else resolved from the correct answer's letter or text.</summary>
+    private static string? ResolveCorrectOptionKey(ListeningQuestion q, IReadOnlyList<string> options)
+    {
+        if (!string.IsNullOrWhiteSpace(q.CorrectOptionKey)) return q.CorrectOptionKey.Trim().ToUpperInvariant();
+        return ResolveLearnerOptionKey(q.CorrectAnswer, options);
+    }
+
+    /// <summary>Option key for a stored MCQ answer: a bare letter, or an option's text (older clients stored the text).</summary>
+    private static string? ResolveLearnerOptionKey(string? answer, IReadOnlyList<string> options)
+    {
+        var trimmed = (answer ?? string.Empty).Trim();
+        if (trimmed.Length == 0) return null;
+
+        if (trimmed.Length == 1 && char.IsLetter(trimmed[0]))
+        {
+            var letterIndex = char.ToUpperInvariant(trimmed[0]) - 'A';
+            return letterIndex >= 0 && letterIndex < options.Count
+                ? ((char)('A' + letterIndex)).ToString()
+                : null;
+        }
+
+        for (var index = 0; index < options.Count; index++)
+        {
+            if (string.Equals(options[index]?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase))
+            {
+                return ((char)('A' + index)).ToString();
+            }
+        }
+
+        return null;
     }
 
     private static ListeningReviewItemDto ApplyReviewVisibility(
@@ -4056,6 +4159,9 @@ public sealed class ListeningLearnerService(
         return item with
         {
             CorrectAnswer = visibility.ShowCorrectAnswerOnReview && !item.IsInvalid ? item.CorrectAnswer : string.Empty,
+            // The key and its alternatives are the correct answer: hidden exactly when the correct answer is.
+            CorrectOptionKey = visibility.ShowCorrectAnswerOnReview && !item.IsInvalid ? item.CorrectOptionKey : null,
+            AcceptedAlternatives = visibility.ShowCorrectAnswerOnReview && !item.IsInvalid ? item.AcceptedAlternatives : null,
             Explanation = showExplanation && !item.IsInvalid ? item.Explanation : null,
             DistractorExplanation = showExplanation && !item.IsInvalid ? item.DistractorExplanation : null,
             OptionAnalysis = showExplanation && visibility.ShowCorrectAnswerOnReview && !item.IsInvalid
@@ -4302,6 +4408,7 @@ public sealed class ListeningLearnerService(
             // with real text can never change a score).
             var normalizedType = type.Trim().ToLowerInvariant();
             var isMcq = normalizedType is "multiple_choice_3" or "mcq" or "mcq3";
+            string? correctOptionKey = null;
             if (isMcq && options.Count > 0 && !string.IsNullOrWhiteSpace(correct))
             {
                 var trimmedCorrect = correct.Trim();
@@ -4318,6 +4425,7 @@ public sealed class ListeningLearnerService(
                 if (correctIndex >= 0 && correctIndex < options.Count)
                 {
                     var letter = ((char)('A' + correctIndex)).ToString();
+                    correctOptionKey = letter;
                     if (!accepted.Contains(letter, StringComparer.OrdinalIgnoreCase)) accepted.Add(letter);
                     var text = options[correctIndex];
                     if (!string.IsNullOrWhiteSpace(text) && !accepted.Contains(text, StringComparer.OrdinalIgnoreCase)) accepted.Add(text);
@@ -4347,7 +4455,8 @@ public sealed class ListeningLearnerService(
                     ?? new List<string>(),
                 SpeakerAttitude: ReadString(question.GetValueOrDefault("speakerAttitude")),
                 TranscriptEvidenceStartMs: ReadInt(question.GetValueOrDefault("transcriptEvidenceStartMs")),
-                TranscriptEvidenceEndMs: ReadInt(question.GetValueOrDefault("transcriptEvidenceEndMs")));
+                TranscriptEvidenceEndMs: ReadInt(question.GetValueOrDefault("transcriptEvidenceEndMs")),
+                CorrectOptionKey: correctOptionKey);
             fallbackNumber++;
         }
     }
@@ -5900,7 +6009,10 @@ public sealed class ListeningLearnerService(
         // (falling back to the legacy combined AudioUrl). Empty when no per-section
         // audio is attached and the paper relies on the combined AudioUrl.
         IReadOnlyDictionary<string, string>? AudioUrlByPart = null,
-        string? PaperRevisionId = null);
+        string? PaperRevisionId = null,
+        // Cached text of the paper's own Audio Script PDF (ExtractedTextJson[asset id]). Used only
+        // by the post-submit review to show the script of what the learner submitted; never sent raw.
+        string? ScriptText = null);
 
     private sealed record ListeningExtractMetaDto(
         string PartCode,                     // A1 | A2 | B1..B6 | C1 | C2
@@ -5971,7 +6083,10 @@ public sealed class ListeningLearnerService(
         string? SpeakerAttitude,
         // Phase 5: time-coded transcript evidence (start/end ms in the section audio).
         int? TranscriptEvidenceStartMs,
-        int? TranscriptEvidenceEndMs);
+        int? TranscriptEvidenceEndMs,
+        // MCQ only: key (A/B/C) of the correct option. Marking and review both go by option identity;
+        // the option text is only the human-readable supplement.
+        string? CorrectOptionKey = null);
 
     private sealed record LegacyMultipleSelectionIntegrityIssue(
         string QuestionId,
@@ -6028,7 +6143,15 @@ public sealed class ListeningLearnerService(
         int? TranscriptEvidenceStartMs,
         int? TranscriptEvidenceEndMs,
         ListeningHumanScoreOverrideDto? ScoreOverride,
-        ListeningMissReason? MissReason = null);
+        ListeningMissReason? MissReason = null,
+        // MCQ: key (A/B/C) of the correct option and of the option the learner chose. The review shows
+        // "C - option text"; marking compares keys, never the display text.
+        string? CorrectOptionKey = null,
+        string? LearnerOptionKey = null,
+        // Short answer: every alternative the paper's printed key also accepts (canonical answer excluded).
+        IReadOnlyList<string>? AcceptedAlternatives = null,
+        // Audio / script section this item belongs to: A1 | A2 | B | C1 | C2.
+        string? SectionCode = null);
 
     private sealed record ListeningReviewVisibility(
         bool ShowExplanationsAfterSubmit,
@@ -6096,7 +6219,10 @@ public sealed class ListeningLearnerService(
         ListeningTimeUsedDto? TimeUsed = null,
         int InvalidCount = 0,
         bool RequiresAdminReview = false,
-        string? AdminReviewReason = null);
+        string? AdminReviewReason = null,
+        // The script of what was submitted (spec LIS-01): verified plain-text sections, or the original PDF
+        // for a full exam whose text is not verified. No timestamps required.
+        ListeningScriptAccess? ScriptAccess = null);
 
     internal sealed record ListeningTimeUsedDto(
         int? TotalMilliseconds,

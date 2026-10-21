@@ -417,6 +417,43 @@ export interface ListeningReviewItemDto {
   speakerAttitude?: string | null;
   transcriptEvidenceStartMs?: number | null;
   transcriptEvidenceEndMs?: number | null;
+  /** MCQ: key (A/B/C) of the correct option. Marking compares keys; the text is only the readable supplement. */
+  correctOptionKey?: string | null;
+  /** MCQ: key (A/B/C) of the option the learner chose; null when unanswered or not an option. */
+  learnerOptionKey?: string | null;
+  /** Short answer: every alternative the paper's printed key also accepts (the canonical answer excluded). */
+  acceptedAlternatives?: string[] | null;
+  /** Audio / script section this item belongs to: A1 | A2 | B | C1 | C2. */
+  sectionCode?: string | null;
+}
+
+/** One printable line of a script: spoken text, a pause/sound cue, or a heading. */
+export interface ListeningScriptLineDto {
+  kind: 'turn' | 'cue' | 'heading' | string;
+  speaker: string | null;
+  text: string;
+}
+
+export interface ListeningScriptSectionDto {
+  /** A1 | A2 | A | B | C1 | C2 | C */
+  code: string;
+  /** Parent part: A | B | C */
+  part: 'A' | 'B' | 'C' | string;
+  title: string;
+  lines: ListeningScriptLineDto[];
+}
+
+/**
+ * What the learner may read after submitting: verified plain-text sections of the paper's own script, or (full
+ * exam only) the original script PDF. Never needs time-coded segments.
+ */
+export interface ListeningScriptAccessDto {
+  state: 'available' | 'partial' | 'unavailable' | string;
+  source: 'text' | 'pdf' | 'none' | string;
+  sections: ListeningScriptSectionDto[];
+  pdfUrl: string | null;
+  missingParts: string[];
+  message: string | null;
 }
 
 export interface ListeningReviewDto {
@@ -463,6 +500,8 @@ export interface ListeningReviewDto {
       elapsedMilliseconds: number | null;
     }>;
   } | null;
+  /** The script of what was submitted (spec LIS-01). Absent on responses cached before it existed. */
+  scriptAccess?: ListeningScriptAccessDto | null;
 }
 
 // Delegates to the shared API client (lib/api.ts) so every listening call

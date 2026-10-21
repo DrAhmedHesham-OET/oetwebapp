@@ -11,7 +11,7 @@ Teacher Classes).
 | Learner hub | [`app/listening/page.tsx`](../../app/listening/page.tsx) | Published papers, drills, pathway, mocks entry |
 | FSM player | [`app/listening/player/[id]/page.tsx`](../../app/listening/player/[id]/page.tsx) | 5-part (A1/A2/B/C1/C2) state machine, one-play exam mode |
 | Diagnostic | [`app/diagnostic/listening/page.tsx`](../../app/diagnostic/listening/page.tsx) | Placement test → pathway recommendation |
-| Review page | [`app/listening/review/[id]/page.tsx`](../../app/listening/review/[id]/page.tsx) | Post-submit transcript-evidence replay |
+| Post-submit page | [`ListeningPostSubmitReview`](../../components/domain/listening/post-submit/ListeningPostSubmitReview.tsx), rendered by both [`/listening/results/[id]`](../../app/(learner)/listening/results/[id]/page.tsx) and [`/listening/review/[id]`](../../app/(learner)/listening/review/[id]/page.tsx) | Result, one audio player, one inline Show Script, question review. See [`LISTENING-POST-SUBMISSION-FIX-2026-10-21.md`](../LISTENING-POST-SUBMISSION-FIX-2026-10-21.md) |
 | Admin authoring | [`app/admin/content/listening/page.tsx`](../../app/admin/content/listening/page.tsx) | Paper list + structure CRUD |
 | Admin analytics | [`app/admin/analytics/listening/page.tsx`](../../app/admin/analytics/listening/page.tsx) | Class accuracy, distractor heatmap |
 | Mock player binding | [`app/mocks/player/[id]/page.tsx`](../../app/mocks/player/[id]/page.tsx) | First subtest in full mocks; audio-readiness gate |

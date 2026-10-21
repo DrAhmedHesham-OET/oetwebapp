@@ -1,0 +1,301 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Data;
+using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Content;
+
+namespace OetLearner.Api.Services.Listening;
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Listening script text repair (owner spec LIS-01 / LIS-02, 21 Oct 2026).
+//
+// A paper's script is read from the text cached for its own Audio Script PDF. That
+// cache is written once and never revisited, so a paper uploaded while the PDF engine
+// was still weak kept squashed words ("Occupational English Test" fused into one
+// token), long unbroken lines, or a scan's footer instead of its pages. This service
+// finds every Listening Audio Script whose cached text is not usable and re-reads that
+// one PDF page by page: the embedded text layer first, OCR (the canonical Mistral OCR
+// tier) for scanned pages. The new text replaces the old only when it is better, so a
+// good extraction is never discarded.
+//
+// Nothing here writes script text of its own: it only re-reads the paper's own PDF.
+// Every attempt is an audit event, and an asset is retried at most three times
+// automatically, so a PDF the OCR tier cannot read never re-bills it forever.
+// ═════════════════════════════════════════════════════════════════════════════
+
+public sealed record ListeningScriptRepairItem(
+    string PaperId,
+    string Title,
+    string AssetId,
+    string Outcome,
+    string StateBefore,
+    int CharactersBefore,
+    string? StateAfter,
+    int? CharactersAfter,
+    string? Provider,
+    string? OcrStatus,
+    string ParseStatus);
+
+public sealed record ListeningScriptRepairReport(
+    int PapersChecked,
+    int AlreadyUsable,
+    int Attempted,
+    int Replaced,
+    int Skipped,
+    IReadOnlyList<ListeningScriptRepairItem> Items);
+
+public interface IListeningScriptRepairService
+{
+    /// <param name="force">Ignore the attempt limit and the wait between attempts (an admin asked for it).</param>
+    /// <param name="limit">Stop after this many PDFs have been re-read (an admin click must finish inside a request).</param>
+    Task<ListeningScriptRepairReport> RepairAsync(bool force, int? limit, CancellationToken ct);
+}
+
+public sealed class ListeningScriptRepairService(
+    LearnerDbContext db,
+    IFileStorage storage,
+    IPdfTextExtractor extractor,
+    IContentTextExtractionService extraction,
+    ILogger<ListeningScriptRepairService> logger) : IListeningScriptRepairService
+{
+    internal const string AttemptAction = "listening.script.repair_attempt";
+    internal const int MaxAutomaticAttempts = 3;
+    private const string ActorId = "system:listening-script-repair";
+    private static readonly TimeSpan MinimumGap = TimeSpan.FromHours(6);
+
+    public async Task<ListeningScriptRepairReport> RepairAsync(bool force, int? limit, CancellationToken ct)
+    {
+        var assets = await db.ContentPaperAssets.AsNoTracking()
+            .Include(a => a.MediaAsset)
+            .Where(a => a.Role == PaperAssetRole.AudioScript
+                && a.IsPrimary
+                && a.Paper != null
+                && a.Paper.SubtestCode == "listening"
+                && a.Paper.Status != ContentStatus.Archived)
+            .ToListAsync(ct);
+
+        var paperIds = assets.Select(a => a.PaperId).Distinct().ToList();
+        var papers = await db.ContentPapers.AsNoTracking()
+            .Where(p => paperIds.Contains(p.Id))
+            .Select(p => new { p.Id, p.Title, p.ExtractedTextJson })
+            .ToDictionaryAsync(p => p.Id, StringComparer.Ordinal, ct);
+
+        var priorAttempts = (await db.AuditEvents.AsNoTracking()
+                .Where(e => e.Action == AttemptAction)
+                .Select(e => new { e.ResourceId, e.OccurredAt })
+                .ToListAsync(ct))
+            .Where(e => e.ResourceId != null)
+            .GroupBy(e => e.ResourceId!)
+            .ToDictionary(
+                group => group.Key,
+                group => (Count: group.Count(), Last: group.Max(e => e.OccurredAt)),
+                StringComparer.Ordinal);
+
+        var items = new List<ListeningScriptRepairItem>();
+        var usable = 0;
+        var attempted = 0;
+        var replaced = 0;
+        var skipped = 0;
+
+        foreach (var asset in assets.OrderBy(a => a.PaperId, StringComparer.Ordinal))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!papers.TryGetValue(asset.PaperId, out var paper)) continue;
+            if (limit is int max && max > 0 && attempted >= max) break;
+
+            var before = ReadAssetText(paper.ExtractedTextJson, asset.Id) ?? string.Empty;
+            var stateBefore = ListeningScriptTextQuality.Assess(before);
+            if (stateBefore == ListeningScriptTextState.Ok && !force)
+            {
+                usable++;
+                continue;
+            }
+
+            var media = asset.MediaAsset;
+            if (media is null
+                || !string.Equals(media.Format, "pdf", StringComparison.OrdinalIgnoreCase)
+                || string.IsNullOrWhiteSpace(media.StoragePath))
+            {
+                skipped++;
+                items.Add(Item(paper.Id, paper.Title, asset.Id, "skipped_not_a_pdf", stateBefore, before.Length));
+                continue;
+            }
+
+            if (!force
+                && priorAttempts.TryGetValue(asset.Id, out var prior)
+                && (prior.Count >= MaxAutomaticAttempts || DateTimeOffset.UtcNow - prior.Last < MinimumGap))
+            {
+                skipped++;
+                items.Add(Item(paper.Id, paper.Title, asset.Id, "skipped_attempt_limit", stateBefore, before.Length));
+                continue;
+            }
+
+            attempted++;
+            var item = await TryRepairAsync(paper.Id, paper.Title, asset.Id, media.StoragePath, before, stateBefore, ct);
+            if (item.Outcome == "replaced") replaced++;
+            items.Add(item);
+        }
+
+        return new ListeningScriptRepairReport(assets.Count, usable, attempted, replaced, skipped, items);
+    }
+
+    private async Task<ListeningScriptRepairItem> TryRepairAsync(
+        string paperId,
+        string title,
+        string assetId,
+        string storagePath,
+        string before,
+        ListeningScriptTextState stateBefore,
+        CancellationToken ct)
+    {
+        string? after = null;
+        string? provider = null;
+        string? ocrStatus = null;
+        string outcome;
+        try
+        {
+            await using var stream = await storage.OpenReadAsync(storagePath, ct);
+            if (extractor is IPdfPageExtractor pageExtractor)
+            {
+                // A non-null user id makes the OCR call a distinct operation: the same scanned bytes may already have
+                // been recorded by an earlier attempt, and an identical operation would be refused as a duplicate.
+                var result = await pageExtractor.ExtractPagesDetailedAsync(stream, null, ActorId, ct);
+                after = string.Join(
+                    "\n\n",
+                    result.Pages.Select(page => page.Text).Where(text => !string.IsNullOrWhiteSpace(text)));
+                provider = result.OcrProvider ?? "embedded";
+                ocrStatus = result.OcrStatus;
+            }
+            else
+            {
+                after = await extractor.ExtractAsync(stream, ct);
+                provider = "text";
+                ocrStatus = "not_applicable";
+            }
+
+            var stateAfter = ListeningScriptTextQuality.Assess(after);
+            var better = ListeningScriptTextQuality.Rank(stateAfter) > ListeningScriptTextQuality.Rank(stateBefore)
+                || (ListeningScriptTextQuality.Rank(stateAfter) == ListeningScriptTextQuality.Rank(stateBefore)
+                    && after.Length > before.Length * 1.1);
+
+            if (better)
+            {
+                await extraction.ReplaceAssetTextAsync(paperId, assetId, after, ct);
+                outcome = "replaced";
+            }
+            else
+            {
+                outcome = "no_improvement";
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Listening script repair failed for asset {AssetId} of paper {PaperId}.", assetId, paperId);
+            outcome = $"failed_{ex.GetType().Name}";
+        }
+
+        var item = new ListeningScriptRepairItem(
+            paperId,
+            title,
+            assetId,
+            outcome,
+            stateBefore.ToString(),
+            before.Length,
+            after is null ? null : ListeningScriptTextQuality.Assess(after).ToString(),
+            after?.Length,
+            provider,
+            ocrStatus,
+            ListeningScriptParser.Parse(outcome == "replaced" ? after : before).Status);
+
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            OccurredAt = DateTimeOffset.UtcNow,
+            ActorId = ActorId,
+            ActorName = "ListeningScriptRepairService",
+            Action = AttemptAction,
+            ResourceType = "ContentPaperAsset",
+            ResourceId = assetId,
+            Details = JsonSerializer.Serialize(item),
+        });
+        await db.SaveChangesAsync(ct);
+        return item;
+    }
+
+    private static ListeningScriptRepairItem Item(
+        string paperId,
+        string title,
+        string assetId,
+        string outcome,
+        ListeningScriptTextState stateBefore,
+        int charactersBefore)
+        => new(paperId, title, assetId, outcome, stateBefore.ToString(), charactersBefore, null, null, null, null,
+            ListeningScriptStatus.NoText);
+
+    /// <summary>The cached text of one asset: <c>ExtractedTextJson[assetId]</c> when it is a string.</summary>
+    internal static string? ReadAssetText(string? extractedTextJson, string assetId)
+    {
+        if (string.IsNullOrWhiteSpace(extractedTextJson)) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(extractedTextJson);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty(assetId, out var value)
+                && value.ValueKind == JsonValueKind.String
+                    ? value.GetString()
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}
+
+/// <summary>
+/// Periodically runs <see cref="IListeningScriptRepairService"/>. Registered through
+/// <see cref="Ai.AiCostBearingHostedServiceRegistration"/> because the OCR tier is paid: in production only the
+/// ai-worker runs it. A paper whose script is already usable costs one small query per cycle.
+/// </summary>
+public sealed class ListeningScriptRepairWorker(
+    IServiceScopeFactory scopeFactory,
+    ILogger<ListeningScriptRepairWorker> logger) : BackgroundService
+{
+    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(30);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(Random.Shared.Next(120, 240)), stoppingToken);
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try { await RunOnceAsync(stoppingToken); }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (Exception ex) { logger.LogError(ex, "Listening script repair tick failed."); }
+
+            try { await Task.Delay(Interval, stoppingToken); }
+            catch (OperationCanceledException) { break; }
+        }
+    }
+
+    public async Task RunOnceAsync(CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IListeningScriptRepairService>();
+        var report = await service.RepairAsync(force: false, limit: null, ct);
+        if (report.Attempted > 0)
+        {
+            logger.LogInformation(
+                "{Event} papers={Papers} usable={Usable} attempted={Attempted} replaced={Replaced} skipped={Skipped}",
+                "listening.script.repair_tick",
+                report.PapersChecked,
+                report.AlreadyUsable,
+                report.Attempted,
+                report.Replaced,
+                report.Skipped);
+        }
+    }
+}

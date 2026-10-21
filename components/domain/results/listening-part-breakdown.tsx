@@ -34,9 +34,33 @@ export function ListeningPartBreakdown({ items }: { items: ListeningBreakdownIte
         <p className="eyebrow text-muted">Part breakdown</p>
         <h2 className="mt-1 text-base font-bold text-navy">Listening accuracy by part</h2>
       </div>
-      {/* Wide table: scrolls inside the card on a phone. */}
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] text-start text-sm tabular-nums">
+      {/* Phone: one compact row per part, no sideways scrolling. */}
+      <ul className="space-y-2 sm:hidden">
+        {rows.map((row) => (
+          <li key={row.part} className="rounded-xl border border-border bg-background-light p-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="font-bold text-navy">Part {row.part}</span>
+              <span className="tabular-nums text-sm font-bold text-navy">{row.percentage}%</span>
+            </div>
+            <p className="mt-1 text-xs leading-5 tabular-nums text-muted">
+              <span className="font-semibold text-success-strong">{row.correct}/{row.total} correct</span>
+              {' · '}
+              <span className="font-semibold text-danger-strong">{row.incorrect} incorrect</span>
+              {' · '}
+              <span className="font-semibold text-warning-strong">{row.unanswered} unanswered</span>
+              {row.invalid > 0 ? (
+                <>
+                  {' · '}
+                  <span className="font-semibold text-warning-strong">{row.invalid} invalid</span>
+                </>
+              ) : null}
+            </p>
+          </li>
+        ))}
+      </ul>
+      {/* Wider screens: the table. */}
+      <div className="hidden overflow-x-auto sm:block">
+        <table className="w-full text-start text-sm tabular-nums">
           <thead>
             <tr className="border-b border-border eyebrow text-muted">
               <th className="pb-3 pe-4 text-start">Part</th>

@@ -112,6 +112,35 @@ public sealed class ListeningStructureService(LearnerDbContext db) : IListeningS
                 Message: "Source provenance and original/legal-content attestation are required before publishing a Listening paper."));
         }
 
+        // Script (owner spec LIS-01, 21 Oct 2026): a candidate must be able to read the script of what they
+        // submit. A script whose text cannot be read (a scan not yet OCR'd, squashed words, a cover page only) can
+        // never be shown, so it blocks publishing. Readable text whose Part A / B / C boundaries are not found is
+        // advisory: a full exam still opens the original PDF, a separate part reports the gap honestly.
+        var scriptAssetId = await db.Set<ContentPaperAsset>()
+            .AsNoTracking()
+            .Where(a => a.PaperId == paperId && a.Role == PaperAssetRole.AudioScript && a.IsPrimary)
+            .Select(a => a.Id)
+            .FirstOrDefaultAsync(ct);
+        if (scriptAssetId is not null)
+        {
+            var scriptText = ListeningScriptRepairService.ReadAssetText(paper.ExtractedTextJson, scriptAssetId);
+            var scriptStatus = ListeningScriptParser.Parse(scriptText).Status;
+            if (scriptStatus is ListeningScriptStatus.NoText or ListeningScriptStatus.Unreadable)
+            {
+                issues.Add(new(
+                    Code: "listening_script_text_unreadable",
+                    Severity: "error",
+                    Message: "The Audio Script PDF has no readable text yet (a scan, a cover page only, or text with the words fused together). Candidates cannot read the script until it is re-read: wait a few minutes for the automatic re-read, or upload a text-based PDF."));
+            }
+            else if (scriptStatus == ListeningScriptStatus.WholeOnly)
+            {
+                issues.Add(new(
+                    Code: "listening_script_parts_unverified",
+                    Severity: "warning",
+                    Message: "The Audio Script text is readable but Part A, Part B and Part C could not be told apart, so a separate part cannot show its own script. Check the PDF's layout."));
+            }
+        }
+
         // Duration is authoritative only after the media-processing pipeline has
         // populated MediaAsset.DurationSeconds. A missing or non-positive value
         // must never let an uploaded audio file reach a published paper.

@@ -15,7 +15,9 @@ UserAnswerJson → TryReadString → normalise → match? → MissReason
 ```
 
 1. **Build candidates** — canonical answer (`CorrectAnswerJson`) plus
-   accepted variants (`AcceptedSynonymsJson`).
+   accepted variants (`AcceptedSynonymsJson`). Variants are always included
+   (owner spec LIS-05, 21 Oct 2026): the policy flag `ShortAnswerAcceptSynonyms`
+   no longer switches them off.
 2. **Normalise** — strategy is read from
    `ListeningPolicy.ShortAnswerNormalisation` (singleton). Supported:
    - `exact` — no normalisation

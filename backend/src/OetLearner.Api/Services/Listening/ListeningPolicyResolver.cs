@@ -65,7 +65,9 @@ public static class ListeningPolicyResolver
             ShortAnswerNormalisation: string.IsNullOrWhiteSpace(policy?.ShortAnswerNormalisation)
                 ? "trim_collapse_case_insensitive"
                 : policy!.ShortAnswerNormalisation.Trim().ToLowerInvariant(),
-            ShortAnswerAcceptSynonyms: policy?.ShortAnswerAcceptSynonyms ?? false,
+            // Authored accepted answers (the paper's printed key alternatives) always earn credit, whatever the
+            // stored flag says: owner spec LIS-05, 21 Oct 2026. Fuzzy matching and unlisted synonyms stay refused.
+            ShortAnswerAcceptSynonyms: true,
             ScreenReaderOptimised: policy?.ScreenReaderOptimised ?? true);
     }
 }

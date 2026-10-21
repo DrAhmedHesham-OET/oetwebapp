@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Headphones, Plus, Archive as ArchiveIcon, CheckCircle2, XCircle, Settings, Trash2, AlertTriangle } from 'lucide-react';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
+import { ListeningIntegrityPanel } from '@/components/admin/content/listening-integrity-panel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
@@ -400,6 +401,8 @@ export default function AdminListeningPapersPage() {
         </div>
       }
       footer={
+        <div className="space-y-4">
+        <ListeningIntegrityPanel canWrite={canWriteContent} />
         <Card>
           <CardContent className="p-5">
             <details className="group">
@@ -437,6 +440,7 @@ export default function AdminListeningPapersPage() {
             </details>
           </CardContent>
         </Card>
+        </div>
       }
     >
       <AsyncStateWrapper status={status}>

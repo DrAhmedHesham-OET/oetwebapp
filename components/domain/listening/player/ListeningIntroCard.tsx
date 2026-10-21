@@ -205,9 +205,13 @@ export function ListeningIntroCard(props: ListeningIntroCardProps) {
                   </span>
                   <span className="text-xs font-semibold uppercase text-muted">{extract.kind}</span>
                 </div>
-                <p className="mt-2 text-xs text-muted">
-                  {extract.accentCode ?? 'Accent not specified'} · {describeSpeakers(extract)}
-                </p>
+                {extract.accentCode || extract.speakers?.length ? (
+                  <p className="mt-2 text-xs text-muted">
+                    {[extract.accentCode, extract.speakers?.length ? describeSpeakers(extract) : null]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                ) : null}
                 {extract.audioStartMs != null || extract.audioEndMs != null ? (
                   <p className="mt-1 text-xs text-muted">
                     Audio window {formatMilliseconds(extract.audioStartMs) ?? '00:00'} -{' '}

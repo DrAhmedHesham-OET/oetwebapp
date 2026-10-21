@@ -104,6 +104,14 @@ public interface IContentTextExtractionService
     /// engine produced usable text stays permanently unreadable without this.
     /// A forced extraction that fails keeps the previously cached text.</param>
     Task<int> ExtractForPaperAsync(string paperId, CancellationToken ct, bool force = false);
+
+    /// <summary>
+    /// Replaces the cached text of ONE asset with text read elsewhere (the Listening script repair re-reads a
+    /// single Audio Script PDF page by page, with OCR for scanned pages). Merged into the blob as it is now and
+    /// fenced on <c>RowVersion</c>, exactly like a forced extraction pass; the asset's failure marker is cleared.
+    /// Returns the number of asset texts written (0 when the paper no longer exists).
+    /// </summary>
+    Task<int> ReplaceAssetTextAsync(string paperId, string assetId, string text, CancellationToken ct);
 }
 
 public sealed class ContentTextExtractionService(
@@ -277,6 +285,16 @@ public sealed class ContentTextExtractionService(
         }
 
         return await WriteOutcomeAsync(paper, outcome, force, ct);
+    }
+
+    public async Task<int> ReplaceAssetTextAsync(string paperId, string assetId, string text, CancellationToken ct)
+    {
+        var paper = await db.ContentPapers.FirstOrDefaultAsync(p => p.Id == paperId, ct);
+        if (paper is null) return 0;
+
+        var outcome = new PassOutcome();
+        outcome.Texts[assetId] = text ?? string.Empty;
+        return await WriteOutcomeAsync(paper, outcome, force: true, ct);
     }
 
     /// <summary>Best effort: a failure here must never replace the cancellation.</summary>

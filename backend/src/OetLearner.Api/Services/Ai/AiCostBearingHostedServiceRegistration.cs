@@ -40,6 +40,8 @@ public static class AiCostBearingHostedServiceRegistration
         typeof(WritingContentAuditCron),
         typeof(WritingPaperProcessingCron),
         typeof(ContentTextExtractionWorker),
+        typeof(ListeningScriptRepairWorker),
+        typeof(ListeningAuthoredVariantRemarkWorker),
     ];
 
     public static void Add(
@@ -68,6 +70,11 @@ public static class AiCostBearingHostedServiceRegistration
             services.AddHostedService<WritingContentAuditCron>();
             services.AddHostedService<WritingPaperProcessingCron>();
             services.AddHostedService<ContentTextExtractionWorker>();
+            // Listening post-submission remediation (owner spec 21 Oct 2026): script text repair (the OCR tier
+            // is paid, so it sits behind the same switch) and the one-time re-mark of attempts that lost credit
+            // for an accepted alternative. Both are idempotent and run in the ai-worker only.
+            services.AddHostedService<ListeningScriptRepairWorker>();
+            services.AddHostedService<ListeningAuthoredVariantRemarkWorker>();
         }
 
         if (isWorker)

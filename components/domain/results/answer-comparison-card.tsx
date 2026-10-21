@@ -17,6 +17,8 @@ export interface AnswerComparisonCardProps {
   yourAnswer: string;
   /** The system's correct answer — always shown in the green cell when present. */
   correctAnswer?: string | null;
+  /** Other answers the official key also accepts; listed under the correct answer. */
+  alsoAccepted?: readonly string[] | null;
   pointsEarned?: number | null;
   maxPoints?: number | null;
   timeMs?: number | null;
@@ -82,6 +84,7 @@ export function AnswerComparisonCard({
   unanswered = false,
   yourAnswer,
   correctAnswer,
+  alsoAccepted,
   pointsEarned,
   maxPoints,
   timeMs,
@@ -145,6 +148,11 @@ export function AnswerComparisonCard({
             <div className="rounded-xl border border-success/30 bg-success/10 p-3">
               <p className="eyebrow text-success-strong">Correct answer</p>
               <p className="mt-1 break-words text-sm font-semibold text-navy">{correctAnswer}</p>
+              {alsoAccepted && alsoAccepted.length > 0 ? (
+                <p className="mt-1 break-words text-xs leading-5 text-muted">
+                  Also accepted: {alsoAccepted.join(' · ')}
+                </p>
+              ) : null}
             </div>
           ) : null}
         </div>

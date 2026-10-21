@@ -1348,6 +1348,10 @@ builder.Services.AddScoped<OetLearner.Api.Services.IContentStalenessService, Oet
 builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningAnalyticsService, OetLearner.Api.Services.Listening.ListeningAnalyticsService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningAuthoringService, OetLearner.Api.Services.Listening.ListeningAuthoringService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningBackfillService, OetLearner.Api.Services.Listening.ListeningBackfillService>();
+// Listening post-submission remediation (owner spec 21 Oct 2026): script text repair (OCR for scanned PDFs) and the
+// admin integrity report / grading self-check / re-mark. The two workers register through AiCostBearingHostedServiceRegistration.
+builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningScriptRepairService, OetLearner.Api.Services.Listening.ListeningScriptRepairService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningIntegrityService, OetLearner.Api.Services.Listening.ListeningIntegrityService>();
 // Listening Part A AI-assisted data entry: Mistral OCR (PDF→Markdown) + Claude
 // (structures into the canonical note-completion manifest). Drafts are staged
 // for human review and approved through ListeningAuthoringService.ImportManifestAsync.
@@ -3482,6 +3486,7 @@ app.MapWritingAssessmentGovernanceEndpoints();
 // routes across 20 endpoint files). See WritingRouteBuilderExtensions.cs.
 app.MapWritingV2Endpoints();
 app.MapListeningAuthoringAdminEndpoints();
+app.MapListeningIntegrityAdminEndpoints();
 app.MapListeningAdminAnalyticsEndpoints();
 app.MapReadingLearnerEndpoints();
 app.MapReadingTutorAdminEndpoints();

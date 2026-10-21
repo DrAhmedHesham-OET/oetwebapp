@@ -26,13 +26,23 @@ interface ReportAnswerControlProps {
   attemptId: string;
   questionId: string;
   alreadyReported?: boolean;
+  /** Review state of an existing report (open | investigating | resolved | dismissed), shown beside "Reported". */
+  reportStatus?: string | null;
 }
+
+const REPORT_STATUS_LABEL: Record<string, string> = {
+  open: 'Waiting for review',
+  investigating: 'Being reviewed',
+  resolved: 'Reviewed: resolved',
+  dismissed: 'Reviewed: no change',
+};
 
 export function ReportAnswerControl({
   assessment,
   attemptId,
   questionId,
   alreadyReported = false,
+  reportStatus = null,
 }: ReportAnswerControlProps) {
   const [open, setOpen] = useState(false);
   const [reported, setReported] = useState(alreadyReported);
@@ -91,7 +101,9 @@ export function ReportAnswerControl({
           {reported ? 'Reported' : 'Report this answer'}
         </Button>
         <p className="text-xs text-muted">
-          Use this if the official answer looks wrong. Flag stays a private bookmark.
+          {reported
+            ? `Sent to our content team${reportStatus && REPORT_STATUS_LABEL[reportStatus] ? ` · ${REPORT_STATUS_LABEL[reportStatus]}` : ''}. Your mark does not change automatically.`
+            : 'Official answer or accepted wording look wrong? Send it to our content team.'}
         </p>
       </div>
 

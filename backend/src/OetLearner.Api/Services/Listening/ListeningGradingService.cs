@@ -102,6 +102,142 @@ public sealed class ListeningGradingService
         return result;
     }
 
+    /// <summary>
+    /// Re-mark one submitted attempt now that a paper's authored accepted answers always count (see
+    /// <c>acceptSynonyms</c> in <see cref="GradeAttemptAsync"/>). Before that change an answer that matched a printed
+    /// alternative exactly ("septicemia" for "septicaemia", "H pylori") was marked wrong. The re-mark uses the
+    /// question versions and score-conversion table captured when the attempt started, never newer ones, and an
+    /// attempt whose paper or questions changed since is refused (the caller reports it, it is not forced).
+    ///
+    /// <para>
+    /// Only the score and each answer's correctness change. The score before and after, and the numbers of the
+    /// questions that flipped, are written to an audit event so every change can be traced and reversed.
+    /// </para>
+    /// </summary>
+    public async Task<ListeningRemarkResult> RemarkAuthoredVariantsAsync(
+        string attemptId,
+        string actorId,
+        string reason,
+        CancellationToken ct)
+    {
+        var attempt = await _db.ListeningAttempts
+            .FirstOrDefaultAsync(a => a.Id == attemptId, ct)
+            ?? throw ApiException.NotFound("listening_attempt_not_found", "Listening attempt not found.");
+        if (attempt.Status != ListeningAttemptStatus.Submitted)
+        {
+            return ListeningRemarkResult.Skipped(attemptId, "skipped_not_submitted");
+        }
+
+        if (attempt.RequiresAdminReview)
+        {
+            return ListeningRemarkResult.Skipped(attemptId, "skipped_admin_review_hold");
+        }
+
+        var rawBefore = attempt.RawScore;
+        var scaledBefore = attempt.ScaledScore;
+        var lastActivityAt = attempt.LastActivityAt;
+        var correctBefore = await _db.ListeningAnswers.AsNoTracking()
+            .Where(a => a.ListeningAttemptId == attemptId)
+            .ToDictionaryAsync(a => a.ListeningQuestionId, a => a.IsCorrect, StringComparer.Ordinal, ct);
+
+        await EnsurePublishedPaperRevisionUnchangedAsync(attempt, ct);
+        var result = await GradeAttemptAsync(attempt, refreshSubmittedAt: false, ct);
+        // A re-mark is not learner activity: keep the attempt where it sits in the learner's history.
+        attempt.LastActivityAt = lastActivityAt;
+
+        var flippedQuestionIds = _db.ChangeTracker.Entries<ListeningAnswer>()
+            .Where(entry => entry.Entity.ListeningAttemptId == attemptId
+                && correctBefore.TryGetValue(entry.Entity.ListeningQuestionId, out var before)
+                && before != true
+                && entry.Entity.IsCorrect == true)
+            .Select(entry => entry.Entity.ListeningQuestionId)
+            .ToList();
+        var flippedNumbers = flippedQuestionIds.Count == 0
+            ? new List<int>()
+            : await _db.ListeningQuestions.AsNoTracking()
+                .Where(q => flippedQuestionIds.Contains(q.Id))
+                .OrderBy(q => q.QuestionNumber)
+                .Select(q => q.QuestionNumber)
+                .ToListAsync(ct);
+
+        await RefreshEvaluationAfterRemarkAsync(result, actorId, reason, ct);
+
+        _db.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            OccurredAt = DateTimeOffset.UtcNow,
+            ActorId = actorId,
+            ActorName = "ListeningGradingService",
+            Action = "listening.marking.authored_variant_remark",
+            ResourceType = "ListeningAttempt",
+            ResourceId = attemptId,
+            Details = JsonSerializer.Serialize(new
+            {
+                attemptId,
+                attempt.UserId,
+                attempt.PaperId,
+                reason,
+                rawBefore,
+                rawAfter = result.RawScore,
+                scaledBefore,
+                scaledAfter = result.ScaledScore,
+                maxRawScore = result.MaxRawScore,
+                flippedQuestionNumbers = flippedNumbers,
+            }),
+        });
+        await _db.SaveChangesAsync(ct);
+
+        return new ListeningRemarkResult(
+            attemptId,
+            flippedNumbers.Count == 0 ? "unchanged" : "remarked",
+            rawBefore,
+            result.RawScore,
+            scaledBefore,
+            result.ScaledScore,
+            flippedNumbers);
+    }
+
+    private async Task RefreshEvaluationAfterRemarkAsync(
+        ListeningGradingResult result,
+        string actorId,
+        string reason,
+        CancellationToken ct)
+    {
+        var evaluation = await _db.Evaluations
+            .Where(e => e.AttemptId == result.AttemptId && e.SubtestCode == Subtest)
+            .OrderByDescending(e => e.GeneratedAt)
+            .FirstOrDefaultAsync(ct);
+        if (evaluation is null) return;
+
+        var grade = result.ScoreConversionGrade ?? "—";
+        var scoreDisplay = FormatScoreDisplay(result, grade);
+        evaluation.ScoreRange = scoreDisplay;
+        evaluation.GradeRange = result.ScaledScore.HasValue ? $"Grade {grade}" : "Practice score unavailable";
+        evaluation.RawScore = result.RawScore;
+        evaluation.MaxRawScore = result.MaxRawScore;
+        evaluation.ScaledScore = result.ScaledScore;
+        evaluation.ScoreConversionTableVersionKey = result.ScoreConversionTableVersionKey;
+        evaluation.ScoreConversionGrade = result.ScoreConversionGrade;
+        evaluation.ScoreConversionPassed = result.ScoreConversionPassed;
+        evaluation.CriterionScoresJson = JsonSerializer.Serialize(new[]
+        {
+            new
+            {
+                criterionCode = "listening_accuracy",
+                rawScore = result.RawScore,
+                maxRawScore = result.MaxRawScore,
+                scaledScore = result.ScaledScore,
+                grade = result.ScaledScore.HasValue ? grade : "—",
+                passed = result.ScoreConversionPassed,
+                scoreDisplay,
+                remark = new { by = actorId, reason },
+            }
+        });
+        evaluation.StatusReasonCode = "authored_variant_remark";
+        evaluation.StatusMessage = "Listening score updated: the paper's accepted answers were applied.";
+        evaluation.LastTransitionAt = DateTimeOffset.UtcNow;
+    }
+
     public async Task<ListeningScoreOverrideResult> ApplyScoreOverrideAsync(
         string attemptId,
         string questionId,
@@ -301,9 +437,13 @@ public sealed class ListeningGradingService
         var markingPolicy = await ResolveMarkingPolicyAsync(attempt, ct);
         var shortAnswerPolicy = ResolveCapturedShortAnswerPolicy(attempt.PolicySnapshotJson);
         var normalisation = ResolveNormalisation(markingPolicy, shortAnswerPolicy);
-        var acceptSynonyms = shortAnswerPolicy is null
-            ? true // Legacy attempts retain their historical authored-variant behaviour.
-            : shortAnswerPolicy.IsValid && shortAnswerPolicy.AcceptSynonyms;
+        // The paper's printed answer key lists the alternatives it accepts (UK/US spellings, abbreviations, a
+        // longer form of the same answer). They are stored as the question's accepted variants, and every one of
+        // them earns full credit: the policy flag captured at attempt start can no longer switch them off.
+        // That flag was false for every attempt since 25 Aug 2026, so authored alternatives (for example
+        // "septicemia", "H. pylori", "playing rugby") were marked wrong (owner spec LIS-05, 21 Oct 2026).
+        // Fuzzy matching, unlisted synonyms and genuine misspellings are still never accepted.
+        const bool acceptSynonyms = true;
 
         // Build a paper-wide map: normalisedAnswer → questionId. Powers the
         // WrongSection heuristic — if a learner's answer matches another
@@ -1313,3 +1453,18 @@ public sealed record ListeningScoreOverrideResult(
     int? ScaledScore,
     string? ScoreConversionErrorCode,
     string Grade);
+
+/// <summary>Outcome of re-marking one attempt with the paper's authored accepted answers.</summary>
+/// <param name="Outcome"><c>remarked</c>, <c>unchanged</c>, or <c>skipped_*</c> with the reason.</param>
+public sealed record ListeningRemarkResult(
+    string AttemptId,
+    string Outcome,
+    int? RawBefore,
+    int? RawAfter,
+    int? ScaledBefore,
+    int? ScaledAfter,
+    IReadOnlyList<int> FlippedQuestionNumbers)
+{
+    public static ListeningRemarkResult Skipped(string attemptId, string outcome)
+        => new(attemptId, outcome, null, null, null, null, Array.Empty<int>());
+}

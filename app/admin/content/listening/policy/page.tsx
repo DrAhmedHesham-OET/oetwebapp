@@ -305,7 +305,9 @@ export default function ListeningPolicyPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <TextField label="Short answer normalisation" value={policy.shortAnswerNormalisation} onChange={field('shortAnswerNormalisation')} description="exact | trim_only | trim_collapse | trim_collapse_case_insensitive; fuzzy profiles are rejected" />
             <div className="pt-5">
-              <SwitchRow id="shortAnswerAcceptSynonyms" checked={policy.shortAnswerAcceptSynonyms} onChange={field('shortAnswerAcceptSynonyms')} label="Accept explicitly authored variants (non-standard)" description="Only question-authored variants are considered; no fuzzy or AI rescue; default off" />
+              {/* Authored accepted answers (the paper's printed key alternatives) always earn credit: owner spec LIS-05,
+                  21 Oct 2026. The stored flag no longer changes marking, so the switch is shown on and locked. */}
+              <SwitchRow id="shortAnswerAcceptSynonyms" checked onChange={() => undefined} disabled label="Accept the answer key's authored alternatives" description="Always on. Every alternative the paper's printed key lists is marked correct. Fuzzy matching, unlisted synonyms and genuine misspellings are never accepted." />
             </div>
           </div>
         </SectionCard>

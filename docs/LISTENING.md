@@ -249,7 +249,13 @@ dotnet build OetLearner.sln                           # MUST be 0 errors
 
 ---
 
-## 9. Per-profession rulebooks
+## 9. Post-submission review (owner spec, 21 Oct 2026)
+
+One post-submit page (`ListeningPostSubmitReview`) serves `/listening/results/[id]` and `/listening/review/[id]`: result, ONE audio player (A1 | A2 | B | C1 | C2 tabs), ONE inline Show Script control, then the question review. The script is the paper's own Audio Script PDF text (`ListeningScriptParser`; no timestamps needed), split per part and gated to the parts the learner submitted; a separate part never receives the whole-paper PDF. Authored accepted answers always earn credit; Part B/C are marked by option key and shown as "C - option text"; Part A review prompts come from the authored note body. Admin evidence (script report, grading self-check, re-mark) lives on Admin > Content > Listening > Post-submission integrity. Full account: [`LISTENING-POST-SUBMISSION-FIX-2026-10-21.md`](LISTENING-POST-SUBMISSION-FIX-2026-10-21.md).
+
+---
+
+## 10. Per-profession rulebooks
 
 Listening rulebooks live in `rulebooks/listening/<profession>/rulebook.v1.json`
 (`kind: "listening"`). All four professions present:

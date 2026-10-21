@@ -17,8 +17,8 @@ is disabled in production and has no UI.
 
 | Part | Items | Type | Marking |
 |------|------:|------|---------|
-| A    |    24 | Short-answer (note-completion) | Strict normalised exact match against the author key + author-supplied synonyms. No partial credit. |
-| B    |     6 | 3-option MCQ (one per workplace extract) | Exact label or text match against the marked-correct option. |
+| A    |    24 | Short-answer (note-completion) | Strict normalised exact match against the author key + author-supplied synonyms (the paper's printed alternatives). No partial credit. Authored alternatives **always** count: the policy flag `ShortAnswerAcceptSynonyms` no longer switches them off (owner spec LIS-05, 21 Oct 2026; before that every attempt since 25 Aug captured the flag as false and 395 matching answers were marked wrong). Fuzzy matching, unlisted synonyms and genuine misspellings are never accepted. |
+| B    |     6 | 3-option MCQ (one per workplace extract) | By option identity: the learner's stored option key (A/B/C) is compared with the correct option's key; legacy answers that stored the option text resolve to the same option. The review shows "C - option text". |
 | C    |    12 | 3-option MCQ (six per presentation) | Same MCQ rule as Part B. |
 | **Total** | **42** | | Raw score → scaled via `OetScoring.OetRawToScaled`. |
 

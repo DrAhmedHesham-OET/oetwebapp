@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-21T00:02:57Z",
+  "updated": "2026-10-21T11:40:00Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -709,6 +709,93 @@
         "backend/src/OetLearner.Api/Endpoints/PlacementEndpoints.cs",
         "components/admin/review/panels/quality-placement-audio-card.tsx",
         "backend/src/OetLearner.Api/Data/Placement/packs/index.json"
+      ]
+    },
+    {
+      "id": "LIS-01",
+      "title": "Read-only production audit: why the script looked removed, inventory of papers, scripts, answer keys and attempts",
+      "status": "done",
+      "owner": "listening-post-submission-fix",
+      "blockedBy": [],
+      "verify": "read-only SELECTs and log greps on the VPS (owner-authorised)",
+      "evidence": [
+        "Nothing was deleted. Separate-part reviews never get the whole-paper PDF; cached script text unused; ShortAnswerAcceptSynonyms=false marked 395 authored-alternative answers wrong in 177 attempts"
+      ],
+      "files": []
+    },
+    {
+      "id": "LIS-02",
+      "title": "Script: deterministic parser, per-scope access gate, review DTO, script re-read worker, publish gate",
+      "status": "done",
+      "owner": "listening-post-submission-fix",
+      "blockedBy": [
+        "LIS-01"
+      ],
+      "verify": "static review only; compiled by Build images",
+      "evidence": [
+        "Not tested - owner QA"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Services/Listening/ListeningScriptParser.cs",
+        "backend/src/OetLearner.Api/Services/Listening/ListeningScriptAccessBuilder.cs",
+        "backend/src/OetLearner.Api/Services/Listening/ListeningScriptRepairService.cs",
+        "backend/src/OetLearner.Api/Services/Listening/ListeningStructureService.cs",
+        "backend/src/OetLearner.Api/Services/Listening/ListeningLearnerService.cs"
+      ]
+    },
+    {
+      "id": "LIS-03",
+      "title": "Marking: authored accepted answers always earn credit, audited re-mark of affected attempts, option-key review",
+      "status": "done",
+      "owner": "listening-post-submission-fix",
+      "blockedBy": [
+        "LIS-01"
+      ],
+      "verify": "static review only; compiled by Build images",
+      "evidence": [
+        "Not tested - owner QA"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Services/Listening/ListeningGradingService.cs",
+        "backend/src/OetLearner.Api/Services/Listening/ListeningLearnerGradingService.cs",
+        "backend/src/OetLearner.Api/Services/Listening/ListeningPolicyResolver.cs",
+        "backend/src/OetLearner.Api/Services/Listening/ListeningIntegrityService.cs"
+      ]
+    },
+    {
+      "id": "LIS-04",
+      "title": "Frontend: one post-submit page, one audio player, one inline Show Script, detailed review, admin integrity panel",
+      "status": "done",
+      "owner": "listening-post-submission-fix",
+      "blockedBy": [
+        "LIS-02",
+        "LIS-03"
+      ],
+      "verify": "static review only; next build in Build images",
+      "evidence": [
+        "Not tested - owner QA"
+      ],
+      "files": [
+        "components/domain/listening/post-submit/ListeningPostSubmitReview.tsx",
+        "components/domain/listening/post-submit/ListeningScriptPanel.tsx",
+        "components/admin/content/listening-integrity-panel.tsx",
+        "lib/listening-api.ts"
+      ]
+    },
+    {
+      "id": "LIS-05",
+      "title": "Ship, watch Build images and Deploy production, verify read-only on production, record evidence",
+      "status": "in_progress",
+      "owner": "listening-post-submission-fix",
+      "blockedBy": [
+        "LIS-02",
+        "LIS-03",
+        "LIS-04"
+      ],
+      "verify": "pnpm run ship; ax:record; read-only VPS checks",
+      "evidence": [],
+      "files": [
+        "docs/LISTENING-POST-SUBMISSION-FIX-2026-10-21.md"
       ]
     }
   ]

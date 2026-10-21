@@ -275,9 +275,10 @@ public sealed class ListeningLearnerGradingService : IListeningLearnerGradingSer
     {
         var policy = markingPolicy ?? new AssessmentMarkingPolicyDocument();
         var canonical = TryReadString(question.CorrectAnswerJson);
-        var acceptedVariants = shortAnswerAcceptSynonyms is false
-            ? Array.Empty<string>()
-            : ParseSynonyms(question.AcceptedSynonymsJson);
+        // Every alternative the paper's printed key lists earns full credit; the Listening policy flag no
+        // longer switches them off (owner spec LIS-05, 21 Oct 2026). Unlisted synonyms and genuine
+        // misspellings are still never accepted.
+        var acceptedVariants = ParseSynonyms(question.AcceptedSynonymsJson);
 
         // Prefer LearnerAnswer (verbatim free-text). Fall back to
         // SelectedOption because the legacy MCQ field is reused for Part A
