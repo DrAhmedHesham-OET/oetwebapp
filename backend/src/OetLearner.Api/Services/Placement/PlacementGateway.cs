@@ -420,7 +420,7 @@ public sealed class PlacementGateway(
     {
         byte[]? clip = null;
         string? mime = null;
-        if (stage is "speaking" or "audio" or "all")
+        if (stage is "speaking" or "audio" or "opencode-audio" or "all")
         {
             var variant = audioCatalog.Snapshot().FirstOrDefault(v =>
                 string.Equals(v.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal)
