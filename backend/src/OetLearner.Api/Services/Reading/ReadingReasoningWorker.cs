@@ -1,3 +1,5 @@
+using OetLearner.Api.Services.Settings;
+
 namespace OetLearner.Api.Services.Reading;
 
 /// <summary>
@@ -26,7 +28,7 @@ public sealed class ReadingReasoningWorker(
             var delay = IdleDelay;
             try
             {
-                if (configuration.GetValue("Reading:Reasoning:Enabled", true))
+                if (configuration.GetValue("Reading:Reasoning:Enabled", true) && await AdminEnabledAsync(stoppingToken))
                 {
                     var report = await RunOnceAsync(stoppingToken);
                     if (report.Generated > 0 || report.Superseded > 0 || report.SourceReextractions > 0) delay = BusyDelay;
@@ -43,23 +45,48 @@ public sealed class ReadingReasoningWorker(
         }
     }
 
+    /// <summary>The admin switch (Admin > Settings > AI Gateway). Unreadable settings keep the built-in default (on).</summary>
+    private async Task<bool> AdminEnabledAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var settings = await scope.ServiceProvider.GetRequiredService<IRuntimeSettingsProvider>().GetAsync(ct);
+            return settings.AiGateway.ReadingReasoningEnabled;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Reading reasoning admin settings could not be read; using the built-in default.");
+            return true;
+        }
+    }
+
     public async Task<ReadingReasoningRunReport> RunOnceAsync(CancellationToken ct)
     {
         using var scope = scopeFactory.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<IReadingReasoningService>();
+        AiGatewaySettings gateway;
+        try { gateway = (await scope.ServiceProvider.GetRequiredService<IRuntimeSettingsProvider>().GetAsync(ct)).AiGateway; }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Reading reasoning admin settings could not be read; using the built-in defaults.");
+            gateway = new AiGatewaySettings(string.Empty, string.Empty, string.Empty, string.Empty, 0, 0, 0, 0, string.Empty, [], 0, 0, 0);
+        }
+
         var report = await service.RunAsync(
             new ReadingReasoningRunOptions(
                 PaperId: null,
                 MaxQuestions: configuration.GetValue("Reading:Reasoning:MaxQuestionsPerPass", 400),
                 Budget: TimeSpan.FromMinutes(configuration.GetValue("Reading:Reasoning:BudgetMinutes", 40)),
-                MaxParallel: configuration.GetValue("Reading:Reasoning:MaxParallel", 4),
-                // Owner decision 23 Oct 2026: the batch runs on the Claude subscription (the two Max accounts, spread by question)
-                // with Sonnet 5.5 at extra-high thinking. The feature's default route (reading.explanation.v1) lands on the
-                // `anthropic` API row, whose stored key Anthropic rejects, so the providers are always pinned.
-                Providers: configuration.GetValue("Reading:Reasoning:Providers", "writing-claude-sub,writing-claude-sub-2")
+                // Provider, model, effort and parallelism are admin settings (Admin > Settings > AI Gateway). Owner decision
+                // 23 Oct 2026: by default the Claude subscription (the two Max accounts, spread by question) with Sonnet 5.5 at
+                // extra-high thinking. The feature's default route (reading.explanation.v1) lands on the `anthropic` API row,
+                // whose stored key Anthropic rejects, so the providers are always pinned.
+                MaxParallel: gateway.ReadingReasoningMaxParallel,
+                Providers: gateway.ReadingReasoningProvidersCsv
                     .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries),
-                Model: configuration.GetValue("Reading:Reasoning:Model", "claude-sonnet-5-5"),
-                ThinkingEffort: configuration.GetValue("Reading:Reasoning:ThinkingEffort", "xhigh")),
+                Model: gateway.ReadingReasoningModel,
+                ThinkingEffort: gateway.ReadingReasoningEffort),
             ct);
         if (report.Generated > 0 || report.Superseded > 0 || report.SourceReextractions > 0)
         {

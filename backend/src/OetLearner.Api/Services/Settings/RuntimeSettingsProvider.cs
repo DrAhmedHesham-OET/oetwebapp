@@ -845,8 +845,21 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
                 ? r.AiToolExternalNetworkPerUserDailyCalls.Value
                 : (tool.ExternalNetworkPerUserDailyCalls >= 0 ? tool.ExternalNetworkPerUserDailyCalls : 200),
             ExternalNetworkTimeoutMilliseconds: PositiveOrDefault(r.AiToolExternalNetworkTimeoutMilliseconds, tool.ExternalNetworkTimeoutMilliseconds, 4000),
-            ExternalNetworkMaxResponseBytes: PositiveOrDefault(r.AiToolExternalNetworkMaxResponseBytes, tool.ExternalNetworkMaxResponseBytes, 65536));
+            ExternalNetworkMaxResponseBytes: PositiveOrDefault(r.AiToolExternalNetworkMaxResponseBytes, tool.ExternalNetworkMaxResponseBytes, 65536),
+            ClaudeMaxFallbackEnabled: r.AiProviderClaudeMaxFallbackEnabled ?? true,
+            ClaudeMaxFallbackModel: NullIfEmpty(r.AiProviderClaudeMaxFallbackModel) ?? AiGatewaySettings.DefaultClaudeMaxModel,
+            ClaudeMaxFallbackEffort: EffortOrDefault(r.AiProviderClaudeMaxFallbackEffort),
+            ClaudeMaxFallbackAccountsCsv: NullIfEmpty(r.AiProviderClaudeMaxFallbackAccountsCsv) ?? AiGatewaySettings.DefaultClaudeMaxAccountsCsv,
+            ReadingReasoningEnabled: r.ReadingReasoningEnabled ?? true,
+            ReadingReasoningProvidersCsv: NullIfEmpty(r.ReadingReasoningProvidersCsv) ?? AiGatewaySettings.DefaultClaudeMaxAccountsCsv,
+            ReadingReasoningModel: NullIfEmpty(r.ReadingReasoningModel) ?? AiGatewaySettings.DefaultClaudeMaxModel,
+            ReadingReasoningEffort: EffortOrDefault(r.ReadingReasoningEffort),
+            ReadingReasoningMaxParallel: r.ReadingReasoningMaxParallel is >= 1 and <= 16 ? r.ReadingReasoningMaxParallel.Value : 4);
     }
+
+    /// <summary>A stored effort the providers accept, else the owner's extra-high default.</summary>
+    private static string EffortOrDefault(string? stored)
+        => OetLearner.Api.Services.AiPipeline.AiPipelineEffort.Normalise(stored) ?? AiGatewaySettings.DefaultClaudeMaxEffort;
 
     private WritingSettings ResolveWriting(RuntimeSettingsRow r, WritingV2Options env)
         => new(

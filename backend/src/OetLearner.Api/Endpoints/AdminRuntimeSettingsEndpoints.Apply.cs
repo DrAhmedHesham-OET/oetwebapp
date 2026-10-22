@@ -590,6 +590,28 @@ public static partial class AdminRuntimeSettingsEndpoints
         if (TrySetNullableInt(d.AiToolExternalNetworkPerUserDailyCalls, v => row.AiToolExternalNetworkPerUserDailyCalls = v, "aiGateway.aiToolExternalNetworkPerUserDailyCalls", changed, min: 0, max: 1_000_000)) { }
         if (TrySetNullableInt(d.AiToolExternalNetworkTimeoutMilliseconds, v => row.AiToolExternalNetworkTimeoutMilliseconds = v, "aiGateway.aiToolExternalNetworkTimeoutMilliseconds", changed, min: 1, max: 60000)) { }
         if (TrySetNullableInt(d.AiToolExternalNetworkMaxResponseBytes, v => row.AiToolExternalNetworkMaxResponseBytes = v, "aiGateway.aiToolExternalNetworkMaxResponseBytes", changed, min: 1, max: 10_485_760)) { }
+
+        // Claude Max retry for a failed paid Anthropic API call, and the Reading reasoning batch. Blank clears to the built-in default.
+        if (TrySetNullableBool(d.ClaudeMaxFallbackEnabled, v => row.AiProviderClaudeMaxFallbackEnabled = v, "aiGateway.claudeMaxFallbackEnabled", changed)) { }
+        if (TrySetPlain(d.ClaudeMaxFallbackModel, v => row.AiProviderClaudeMaxFallbackModel = v, "aiGateway.claudeMaxFallbackModel", changed)) { }
+        RequireValidEffort(d.ClaudeMaxFallbackEffort, "aiGateway.claudeMaxFallbackEffort");
+        if (TrySetPlain(d.ClaudeMaxFallbackEffort, v => row.AiProviderClaudeMaxFallbackEffort = v, "aiGateway.claudeMaxFallbackEffort", changed)) { }
+        if (TrySetPlain(d.ClaudeMaxFallbackAccountsCsv, v => row.AiProviderClaudeMaxFallbackAccountsCsv = v, "aiGateway.claudeMaxFallbackAccountsCsv", changed)) { }
+        if (TrySetNullableBool(d.ReadingReasoningEnabled, v => row.ReadingReasoningEnabled = v, "aiGateway.readingReasoningEnabled", changed)) { }
+        if (TrySetPlain(d.ReadingReasoningProvidersCsv, v => row.ReadingReasoningProvidersCsv = v, "aiGateway.readingReasoningProvidersCsv", changed)) { }
+        if (TrySetPlain(d.ReadingReasoningModel, v => row.ReadingReasoningModel = v, "aiGateway.readingReasoningModel", changed)) { }
+        RequireValidEffort(d.ReadingReasoningEffort, "aiGateway.readingReasoningEffort");
+        if (TrySetPlain(d.ReadingReasoningEffort, v => row.ReadingReasoningEffort = v, "aiGateway.readingReasoningEffort", changed)) { }
+        if (TrySetNullableInt(d.ReadingReasoningMaxParallel, v => row.ReadingReasoningMaxParallel = v, "aiGateway.readingReasoningMaxParallel", changed, min: 1, max: 16)) { }
+    }
+
+    /// <summary>A typed effort must be one a provider accepts; blank clears to the default.</summary>
+    private static void RequireValidEffort(string? value, string key)
+    {
+        if (!string.IsNullOrWhiteSpace(value) && value != SecretMask
+            && !OetLearner.Api.Services.AiPipeline.AiPipelineEffort.IsValid(value))
+            throw new RuntimeSettingsValidationException(
+                $"{key} must be one of {string.Join(", ", OetLearner.Api.Services.AiPipeline.AiPipelineEffort.Allowed)}.");
     }
 
     private static void ApplyWriting(RuntimeSettingsRow row, RuntimeSettingsWritingUpdate? d,

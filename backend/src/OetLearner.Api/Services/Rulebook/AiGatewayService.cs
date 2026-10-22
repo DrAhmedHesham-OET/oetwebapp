@@ -147,8 +147,10 @@ public sealed class AiGatewayService(
     /// reached the <c>anthropic</c> API row fails at the provider (bad or revoked key, spent credit, open circuit, outage),
     /// the SAME request is repeated once on each Claude Max subscription account, so a dead API key never fails a job.
     /// Applies only to calls that did not pin a provider (the Writing/Speaking chains pin their hops and own their own
-    /// ordered failover, so Max is never tried twice), only on the platform's key, and never for audio. It writes no order
-    /// and changes no saved setting; the failed API attempt keeps its own usage row.
+    /// ordered failover, so Max is never tried twice), only on the platform's key, and never for audio. It is NEVER used for
+    /// a Writing or Speaking task (any feature code naming writing or speaking): those keep their saved flow (owner order
+    /// 2026-10-23). It writes no order and changes no saved setting; the failed API attempt keeps its own usage row. The
+    /// switch, model, effort and accounts are admin settings (Admin &gt; Settings &gt; AI Gateway).
     /// </summary>
     public async Task<AiGatewayResult> CompleteAsync(AiGatewayRequest request, CancellationToken ct = default)
     {
@@ -162,6 +164,7 @@ public sealed class AiGatewayService(
             && string.IsNullOrWhiteSpace(request.Provider)
             && request.AudioAttachments is not { Count: > 0 }
             && !ct.IsCancellationRequested
+            && !IsWritingOrSpeakingFeature(request.FeatureCode)
             && string.Equals(probe.ProviderCode, OetLearner.Api.Services.AiPipeline.AiPipelineDefaults.ClaudeApiProvider, StringComparison.OrdinalIgnoreCase))
         {
             var served = await TryClaudeMaxFallbackAsync(request, ct);
@@ -170,18 +173,34 @@ public sealed class AiGatewayService(
         }
     }
 
-    private const string ClaudeMaxFallbackModel = "claude-sonnet-5-5";
-    private const string ClaudeMaxFallbackEffort = "xhigh";
+    /// <summary>Writing and Speaking tasks (grading, review, OCR, model answers, live voice ...) never take the generic Max retry.</summary>
+    private static bool IsWritingOrSpeakingFeature(string? featureCode)
+        => !string.IsNullOrWhiteSpace(featureCode)
+           && (featureCode.Contains("writing", StringComparison.OrdinalIgnoreCase)
+               || featureCode.Contains("speaking", StringComparison.OrdinalIgnoreCase));
 
     private async Task<AiGatewayResult?> TryClaudeMaxFallbackAsync(AiGatewayRequest request, CancellationToken ct)
     {
         if (providerRegistry is null) return null;
-        var offset = 0;
-        foreach (var code in new[]
+
+        // Admin-configurable (Admin > Settings > AI Gateway); the built-in defaults apply when the settings cannot be read.
+        var cfg = new OetLearner.Api.Services.Settings.AiGatewaySettings(
+            string.Empty, string.Empty, string.Empty, string.Empty, 0, 0, 0, 0, string.Empty, [], 0, 0, 0);
+        if (settingsProvider is not null)
         {
-            OetLearner.Api.Services.AiPipeline.AiPipelineDefaults.MaxProvider,
-            OetLearner.Api.Services.AiPipeline.AiPipelineDefaults.MaxProvider2,
-        })
+            try { cfg = (await settingsProvider.GetAsync(ct)).AiGateway; }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger?.LogWarning(ex, "Claude Max retry settings could not be read; using the built-in defaults.");
+            }
+        }
+
+        if (!cfg.ClaudeMaxFallbackEnabled) return null;
+
+        var accounts = cfg.ClaudeMaxFallbackAccountsCsv
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var offset = 0;
+        foreach (var code in accounts)
         {
             offset += 100; // keeps (OperationId, AttemptNumber) unique across the failed API call and each Max attempt
             try
@@ -195,10 +214,11 @@ public sealed class AiGatewayService(
                     request with
                     {
                         Provider = code,
-                        // Owner order 2026-10-23: Sonnet 5.5 at extra-high thinking, never Opus. Thinking tokens count against max_tokens.
-                        Model = ClaudeMaxFallbackModel,
+                        // Owner order 2026-10-23: Sonnet 5.5 at extra-high thinking by default, never Opus (admin-set).
+                        // Thinking tokens count against max_tokens.
+                        Model = cfg.ClaudeMaxFallbackModel,
                         EnableExtendedThinking = true,
-                        ThinkingEffort = ClaudeMaxFallbackEffort,
+                        ThinkingEffort = cfg.ClaudeMaxFallbackEffort,
                         MaxTokens = Math.Max(request.MaxTokens ?? 0, 32_000),
                         AttemptNumberOffset = offset,
                     },

@@ -23896,6 +23896,21 @@ namespace OetLearner.Api.Data.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
+                    b.Property<string>("AiProviderClaudeMaxFallbackAccountsCsv")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("AiProviderClaudeMaxFallbackEffort")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<bool?>("AiProviderClaudeMaxFallbackEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("AiProviderClaudeMaxFallbackModel")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<int?>("AiProviderDefaultMaxTokens")
                         .HasColumnType("integer");
 
@@ -24481,6 +24496,24 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<string>("PublicWebBaseUrl")
                         .HasMaxLength(1024)
                         .HasColumnType("character varying(1024)");
+
+                    b.Property<string>("ReadingReasoningEffort")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<bool?>("ReadingReasoningEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("ReadingReasoningMaxParallel")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReadingReasoningModel")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("ReadingReasoningProvidersCsv")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
 
                     b.Property<string>("SecurityCountryAllowList")
                         .HasMaxLength(512)

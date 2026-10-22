@@ -361,6 +361,15 @@ public static partial class AdminRuntimeSettingsEndpoints
                 aiToolExternalNetworkPerUserDailyCalls = settings.AiGateway.ExternalNetworkPerUserDailyCalls,
                 aiToolExternalNetworkTimeoutMilliseconds = settings.AiGateway.ExternalNetworkTimeoutMilliseconds,
                 aiToolExternalNetworkMaxResponseBytes = settings.AiGateway.ExternalNetworkMaxResponseBytes,
+                claudeMaxFallbackEnabled = settings.AiGateway.ClaudeMaxFallbackEnabled,
+                claudeMaxFallbackModel = settings.AiGateway.ClaudeMaxFallbackModel,
+                claudeMaxFallbackEffort = settings.AiGateway.ClaudeMaxFallbackEffort,
+                claudeMaxFallbackAccountsCsv = settings.AiGateway.ClaudeMaxFallbackAccountsCsv,
+                readingReasoningEnabled = settings.AiGateway.ReadingReasoningEnabled,
+                readingReasoningProvidersCsv = settings.AiGateway.ReadingReasoningProvidersCsv,
+                readingReasoningModel = settings.AiGateway.ReadingReasoningModel,
+                readingReasoningEffort = settings.AiGateway.ReadingReasoningEffort,
+                readingReasoningMaxParallel = settings.AiGateway.ReadingReasoningMaxParallel,
             },
             writing = new
             {

@@ -120,6 +120,15 @@ public sealed class RuntimeSettingsAiGatewayUpdate
     public JsonElement? AiToolExternalNetworkPerUserDailyCalls { get; set; }
     public JsonElement? AiToolExternalNetworkTimeoutMilliseconds { get; set; }
     public JsonElement? AiToolExternalNetworkMaxResponseBytes { get; set; }
+    public JsonElement? ClaudeMaxFallbackEnabled { get; set; }
+    public string? ClaudeMaxFallbackModel { get; set; }
+    public string? ClaudeMaxFallbackEffort { get; set; }
+    public string? ClaudeMaxFallbackAccountsCsv { get; set; }
+    public JsonElement? ReadingReasoningEnabled { get; set; }
+    public string? ReadingReasoningProvidersCsv { get; set; }
+    public string? ReadingReasoningModel { get; set; }
+    public string? ReadingReasoningEffort { get; set; }
+    public JsonElement? ReadingReasoningMaxParallel { get; set; }
 }
 
 /// <summary>Writing module V2 feature flags + coach/queue/OCR tunables (Wave 2).</summary>

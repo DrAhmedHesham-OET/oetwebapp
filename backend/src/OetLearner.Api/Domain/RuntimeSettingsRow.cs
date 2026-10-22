@@ -356,6 +356,19 @@ public class RuntimeSettingsRow
     public int? AiToolExternalNetworkTimeoutMilliseconds { get; set; }
     public int? AiToolExternalNetworkMaxResponseBytes { get; set; }
 
+    // Claude Max retry for a failed paid Anthropic API call (owner directive 2026-10-23). Null = built-in default.
+    public bool? AiProviderClaudeMaxFallbackEnabled { get; set; }
+    [MaxLength(128)] public string? AiProviderClaudeMaxFallbackModel { get; set; }
+    [MaxLength(16)] public string? AiProviderClaudeMaxFallbackEffort { get; set; }
+    [MaxLength(256)] public string? AiProviderClaudeMaxFallbackAccountsCsv { get; set; }
+
+    // Reading "Source Evidence & Reasoning" batch (ai-worker). Null = built-in default.
+    public bool? ReadingReasoningEnabled { get; set; }
+    [MaxLength(256)] public string? ReadingReasoningProvidersCsv { get; set; }
+    [MaxLength(128)] public string? ReadingReasoningModel { get; set; }
+    [MaxLength(16)] public string? ReadingReasoningEffort { get; set; }
+    public int? ReadingReasoningMaxParallel { get; set; }
+
     // ── Writing module V2 (Wave 2) ─────────────────────────────────
     // Feature flags + coach/queue/OCR tunables. GcvApiKey is the only secret.
     // TessdataPath + V2Seeder.Enabled stay env-only (excluded).

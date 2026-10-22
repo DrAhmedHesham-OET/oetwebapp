@@ -691,7 +691,22 @@ public sealed record AiGatewaySettings(
     IReadOnlyList<string> AllowedExternalHosts,
     int ExternalNetworkPerUserDailyCalls,
     int ExternalNetworkTimeoutMilliseconds,
-    int ExternalNetworkMaxResponseBytes);
+    int ExternalNetworkMaxResponseBytes,
+    bool ClaudeMaxFallbackEnabled = true,
+    string ClaudeMaxFallbackModel = AiGatewaySettings.DefaultClaudeMaxModel,
+    string ClaudeMaxFallbackEffort = AiGatewaySettings.DefaultClaudeMaxEffort,
+    string ClaudeMaxFallbackAccountsCsv = AiGatewaySettings.DefaultClaudeMaxAccountsCsv,
+    bool ReadingReasoningEnabled = true,
+    string ReadingReasoningProvidersCsv = AiGatewaySettings.DefaultClaudeMaxAccountsCsv,
+    string ReadingReasoningModel = AiGatewaySettings.DefaultClaudeMaxModel,
+    string ReadingReasoningEffort = AiGatewaySettings.DefaultClaudeMaxEffort,
+    int ReadingReasoningMaxParallel = 4)
+{
+    /// <summary>Owner order 2026-10-23: Claude Max side work runs Sonnet 5.5 at extra-high thinking, never Opus.</summary>
+    public const string DefaultClaudeMaxModel = "claude-sonnet-5-5";
+    public const string DefaultClaudeMaxEffort = "xhigh";
+    public const string DefaultClaudeMaxAccountsCsv = "writing-claude-sub,writing-claude-sub-2";
+}
 
 /// <summary>
 /// Writing module V2 feature flags + coach/queue/OCR tunables (DB-over-env

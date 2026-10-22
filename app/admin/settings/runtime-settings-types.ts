@@ -330,6 +330,15 @@ export interface AiGatewaySettings {
   aiToolExternalNetworkPerUserDailyCalls: number | null;
   aiToolExternalNetworkTimeoutMilliseconds: number | null;
   aiToolExternalNetworkMaxResponseBytes: number | null;
+  claudeMaxFallbackEnabled: boolean | null;
+  claudeMaxFallbackModel: string;
+  claudeMaxFallbackEffort: string;
+  claudeMaxFallbackAccountsCsv: string;
+  readingReasoningEnabled: boolean | null;
+  readingReasoningProvidersCsv: string;
+  readingReasoningModel: string;
+  readingReasoningEffort: string;
+  readingReasoningMaxParallel: number | null;
 }
 
 export interface WritingSettings {
