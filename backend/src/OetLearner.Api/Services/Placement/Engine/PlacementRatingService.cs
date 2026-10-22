@@ -1460,6 +1460,12 @@ public sealed class PlacementRatingService(
         {
             return new RatingFailure("ubag_output_limit", "The model spent its whole output budget before it answered.", true, false);
         }
+        // OpenCode streaming faults ("OpenCode returned no answer or tool calls.", "... stream ended before completion.") are fixed
+        // strings that never carry a response body or a credential, so the sentence itself is the diagnosis.
+        if (ex is InvalidOperationException && message.StartsWith("OpenCode ", StringComparison.Ordinal))
+        {
+            return new RatingFailure("ubag_provider_reply", message.Length > 160 ? message.Substring(0, 160) : message, true, false);
+        }
         if (ex is JsonException)
         {
             return new RatingFailure("ubag_bad_reply", "UBAG answered with a body that could not be read.", true, true);
