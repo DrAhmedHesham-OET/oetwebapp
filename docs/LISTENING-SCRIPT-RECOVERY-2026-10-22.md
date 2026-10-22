@@ -85,7 +85,7 @@ Independent checks beyond the second recogniser:
 - **Alignment.** Each stored section was aligned with Whisper's reading of the same audio. Across the 28 sections compared there is **one** run of 10 or more transcript words that Whisper did not hear (Atlas 10 Part B, "Now look at question 30 you hear a surgeon talking to a member of his", inside a stretch where Whisper itself looped); no unexplained omission was found (the long Whisper-only runs are Whisper repeating itself).
 - **Atlas 10 legacy transcript.** The 13-page file in the folder ("Jahshan Practice Test 5 - Full Audio Script", 4,163 words) is the transcript of Atlas 10's recordings: 92%, 90% and 93% of the stored words of A2, C1 and C2 appear in it in order (A1 78% and B 77% are lower because the legacy omits the announcer's lines). About 91% of the legacy's words appear in our transcript. The legacy file carries another publisher's brand and is **not** used as the script.
 - **Atlas 14 and 15 web printouts** (E2Language, partial human transcripts of Part C): 77% to 87% of their words appear in order in our Part C transcripts (the printouts are two-column PDFs, so the comparison is noisy).
-- **Where the two recognisers disagree.** `Uncertain words - where the two recognisers disagree.csv` lists 81 places (7 numbers, 14 names, 60 other words) to check by ear. The writing model marked almost none of its own doubts (`[?]` appears once).
+- **Where the two recognisers disagree.** `Uncertain words - where the two recognisers disagree.csv` lists 86 places (7 numbers, 20 names, 59 other words) to check by ear. The writing model marked almost none of its own doubts (`[?]` appears once).
 
 ## 7. Grading and the approved alternatives
 
@@ -125,7 +125,7 @@ Total estimated USD 9.57.
 
 - Open each of Atlas 10 to 15: Show Script on a separate Part A, B and C review shows only that part; a full exam shows all three; one Show Script control, one audio player.
 - Each per-part PDF opens, its text is selectable and searchable, speaker labels read `Doctor:` / `Patient:` / `Narrator:`.
-- Listen to the 81 places in the "Uncertain words" file, and to one Part B of Atlas 12 to confirm the extracts start "You hear ..." with no question number.
+- Listen to the 86 places in the "Uncertain words" file, and to one Part B of Atlas 12 to confirm the extracts start "You hear ..." with no question number.
 - Atlas 8: the first line of Part A is the Robert Miller consultation, no "Practice Test 2" heading. Atlas 9: Part C shows extract C1 only.
 - On a phone: no sideways scrolling in the review.
 
@@ -135,4 +135,4 @@ Code: `gh workflow run production-deploy.yml -f sha=<previous-sha>`. Data: store
 
 Where to look: `AuditEvents` actions `listening.script.transcribe_run | _draft | _call | _crosscheck | _rejected`, `listening.script.audio_audit`, `listening.whisper.piece_text | piece_call`, `listening.script.corrected`, `listening.script.pdf_rendered`, `listening.integrity.snapshot`; usage in `AiUsageRecords` where `FeatureCode = 'admin.listening.script_transcribe'`.
 
-Releases: `0a1bb0edc` (Whisper pieces, Gemini 404 hop), `674c6a057` (key-change reset, structure checks, lite-to-full upgrade), `15e9c320b` (Part B honesty fix, sentence-loop guard), `2cef8c856` (20-minute probe, model-id fix), `d52c0b076` (undecodable piece fallback), `a6201a3ca` (short pause cues).
+Releases: `0a1bb0edc` (Whisper pieces, Gemini 404 hop), `674c6a057` (key-change reset, structure checks, lite-to-full upgrade), `15e9c320b` (Part B honesty fix, sentence-loop guard), `2cef8c856` (20-minute probe, model-id fix), `d52c0b076` (undecodable piece fallback), `a6201a3ca` (short pause cues), `0a9375ccb` (Part B extract headings by position for a recording that does not announce its questions), `02737cfdf` (a lite draft stands when the better model cannot rewrite a section).
