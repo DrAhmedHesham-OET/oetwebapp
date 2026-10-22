@@ -128,8 +128,10 @@ public sealed class ListeningScriptTranscriptionService(
     /// 3 (22 Oct 2026, evening) = the instruction is unchanged and the allowances start again. Revision 2 had spent them on
     /// passes the quota refused and on storing a lite transcript over itself, so five papers stood at "six runs" and two
     /// Part B sections at "six calls" while a full model could answer: no lite transcript was ever rewritten after 07:15 UTC.
+    /// 4 (23 Oct 2026) = the instruction is unchanged; the owner's key is paid, so a transcript written by any model other than
+    /// the provider row's own (3.8 Flash) is written again by it, and the allowances start again for that.
     /// </remarks>
-    internal const int PromptRevision = 3;
+    internal const int PromptRevision = 4;
 
     /// <summary>
     /// Drafts and cross-checks written under this revision or a later one are reused (each is checked again by today's
@@ -216,11 +218,12 @@ public sealed class ListeningScriptTranscriptionService(
         // A transcript a "lite" model wrote (the only model with quota that day) is written again as soon as a full model
         // can answer; while none can, those papers are left alone.
         var fullModel = await transcriber.HasFullModelAsync(ct);
+        var preferred = await transcriber.PreferredModelAsync(ct);
         var needing = new List<string>();
         foreach (var asset in assets.OrderBy(a => a.PaperId, StringComparer.Ordinal))
         {
             var text = ListeningScriptRepairService.ReadAssetText(asset.Json, asset.Id);
-            if (StillNeedsTranscript(text, asset.CreatedAt, now, fullModel) && !needing.Contains(asset.PaperId))
+            if (StillNeedsTranscript(text, asset.CreatedAt, now, fullModel, preferred) && !needing.Contains(asset.PaperId))
             {
                 needing.Add(asset.PaperId);
             }
@@ -318,8 +321,17 @@ public sealed class ListeningScriptTranscriptionService(
     }
 
     /// <summary>The paper's text needs a transcript (<see cref="NeedsTranscript"/>), or is one a lite model wrote and a full model can now replace.</summary>
-    private static bool StillNeedsTranscript(string? text, DateTimeOffset assetCreatedAt, DateTimeOffset now, bool fullModelAvailable)
-        => NeedsTranscript(text, assetCreatedAt, now) is not null || (fullModelAvailable && WrittenByLiteModel(text));
+    private static bool StillNeedsTranscript(
+        string? text, DateTimeOffset assetCreatedAt, DateTimeOffset now, bool fullModelAvailable, string? preferredModel)
+        => NeedsTranscript(text, assetCreatedAt, now) is not null
+            || (fullModelAvailable && WrittenByLiteModel(text))
+            || (preferredModel is not null && WrittenByOtherModel(text, preferredModel));
+
+    /// <summary>True for a stored transcript whose header names a model other than the preferred one among its writers.</summary>
+    internal static bool WrittenByOtherModel(string? text, string preferredModel)
+        => ListeningScriptMarkers.ReadHeaderValue(text, "model") is { } models
+            && models.Split('+', StringSplitOptions.RemoveEmptyEntries)
+                .Any(m => !string.Equals(GeminiAudioTranscriber.Canonical(m), preferredModel, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>True for a stored transcript whose header names a "lite" model among its writers.</summary>
     internal static bool WrittenByLiteModel(string? text)
@@ -424,7 +436,8 @@ public sealed class ListeningScriptTranscriptionService(
         previousCharacters = previousText.Length;
         previousSha = previousText.Length == 0 ? null : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(previousText)));
         var fullModelAtStart = await transcriber.HasFullModelAsync(ct);
-        if (!StillNeedsTranscript(previousText, scriptAsset.CreatedAt, clock.GetUtcNow(), fullModelAtStart))
+        var preferredAtStart = await transcriber.PreferredModelAsync(ct);
+        if (!StillNeedsTranscript(previousText, scriptAsset.CreatedAt, clock.GetUtcNow(), fullModelAtStart, preferredAtStart))
         {
             return await EndAsync("skipped", "script_already_usable");
         }
@@ -522,7 +535,7 @@ public sealed class ListeningScriptTranscriptionService(
             .FirstOrDefaultAsync(ct);
         // (Our own earlier transcript, replaced by a better one, still "needs a transcript" here by the same test as at the start.)
         var currentText = ListeningScriptRepairService.ReadAssetText(currentJson, scriptAsset.Id);
-        if (!StillNeedsTranscript(currentText, scriptAsset.CreatedAt, clock.GetUtcNow(), fullModelAtStart))
+        if (!StillNeedsTranscript(currentText, scriptAsset.CreatedAt, clock.GetUtcNow(), fullModelAtStart, preferredAtStart))
         {
             return await EndAsync("skipped", "script_changed_during_run");
         }
@@ -628,7 +641,8 @@ public sealed class ListeningScriptTranscriptionService(
 
         // A draft a lite model wrote is set aside while a full model can answer: the section is transcribed again.
         var setAsideLite = await transcriber.HasFullModelAsync(ct);
-        var draft = await FindDraftAsync(paperId, item.Code, sha, setAsideLite, ct);
+        var preferredModel = await transcriber.PreferredModelAsync(ct);
+        var draft = await FindDraftAsync(paperId, item.Code, sha, setAsideLite, preferredModel, ct);
         var callsMade = 0;
         var billedMade = 0;
         string? failure = null;
@@ -670,9 +684,9 @@ public sealed class ListeningScriptTranscriptionService(
 
         // The better model could not write the section (its quota is spent, it is overloaded, the call limit was reached on
         // an earlier day's attempts): the lite draft that passed every check stands rather than the section failing.
-        if (draft is null && setAsideLite)
+        if (draft is null && (setAsideLite || preferredModel is not null))
         {
-            draft = await FindDraftAsync(paperId, item.Code, sha, setAsideLiteDrafts: false, ct);
+            draft = await FindDraftAsync(paperId, item.Code, sha, setAsideLiteDrafts: false, preferredModel: null, ct);
             if (draft is not null) fatal = false;
         }
 
@@ -1253,7 +1267,8 @@ public sealed class ListeningScriptTranscriptionService(
 
     // ── Audit trail ─────────────────────────────────────────────────────────
 
-    private async Task<SectionDraft?> FindDraftAsync(string paperId, string code, string sha, bool setAsideLiteDrafts, CancellationToken ct)
+    private async Task<SectionDraft?> FindDraftAsync(
+        string paperId, string code, string sha, bool setAsideLiteDrafts, string? preferredModel, CancellationToken ct)
     {
         var resourceId = $"{paperId}:{code}";
         var rows = await db.AuditEvents.AsNoTracking()
@@ -1269,6 +1284,8 @@ public sealed class ListeningScriptTranscriptionService(
                 && draft.Revision >= MinReusableRevision
                 && draft.Revision <= PromptRevision
                 && !(setAsideLiteDrafts && GeminiAudioTranscriber.IsLite(draft.Model))
+                && !(preferredModel is not null
+                    && !string.Equals(GeminiAudioTranscriber.Canonical(draft.Model), preferredModel, StringComparison.OrdinalIgnoreCase))
                 && string.Equals(draft.AudioSha256, sha, StringComparison.OrdinalIgnoreCase)
                 && Validate(
                     code,

@@ -76,6 +76,12 @@ public interface IGeminiAudioTranscriber
     /// </summary>
     Task<bool> HasFullModelAsync(CancellationToken ct);
 
+    /// <summary>
+    /// The provider row's own model when it is a full model whose quota is not marked spent, else null. A transcript written
+    /// by any other model is written again by this one (the owner's chosen model, on a funded key).
+    /// </summary>
+    Task<string?> PreferredModelAsync(CancellationToken ct);
+
     Task<GeminiAudioTranscript> TranscribeAsync(
         byte[] audio, string mimeType, string instruction, string? modelOverride, CancellationToken ct);
 }
@@ -153,6 +159,17 @@ public sealed class GeminiAudioTranscriber(
         }
 
         return false;
+    }
+
+    public async Task<string?> PreferredModelAsync(CancellationToken ct)
+    {
+        var key = await registry.GetPlatformKeyAsync(Provider, ct);
+        if (string.IsNullOrWhiteSpace(key)) return null;
+        ResetWhenKeyChanged(key);
+
+        var row = await registry.FindByCodeAsync(Provider, ct);
+        var primary = Canonical(string.IsNullOrWhiteSpace(row?.DefaultModel) ? DefaultModel : row!.DefaultModel);
+        return !IsLite(primary) && !IsExhausted(primary) ? primary : null;
     }
 
     /// <summary>A "lite" model is the cheapest, least careful tier: usable for a transcript, never preferred.</summary>
