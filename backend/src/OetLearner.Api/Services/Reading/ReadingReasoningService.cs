@@ -318,7 +318,15 @@ public sealed class ReadingReasoningService(
                 if (current is { Status: ReadingReasoningStatus.Validated })
                 {
                     // Text an administrator wrote or approved is never replaced automatically; only generated text follows the paper.
-                    if (current.ReviewedByUserId is null && current.PromptVersion != ReadingReasoningPrompts.PromptVersion)
+                    if (current.ReviewedByUserId is null && HasDefect(current))
+                    {
+                        // Generated text that shows a label, meta-commentary or letter-spaced quotation is withdrawn and written again.
+                        Supersede(current, "defect_found", now);
+                        counters.Superseded++;
+                        changed = true;
+                        current = null;
+                    }
+                    else if (current.ReviewedByUserId is null && current.PromptVersion != ReadingReasoningPrompts.PromptVersion)
                     {
                         // Written by an earlier version of the prompt and checks: generate it again under the current ones.
                         Supersede(current, "prompt_changed", now);
@@ -427,7 +435,15 @@ public sealed class ReadingReasoningService(
             draft = ReadingReasoningPrompts.ParseDraft(result.Completion);
             if (draft is not null) draft = ReadingReasoningPrompts.Clean(draft);
 
-            if (draft is null)
+            if (draft is null && ReadingReasoningPrompts.ReportsInsufficientText(result.Completion))
+            {
+                verdict = new ReadingReasoningVerdict(
+                    false,
+                    "source_text_incomplete",
+                    "The paper text read for this part does not contain the passage this question relies on.",
+                    null);
+            }
+            else if (draft is null)
             {
                 verdict = new ReadingReasoningVerdict(false, "unreadable_reply", "The reply was not the requested JSON object with all four fields.", null);
             }
@@ -643,6 +659,13 @@ public sealed class ReadingReasoningService(
         row.GeneratedAt = now;
         row.UpdatedAt = now;
     }
+
+    private static bool HasDefect(ReadingQuestionReasoning row)
+        => ReadingReasoningText.HasGeneratorMarks(row.SourceReference)
+           || ReadingReasoningText.HasGeneratorMarks(row.Meaning)
+           || ReadingReasoningText.HasGeneratorMarks(row.WhyCorrect)
+           || ReadingReasoningText.HasGeneratorMarks(row.WhyNotOthers)
+           || ReadingReasoningText.LooksLetterSpaced(row.SourceEvidence);
 
     private static void Supersede(ReadingQuestionReasoning row, string reason, DateTimeOffset now)
     {

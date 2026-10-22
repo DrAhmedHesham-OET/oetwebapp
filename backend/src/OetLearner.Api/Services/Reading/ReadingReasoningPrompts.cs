@@ -63,7 +63,7 @@ public static class ReadingReasoningPrompts
     public const string SupportTemplateId = "reading.reasoning-check.v1";
 
     /// <summary>Version stamped on every stored row; bump when the prompt or the validator rules change meaningfully.</summary>
-    public const string PromptVersion = "reading-reasoning-2026-10-23.1";
+    public const string PromptVersion = "reading-reasoning-2026-10-23.2";
 
     private const int MaxSourceCharacters = 60_000;
 
@@ -121,7 +121,8 @@ public static class ReadingReasoningPrompts
         sb.AppendLine("- Quote only wording that appears in the exam text above. Keep every word and punctuation mark as printed; do not shorten it inside a sentence or reword it.");
         sb.AppendLine("- The PDF text layer sometimes runs words together (\"thepharmacological\") or spaces letters apart (\"T r ea tmen t\"). Write the quotation as it should read, with normal spacing: the check compares letters and digits only, so correct spacing is always accepted.");
         sb.AppendLine("- Write plain prose for a candidate. Do not cite rule ids (such as R05.1), do not add labels like 'advisory' or 'AI-generated', and do not mention page numbers.");
-        sb.AppendLine("- Never write 'printed key', 'answer key' or 'official key', and never refer to a key. Never mention AI or a model.");
+        sb.AppendLine("- Never write 'printed key', 'answer key' or 'official key', and never refer to a key. Never mention AI or a model, an extraction, a text layer or OCR.");
+        sb.AppendLine("- If the exam text above does not contain the passage this question relies on, do not explain the problem and do not guess: reply with exactly {\"insufficientText\": true}.");
         sb.AppendLine("- Never give the answer letter or the answer word as the whole explanation.");
         sb.AppendLine("- Plain, confident British English a candidate can learn from. No filler such as 'because this is in the text'.");
         if (!string.IsNullOrWhiteSpace(retryHint))
@@ -161,6 +162,11 @@ public static class ReadingReasoningPrompts
                 ? null
                 : ReadingReasoningText.StripGeneratorMarks(draft.WhyNotOthers),
         };
+
+    /// <summary>The model's agreed signal that the exam text lacks the passage the question relies on.</summary>
+    public static bool ReportsInsufficientText(string? completion)
+        => !string.IsNullOrWhiteSpace(completion)
+           && Regex.IsMatch(completion, "\"insufficientText\"\\s*:\\s*true", RegexOptions.IgnoreCase);
 
     public static ReadingReasoningDraft? ParseDraft(string? completion)
     {

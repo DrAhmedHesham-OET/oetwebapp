@@ -216,6 +216,14 @@ public static class ReadingReasoningText
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex AdvisoryWord = new(@"\badvisory\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex BareRuleId = new(@"\bR\d{2}\.\d+\b", RegexOptions.Compiled);
+    private static readonly Regex GroundedInRule = new(
+        @"(?:\b(?:this|it)\s+is\s+)?\b(?:grounded\s+in|based\s+on|per|see|under|applying|applies)\s+R\d{2}\.\d+(?:\s*(?:,|and|&)\s*R?\d{2}\.\d+)*\s*[.;,]?",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    /// <summary>The model talking about its own input instead of the paper ("the supplied extraction", "cannot be provided").</summary>
+    private static readonly Regex MetaWording = new(
+        @"\b(?:extraction|extracted\s+text|text\s+layer|supplied\s+(?:text|excerpt|extraction)|cannot\s+be\s+provided|without\s+inventing|OCR|garbled)\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>
     /// Removes what a grounded prompt makes a model add and a candidate must never see: rule ids such as "(R05.1)" and
@@ -225,6 +233,8 @@ public static class ReadingReasoningText
     {
         if (string.IsNullOrWhiteSpace(text)) return string.Empty;
         var cleaned = RuleIdMark.Replace(text, string.Empty);
+        cleaned = GroundedInRule.Replace(cleaned, " ");
+        cleaned = BareRuleId.Replace(cleaned, string.Empty);
         cleaned = GeneratorMark.Replace(cleaned, " ");
         cleaned = Whitespace.Replace(cleaned, " ").Trim();
         return cleaned.TrimStart(':', '-', '–', '—', ' ');
@@ -233,7 +243,8 @@ public static class ReadingReasoningText
     /// <summary>True if the text still carries a rule id or an advisory / AI-generated label.</summary>
     public static bool HasGeneratorMarks(string? text)
         => !string.IsNullOrWhiteSpace(text)
-           && (RuleIdMark.IsMatch(text) || BareRuleId.IsMatch(text) || GeneratorMark.IsMatch(text) || AdvisoryWord.IsMatch(text));
+           && (RuleIdMark.IsMatch(text) || BareRuleId.IsMatch(text) || GeneratorMark.IsMatch(text) || AdvisoryWord.IsMatch(text)
+               || MetaWording.IsMatch(text));
 
     /// <summary>Letters and digits only: lets a quotation match a text layer that runs words together or spaces letters apart.</summary>
     public static string CompactAlphanumeric(string normalised)

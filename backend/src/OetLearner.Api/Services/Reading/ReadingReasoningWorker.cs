@@ -46,9 +46,9 @@ public sealed class ReadingReasoningWorker(
         var report = await service.RunAsync(
             new ReadingReasoningRunOptions(
                 PaperId: null,
-                MaxQuestions: configuration.GetValue("Reading:Reasoning:MaxQuestionsPerPass", 240),
-                Budget: TimeSpan.FromMinutes(configuration.GetValue("Reading:Reasoning:BudgetMinutes", 35)),
-                MaxParallel: configuration.GetValue("Reading:Reasoning:MaxParallel", 4),
+                MaxQuestions: configuration.GetValue("Reading:Reasoning:MaxQuestionsPerPass", 400),
+                Budget: TimeSpan.FromMinutes(configuration.GetValue("Reading:Reasoning:BudgetMinutes", 40)),
+                MaxParallel: configuration.GetValue("Reading:Reasoning:MaxParallel", 8),
                 // The feature's default route (reading.explanation.v1) lands on the `anthropic` row, whose stored key Anthropic
                 // rejects (22 Oct 2026). The batch is pinned to a working paid row instead; set the key empty to use the default route.
                 Provider: configuration.GetValue("Reading:Reasoning:Provider", "openai-platform"),
