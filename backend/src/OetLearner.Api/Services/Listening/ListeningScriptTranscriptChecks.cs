@@ -136,6 +136,28 @@ public static class ListeningScriptTranscriptChecks
         return total == 0 ? 0d : (double)labelled / total;
     }
 
+    /// <summary>
+    /// The speaker turns of a section: each non-cue line that opens with a speaker label, with its speaker and spoken words.
+    /// A section a model wrote as ONE long narrator line has one turn, however many people speak in it.
+    /// </summary>
+    public static IReadOnlyList<(string Speaker, int Words)> Turns(string? text)
+    {
+        var turns = new List<(string Speaker, int Words)>();
+        if (string.IsNullOrWhiteSpace(text)) return turns;
+
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || (line.StartsWith('[') && line.EndsWith(']'))) continue;
+
+            var colon = line.IndexOf(':');
+            if (colon <= 0 || !LabelledLine.IsMatch(line)) continue;
+            turns.Add((line[..colon].Trim(), CountWords(line[(colon + 1)..])));
+        }
+
+        return turns;
+    }
+
     public static bool ContainsPhrase(IReadOnlyList<string> haystack, IReadOnlyList<string> needle)
     {
         if (needle.Count == 0 || needle.Count > haystack.Count) return false;

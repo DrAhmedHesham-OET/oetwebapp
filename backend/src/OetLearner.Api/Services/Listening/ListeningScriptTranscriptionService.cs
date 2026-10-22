@@ -117,18 +117,30 @@ public sealed class ListeningScriptTranscriptionService(
     ILogger<ListeningScriptTranscriptionService> logger) : IListeningScriptTranscriptionService
 {
     /// <summary>
-    /// Bump when the instruction below changes. A completed section is reused only for the same revision, and the call
-    /// counters restart, so a better prompt re-transcribes without touching the old drafts.
+    /// Bump when the instruction below changes. The call counters restart under a new revision; drafts of earlier revisions
+    /// are reused (see <see cref="MinReusableRevision"/>), so a better prompt costs nothing for audio already transcribed.
     /// </summary>
-    internal const int PromptRevision = 1;
+    /// <remarks>
+    /// 2 (22 Oct 2026) = the instruction asks for cues on their own line, paragraphs inside a long turn and every Part B
+    /// announcement as its own line; the call counters start again (Atlas Sample Test 12 Part B had used all six calls of
+    /// revision 1 without one acceptable answer).
+    /// </remarks>
+    internal const int PromptRevision = 2;
+
+    /// <summary>
+    /// Drafts and cross-checks written under this revision or a later one are reused (each is checked again by today's
+    /// rules), so a new prompt revision resets the counters without paying for audio that was already transcribed.
+    /// </summary>
+    internal const int MinReusableRevision = 1;
 
     /// <summary>
     /// Bump when the checks a transcript must pass before it is stored get stricter. A stored transcript below this
     /// revision is checked again (its drafts are reused, so no Gemini call is repeated) and re-stored.
     /// 1 = Gemini transcript, Part A answer coverage; 2 = adds the Whisper cross-read as a requirement, the word-count
-    /// ratio, and the Part B headings check.
+    /// ratio, and the Part B headings check; 3 = adds the structure checks (a Part A consultation written as one narrator
+    /// line was stored on 22 Oct 2026) and cues on their own line.
     /// </summary>
-    internal const int VerificationRevision = 2;
+    internal const int VerificationRevision = 3;
 
     // The label is part of an AI operation's identity, so it follows the revision: a new prompt is a new operation.
     internal static readonly string PromptVersionLabel = $"lst-transcribe.v{PromptRevision}";
@@ -141,6 +153,7 @@ public sealed class ListeningScriptTranscriptionService(
     internal const string CallAction = "listening.script.transcribe_call";
     internal const string CrossCheckAction = "listening.script.transcribe_crosscheck";
     internal const string RunAction = "listening.script.transcribe_run";
+    internal const string RejectedAction = "listening.script.transcribe_rejected";
 
     /// <summary>Gemini calls the provider answered (a transcript, or one the checks rejected) allowed per section and revision.</summary>
     internal const int MaxCallsPerSection = 6;
@@ -170,6 +183,12 @@ public sealed class ListeningScriptTranscriptionService(
     /// <summary>... or when fewer than this share of Part A's authored answers are heard in it.</summary>
     internal const double MinAnswerCoverageToStore = 0.60;
 
+    /// <summary>A Part A consultation is a conversation: no turn averages more words than this (the real ones average 40 to 60).</summary>
+    internal const int MaxWordsPerPartATurn = 150;
+
+    /// <summary>Part B is six short exchanges with the announcer's lines between them: far more turns than this (the real ones have 40 or more).</summary>
+    internal const int MinTurnsInPartB = 12;
+
     private const int MaxInlineAudioBytes = 14 * 1024 * 1024;
 
     // ── Candidates ──────────────────────────────────────────────────────────
@@ -186,11 +205,15 @@ public sealed class ListeningScriptTranscriptionService(
             .ToListAsync(ct);
 
         var now = clock.GetUtcNow();
+
+        // A transcript a "lite" model wrote (the only model with quota that day) is written again as soon as a full model
+        // can answer; while none can, those papers are left alone.
+        var fullModel = await transcriber.HasFullModelAsync(ct);
         var needing = new List<string>();
         foreach (var asset in assets.OrderBy(a => a.PaperId, StringComparer.Ordinal))
         {
             var text = ListeningScriptRepairService.ReadAssetText(asset.Json, asset.Id);
-            if (NeedsTranscript(text, asset.CreatedAt, now) is not null && !needing.Contains(asset.PaperId))
+            if (StillNeedsTranscript(text, asset.CreatedAt, now, fullModel) && !needing.Contains(asset.PaperId))
             {
                 needing.Add(asset.PaperId);
             }
@@ -287,6 +310,15 @@ public sealed class ListeningScriptTranscriptionService(
         }
     }
 
+    /// <summary>The paper's text needs a transcript (<see cref="NeedsTranscript"/>), or is one a lite model wrote and a full model can now replace.</summary>
+    private static bool StillNeedsTranscript(string? text, DateTimeOffset assetCreatedAt, DateTimeOffset now, bool fullModelAvailable)
+        => NeedsTranscript(text, assetCreatedAt, now) is not null || (fullModelAvailable && WrittenByLiteModel(text));
+
+    /// <summary>True for a stored transcript whose header names a "lite" model among its writers.</summary>
+    internal static bool WrittenByLiteModel(string? text)
+        => ListeningScriptMarkers.ReadHeaderValue(text, "model") is { } models
+            && models.Split('+', StringSplitOptions.RemoveEmptyEntries).Any(GeminiAudioTranscriber.IsLite);
+
     /// <summary>
     /// Why a paper's cached script text is not a usable script, or null when it is (or is already a transcript that
     /// passed the current checks). Real scripts that merely read badly are the repair worker's concern and are never
@@ -372,7 +404,8 @@ public sealed class ListeningScriptTranscriptionService(
         var previousText = ListeningScriptRepairService.ReadAssetText(paper.ExtractedTextJson, scriptAsset.Id) ?? string.Empty;
         previousCharacters = previousText.Length;
         previousSha = previousText.Length == 0 ? null : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(previousText)));
-        if (NeedsTranscript(previousText, scriptAsset.CreatedAt, clock.GetUtcNow()) is null)
+        var fullModelAtStart = await transcriber.HasFullModelAsync(ct);
+        if (!StillNeedsTranscript(previousText, scriptAsset.CreatedAt, clock.GetUtcNow(), fullModelAtStart))
         {
             return await EndAsync("skipped", "script_already_usable");
         }
@@ -470,7 +503,9 @@ public sealed class ListeningScriptTranscriptionService(
             .Where(p => p.Id == paperId)
             .Select(p => p.ExtractedTextJson)
             .FirstOrDefaultAsync(ct);
-        if (NeedsTranscript(ListeningScriptRepairService.ReadAssetText(currentJson, scriptAsset.Id), scriptAsset.CreatedAt, clock.GetUtcNow()) is null)
+        // (Our own earlier transcript, replaced by a better one, still "needs a transcript" here by the same test as at the start.)
+        var currentText = ListeningScriptRepairService.ReadAssetText(currentJson, scriptAsset.Id);
+        if (!StillNeedsTranscript(currentText, scriptAsset.CreatedAt, clock.GetUtcNow(), fullModelAtStart))
         {
             return await EndAsync("skipped", "script_changed_during_run");
         }
@@ -567,7 +602,8 @@ public sealed class ListeningScriptTranscriptionService(
 
         var geminiMime = GeminiMime(item.Media);
 
-        var draft = await FindDraftAsync(paperId, item.Code, sha, ct);
+        // A draft a lite model wrote is set aside while a full model can answer: the section is transcribed again.
+        var draft = await FindDraftAsync(paperId, item.Code, sha, await transcriber.HasFullModelAsync(ct), ct);
         var callsMade = 0;
         var billedMade = 0;
         string? failure = null;
@@ -798,6 +834,13 @@ public sealed class ListeningScriptTranscriptionService(
         var rejection = Validate(item.Code, transcript);
         if (rejection is not null)
         {
+            // Kept (bounded) so a section that keeps failing can be diagnosed from what the model actually wrote.
+            await AuditAsync(
+                RejectedAction,
+                "ContentPaper",
+                $"{paperId}:{item.Code}",
+                new { Reason = rejection, transcript.Model, CallNo = callNo, Words = ListeningScriptTranscriptChecks.CountWords(transcript.Text), Text = Truncate(transcript.Text, 24_000) },
+                ct);
             await RecordCallAsync(paperId, item.Code, callNo, "rejected", rejection, null, ct);
             return new CallResult(null, rejection, Fatal: false, Retryable: true, Billed: true);
         }
@@ -827,6 +870,29 @@ public sealed class ListeningScriptTranscriptionService(
 
         if (ListeningScriptTranscriptChecks.LabelledLineRatio(transcript.Text) < 0.5) return "no_speaker_labels";
 
+        // Structure. A lite model once wrote a whole Part A consultation (927 words, two speakers) as ONE narrator line,
+        // which passed every other check and would have shown candidates a wall of text with no speakers.
+        var turns = ListeningScriptTranscriptChecks.Turns(transcript.Text);
+        var speakers = turns
+            .Select(t => t.Speaker)
+            .Where(s => !s.StartsWith("Narrator", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+        if (code is "A1" or "A2" or "A")
+        {
+            if (speakers < 2) return $"part_a_speakers_missing:{speakers}";
+            if (words / Math.Max(1, turns.Count) > MaxWordsPerPartATurn) return $"part_a_turns_not_split:{turns.Count}";
+        }
+        else if (code == "B")
+        {
+            if (turns.Count < MinTurnsInPartB) return $"part_b_turns_not_split:{turns.Count}";
+        }
+        else if (speakers < 1)
+        {
+            // Part C is a presentation or an interview: one long turn is real, but somebody other than the announcer speaks.
+            return "part_c_speaker_missing";
+        }
+
         if (code == "B")
         {
             // The six extracts are told apart by the announcer's "Now look at question 25" ... "question 30", and the
@@ -852,9 +918,34 @@ public sealed class ListeningScriptTranscriptionService(
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         TimeSpan.FromSeconds(1));
 
+    // "Narrator: [pause: 30 seconds]" / "Narrator: [beep]": a cue is not something a speaker says, and the parser treats only
+    // a line that is wholly a cue as one.
+    private static readonly Regex LabelledCue = new(
+        @"^[^\n:\[\]]{1,30}:\s*(\[(?:pause\b[^\]\n]{0,40}|beep)\])\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
+    private static readonly Regex PauseCue = new(
+        @"\[pause:\s*(?<n>\d{1,4})\s*(?<unit>seconds?|secs?|minutes?|mins?)\s*\]",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
     /// <summary>
-    /// Removes the markdown a model sometimes adds despite the instruction (code fences, bold markers, bullets). The words
-    /// themselves are never touched.
+    /// "[pause: 2 minutes]" and "[pause: 120 minutes]" (a model once wrote the second for the two minutes the candidate is
+    /// given to check the answers) become "[pause: 120 seconds]": a figure above 5 in minutes cannot be a pause in a
+    /// recording of this length, so it is read as seconds.
+    /// </summary>
+    private static string NormalisePause(Match match)
+    {
+        var n = int.Parse(match.Groups["n"].Value, CultureInfo.InvariantCulture);
+        var minutes = match.Groups["unit"].Value.StartsWith("min", StringComparison.OrdinalIgnoreCase);
+        var seconds = minutes && n <= 5 ? n * 60 : n;
+        return $"[pause: {seconds} seconds]";
+    }
+
+    /// <summary>
+    /// Removes the markdown a model sometimes adds despite the instruction (code fences, bold markers, bullets) and puts a
+    /// pause or beep cue on its own line. The words themselves are never touched.
     /// </summary>
     internal static string Sanitize(string text)
     {
@@ -865,6 +956,9 @@ public sealed class ListeningScriptTranscriptionService(
             if (line.Length == 0 || line.StartsWith("```", StringComparison.Ordinal)) continue;
 
             line = Bullet.Replace(line.Replace("**", string.Empty).Replace("__", string.Empty), string.Empty).Trim();
+            var labelledCue = LabelledCue.Match(line);
+            if (labelledCue.Success) line = labelledCue.Groups[1].Value;
+            line = PauseCue.Replace(line, NormalisePause);
             if (line.StartsWith("Narrator:", StringComparison.Ordinal))
             {
                 line = MidAnnouncement.Replace(line, "\nNarrator: $1");
@@ -895,7 +989,7 @@ public sealed class ListeningScriptTranscriptionService(
             "A1" => "This audio is Part A, Extract 1: a consultation between a health professional and a patient. It may begin with the exam announcer.",
             "A2" => "This audio is Part A, Extract 2: a consultation between a health professional and a patient. It may begin with the exam announcer.",
             "A" => "This audio is Part A: consultations between health professionals and patients. It may include the exam announcer.",
-            "B" => "This audio is Part B: six short workplace recordings. The announcer introduces each one (for example \"Now look at question 25\") before it plays.",
+            "B" => "This audio is Part B: six short workplace recordings. The announcer introduces each one (for example \"Now look at question 25\") before it plays. Write EVERY such announcement, the first (question 25) and the last (question 30) included, as its own Narrator line, even when the announcer says it straight after another instruction.",
             "C1" => "This audio is Part C, Extract 1: a longer recording (an interview or a presentation) about a healthcare topic. It begins with the announcer.",
             "C2" => "This audio is Part C, Extract 2: a longer recording (an interview or a presentation) about a healthcare topic. It begins with the announcer.",
             _ => "This audio is Part C: longer recordings (interviews or presentations) about healthcare topics. It begins with the announcer.",
@@ -916,10 +1010,11 @@ public sealed class ListeningScriptTranscriptionService(
             "   - Use \"Narrator\" for the announcer who gives the exam instructions.",
             "   - Name the other speakers by role: Doctor, Patient, Nurse, Pharmacist, Physiotherapist, Dietitian, Manager, Colleague, Tutor, Trainee, Interviewer, Presenter, Researcher. If the announcer or the speakers give a name, you may use the title and surname instead (for example \"Dr Ericson\"). If two speakers share a role add a letter (\"Nurse A\", \"Nurse B\"). If you cannot tell who is speaking use \"Speaker 1\", \"Speaker 2\". Never write a label in capital letters (write \"Doctor\", not \"GP\").",
             "   - Use the same label for the same person throughout. Never put a colon anywhere in a line except straight after the speaker label.",
+            "   - A conversation is never one line: every change of speaker starts a new line. When one person speaks for a long time (a presentation, or a long answer in an interview), start a new line with the same label at each natural paragraph, about every three to five sentences.",
             "4. Write numbers, doses, units, dates, times, ages, telephone numbers, drug names and every other medical term exactly as spoken. Use numerals for quantities, doses, ages, dates, times and measurements (for example \"30 milligrams\", \"4 or 5 cups\", \"12 July\") and words for \"one\" and \"two\" in ordinary phrases (for example \"one of the\", \"two weeks\"). Use standard medical spelling for drug names and conditions.",
             "5. When the announcer introduces a question, write the word \"question\" followed by the numeral, for example \"Now look at question 25.\"",
             "6. If you are not sure of a word, write your best reading followed by [?]. If a stretch cannot be understood at all write [inaudible]. Never invent words to fill a gap.",
-            "7. For a silence of about five seconds or longer (for example while candidates read the questions) write one line [pause: N seconds], rounding N to the nearest five. Write [beep] on its own line for a tone.",
+            "7. For a silence of about five seconds or longer (for example while candidates read the questions) write one line [pause: N seconds], rounding N to the nearest five; N is always a number of seconds (\"two minutes\" is [pause: 120 seconds]). Write [beep] on its own line for a tone. A cue is a line of its own with no speaker label in front of it: write [beep], never Narrator: [beep].",
             "8. Do not translate. Do not add titles, notes, timestamps, commentary, markdown or code fences. Output only the transcript lines.");
     }
 
@@ -950,20 +1045,22 @@ public sealed class ListeningScriptTranscriptionService(
 
     // ── Audit trail ─────────────────────────────────────────────────────────
 
-    private async Task<SectionDraft?> FindDraftAsync(string paperId, string code, string sha, CancellationToken ct)
+    private async Task<SectionDraft?> FindDraftAsync(string paperId, string code, string sha, bool setAsideLiteDrafts, CancellationToken ct)
     {
         var resourceId = $"{paperId}:{code}";
         var rows = await db.AuditEvents.AsNoTracking()
             .Where(e => e.ActorId == ActorId && e.Action == DraftAction && e.ResourceId == resourceId)
             .OrderByDescending(e => e.OccurredAt)
             .Select(e => e.Details)
-            .Take(5)
+            .Take(8)
             .ToListAsync(ct);
         foreach (var details in rows)
         {
             var draft = TryRead<SectionDraft>(details);
             if (draft is not null
-                && draft.Revision == PromptRevision
+                && draft.Revision >= MinReusableRevision
+                && draft.Revision <= PromptRevision
+                && !(setAsideLiteDrafts && GeminiAudioTranscriber.IsLite(draft.Model))
                 && string.Equals(draft.AudioSha256, sha, StringComparison.OrdinalIgnoreCase)
                 && Validate(
                     code,
@@ -993,7 +1090,8 @@ public sealed class ListeningScriptTranscriptionService(
         {
             var check = TryRead<SectionCrossCheck>(details);
             if (check is not null
-                && check.Revision == PromptRevision
+                && check.Revision >= MinReusableRevision
+                && check.Revision <= PromptRevision
                 && string.Equals(check.AudioSha256, sha, StringComparison.OrdinalIgnoreCase)
                 && (check.Reader >= CrossCheckReader || IsAgreeing(check)))
             {

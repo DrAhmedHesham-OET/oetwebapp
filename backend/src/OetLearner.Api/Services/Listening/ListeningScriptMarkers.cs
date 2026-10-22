@@ -51,6 +51,20 @@ public static class ListeningScriptMarkers
         return match.Success && int.TryParse(match.Groups[1].Value, out var value) ? value : 0;
     }
 
+    /// <summary>A text field of the provenance header (for example <c>model=gemini-3.5-flash+gemini-3.8-flash</c>); null when the field is absent.</summary>
+    public static string? ReadHeaderValue(string? text, string key)
+    {
+        if (!IsMarked(text)) return null;
+
+        var firstLine = text!.TrimStart().Split('\n', 2)[0];
+        var match = Regex.Match(
+            firstLine,
+            $@"\b{Regex.Escape(key)}=([^\s\]]+)",
+            RegexOptions.CultureInvariant,
+            TimeSpan.FromSeconds(1));
+        return match.Success ? match.Groups[1].Value : null;
+    }
+
     /// <summary>The sections of a marked script in the order they were written; empty when there is none.</summary>
     public static IReadOnlyList<(string Code, string Body)> Split(string text)
     {

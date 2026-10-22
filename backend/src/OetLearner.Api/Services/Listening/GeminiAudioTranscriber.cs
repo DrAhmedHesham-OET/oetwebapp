@@ -70,6 +70,12 @@ public interface IGeminiAudioTranscriber
     /// </summary>
     Task<string> ResolveModelAsync(CancellationToken ct);
 
+    /// <summary>
+    /// True while a Gemini model that is not a "lite" model can still answer (its quota is not marked spent). A lite model
+    /// writes a transcript when nothing better can; once a full model can answer, those transcripts are written again.
+    /// </summary>
+    Task<bool> HasFullModelAsync(CancellationToken ct);
+
     Task<GeminiAudioTranscript> TranscribeAsync(
         byte[] audio, string mimeType, string instruction, string? modelOverride, CancellationToken ct);
 }
@@ -114,6 +120,9 @@ public sealed class GeminiAudioTranscriber(
     public async Task<string> ResolveModelAsync(CancellationToken ct)
     {
         var row = await registry.FindByCodeAsync(Provider, ct);
+        var key = await registry.GetPlatformKeyAsync(Provider, ct);
+        if (!string.IsNullOrWhiteSpace(key)) ResetWhenKeyChanged(key);
+
         var primary = string.IsNullOrWhiteSpace(row?.DefaultModel) ? DefaultModel : row!.DefaultModel.Trim();
         if (!IsExhausted(primary)) return primary;
 
@@ -127,6 +136,27 @@ public sealed class GeminiAudioTranscriber(
 
         return primary;
     }
+
+    public async Task<bool> HasFullModelAsync(CancellationToken ct)
+    {
+        var key = await registry.GetPlatformKeyAsync(Provider, ct);
+        if (string.IsNullOrWhiteSpace(key)) return false;
+        ResetWhenKeyChanged(key);
+
+        var row = await registry.FindByCodeAsync(Provider, ct);
+        var primary = string.IsNullOrWhiteSpace(row?.DefaultModel) ? DefaultModel : row!.DefaultModel.Trim();
+        if (!IsLite(primary) && !IsExhausted(primary)) return true;
+
+        foreach (var candidate in await DiscoverModelsAsync(ct))
+        {
+            if (!IsLite(candidate) && !IsExhausted(candidate)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>A "lite" model is the cheapest, least careful tier: usable for a transcript, never preferred.</summary>
+    internal static bool IsLite(string model) => model.Contains("lite", StringComparison.OrdinalIgnoreCase);
 
     // ── Model fallback ──────────────────────────────────────────────────────
     // A plan without billing allows a small number of requests per model per day (observed 21 Oct 2026: 20). When the
@@ -152,8 +182,32 @@ public sealed class GeminiAudioTranscriber(
         }
     }
 
+    // When the provider names no time, a spent model is tried again after two hours: a refused call costs nothing, and the
+    // daily quota resets at a fixed hour, so a long guess would leave a reset day unused.
     private static void MarkExhausted(string model, double? retrySeconds)
-        => MarkUnavailable(model, TimeSpan.FromSeconds(Math.Clamp(retrySeconds ?? 6 * 3600d, 600d, 24 * 3600d)));
+        => MarkUnavailable(model, TimeSpan.FromSeconds(Math.Clamp(retrySeconds ?? 2 * 3600d, 600d, 24 * 3600d)));
+
+    private static string keyStamp = string.Empty;
+
+    /// <summary>
+    /// A different key is a different quota. When the owner pastes a funded key the models marked spent were spent on the old
+    /// one, so the marks and the discovered model list start again (the first key this process sees only records its stamp).
+    /// </summary>
+    private static void ResetWhenKeyChanged(string apiKey)
+    {
+        var stamp = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(apiKey)))[..16];
+        lock (ModelGate)
+        {
+            if (string.Equals(keyStamp, stamp, StringComparison.Ordinal)) return;
+            var first = keyStamp.Length == 0;
+            keyStamp = stamp;
+            if (first) return;
+
+            ExhaustedUntil.Clear();
+            discoveredAt = DateTimeOffset.MinValue;
+            discoveredModels = Array.Empty<string>();
+        }
+    }
 
     /// <summary>A model that is overloaded (5xx) is left alone for a few minutes and another is used meanwhile.</summary>
     private static void MarkCooling(string model) => MarkUnavailable(model, TimeSpan.FromMinutes(3));
@@ -273,6 +327,8 @@ public sealed class GeminiAudioTranscriber(
         {
             throw new GeminiAudioTranscriptionException("provider_keyless", "No Gemini API key resolves for the platform.", retryable: false);
         }
+
+        ResetWhenKeyChanged(apiKey);
 
         var model = !string.IsNullOrWhiteSpace(modelOverride)
             ? modelOverride.Trim()
