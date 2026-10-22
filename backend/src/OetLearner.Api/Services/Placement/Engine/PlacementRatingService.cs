@@ -823,7 +823,7 @@ public sealed class PlacementRatingService(
                 TaskId = "live-check-opencode-audio",
                 Route = PlacementRoutes.B1B2,
                 TaskType = "extended_response",
-                PromptText = "Say one sentence about a recent news story.",
+                PromptText = "Speak in English for a few seconds about any topic.",
                 AudioBytes = audio,
             };
             var outcome = await InvokeProviderAsync(
@@ -901,7 +901,7 @@ public sealed class PlacementRatingService(
                     TaskId = "live-check-speaking-audio",
                     Route = PlacementRoutes.B1B2,
                     TaskType = "extended_response",
-                    PromptText = "Say one sentence about a recent news story.",
+                    PromptText = "Speak in English for a few seconds about any topic.",
                     AudioBytes = audio,
                 },
                 PlacementRoutes.B1B2, PlacementAudioProbe.Probe(audio), joined.Mp3, ct);
@@ -962,7 +962,7 @@ public sealed class PlacementRatingService(
                     TaskId = "live-check-speaking",
                     Route = PlacementRoutes.B1B2,
                     TaskType = "extended_response",
-                    PromptText = "Say one sentence about a recent news story.",
+                    PromptText = "Speak in English for a few seconds about any topic.",
                     AudioBytes = audio,
                     AudioMime = string.IsNullOrWhiteSpace(mime) ? "audio/wav" : mime,
                     Metrics = PlacementAudioProbe.Probe(audio),
