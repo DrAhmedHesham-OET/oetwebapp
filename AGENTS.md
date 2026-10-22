@@ -494,6 +494,12 @@ voice) on the admin Pipeline page (`/v1/admin/ai/pipelines`). Rules:
   **Superseded for the two grading stages on 2026-10-11:** Z.AI is switched off (still listed) in `WritingGrade` and
   `SpeakingGrade` so Gemini is the final fallback; reviewers are unchanged.
 
+**Claude Max is the retry for a failed paid Anthropic API call, project-wide (owner directive 2026-10-23).** A dead, revoked
+or unfunded `anthropic` API key, an open circuit or an outage must never fail a job: `AiGatewayService.CompleteAsync` repeats
+the same request once on each active Claude Max account (`writing-claude-sub`, `writing-claude-sub-2`). It covers every call
+that did not pin a provider (the Writing/Speaking chains pin their hops and keep their own saved-order failover), only on the
+platform's key, never for audio, and writes no order. A new feature must not call the Anthropic API outside the gateway.
+
 **Still forbidden (one owner-approved exception, next paragraph):** any automatic, computed or code-written state that skips or
 reorders a provider — markers (`WritingAiClaudeQuotaExceededUntil` is retired, never assign it), utilisation, weekly-estimate,
 allowance thresholds, readiness/health probes, an open Max circuit, forced-Codex/forced-API modes set by code or environment,

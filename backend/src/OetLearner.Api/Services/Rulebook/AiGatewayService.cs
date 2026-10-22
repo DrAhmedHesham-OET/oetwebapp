@@ -129,7 +129,83 @@ public sealed class AiGatewayService(
     /// </summary>
     internal const string GradingEffort = "high";
 
+    /// <summary>What <see cref="CompleteOnceAsync"/> tells its caller about the physical provider call it made.</summary>
+    private sealed class ProviderCallProbe
+    {
+        /// <summary>Registry code the call was dispatched to (null while refusals/validation happen before dispatch).</summary>
+        public string? ProviderCode { get; set; }
+
+        /// <summary>True when the platform's own credential (not a learner's BYOK key) paid for the call.</summary>
+        public bool PlatformKey { get; set; }
+
+        /// <summary>True only when the provider call itself failed (auth, quota, open circuit, outage, timeout).</summary>
+        public bool ProviderFailed { get; set; }
+    }
+
+    /// <summary>
+    /// Claude Max as the retry for the paid Anthropic API (owner directive 2026-10-23, project-wide): when a call that
+    /// reached the <c>anthropic</c> API row fails at the provider (bad or revoked key, spent credit, open circuit, outage),
+    /// the SAME request is repeated once on each Claude Max subscription account, so a dead API key never fails a job.
+    /// Applies only to calls that did not pin a provider (the Writing/Speaking chains pin their hops and own their own
+    /// ordered failover, so Max is never tried twice), only on the platform's key, and never for audio. It writes no order
+    /// and changes no saved setting; the failed API attempt keeps its own usage row.
+    /// </summary>
     public async Task<AiGatewayResult> CompleteAsync(AiGatewayRequest request, CancellationToken ct = default)
+    {
+        var probe = new ProviderCallProbe();
+        try
+        {
+            return await CompleteOnceAsync(request, probe, ct);
+        }
+        catch (Exception) when (probe.ProviderFailed
+            && probe.PlatformKey
+            && string.IsNullOrWhiteSpace(request.Provider)
+            && request.AudioAttachments is not { Count: > 0 }
+            && !ct.IsCancellationRequested
+            && string.Equals(probe.ProviderCode, OetLearner.Api.Services.AiPipeline.AiPipelineDefaults.ClaudeApiProvider, StringComparison.OrdinalIgnoreCase))
+        {
+            var served = await TryClaudeMaxFallbackAsync(request, ct);
+            if (served is not null) return served;
+            throw;
+        }
+    }
+
+    private async Task<AiGatewayResult?> TryClaudeMaxFallbackAsync(AiGatewayRequest request, CancellationToken ct)
+    {
+        if (providerRegistry is null) return null;
+        var offset = 0;
+        foreach (var code in new[]
+        {
+            OetLearner.Api.Services.AiPipeline.AiPipelineDefaults.MaxProvider,
+            OetLearner.Api.Services.AiPipeline.AiPipelineDefaults.MaxProvider2,
+        })
+        {
+            offset += 100; // keeps (OperationId, AttemptNumber) unique across the failed API call and each Max attempt
+            try
+            {
+                var row = await providerRegistry.FindByCodeAsync(code, ct);
+                if (row is null || !row.IsActive) continue;
+                logger?.LogWarning(
+                    "AI call {FeatureCode} failed on the paid Anthropic API; retrying on Claude Max account {ProviderCode}.",
+                    request.FeatureCode, code);
+                return await CompleteOnceAsync(
+                    request with { Provider = code, Model = string.Empty, AttemptNumberOffset = offset },
+                    new ProviderCallProbe(), ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning(ex, "Claude Max fallback account {ProviderCode} also failed for feature {FeatureCode}.", code, request.FeatureCode);
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<AiGatewayResult> CompleteOnceAsync(AiGatewayRequest request, ProviderCallProbe probe, CancellationToken ct)
     {
         var startedAt = DateTimeOffset.UtcNow;
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
@@ -633,7 +709,7 @@ public sealed class AiGatewayService(
         // calls — the overwhelming majority — are byte-identical to pre-W2
         // behaviour and stay correlated with the tool-invocation audit log.
         var isCoordinatorDriven = !string.IsNullOrWhiteSpace(request.OperationId);
-        var attemptCounter = 0;
+        var attemptCounter = request.AttemptNumberOffset;
         string? firstPersistedUsageRecordId = null;
         string? lastPersistedUsageRecordId = null;
         var currentTurnUsageRecordId = aiUsageRecordIdForTools;
@@ -740,6 +816,8 @@ public sealed class AiGatewayService(
 
         var circuitProviderKey = selectedProviderCode ?? provider.Name;
         var circuitCredentialKey = resolution?.CredentialId;
+        probe.ProviderCode = circuitProviderKey;
+        probe.PlatformKey = prospectiveKeySource == AiKeySource.Platform;
         if (circuitBreaker is not null && prospectiveKeySource == AiKeySource.Platform)
         {
             var providerAllowed = await circuitBreaker.AllowAsync(
@@ -751,6 +829,7 @@ public sealed class AiGatewayService(
             {
                 if (budgetService is not null)
                     await budgetService.ReleaseAsync(budgetReservation, CancellationToken.None);
+                probe.ProviderFailed = true;
                 throw new InvalidOperationException("HTTP 503 Provider circuit is open.");
             }
         }
@@ -896,6 +975,7 @@ public sealed class AiGatewayService(
         }
         catch (TimeoutException tex)
         {
+            probe.ProviderFailed = true;
             stopwatch.Stop();
             await RecordFailedInvocationAsync(
                 AiCallOutcome.Timeout, "timeout", tex.Message);
@@ -904,6 +984,8 @@ public sealed class AiGatewayService(
         catch (Exception ex)
         {
             stopwatch.Stop();
+            // A rejected request (bad parameter, oversized) would fail on Max too; everything else is a provider-side failure.
+            probe.ProviderFailed = AiProviderErrorParser.FindHttpException(ex)?.ErrorClass != AiProviderErrorClass.InvalidRequest;
             var errorCode = ClassifyError(ex);
             LogProviderFailure(
                 ex, featureCode, selectedProviderCode ?? provider.Name, effectiveModel,
@@ -2472,6 +2554,10 @@ public sealed record AiGatewayRequest
 
     public int? MaxTokens { get; init; }
     public IReadOnlyList<AiProviderAudioAttachment>? AudioAttachments { get; init; }
+
+    /// <summary>First attempt number this call may use on its durable operation. Set only by the gateway's Claude Max
+    /// retry so its rows never collide with the failed API call's (OperationId, AttemptNumber) keys.</summary>
+    internal int AttemptNumberOffset { get; init; }
 
     /// <summary>
     /// Opt-in Anthropic extended thinking for calls where answer quality is
