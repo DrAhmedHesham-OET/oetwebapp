@@ -638,46 +638,6 @@ public static class ReadingLearnerEndpoints
             });
         });
 
-        // ── Policy-safe review after submit ──────────────────────────────────
-        // Grounded post-submit AI is available only through the server-owned
-        // submitted attempt. The service validates ownership, stored answer,
-        // effective rationale/evidence, and submission state again.
-        group.MapGet("/attempts/{attemptId}/questions/{questionId}/ai-explanation", async (
-            string attemptId,
-            string questionId,
-            string? language,
-            IReadingExplanationService explanationService,
-            HttpContext http,
-            CancellationToken ct) =>
-        {
-            var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier)
-                ?? throw new InvalidOperationException("auth required");
-            try
-            {
-                var explanation = await explanationService.GetSubmittedAttemptExplanationAsync(
-                    userId, attemptId, questionId, language ?? "en", ct);
-                return Results.Ok(new
-                {
-                    explanation,
-                    grounded = true,
-                    advisoryOnly = true,
-                    marksUnaffected = true,
-                });
-            }
-            catch (ReadingGroundedExplanationUnavailableException)
-            {
-                return new ApiErrorResult(409, "grounded_ai_unavailable", "A grounded explanation is unavailable until effective author-approved evidence exists.");
-            }
-            catch (KeyNotFoundException)
-            {
-                return Results.NotFound();
-            }
-            catch (InvalidOperationException ex)
-            {
-                return new ApiErrorResult(400, "grounded_ai_not_ready", ApiErrorResult.SafeMessage(ex, "A grounded explanation is not available for this question yet.")) { Exception = ex };
-            }
-        }).RequireRateLimiting("PerUser");
-
         group.MapPost("/attempts/{attemptId}/answer-reports", async (
             string attemptId,
             AnswerKeyReportCreateRequest request,
@@ -708,282 +668,7 @@ public static class ReadingLearnerEndpoints
         {
             var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier)
                 ?? throw new InvalidOperationException("auth required");
-            var attempt = await db.ReadingAttempts.AsNoTracking()
-                .Include(a => a.Answers)
-                .FirstOrDefaultAsync(a => a.Id == attemptId && a.UserId == userId, ct);
-            if (attempt is null) return Results.NotFound();
-            if (attempt.Status != ReadingAttemptStatus.Submitted)
-                return new ApiErrorResult(400, "reading_review_unavailable", "Review is available after the attempt is submitted.");
-
-            var paper = await db.ContentPapers.AsNoTracking()
-                .FirstOrDefaultAsync(p => p.Id == attempt.PaperId, ct);
-            if (paper is null) return Results.NotFound();
-
-            var policy = ResolvePolicySnapshot(attempt.PolicySnapshotJson);
-            var parts = await db.ReadingParts.AsNoTracking()
-                .Where(p => p.PaperId == attempt.PaperId)
-                .Include(p => p.Questions.OrderBy(q => q.DisplayOrder))
-                .OrderBy(p => p.PartCode)
-                .ToListAsync(ct);
-            var answers = attempt.Answers.ToDictionary(a => a.ReadingQuestionId);
-            var scopeIds = ParseScopeQuestionIdsForPlayer(attempt.ScopeJson);
-            var scopedQuestionIds = scopeIds is { Count: > 0 } ? scopeIds.ToHashSet(StringComparer.Ordinal) : null;
-            var now = DateTimeOffset.UtcNow;
-            var (partADeadline, partBCDeadline) = ResolveAttemptDeadlines(attempt, policy, now);
-            var breakWindowActive = attempt.Mode == ReadingAttemptMode.Exam
-                && !attempt.PartABreakUsed
-                && now < partADeadline.AddSeconds(ReadingAttemptService.PartABreakMaxSeconds);
-
-            // Wave 1 — post-submit disclosure gating. HARD GUARD: correct
-            // answers / explanations are only ever exposed when the attempt
-            // is Submitted AND the resolved policy permits each flag. If the
-            // attempt is not Submitted, force everything off regardless of
-            // policy (defence in depth — the endpoint already 400s above).
-            var isSubmitted = attempt.Status == ReadingAttemptStatus.Submitted;
-            // Owner directive (2026-07-05): once an attempt is Submitted, the
-            // learner results/review page always shows the correct answer beside
-            // their own answer, plus explanations — for every mode (practice,
-            // drill, mock section) and regardless of the admin policy toggles.
-            // The pre-submit HARD GUARD is preserved: nothing is disclosed until
-            // the attempt reaches Submitted.
-            var showCorrectAnswer = isSubmitted;
-            var showExplanations = isSubmitted;
-            var explanationsOnlyIfWrong = policy.ShowExplanationsOnlyIfWrong;
-
-            var items = parts
-                .SelectMany(part => part.Questions
-                    .Where(q => scopedQuestionIds is null || scopedQuestionIds.Contains(q.Id))
-                    .OrderBy(q => q.DisplayOrder)
-                    .Select(q =>
-                    {
-                        answers.TryGetValue(q.Id, out var answer);
-                        var isInvalid = ReadingGradingService.IsIntegrityReviewReason(answer?.MissReason);
-                        var isCorrect = answer?.IsCorrect == true;
-                        var includeExplanation = showExplanations
-                            && (!explanationsOnlyIfWrong || !isCorrect);
-                        return new ReadingReviewItem
-                        {
-                            QuestionId = q.Id,
-                            PassageId = q.ReadingTextId,
-                            PartCode = part.PartCode.ToString(),
-                            DisplayOrder = q.DisplayOrder,
-                            QuestionType = q.QuestionType.ToString(),
-                            Stem = q.Stem,
-                            SkillTag = q.SkillTag,
-                            UserAnswer = SafeParseJson(answer?.UserAnswerJson),
-                            IsCorrect = isCorrect,
-                            IsInvalid = isInvalid,
-                            PointsEarned = answer?.PointsEarned ?? 0,
-                            MaxPoints = q.Points,
-                            CorrectAnswer = showCorrectAnswer ? DecodeCorrectAnswer(q.CorrectAnswerJson) : null,
-                            ExplanationMarkdown = includeExplanation ? q.ExplanationMarkdown : null,
-                            EvidenceSentence = showCorrectAnswer ? q.EvidenceSentence : null,
-                            SelectedDistractorCategory = answer?.SelectedDistractorCategory?.ToString(),
-                            MissReason = answer?.MissReason,
-                            Confidence = answer?.Confidence?.ToString(),
-                            ElapsedMs = answer?.ElapsedMs,
-                            TotalElapsedMs = answer?.TotalElapsedMs,
-                            BoxExplanations = includeExplanation && q.QuestionType == ReadingQuestionType.ShortAnswerLabeled
-                                ? ParseBoxExplanations(q.BoxExplanationsJson)
-                                : null,
-                        };
-                    }))
-                .ToList();
-
-            // F-070 — confidence-vs-accuracy. Only answers the learner actually
-            // rated are counted; an unrated answer is excluded, never assumed
-            // "unsure". "Confident but wrong" is the calibration signal that
-            // matters: it is where a learner is losing marks while believing
-            // they are safe, and it is invisible from correctness alone.
-            var rated = items.Where(i => i.Confidence is not null).ToList();
-            var confidentLevels = new[] { nameof(ReadingConfidence.FairlySure), nameof(ReadingConfidence.Certain) };
-            var confidenceSummary = new
-            {
-                ratedCount = rated.Count,
-                unratedCount = items.Count - rated.Count,
-                confidentCorrect = rated.Count(i => confidentLevels.Contains(i.Confidence!) && i.IsCorrect),
-                confidentWrong = rated.Count(i => confidentLevels.Contains(i.Confidence!) && !i.IsCorrect && !i.IsInvalid),
-                unsureCorrect = rated.Count(i => !confidentLevels.Contains(i.Confidence!) && i.IsCorrect),
-                unsureWrong = rated.Count(i => !confidentLevels.Contains(i.Confidence!) && !i.IsCorrect && !i.IsInvalid),
-                byLevel = Enum.GetValues<ReadingConfidence>().Select(level => new
-                {
-                    level = level.ToString(),
-                    answered = rated.Count(i => i.Confidence == level.ToString()),
-                    correct = rated.Count(i => i.Confidence == level.ToString() && i.IsCorrect),
-                }).ToList(),
-                note = "Rated answers only; unrated answers are excluded rather than assumed. "
-                    + "Confident-but-wrong answers are the ones to review first.",
-            };
-
-            var clusters = items
-                .Where(i => !i.IsCorrect && !i.IsInvalid)
-                .GroupBy(i => string.IsNullOrWhiteSpace(i.SkillTag) ? i.QuestionType : i.SkillTag)
-                .Select(g => new
-                {
-                    label = g.Key,
-                    incorrectCount = g.Count(),
-                    questionIds = g.Select(i => i.QuestionId).ToList(),
-                    questions = g.Select(i => new
-                    {
-                        i.PartCode,
-                        i.DisplayOrder,
-                        label = $"Part {i.PartCode} Q{i.DisplayOrder}",
-                    }).ToList(),
-                })
-                .OrderByDescending(x => x.incorrectCount)
-                .ThenBy(x => x.label)
-                .ToList();
-
-            var partBreakdown = parts
-                    .Select(part =>
-                    {
-                        var partCode = part.PartCode.ToString();
-                        var partItems = items.Where(i => i.PartCode == partCode).ToList();
-                        var scoredItems = partItems.Where(i => !i.IsInvalid).ToList();
-                        var maxRawScore = part.Questions
-                            .Where(q => scopedQuestionIds is null || scopedQuestionIds.Contains(q.Id))
-                            .Sum(q => q.Points);
-                    return new
-                    {
-                        partCode,
-                        rawScore = partItems.Sum(i => i.PointsEarned),
-                        maxRawScore,
-                        correctCount = partItems.Count(i => i.IsCorrect),
-                        incorrectCount = partItems.Count(i => !i.IsCorrect && !i.IsInvalid && i.UserAnswer is not null),
-                        invalidCount = partItems.Count(i => i.IsInvalid),
-                        unansweredCount = partItems.Count(i => i.UserAnswer is null),
-                        accuracyPercent = scoredItems.Count > 0
-                            ? Math.Round(100.0 * scoredItems.Count(i => i.IsCorrect) / scoredItems.Count, 1)
-                            : 0.0,
-                    };
-                })
-                .Where(part => scopedQuestionIds is null || part.maxRawScore > 0)
-                .ToList();
-
-            var recordedPartTimes = partBreakdown
-                .Select(part =>
-                {
-                    var totalElapsedMs = items
-                        .Where(item => item.PartCode == part.partCode)
-                        .Select(item => item.TotalElapsedMs ?? item.ElapsedMs)
-                        .Where(value => value is > 0)
-                        .Select(value => value!.Value)
-                        .Sum(value => (long)value);
-                    return new
-                    {
-                        partCode = part.partCode,
-                        totalElapsedMs = totalElapsedMs > int.MaxValue
-                            ? int.MaxValue
-                            : totalElapsedMs > 0 ? (int?)totalElapsedMs : null,
-                    };
-                })
-                .ToList();
-            var summedPartTime = recordedPartTimes
-                .Select(part => part.totalElapsedMs)
-                .Where(value => value is > 0)
-                .Select(value => value!.Value)
-                .Sum(value => (long)value);
-            var recordedTotalElapsedMs = summedPartTime > int.MaxValue
-                ? int.MaxValue
-                : summedPartTime > 0 ? (int?)summedPartTime : null;
-
-            var skillBreakdown = items
-                .GroupBy(i => string.IsNullOrWhiteSpace(i.SkillTag) ? i.QuestionType : i.SkillTag)
-                .Select(g => new
-                {
-                    label = g.Key,
-                    correctCount = g.Count(i => i.IsCorrect),
-                    incorrectCount = g.Count(i => !i.IsCorrect && !i.IsInvalid && i.UserAnswer is not null),
-                    invalidCount = g.Count(i => i.IsInvalid),
-                    unansweredCount = g.Count(i => i.UserAnswer is null),
-                    totalCount = g.Count(),
-                })
-                .OrderByDescending(x => x.incorrectCount + x.unansweredCount)
-                .ThenBy(x => x.label)
-                .ToList();
-
-            var hasApprovedConversion = HasApprovedScoreConversion(attempt);
-            var gradeLetter = hasApprovedConversion
-                ? attempt.ScoreConversionGrade ?? "—"
-                : "—";
-
-            // Wave 2 — tutor feedback is read-only here and always safe to
-            // surface once an attempt is submitted (no answer keys leak via
-            // free-text notes; authors are responsible for content).
-            var feedback = await db.ReadingAttemptFeedbacks.AsNoTracking()
-                .Where(f => f.ReadingAttemptId == attempt.Id)
-                .OrderBy(f => f.CreatedAt)
-                .Select(f => new
-                {
-                    f.Id,
-                    scope = f.Scope,
-                    f.TargetRef,
-                    f.FeedbackText,
-                    f.CreatedAt,
-                    f.UpdatedAt,
-                })
-                .ToListAsync(ct);
-
-            return Results.Ok(new
-            {
-                attempt = new
-                {
-                    attempt.Id,
-                    attempt.PaperId,
-                    status = attempt.Status.ToString(),
-                    mode = attempt.Mode.ToString(),
-                    scopeQuestionIds = scopeIds,
-                    attempt.StartedAt,
-                    attempt.SubmittedAt,
-                    attempt.RawScore,
-                    attempt.MaxRawScore,
-                    requiresAdminReview = attempt.RequiresAdminReview,
-                    adminReviewReason = attempt.RequiresAdminReview ? attempt.AdminReviewReason : null,
-                    scaledScore = hasApprovedConversion ? attempt.ScaledScore : null,
-                    gradeLetter,
-                    passed = hasApprovedConversion ? attempt.ScoreConversionPassed : null,
-                    scoreConversionTableVersionKey = hasApprovedConversion ? attempt.ScoreConversionTableVersionKey : null,
-                    scoreConversionErrorCode = hasApprovedConversion
-                        ? null
-                        : attempt.RequiresAdminReview
-                            ? attempt.Answers.Any(a => a.MissReason == ReadingGradingService.MultipleSelectionReviewReason)
-                                ? ReadingGradingService.MultipleSelectionReviewReason
-                                : ReadingGradingService.QuestionIntegrityReviewReason
-                            : "score_conversion_unavailable",
-                    partADeadlineAt = partADeadline,
-                    partBCDeadlineAt = partBCDeadline,
-                    partABreakAvailable = attempt.Mode == ReadingAttemptMode.Exam,
-                    partABreakResumed = attempt.Mode != ReadingAttemptMode.Exam || attempt.PartABreakUsed,
-                    partBCTimerPausedAt = breakWindowActive
-                        ? partADeadline
-                        : (DateTimeOffset?)null,
-                    partBCPausedSeconds = ReadingAttemptService.ResolveEffectivePartBCPausedSeconds(attempt, policy, now),
-                    partABreakMaxSeconds = attempt.Mode == ReadingAttemptMode.Exam
-                        ? ReadingAttemptService.PartABreakMaxSeconds
-                        : 0,
-                },
-                paper = new { paper.Id, paper.Title, paper.Slug, paper.SubtestCode },
-                policy = new
-                {
-                    ShowCorrectAnswerOnReview = showCorrectAnswer,
-                    ShowExplanationsAfterSubmit = showExplanations,
-                    policy.ShowExplanationsOnlyIfWrong,
-                    redactionReason = showCorrectAnswer || showExplanations
-                        ? "Answer keys / explanations are disclosed per the resolved post-submit review policy."
-                        : "Learner Reading review payloads do not serialize answer keys or explanations.",
-                },
-                items,
-                confidenceSummary,
-                clusters,
-                partBreakdown,
-                skillBreakdown,
-                timeUsed = new
-                {
-                    totalElapsedMs = recordedTotalElapsedMs,
-                    byPart = recordedPartTimes,
-                },
-                feedback,
-            });
+            return await BuildReviewAsync(db, userId, attemptId, ct);
         });
 
         // ── Per-user policy snapshot (what timer / limits apply to me) ─────
@@ -1725,6 +1410,374 @@ public static class ReadingLearnerEndpoints
     }
 
     /// <summary>
+    /// The post-submit review. Every part of it (questions, answers, counts, source papers, saved highlights) is scoped to
+    /// what the candidate submitted: Part A only, Part B only, Part C only, or the full exam. A part that was not part of the
+    /// attempt is never read, counted or returned (owner brief 21 Oct 2026).
+    /// </summary>
+    private static async Task<IResult> BuildReviewAsync(
+        LearnerDbContext db,
+        string userId,
+        string attemptId,
+        CancellationToken ct)
+    {
+        var attempt = await db.ReadingAttempts.AsNoTracking()
+            .Include(a => a.Answers)
+            .FirstOrDefaultAsync(a => a.Id == attemptId && a.UserId == userId, ct);
+        if (attempt is null) return Results.NotFound();
+        if (attempt.Status != ReadingAttemptStatus.Submitted)
+            return new ApiErrorResult(400, "reading_review_unavailable", "Review is available after the attempt is submitted.");
+
+        var paper = await db.ContentPapers.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == attempt.PaperId, ct);
+        if (paper is null) return Results.NotFound();
+
+        var policy = ResolvePolicySnapshot(attempt.PolicySnapshotJson);
+        var parts = await db.ReadingParts.AsNoTracking()
+            .Where(p => p.PaperId == attempt.PaperId)
+            .Include(p => p.Questions.OrderBy(q => q.DisplayOrder))
+            .OrderBy(p => p.PartCode)
+            .ToListAsync(ct);
+        var answers = attempt.Answers.ToDictionary(a => a.ReadingQuestionId);
+        var scopeIds = ParseScopeQuestionIdsForPlayer(attempt.ScopeJson);
+        var scopedQuestionIds = scopeIds is { Count: > 0 } ? scopeIds.ToHashSet(StringComparer.Ordinal) : null;
+        var attemptScope = ReadingAttemptScope.FromJson(attempt.ScopeJson);
+        var now = DateTimeOffset.UtcNow;
+        var (partADeadline, partBCDeadline) = ResolveAttemptDeadlines(attempt, policy, now);
+        var breakWindowActive = attempt.Mode == ReadingAttemptMode.Exam
+            && !attempt.PartABreakUsed
+            && now < partADeadline.AddSeconds(ReadingAttemptService.PartABreakMaxSeconds);
+
+        // A question is in the submitted scope when the attempt listed it (or listed none) and, for a Part A/B/C attempt,
+        // it belongs to that part. Everything below reads only in-scope questions.
+        bool InScope(ReadingPart part, ReadingQuestion question)
+            => (scopedQuestionIds is null || scopedQuestionIds.Contains(question.Id))
+               && (!attemptScope.IsPartPractice
+                   || attemptScope.PartCode is null
+                   || string.Equals(part.PartCode.ToString(), attemptScope.PartCode, StringComparison.OrdinalIgnoreCase));
+
+        var scoped = parts
+            .SelectMany(part => part.Questions.Where(q => InScope(part, q)).Select(q => (Part: part, Question: q)))
+            .OrderBy(x => x.Part.PartCode)
+            .ThenBy(x => x.Question.DisplayOrder)
+            .ToList();
+        var partsInScope = scoped.Select(x => x.Part.PartCode.ToString()).Distinct().ToList();
+
+        // Wave 1 — post-submit disclosure gating. HARD GUARD: correct answers are only ever exposed when the attempt
+        // is Submitted (the endpoint already 400s above otherwise). Owner directive (2026-07-05): once Submitted, the
+        // review always shows the correct answer beside the learner's own, for every mode.
+        var isSubmitted = attempt.Status == ReadingAttemptStatus.Submitted;
+        var showCorrectAnswer = isSubmitted;
+        var showExplanations = isSubmitted;
+
+        // The stored, validated "Source Evidence & Reasoning" (never generated here: a candidate view calls no model).
+        var reasoning = await ReadingReasoningReader.LoadCurrentAsync(
+            db, scoped.Select(x => (x.Question, x.Part.PartCode.ToString())), ct);
+
+        var items = scoped
+            .Select(x =>
+            {
+                var q = x.Question;
+                var partCode = x.Part.PartCode.ToString();
+                answers.TryGetValue(q.Id, out var answer);
+                var isInvalid = ReadingGradingService.IsIntegrityReviewReason(answer?.MissReason);
+                var isCorrect = answer?.IsCorrect == true;
+                var answered = answer is not null && ReadingReviewProjection.IsAnswered(answer.UserAnswerJson);
+                reasoning.TryGetValue(q.Id, out var stored);
+                return new ReadingReviewItem
+                {
+                    QuestionId = q.Id,
+                    PassageId = q.ReadingTextId,
+                    PartCode = partCode,
+                    DisplayOrder = q.DisplayOrder,
+                    QuestionNumber = ReadingQuestionOptions.PublicNumber(partCode, q.DisplayOrder),
+                    QuestionType = q.QuestionType.ToString(),
+                    Stem = q.Stem,
+                    SkillTag = q.SkillTag,
+                    UserAnswer = answered ? SafeParseJson(answer!.UserAnswerJson) : null,
+                    Status = ReadingReviewProjection.StatusOf(isCorrect, isInvalid, answered),
+                    IsCorrect = isCorrect,
+                    IsInvalid = isInvalid,
+                    PointsEarned = answer?.PointsEarned ?? 0,
+                    MaxPoints = q.Points,
+                    Options = ReadingQuestionOptions.Parse(q.OptionsJson),
+                    CorrectAnswer = showCorrectAnswer ? DecodeCorrectAnswer(q.CorrectAnswerJson) : null,
+                    Reasoning = showExplanations ? stored : null,
+                    ReasoningStatus = stored is null ? "pending" : "ready",
+                    SelectedDistractorCategory = answer?.SelectedDistractorCategory?.ToString(),
+                    MissReason = answer?.MissReason,
+                    Confidence = answer?.Confidence?.ToString(),
+                    ElapsedMs = answer?.ElapsedMs,
+                    TotalElapsedMs = answer?.TotalElapsedMs,
+                };
+            })
+            .ToList();
+
+        // F-070 — confidence-vs-accuracy. Only answers the learner actually rated are counted; an unrated answer is
+        // excluded, never assumed "unsure". "Confident but wrong" is the calibration signal that matters.
+        var rated = items.Where(i => i.Confidence is not null).ToList();
+        var confidentLevels = new[] { nameof(ReadingConfidence.FairlySure), nameof(ReadingConfidence.Certain) };
+        var confidenceSummary = new
+        {
+            ratedCount = rated.Count,
+            unratedCount = items.Count - rated.Count,
+            confidentCorrect = rated.Count(i => confidentLevels.Contains(i.Confidence!) && i.IsCorrect),
+            confidentWrong = rated.Count(i => confidentLevels.Contains(i.Confidence!) && i.Status == ReadingReviewProjection.Incorrect),
+            unsureCorrect = rated.Count(i => !confidentLevels.Contains(i.Confidence!) && i.IsCorrect),
+            unsureWrong = rated.Count(i => !confidentLevels.Contains(i.Confidence!) && i.Status == ReadingReviewProjection.Incorrect),
+            byLevel = Enum.GetValues<ReadingConfidence>().Select(level => new
+            {
+                level = level.ToString(),
+                answered = rated.Count(i => i.Confidence == level.ToString()),
+                correct = rated.Count(i => i.Confidence == level.ToString() && i.IsCorrect),
+            }).ToList(),
+            note = "Rated answers only; unrated answers are excluded rather than assumed. "
+                + "Confident-but-wrong answers are the ones to review first.",
+        };
+
+        // Marks lost on answers that were given. An unanswered question is not an error pattern and is never listed here.
+        var clusters = items
+            .Where(i => i.Status == ReadingReviewProjection.Incorrect)
+            .GroupBy(i => string.IsNullOrWhiteSpace(i.SkillTag) ? i.QuestionType : i.SkillTag)
+            .Select(g => new
+            {
+                label = g.Key,
+                incorrectCount = g.Count(),
+                questionIds = g.Select(i => i.QuestionId).ToList(),
+                questions = g.Select(i => new
+                {
+                    i.PartCode,
+                    i.DisplayOrder,
+                    label = $"Part {i.PartCode} Q{i.QuestionNumber}",
+                }).ToList(),
+            })
+            .OrderByDescending(x => x.incorrectCount)
+            .ThenBy(x => x.label)
+            .ToList();
+
+        var partBreakdown = parts
+            .Where(part => items.Any(i => i.PartCode == part.PartCode.ToString()))
+            .Select(part =>
+            {
+                var partCode = part.PartCode.ToString();
+                var partItems = items.Where(i => i.PartCode == partCode).ToList();
+                var scoredItems = partItems.Where(i => !i.IsInvalid).ToList();
+                return new
+                {
+                    partCode,
+                    rawScore = partItems.Sum(i => i.PointsEarned),
+                    maxRawScore = partItems.Sum(i => i.MaxPoints),
+                    questionCount = partItems.Count,
+                    correctCount = partItems.Count(i => i.Status == ReadingReviewProjection.Correct),
+                    incorrectCount = partItems.Count(i => i.Status == ReadingReviewProjection.Incorrect),
+                    invalidCount = partItems.Count(i => i.Status == ReadingReviewProjection.Invalid),
+                    unansweredCount = partItems.Count(i => i.Status == ReadingReviewProjection.Unanswered),
+                    accuracyPercent = scoredItems.Count > 0
+                        ? Math.Round(100.0 * scoredItems.Count(i => i.IsCorrect) / scoredItems.Count, 1)
+                        : 0.0,
+                };
+            })
+            .ToList();
+
+        var recordedPartTimes = partBreakdown
+            .Select(part =>
+            {
+                var totalElapsedMs = items
+                    .Where(item => item.PartCode == part.partCode)
+                    .Select(item => item.TotalElapsedMs ?? item.ElapsedMs)
+                    .Where(value => value is > 0)
+                    .Select(value => value!.Value)
+                    .Sum(value => (long)value);
+                return new
+                {
+                    partCode = part.partCode,
+                    totalElapsedMs = totalElapsedMs > int.MaxValue
+                        ? int.MaxValue
+                        : totalElapsedMs > 0 ? (int?)totalElapsedMs : null,
+                };
+            })
+            .ToList();
+        var summedPartTime = recordedPartTimes
+            .Select(part => part.totalElapsedMs)
+            .Where(value => value is > 0)
+            .Select(value => value!.Value)
+            .Sum(value => (long)value);
+        var recordedTotalElapsedMs = summedPartTime > int.MaxValue
+            ? int.MaxValue
+            : summedPartTime > 0 ? (int?)summedPartTime : null;
+
+        var hasApprovedConversion = HasApprovedScoreConversion(attempt);
+        var gradeLetter = hasApprovedConversion
+            ? attempt.ScoreConversionGrade ?? "—"
+            : "—";
+
+        // One summary for the submitted scope: the only place the totals are computed.
+        var summary = new
+        {
+            questionCount = items.Count,
+            rawScore = items.Sum(i => i.PointsEarned),
+            maxRawScore = items.Sum(i => i.MaxPoints),
+            correctCount = items.Count(i => i.Status == ReadingReviewProjection.Correct),
+            incorrectCount = items.Count(i => i.Status == ReadingReviewProjection.Incorrect),
+            unansweredCount = items.Count(i => i.Status == ReadingReviewProjection.Unanswered),
+            invalidCount = items.Count(i => i.Status == ReadingReviewProjection.Invalid),
+        };
+
+        var paperQuestionCount = parts.Sum(p => p.Questions.Count);
+        var isFullPaper = partsInScope.Count == parts.Count && parts.Count > 0 && items.Count == paperQuestionCount;
+        string scopeMode;
+        string scopeLabel;
+        if (isFullPaper)
+        {
+            scopeMode = "FULL";
+            scopeLabel = "Full Reading Exam";
+        }
+        else if (partsInScope.Count == 1)
+        {
+            var only = partsInScope[0];
+            var wholePart = items.Count == parts.First(p => p.PartCode.ToString() == only).Questions.Count;
+            scopeMode = $"{only}_ONLY";
+            scopeLabel = wholePart ? $"Part {only} only" : $"Part {only} · selected questions";
+        }
+        else
+        {
+            scopeMode = "CUSTOM";
+            scopeLabel = "Selected questions";
+        }
+
+        // The question papers and the learner's saved highlights of the submitted parts only. Read at the data layer, so a
+        // part that was not attempted is never returned (not merely hidden by the page).
+        var paperAssetRows = await db.ContentPaperAssets.AsNoTracking()
+            .Where(a => a.PaperId == attempt.PaperId
+                && a.Role == PaperAssetRole.QuestionPaper
+                && a.IsPrimary
+                && (a.Part == "A" || a.Part == "B" || a.Part == "C")
+                && a.MediaAsset != null
+                && a.MediaAsset.Status == MediaAssetStatus.Ready)
+            .Include(a => a.MediaAsset)
+            .OrderBy(a => a.DisplayOrder)
+            .ThenBy(a => a.Part)
+            .ToListAsync(ct);
+        var paperAssets = paperAssetRows
+            .Where(a => a.Part is not null && partsInScope.Contains(a.Part))
+            .Select(a => new QuestionPaperAssetDto(
+                a.Id,
+                a.Part,
+                a.Title ?? a.MediaAsset!.OriginalFilename,
+                $"/v1/media/{a.MediaAssetId}/content"))
+            .ToList();
+        var paperAssetIds = paperAssets.Select(a => a.Id).ToList();
+        var annotationRows = paperAssetIds.Count == 0
+            ? new List<ReadingPaperAnnotation>()
+            : await db.ReadingPaperAnnotations.AsNoTracking()
+                .Where(a => a.UserId == userId && a.PaperId == attempt.PaperId && paperAssetIds.Contains(a.ContentPaperAssetId))
+                .OrderBy(a => a.ContentPaperAssetId)
+                .ThenBy(a => a.PageNumber)
+                .ThenBy(a => a.CreatedAt)
+                .Take(2000)
+                .ToListAsync(ct);
+        var annotations = annotationRows
+            .Select(a => new ReadingPaperAnnotationDto(
+                a.Id,
+                a.PaperId,
+                a.ContentPaperAssetId,
+                a.PageNumber,
+                a.Kind.ToString(),
+                SafeParseJson(a.GeometryJson),
+                a.CreatedAt,
+                a.UpdatedAt))
+            .ToList();
+
+        // Wave 2 — tutor feedback is read-only here and always safe to surface once an attempt is submitted (no answer
+        // keys leak via free-text notes; authors are responsible for content).
+        var feedback = await db.ReadingAttemptFeedbacks.AsNoTracking()
+            .Where(f => f.ReadingAttemptId == attempt.Id)
+            .OrderBy(f => f.CreatedAt)
+            .Select(f => new
+            {
+                f.Id,
+                scope = f.Scope,
+                f.TargetRef,
+                f.FeedbackText,
+                f.CreatedAt,
+                f.UpdatedAt,
+            })
+            .ToListAsync(ct);
+
+        return Results.Ok(new
+        {
+            attempt = new
+            {
+                attempt.Id,
+                attempt.PaperId,
+                status = attempt.Status.ToString(),
+                mode = attempt.Mode.ToString(),
+                scopeQuestionIds = scopeIds,
+                attempt.StartedAt,
+                attempt.SubmittedAt,
+                attempt.RawScore,
+                attempt.MaxRawScore,
+                requiresAdminReview = attempt.RequiresAdminReview,
+                adminReviewReason = attempt.RequiresAdminReview ? attempt.AdminReviewReason : null,
+                scaledScore = hasApprovedConversion ? attempt.ScaledScore : null,
+                gradeLetter,
+                passed = hasApprovedConversion ? attempt.ScoreConversionPassed : null,
+                scoreConversionTableVersionKey = hasApprovedConversion ? attempt.ScoreConversionTableVersionKey : null,
+                scoreConversionErrorCode = hasApprovedConversion
+                    ? null
+                    : attempt.RequiresAdminReview
+                        ? attempt.Answers.Any(a => a.MissReason == ReadingGradingService.MultipleSelectionReviewReason)
+                            ? ReadingGradingService.MultipleSelectionReviewReason
+                            : ReadingGradingService.QuestionIntegrityReviewReason
+                        : "score_conversion_unavailable",
+                partADeadlineAt = partADeadline,
+                partBCDeadlineAt = partBCDeadline,
+                partABreakAvailable = attempt.Mode == ReadingAttemptMode.Exam,
+                partABreakResumed = attempt.Mode != ReadingAttemptMode.Exam || attempt.PartABreakUsed,
+                partBCTimerPausedAt = breakWindowActive
+                    ? partADeadline
+                    : (DateTimeOffset?)null,
+                partBCPausedSeconds = ReadingAttemptService.ResolveEffectivePartBCPausedSeconds(attempt, policy, now),
+                partABreakMaxSeconds = attempt.Mode == ReadingAttemptMode.Exam
+                    ? ReadingAttemptService.PartABreakMaxSeconds
+                    : 0,
+            },
+            paper = new { paper.Id, paper.Title, paper.Slug, paper.SubtestCode },
+            scope = new
+            {
+                mode = scopeMode,
+                parts = partsInScope,
+                label = scopeLabel,
+                questionCount = items.Count,
+                isFullPaper,
+            },
+            summary,
+            policy = new
+            {
+                ShowCorrectAnswerOnReview = showCorrectAnswer,
+                ShowExplanationsAfterSubmit = showExplanations,
+                policy.ShowExplanationsOnlyIfWrong,
+                redactionReason = showCorrectAnswer || showExplanations
+                    ? "Answer keys / explanations are disclosed per the resolved post-submit review policy."
+                    : "Learner Reading review payloads do not serialize answer keys or explanations.",
+            },
+            paperAssets,
+            annotations,
+            items,
+            confidenceSummary,
+            clusters,
+            partBreakdown,
+            timeUsed = recordedTotalElapsedMs is null
+                ? null
+                : new
+                {
+                    totalElapsedMs = recordedTotalElapsedMs,
+                    byPart = recordedPartTimes,
+                },
+            feedback,
+        });
+    }
+
+    /// <summary>
     /// Wave 1 — decode a stored <c>CorrectAnswerJson</c> value into a flat
     /// display string for post-submit review. A JSON string yields its raw
     /// value; a JSON array is joined with commas; anything else falls back to
@@ -1749,13 +1802,6 @@ public static class ReadingLearnerEndpoints
         {
             return json;
         }
-    }
-
-    private static object? ParseBoxExplanations(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json)) return null;
-        try { return JsonSerializer.Deserialize<Dictionary<string, string>>(json); }
-        catch (JsonException) { return null; }
     }
 
     private static async Task<int> CountQuestionsForPaperAsync(
@@ -1885,38 +1931,41 @@ public static class ReadingLearnerEndpoints
         public string? PassageId { get; init; }
         public string PartCode { get; init; } = default!;
         public int DisplayOrder { get; init; }
+        /// <summary>The number printed on the candidate's paper (Part C runs 7-22).</summary>
+        public int QuestionNumber { get; init; }
         public string QuestionType { get; init; } = default!;
         public string Stem { get; init; } = default!;
         public string? SkillTag { get; init; }
         public object? UserAnswer { get; init; }
+        /// <summary>correct | incorrect | unanswered | invalid. Unanswered is never counted or shown as incorrect.</summary>
+        public string Status { get; init; } = default!;
         public bool IsCorrect { get; init; }
         public bool IsInvalid { get; init; }
         public int PointsEarned { get; init; }
         public int MaxPoints { get; init; }
-        // Wave 1 — post-submit review fields. CorrectAnswer / ExplanationMarkdown
-        // are policy-gated AND only ever populated when the attempt is Submitted
-        // (enforced at the projection site). JsonIgnore(WhenWritingNull) ensures
-        // these properties are COMPLETELY ABSENT from the JSON (not just null)
-        // when the policy forbids disclosure — the drill-review test asserts
-        // DoesNotContain("\"correctAnswer\"", ...).
+        public IReadOnlyList<ReadingOptionView> Options { get; init; } = Array.Empty<ReadingOptionView>();
+        // Wave 1 — the approved key is policy-gated AND only ever populated when the attempt is Submitted (enforced at the
+        // projection site). JsonIgnore(WhenWritingNull) keeps the property COMPLETELY ABSENT from the JSON (not just null)
+        // when disclosure is forbidden — the drill-review test asserts DoesNotContain("\"correctAnswer\"", ...).
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public string? CorrectAnswer { get; init; }
+        /// <summary>
+        /// The stored, validated "Source Evidence &amp; Reasoning" for this question as it is now, or absent while it is still
+        /// being prepared or is held for review. The legacy explanation / evidence strings are no longer sent: they were
+        /// key-only placeholders ("Printed key ... = B") and are only inputs to the authoring-time pipeline.
+        /// </summary>
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        public string? ExplanationMarkdown { get; init; }
-        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        public string? EvidenceSentence { get; init; }
+        public ReadingReasoningView? Reasoning { get; init; }
+        /// <summary>ready | pending</summary>
+        public string ReasoningStatus { get; init; } = "pending";
         public string? SelectedDistractorCategory { get; init; }
         public string? MissReason { get; init; }
-        // F-070 — the learner's own confidence for this answer (Guessed /
-        // Unsure / FairlySure / Certain), absent when they did not rate it.
-        // Absence is meaningful: it is excluded from the calibration summary
-        // rather than counted as "unsure".
+        // F-070 — the learner's own confidence for this answer (Guessed / Unsure / FairlySure / Certain), absent when they
+        // did not rate it. Absence is meaningful: it is excluded from the calibration summary rather than counted as "unsure".
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public string? Confidence { get; init; }
         public int? ElapsedMs { get; init; }
         public int? TotalElapsedMs { get; init; }
-        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        public object? BoxExplanations { get; init; }
     }
 
 }

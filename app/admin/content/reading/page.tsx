@@ -17,6 +17,7 @@ import { Button } from '@/components/admin/ui/button';
 import { Input, Select } from '@/components/ui/form-controls';
 import { Toast } from '@/components/ui/alert';
 import { EmptyState } from '@/components/ui/empty-error';
+import { ReadingReasoningPanel } from '@/components/admin/content/reading-reasoning-panel';
 import { bulkContentPapers, listContentPapersPaged, type ContentPaperDto, type ContentStatus } from '@/lib/content-upload-api';
 import type { AdminContentRow } from '@/lib/types/admin';
 
@@ -321,6 +322,9 @@ export default function AdminReadingPapersPage() {
               onError={handleError}
             />
           </AsyncStateWrapper>
+          <div className="mt-6">
+            <ReadingReasoningPanel />
+          </div>
         </div>
       </AdminTableLayout>
     </>

@@ -549,6 +549,22 @@ export interface ReadingPolicyDto {
   updatedByAdminId: string | null;
 }
 
+/** The stored, validated "Source Evidence & Reasoning" panel of one question (authoring-time content, never generated on view). */
+export interface ReadingReasoningDto {
+  sourceReference: string;
+  sourceEvidence: string;
+  meaning: string;
+  whyCorrect: string;
+  whyNotOthers: string | null;
+  version: number;
+}
+
+/** correct | incorrect | unanswered | invalid. Unanswered is never counted or shown as incorrect. */
+export type ReadingReviewItemStatus = 'correct' | 'incorrect' | 'unanswered' | 'invalid';
+
+/** What the candidate submitted: one part, or the whole paper. Every part of the review is scoped to it. */
+export type ReadingReviewScopeMode = 'A_ONLY' | 'B_ONLY' | 'C_ONLY' | 'FULL' | 'CUSTOM';
+
 export interface ReadingAttemptReviewDto {
   attempt: {
     id: string;
@@ -571,24 +587,57 @@ export interface ReadingAttemptReviewDto {
     partBCDeadlineAt: string;
   };
   paper: { id: string; title: string; slug: string; subtestCode: string };
+  scope: {
+    mode: ReadingReviewScopeMode;
+    parts: ReadingPartCode[];
+    label: string;
+    questionCount: number;
+    isFullPaper: boolean;
+  };
+  /** One summary for the submitted scope; the only place the totals are computed. */
+  summary: {
+    questionCount: number;
+    rawScore: number;
+    maxRawScore: number;
+    correctCount: number;
+    incorrectCount: number;
+    unansweredCount: number;
+    invalidCount: number;
+  };
   policy: {
     showCorrectAnswerOnReview: boolean;
     showExplanationsAfterSubmit: boolean;
     showExplanationsOnlyIfWrong: boolean;
   };
+  /** Question papers of the submitted parts only (read at the data layer). */
+  paperAssets: Array<{ id: string; part: string | null; title: string; downloadPath: string }>;
+  /** The learner's saved highlights on those papers only. */
+  annotations: ReadingPaperAnnotationDto[];
   items: Array<{
     questionId: string;
     passageId?: string | null;
     partCode: ReadingPartCode;
     displayOrder: number;
+    /** The number printed on the candidate's paper (Part C runs 7-22). */
+    questionNumber: number;
     questionType: ReadingQuestionType;
     stem: string;
     skillTag: string | null;
     userAnswer: unknown;
+    status: ReadingReviewItemStatus;
     isCorrect: boolean;
     isInvalid?: boolean;
     pointsEarned: number;
     maxPoints: number;
+    options: Array<{ key: string; text: string }>;
+    correctAnswer?: string | null;
+    /** Present once the stored reasoning is validated; absent while it is being prepared or held for review. */
+    reasoning?: ReadingReasoningDto | null;
+    reasoningStatus: 'ready' | 'pending';
+    selectedDistractorCategory?: string | null;
+    missReason?: string | null;
+    elapsedMs?: number | null;
+    totalElapsedMs?: number | null;
     /** F-070 — the learner's self-rated confidence, absent when unrated. */
     confidence?: 'Guessed' | 'Unsure' | 'FairlySure' | 'Certain' | null;
   }>;
@@ -608,6 +657,7 @@ export interface ReadingAttemptReviewDto {
     byLevel: Array<{ level: string; answered: number; correct: number }>;
     note: string;
   } | null;
+  /** Skill groups of answered-but-wrong questions only; an unanswered question is never listed. */
   clusters: Array<{
     label: string;
     incorrectCount: number;
@@ -622,11 +672,14 @@ export interface ReadingAttemptReviewDto {
     partCode: ReadingPartCode;
     rawScore: number;
     maxRawScore: number;
+    questionCount: number;
     correctCount: number;
     incorrectCount: number;
     invalidCount?: number;
     unansweredCount: number;
+    accuracyPercent?: number;
   }>;
+  /** Null when no time was recorded; the page then shows nothing rather than repeated "Not recorded" fields. */
   timeUsed?: {
     totalElapsedMs: number | null;
     byPart: Array<{
@@ -634,13 +687,13 @@ export interface ReadingAttemptReviewDto {
       totalElapsedMs: number | null;
     }>;
   } | null;
-  skillBreakdown: Array<{
-    label: string;
-    correctCount: number;
-    incorrectCount: number;
-    invalidCount?: number;
-    unansweredCount: number;
-    totalCount: number;
+  feedback?: Array<{
+    id: string;
+    scope: string;
+    targetRef: string | null;
+    feedbackText: string;
+    createdAt: string;
+    updatedAt: string;
   }>;
 }
 
@@ -1300,27 +1353,6 @@ export const createReadingAnswerKeyReport = (
       body: JSON.stringify(body),
     },
   );
-
-export interface ReadingGroundedAiExplanationDto {
-  explanation: {
-    whyCorrect: string;
-    whyWrong: string;
-    trapName: string;
-    avoidTip: string;
-    language: string;
-  };
-  grounded: true;
-  advisoryOnly: true;
-  marksUnaffected: true;
-}
-
-export const getReadingAttemptAiExplanation = (
-  attemptId: string,
-  questionId: string,
-  language = 'en',
-) => api<ReadingGroundedAiExplanationDto>(
-  `/v1/reading-papers/attempts/${attemptId}/questions/${questionId}/ai-explanation?language=${encodeURIComponent(language)}`,
-);
 
 // ── Phase 3: Practice Mode + Error Bank ────────────────────────────────
 

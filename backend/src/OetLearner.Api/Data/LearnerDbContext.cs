@@ -321,6 +321,7 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
     public DbSet<ReadingSection> ReadingSections => Set<ReadingSection>();
     public DbSet<ReadingText> ReadingTexts => Set<ReadingText>();
     public DbSet<ReadingQuestion> ReadingQuestions => Set<ReadingQuestion>();
+    public DbSet<ReadingQuestionReasoning> ReadingQuestionReasonings => Set<ReadingQuestionReasoning>();
     public DbSet<ReadingAttempt> ReadingAttempts => Set<ReadingAttempt>();
     public DbSet<ReadingAnswer> ReadingAnswers => Set<ReadingAnswer>();
     public DbSet<ReadingPaperAnnotation> ReadingPaperAnnotations => Set<ReadingPaperAnnotation>();

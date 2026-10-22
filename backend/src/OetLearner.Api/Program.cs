@@ -2234,6 +2234,9 @@ builder.Services.AddScoped<OetLearner.Api.Services.Reading.IDailyPlanService, Oe
 builder.Services.AddScoped<OetLearner.Api.Services.Reading.IPracticeSelectionService, OetLearner.Api.Services.Reading.PracticeSelectionService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Reading.IReadingVocabularyService, OetLearner.Api.Services.Reading.ReadingVocabularyService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Reading.IReadingExplanationService, OetLearner.Api.Services.Reading.ReadingExplanationService>();
+// Reading review (owner brief 21 Oct 2026): authoring-time "Source Evidence & Reasoning" for every question. The worker is
+// registered through AiCostBearingHostedServiceRegistration (every generation is a paid provider call).
+builder.Services.AddScoped<OetLearner.Api.Services.Reading.IReadingReasoningService, OetLearner.Api.Services.Reading.ReadingReasoningService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Reading.IReadingPassageQnaService, OetLearner.Api.Services.Reading.ReadingPassageQnaService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Reading.IStreakService, OetLearner.Api.Services.Reading.StreakService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Reading.IXpService, OetLearner.Api.Services.Reading.XpService>();
@@ -3506,6 +3509,7 @@ app.MapListeningAuthoringAdminEndpoints();
 app.MapListeningIntegrityAdminEndpoints();
 app.MapListeningAdminAnalyticsEndpoints();
 app.MapReadingLearnerEndpoints();
+app.MapReadingReasoningAdminEndpoints();
 app.MapReadingTutorAdminEndpoints();
 app.MapReadingPathwayEndpoints();
 app.MapListeningPathwayEndpoints();

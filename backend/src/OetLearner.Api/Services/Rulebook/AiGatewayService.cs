@@ -2237,6 +2237,10 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
                 sb.AppendLine("```");
                 sb.AppendLine("Never invent passage content. Base every claim on the question stem or passage text supplied by the caller.");
                 break;
+            case AiTaskMode.GenerateReadingReasoning:
+                sb.AppendLine("Reply with the single JSON object the user message asks for and nothing else. The user message defines the exact fields; it overrides any other reply shape.");
+                sb.AppendLine("Never invent exam wording. Every quotation must be copied exactly from the exam text supplied by the caller.");
+                break;
             case AiTaskMode.AnswerReadingPassageQuestion:
                 sb.AppendLine("Return a SINGLE JSON object answering the learner's question about the supplied submitted Reading passage. No extra text outside the JSON block.");
                 sb.AppendLine("```json");
@@ -2394,6 +2398,7 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
             {
                 AiTaskMode.GenerateReadingStructure => "Task: extract the 42-item OET Reading authored structure (Part A 20 + Part B 6 + Part C 16) from the supplied Reading source text and answer key. Every question must cite ≥1 reading rule ID. Never invent rule IDs. Validate the canonical shape before responding.",
                 AiTaskMode.GenerateReadingExplanation => "Task: explain why the correct answer is correct and why the learner's selected option is a distractor trap. Ground findings in reading rules. Advisory only — do not re-score.",
+                AiTaskMode.GenerateReadingReasoning => "Task: write the reviewed 'Source Evidence & Reasoning' for one OET Reading question from the supplied exam text only. The approved answer key is fixed: reason about it, never question or change it. Quote the exam text verbatim; never invent wording. Follow the reply format given in the user message exactly.",
                 AiTaskMode.AnswerReadingPassageQuestion => "Task: answer a learner's post-submit question about the supplied Reading passage using only the stored passage and active Reading rules. Advisory only — do not disclose answer keys, alter marks, or provide medical advice.",
                 _ => "Task: respond according to the reply format above."
             },
@@ -2419,7 +2424,7 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
 // Types
 // ---------------------------------------------------------------------------
 
-public enum AiTaskMode { Score, Coach, Correct, Summarise, GenerateFeedback, GenerateContent, GenerateGrammarLesson, ScorePronunciationAttempt, GeneratePronunciationDrill, GeneratePronunciationFeedback, GenerateVocabularyTerm, GenerateVocabularyGloss, GenerateConversationOpening, GenerateConversationReply, EvaluateConversation, GenerateConversationScenario, GenerateListeningStructure, GenerateListeningExplanation, AnswerListeningQuestion, GenerateReadingStructure, GenerateReadingExplanation, AnswerReadingPassageQuestion, ReviewWriting }
+public enum AiTaskMode { Score, Coach, Correct, Summarise, GenerateFeedback, GenerateContent, GenerateGrammarLesson, ScorePronunciationAttempt, GeneratePronunciationDrill, GeneratePronunciationFeedback, GenerateVocabularyTerm, GenerateVocabularyGloss, GenerateConversationOpening, GenerateConversationReply, EvaluateConversation, GenerateConversationScenario, GenerateListeningStructure, GenerateListeningExplanation, AnswerListeningQuestion, GenerateReadingStructure, GenerateReadingExplanation, AnswerReadingPassageQuestion, ReviewWriting, GenerateReadingReasoning }
 
 public sealed class AiGroundingContext
 {

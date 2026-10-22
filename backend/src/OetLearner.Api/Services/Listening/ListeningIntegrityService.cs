@@ -670,6 +670,16 @@ public sealed class ListeningAuthoredVariantRemarkWorker(
     public async Task RunOnceAsync(CancellationToken ct)
     {
         using var scope = scopeFactory.CreateScope();
+
+        // First complete the accepted answers from each printed key ("Yellow / Jaundiced"), so the re-mark below also credits
+        // attempts that typed one of those forms.
+        var completed = await ListeningPrintedKeyAlternatives.CompleteAsync(
+            scope.ServiceProvider.GetRequiredService<LearnerDbContext>(), ActorId, ct);
+        if (completed > 0)
+        {
+            logger.LogInformation("{Event} questions={Questions}", "listening.key.alternatives_completed", completed);
+        }
+
         var service = scope.ServiceProvider.GetRequiredService<IListeningIntegrityService>();
         var report = await service.RemarkAffectedAttemptsAsync(ActorId, null, ct);
         if (report.Candidates == 0) return;

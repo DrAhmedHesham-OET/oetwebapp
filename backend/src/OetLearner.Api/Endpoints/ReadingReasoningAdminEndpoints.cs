@@ -1,0 +1,87 @@
+using System.Security.Claims;
+using OetLearner.Api.Services.Reading;
+
+namespace OetLearner.Api.Endpoints;
+
+/// <summary>
+/// Admin control of the Reading "Source Evidence &amp; Reasoning" store (owner brief 21 Oct 2026):
+///
+///   GET  /v1/admin/reading/reasoning/coverage     — questions with valid reasoning / held for review / not yet generated, per paper, plus the held drafts
+///   POST /v1/admin/reading/reasoning/regenerate   — supersede the current rows of a paper or a question; the ai-worker generates them again
+///   PUT  /v1/admin/reading/reasoning/questions/{id} — an administrator writes or corrects the text (same checks unless overridden)
+///
+/// All routes require <c>AdminContentWrite</c> (the report carries answer keys). Nothing here runs on a schedule or in CI and
+/// no route calls a model: generation happens only in the ai-worker's <see cref="ReadingReasoningWorker"/>.
+/// </summary>
+public static class ReadingReasoningAdminEndpoints
+{
+    public sealed record RegenerateBody(string? PaperId, string? QuestionId);
+
+    public sealed record EditBody(
+        string SourceReference,
+        string SourceEvidence,
+        string Meaning,
+        string WhyCorrect,
+        string? WhyNotOthers,
+        bool? OverrideChecks);
+
+    public static IEndpointRouteBuilder MapReadingReasoningAdminEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/v1/admin/reading/reasoning")
+            .RequireAuthorization("AdminContentWrite")
+            .RequireRateLimiting("PerUserWrite");
+
+        group.MapGet("/coverage", async (
+            string? paperId,
+            bool? flaggedOnly,
+            IReadingReasoningService service,
+            CancellationToken ct) =>
+            Results.Ok(await service.BuildCoverageAsync(paperId, flaggedOnly ?? false, ct)));
+
+        group.MapPost("/regenerate", async (
+            RegenerateBody body,
+            IReadingReasoningService service,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(body.PaperId) && string.IsNullOrWhiteSpace(body.QuestionId))
+            {
+                return Results.BadRequest(new
+                {
+                    code = "target_required",
+                    message = "Send a paperId or a questionId.",
+                });
+            }
+
+            var adminId = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "admin";
+            var superseded = await service.InvalidateAsync(body.PaperId, body.QuestionId, adminId, ct);
+            return Results.Ok(new { superseded, note = "The ai-worker generates these again on its next pass." });
+        });
+
+        group.MapPut("/questions/{questionId}", async (
+            string questionId,
+            EditBody body,
+            IReadingReasoningService service,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            var adminId = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "admin";
+            var result = await service.SaveReviewedAsync(
+                questionId,
+                new ReadingReasoningEdit(
+                    body.SourceReference ?? string.Empty,
+                    body.SourceEvidence ?? string.Empty,
+                    body.Meaning ?? string.Empty,
+                    body.WhyCorrect ?? string.Empty,
+                    body.WhyNotOthers,
+                    body.OverrideChecks ?? false),
+                adminId,
+                ct);
+            return result.Saved
+                ? Results.Ok(new { saved = true })
+                : Results.BadRequest(new { code = result.Reason ?? "not_saved", message = result.Detail });
+        });
+
+        return app;
+    }
+}

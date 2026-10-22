@@ -1,0 +1,970 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Data;
+using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.Rulebook;
+
+namespace OetLearner.Api.Services.Reading;
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Reading "Source Evidence & Reasoning" — authoring-time pipeline (owner brief 21 Oct 2026)
+//
+// For every question of every published Reading paper:
+//   1. assemble verified inputs: the stored question, the approved key, and the exact text of the paper's own
+//      QuestionPaper PDF for that part (ContentPaper.ExtractedTextJson[assetId]);
+//   2. ask the grounded gateway for a structured rationale (source reference, verbatim evidence, meaning, why the
+//      approved option follows, the tempting distractor);
+//   3. validate it against the paper text (quotation found, type-specific link to the key, no key-only wording) and,
+//      for multiple choice, with a second blind call that must pick the approved option from the evidence alone;
+//   4. store a Validated row, or hold it NeedsReview with the reason so an administrator sees it;
+//   5. serve the stored row to every candidate (a candidate view never calls a model);
+//   6. supersede it when the question, the key or the paper text changes, and generate again.
+//
+// The approved answer key is never read back from the model and never changed: this pipeline cannot alter a mark.
+// Every provider call goes through IAiGatewayService (feature reading.explanation.v1), so each is one AiUsageRecord.
+// ═════════════════════════════════════════════════════════════════════════════
+
+public sealed record ReadingReasoningRunOptions(
+    string? PaperId,
+    int MaxQuestions,
+    TimeSpan Budget,
+    int MaxParallel,
+    bool RetryFlagged = false);
+
+public sealed record ReadingReasoningRunReport(
+    int PapersChecked,
+    int QuestionsConsidered,
+    int Generated,
+    int Validated,
+    int Flagged,
+    int Failed,
+    int Superseded,
+    int SourceReextractions,
+    bool BudgetExhausted);
+
+public sealed record ReadingReasoningReasonCount(string Reason, int Count);
+
+public sealed record ReadingReasoningPaperCoverage(
+    string PaperId,
+    string Title,
+    int Questions,
+    int Validated,
+    int NeedsReview,
+    int Pending);
+
+public sealed record ReadingReasoningFlaggedItem(
+    string QuestionId,
+    string PaperId,
+    string PaperTitle,
+    string PartCode,
+    int QuestionNumber,
+    string Reason,
+    string? Detail,
+    int Attempts,
+    string Stem,
+    string ApprovedAnswer,
+    string SourceReference,
+    string SourceEvidence,
+    string Meaning,
+    string WhyCorrect,
+    string? WhyNotOthers,
+    DateTimeOffset UpdatedAt);
+
+public sealed record ReadingReasoningCoverage(
+    DateTimeOffset GeneratedAt,
+    int Papers,
+    int Questions,
+    int Validated,
+    int NeedsReview,
+    int Pending,
+    int KeyOnlyLegacyExplanations,
+    IReadOnlyList<ReadingReasoningReasonCount> FlagReasons,
+    IReadOnlyList<ReadingReasoningPaperCoverage> ByPaper,
+    IReadOnlyList<ReadingReasoningFlaggedItem> Flagged);
+
+public sealed record ReadingReasoningEdit(
+    string SourceReference,
+    string SourceEvidence,
+    string Meaning,
+    string WhyCorrect,
+    string? WhyNotOthers,
+    bool OverrideChecks);
+
+public sealed record ReadingReasoningEditResult(bool Saved, string? Reason, string? Detail);
+
+public interface IReadingReasoningService
+{
+    Task<ReadingReasoningRunReport> RunAsync(ReadingReasoningRunOptions options, CancellationToken ct);
+
+    Task<ReadingReasoningCoverage> BuildCoverageAsync(string? paperId, bool flaggedOnly, CancellationToken ct);
+
+    /// <summary>Supersedes the current rows of a paper or one question so the next worker pass generates them again.</summary>
+    Task<int> InvalidateAsync(string? paperId, string? questionId, string adminId, CancellationToken ct);
+
+    /// <summary>An administrator writes or corrects the text; the same checks run unless <see cref="ReadingReasoningEdit.OverrideChecks"/>.</summary>
+    Task<ReadingReasoningEditResult> SaveReviewedAsync(string questionId, ReadingReasoningEdit edit, string adminId, CancellationToken ct);
+}
+
+public sealed class ReadingReasoningService(
+    LearnerDbContext db,
+    IServiceScopeFactory scopeFactory,
+    IContentTextExtractionService extraction,
+    ILogger<ReadingReasoningService> logger) : IReadingReasoningService
+{
+    /// <summary>Generation attempts per question fingerprint before it stays flagged for an administrator.</summary>
+    public const int MaxAttempts = 3;
+
+    /// <summary>A flagged question is tried again no sooner than this.</summary>
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromHours(6);
+
+    /// <summary>Below this many words the extracted paper text cannot support quotations.</summary>
+    private const int MinimumSourceTokens = 120;
+
+    private const string SystemActor = "system:reading-reasoning";
+
+    private sealed record PaperRef(string Id, string Title);
+
+    private sealed record PartSource(string AssetId, string Text, string Normalised, string[] Tokens, string Version);
+
+    private sealed record WorkItem(
+        string PaperId,
+        string QuestionId,
+        string Fingerprint,
+        string AnswerKeyVersion,
+        ReadingReasoningBrief Brief,
+        PartSource Source,
+        string? RetryHint,
+        int AttemptsBefore);
+
+    private sealed class Counters
+    {
+        public int Papers;
+        public int Considered;
+        public int Started;
+        public int Generated;
+        public int Validated;
+        public int Flagged;
+        public int Failed;
+        public int Superseded;
+        public int Reextractions;
+    }
+
+    // ── Run ────────────────────────────────────────────────────────────────
+
+    public async Task<ReadingReasoningRunReport> RunAsync(ReadingReasoningRunOptions options, CancellationToken ct)
+    {
+        var started = DateTimeOffset.UtcNow;
+        var counters = new Counters();
+        var papersQuery = db.ContentPapers.AsNoTracking()
+            .Where(p => p.SubtestCode == "reading" && p.Status == ContentStatus.Published && p.CandidateVisible);
+        if (!string.IsNullOrWhiteSpace(options.PaperId)) papersQuery = papersQuery.Where(p => p.Id == options.PaperId);
+        var papers = await papersQuery.OrderBy(p => p.Title).Select(p => new PaperRef(p.Id, p.Title)).ToListAsync(ct);
+
+        var budgetExhausted = false;
+        foreach (var paper in papers)
+        {
+            if (Volatile.Read(ref counters.Started) >= options.MaxQuestions || DateTimeOffset.UtcNow - started > options.Budget)
+            {
+                budgetExhausted = true;
+                break;
+            }
+
+            counters.Papers++;
+            List<WorkItem> work;
+            try
+            {
+                work = await PreparePaperAsync(paper, options, counters, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "{Event} paper={PaperId}", "reading.reasoning.prepare_failed", paper.Id);
+                continue;
+            }
+
+            if (work.Count == 0) continue;
+            await Parallel.ForEachAsync(
+                work,
+                new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, options.MaxParallel), CancellationToken = ct },
+                async (item, token) =>
+                {
+                    if (Interlocked.Increment(ref counters.Started) > options.MaxQuestions
+                        || DateTimeOffset.UtcNow - started > options.Budget)
+                    {
+                        return;
+                    }
+
+                    await ProcessItemAsync(item, counters, token);
+                });
+        }
+
+        if (!budgetExhausted && (Volatile.Read(ref counters.Started) >= options.MaxQuestions
+            || DateTimeOffset.UtcNow - started > options.Budget))
+        {
+            budgetExhausted = true;
+        }
+
+        return new ReadingReasoningRunReport(
+            counters.Papers,
+            counters.Considered,
+            counters.Generated,
+            counters.Validated,
+            counters.Flagged,
+            counters.Failed,
+            counters.Superseded,
+            counters.Reextractions,
+            budgetExhausted);
+    }
+
+    /// <summary>
+    /// Reads one paper: supersedes rows whose question, key or paper text changed, holds questions whose paper text is
+    /// unusable, and returns the questions that still need a generation call.
+    /// </summary>
+    private async Task<List<WorkItem>> PreparePaperAsync(
+        PaperRef paper,
+        ReadingReasoningRunOptions options,
+        Counters counters,
+        CancellationToken ct)
+    {
+        var parts = await db.ReadingParts.AsNoTracking()
+            .Where(p => p.PaperId == paper.Id)
+            .Include(p => p.Questions)
+            .OrderBy(p => p.PartCode)
+            .ToListAsync(ct);
+        if (parts.Count == 0) return [];
+
+        var assets = await db.ContentPaperAssets.AsNoTracking()
+            .Where(a => a.PaperId == paper.Id
+                && a.Role == PaperAssetRole.QuestionPaper
+                && a.IsPrimary
+                && (a.Part == "A" || a.Part == "B" || a.Part == "C"))
+            .Select(a => new { a.Id, a.Part })
+            .ToListAsync(ct);
+        var blob = await db.ContentPapers.AsNoTracking()
+            .Where(p => p.Id == paper.Id)
+            .Select(p => p.ExtractedTextJson)
+            .SingleOrDefaultAsync(ct) ?? "{}";
+
+        var sources = new Dictionary<string, PartSource?>(StringComparer.Ordinal);
+        var reextractedPaper = false;
+        foreach (var part in parts)
+        {
+            var code = part.PartCode.ToString();
+            var asset = assets.FirstOrDefault(a => a.Part == code);
+            if (asset is null) { sources[code] = null; continue; }
+
+            var text = ReadAssetText(blob, asset.Id);
+            if (Tokens(text) < MinimumSourceTokens && await ShouldReextractAsync(asset.Id, ct))
+            {
+                // A scan whose text layer held only a watermark was cached as "text" once and never read again. The forced
+                // pass reads every PDF of the paper (paid OCR for scans), so it runs at most once per paper per pass.
+                await RecordSourceReextractAsync(paper.Id, asset.Id, ct);
+                counters.Reextractions++;
+                if (!reextractedPaper)
+                {
+                    reextractedPaper = true;
+                    try
+                    {
+                        await extraction.ExtractForPaperAsync(paper.Id, ct, force: true);
+                        blob = await db.ContentPapers.AsNoTracking()
+                            .Where(p => p.Id == paper.Id)
+                            .Select(p => p.ExtractedTextJson)
+                            .SingleOrDefaultAsync(ct) ?? "{}";
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(ex, "{Event} paper={PaperId} asset={AssetId}", "reading.reasoning.reextract_failed", paper.Id, asset.Id);
+                    }
+                }
+
+                text = ReadAssetText(blob, asset.Id);
+            }
+
+            var normalised = ReadingReasoningText.Normalise(text);
+            sources[code] = new PartSource(
+                asset.Id,
+                ReadingReasoningText.CollapseForPrompt(text),
+                normalised,
+                ReadingReasoningText.Tokenise(normalised),
+                ReadingReasoningText.SourceVersion(text));
+        }
+
+        var rows = await db.ReadingQuestionReasonings.Where(r => r.PaperId == paper.Id).ToListAsync(ct);
+        var now = DateTimeOffset.UtcNow;
+        var work = new List<WorkItem>();
+        var changed = false;
+
+        foreach (var part in parts)
+        {
+            var code = part.PartCode.ToString();
+            sources.TryGetValue(code, out var source);
+            var sourceUsable = source is not null && source.Tokens.Length >= MinimumSourceTokens;
+
+            foreach (var question in part.Questions.OrderBy(q => q.DisplayOrder))
+            {
+                var fingerprint = ReadingReasoningText.QuestionFingerprint(question, code);
+                var mine = rows.Where(r => r.ReadingQuestionId == question.Id && r.Status != ReadingReasoningStatus.Superseded).ToList();
+
+                // Rows written for another version of the question can never be served again: close them.
+                foreach (var stale in mine.Where(r => r.QuestionFingerprint != fingerprint))
+                {
+                    Supersede(stale, "question_changed", now);
+                    counters.Superseded++;
+                    changed = true;
+                }
+
+                var current = mine.Where(r => r.QuestionFingerprint == fingerprint)
+                    .OrderByDescending(r => r.ContentVersion)
+                    .FirstOrDefault();
+
+                if (current is { Status: ReadingReasoningStatus.Validated })
+                {
+                    // Text an administrator wrote or approved is never replaced automatically; only generated text follows the paper.
+                    if (sourceUsable && current.ReviewedByUserId is null && current.SourceVersion != source!.Version)
+                    {
+                        Supersede(current, "source_changed", now);
+                        counters.Superseded++;
+                        changed = true;
+                        current = null;
+                    }
+                    else
+                    {
+                        continue;
+                    }
+                }
+
+                counters.Considered++;
+                var brief = ReadingReasoningBrief.From(question, code);
+                var attemptsBefore = current?.Attempts ?? 0;
+
+                if (!sourceUsable)
+                {
+                    // Nothing to quote: hold the question instead of inventing evidence, once per source state.
+                    if (current is { Status: ReadingReasoningStatus.NeedsReview, StatusReason: "source_text_unavailable" }) continue;
+                    UpsertHeld(
+                        rows, db, paper.Id, question, code, fingerprint, source, "source_text_unavailable",
+                        "The extracted text of this part's question paper is missing or too short to quote from.", now);
+                    counters.Flagged++;
+                    changed = true;
+                    continue;
+                }
+
+                if (current is { Status: ReadingReasoningStatus.NeedsReview })
+                {
+                    var sourceMoved = current.SourceVersion != source!.Version;
+                    var exhausted = current.Attempts >= MaxAttempts && !sourceMoved && !options.RetryFlagged;
+                    var tooSoon = !options.RetryFlagged && !sourceMoved && now - current.UpdatedAt < RetryAfter;
+                    if (exhausted || tooSoon) continue;
+                    if (sourceMoved) attemptsBefore = 0;
+                }
+
+                // Only a content problem is worth telling the model about; an outage or an unreadable reply is not.
+                var retryHint = current is
+                    {
+                        Status: ReadingReasoningStatus.NeedsReview,
+                        StatusReason: not ("generation_failed" or "support_check_failed" or "source_text_unavailable" or "unreadable_reply"),
+                    }
+                    && !string.IsNullOrWhiteSpace(current.StatusDetail)
+                    ? current.StatusDetail
+                    : null;
+                work.Add(new WorkItem(
+                    paper.Id,
+                    question.Id,
+                    fingerprint,
+                    ReadingReasoningText.AnswerKeyVersion(question),
+                    brief,
+                    source!,
+                    retryHint,
+                    attemptsBefore));
+            }
+        }
+
+        if (changed) await db.SaveChangesAsync(ct);
+        return work;
+    }
+
+    // ── One question ───────────────────────────────────────────────────────
+
+    private async Task ProcessItemAsync(WorkItem item, Counters counters, CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var sdb = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+        var gateway = scope.ServiceProvider.GetRequiredService<IAiGatewayService>();
+        var brief = item.Brief;
+        Interlocked.Increment(ref counters.Generated);
+
+        ReadingReasoningDraft? draft = null;
+        string? model = null;
+        ReadingReasoningVerdict verdict;
+        try
+        {
+            var prompt = gateway.BuildGroundedPrompt(new AiGroundingContext
+            {
+                Kind = RuleKind.Reading,
+                Profession = ExamProfession.Medicine,
+                Task = AiTaskMode.GenerateReadingReasoning,
+            });
+
+            var result = await gateway.CompleteAsync(new AiGatewayRequest
+            {
+                Prompt = prompt,
+                UserInput = ReadingReasoningPrompts.BuildGenerationPrompt(brief, item.Source.Text, item.RetryHint),
+                Model = string.Empty,
+                Temperature = 0.1,
+                MaxTokens = 1600,
+                FeatureCode = AiFeatureCodes.ReadingExplanation,
+                PromptTemplateId = ReadingReasoningPrompts.GenerateTemplateId,
+            }, ct);
+            model = string.IsNullOrWhiteSpace(result.ResolvedModel) ? null : result.ResolvedModel;
+            draft = ReadingReasoningPrompts.ParseDraft(result.Completion);
+
+            if (draft is null)
+            {
+                verdict = new ReadingReasoningVerdict(false, "unreadable_reply", "The reply was not the requested JSON object with all four fields.", null);
+            }
+            else
+            {
+                verdict = ReadingReasoningPrompts.Validate(brief, draft, item.Source.Normalised, item.Source.Tokens);
+                if (verdict.Ok && brief.IsMultipleChoice)
+                {
+                    verdict = await CheckSupportAsync(gateway, brief, draft, verdict.QuoteMode, ct);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Interlocked.Increment(ref counters.Failed);
+            logger.LogWarning(ex, "{Event} question={QuestionId}", "reading.reasoning.generation_failed", item.QuestionId);
+            verdict = new ReadingReasoningVerdict(false, "generation_failed", Truncate(ex.Message, 300), null);
+        }
+
+        try
+        {
+            await PersistAsync(sdb, item, draft, verdict, model, ct);
+        }
+        catch (DbUpdateException ex)
+        {
+            logger.LogWarning(ex, "{Event} question={QuestionId}", "reading.reasoning.persist_conflict", item.QuestionId);
+            return;
+        }
+
+        if (verdict.Ok) Interlocked.Increment(ref counters.Validated);
+        else Interlocked.Increment(ref counters.Flagged);
+    }
+
+    /// <summary>The blind check: from the evidence and meaning alone, a second call must pick the approved option.</summary>
+    private static async Task<ReadingReasoningVerdict> CheckSupportAsync(
+        IAiGatewayService gateway,
+        ReadingReasoningBrief brief,
+        ReadingReasoningDraft draft,
+        string? quoteMode,
+        CancellationToken ct)
+    {
+        var prompt = gateway.BuildGroundedPrompt(new AiGroundingContext
+        {
+            Kind = RuleKind.Reading,
+            Profession = ExamProfession.Medicine,
+            Task = AiTaskMode.GenerateReadingReasoning,
+        });
+
+        try
+        {
+            var result = await gateway.CompleteAsync(new AiGatewayRequest
+            {
+                Prompt = prompt,
+                UserInput = ReadingReasoningPrompts.BuildSupportPrompt(brief, draft),
+                Model = string.Empty,
+                Temperature = 0,
+                MaxTokens = 600,
+                FeatureCode = AiFeatureCodes.ReadingExplanation,
+                PromptTemplateId = ReadingReasoningPrompts.SupportTemplateId,
+            }, ct);
+            var (option, lowConfidence) = ReadingReasoningPrompts.ParseSupportReply(result.Completion);
+            if (option is null)
+                return new ReadingReasoningVerdict(false, "support_check_failed", "The second reading returned no option.", null);
+            if (!string.Equals(option, brief.PrimaryAnswer.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return new ReadingReasoningVerdict(
+                    false,
+                    "reasoning_not_supporting_key",
+                    $"From the evidence alone a second reading chose {option}, not the approved {brief.PrimaryAnswer}. Check the key and the quotation.",
+                    null);
+            }
+
+            return lowConfidence
+                ? new ReadingReasoningVerdict(false, "reasoning_not_supporting_key", "A second reading found the evidence only weakly supports the approved option.", null)
+                : new ReadingReasoningVerdict(true, null, null, quoteMode);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return new ReadingReasoningVerdict(false, "support_check_failed", Truncate(ex.Message, 300), null);
+        }
+    }
+
+    private async Task PersistAsync(
+        LearnerDbContext sdb,
+        WorkItem item,
+        ReadingReasoningDraft? draft,
+        ReadingReasoningVerdict verdict,
+        string? model,
+        CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var row = await sdb.ReadingQuestionReasonings.FirstOrDefaultAsync(
+            r => r.ReadingQuestionId == item.QuestionId
+                && r.QuestionFingerprint == item.Fingerprint
+                && r.Status == ReadingReasoningStatus.NeedsReview,
+            ct);
+        if (row is null)
+        {
+            var lastVersion = await sdb.ReadingQuestionReasonings
+                .Where(r => r.ReadingQuestionId == item.QuestionId)
+                .MaxAsync(r => (int?)r.ContentVersion, ct) ?? 0;
+            row = new ReadingQuestionReasoning
+            {
+                Id = $"rqr_{Guid.NewGuid():N}",
+                ReadingQuestionId = item.QuestionId,
+                PaperId = item.PaperId,
+                PartCode = item.Brief.PartCode,
+                QuestionNumber = item.Brief.QuestionNumber,
+                QuestionFingerprint = item.Fingerprint,
+                ContentVersion = lastVersion + 1,
+                CreatedAt = now,
+            };
+            sdb.ReadingQuestionReasonings.Add(row);
+        }
+
+        row.AnswerKeyVersion = item.AnswerKeyVersion;
+        row.SourceAssetId = item.Source.AssetId;
+        row.SourceVersion = item.Source.Version;
+        row.PromptVersion = ReadingReasoningPrompts.PromptVersion;
+        row.Model = model is null ? row.Model : Truncate(model, 120);
+        // An outage is not the question's fault: it does not use up the attempts that decide when an administrator is asked.
+        var transientFailure = verdict.Reason is "generation_failed" or "support_check_failed";
+        row.Attempts = item.AttemptsBefore + (transientFailure ? 0 : 1);
+        row.GeneratedAt = now;
+        row.UpdatedAt = now;
+        if (draft is not null)
+        {
+            row.SourceReference = Truncate(draft.SourceReference, 200);
+            row.SourceEvidence = draft.SourceEvidence;
+            row.Meaning = draft.Meaning;
+            row.WhyCorrect = draft.WhyCorrect;
+            row.WhyNotOthers = draft.WhyNotOthers;
+        }
+
+        if (verdict.Ok)
+        {
+            row.Status = ReadingReasoningStatus.Validated;
+            row.StatusReason = null;
+            row.StatusDetail = null;
+            row.QuoteMatch = verdict.QuoteMode;
+            row.ValidatedAt = now;
+            var older = await sdb.ReadingQuestionReasonings
+                .Where(r => r.ReadingQuestionId == item.QuestionId && r.Id != row.Id && r.Status == ReadingReasoningStatus.Validated)
+                .ToListAsync(ct);
+            foreach (var previous in older) Supersede(previous, "newer_version", now);
+        }
+        else
+        {
+            row.Status = ReadingReasoningStatus.NeedsReview;
+            row.StatusReason = verdict.Reason;
+            row.StatusDetail = verdict.Detail;
+            row.QuoteMatch = null;
+            row.ValidatedAt = null;
+        }
+
+        await sdb.SaveChangesAsync(ct);
+    }
+
+    private static void UpsertHeld(
+        List<ReadingQuestionReasoning> rows,
+        LearnerDbContext db,
+        string paperId,
+        ReadingQuestion question,
+        string partCode,
+        string fingerprint,
+        PartSource? source,
+        string reason,
+        string detail,
+        DateTimeOffset now)
+    {
+        var row = rows.FirstOrDefault(r => r.ReadingQuestionId == question.Id
+            && r.QuestionFingerprint == fingerprint
+            && r.Status == ReadingReasoningStatus.NeedsReview);
+        if (row is null)
+        {
+            var lastVersion = rows.Where(r => r.ReadingQuestionId == question.Id).Select(r => r.ContentVersion).DefaultIfEmpty(0).Max();
+            row = new ReadingQuestionReasoning
+            {
+                Id = $"rqr_{Guid.NewGuid():N}",
+                ReadingQuestionId = question.Id,
+                PaperId = paperId,
+                PartCode = partCode,
+                QuestionNumber = ReadingQuestionOptions.PublicNumber(partCode, question.DisplayOrder),
+                QuestionFingerprint = fingerprint,
+                ContentVersion = lastVersion + 1,
+                CreatedAt = now,
+            };
+            rows.Add(row);
+            db.ReadingQuestionReasonings.Add(row);
+        }
+
+        row.Status = ReadingReasoningStatus.NeedsReview;
+        row.StatusReason = reason;
+        row.StatusDetail = detail;
+        row.AnswerKeyVersion = ReadingReasoningText.AnswerKeyVersion(question);
+        row.SourceAssetId = source?.AssetId;
+        row.SourceVersion = source?.Version;
+        row.PromptVersion = ReadingReasoningPrompts.PromptVersion;
+        row.GeneratedAt = now;
+        row.UpdatedAt = now;
+    }
+
+    private static void Supersede(ReadingQuestionReasoning row, string reason, DateTimeOffset now)
+    {
+        row.Status = ReadingReasoningStatus.Superseded;
+        row.StatusReason = reason;
+        row.UpdatedAt = now;
+    }
+
+    // ── Source text ────────────────────────────────────────────────────────
+
+    private static string ReadAssetText(string blob, string assetId)
+    {
+        if (string.IsNullOrWhiteSpace(blob)) return string.Empty;
+        try
+        {
+            using var doc = JsonDocument.Parse(blob);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty(assetId, out var value)
+                && value.ValueKind == JsonValueKind.String
+                    ? value.GetString() ?? string.Empty
+                    : string.Empty;
+        }
+        catch (JsonException)
+        {
+            return string.Empty;
+        }
+    }
+
+    private static int Tokens(string text)
+        => string.IsNullOrWhiteSpace(text) ? 0 : ReadingReasoningText.Tokenise(ReadingReasoningText.Normalise(text)).Length;
+
+    private async Task<bool> ShouldReextractAsync(string assetId, CancellationToken ct)
+        => !await db.AuditEvents.AsNoTracking()
+            .AnyAsync(a => a.Action == "reading.reasoning.source_reextract" && a.ResourceId == assetId, ct);
+
+    private async Task RecordSourceReextractAsync(string paperId, string assetId, CancellationToken ct)
+    {
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            OccurredAt = DateTimeOffset.UtcNow,
+            ActorId = SystemActor,
+            ActorName = SystemActor,
+            Action = "reading.reasoning.source_reextract",
+            ResourceType = "ContentPaperAsset",
+            ResourceId = assetId,
+            Details = $"paper={paperId}; the extracted text of this question paper was too short to quote from; read again once.",
+        });
+        await db.SaveChangesAsync(ct);
+    }
+
+    // ── Report ─────────────────────────────────────────────────────────────
+
+    public async Task<ReadingReasoningCoverage> BuildCoverageAsync(string? paperId, bool flaggedOnly, CancellationToken ct)
+    {
+        var papersQuery = db.ContentPapers.AsNoTracking()
+            .Where(p => p.SubtestCode == "reading" && p.Status == ContentStatus.Published && p.CandidateVisible);
+        if (!string.IsNullOrWhiteSpace(paperId)) papersQuery = papersQuery.Where(p => p.Id == paperId);
+        var papers = await papersQuery.OrderBy(p => p.Title).Select(p => new { p.Id, p.Title }).ToListAsync(ct);
+        var paperIds = papers.Select(p => p.Id).ToList();
+
+        var parts = await db.ReadingParts.AsNoTracking()
+            .Where(p => paperIds.Contains(p.PaperId))
+            .Include(p => p.Questions)
+            .ToListAsync(ct);
+        var rows = await db.ReadingQuestionReasonings.AsNoTracking()
+            .Where(r => paperIds.Contains(r.PaperId) && r.Status != ReadingReasoningStatus.Superseded)
+            .ToListAsync(ct);
+        var rowsByQuestion = rows.ToLookup(r => r.ReadingQuestionId);
+
+        var perPaper = new Dictionary<string, int[]>(StringComparer.Ordinal);
+        var flagged = new List<ReadingReasoningFlaggedItem>();
+        var reasons = new Dictionary<string, int>(StringComparer.Ordinal);
+        var legacy = 0;
+        int validated = 0, held = 0, pending = 0, total = 0;
+        var titles = papers.ToDictionary(p => p.Id, p => p.Title, StringComparer.Ordinal);
+
+        foreach (var part in parts)
+        {
+            var code = part.PartCode.ToString();
+            if (!perPaper.TryGetValue(part.PaperId, out var counts)) perPaper[part.PaperId] = counts = new int[4];
+            foreach (var question in part.Questions)
+            {
+                total++;
+                counts[0]++;
+                if (ReadingReasoningText.IsKeyOnlyPlaceholder(question.ExplanationMarkdown)) legacy++;
+                var fingerprint = ReadingReasoningText.QuestionFingerprint(question, code);
+                var current = rowsByQuestion[question.Id]
+                    .Where(r => r.QuestionFingerprint == fingerprint)
+                    .OrderByDescending(r => r.ContentVersion)
+                    .FirstOrDefault();
+                if (current is null)
+                {
+                    pending++;
+                    counts[3]++;
+                }
+                else if (current.Status == ReadingReasoningStatus.Validated)
+                {
+                    validated++;
+                    counts[1]++;
+                }
+                else
+                {
+                    held++;
+                    counts[2]++;
+                    var reason = current.StatusReason ?? "needs_review";
+                    reasons[reason] = reasons.GetValueOrDefault(reason) + 1;
+                    if (flagged.Count < 400)
+                    {
+                        flagged.Add(new ReadingReasoningFlaggedItem(
+                            question.Id,
+                            part.PaperId,
+                            titles.GetValueOrDefault(part.PaperId) ?? part.PaperId,
+                            code,
+                            current.QuestionNumber,
+                            reason,
+                            current.StatusDetail,
+                            current.Attempts,
+                            question.Stem ?? string.Empty,
+                            string.Join(" / ", ReadingQuestionOptions.DecodeAnswers(question.CorrectAnswerJson)),
+                            current.SourceReference,
+                            current.SourceEvidence,
+                            current.Meaning,
+                            current.WhyCorrect,
+                            current.WhyNotOthers,
+                            current.UpdatedAt));
+                    }
+                }
+            }
+        }
+
+        var byPaper = papers
+            .Select(p =>
+            {
+                var c = perPaper.GetValueOrDefault(p.Id) ?? new int[4];
+                return new ReadingReasoningPaperCoverage(p.Id, p.Title, c[0], c[1], c[2], c[3]);
+            })
+            .Where(p => !flaggedOnly || p.NeedsReview > 0 || p.Pending > 0)
+            .ToList();
+
+        return new ReadingReasoningCoverage(
+            DateTimeOffset.UtcNow,
+            papers.Count,
+            total,
+            validated,
+            held,
+            pending,
+            legacy,
+            reasons.OrderByDescending(kv => kv.Value).Select(kv => new ReadingReasoningReasonCount(kv.Key, kv.Value)).ToList(),
+            byPaper,
+            flagged
+                .OrderBy(f => f.PaperTitle, StringComparer.Ordinal)
+                .ThenBy(f => f.PartCode, StringComparer.Ordinal)
+                .ThenBy(f => f.QuestionNumber)
+                .ToList());
+    }
+
+    // ── Admin ──────────────────────────────────────────────────────────────
+
+    public async Task<int> InvalidateAsync(string? paperId, string? questionId, string adminId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(paperId) && string.IsNullOrWhiteSpace(questionId)) return 0;
+        var query = db.ReadingQuestionReasonings.Where(r => r.Status != ReadingReasoningStatus.Superseded);
+        query = !string.IsNullOrWhiteSpace(questionId)
+            ? query.Where(r => r.ReadingQuestionId == questionId)
+            : query.Where(r => r.PaperId == paperId);
+        var rows = await query.ToListAsync(ct);
+        var now = DateTimeOffset.UtcNow;
+        foreach (var row in rows) Supersede(row, "admin_regenerate", now);
+
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            OccurredAt = now,
+            ActorId = adminId,
+            ActorName = adminId,
+            Action = "reading.reasoning.regenerate",
+            ResourceType = string.IsNullOrWhiteSpace(questionId) ? "ContentPaper" : "ReadingQuestion",
+            ResourceId = string.IsNullOrWhiteSpace(questionId) ? paperId : questionId,
+            Details = $"rows={rows.Count}",
+        });
+        await db.SaveChangesAsync(ct);
+        return rows.Count;
+    }
+
+    public async Task<ReadingReasoningEditResult> SaveReviewedAsync(
+        string questionId,
+        ReadingReasoningEdit edit,
+        string adminId,
+        CancellationToken ct)
+    {
+        var question = await db.ReadingQuestions.AsNoTracking()
+            .Include(q => q.Part)
+            .FirstOrDefaultAsync(q => q.Id == questionId, ct);
+        if (question?.Part is null) return new ReadingReasoningEditResult(false, "question_not_found", "No such Reading question.");
+
+        var code = question.Part.PartCode.ToString();
+        var brief = ReadingReasoningBrief.From(question, code);
+        var draft = new ReadingReasoningDraft(
+            edit.SourceReference.Trim(),
+            edit.SourceEvidence.Trim(),
+            edit.Meaning.Trim(),
+            edit.WhyCorrect.Trim(),
+            string.IsNullOrWhiteSpace(edit.WhyNotOthers) ? null : edit.WhyNotOthers.Trim());
+
+        var asset = await db.ContentPaperAssets.AsNoTracking()
+            .Where(a => a.PaperId == question.Part.PaperId
+                && a.Role == PaperAssetRole.QuestionPaper && a.IsPrimary && a.Part == code)
+            .Select(a => a.Id)
+            .FirstOrDefaultAsync(ct);
+        var blob = await db.ContentPapers.AsNoTracking()
+            .Where(p => p.Id == question.Part.PaperId)
+            .Select(p => p.ExtractedTextJson)
+            .SingleOrDefaultAsync(ct) ?? "{}";
+        var text = asset is null ? string.Empty : ReadAssetText(blob, asset);
+        var normalised = ReadingReasoningText.Normalise(text);
+        var tokens = ReadingReasoningText.Tokenise(normalised);
+
+        var verdict = ReadingReasoningPrompts.Validate(brief, draft, normalised, tokens);
+        if (!verdict.Ok && !edit.OverrideChecks)
+            return new ReadingReasoningEditResult(false, verdict.Reason, verdict.Detail);
+
+        var now = DateTimeOffset.UtcNow;
+        var fingerprint = ReadingReasoningText.QuestionFingerprint(question, code);
+        var lastVersion = await db.ReadingQuestionReasonings
+            .Where(r => r.ReadingQuestionId == questionId)
+            .MaxAsync(r => (int?)r.ContentVersion, ct) ?? 0;
+        var existing = await db.ReadingQuestionReasonings
+            .Where(r => r.ReadingQuestionId == questionId && r.Status != ReadingReasoningStatus.Superseded)
+            .ToListAsync(ct);
+        foreach (var previous in existing) Supersede(previous, "admin_edit", now);
+
+        db.ReadingQuestionReasonings.Add(new ReadingQuestionReasoning
+        {
+            Id = $"rqr_{Guid.NewGuid():N}",
+            ReadingQuestionId = questionId,
+            PaperId = question.Part.PaperId,
+            PartCode = code,
+            QuestionNumber = ReadingQuestionOptions.PublicNumber(code, question.DisplayOrder),
+            Status = ReadingReasoningStatus.Validated,
+            QuestionFingerprint = fingerprint,
+            AnswerKeyVersion = ReadingReasoningText.AnswerKeyVersion(question),
+            SourceAssetId = asset,
+            SourceVersion = string.IsNullOrWhiteSpace(text) ? null : ReadingReasoningText.SourceVersion(text),
+            ContentVersion = lastVersion + 1,
+            SourceReference = Truncate(draft.SourceReference, 200),
+            SourceEvidence = draft.SourceEvidence,
+            Meaning = draft.Meaning,
+            WhyCorrect = draft.WhyCorrect,
+            WhyNotOthers = draft.WhyNotOthers,
+            QuoteMatch = verdict.Ok ? verdict.QuoteMode : "admin",
+            PromptVersion = "admin-reviewed",
+            Attempts = 0,
+            GeneratedAt = now,
+            ValidatedAt = now,
+            ReviewedByUserId = adminId,
+            CreatedAt = now,
+            UpdatedAt = now,
+        });
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            OccurredAt = now,
+            ActorId = adminId,
+            ActorName = adminId,
+            Action = "reading.reasoning.admin_save",
+            ResourceType = "ReadingQuestion",
+            ResourceId = questionId,
+            Details = $"checksPassed={verdict.Ok}; override={edit.OverrideChecks}",
+        });
+        await db.SaveChangesAsync(ct);
+        return new ReadingReasoningEditResult(true, null, null);
+    }
+
+    private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Reading side of the candidate review: the stored, validated rows
+// ═════════════════════════════════════════════════════════════════════════════
+
+/// <summary>What a candidate sees under a question: only validated, current content.</summary>
+public sealed record ReadingReasoningView(
+    string SourceReference,
+    string SourceEvidence,
+    string Meaning,
+    string WhyCorrect,
+    string? WhyNotOthers,
+    int Version);
+
+public static class ReadingReasoningReader
+{
+    /// <summary>
+    /// The validated row for each question as it is now. A row written for another version of the question (different
+    /// type, stem, options or key) never matches, so a changed key can never show a stale rationale.
+    /// </summary>
+    public static async Task<Dictionary<string, ReadingReasoningView>> LoadCurrentAsync(
+        LearnerDbContext db,
+        IEnumerable<(ReadingQuestion Question, string PartCode)> questions,
+        CancellationToken ct)
+    {
+        var list = questions.ToList();
+        var result = new Dictionary<string, ReadingReasoningView>(StringComparer.Ordinal);
+        if (list.Count == 0) return result;
+
+        var ids = list.Select(q => q.Question.Id).ToList();
+        var rows = await db.ReadingQuestionReasonings.AsNoTracking()
+            .Where(r => ids.Contains(r.ReadingQuestionId) && r.Status == ReadingReasoningStatus.Validated)
+            .ToListAsync(ct);
+        if (rows.Count == 0) return result;
+
+        var byQuestion = rows.ToLookup(r => r.ReadingQuestionId);
+        foreach (var (question, partCode) in list)
+        {
+            var fingerprint = ReadingReasoningText.QuestionFingerprint(question, partCode);
+            var match = byQuestion[question.Id]
+                .Where(r => r.QuestionFingerprint == fingerprint)
+                .OrderByDescending(r => r.ContentVersion)
+                .FirstOrDefault();
+            if (match is null) continue;
+            result[question.Id] = new ReadingReasoningView(
+                match.SourceReference,
+                match.SourceEvidence,
+                match.Meaning,
+                match.WhyCorrect,
+                match.WhyNotOthers,
+                match.ContentVersion);
+        }
+
+        return result;
+    }
+}

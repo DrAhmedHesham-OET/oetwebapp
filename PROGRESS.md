@@ -11,6 +11,13 @@ Last updated: 2026-10-22
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
 
+## Active checkpoint - Reading post-submission review: part-scoped results, Source Evidence & Reasoning (2026-10-22)
+
+- Owner brief `OET_Reading_Review_Fixes_With_Video_Screenshots.pdf` (21 Oct 2026). Not tested - owner QA; compile proof is the Build images run for the SHA. Reference: `docs/READING-REVIEW-FIX-2026-10-22.md`.
+- Cross-part defect: the results page always rendered the A, B and C papers and the paper-wide highlights. The review endpoint now returns `scope` (A_ONLY / B_ONLY / C_ONLY / FULL), `paperAssets` and `annotations` of the submitted parts only, read at the data layer; unanswered is its own status and is never counted or shown as incorrect; the page is two areas (one performance summary, one question-by-question review with Part tabs only for a full exam and All / Incorrect / Unanswered / Correct filters). The per-view AI explanation endpoint and the repeated score / skill / "marks lost" panels are removed.
+- Explanations: production held 3,352 questions on 80 published papers whose stored explanation was a key-only placeholder ("Printed key ... = B", 513 evidence strings under four characters). New table `ReadingQuestionReasonings` + ai-worker `ReadingReasoningWorker`: per question, verbatim evidence from the paper's own PDF text, meaning and why the approved option follows; quotation checked against the text, multiple choice confirmed by a blind second reading, otherwise held `NeedsReview` (admin panel on Admin > Content > Reading). Stored once, served to everyone, superseded when the question, key or paper text changes; never changes a mark.
+- Listening leftovers: five Nova printed keys written "A / B" now accept each part (`ListeningPrintedKeyAlternatives`, audited, version not bumped); the Reading approved-alternative audit-row length fix stays as released.
+
 ## Active checkpoint - Final candidate dashboard brief: one package card, real access e-mails, one Study Plan (2026-10-22)
 
 - Owner brief of 21 Oct 2026 (`OET_Final_Candidate_Dashboard_Primary_Package_Email_StudyPlan_Brief.pdf`). Not tested - owner QA; compile proof is the Build images run for the SHA.

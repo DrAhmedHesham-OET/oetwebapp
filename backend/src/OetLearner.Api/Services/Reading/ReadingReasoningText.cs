@@ -1,0 +1,293 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using OetLearner.Api.Domain;
+
+namespace OetLearner.Api.Services.Reading;
+
+/// <summary>One answer option of a Reading question as the candidate sees it.</summary>
+public sealed record ReadingOptionView(string Key, string Text);
+
+/// <summary>Parsing of <see cref="ReadingQuestion.OptionsJson"/>, <see cref="ReadingQuestion.CorrectAnswerJson"/> and the public numbering.</summary>
+public static class ReadingQuestionOptions
+{
+    /// <summary>
+    /// Options keyed A, B, C ... by position. A string that is only the key letter (Part A matching stores
+    /// <c>["A","B","C","D"]</c>) has empty text: the letter is the whole option.
+    /// </summary>
+    public static IReadOnlyList<ReadingOptionView> Parse(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return Array.Empty<ReadingOptionView>();
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var list = new List<ReadingOptionView>();
+            if (doc.RootElement.ValueKind == JsonValueKind.Array)
+            {
+                var index = 0;
+                foreach (var element in doc.RootElement.EnumerateArray())
+                {
+                    var key = LetterFor(index);
+                    string? text = null;
+                    if (element.ValueKind == JsonValueKind.String)
+                    {
+                        text = element.GetString();
+                    }
+                    else if (element.ValueKind == JsonValueKind.Object)
+                    {
+                        var value = ReadString(element, "value") ?? ReadString(element, "letter");
+                        text = ReadString(element, "label") ?? ReadString(element, "text") ?? ReadString(element, "title") ?? value;
+                        if (value is { Length: 1 } && char.IsLetter(value[0])) key = value.ToUpperInvariant();
+                    }
+
+                    index++;
+                    text = (text ?? string.Empty).Trim();
+                    if (text.Length == 1 && string.Equals(text, key, StringComparison.OrdinalIgnoreCase)) text = string.Empty;
+                    list.Add(new ReadingOptionView(key, text));
+                }
+            }
+            else if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var property in doc.RootElement.EnumerateObject())
+                {
+                    if (property.Name.Length == 1 && char.IsLetter(property.Name[0]) && property.Value.ValueKind == JsonValueKind.String)
+                    {
+                        list.Add(new ReadingOptionView(property.Name.ToUpperInvariant(), property.Value.GetString()?.Trim() ?? string.Empty));
+                    }
+                }
+            }
+
+            return list;
+        }
+        catch (JsonException)
+        {
+            return Array.Empty<ReadingOptionView>();
+        }
+    }
+
+    /// <summary>Every form the approved key lists (a string, or an array of strings). First = the primary answer.</summary>
+    public static IReadOnlyList<string> DecodeAnswers(string? correctAnswerJson, string? acceptedSynonymsJson = null)
+    {
+        var answers = new List<string>();
+        AddJsonStrings(answers, correctAnswerJson);
+        AddJsonStrings(answers, acceptedSynonymsJson);
+        return answers
+            .Select(a => a.Trim())
+            .Where(a => a.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>The number printed on the candidate's paper: Part C runs 7-22, so it is the internal order + 6.</summary>
+    public static int PublicNumber(string partCode, int displayOrder)
+        => string.Equals(partCode, "C", StringComparison.OrdinalIgnoreCase) ? displayOrder + 6 : displayOrder;
+
+    private static void AddJsonStrings(List<string> into, string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            switch (doc.RootElement.ValueKind)
+            {
+                case JsonValueKind.String:
+                    into.Add(doc.RootElement.GetString() ?? string.Empty);
+                    break;
+                case JsonValueKind.Array:
+                    foreach (var element in doc.RootElement.EnumerateArray())
+                    {
+                        if (element.ValueKind == JsonValueKind.String) into.Add(element.GetString() ?? string.Empty);
+                        else if (element.ValueKind == JsonValueKind.Number) into.Add(element.ToString());
+                    }
+                    break;
+                case JsonValueKind.Number:
+                    into.Add(doc.RootElement.ToString());
+                    break;
+            }
+        }
+        catch (JsonException)
+        {
+            into.Add(json.Trim());
+        }
+    }
+
+    private static string LetterFor(int index) => ((char)('A' + Math.Min(index, 25))).ToString();
+
+    private static string? ReadString(JsonElement element, string name)
+        => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+}
+
+/// <summary>Outcome of checking a quotation against the exam paper's own text.</summary>
+public sealed record ReadingQuoteCheck(bool Ok, string Mode, double Coverage, string? FailedFragment);
+
+/// <summary>
+/// Deterministic helpers behind the Reading "Source Evidence &amp; Reasoning" pipeline: text normalisation, the
+/// verbatim-quotation check, the question fingerprint and the placeholder detector. No model, no database.
+/// </summary>
+public static class ReadingReasoningText
+{
+    private static readonly Regex Whitespace = new(@"\s+", RegexOptions.Compiled);
+    private static readonly Regex TokenPattern = new(@"[\p{L}\p{N}]+", RegexOptions.Compiled);
+    private static readonly Regex EllipsisSplit = new(@"\s*(?:…|\.{3}|\[\s*\.\.\.\s*\])\s*", RegexOptions.Compiled);
+    private static readonly Regex KeyOnlyWording = new(@"\b(?:printed|official|answer)[\s-]+key\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Lower-cases, folds ligatures and typographic quotes/dashes (the PDF text layer and a model reply disagree on
+    /// them), drops zero-width characters and collapses every run of whitespace.
+    /// </summary>
+    public static string Normalise(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return string.Empty;
+        var sb = new StringBuilder(text.Length);
+        foreach (var raw in SafeFold(text))
+        {
+            var ch = raw switch
+            {
+                '‘' or '’' or 'ʼ' => '\'',
+                '“' or '”' => '"',
+                '‐' or '‑' or '‒' or '–' or '—' or '−' => '-',
+                '­' or '​' or '‌' or '‍' or '﻿' => '\0',
+                _ => raw,
+            };
+            if (ch == '\0') continue;
+            sb.Append(char.IsWhiteSpace(ch) ? ' ' : char.ToLowerInvariant(ch));
+        }
+
+        return Whitespace.Replace(sb.ToString(), " ").Trim();
+    }
+
+    /// <summary>NFKC folds ligatures; a lone surrogate in a garbled PDF text layer makes it throw, so fall back to the raw text.</summary>
+    private static string SafeFold(string text)
+    {
+        try { return text.Normalize(NormalizationForm.FormKC); }
+        catch (ArgumentException) { return text; }
+    }
+
+    public static string[] Tokenise(string normalised)
+        => TokenPattern.Matches(normalised).Select(m => m.Value).ToArray();
+
+    public static string Sha256Hex(string value)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+
+    /// <summary>The paper text the evidence is checked against, collapsed to single spaces (kept readable for the model).</summary>
+    public static string CollapseForPrompt(string? text)
+        => Whitespace.Replace((text ?? string.Empty).Replace(' ', ' '), " ").Trim();
+
+    /// <summary>Short stable version of a source text: changes only when the words change.</summary>
+    public static string SourceVersion(string? sourceText)
+        => Sha256Hex(Normalise(sourceText))[..12];
+
+    /// <summary>Short stable version of the approved key and its accepted forms.</summary>
+    public static string AnswerKeyVersion(ReadingQuestion question)
+        => Sha256Hex((question.CorrectAnswerJson ?? string.Empty) + "\u001f" + (question.AcceptedSynonymsJson ?? string.Empty))[..12];
+
+    /// <summary>
+    /// Identity of the question a reasoning row was written for: part, order, type, stem, options, approved key and accepted
+    /// forms. A changed question or key therefore stops the stored row being served at once.
+    /// </summary>
+    public static string QuestionFingerprint(ReadingQuestion question, string partCode)
+        => Sha256Hex(string.Join(
+            '\u001f',
+            "rq1",
+            partCode,
+            question.DisplayOrder,
+            (int)question.QuestionType,
+            Normalise(question.Stem),
+            Normalise(question.OptionsJson),
+            question.CorrectAnswerJson ?? string.Empty,
+            question.AcceptedSynonymsJson ?? string.Empty));
+
+    /// <summary>True for a missing, very short or key-only explanation ("Printed key Sample 3 Part A Q1 = B").</summary>
+    public static bool IsKeyOnlyPlaceholder(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        var trimmed = text.Trim();
+        return trimmed.Length < 25 || KeyOnlyWording.IsMatch(trimmed);
+    }
+
+    public static bool MentionsKeyWording(string? text)
+        => !string.IsNullOrWhiteSpace(text) && KeyOnlyWording.IsMatch(text);
+
+    /// <summary>
+    /// Every fragment of <paramref name="evidence"/> (separated by "…" or "...") must be found in the paper text: as an exact
+    /// substring, or with every word present in order inside a short window of the source (the PDF text layer interleaves
+    /// columns, so a sentence is not always contiguous). A fragment shorter than three words is refused.
+    /// </summary>
+    public static ReadingQuoteCheck CheckQuote(string? evidence, string sourceNormalised, string[] sourceTokens)
+    {
+        var fragments = EllipsisSplit.Split(evidence ?? string.Empty)
+            .Select(f => f.Trim().Trim('"', '“', '”', '\'', ' '))
+            .Where(f => f.Length > 0)
+            .ToList();
+        if (fragments.Count == 0) return new ReadingQuoteCheck(false, "none", 0, null);
+
+        var mode = "exact";
+        var worst = 1.0;
+        var totalTokens = 0;
+        foreach (var fragment in fragments)
+        {
+            var normalised = Normalise(fragment);
+            var tokens = Tokenise(normalised);
+            if (tokens.Length < 3) return new ReadingQuoteCheck(false, "none", 0, fragment);
+            totalTokens += tokens.Length;
+            if (sourceNormalised.Contains(normalised, StringComparison.Ordinal)) continue;
+
+            var coverage = BestWindowCoverage(tokens, sourceTokens);
+            if (coverage < 0.9) return new ReadingQuoteCheck(false, "none", coverage, fragment);
+            mode = "windowed";
+            worst = Math.Min(worst, coverage);
+        }
+
+        if (totalTokens < 5) return new ReadingQuoteCheck(false, "none", 0, null);
+        return new ReadingQuoteCheck(true, mode, mode == "exact" ? 1.0 : worst, null);
+    }
+
+    /// <summary>Best fraction of <paramref name="quote"/> tokens found in order within a bounded window of the source.</summary>
+    private static double BestWindowCoverage(string[] quote, string[] source)
+    {
+        if (quote.Length == 0 || source.Length == 0) return 0;
+        var best = 0.0;
+        var startTokens = new HashSet<string>(quote.Take(3), StringComparer.Ordinal);
+        for (var start = 0; start < source.Length; start++)
+        {
+            if (!startTokens.Contains(source[start])) continue;
+            var j = 0;
+            var p = start;
+            var matched = 0;
+            var limit = start + quote.Length * 2 + 20;
+            while (j < quote.Length && p < source.Length && p <= limit)
+            {
+                if (source[p] == quote[j])
+                {
+                    matched++;
+                    j++;
+                    p++;
+                    continue;
+                }
+
+                var found = -1;
+                for (var k = 1; k <= 8 && p + k < source.Length; k++)
+                {
+                    if (source[p + k] == quote[j]) { found = p + k; break; }
+                }
+
+                if (found >= 0)
+                {
+                    matched++;
+                    j++;
+                    p = found + 1;
+                }
+                else
+                {
+                    j++;
+                }
+            }
+
+            best = Math.Max(best, matched / (double)quote.Length);
+            if (best >= 0.999) break;
+        }
+
+        return best;
+    }
+}

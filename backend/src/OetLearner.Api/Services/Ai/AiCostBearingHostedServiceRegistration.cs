@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using OetLearner.Api.Services.AiManagement;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Listening;
+using OetLearner.Api.Services.Reading;
 using OetLearner.Api.Services.Speaking;
 using OetLearner.Api.Services.Writing.Crons;
 using OetLearner.Api.Services.Writing.Paper;
@@ -45,6 +46,7 @@ public static class AiCostBearingHostedServiceRegistration
         typeof(ListeningScriptTranscriptionWorker),
         typeof(ListeningScriptMaintenanceWorker),
         typeof(ListeningScriptAudioAuditWorker),
+        typeof(ReadingReasoningWorker),
     ];
 
     public static void Add(
@@ -86,6 +88,9 @@ public static class AiCostBearingHostedServiceRegistration
             services.AddHostedService<ListeningScriptMaintenanceWorker>();
             // Measures how closely each supplied script matches its own audio (Whisper reads, kept so none is paid for twice).
             services.AddHostedService<ListeningScriptAudioAuditWorker>();
+            // Reading review (owner brief 21 Oct 2026): generates, validates and refreshes each question's stored
+            // "Source Evidence & Reasoning". Paid provider calls, so ai-worker only.
+            services.AddHostedService<ReadingReasoningWorker>();
         }
 
         if (isWorker)
