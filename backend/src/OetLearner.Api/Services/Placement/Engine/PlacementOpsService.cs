@@ -607,8 +607,8 @@ public sealed class PlacementOpsService(
         (string Route, string Label, string Feature, string Provider)[] definitions =
         [
             ("speaking_listen", "Speaking: MiMo listens (OpenCode)", AiFeatureCodes.PlacementSpeakingListen, PlacementRatingService.SpeakingProviderCode),
-            ("speaking_rate", "Speaking: DeepSeek V4.1 Flash rates, GLM-5.3 Flash backup (OpenCode)", AiFeatureCodes.PlacementSpeakingRate, PlacementRatingService.SpeakingProviderCode),
-            ("writing_rate", "Writing: DeepSeek V4.1 Flash rates, GLM-5.3 Flash backup (OpenCode)", AiFeatureCodes.PlacementWritingRate, PlacementRatingService.WritingProviderCode),
+            ("speaking_rate", "Speaking: DeepSeek V4.1 Flash rates (OpenCode)", AiFeatureCodes.PlacementSpeakingRate, PlacementRatingService.SpeakingProviderCode),
+            ("writing_rate", "Writing: DeepSeek V4.1 Flash rates (OpenCode)", AiFeatureCodes.PlacementWritingRate, PlacementRatingService.WritingProviderCode),
         ];
         double? Rate(int part, int whole) => whole == 0 ? null : Math.Round(100.0 * part / whole, 1);
         var routeStats = new List<PlacementOpsRouteStat>();

@@ -65,11 +65,6 @@ public sealed class PlacementRatingService(
     public const string RatingModel = OpenCodeProviderDefaults.DefaultModel;
     public const string RatingEffort = "max";
 
-    /// <summary>GLM-5.3 Flash at max thinking, also on the OpenCode subscription (200k context): the second rater when DeepSeek V4.1 Flash
-    /// is unavailable (owner order 2026-10-23). It reads text and images only (the gateway refuses audio with "this model does not read
-    /// audio or files", measured 2026-10-23), so it can never be the listener.</summary>
-    public const string RatingBackupModel = "glm-5.3-flash";
-
     /// <summary>DeepSeek V4.1 Flash cannot hear audio (measured 2026-10-23 on the OpenCode gateway in six request shapes: mp3 and
     /// wav input_audio, audio_url, file, low and max effort), so the recording is heard by MiMo V2.6 Flash, which is also on the
     /// OpenCode subscription: 13 words transcribed in 7.8 s on the admin check. MiMo V2.5 is the in-run backup (6.9 s). The
@@ -448,55 +443,43 @@ public sealed class PlacementRatingService(
         var systemPrompt = BuildSystemPrompt(SpeakingSystemPromptTemplate, lowerBand, upperBand);
         var userPrompt = BuildSpeakingUserPrompt(request, route, lowerBand, upperBand, report, metrics);
 
-        ProviderOutcome outcome = null!;
-        var usedModel = model;
-        var rateHop = 0;
-        foreach (var raterModel in new[] { RatingModel, RatingBackupModel })
-        {
-            rateHop++;
-            usedModel = raterModel;
-            outcome = await InvokeWithQuickRetryAsync(
-                new ProviderCall
-                {
-                    FeatureCode = AiFeatureCodes.PlacementSpeakingRate,
-                    TraceName = "placement.rate",
-                    ProviderCode = SpeakingProviderCode,
-                    Model = raterModel,
-                    PromptVersion = SpeakingPromptVersion,
-                    SystemPrompt = systemPrompt,
-                    UserPrompt = userPrompt,
-                    RequestHash = TaggedHash(audioHash, "rate:" + raterModel),
-                    ApiKey = apiKey,
-                    BaseUrl = baseUrl,
-                    UserId = userId,
-                    ResourceId = resourceId + "-r" + rateHop,
-                    MaxTokens = SpeakingMaxTokens,
-                    ResponseFormatJson = "json_object",
-                    Audio = null,
-                    AudioMime = null,
-                    PricePerPromptK = row.PricePer1kPromptTokens,
-                    PricePerCompletionK = row.PricePer1kCompletionTokens,
-                    Deadline = FallbackDeadline,
-                    ThinkingEffort = RatingEffort,
-                },
-                ct);
-            if (outcome.Text is not null)
+        var outcome = await InvokeWithQuickRetryAsync(
+            new ProviderCall
             {
-                break;
-            }
-        }
+                FeatureCode = AiFeatureCodes.PlacementSpeakingRate,
+                TraceName = "placement.rate",
+                ProviderCode = SpeakingProviderCode,
+                Model = model,
+                PromptVersion = SpeakingPromptVersion,
+                SystemPrompt = systemPrompt,
+                UserPrompt = userPrompt,
+                RequestHash = audioHash,
+                ApiKey = apiKey,
+                BaseUrl = baseUrl,
+                UserId = userId,
+                ResourceId = resourceId,
+                MaxTokens = SpeakingMaxTokens,
+                ResponseFormatJson = "json_object",
+                Audio = null,
+                AudioMime = null,
+                PricePerPromptK = row.PricePer1kPromptTokens,
+                PricePerCompletionK = row.PricePer1kCompletionTokens,
+                Deadline = FallbackDeadline,
+                ThinkingEffort = RatingEffort,
+            },
+            ct);
         if (outcome.Text is null)
         {
             return PendingFromFailure(
                 request.SessionId, request.TaskId, PlacementModules.Speaking, route,
-                SpeakingPromptVersion, outcome, SpeakingUnavailableRationale, usedModel);
+                SpeakingPromptVersion, outcome, SpeakingUnavailableRationale, model);
         }
 
         var partialMetrics = !string.Equals(metrics.MetricsProvenance, "pcm_analysis", StringComparison.Ordinal);
         return RatingFromModelText(
             outcome.Text, outcome.ServedModel, PlacementTraits.Speaking,
             request.SessionId, request.TaskId, PlacementModules.Speaking, route,
-            SpeakingPromptVersion, usedModel, partialMetrics, SpeakingUnavailableRationale);
+            SpeakingPromptVersion, model, partialMetrics, SpeakingUnavailableRationale);
     }
 
     /// <summary>The Speaking fallback: a paid audio-capable model (OpenAI gpt-audio on the openai-audio row) hears the recording itself and
@@ -639,10 +622,6 @@ public sealed class PlacementRatingService(
                     : await LiveCheckSpeakingAsync(sampleAudio, sampleMime, ct));
         }
 
-        if (all || wanted == "backup")
-        {
-            result.Steps.Add(await LiveCheckWritingFallbackAsync(ct));
-        }
         if (all || wanted == "opencode-audio")
         {
             // Owner order 2026-10-21 ("use DeepSeek for audio and check"): does DeepSeek V4.1 Flash on the existing
@@ -715,7 +694,7 @@ public sealed class PlacementRatingService(
                 BuildSystemPrompt(WritingSystemPromptTemplate, lowerBand, upperBand),
                 BuildWritingUserPrompt(request, route, lowerBand, upperBand, preparedText),
                 Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("live-check-fallback"))),
-                null, BuildResourceId(request.SessionId, request.TaskId), ct, onlyModel: RatingBackupModel);
+                null, BuildResourceId(request.SessionId, request.TaskId), ct);
             if (rating is null)
             {
                 step.Skipped = true;
@@ -723,7 +702,7 @@ public sealed class PlacementRatingService(
             }
             else
             {
-                DescribeLiveCheckRating(step, rating, "Writing (GLM-5.3 Flash backup)");
+                DescribeLiveCheckRating(step, rating, "Writing (DeepSeek fallback)");
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -1225,8 +1204,7 @@ public sealed class PlacementRatingService(
         string requestHash,
         string? userId,
         string resourceId,
-        CancellationToken ct,
-        string? onlyModel = null)
+        CancellationToken ct)
     {
         var row = await registry.FindByCodeAsync(WritingFallbackProviderCode, ct);
         if (row is null || !row.IsActive)
@@ -1241,54 +1219,42 @@ public sealed class PlacementRatingService(
             return null;
         }
 
-        ProviderOutcome outcome = null!;
-        var usedModel = WritingFallbackModel;
-        var hop = 0;
-        foreach (var raterModel in onlyModel is null ? new[] { WritingFallbackModel, RatingBackupModel } : new[] { onlyModel })
-        {
-            hop++;
-            usedModel = raterModel;
-            outcome = await InvokeWithQuickRetryAsync(
-                new ProviderCall
-                {
-                    FeatureCode = AiFeatureCodes.PlacementWritingRate,
-                    TraceName = "placement.rate",
-                    ProviderCode = WritingFallbackProviderCode,
-                    Model = raterModel,
-                    PromptVersion = WritingPromptVersion,
-                    SystemPrompt = systemPrompt,
-                    UserPrompt = userPrompt,
-                    RequestHash = TaggedHash(requestHash, "fb:" + raterModel),
-                    ApiKey = key,
-                    BaseUrl = baseUrl,
-                    UserId = userId,
-                    ResourceId = resourceId + "-f" + hop,
-                    MaxTokens = WritingMaxTokens,
-                    ResponseFormatJson = "json_object",
-                    Audio = null,
-                    AudioMime = null,
-                    PricePerPromptK = row.PricePer1kPromptTokens,
-                    PricePerCompletionK = row.PricePer1kCompletionTokens,
-                    Deadline = FallbackDeadline,
-                    ThinkingEffort = WritingFallbackEffort,
-                },
-                ct);
-            if (outcome.Text is not null)
+        var outcome = await InvokeWithQuickRetryAsync(
+            new ProviderCall
             {
-                break;
-            }
-        }
+                FeatureCode = AiFeatureCodes.PlacementWritingRate,
+                TraceName = "placement.rate",
+                ProviderCode = WritingFallbackProviderCode,
+                Model = WritingFallbackModel,
+                PromptVersion = WritingPromptVersion,
+                SystemPrompt = systemPrompt,
+                UserPrompt = userPrompt,
+                RequestHash = TaggedHash(requestHash, "fb"),
+                ApiKey = key,
+                BaseUrl = baseUrl,
+                UserId = userId,
+                ResourceId = resourceId + "-f",
+                MaxTokens = WritingMaxTokens,
+                ResponseFormatJson = "json_object",
+                Audio = null,
+                AudioMime = null,
+                PricePerPromptK = row.PricePer1kPromptTokens,
+                PricePerCompletionK = row.PricePer1kCompletionTokens,
+                Deadline = FallbackDeadline,
+                ThinkingEffort = WritingFallbackEffort,
+            },
+            ct);
         if (outcome.Text is null)
         {
             return PendingFromFailure(
                 request.SessionId, request.TaskId, PlacementModules.Writing, route,
-                WritingPromptVersion, outcome, WritingUnavailableRationale, usedModel);
+                WritingPromptVersion, outcome, WritingUnavailableRationale, WritingFallbackModel);
         }
 
         return RatingFromModelText(
             outcome.Text, outcome.ServedModel, PlacementTraits.Writing,
             request.SessionId, request.TaskId, PlacementModules.Writing, route,
-            WritingPromptVersion, usedModel, false, WritingUnavailableRationale);
+            WritingPromptVersion, WritingFallbackModel, false, WritingUnavailableRationale);
     }
 
     // ── Provider call (direct recorder path) ─────────────────────────────────
