@@ -138,9 +138,10 @@ public sealed class ListeningScriptTranscriptionService(
     /// revision is checked again (its drafts are reused, so no Gemini call is repeated) and re-stored.
     /// 1 = Gemini transcript, Part A answer coverage; 2 = adds the Whisper cross-read as a requirement, the word-count
     /// ratio, and the Part B headings check; 3 = adds the structure checks (a Part A consultation written as one narrator
-    /// line was stored on 22 Oct 2026) and cues on their own line.
+    /// line was stored on 22 Oct 2026) and cues on their own line; 4 = long turns in paragraphs, spelled-out Part B
+    /// question numbers as numerals.
     /// </summary>
-    internal const int VerificationRevision = 3;
+    internal const int VerificationRevision = 4;
 
     // The label is part of an AI operation's identity, so it follows the revision: a new prompt is a new operation.
     internal static readonly string PromptVersionLabel = $"lst-transcribe.v{PromptRevision}";
@@ -925,6 +926,26 @@ public sealed class ListeningScriptTranscriptionService(
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         TimeSpan.FromSeconds(1));
 
+    // "Now look at question twenty-five" -> "question 25": the Part B check and the review's headings look for the numeral.
+    private static readonly Regex SpelledQuestionNumber = new(
+        @"\b(?<q>question\s+)(?:(?<thirty>thirty)|twenty[\s-]?(?<unit>five|six|seven|eight|nine))\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
+    private static string QuestionNumeral(Match match)
+    {
+        if (match.Groups["thirty"].Success) return match.Groups["q"].Value + "30";
+        var unit = match.Groups["unit"].Value.ToLowerInvariant() switch
+        {
+            "five" => 5,
+            "six" => 6,
+            "seven" => 7,
+            "eight" => 8,
+            _ => 9,
+        };
+        return match.Groups["q"].Value + (20 + unit).ToString(CultureInfo.InvariantCulture);
+    }
+
     private static readonly Regex PauseCue = new(
         @"\[pause:\s*(?<n>\d{1,4})\s*(?<unit>seconds?|secs?|minutes?|mins?)\s*\]",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
@@ -961,13 +982,78 @@ public sealed class ListeningScriptTranscriptionService(
             line = PauseCue.Replace(line, NormalisePause);
             if (line.StartsWith("Narrator:", StringComparison.Ordinal))
             {
+                line = SpelledQuestionNumber.Replace(line, QuestionNumeral);
+            }
+
+            if (line.StartsWith("Narrator:", StringComparison.Ordinal))
+            {
                 line = MidAnnouncement.Replace(line, "\nNarrator: $1");
             }
 
-            if (line.Length > 0) lines.Add(line);
+            foreach (var piece in line.Split('\n'))
+            {
+                if (piece.Length > 0) lines.AddRange(SplitLongTurn(piece));
+            }
         }
 
         return string.Join('\n', lines);
+    }
+
+    private static readonly Regex TurnLine = new(
+        @"^(?<label>[A-Z][A-Za-z0-9'’&./()-]*(?: [A-Za-z0-9'’&./()-]+){0,3}):\s+(?<text>\S.*)$",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
+    private static readonly Regex SentenceEnd = new(
+        @"(?<=[.!?])\s+(?=[A-Z""“‘(\[])",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
+    /// <summary>A turn longer than this many words is broken into paragraphs (a presentation is one speaker for minutes).</summary>
+    private const int LongTurnWords = 110;
+
+    /// <summary>... of about this many words, each ending at a sentence end and keeping the same speaker label.</summary>
+    private const int ParagraphWords = 70;
+
+    private const int MinimumParagraphWords = 25;
+
+    /// <summary>
+    /// A long turn becomes several lines with the same label, broken only where a sentence ends, so a three-minute
+    /// presentation is not one wall of text. Not one word is added, dropped or moved.
+    /// </summary>
+    internal static IReadOnlyList<string> SplitLongTurn(string line)
+    {
+        var match = TurnLine.Match(line);
+        if (!match.Success) return new[] { line };
+
+        var text = match.Groups["text"].Value;
+        if (text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= LongTurnWords) return new[] { line };
+
+        var label = match.Groups["label"].Value;
+        var paragraphs = new List<string>();
+        var current = new StringBuilder();
+        var count = 0;
+        foreach (var sentence in SentenceEnd.Split(text))
+        {
+            if (count >= ParagraphWords)
+            {
+                paragraphs.Add(current.ToString().Trim());
+                current.Clear();
+                count = 0;
+            }
+
+            current.Append(sentence).Append(' ');
+            count += sentence.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        }
+
+        var last = current.ToString().Trim();
+        if (last.Length > 0)
+        {
+            if (count < MinimumParagraphWords && paragraphs.Count > 0) paragraphs[^1] = paragraphs[^1] + " " + last;
+            else paragraphs.Add(last);
+        }
+
+        return paragraphs.Select(p => $"{label}: {p}").ToList();
     }
 
     private static bool IsFatal(string code)
