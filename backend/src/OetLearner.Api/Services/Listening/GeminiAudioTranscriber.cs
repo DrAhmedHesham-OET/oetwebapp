@@ -123,7 +123,7 @@ public sealed class GeminiAudioTranscriber(
         var key = await registry.GetPlatformKeyAsync(Provider, ct);
         if (!string.IsNullOrWhiteSpace(key)) ResetWhenKeyChanged(key);
 
-        var primary = string.IsNullOrWhiteSpace(row?.DefaultModel) ? DefaultModel : row!.DefaultModel.Trim();
+        var primary = Canonical(string.IsNullOrWhiteSpace(row?.DefaultModel) ? DefaultModel : row!.DefaultModel);
         if (!IsExhausted(primary)) return primary;
 
         foreach (var candidate in await DiscoverModelsAsync(ct))
@@ -144,7 +144,7 @@ public sealed class GeminiAudioTranscriber(
         ResetWhenKeyChanged(key);
 
         var row = await registry.FindByCodeAsync(Provider, ct);
-        var primary = string.IsNullOrWhiteSpace(row?.DefaultModel) ? DefaultModel : row!.DefaultModel.Trim();
+        var primary = Canonical(string.IsNullOrWhiteSpace(row?.DefaultModel) ? DefaultModel : row!.DefaultModel);
         if (!IsLite(primary) && !IsExhausted(primary)) return true;
 
         foreach (var candidate in await DiscoverModelsAsync(ct))
@@ -174,11 +174,18 @@ public sealed class GeminiAudioTranscriber(
         RegexOptions.CultureInvariant,
         TimeSpan.FromSeconds(1));
 
+    /// <summary>The model id without the "models/" prefix the admin's model picker and the provider's own list add.</summary>
+    internal static string Canonical(string model)
+    {
+        var trimmed = model.Trim();
+        return trimmed.StartsWith("models/", StringComparison.OrdinalIgnoreCase) ? trimmed[7..] : trimmed;
+    }
+
     private static bool IsExhausted(string model)
     {
         lock (ModelGate)
         {
-            return ExhaustedUntil.TryGetValue(model, out var until) && until > DateTimeOffset.UtcNow;
+            return ExhaustedUntil.TryGetValue(Canonical(model), out var until) && until > DateTimeOffset.UtcNow;
         }
     }
 
@@ -217,7 +224,8 @@ public sealed class GeminiAudioTranscriber(
         lock (ModelGate)
         {
             var until = DateTimeOffset.UtcNow + wait;
-            if (!ExhaustedUntil.TryGetValue(model, out var existing) || existing < until) ExhaustedUntil[model] = until;
+            var key = Canonical(model);
+            if (!ExhaustedUntil.TryGetValue(key, out var existing) || existing < until) ExhaustedUntil[key] = until;
         }
     }
 
