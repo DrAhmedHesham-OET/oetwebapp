@@ -150,7 +150,18 @@ public static class ListeningScriptParser
         {
             var part = code[..1];
             var title = code.Length == 2 ? $"Part {part} · Extract {code[1]}" : $"Part {part}";
-            sections.Add(Section(code, part, title, body, headings: code == "B"));
+            var section = Section(code, part, title, body, headings: code == "B");
+
+            // A Part B recording that does not announce its extracts ("Now look at question 26") still has six, each
+            // introduced by the narrator ("You hear a doctor and a nurse ..."): when exactly six introductions are found each
+            // is headed, question 25 to 30 in order. Only a transcript written from the audio gets this; the headings of a
+            // printed script are never inferred.
+            if (code == "B" && section.Lines.All(line => line.Kind != "heading"))
+            {
+                section = section with { Lines = WithIntroHeadings(section.Lines) };
+            }
+
+            sections.Add(section);
         }
 
         var issues = new List<string>();
@@ -608,6 +619,52 @@ public static class ListeningScriptParser
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Select(word => word.Length <= 1 ? word : char.ToUpperInvariant(word[0]) + word[1..].ToLowerInvariant());
         return string.Join(' ', words);
+    }
+
+    private static readonly Regex ExtractIntro = Rx(@"^you\s+hear\s+(?:an?|two|three|the)\b", Ci);
+
+    /// <summary>
+    /// Part B of a recording that does not announce its extracts: when exactly six narrator lines introduce an extract
+    /// ("You hear a doctor and a nurse ...") each gets its heading, "Question 25" to "Question 30" in order, placed before
+    /// the announcement line that directly precedes the introduction when there is one. Any other count leaves the section
+    /// as one continuous block (never half-labelled).
+    /// </summary>
+    private static List<ListeningScriptLine> WithIntroHeadings(IReadOnlyList<ListeningScriptLine> lines)
+    {
+        var starts = new List<int>();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (lines[i].Kind == "turn"
+                && string.Equals(lines[i].Speaker, "Narrator", StringComparison.OrdinalIgnoreCase)
+                && ExtractIntro.IsMatch(lines[i].Text))
+            {
+                starts.Add(i);
+            }
+        }
+
+        var result = new List<ListeningScriptLine>(lines.Count + 6);
+        if (starts.Count != 6)
+        {
+            result.AddRange(lines);
+            return result;
+        }
+
+        var headAt = starts
+            .Select(start => start > 0 && lines[start - 1].Kind == "turn" && QuestionStart.IsMatch(lines[start - 1].Text) ? start - 1 : start)
+            .ToList();
+        var next = 0;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (next < headAt.Count && i == headAt[next])
+            {
+                result.Add(new ListeningScriptLine("heading", null, $"Question {25 + next}"));
+                next++;
+            }
+
+            result.Add(lines[i]);
+        }
+
+        return result;
     }
 
     /// <summary>
