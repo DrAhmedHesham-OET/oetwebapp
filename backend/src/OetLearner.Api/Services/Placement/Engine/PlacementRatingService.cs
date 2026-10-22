@@ -1448,6 +1448,18 @@ public sealed class PlacementRatingService(
         {
             return new RatingFailure("ubag_not_configured", "The ubag provider row is not active or has no key.", true, false);
         }
+        // A non-UBAG provider (OpenCode, OpenAI) wraps its HTTP rejection in a plain InvalidOperationException whose text starts
+        // "<name> call failed: HTTP 400 Bad Request." - keep the status (never the body) so a rejected call is diagnosable.
+        var httpText = System.Text.RegularExpressions.Regex.Match(message, @"call failed: HTTP (d{3})");
+        if (httpText.Success)
+        {
+            var httpStatus = int.Parse(httpText.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            return new RatingFailure("ubag_http_" + httpStatus, $"The provider answered HTTP {httpStatus}.", true, httpStatus >= 500);
+        }
+        if (message.Contains("reached its output limit", StringComparison.OrdinalIgnoreCase))
+        {
+            return new RatingFailure("ubag_output_limit", "The model spent its whole output budget before it answered.", true, false);
+        }
         if (ex is JsonException)
         {
             return new RatingFailure("ubag_bad_reply", "UBAG answered with a body that could not be read.", true, true);
