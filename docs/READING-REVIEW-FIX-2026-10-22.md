@@ -74,7 +74,29 @@ The approved answer key remains the scoring source of truth. Marks, conversion a
 
 ## 9. Release and production evidence
 
-Filled in after the release is live (Build images / Deploy production run ids, coverage figures, held list). See the entry in `PROGRESS.md`.
+Seven releases went out on 22 Oct 2026 (the first carried the feature; the rest fixed what production sampling of the worker's output showed):
+
+| SHA | What | Build images | Deploy production |
+|---|---|---|---|
+| `d0138bf16` | the feature: scoped review, new page, store, worker, admin panel | 39832263282 | 39833261445 |
+| `476f472fa` | batch pinned to `openai-platform`; stop after eight provider failures | 39834512319 | 39835281209 |
+| `9b1e0bdfb` | label stripping, spaced-quote matching, OCR re-read of scanned papers | 39839374162 | 39840238179 |
+| `69d07ad67` | withdraw defective rows, `insufficientText`, 8 parallel | 39842685055 | 39843337049 |
+| `0859f1cc4` | disclaimer sentences and page numbers removed, held rows retry on new checks | 39849204949 | 39850087174 |
+| `7f7667dad` | pre-cleaning text kept in a `too_thin` hold (diagnostic) | see `VERIFICATION.md` | see `VERIFICATION.md` |
+| `8df4d30d8` | label removed before the disclaimer rule (it was deleting whole meanings), checks revision `+c2` | see `VERIFICATION.md` | see `VERIFICATION.md` |
+
+Each release was proved live by the ship watcher (`LIVE_SHA_OK`, serving image matched, API `/health/ready` and `/health/live` 200, `migrations: ok`). The table `ReadingQuestionReasonings` exists in production.
+
+**Findings made while verifying (all recorded here, none hidden):**
+
+1. The first worker pass failed all 240 calls: the default route for `reading.explanation.v1` is the `anthropic` row and Anthropic rejects its stored key (`401 invalid x-api-key`). That is an owner action (section 7, item 6). The batch is pinned to `openai-platform` instead.
+2. Sampling showed the grounded prompt makes the model write "AI-generated advisory (R05.1):" in front of its text and disclaimer sentences after it. The first fix (a disclaimer-sentence rule) ran before the label rule and deleted whole meanings (69 questions held `too_thin`); the label is now removed first. No candidate saw any of this: a row showing such wording is never served (reader guard) and is withdrawn by the worker (`defect_found`).
+3. Sampled valid rows now read cleanly (quotation from the paper, plain meaning, why the option follows, the tempting distractor). Quotations: 611 exact, 96 matched with correct spacing against a text layer that runs words together, 0 windowed.
+
+**Coverage (production, 22 Oct 2026 21:58 UTC, 3,310 candidate-visible questions on the published papers):** 712 valid (Part A 338, B 103, C 271), 391 held for review, the rest not yet generated. Held, by reason at 21:57: source paper text lacks the passage the question relies on 144, paper text unreadable 32, answer words not in the quotation 23, second reading disagreed with the key 11, old outage failures awaiting their retry 182, other 5. Baseline before the release: 0 valid, and almost every stored explanation a key-only placeholder.
+
+**The backfill is not finished at the time of writing and must not be called complete.** It runs on its own in the ai-worker at about ten questions a minute (a few more hours); the live figures, the held list and the regenerate controls are on Admin > Content > Reading. Known source defects to repair by uploading proper papers: `anna-hartford-02-vision-impairment` Part A (its PDF holds the question booklet only, not the four texts: 19 of 20 questions held), `anna-hartford-03` Part A, `atlas-practice-series-09/11/06/12` Part A (a few questions each), and the scanned Atlas 06, 07, 08 papers and Part C of Atlas 19, 20, 21, which OCR could not make readable. Questions answered in the meantime show "being prepared" instead of the key-only text.
 
 ## 10. Rollback
 
