@@ -605,7 +605,8 @@ public sealed class ListeningScriptTranscriptionService(
         var geminiMime = GeminiMime(item.Media);
 
         // A draft a lite model wrote is set aside while a full model can answer: the section is transcribed again.
-        var draft = await FindDraftAsync(paperId, item.Code, sha, await transcriber.HasFullModelAsync(ct), ct);
+        var setAsideLite = await transcriber.HasFullModelAsync(ct);
+        var draft = await FindDraftAsync(paperId, item.Code, sha, setAsideLite, ct);
         var callsMade = 0;
         var billedMade = 0;
         string? failure = null;
@@ -643,6 +644,14 @@ public sealed class ListeningScriptTranscriptionService(
                     await Task.Delay(call.RetryAfter ?? TimeSpan.FromSeconds(RetryDelay.TotalSeconds * Math.Min(attempt + 1, 3)), ct);
                 }
             }
+        }
+
+        // The better model could not write the section (its quota is spent, it is overloaded, the call limit was reached on
+        // an earlier day's attempts): the lite draft that passed every check stands rather than the section failing.
+        if (draft is null && setAsideLite)
+        {
+            draft = await FindDraftAsync(paperId, item.Code, sha, setAsideLiteDrafts: false, ct);
+            if (draft is not null) fatal = false;
         }
 
         if (draft is null) return Failed(item.Code, failure ?? "no_transcript", fatal, callsMade, billedMade);
