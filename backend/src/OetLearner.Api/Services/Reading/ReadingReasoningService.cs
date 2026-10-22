@@ -30,7 +30,9 @@ public sealed record ReadingReasoningRunOptions(
     int MaxQuestions,
     TimeSpan Budget,
     int MaxParallel,
-    bool RetryFlagged = false);
+    bool RetryFlagged = false,
+    string? Provider = null,
+    string? Model = null);
 
 public sealed record ReadingReasoningRunReport(
     int PapersChecked,
@@ -115,8 +117,14 @@ public sealed class ReadingReasoningService(
     /// <summary>Generation attempts per question fingerprint before it stays flagged for an administrator.</summary>
     public const int MaxAttempts = 3;
 
-    /// <summary>A flagged question is tried again no sooner than this.</summary>
+    /// <summary>A question held for a content reason is tried again no sooner than this.</summary>
     private static readonly TimeSpan RetryAfter = TimeSpan.FromHours(6);
+
+    /// <summary>An outage says nothing about the question, so it is tried again soon.</summary>
+    private static readonly TimeSpan TransientRetryAfter = TimeSpan.FromMinutes(20);
+
+    /// <summary>Provider failures in a row after which a pass stops instead of failing every remaining question.</summary>
+    private const int MaxConsecutiveFailures = 8;
 
     /// <summary>Below this many words the extracted paper text cannot support quotations.</summary>
     private const int MinimumSourceTokens = 120;
@@ -148,6 +156,7 @@ public sealed class ReadingReasoningService(
         public int Failed;
         public int Superseded;
         public int Reextractions;
+        public int ConsecutiveFailures;
     }
 
     // ── Run ────────────────────────────────────────────────────────────────
@@ -192,13 +201,14 @@ public sealed class ReadingReasoningService(
                 new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, options.MaxParallel), CancellationToken = ct },
                 async (item, token) =>
                 {
-                    if (Interlocked.Increment(ref counters.Started) > options.MaxQuestions
+                    if (Volatile.Read(ref counters.ConsecutiveFailures) >= MaxConsecutiveFailures
+                        || Interlocked.Increment(ref counters.Started) > options.MaxQuestions
                         || DateTimeOffset.UtcNow - started > options.Budget)
                     {
                         return;
                     }
 
-                    await ProcessItemAsync(item, counters, token);
+                    await ProcessItemAsync(item, options, counters, token);
                 });
         }
 
@@ -361,7 +371,8 @@ public sealed class ReadingReasoningService(
                 {
                     var sourceMoved = current.SourceVersion != source!.Version;
                     var exhausted = current.Attempts >= MaxAttempts && !sourceMoved && !options.RetryFlagged;
-                    var tooSoon = !options.RetryFlagged && !sourceMoved && now - current.UpdatedAt < RetryAfter;
+                    var wait = current.StatusReason is "generation_failed" or "support_check_failed" ? TransientRetryAfter : RetryAfter;
+                    var tooSoon = !options.RetryFlagged && !sourceMoved && now - current.UpdatedAt < wait;
                     if (exhausted || tooSoon) continue;
                     if (sourceMoved) attemptsBefore = 0;
                 }
@@ -393,7 +404,7 @@ public sealed class ReadingReasoningService(
 
     // ── One question ───────────────────────────────────────────────────────
 
-    private async Task ProcessItemAsync(WorkItem item, Counters counters, CancellationToken ct)
+    private async Task ProcessItemAsync(WorkItem item, ReadingReasoningRunOptions options, Counters counters, CancellationToken ct)
     {
         using var scope = scopeFactory.CreateScope();
         var sdb = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
@@ -417,7 +428,8 @@ public sealed class ReadingReasoningService(
             {
                 Prompt = prompt,
                 UserInput = ReadingReasoningPrompts.BuildGenerationPrompt(brief, item.Source.Text, item.RetryHint),
-                Model = string.Empty,
+                Provider = options.Provider ?? string.Empty,
+                Model = options.Model ?? string.Empty,
                 Temperature = 0.1,
                 MaxTokens = 1600,
                 FeatureCode = AiFeatureCodes.ReadingExplanation,
@@ -435,7 +447,7 @@ public sealed class ReadingReasoningService(
                 verdict = ReadingReasoningPrompts.Validate(brief, draft, item.Source.Normalised, item.Source.Tokens);
                 if (verdict.Ok && brief.IsMultipleChoice)
                 {
-                    verdict = await CheckSupportAsync(gateway, brief, draft, verdict.QuoteMode, ct);
+                    verdict = await CheckSupportAsync(gateway, options, brief, draft, verdict.QuoteMode, ct);
                 }
             }
         }
@@ -449,6 +461,10 @@ public sealed class ReadingReasoningService(
             logger.LogWarning(ex, "{Event} question={QuestionId}", "reading.reasoning.generation_failed", item.QuestionId);
             verdict = new ReadingReasoningVerdict(false, "generation_failed", Truncate(ex.Message, 300), null);
         }
+
+        // A run of provider failures means the route is down (bad key, open circuit): stop the pass, do not fail every question.
+        if (verdict.Reason is "generation_failed") Interlocked.Increment(ref counters.ConsecutiveFailures);
+        else Interlocked.Exchange(ref counters.ConsecutiveFailures, 0);
 
         try
         {
@@ -467,6 +483,7 @@ public sealed class ReadingReasoningService(
     /// <summary>The blind check: from the evidence and meaning alone, a second call must pick the approved option.</summary>
     private static async Task<ReadingReasoningVerdict> CheckSupportAsync(
         IAiGatewayService gateway,
+        ReadingReasoningRunOptions options,
         ReadingReasoningBrief brief,
         ReadingReasoningDraft draft,
         string? quoteMode,
@@ -485,7 +502,8 @@ public sealed class ReadingReasoningService(
             {
                 Prompt = prompt,
                 UserInput = ReadingReasoningPrompts.BuildSupportPrompt(brief, draft),
-                Model = string.Empty,
+                Provider = options.Provider ?? string.Empty,
+                Model = options.Model ?? string.Empty,
                 Temperature = 0,
                 MaxTokens = 600,
                 FeatureCode = AiFeatureCodes.ReadingExplanation,

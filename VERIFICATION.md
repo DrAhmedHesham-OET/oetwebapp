@@ -6,6 +6,8 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10-22 18:32 | Speaking Module CI | Speaking Module CI | 39832263275 | migrations-check=success secrets-scan=success | SUCCESS | d0138bf16 |
+| 2026-10-22 18:32 | Build images | Build images | 39832263282 | Syntax gate (seconds)=success Typecheck + lint=success Deployment contract guards=success Detect what changed=success Retag unchanged agent-gateway=success build-web=success Retag unchanged db-backup=success build-api=success build-backup=skipped build-agent-gateway=skipped Publish verified release provenance=success | SUCCESS | d0138bf16 |
 | 2026-10-21 20:23 | CI triage | CI triage | 39669822952 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 1d9cc47b5 |
 | 2026-10-21 20:20 | CI triage | CI triage | 39669489371 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 1d9cc47b5 |
 | 2026-10-21 20:20 | Deploy production | Deploy production | 39669488673 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 1d9cc47b5 |
