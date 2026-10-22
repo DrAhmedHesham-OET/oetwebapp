@@ -71,7 +71,7 @@ public sealed class PlacementRatingService(
     /// listener only writes a structured report; DeepSeek rates it.</summary>
     public const string ListenerModel = "mimo-v2.6-flash";
     public const string ListenerBackupModel = "mimo-v2.5";
-    public const string ListenerEffort = "low";
+    public const string ListenerEffort = "max";
 
     /// <summary>The paid audio-capable model is NOT used on the first tries: waiting is free for a placement candidate,
     /// so the zero-cost UBAG chain gets the first attempts (each 30 minutes apart). Only a task whose UBAG attempts
