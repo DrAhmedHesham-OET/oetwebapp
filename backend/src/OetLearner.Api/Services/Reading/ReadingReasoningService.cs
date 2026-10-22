@@ -365,12 +365,13 @@ public sealed class ReadingReasoningService(
 
                 if (current is { Status: ReadingReasoningStatus.NeedsReview })
                 {
-                    var sourceMoved = current.SourceVersion != source!.Version;
-                    var exhausted = current.Attempts >= MaxAttempts && !sourceMoved && !options.RetryFlagged;
+                    // New paper text, or new prompt / checks since it was held: it deserves a fresh try now, with its attempts back.
+                    var inputsMoved = current.SourceVersion != source!.Version || current.PromptVersion != ReadingReasoningPrompts.PromptVersion;
+                    var exhausted = current.Attempts >= MaxAttempts && !inputsMoved && !options.RetryFlagged;
                     var wait = current.StatusReason is "generation_failed" or "support_check_failed" ? TransientRetryAfter : RetryAfter;
-                    var tooSoon = !options.RetryFlagged && !sourceMoved && now - current.UpdatedAt < wait;
+                    var tooSoon = !options.RetryFlagged && !inputsMoved && now - current.UpdatedAt < wait;
                     if (exhausted || tooSoon) continue;
-                    if (sourceMoved) attemptsBefore = 0;
+                    if (inputsMoved) attemptsBefore = 0;
                 }
 
                 // Only a content problem is worth telling the model about; an outage or an unreadable reply is not.

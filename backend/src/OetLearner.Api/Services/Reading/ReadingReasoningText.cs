@@ -220,6 +220,18 @@ public static class ReadingReasoningText
         @"(?:\b(?:this|it)\s+is\s+)?\b(?:grounded\s+in|based\s+on|per|see|under|applying|applies)\s+R\d{2}\.\d+(?:\s*(?:,|and|&)\s*R?\d{2}\.\d+)*\s*[.;,]?",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    private static readonly Regex AdvisorySentence = new(
+        @"(?<=^|[.!?]\s)[^.!?]*\b(?:advisory|does\s+not\s+(?:change|affect)\s+(?:your\s+)?(?:marks?|scores?)|not\s+a\s+replacement\s+for)\b[^.!?]*[.!?]?\s*",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex PageNumber = new(
+        @"\s*[,;(]?\s*\bpages?\s+\d+(?:\s*[-–]\s*\d+)?\)?",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    /// <summary>A reference without the page number the model likes to add ("Text C, treatment section, page 407").</summary>
+    public static string StripPageNumber(string? reference)
+        => PageNumber.Replace(reference ?? string.Empty, string.Empty).Trim().TrimEnd(',', ';', ' ');
+
     /// <summary>The model talking about its own input instead of the paper ("the supplied extraction", "cannot be provided").</summary>
     private static readonly Regex MetaWording = new(
         @"\b(?:extraction|extracted\s+text|text\s+layer|supplied\s+(?:text|excerpt|extraction)|cannot\s+be\s+provided|without\s+inventing|OCR|garbled)\b",
@@ -233,6 +245,8 @@ public static class ReadingReasoningText
     {
         if (string.IsNullOrWhiteSpace(text)) return string.Empty;
         var cleaned = RuleIdMark.Replace(text, string.Empty);
+        // The grounded prompt makes a model add a disclaimer sentence ("This explanation is advisory and does not change your marks").
+        cleaned = AdvisorySentence.Replace(cleaned, string.Empty);
         cleaned = GroundedInRule.Replace(cleaned, " ");
         cleaned = BareRuleId.Replace(cleaned, string.Empty);
         cleaned = GeneratorMark.Replace(cleaned, " ");

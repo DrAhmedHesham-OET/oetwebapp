@@ -63,7 +63,7 @@ public static class ReadingReasoningPrompts
     public const string SupportTemplateId = "reading.reasoning-check.v1";
 
     /// <summary>Version stamped on every stored row; bump when the prompt or the validator rules change meaningfully.</summary>
-    public const string PromptVersion = "reading-reasoning-2026-10-23.2";
+    public const string PromptVersion = "reading-reasoning-2026-10-23.3";
 
     private const int MaxSourceCharacters = 60_000;
 
@@ -155,7 +155,7 @@ public static class ReadingReasoningPrompts
     public static ReadingReasoningDraft Clean(ReadingReasoningDraft draft)
         => draft with
         {
-            SourceReference = ReadingReasoningText.StripGeneratorMarks(draft.SourceReference),
+            SourceReference = ReadingReasoningText.StripPageNumber(ReadingReasoningText.StripGeneratorMarks(draft.SourceReference)),
             Meaning = ReadingReasoningText.StripGeneratorMarks(draft.Meaning),
             WhyCorrect = ReadingReasoningText.StripGeneratorMarks(draft.WhyCorrect),
             WhyNotOthers = string.IsNullOrWhiteSpace(draft.WhyNotOthers)
