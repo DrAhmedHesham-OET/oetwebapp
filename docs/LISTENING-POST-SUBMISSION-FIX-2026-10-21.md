@@ -121,3 +121,7 @@ Code: `gh workflow run production-deploy.yml -f sha=<previous-sha>`. Data: the o
 | `c95cdeabe` | 39598480890 | 39599406174 | scanner-watermark OCR fix, "source missing" handling, the audit-row length fix |
 
 Live health after the last deploy: web `/api/health`, API `/health/ready` and `/health/live` all 200; the ship watcher proved `LIVE_SHA_OK c95cdeabe` on the green slot with both serving images matching. Worker log lines (ai-worker): `listening.script.repair_tick papers=37 usable=30 attempted=3 replaced=3 skipped=4` and `listening.authored_variant_remark.run candidates=176 remarked=176 unchanged=0 skipped=0 failed=0`.
+
+## 12. Script recovery for Atlas Sample Tests 10 to 15 (22 Oct 2026)
+
+Sections 4 and 8 listed six papers without a script (Atlas Sample Tests 10 to 15: four "this part is missing" stand-in PDFs and two web-page printouts). The owner's follow-up brief asked for them to be written from the papers' own audio. That work, its checks, the audit of every real script against its audio, the Atlas 8 correction, the Atlas 9 unavailable section, the cost and what is still open are in `docs/LISTENING-SCRIPT-RECOVERY-2026-10-22.md`. Nothing in sections 1 to 11 changed.
