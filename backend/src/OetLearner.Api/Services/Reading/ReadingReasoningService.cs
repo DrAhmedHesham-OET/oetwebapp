@@ -326,7 +326,7 @@ public sealed class ReadingReasoningService(
                         changed = true;
                         current = null;
                     }
-                    else if (current.ReviewedByUserId is null && current.PromptVersion != ReadingReasoningPrompts.PromptVersion)
+                    else if (current.ReviewedByUserId is null && !ReadingReasoningPrompts.SamePrompt(current.PromptVersion))
                     {
                         // Written by an earlier version of the prompt and checks: generate it again under the current ones.
                         Supersede(current, "prompt_changed", now);

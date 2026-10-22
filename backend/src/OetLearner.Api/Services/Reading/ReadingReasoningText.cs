@@ -245,11 +245,12 @@ public static class ReadingReasoningText
     {
         if (string.IsNullOrWhiteSpace(text)) return string.Empty;
         var cleaned = RuleIdMark.Replace(text, string.Empty);
-        // The grounded prompt makes a model add a disclaimer sentence ("This explanation is advisory and does not change your marks").
-        cleaned = AdvisorySentence.Replace(cleaned, string.Empty);
         cleaned = GroundedInRule.Replace(cleaned, " ");
         cleaned = BareRuleId.Replace(cleaned, string.Empty);
+        // Labels first ("AI-generated advisory: <the real sentence>"): only then is a sentence that still says "advisory" a
+        // disclaimer ("This explanation is advisory and does not change your marks"), which is dropped whole.
         cleaned = GeneratorMark.Replace(cleaned, " ");
+        cleaned = AdvisorySentence.Replace(cleaned, string.Empty);
         cleaned = Whitespace.Replace(cleaned, " ").Trim();
         return cleaned.TrimStart(':', '-', '–', '—', ' ');
     }

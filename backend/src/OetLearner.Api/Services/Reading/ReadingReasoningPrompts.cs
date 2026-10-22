@@ -63,7 +63,16 @@ public static class ReadingReasoningPrompts
     public const string SupportTemplateId = "reading.reasoning-check.v1";
 
     /// <summary>Version stamped on every stored row; bump when the prompt or the validator rules change meaningfully.</summary>
-    public const string PromptVersion = "reading-reasoning-2026-10-23.3";
+    public const string PromptBase = "reading-reasoning-2026-10-23.3";
+
+    /// <summary>Bump when only the cleaning or the checks change: held questions are tried again, written text is kept.</summary>
+    public const string ChecksRevision = "c2";
+
+    public const string PromptVersion = PromptBase + "+" + ChecksRevision;
+
+    /// <summary>True when the stored version was written by the current prompt, whatever the checks revision.</summary>
+    public static bool SamePrompt(string? stored)
+        => stored is not null && string.Equals(stored.Split('+')[0], PromptBase, StringComparison.Ordinal);
 
     private const int MaxSourceCharacters = 60_000;
 
