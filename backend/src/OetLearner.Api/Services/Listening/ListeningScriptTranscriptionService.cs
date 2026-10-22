@@ -125,8 +125,11 @@ public sealed class ListeningScriptTranscriptionService(
     /// 2 (22 Oct 2026) = the instruction asks for cues on their own line, paragraphs inside a long turn and every Part B
     /// announcement as its own line; the call counters start again (Atlas Sample Test 12 Part B had used all six calls of
     /// revision 1 without one acceptable answer).
+    /// 3 (22 Oct 2026, evening) = the instruction is unchanged and the allowances start again. Revision 2 had spent them on
+    /// passes the quota refused and on storing a lite transcript over itself, so five papers stood at "six runs" and two
+    /// Part B sections at "six calls" while a full model could answer: no lite transcript was ever rewritten after 07:15 UTC.
     /// </remarks>
-    internal const int PromptRevision = 2;
+    internal const int PromptRevision = 3;
 
     /// <summary>
     /// Drafts and cross-checks written under this revision or a later one are reused (each is checked again by today's
@@ -323,6 +326,18 @@ public sealed class ListeningScriptTranscriptionService(
         => ListeningScriptMarkers.ReadHeaderValue(text, "model") is { } models
             && models.Split('+', StringSplitOptions.RemoveEmptyEntries).Any(GeminiAudioTranscriber.IsLite);
 
+    private static readonly Regex GeneratedStamp = new(
+        @"generated=\d{4}-\d{2}-\d{2}",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
+    /// <summary>True when the two scripts differ at most in the day their header says they were generated.</summary>
+    private static bool SameScriptIgnoringDate(string stored, string written)
+        => string.Equals(
+            GeneratedStamp.Replace(stored.Trim(), "generated=-"),
+            GeneratedStamp.Replace(written.Trim(), "generated=-"),
+            StringComparison.Ordinal);
+
     /// <summary>
     /// Why a paper's cached script text is not a usable script, or null when it is (or is already a transcript that
     /// passed the current checks). Real scripts that merely read badly are the repair worker's concern and are never
@@ -510,6 +525,13 @@ public sealed class ListeningScriptTranscriptionService(
         if (!StillNeedsTranscript(currentText, scriptAsset.CreatedAt, clock.GetUtcNow(), fullModelAtStart))
         {
             return await EndAsync("skipped", "script_changed_during_run");
+        }
+
+        // A pass that could only bring back the transcript the paper already has (the better model was refused or
+        // overloaded, so every lite draft stood) does not write it over itself: that used up the paper's runs for nothing.
+        if (currentText is not null && SameScriptIgnoringDate(currentText, combined))
+        {
+            return await EndAsync("skipped", "no_better_transcript");
         }
 
         try
