@@ -728,6 +728,10 @@ public sealed class PlacementRatingService(
         new("mp3-audio_url", "deepseek-v4.1-flash", "audio_url-mp3", "high"),
         new("mp3-file", "deepseek-v4.1-flash", "file-mp3", "high"),
         new("zen-free-mp3", "deepseek-v4.1-flash-free", "input_audio-mp3", "high", "https://opencode.ai/zen/v1"),
+        new("glm-mp3-input_audio-max", "glm-5.3-flash", "input_audio-mp3", "max"),
+        new("glm-wav-input_audio", "glm-5.3-flash", "input_audio-wav", "high"),
+        new("glm-mp3-audio_url", "glm-5.3-flash", "audio_url-mp3", "high"),
+        new("glm-zen-free-mp3", "glm-5.3-flash-free", "input_audio-mp3", "high", "https://opencode.ai/zen/v1"),
     ];
 
     /// <summary>One raw chat call to an OpenCode gateway with the recording in a given content-part shape. It is a normal
@@ -929,7 +933,7 @@ public sealed class PlacementRatingService(
     /// <summary>The OpenCode models the "opencode-audio" check tries on a real recording: DeepSeek V4.1 Flash first (the
     /// owner's choice), then the models the public gateway listing marks as taking audio input. The listing is only a hint;
     /// the check is the proof (a vendor page cannot be trusted for what a model really accepts).</summary>
-    public static readonly string[] OpenCodeAudioCheckModels = ["deepseek-v4.1-flash", "mimo-v2.6-flash", "mimo-v2.5"];
+    public static readonly string[] OpenCodeAudioCheckModels = ["deepseek-v4.1-flash", "glm-5.3-flash", "mimo-v2.6-flash", "mimo-v2.5"];
 
     /// <summary>One real listening call to an OpenCode model with the recording attached as chat audio. Passes only when
     /// the model returns a readable listening report that says speech is present and carries a transcript of real words.</summary>
