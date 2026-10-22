@@ -433,8 +433,8 @@ public sealed class ReadingReasoningService(
                 PromptTemplateId = ReadingReasoningPrompts.GenerateTemplateId,
             }, ct);
             model = string.IsNullOrWhiteSpace(result.ResolvedModel) ? null : result.ResolvedModel;
-            draft = ReadingReasoningPrompts.ParseDraft(result.Completion);
-            if (draft is not null) draft = ReadingReasoningPrompts.Clean(draft);
+            var rawDraft = ReadingReasoningPrompts.ParseDraft(result.Completion);
+            draft = rawDraft is null ? null : ReadingReasoningPrompts.Clean(rawDraft);
 
             if (draft is null && ReadingReasoningPrompts.ReportsInsufficientText(result.Completion))
             {
@@ -451,6 +451,15 @@ public sealed class ReadingReasoningService(
             else
             {
                 verdict = ReadingReasoningPrompts.Validate(brief, draft, item.Source.Normalised, item.Source.Tokens);
+                if (!verdict.Ok && verdict.Reason is "too_thin" && rawDraft is not null)
+                {
+                    // Shows an administrator (and the next prompt) what the model wrote before the labels were stripped.
+                    verdict = verdict with
+                    {
+                        Detail = $"{verdict.Detail} Before cleaning, the meaning read: \"{Truncate(rawDraft.Meaning, 160)}\" and the reasoning: \"{Truncate(rawDraft.WhyCorrect, 160)}\".",
+                    };
+                }
+
                 if (verdict.Ok && brief.IsMultipleChoice)
                 {
                     verdict = await CheckSupportAsync(gateway, options, brief, draft, verdict.QuoteMode, ct);

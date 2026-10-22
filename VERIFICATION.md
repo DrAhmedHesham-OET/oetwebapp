@@ -6,6 +6,10 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10-22 20:37 | CI triage | CI triage | 39850437392 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 0859f1cc4 |
+| 2026-10-22 20:34 | CI triage | CI triage | 39850087158 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 0859f1cc4 |
+| 2026-10-22 20:34 | Deploy production | Deploy production | 39850087174 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 0859f1cc4 |
+| 2026-10-22 20:28 | Build images | Build images | 39849204949 | Deployment contract guards=success Syntax gate (seconds)=success Detect what changed=success Typecheck + lint=success Retag unchanged web=success Retag unchanged agent-gateway=success Retag unchanged db-backup=success build-api=success build-web=skipped build-agent-gateway=skipped build-backup=skipped Publish verified release provenance=success | SUCCESS | 0859f1cc4 |
 | 2026-10-22 19:44 | Build images | Build images | 39842685055 | Detect what changed=success Deployment contract guards=success Typecheck + lint=success Syntax gate (seconds)=success build-api=success Retag unchanged db-backup=success Retag unchanged agent-gateway=success Retag unchanged web=success build-backup=skipped build-agent-gateway=skipped build-web=skipped Publish verified release provenance=success | SUCCESS | 69d07ad67 |
 | 2026-10-22 19:21 | Build images | Build images | 39839374162 | Syntax gate (seconds)=success Deployment contract guards=success Typecheck + lint=success Detect what changed=success build-api=success Retag unchanged agent-gateway=success Retag unchanged db-backup=success Retag unchanged web=success build-backup=skipped build-agent-gateway=skipped build-web=skipped Publish verified release provenance=success | SUCCESS | 9b1e0bdfb |
 | 2026-10-22 18:53 | CI triage | CI triage | 39835304450 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 476f472fa |
