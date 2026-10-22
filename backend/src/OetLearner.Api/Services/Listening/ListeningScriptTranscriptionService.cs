@@ -90,9 +90,10 @@ internal sealed record SectionDraft(
     int CallNo);
 
 /// <summary>
-/// How closely the independent recogniser's reading of the same audio matches the transcript. <c>Reader</c> 2 = the audio was
-/// read in pieces with the recogniser's silence loops cut (<see cref="IListeningWhisperSectionReader"/>); 0 = one read of the
-/// whole file, which loses its place after a long silence and so cannot be trusted when it disagrees.
+/// How closely the independent recogniser's reading of the same audio matches the transcript. <c>Reader</c> 3 = the audio was
+/// read in pieces with the recogniser's loops cut, repeated sentences included (<see cref="IListeningWhisperSectionReader"/>);
+/// 2 = the same without the long-sentence loops; 0 = one read of the whole file, which loses its place after a long silence.
+/// Only the current reader's cross-check is trusted; an older one is made again (its pieces are kept, so that is free).
 /// </summary>
 internal sealed record SectionCrossCheck(
     string Section,
@@ -139,7 +140,8 @@ public sealed class ListeningScriptTranscriptionService(
     /// 1 = Gemini transcript, Part A answer coverage; 2 = adds the Whisper cross-read as a requirement, the word-count
     /// ratio, and the Part B headings check; 3 = adds the structure checks (a Part A consultation written as one narrator
     /// line was stored on 22 Oct 2026) and cues on their own line; 4 = long turns in paragraphs, spelled-out Part B
-    /// question numbers as numerals.
+    /// question numbers as numerals, and a Part B announcement the audio does not contain is removed (four stored
+    /// scripts carried announcements a model had invented to satisfy the old "all six announcements" check).
     /// </summary>
     internal const int VerificationRevision = 4;
 
@@ -147,7 +149,7 @@ public sealed class ListeningScriptTranscriptionService(
     internal static readonly string PromptVersionLabel = $"lst-transcribe.v{PromptRevision}";
 
     /// <summary>The cross-check reader this build writes (see <see cref="SectionCrossCheck"/>).</summary>
-    internal const int CrossCheckReader = 2;
+    internal const int CrossCheckReader = 3;
 
     internal const string ActorId = "system:listening-script-transcribe";
     internal const string DraftAction = "listening.script.transcribe_draft";
@@ -492,11 +494,9 @@ public sealed class ListeningScriptTranscriptionService(
             return await EndAsync("held", $"parse_{parsed.Status}:{string.Join(',', parsed.Issues)}");
         }
 
-        // Part B is six separate extracts; the candidate's review shows a heading before each, which needs all six
-        // "question NN" announcements to start a turn.
-        var partB = parsed.Sections.FirstOrDefault(s => s.Code == "B");
-        var headings = partB?.Lines.Count(l => l.Kind == "heading") ?? 0;
-        if (headings != 6) return await EndAsync("held", $"part_b_headings:{headings}");
+        // Part B headings ("Question 25" ... "Question 30") appear in the review only when the recording announces all six
+        // extracts; a recording that does not is shown as one continuous section, never half-labelled, so a heading count
+        // is not a condition of storing (it used to be, and it made models invent the announcements).
 
         // The calls above took minutes. A real script written meanwhile (the repair worker, an admin upload) must not be
         // replaced by a transcript, so the paper's text is read again and the write goes ahead only if it still needs one.
@@ -649,6 +649,28 @@ public sealed class ListeningScriptTranscriptionService(
         // A draft kept from an earlier run is cleaned again with today's rules (idempotent).
         var text = Sanitize(draft.Text);
 
+        // The independent reading of the audio, taken once (its pieces are kept, so a repeat costs nothing): it is the
+        // second opinion on the transcript and, for Part B, the evidence of which announcements the audio really contains.
+        var credentials = await whisper.ResolveAsync(ct);
+        WhisperSectionText? whisperRead = null;
+        if (credentials is not null && item.Code == "B")
+        {
+            whisperRead = await sectionReader.ReadAsync(new WhisperSectionRequest(paperId, item.Code, item.Media, bytes, sha, credentials), ct);
+            if (whisperRead is not null)
+            {
+                // A recording that is not announced ("You hear a doctor and a nurse ...", no "Now look at question 26") has
+                // no announcement to transcribe. A model that was told to expect one invents it, so a "Now look at question
+                // NN" the recogniser did not hear is removed (found on 22 Oct 2026 in four stored scripts).
+                var cleaned = StripUnheardAnnouncements(text, AnnouncementsHeard(whisperRead.Text), out var removed);
+                if (removed > 0)
+                {
+                    text = cleaned;
+                    draft = draft with { Text = cleaned };
+                    flags.Add($"part_b_unspoken_announcements_removed:{removed}");
+                }
+            }
+        }
+
         // A kept cross-read describes the transcript it was made against; when the section was transcribed again (the old
         // draft failed a stricter check) its word counts no longer match and the new text is read again.
         var crossCheck = await FindCrossCheckAsync(paperId, item.Code, sha, ct);
@@ -657,7 +679,11 @@ public sealed class ListeningScriptTranscriptionService(
             crossCheck = null;
         }
 
-        crossCheck ??= await CrossCheckAsync(paperId, item, bytes, sha, draft, ct);
+        if (crossCheck is null && credentials is not null)
+        {
+            whisperRead ??= await sectionReader.ReadAsync(new WhisperSectionRequest(paperId, item.Code, item.Media, bytes, sha, credentials), ct);
+            if (whisperRead is not null) crossCheck = await RecordCrossCheckAsync(paperId, item, sha, draft, credentials.Model, whisperRead, ct);
+        }
 
         var words = ListeningScriptTranscriptChecks.CountWords(text);
         var uncertain = ListeningScriptTranscriptChecks.CountUncertain(text);
@@ -894,20 +920,10 @@ public sealed class ListeningScriptTranscriptionService(
             return "part_c_speaker_missing";
         }
 
-        if (code == "B")
-        {
-            // The six extracts are told apart by the announcer's "Now look at question 25" ... "question 30", and the
-            // review heads each extract only when the announcement STARTS a turn (after an optional speaker label).
-            var missing = Enumerable.Range(25, 6)
-                .Where(number => !Regex.IsMatch(
-                    transcript.Text,
-                    $@"^(?:[^\n:]{{1,30}}:\s*)?(?:now\s+look\s+at\s+)?question\s*{number}\b",
-                    RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant,
-                    TimeSpan.FromSeconds(2)))
-                .ToList();
-            if (missing.Count > 0) return "part_b_announcements_missing:" + string.Join(',', missing);
-        }
-
+        // Part B announcements are deliberately NOT required. Some recordings announce each extract ("Now look at question
+        // 26") and some do not ("You hear a doctor and a nurse ..."); a check that demands them made models invent them
+        // (Atlas Sample Tests 12 to 15 were stored with announcements the audio does not contain). What the audio says is
+        // decided by the independent reading: an announcement it did not hear is removed (StripUnheardAnnouncements).
         return null;
     }
 
@@ -1075,7 +1091,7 @@ public sealed class ListeningScriptTranscriptionService(
             "A1" => "This audio is Part A, Extract 1: a consultation between a health professional and a patient. It may begin with the exam announcer.",
             "A2" => "This audio is Part A, Extract 2: a consultation between a health professional and a patient. It may begin with the exam announcer.",
             "A" => "This audio is Part A: consultations between health professionals and patients. It may include the exam announcer.",
-            "B" => "This audio is Part B: six short workplace recordings. The announcer introduces each one (for example \"Now look at question 25\") before it plays. Write EVERY such announcement, the first (question 25) and the last (question 30) included, as its own Narrator line, even when the announcer says it straight after another instruction.",
+            "B" => "This audio is Part B: six short workplace recordings. On some recordings the announcer introduces each one (for example \"Now look at question 25. You hear a doctor and a nurse ...\") and on others only says \"You hear ...\". Write an announcement of a question number ONLY when you actually hear it, as its own Narrator line. If the recording does not announce a question number, do NOT write one: never add a \"Now look at question\" line that is not spoken.",
             "C1" => "This audio is Part C, Extract 1: a longer recording (an interview or a presentation) about a healthcare topic. It begins with the announcer.",
             "C2" => "This audio is Part C, Extract 2: a longer recording (an interview or a presentation) about a healthcare topic. It begins with the announcer.",
             _ => "This audio is Part C: longer recordings (interviews or presentations) about healthcare topics. It begins with the announcer.",
@@ -1106,27 +1122,92 @@ public sealed class ListeningScriptTranscriptionService(
 
     // ── Whisper cross-read ──────────────────────────────────────────────────
 
-    private async Task<SectionCrossCheck?> CrossCheckAsync(
-        string paperId, SectionAudio item, byte[] bytes, string sha, SectionDraft draft, CancellationToken ct)
+    // The audio is read in pieces by the shared reader (one call and one usage record per piece, the pieces kept so a section
+    // that stops half way resumes, the recogniser's loop after a long silence cut). A null read is a piece that could not be
+    // read yet: the section is held as "no_crosscheck" and tried again next run.
+    private async Task<SectionCrossCheck> RecordCrossCheckAsync(
+        string paperId, SectionAudio item, string sha, SectionDraft draft, string whisperModel, WhisperSectionText read, CancellationToken ct)
     {
-        var credentials = await whisper.ResolveAsync(ct);
-        if (credentials is null) return null;
-
-        // The audio is read in pieces by the shared reader: one call and one usage record per piece, the pieces kept so a
-        // section that stops half way resumes, and the recogniser's loop after a long silence cut. A null answer is a
-        // piece that could not be read yet (the section is held as "no_crosscheck" and tried again next run).
-        var read = await sectionReader.ReadAsync(
-            new WhisperSectionRequest(paperId, item.Code, item.Media, bytes, sha, credentials), ct);
-        if (read is null) return null;
-
         var ours = ListeningScriptTranscriptChecks.Tokens(draft.Text);
         var theirs = ListeningScriptTranscriptChecks.Tokens(read.Text);
         var result = new SectionCrossCheck(
-            item.Code, PromptRevision, sha, credentials.Model,
+            item.Code, PromptRevision, sha, whisperModel,
             Math.Round(ListeningScriptTranscriptChecks.Agreement(ours, theirs), 4),
             theirs.Count, ours.Count, read.CostUsd, CrossCheckReader);
         await AuditAsync(CrossCheckAction, "ContentPaper", $"{paperId}:{item.Code}", result, ct);
         return result;
+    }
+
+    // ── Part B announcements ────────────────────────────────────────────────
+
+    private static readonly Regex AnnouncementNumber = new(
+        @"\bquestion\s*(?:(?<n>2[5-9]|30)\b|(?:(?<thirty>thirty)|twenty[\s-]?(?<unit>five|six|seven|eight|nine))\b)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(2));
+
+    private static readonly Regex LeadingAnnouncement = new(
+        @"^(?<label>Narrator:\s*)(?:now\s+look\s+at\s+)?question\s*(?<n>2[5-9]|30)\b[.:,]?\s*",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
+    /// <summary>
+    /// A recording that announces its extracts has at least this many of the six announcements in the recogniser's reading
+    /// (a short "Question 28" is sometimes missed; four or five of six are heard). Fewer means the audio is not announced.
+    /// </summary>
+    internal const int MinAnnouncementsInAnnouncedAudio = 3;
+
+    /// <summary>The question numbers 25 to 30 that the recogniser heard announced ("Now look at question 26", "Question 27").</summary>
+    internal static IReadOnlySet<int> AnnouncementsHeard(string? recogniserText)
+    {
+        var heard = new HashSet<int>();
+        if (string.IsNullOrWhiteSpace(recogniserText)) return heard;
+
+        foreach (Match match in AnnouncementNumber.Matches(recogniserText))
+        {
+            if (match.Groups["n"].Success) heard.Add(int.Parse(match.Groups["n"].Value, CultureInfo.InvariantCulture));
+            else if (match.Groups["thirty"].Success) heard.Add(30);
+            else
+            {
+                heard.Add(20 + match.Groups["unit"].Value.ToLowerInvariant() switch
+                {
+                    "five" => 5,
+                    "six" => 6,
+                    "seven" => 7,
+                    "eight" => 8,
+                    _ => 9,
+                });
+            }
+        }
+
+        return heard;
+    }
+
+    /// <summary>
+    /// Removes the leading "Now look at question NN" / "Question NN" of a narrator line when the recogniser did not hear
+    /// that announcement and heard too few others for the audio to be an announced one; the rest of the line stays.
+    /// Nothing is removed from an audio that is announced (a transcript may know an announcement the recogniser missed).
+    /// </summary>
+    internal static string StripUnheardAnnouncements(string text, IReadOnlySet<int> heard, out int removed)
+    {
+        removed = 0;
+        if (heard.Count >= MinAnnouncementsInAnnouncedAudio) return text;
+
+        var lines = new List<string>();
+        foreach (var line in text.Split('\n'))
+        {
+            var match = LeadingAnnouncement.Match(line);
+            if (match.Success && !heard.Contains(int.Parse(match.Groups["n"].Value, CultureInfo.InvariantCulture)))
+            {
+                removed++;
+                var rest = line[match.Length..].Trim();
+                if (rest.Length > 0) lines.Add("Narrator: " + rest);
+                continue;
+            }
+
+            lines.Add(line);
+        }
+
+        return string.Join('\n', lines);
     }
 
     // ── Audit trail ─────────────────────────────────────────────────────────
@@ -1179,24 +1260,13 @@ public sealed class ListeningScriptTranscriptionService(
                 && check.Revision >= MinReusableRevision
                 && check.Revision <= PromptRevision
                 && string.Equals(check.AudioSha256, sha, StringComparison.OrdinalIgnoreCase)
-                && (check.Reader >= CrossCheckReader || IsAgreeing(check)))
+                && check.Reader >= CrossCheckReader)
             {
                 return check;
             }
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// A cross-check made by reading the whole file at once is kept only when it agreed: the recogniser loses its place after
-    /// a long silence, and the words it never wrote look exactly like a disagreement. An agreeing reading cannot have been cut
-    /// short; a disagreeing one is made again with the piece reader.
-    /// </summary>
-    private static bool IsAgreeing(SectionCrossCheck check)
-    {
-        var ratio = check.TranscriptWords / (double)Math.Max(1, check.WhisperWords);
-        return check.Agreement >= MinAgreementToStore && ratio >= MinWordRatioToStore && ratio <= MaxWordRatioToStore;
     }
 
     /// <summary>Every call recorded for this section and revision, whatever came of it: the identity of the next call.</summary>

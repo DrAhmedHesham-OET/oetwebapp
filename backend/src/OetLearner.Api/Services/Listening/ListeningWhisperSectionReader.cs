@@ -100,9 +100,11 @@ public sealed class ListeningWhisperSectionReader(
                 && string.Equals(hit.PieceSha256, pieceSha, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(hit.Model, model, StringComparison.OrdinalIgnoreCase))
             {
-                if (hit.Text.Length > 0) parts.Add(hit.Text);
+                // Kept text is cleaned again with today's rule (idempotent): a loop of a long sentence went unseen before.
+                var kept2 = WhisperLoopGuard.Clean(hit.Text, out var recleaned);
+                if (kept2.Length > 0) parts.Add(kept2);
                 reused++;
-                if (hit.LoopCut) loops++;
+                if (hit.LoopCut || recleaned) loops++;
                 continue;
             }
 
@@ -340,7 +342,9 @@ public static class WhisperLoopGuard
 {
     private static readonly Regex DotRun = new(@"(?:\.\s*){12,}", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
-    private const int MaximumPhraseWords = 6;
+    // Whisper also repeats whole sentences ("the best way to treat a patient's medication" eight times, a 17-word sentence
+    // three times), so a phrase of up to this many words counts.
+    private const int MaximumPhraseWords = 30;
 
     /// <summary>The text with every loop cleaned; <paramref name="loopCut"/> says whether there was one. A text without a loop is returned as it is (trimmed).</summary>
     public static string Clean(string text, out bool loopCut)
@@ -403,8 +407,16 @@ public static class WhisperLoopGuard
         return words < audioSeconds.Value / 60d * MinimumWordsPerMinute;
     }
 
-    /// <summary>How many times a phrase of this many words must repeat in a row to count as a loop.</summary>
-    private static int MinimumRepeats(int phraseWords) => phraseWords switch { 1 => 12, 2 => 8, 3 => 6, _ => 5 };
+    /// <summary>How many times a phrase of this many words must repeat in a row to count as a loop (real speech never does this).</summary>
+    private static int MinimumRepeats(int phraseWords) => phraseWords switch
+    {
+        1 => 12,
+        2 => 8,
+        3 => 6,
+        <= 6 => 5,
+        <= 12 => 4,
+        _ => 3,
+    };
 
     /// <summary>The length (in words) and the number of repeats of the loop that starts at this word, or (0, 0) when none does.</summary>
     private static (int PhraseWords, int Repeats) FindRun(string[] key, int start)
@@ -412,7 +424,7 @@ public static class WhisperLoopGuard
         for (var n = 1; n <= MaximumPhraseWords; n++)
         {
             var needed = MinimumRepeats(n);
-            if (start + n * needed > key.Length) break;
+            if (start + n * needed > key.Length) continue;
 
             var repeats = 1;
             while (start + (repeats + 1) * n <= key.Length && SamePhrase(key, start, start + repeats * n, n)) repeats++;
