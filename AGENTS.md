@@ -496,7 +496,8 @@ voice) on the admin Pipeline page (`/v1/admin/ai/pipelines`). Rules:
 
 **Claude Max is the retry for a failed paid Anthropic API call, project-wide (owner directive 2026-10-23).** A dead, revoked
 or unfunded `anthropic` API key, an open circuit or an outage must never fail a job: `AiGatewayService.CompleteAsync` repeats
-the same request once on each active Claude Max account (`writing-claude-sub`, `writing-claude-sub-2`). It covers every call
+the same request once on each active Claude Max account (`writing-claude-sub`, `writing-claude-sub-2`), always Sonnet 5.5
+(`claude-sonnet-5-5`) at extra-high thinking, never Opus. It covers every call
 that did not pin a provider (the Writing/Speaking chains pin their hops and keep their own saved-order failover), only on the
 platform's key, never for audio, and writes no order. A new feature must not call the Anthropic API outside the gateway.
 

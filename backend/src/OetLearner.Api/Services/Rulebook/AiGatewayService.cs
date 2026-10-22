@@ -170,6 +170,9 @@ public sealed class AiGatewayService(
         }
     }
 
+    private const string ClaudeMaxFallbackModel = "claude-sonnet-5-5";
+    private const string ClaudeMaxFallbackEffort = "xhigh";
+
     private async Task<AiGatewayResult?> TryClaudeMaxFallbackAsync(AiGatewayRequest request, CancellationToken ct)
     {
         if (providerRegistry is null) return null;
@@ -189,7 +192,16 @@ public sealed class AiGatewayService(
                     "AI call {FeatureCode} failed on the paid Anthropic API; retrying on Claude Max account {ProviderCode}.",
                     request.FeatureCode, code);
                 return await CompleteOnceAsync(
-                    request with { Provider = code, Model = string.Empty, AttemptNumberOffset = offset },
+                    request with
+                    {
+                        Provider = code,
+                        // Owner order 2026-10-23: Sonnet 5.5 at extra-high thinking, never Opus. Thinking tokens count against max_tokens.
+                        Model = ClaudeMaxFallbackModel,
+                        EnableExtendedThinking = true,
+                        ThinkingEffort = ClaudeMaxFallbackEffort,
+                        MaxTokens = Math.Max(request.MaxTokens ?? 0, 32_000),
+                        AttemptNumberOffset = offset,
+                    },
                     new ProviderCallProbe(), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
