@@ -555,6 +555,7 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
 const CHECK_STAGES: Array<{ stage: PlacementLiveCheckStage; label: string; hint: string }> = [
   { stage: 'models', label: 'Check OpenCode', hint: 'Confirms the OpenCode row is active with a key. No model call.' },
   { stage: 'writing', label: 'Check Writing rating', hint: 'One real Writing rating by DeepSeek V4.1 Flash at max reasoning on OpenCode (about 10 seconds).' },
+  { stage: 'backup', label: 'Check GLM backup rating', hint: 'One real Writing rating by GLM-5.3 Flash at max thinking on OpenCode: the automatic second rater when DeepSeek is unavailable.' },
   { stage: 'speaking', label: 'Check Speaking rating', hint: 'One real Speaking rating: MiMo listens to the sample clip, DeepSeek V4.1 Flash rates the report (about 20 seconds).' },
   { stage: 'audio', label: 'Check Speaking audio fallback', hint: 'One real Speaking rating by the paid audio-capable fallback (needs its key).' },
   { stage: 'opencode-audio', label: 'Check DeepSeek hearing audio', hint: 'Sends one approved sample recording to DeepSeek V4.1 Flash and to the audio-capable MiMo models on the OpenCode subscription, and reports which of them really hear it.' },
@@ -564,7 +565,7 @@ const CHECK_STAGES: Array<{ stage: PlacementLiveCheckStage; label: string; hint:
 const CHECK_STEP_LABEL: Record<string, string> = {
   facade_models: 'OpenCode and its models',
   writing_rating: 'Writing rating (DeepSeek)',
-  writing_fallback_rating: 'Writing fallback (DeepSeek)',
+  writing_fallback_rating: 'Writing backup (GLM-5.3 Flash)',
   speaking_rating: 'Speaking rating (MiMo listens, DeepSeek rates)',
   speaking_audio_fallback_rating: 'Speaking audio fallback',
   'opencode_audio_deepseek-v4.1-flash': 'Hears audio: DeepSeek V4.1 Flash',
