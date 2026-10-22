@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
@@ -49,6 +50,7 @@ public sealed class PlacementRatingService(
     ISpeakingAudioTranscoder transcoder,
     IDirectAiCallRecorder recorder,
     TimeProvider clock,
+    IDataProtectionProvider stateProtection,
     ILogger<PlacementRatingService> logger) : IPlacementRatingService
 {
     /// <summary>Registry row that hears the Speaking recording (UBAG facade).</summary>
@@ -1483,7 +1485,9 @@ public sealed class PlacementRatingService(
     private async Task<AiProviderCompletion> SendToProviderAsync(ProviderCall call, CancellationToken ct)
     {
         var hasAudio = call.Audio is { Length: > 0 };
-        var provider = new RegistryBackedProvider(httpClientFactory, registry, providerOptions);
+        // stateProtection is required on the OpenCode lane: without it the registry throws "Gateway state protection is unavailable."
+        // AFTER a successful call (it seals the provider state it returns), so every OpenCode rating failed in 6-15 s.
+        var provider = new RegistryBackedProvider(httpClientFactory, registry, providerOptions, platformGate: null, stateProtection: stateProtection);
         return await provider.CompleteAsync(
             new AiProviderRequest
             {
