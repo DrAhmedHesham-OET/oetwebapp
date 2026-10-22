@@ -77,14 +77,53 @@ public sealed class ListeningWhisperSectionReader(
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static DateTimeOffset lastCallAt = DateTimeOffset.MinValue;
 
+    /// <summary>
+    /// The ways a section is cut into pieces, in the order they are tried. One piece in 520 was refused by the recogniser
+    /// ("The audio file could not be decoded", HTTP 400) although the frames around it were fine; that piece is never asked
+    /// for again, the section is cut somewhere else, and as a last resort it is sent whole. The first plan's ids carry no tag,
+    /// so the pieces already kept stay valid.
+    /// </summary>
+    private static readonly (double? Seconds, string Tag)[] Plans =
+    {
+        (PieceSeconds, string.Empty),
+        (25, "b"),
+        (45, "c"),
+        (null, "w"),
+    };
+
+    private sealed record PlanResult(WhisperSectionText? Done, bool Undecodable);
+
     public async Task<WhisperSectionText?> ReadAsync(WhisperSectionRequest request, CancellationToken ct)
     {
-        var pieces = Mp3Chunker.Split(request.Audio, PieceSeconds, request.Media.DurationSeconds);
         var prefix = $"{request.PaperId}:{request.Code}:";
-        var model = request.Credentials.Model;
         var kept = await LoadKeptAsync(prefix, ct);
         var ledger = await LoadLedgerAsync(prefix, ct);
 
+        foreach (var (seconds, tag) in Plans)
+        {
+            IReadOnlyList<AudioPiece> pieces = seconds is { } length
+                ? Mp3Chunker.Split(request.Audio, length, request.Media.DurationSeconds)
+                : new[] { new AudioPiece(request.Audio, request.Media.DurationSeconds ?? 0) };
+            var result = await ReadPlanAsync(request, pieces, tag, prefix, kept, ledger, ct);
+            if (result.Done is not null) return result.Done;
+
+            // A refusal or an outage is tried again with the same cut next time; a piece that cannot be decoded is not.
+            if (!result.Undecodable) return null;
+        }
+
+        return null;
+    }
+
+    private async Task<PlanResult> ReadPlanAsync(
+        WhisperSectionRequest request,
+        IReadOnlyList<AudioPiece> pieces,
+        string tag,
+        string prefix,
+        Dictionary<string, WhisperPieceText> kept,
+        Dictionary<string, (int Calls, int Billed, bool Undecodable)> ledger,
+        CancellationToken ct)
+    {
+        var model = request.Credentials.Model;
         var parts = new List<string>(pieces.Count);
         var reused = 0;
         var loops = 0;
@@ -94,7 +133,7 @@ public sealed class ListeningWhisperSectionReader(
             ct.ThrowIfCancellationRequested();
             var piece = pieces[index];
             var pieceSha = Convert.ToHexString(SHA256.HashData(piece.Bytes));
-            var eventId = $"{prefix}{index:00}:{pieceSha[..8]}";
+            var eventId = $"{prefix}{tag}{index:00}:{pieceSha[..8]}";
 
             if (kept.TryGetValue(eventId, out var hit)
                 && string.Equals(hit.PieceSha256, pieceSha, StringComparison.OrdinalIgnoreCase)
@@ -109,16 +148,19 @@ public sealed class ListeningWhisperSectionReader(
             }
 
             ledger.TryGetValue(eventId, out var counts);
+            if (counts.Undecodable) return new PlanResult(null, Undecodable: true);
+
             if (counts.Billed >= MaxBilledReadsPerPiece)
             {
                 logger.LogWarning(
                     "{Event} paper={Paper} section={Section} piece={Piece} reason=read_limit_reached",
                     "listening.whisper.piece_skipped", request.PaperId, request.Code, index);
-                return null;
+                return new PlanResult(null, Undecodable: false);
             }
 
-            var read = await ReadPieceAsync(request, index, piece, pieceSha, eventId, counts.Calls + 1, ct);
-            if (read is null) return null;
+            var read = await ReadPieceAsync(request, index, tag, piece, pieceSha, eventId, counts.Calls + 1, ct);
+            if (read is null) return new PlanResult(null, Undecodable: false);
+            if (read.Undecodable) return new PlanResult(null, Undecodable: true);
 
             if (read.Text.Length > 0) parts.Add(read.Text);
             if (read.LoopCut) loops++;
@@ -126,15 +168,15 @@ public sealed class ListeningWhisperSectionReader(
         }
 
         logger.LogInformation(
-            "{Event} paper={Paper} section={Section} pieces={Pieces} reused={Reused} loops_cut={Loops} cost_usd={Cost}",
-            "listening.whisper.section_read", request.PaperId, request.Code, pieces.Count, reused, loops, cost);
-        return new WhisperSectionText(string.Join(' ', parts), pieces.Count, reused, loops, cost);
+            "{Event} paper={Paper} section={Section} plan={Plan} pieces={Pieces} reused={Reused} loops_cut={Loops} cost_usd={Cost}",
+            "listening.whisper.section_read", request.PaperId, request.Code, tag.Length == 0 ? "a" : tag, pieces.Count, reused, loops, cost);
+        return new PlanResult(new WhisperSectionText(string.Join(' ', parts), pieces.Count, reused, loops, cost), Undecodable: false);
     }
 
-    private sealed record PieceRead(string Text, bool LoopCut, decimal CostUsd);
+    private sealed record PieceRead(string Text, bool LoopCut, decimal CostUsd, bool Undecodable = false);
 
     private async Task<PieceRead?> ReadPieceAsync(
-        WhisperSectionRequest request, int index, AudioPiece piece, string pieceSha, string eventId, int callNo, CancellationToken ct)
+        WhisperSectionRequest request, int index, string tag, AudioPiece piece, string pieceSha, string eventId, int callNo, CancellationToken ct)
     {
         var credentials = request.Credentials;
         var model = credentials.Model;
@@ -146,7 +188,7 @@ public sealed class ListeningWhisperSectionReader(
         {
             FeatureCode = AiFeatureCodes.AdminListeningScriptTranscribe,
             Module = "listening",
-            ResourceId = $"lst:{request.PaperId}:{request.Code}.{index:00}",
+            ResourceId = $"lst:{request.PaperId}:{request.Code}.{tag}{index:00}",
             ResourceType = "listening_whisper_piece",
             ResourceVersion = callNo,
             RequestHash = Hash($"{pieceSha}|{model}|{PromptLabel}"),
@@ -212,7 +254,11 @@ public sealed class ListeningWhisperSectionReader(
             logger.LogWarning(
                 ex, "Whisper read failed for paper {PaperId} section {Section} piece {Piece}.", request.PaperId, request.Code, index);
             await RecordCallAsync(eventId, callNo, "failed", ErrorCode(ex), Truncate(ex.Message, 500), ct);
-            return null;
+
+            // A 400 means these bytes cannot be used (not an outage, not a limit): asking again would give the same answer.
+            return ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadRequest }
+                ? new PieceRead(string.Empty, false, 0m, Undecodable: true)
+                : null;
         }
 
         var clean = WhisperLoopGuard.Clean(heard, out var loopCut);
@@ -245,19 +291,21 @@ public sealed class ListeningWhisperSectionReader(
         return kept;
     }
 
-    private async Task<Dictionary<string, (int Calls, int Billed)>> LoadLedgerAsync(string prefix, CancellationToken ct)
+    private async Task<Dictionary<string, (int Calls, int Billed, bool Undecodable)>> LoadLedgerAsync(string prefix, CancellationToken ct)
     {
         var rows = await db.AuditEvents.AsNoTracking()
             .Where(e => e.ActorId == ActorId && e.Action == CallAction && e.ResourceId != null && e.ResourceId.StartsWith(prefix))
             .Select(e => new { e.ResourceId, e.Details })
             .ToListAsync(ct);
 
-        var ledger = new Dictionary<string, (int Calls, int Billed)>(StringComparer.Ordinal);
+        var ledger = new Dictionary<string, (int Calls, int Billed, bool Undecodable)>(StringComparer.Ordinal);
         foreach (var row in rows)
         {
             if (row.ResourceId is null) continue;
             ledger.TryGetValue(row.ResourceId, out var counts);
-            ledger[row.ResourceId] = (counts.Calls + 1, counts.Billed + (IsBilled(row.Details) ? 1 : 0));
+            var undecodable = counts.Undecodable
+                || (row.Details is not null && row.Details.Contains("\"Code\":\"http_400\"", StringComparison.Ordinal));
+            ledger[row.ResourceId] = (counts.Calls + 1, counts.Billed + (IsBilled(row.Details) ? 1 : 0), undecodable);
         }
 
         return ledger;
