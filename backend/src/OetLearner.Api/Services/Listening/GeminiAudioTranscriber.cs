@@ -189,10 +189,11 @@ public sealed class GeminiAudioTranscriber(
         }
     }
 
-    // When the provider names no time, a spent model is tried again after two hours: a refused call costs nothing, and the
-    // daily quota resets at a fixed hour, so a long guess would leave a reset day unused.
+    // A spent model is tried again after at most twenty minutes whatever the provider's own "retry in 3h46m" says: a refused
+    // call costs nothing, the owner can move the key's project to a paid plan at any moment (the marks were made under the
+    // old plan), and the daily quota resets at a fixed hour, so a long wait would leave a funded or reset account unused.
     private static void MarkExhausted(string model, double? retrySeconds)
-        => MarkUnavailable(model, TimeSpan.FromSeconds(Math.Clamp(retrySeconds ?? 2 * 3600d, 600d, 24 * 3600d)));
+        => MarkUnavailable(model, TimeSpan.FromSeconds(Math.Clamp(retrySeconds ?? 20 * 60d, 10 * 60d, 20 * 60d)));
 
     private static string keyStamp = string.Empty;
 
