@@ -63,7 +63,7 @@ public static class ReadingReasoningPrompts
     public const string SupportTemplateId = "reading.reasoning-check.v1";
 
     /// <summary>Version stamped on every stored row; bump when the prompt or the validator rules change meaningfully.</summary>
-    public const string PromptVersion = "reading-reasoning-2026-10-22.1";
+    public const string PromptVersion = "reading-reasoning-2026-10-23.1";
 
     private const int MaxSourceCharacters = 60_000;
 
@@ -118,7 +118,9 @@ public static class ReadingReasoningPrompts
         sb.AppendLine("}");
         sb.AppendLine();
         sb.AppendLine("Rules:");
-        sb.AppendLine("- Quote only wording that appears in the exam text above. Do not correct it, shorten it inside a sentence or reword it.");
+        sb.AppendLine("- Quote only wording that appears in the exam text above. Keep every word and punctuation mark as printed; do not shorten it inside a sentence or reword it.");
+        sb.AppendLine("- The PDF text layer sometimes runs words together (\"thepharmacological\") or spaces letters apart (\"T r ea tmen t\"). Write the quotation as it should read, with normal spacing: the check compares letters and digits only, so correct spacing is always accepted.");
+        sb.AppendLine("- Write plain prose for a candidate. Do not cite rule ids (such as R05.1), do not add labels like 'advisory' or 'AI-generated', and do not mention page numbers.");
         sb.AppendLine("- Never write 'printed key', 'answer key' or 'official key', and never refer to a key. Never mention AI or a model.");
         sb.AppendLine("- Never give the answer letter or the answer word as the whole explanation.");
         sb.AppendLine("- Plain, confident British English a candidate can learn from. No filler such as 'because this is in the text'.");
@@ -147,6 +149,18 @@ public static class ReadingReasoningPrompts
         sb.AppendLine("Reply with ONE JSON object and nothing else: {\"option\": \"<letter>\", \"confidence\": \"high|medium|low\"}");
         return sb.ToString();
     }
+
+    /// <summary>The model's own words without rule ids or advisory / AI-generated labels; the quotation is left exactly as written.</summary>
+    public static ReadingReasoningDraft Clean(ReadingReasoningDraft draft)
+        => draft with
+        {
+            SourceReference = ReadingReasoningText.StripGeneratorMarks(draft.SourceReference),
+            Meaning = ReadingReasoningText.StripGeneratorMarks(draft.Meaning),
+            WhyCorrect = ReadingReasoningText.StripGeneratorMarks(draft.WhyCorrect),
+            WhyNotOthers = string.IsNullOrWhiteSpace(draft.WhyNotOthers)
+                ? null
+                : ReadingReasoningText.StripGeneratorMarks(draft.WhyNotOthers),
+        };
 
     public static ReadingReasoningDraft? ParseDraft(string? completion)
     {
@@ -221,6 +235,15 @@ public static class ReadingReasoningPrompts
             if (ReadingReasoningText.MentionsKeyWording(field) || ForbiddenWording.IsMatch(field ?? string.Empty))
                 return Fail("forbidden_wording", "A field refers to a key or to the generator.");
         }
+
+        foreach (var field in new[] { draft.SourceReference, draft.Meaning, draft.WhyCorrect, draft.WhyNotOthers })
+        {
+            if (ReadingReasoningText.HasGeneratorMarks(field))
+                return Fail("forbidden_wording", "A field still carries a rule id or an advisory / AI-generated label.");
+        }
+
+        if (ReadingReasoningText.LooksLetterSpaced(draft.SourceEvidence))
+            return Fail("evidence_garbled", "The quotation still has the PDF's letter-spacing; write the words as they should read.");
 
         var quote = ReadingReasoningText.CheckQuote(draft.SourceEvidence, sourceNormalised, sourceTokens);
         if (!quote.Ok)

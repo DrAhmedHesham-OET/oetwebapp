@@ -209,6 +209,56 @@ public static class ReadingReasoningText
     public static bool MentionsKeyWording(string? text)
         => !string.IsNullOrWhiteSpace(text) && KeyOnlyWording.IsMatch(text);
 
+    private static readonly Regex RuleIdMark = new(
+        @"\s*\(\s*R\d{1,2}(?:\.\d+)?(?:\s*[,;/&]\s*R?\d{1,2}(?:\.\d+)?)*\s*\)", RegexOptions.Compiled);
+    private static readonly Regex GeneratorMark = new(
+        @"\bAI[\s-]*generated(?:\s+advisory)?(?:\s+(?:reasoning|explanation|note))?\s*[:.\-–—]*\s*",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex AdvisoryWord = new(@"\badvisory\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex BareRuleId = new(@"\bR\d{2}\.\d+\b", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Removes what a grounded prompt makes a model add and a candidate must never see: rule ids such as "(R05.1)" and
+    /// "AI-generated advisory" labels. Applied to the model's own words, never to the quotation from the paper.
+    /// </summary>
+    public static string StripGeneratorMarks(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+        var cleaned = RuleIdMark.Replace(text, string.Empty);
+        cleaned = GeneratorMark.Replace(cleaned, " ");
+        cleaned = Whitespace.Replace(cleaned, " ").Trim();
+        return cleaned.TrimStart(':', '-', '–', '—', ' ');
+    }
+
+    /// <summary>True if the text still carries a rule id or an advisory / AI-generated label.</summary>
+    public static bool HasGeneratorMarks(string? text)
+        => !string.IsNullOrWhiteSpace(text)
+           && (RuleIdMark.IsMatch(text) || BareRuleId.IsMatch(text) || GeneratorMark.IsMatch(text) || AdvisoryWord.IsMatch(text));
+
+    /// <summary>Letters and digits only: lets a quotation match a text layer that runs words together or spaces letters apart.</summary>
+    public static string CompactAlphanumeric(string normalised)
+    {
+        var sb = new StringBuilder(normalised.Length);
+        foreach (var ch in normalised)
+        {
+            if (char.IsLetterOrDigit(ch)) sb.Append(ch);
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// True when the text still has the PDF's letter-spacing ("T r ea tmen t"): a large share of one-letter words other than
+    /// "a" and "I". A candidate must never be shown it as a quotation.
+    /// </summary>
+    public static bool LooksLetterSpaced(string? text)
+    {
+        var tokens = Tokenise(Normalise(text));
+        if (tokens.Length < 6) return false;
+        var singles = tokens.Count(t => t.Length == 1 && char.IsLetter(t[0]) && t != "a" && t != "i");
+        return singles / (double)tokens.Length > 0.15;
+    }
+
     /// <summary>
     /// Every fragment of <paramref name="evidence"/> (separated by "…" or "...") must be found in the paper text: as an exact
     /// substring, or with every word present in order inside a short window of the source (the PDF text layer interleaves
@@ -225,6 +275,7 @@ public static class ReadingReasoningText
         var mode = "exact";
         var worst = 1.0;
         var totalTokens = 0;
+        string? sourceCompact = null;
         foreach (var fragment in fragments)
         {
             var normalised = Normalise(fragment);
@@ -233,6 +284,16 @@ public static class ReadingReasoningText
             totalTokens += tokens.Length;
             if (sourceNormalised.Contains(normalised, StringComparison.Ordinal)) continue;
 
+            // The PDF text layer sometimes runs words together or spaces letters apart; a quotation written as it should
+            // read still matches when only letters and digits are compared.
+            sourceCompact ??= CompactAlphanumeric(sourceNormalised);
+            var compact = CompactAlphanumeric(normalised);
+            if (compact.Length >= 12 && sourceCompact.Contains(compact, StringComparison.Ordinal))
+            {
+                if (mode == "exact") mode = "spaced";
+                continue;
+            }
+
             var coverage = BestWindowCoverage(tokens, sourceTokens);
             if (coverage < 0.9) return new ReadingQuoteCheck(false, "none", coverage, fragment);
             mode = "windowed";
@@ -240,7 +301,7 @@ public static class ReadingReasoningText
         }
 
         if (totalTokens < 5) return new ReadingQuoteCheck(false, "none", 0, null);
-        return new ReadingQuoteCheck(true, mode, mode == "exact" ? 1.0 : worst, null);
+        return new ReadingQuoteCheck(true, mode, mode == "windowed" ? worst : 1.0, null);
     }
 
     /// <summary>Best fraction of <paramref name="quote"/> tokens found in order within a bounded window of the source.</summary>

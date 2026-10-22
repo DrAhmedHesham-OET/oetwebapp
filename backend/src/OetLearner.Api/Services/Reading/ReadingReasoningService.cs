@@ -112,6 +112,8 @@ public sealed class ReadingReasoningService(
     LearnerDbContext db,
     IServiceScopeFactory scopeFactory,
     IContentTextExtractionService extraction,
+    IFileStorage storage,
+    IPdfTextExtractor extractor,
     ILogger<ReadingReasoningService> logger) : IReadingReasoningService
 {
     /// <summary>Generation attempts per question fingerprint before it stays flagged for an administrator.</summary>
@@ -260,7 +262,6 @@ public sealed class ReadingReasoningService(
             .SingleOrDefaultAsync(ct) ?? "{}";
 
         var sources = new Dictionary<string, PartSource?>(StringComparer.Ordinal);
-        var reextractedPaper = false;
         foreach (var part in parts)
         {
             var code = part.PartCode.ToString();
@@ -268,34 +269,13 @@ public sealed class ReadingReasoningService(
             if (asset is null) { sources[code] = null; continue; }
 
             var text = ReadAssetText(blob, asset.Id);
-            if (Tokens(text) < MinimumSourceTokens && await ShouldReextractAsync(asset.Id, ct))
+            if (Tokens(text) < MinimumSourceTokens && await ShouldRereadAsync(asset.Id, ct))
             {
-                // A scan whose text layer held only a watermark was cached as "text" once and never read again. The forced
-                // pass reads every PDF of the paper (paid OCR for scans), so it runs at most once per paper per pass.
-                await RecordSourceReextractAsync(paper.Id, asset.Id, ct);
+                // A scan whose text layer held only a watermark was cached as "text" once and never read again. Read this one
+                // PDF page by page (OCR for pages with no real text), once per PDF; the better text replaces the cached one.
                 counters.Reextractions++;
-                if (!reextractedPaper)
-                {
-                    reextractedPaper = true;
-                    try
-                    {
-                        await extraction.ExtractForPaperAsync(paper.Id, ct, force: true);
-                        blob = await db.ContentPapers.AsNoTracking()
-                            .Where(p => p.Id == paper.Id)
-                            .Select(p => p.ExtractedTextJson)
-                            .SingleOrDefaultAsync(ct) ?? "{}";
-                    }
-                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                    {
-                        throw;
-                    }
-                    catch (Exception ex)
-                    {
-                        logger.LogWarning(ex, "{Event} paper={PaperId} asset={AssetId}", "reading.reasoning.reextract_failed", paper.Id, asset.Id);
-                    }
-                }
-
-                text = ReadAssetText(blob, asset.Id);
+                var reread = await RereadSourcePdfAsync(paper.Id, asset.Id, ct);
+                if (reread is not null && Tokens(reread) > Tokens(text)) text = reread;
             }
 
             var normalised = ReadingReasoningText.Normalise(text);
@@ -338,7 +318,15 @@ public sealed class ReadingReasoningService(
                 if (current is { Status: ReadingReasoningStatus.Validated })
                 {
                     // Text an administrator wrote or approved is never replaced automatically; only generated text follows the paper.
-                    if (sourceUsable && current.ReviewedByUserId is null && current.SourceVersion != source!.Version)
+                    if (current.ReviewedByUserId is null && current.PromptVersion != ReadingReasoningPrompts.PromptVersion)
+                    {
+                        // Written by an earlier version of the prompt and checks: generate it again under the current ones.
+                        Supersede(current, "prompt_changed", now);
+                        counters.Superseded++;
+                        changed = true;
+                        current = null;
+                    }
+                    else if (sourceUsable && current.ReviewedByUserId is null && current.SourceVersion != source!.Version)
                     {
                         Supersede(current, "source_changed", now);
                         counters.Superseded++;
@@ -431,12 +419,13 @@ public sealed class ReadingReasoningService(
                 Provider = options.Provider ?? string.Empty,
                 Model = options.Model ?? string.Empty,
                 Temperature = 0.1,
-                MaxTokens = 1600,
+                MaxTokens = 3000,
                 FeatureCode = AiFeatureCodes.ReadingExplanation,
                 PromptTemplateId = ReadingReasoningPrompts.GenerateTemplateId,
             }, ct);
             model = string.IsNullOrWhiteSpace(result.ResolvedModel) ? null : result.ResolvedModel;
             draft = ReadingReasoningPrompts.ParseDraft(result.Completion);
+            if (draft is not null) draft = ReadingReasoningPrompts.Clean(draft);
 
             if (draft is null)
             {
@@ -685,24 +674,79 @@ public sealed class ReadingReasoningService(
     private static int Tokens(string text)
         => string.IsNullOrWhiteSpace(text) ? 0 : ReadingReasoningText.Tokenise(ReadingReasoningText.Normalise(text)).Length;
 
-    private async Task<bool> ShouldReextractAsync(string assetId, CancellationToken ct)
+    private async Task<bool> ShouldRereadAsync(string assetId, CancellationToken ct)
         => !await db.AuditEvents.AsNoTracking()
-            .AnyAsync(a => a.Action == "reading.reasoning.source_reextract" && a.ResourceId == assetId, ct);
+            .AnyAsync(a => a.Action == "reading.reasoning.source_reread" && a.ResourceId == assetId, ct);
 
-    private async Task RecordSourceReextractAsync(string paperId, string assetId, CancellationToken ct)
+    /// <summary>
+    /// Reads one question-paper PDF page by page with the embedded text layer first and OCR for pages without real text, and
+    /// stores the result as the paper's text for that asset when it is usable. Every attempt is an audit event, so a PDF the
+    /// OCR tier cannot read is never billed again.
+    /// </summary>
+    private async Task<string?> RereadSourcePdfAsync(string paperId, string assetId, CancellationToken ct)
     {
+        string? text = null;
+        string outcome;
+        try
+        {
+            var storagePath = await db.ContentPaperAssets.AsNoTracking()
+                .Where(a => a.Id == assetId && a.MediaAsset != null)
+                .Select(a => a.MediaAsset!.StoragePath)
+                .FirstOrDefaultAsync(ct);
+            if (string.IsNullOrWhiteSpace(storagePath))
+            {
+                outcome = "no_file";
+            }
+            else
+            {
+                await using var stream = await storage.OpenReadAsync(storagePath, ct);
+                if (extractor is IPdfPageExtractor pageExtractor)
+                {
+                    var result = await pageExtractor.ExtractPagesDetailedAsync(stream, null, SystemActor, ct);
+                    text = string.Join(
+                        Environment.NewLine + Environment.NewLine,
+                        result.Pages.Select(page => page.Text).Where(t => !string.IsNullOrWhiteSpace(t)));
+                }
+                else
+                {
+                    text = await extractor.ExtractAsync(stream, ct);
+                }
+
+                if (Tokens(text) >= MinimumSourceTokens)
+                {
+                    await extraction.ReplaceAssetTextAsync(paperId, assetId, text, ct);
+                    outcome = "replaced";
+                }
+                else
+                {
+                    outcome = "still_unusable";
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "{Event} paper={PaperId} asset={AssetId}", "reading.reasoning.reread_failed", paperId, assetId);
+            outcome = "failed";
+            db.ChangeTracker.Clear();
+        }
+
         db.AuditEvents.Add(new AuditEvent
         {
             Id = Guid.NewGuid().ToString("N"),
             OccurredAt = DateTimeOffset.UtcNow,
             ActorId = SystemActor,
             ActorName = SystemActor,
-            Action = "reading.reasoning.source_reextract",
+            Action = "reading.reasoning.source_reread",
             ResourceType = "ContentPaperAsset",
             ResourceId = assetId,
-            Details = $"paper={paperId}; the extracted text of this question paper was too short to quote from; read again once.",
+            Details = $"paper={paperId}; outcome={outcome}; characters={text?.Length ?? 0}; the extracted text of this question paper was too short to quote from.",
         });
         await db.SaveChangesAsync(ct);
+        return text;
     }
 
     // ── Report ─────────────────────────────────────────────────────────────
@@ -974,6 +1018,18 @@ public static class ReadingReasoningReader
                 .OrderByDescending(r => r.ContentVersion)
                 .FirstOrDefault();
             if (match is null) continue;
+
+            // Defence in depth: a row that still carries a rule id or an advisory / AI-generated label (written before the
+            // generator was told not to) or a letter-spaced quotation is never shown; the worker writes it again.
+            if (ReadingReasoningText.HasGeneratorMarks(match.SourceReference)
+                || ReadingReasoningText.HasGeneratorMarks(match.Meaning)
+                || ReadingReasoningText.HasGeneratorMarks(match.WhyCorrect)
+                || ReadingReasoningText.HasGeneratorMarks(match.WhyNotOthers)
+                || ReadingReasoningText.LooksLetterSpaced(match.SourceEvidence))
+            {
+                continue;
+            }
+
             result[question.Id] = new ReadingReasoningView(
                 match.SourceReference,
                 match.SourceEvidence,
