@@ -6,6 +6,10 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10-22 22:49 | CI triage | CI triage | 39867659456 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 763fd887c |
+| 2026-10-22 22:46 | CI triage | CI triage | 39867403288 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 763fd887c |
+| 2026-10-22 22:46 | Deploy production | Deploy production | 39867403283 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 763fd887c |
+| 2026-10-22 22:40 | Build images | Build images | 39866688157 | Detect what changed=success Syntax gate (seconds)=success Deployment contract guards=success Typecheck + lint=success build-api=success Retag unchanged agent-gateway=success Retag unchanged db-backup=success build-web=success build-agent-gateway=skipped build-backup=skipped Publish verified release provenance=success | SUCCESS | 763fd887c |
 | 2026-10-22 21:33 | CI triage | CI triage | 39858270466 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 8df4d30d8 |
 | 2026-10-22 21:31 | Deploy production | Deploy production | 39857934106 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 8df4d30d8 |
 | 2026-10-22 21:31 | CI triage | CI triage | 39857934009 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 8df4d30d8 |

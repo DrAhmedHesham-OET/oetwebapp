@@ -47,6 +47,7 @@ public static class AiCostBearingHostedServiceRegistration
         typeof(ListeningScriptMaintenanceWorker),
         typeof(ListeningScriptAudioAuditWorker),
         typeof(ReadingReasoningWorker),
+        typeof(ReadingAuthoredVariantRemarkWorker),
     ];
 
     public static void Add(
@@ -91,6 +92,8 @@ public static class AiCostBearingHostedServiceRegistration
             // Reading review (owner brief 21 Oct 2026): generates, validates and refreshes each question's stored
             // "Source Evidence & Reasoning". Paid provider calls, so ai-worker only.
             services.AddHostedService<ReadingReasoningWorker>();
+            // One-time audited re-mark of Reading attempts that lost a mark for an authored accepted answer (owner decision 23 Oct 2026).
+            services.AddHostedService<ReadingAuthoredVariantRemarkWorker>();
         }
 
         if (isWorker)
