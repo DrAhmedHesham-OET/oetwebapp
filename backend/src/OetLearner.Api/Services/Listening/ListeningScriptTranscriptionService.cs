@@ -141,9 +141,10 @@ public sealed class ListeningScriptTranscriptionService(
     /// ratio, and the Part B headings check; 3 = adds the structure checks (a Part A consultation written as one narrator
     /// line was stored on 22 Oct 2026) and cues on their own line; 4 = long turns in paragraphs, spelled-out Part B
     /// question numbers as numerals, and a Part B announcement the audio does not contain is removed (four stored
-    /// scripts carried announcements a model had invented to satisfy the old "all six announcements" check).
+    /// scripts carried announcements a model had invented to satisfy the old "all six announcements" check); 5 = pause cues
+    /// shorter than four seconds are dropped.
     /// </summary>
-    internal const int VerificationRevision = 4;
+    internal const int VerificationRevision = 5;
 
     // The label is part of an AI operation's identity, so it follows the revision: a new prompt is a new operation.
     internal static readonly string PromptVersionLabel = $"lst-transcribe.v{PromptRevision}";
@@ -962,6 +963,11 @@ public sealed class ListeningScriptTranscriptionService(
         return match.Groups["q"].Value + (20 + unit).ToString(CultureInfo.InvariantCulture);
     }
 
+    private static readonly Regex ShortPauseLine = new(
+        @"^\[pause:\s*[0-3]\s*seconds\]$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
     private static readonly Regex PauseCue = new(
         @"\[pause:\s*(?<n>\d{1,4})\s*(?<unit>seconds?|secs?|minutes?|mins?)\s*\]",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
@@ -996,6 +1002,10 @@ public sealed class ListeningScriptTranscriptionService(
             var labelledCue = LabelledCue.Match(line);
             if (labelledCue.Success) line = labelledCue.Groups[1].Value;
             line = PauseCue.Replace(line, NormalisePause);
+
+            // The instruction asks for a pause cue from about five seconds; a model that writes one for every breath ("[pause: 2
+            // seconds]", six in one Part B) only clutters the script a candidate reads.
+            if (ShortPauseLine.IsMatch(line)) continue;
             if (line.StartsWith("Narrator:", StringComparison.Ordinal))
             {
                 line = SpelledQuestionNumber.Replace(line, QuestionNumeral);
