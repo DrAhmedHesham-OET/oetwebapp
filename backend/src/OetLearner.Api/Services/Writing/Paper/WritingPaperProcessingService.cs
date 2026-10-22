@@ -38,13 +38,17 @@ public sealed class WritingPaperProcessingService(
 
     private const int MaxProcessAttempts = 8;
 
+    // Held is due too: a letter held before the auto-approval (2026-10-22) is released by the next sweep, with no admin step.
+    private static readonly string[] DueStatuses =
+        [WritingPaperStatuses.Checking, WritingPaperStatuses.ReadingHandwriting, WritingPaperStatuses.Delayed, WritingPaperStatuses.Held];
+
     private const string RetakeMessage = "We could not read part of your page clearly. Please retake this photo before submitting.";
 
     public async Task<IReadOnlyList<Guid>> DueAttemptIdsAsync(int take, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var leaseCutoff = now - ClaimLease;
-        string[] due = [WritingPaperStatuses.Checking, WritingPaperStatuses.ReadingHandwriting, WritingPaperStatuses.Delayed];
+        var due = DueStatuses;
         return await db.WritingPaperAttempts.AsNoTracking()
             .Where(a => due.Contains(a.Status)
                 && !a.AdminHold
@@ -60,7 +64,7 @@ public sealed class WritingPaperProcessingService(
     {
         var now = clock.GetUtcNow();
         var leaseCutoff = now - ClaimLease;
-        string[] due = [WritingPaperStatuses.Checking, WritingPaperStatuses.ReadingHandwriting, WritingPaperStatuses.Delayed];
+        var due = DueStatuses;
 
         // Atomic claim: exactly one worker processes an attempt at a time, and a re-run never double-processes.
         var claimed = await db.WritingPaperAttempts
@@ -265,13 +269,22 @@ public sealed class WritingPaperProcessingService(
 
         if (!gate.Pass)
         {
-            attempt.Status = WritingPaperStatuses.Held;
-            attempt.VerificationState = WritingPaperVerification.Held;
-            attempt.StatusReason = WritingPaperConfidenceGate.CandidateHoldMessage;
-            attempt.ProcessingClaimedAt = null;
-            attempt.UpdatedAt = clock.GetUtcNow();
-            await db.SaveChangesAsync(ct);
-            logger.LogInformation("Paper attempt {AttemptId} held for verification ({Flags} flag(s)).", attempt.Id, gate.Flags.Count);
+            // Owner directive 2026-10-22: no admin step in Paper-Based assessment. An uncertain letter is assessed on its
+            // own, on the transcript the gate kept; the flags stay on the attempt and in this audit row as evidence, and
+            // an admin may still correct a transcript after the fact. Nothing waits in a queue.
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = $"aud-{Guid.NewGuid():N}",
+                OccurredAt = clock.GetUtcNow(),
+                ActorId = "system",
+                ActorName = "paper-gate",
+                Action = "writing.paper.auto_approved",
+                ResourceType = "WritingPaperAttempt",
+                ResourceId = attempt.Id.ToString("N"),
+                Details = JsonSerializer.Serialize(new { flagCount = gate.Flags.Count, kinds = gate.Flags.Select(f => f.Kind).Distinct().ToArray() }),
+            });
+            logger.LogInformation("Paper attempt {AttemptId} auto-approved with {Flags} gate flag(s).", attempt.Id, gate.Flags.Count);
+            await StartAssessmentAsync(attempt, gate.Transcript, WritingPaperVerification.Approved, ct);
             return;
         }
 

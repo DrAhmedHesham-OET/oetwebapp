@@ -31,8 +31,8 @@ incremental cost. Read 2 never edits the transcript; "materially changes" is rep
 Alerts: failure rate >= 20% (critical >= 40%) over >= 10 reads; a provider failing >= 30% over >= 10 reads; OCR cost per submission
 >= 2x the previous 7 days (>= 3 submissions each side, >= $0.01). Held letters (2026-10-22): `paper_held_too_long` on `/admin/alerts` when
 any letter has sat in the gate's `held` state for >= 30 minutes (critical at >= 2 hours; `AiMonitoringService.PaperHeldAlertsAsync`, age from the
-attempt's `UpdatedAt`). A held letter is released only by an admin (approve, correct, re-upload), so this is the only thing that surfaces it.
-The candidate status page says the check "can take longer than usual" rather than "a few minutes".
+attempt's `UpdatedAt`). Since the owner's no-admin-step order (2026-10-22) the paper sweep auto-approves a held letter within about a minute,
+so this alert means the release is stuck (an admin hold, or the sweep failing), not that an admin is slow.
 
 ## Reviewers
 

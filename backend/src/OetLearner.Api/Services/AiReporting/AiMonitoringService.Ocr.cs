@@ -215,8 +215,9 @@ public sealed partial class AiMonitoringService
     private const int HeldWarnMinutes = 30;
     private const int HeldCriticalMinutes = 120;
 
-    // A letter the gate held waits for an admin (approve, correct or re-upload); no sweep releases it, so the candidate
-    // would wait forever unnoticed. Age is measured from UpdatedAt, which processing sets the instant it holds the letter.
+    // The gate no longer parks a letter for an admin: the processing sweep auto-approves a held one within a minute. A
+    // letter still held after 30 minutes therefore means the release is stuck (an admin hold, or the sweep failing), so
+    // the candidate would wait unnoticed. Age is measured from UpdatedAt, which processing sets when it holds the letter.
     private async Task<IReadOnlyList<MonitoringAlert>> PaperHeldAlertsAsync(DateTimeOffset now, CancellationToken ct)
     {
         var cutoff = now.AddMinutes(-HeldWarnMinutes);
@@ -232,9 +233,9 @@ public sealed partial class AiMonitoringService
         var age = oldest.TotalMinutes >= 60 ? $"{(int)oldest.TotalHours} h {oldest.Minutes} min" : $"{(int)oldest.TotalMinutes} min";
         return [new MonitoringAlert("paper_held_too_long",
             oldest.TotalMinutes >= HeldCriticalMinutes ? "critical" : "warning",
-            "Handwritten letters waiting for verification",
-            $"{waiting.Count} Paper-Based letter(s) held for over {HeldWarnMinutes} minutes; the oldest has waited {age}. "
-            + "The candidate sees \"Verification needed\" until an admin approves, corrects or asks for a re-upload.",
+            "Handwritten letters stuck before assessment",
+            $"{waiting.Count} Paper-Based letter(s) have been held for over {HeldWarnMinutes} minutes; the oldest has waited {age}. "
+            + "They should have been released automatically: look for an admin hold or a failing paper processing sweep.",
             HeldRoute)];
     }
 

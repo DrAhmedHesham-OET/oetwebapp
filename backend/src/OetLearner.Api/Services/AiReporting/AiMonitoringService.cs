@@ -50,7 +50,7 @@ public sealed partial class AiMonitoringService(
             logger.LogWarning("OCR live alerts could not be built ({Type}).", ex.GetType().Name);
         }
 
-        // A held handwritten letter waits for an admin and nothing else releases it, so its age is alerted on its own.
+        // A held handwritten letter is auto-released by the paper sweep; one that stays held means that release is stuck.
         try { alerts.AddRange(await PaperHeldAlertsAsync(now, ct)); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
