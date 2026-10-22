@@ -622,6 +622,18 @@ public sealed class PlacementRatingService(
                     : await LiveCheckSpeakingAsync(sampleAudio, sampleMime, ct));
         }
 
+        if (wanted == "compare-writing")
+        {
+            result.Steps.AddRange(await RunEffortComparisonAsync("writing", null, null, ct));
+        }
+        if (wanted == "compare-speaking")
+        {
+            result.Steps.AddRange(await RunEffortComparisonAsync("speaking", null, null, ct));
+        }
+        if (wanted == "compare-listening")
+        {
+            result.Steps.AddRange(await RunEffortComparisonAsync("listening", sampleAudio, sampleMime, ct));
+        }
         if (all || wanted == "opencode-audio")
         {
             // Owner order 2026-10-21 ("use DeepSeek for audio and check"): does DeepSeek V4.1 Flash on the existing
@@ -1255,6 +1267,308 @@ public sealed class PlacementRatingService(
             outcome.Text, outcome.ServedModel, PlacementTraits.Writing,
             request.SessionId, request.TaskId, PlacementModules.Writing, route,
             WritingPromptVersion, WritingFallbackModel, false, WritingUnavailableRationale);
+    }
+
+    // ── Effort comparison (owner order 2026-10-23: high vs extra high vs max, DeepSeek V4.1 Flash and MiMo V2.6 Flash) ──
+
+    private static readonly string[] CompareEfforts = ["high", "xhigh", "max"];
+
+    private sealed record CompareCase(string Label, string System, string User, object? AudioPart);
+    private sealed record CompareRun(bool Ok, double Seconds, string? Text, string? Error);
+
+    private const string CompareWeakWriting =
+        "Hello Sam. Last weekend I go to lake with family. We walk and eat food. Weather is good. I swim little. Evening we watch film. It was good weekend. I want again. Bye.";
+    private const string CompareStrongWriting =
+        "Hi Sam, I hope your week has been kinder than mine. Despite a gloomy forecast, we drove out to the lake on Saturday and, as it turned out, the sun appeared just as we arrived. We followed the shoreline for a couple of hours, then settled down for a picnic that, thanks to my brother's ambitious cooking, was far more elaborate than anyone had expected. By mid-afternoon the water looked too inviting to resist, so we swam until the cold finally drove us out. In the evening we cooked together and, instead of choosing a film, played cards until midnight. It was exactly the kind of unhurried weekend I needed, and I would love you to join us next time.";
+
+    private static ListeningReport CompareReport(string transcript, string pace, int pauses, int fillers, string intelligibility, string pronunciation, string delivery) => new()
+    {
+        SpeechPresent = true,
+        Language = "english",
+        Transcript = transcript,
+        Pace = pace,
+        Pauses = pauses,
+        Fillers = fillers,
+        IntelligibilityNotes = intelligibility,
+        PronunciationNotes = pronunciation,
+        DeliveryNotes = delivery,
+        AudioQuality = "good",
+    };
+
+    /// <summary>One raw OpenCode chat call with an explicit reasoning effort (the registry only offers its own effort values, and the
+    /// comparison must see the gateway's real answer to "xhigh" and "max"). Errors keep their status and short message, never a body.</summary>
+    private async Task<AiProviderCompletion> SendRawOpenCodeAsync(
+        string baseUrl, string key, string model, string effort, string system, object userContent, CancellationToken token)
+    {
+        var payload = new Dictionary<string, object?>
+        {
+            ["model"] = model,
+            ["messages"] = new object[]
+            {
+                new Dictionary<string, object?> { ["role"] = "system", ["content"] = system },
+                new Dictionary<string, object?> { ["role"] = "user", ["content"] = userContent },
+            },
+            ["max_tokens"] = 16384,
+            ["stream"] = false,
+            ["response_format"] = new Dictionary<string, object?> { ["type"] = "json_object" },
+            ["reasoning_effort"] = effort,
+        };
+        var client = httpClientFactory.CreateClient("AiRegistryClient");
+        client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+        client.Timeout = TimeSpan.FromSeconds(190);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        OpenCodeGatewayHeaders.Apply(client.DefaultRequestHeaders, null);
+        using var response = await client.PostAsync("chat/completions", new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"), token);
+        var body = await response.Content.ReadAsStringAsync(token);
+        if (!response.IsSuccessStatusCode)
+        {
+            var shown = body;
+            try
+            {
+                using var errDoc = JsonDocument.Parse(body);
+                if (errDoc.RootElement.TryGetProperty("error", out var err))
+                {
+                    shown = err.ValueKind == JsonValueKind.Object && err.TryGetProperty("message", out var m) ? (m.GetString() ?? body) : err.ToString();
+                }
+            }
+            catch (JsonException)
+            {
+            }
+            shown = shown.Replace(key, "***", StringComparison.Ordinal).Replace('\n', ' ').Replace('\r', ' ');
+            throw new InvalidOperationException("AI provider returned an error: HTTP " + (int)response.StatusCode + " " + (shown.Length > 150 ? shown.Substring(0, 150) : shown));
+        }
+
+        using var doc = JsonDocument.Parse(body);
+        var root = doc.RootElement;
+        var text = string.Empty;
+        if (root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0
+            && choices[0].TryGetProperty("message", out var message) && message.TryGetProperty("content", out var content))
+        {
+            text = content.ValueKind == JsonValueKind.String
+                ? content.GetString() ?? string.Empty
+                : string.Concat(content.EnumerateArray().Select(p => p.TryGetProperty("text", out var t) ? t.GetString() : null));
+        }
+        var promptTokens = 0;
+        var completionTokens = 0;
+        if (root.TryGetProperty("usage", out var usage))
+        {
+            if (usage.TryGetProperty("prompt_tokens", out var pt) && pt.TryGetInt32(out var pti)) promptTokens = pti;
+            if (usage.TryGetProperty("completion_tokens", out var ctk) && ctk.TryGetInt32(out var cti)) completionTokens = cti;
+        }
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            throw new InvalidOperationException("AI provider returned an empty reply (completion_tokens=" + completionTokens + ").");
+        }
+        return new AiProviderCompletion
+        {
+            Text = text,
+            Usage = new AiUsage { PromptTokens = promptTokens, CompletionTokens = completionTokens },
+            ProviderJobId = "completion_tokens=" + completionTokens,
+        };
+    }
+
+    private async Task<CompareRun> CompareCallAsync(
+        AiProvider row, string key, string baseUrl, string model, string effort, string feature, CompareCase testCase, int repeat, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        object userContent = testCase.AudioPart is null
+            ? testCase.User
+            : new object[] { new Dictionary<string, object?> { ["type"] = "text", ["text"] = testCase.User }, testCase.AudioPart };
+        var tag = testCase.Label + "#" + repeat;
+        var outcome = await InvokeProviderAsync(
+            new ProviderCall
+            {
+                FeatureCode = feature,
+                TraceName = "placement.compare",
+                ProviderCode = WritingFallbackProviderCode,
+                Model = model,
+                PromptVersion = "compare@v1",
+                SystemPrompt = testCase.System,
+                UserPrompt = tag,
+                RequestHash = TaggedHash(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(testCase.System + testCase.User + tag))), "cmp:" + model + ":" + effort),
+                ApiKey = key,
+                BaseUrl = baseUrl,
+                UserId = null,
+                ResourceId = BuildResourceId("compare", tag),
+                MaxTokens = 16384,
+                ResponseFormatJson = "json_object",
+                PricePerPromptK = row.PricePer1kPromptTokens,
+                PricePerCompletionK = row.PricePer1kCompletionTokens,
+                Deadline = TimeSpan.FromSeconds(200),
+                Sender = token => SendRawOpenCodeAsync(baseUrl, key, model, effort, testCase.System, userContent, token),
+            },
+            1, ct);
+        sw.Stop();
+        return outcome.Text is null
+            ? new CompareRun(false, sw.Elapsed.TotalSeconds, null, outcome.Failure?.Detail ?? outcome.FailureReason)
+            : new CompareRun(true, sw.Elapsed.TotalSeconds, outcome.Text, null);
+    }
+
+    private static double? Median(List<double> values)
+    {
+        if (values.Count == 0) return null;
+        var sorted = values.OrderBy(v => v).ToList();
+        return sorted.Count % 2 == 1 ? sorted[sorted.Count / 2] : (sorted[sorted.Count / 2 - 1] + sorted[sorted.Count / 2]) / 2.0;
+    }
+
+    /// <summary>Runs one task (writing, speaking report rating or audio listening) on its model at every effort, several cases and repeats
+    /// each, and returns one step per effort with validity, latency, score order and repeat spread (or the listener's transcript size and
+    /// agreement). Admin click only; every call is a recorded provider call.</summary>
+    private async Task<List<PlacementRatingLiveCheckStep>> RunEffortComparisonAsync(string task, byte[]? sampleAudio, string? sampleMime, CancellationToken ct)
+    {
+        var steps = new List<PlacementRatingLiveCheckStep>();
+        var row = await registry.FindByCodeAsync(WritingFallbackProviderCode, ct);
+        var key = row is { IsActive: true } ? await registry.GetPlatformKeyAsync(WritingFallbackProviderCode, ct) : null;
+        var baseUrl = row is null || string.IsNullOrWhiteSpace(row.BaseUrl) ? null : row.BaseUrl.Trim().TrimEnd('/');
+        if (row is null || !row.IsActive || string.IsNullOrWhiteSpace(key) || baseUrl is null
+            || AiProviderConnectionTester.GetUnsafeBaseUrlReason(baseUrl) is not null)
+        {
+            steps.Add(new PlacementRatingLiveCheckStep { Name = "cmp_" + task, Skipped = true, Detail = "Skipped: the OpenCode provider row is not active with a key (Admin > AI providers)." });
+            return steps;
+        }
+
+        var route = PlacementRoutes.B1B2;
+        var lower = PlacementRoutes.LowerBand(route);
+        var upper = PlacementRoutes.UpperBand(route);
+        string model;
+        string feature;
+        var cases = new List<CompareCase>();
+        var repeats = 2;
+        var listening = task == "listening";
+        if (task == "writing")
+        {
+            model = RatingModel;
+            feature = AiFeatureCodes.PlacementWritingRate;
+            var system = BuildSystemPrompt(WritingSystemPromptTemplate, lower, upper);
+            foreach (var (label, text) in new[] { ("1-weak", CompareWeakWriting), ("2-mid", LiveCheckWritingText), ("3-strong", CompareStrongWriting) })
+            {
+                var request = new PlacementWritingRatingRequest { SessionId = "compare", CandidateUid = string.Empty, TaskId = label, Route = route, TaskType = "extended_response", PromptText = LiveCheckWritingPrompt, CandidateText = text };
+                cases.Add(new CompareCase(label, system, BuildWritingUserPrompt(request, route, lower, upper, PrepareCandidateText(text)), null));
+            }
+        }
+        else if (task == "speaking")
+        {
+            model = RatingModel;
+            feature = AiFeatureCodes.PlacementSpeakingRate;
+            repeats = 1;
+            var system = BuildSystemPrompt(SpeakingSystemPromptTemplate, lower, upper);
+            var metrics = new PlacementAudioMetrics { DurationSec = 30, SpeechRatio = 0.7 };
+            var request = new PlacementSpeakingRatingRequest { SessionId = "compare", CandidateUid = string.Empty, TaskId = "compare", Route = route, TaskType = "extended_response", PromptText = "Describe a recent event you enjoyed." };
+            foreach (var (label, report) in new[]
+            {
+                ("1-weak", CompareReport("um I... go to... market yesterday. I buy... uh... apple and... bread. Is very... nice. Um. Yes.", "slow", 9, 6, "Mostly understandable but broken up by many hesitations.", "Some vowel confusion; word stress often misplaced.", "Very halting; short fragments; long pauses between words.")),
+                ("2-mid", CompareReport("Last weekend I went to the lake with my family. We walked a lot and then we had picnic near the water. The weather was sunny so we swam a little. In the evening we cooked dinner and watched a film. It was a very relaxing weekend.", "natural", 3, 2, "Clear and easy to follow.", "Generally clear; occasional article errors affect rhythm.", "Steady pace with short pauses; simple sentence patterns.")),
+                ("3-strong", CompareReport("Although the forecast had been dreadful, we drove out to the lake on Saturday, and I'm glad we did. After a long walk along the shore we had a picnic, which turned into an impromptu swim once the clouds lifted. What I appreciated most was having time to talk properly, without anyone checking a phone. We cooked together that evening and, rather than choosing a film, ended up playing cards until late.", "natural", 1, 0, "Effortlessly intelligible.", "Natural stress and intonation.", "Fluent and well organised with varied structures and good cohesion.")),
+            })
+            {
+                cases.Add(new CompareCase(label, system, BuildSpeakingUserPrompt(request, route, lower, upper, report, metrics), null));
+            }
+        }
+        else
+        {
+            model = ListenerModel;
+            feature = AiFeatureCodes.PlacementSpeakingListen;
+            repeats = 3;
+            if (sampleAudio is not { Length: > 0 })
+            {
+                steps.Add(new PlacementRatingLiveCheckStep { Name = "cmp_listening", Skipped = true, Detail = "Skipped: no approved sample recording exists yet." });
+                return steps;
+            }
+            SpeakingAudioJoin joined;
+            using (var input = new MemoryStream(sampleAudio, writable: false))
+            {
+                joined = await transcoder.JoinToMp3Async(
+                    new[] { new SpeakingAudioClipInput(input, string.IsNullOrWhiteSpace(sampleMime) ? "audio/wav" : sampleMime) }, ct);
+            }
+            var request = new PlacementSpeakingRatingRequest { SessionId = "compare", CandidateUid = string.Empty, TaskId = "compare", Route = route, TaskType = "extended_response", PromptText = "Speak in English for a few seconds about any topic.", AudioBytes = sampleAudio };
+            object audioPart = new Dictionary<string, object?>
+            {
+                ["type"] = "input_audio",
+                ["input_audio"] = new Dictionary<string, object?> { ["data"] = Convert.ToBase64String(joined.Mp3), ["format"] = "mp3" },
+            };
+            cases.Add(new CompareCase("clip", ListenerSystemPrompt, BuildListenerUserPrompt(request, route), audioPart));
+        }
+
+        foreach (var effort in CompareEfforts)
+        {
+            var timer = Stopwatch.StartNew();
+            var runs = new List<(string Label, int Repeat, CompareRun Run)>();
+            var calls = new List<Task<(string, int, CompareRun)>>();
+            foreach (var testCase in cases)
+            {
+                for (var repeat = 1; repeat <= repeats; repeat++)
+                {
+                    var capturedCase = testCase;
+                    var capturedRepeat = repeat;
+                    calls.Add(Task.Run(async () => (capturedCase.Label, capturedRepeat, await CompareCallAsync(row, key, baseUrl, model, effort, feature, capturedCase, capturedRepeat, ct)), ct));
+                }
+            }
+            foreach (var done in await Task.WhenAll(calls))
+            {
+                runs.Add((done.Item1, done.Item2, done.Item3));
+            }
+            timer.Stop();
+
+            var step = new PlacementRatingLiveCheckStep { Name = "cmp_" + task + "_" + model + "_" + effort, Seconds = Math.Round(timer.Elapsed.TotalSeconds, 1) };
+            var latencies = runs.Select(r => r.Run.Seconds).ToList();
+            var failedRuns = runs.Where(r => !r.Run.Ok).ToList();
+            var detail = new StringBuilder();
+            if (!listening)
+            {
+                var scores = new Dictionary<string, List<double>>(StringComparer.Ordinal);
+                var valid = 0;
+                foreach (var (label, repeat, run) in runs)
+                {
+                    if (!run.Ok) continue;
+                    var rating = task == "writing"
+                        ? RatingFromModelText(run.Text!, null, PlacementTraits.Writing, "compare", label, PlacementModules.Writing, route, WritingPromptVersion, model, false, WritingUnavailableRationale)
+                        : RatingFromModelText(run.Text!, null, PlacementTraits.Speaking, "compare", label, PlacementModules.Speaking, route, SpeakingPromptVersion, model, false, SpeakingUnavailableRationale);
+                    if (rating.Rater == "ai" && rating.Usable && rating.AtLower.Count > 0)
+                    {
+                        valid++;
+                        if (!scores.TryGetValue(label, out var list)) scores[label] = list = new List<double>();
+                        list.Add(rating.AtLower.Values.Average());
+                    }
+                }
+                var means = cases.Select(c => scores.TryGetValue(c.Label, out var l) && l.Count > 0 ? (double?)l.Average() : null).ToList();
+                var ordered = means.All(m => m.HasValue) && means[0]!.Value < means[1]!.Value && means[1]!.Value < means[2]!.Value;
+                var spreads = cases.Where(c => scores.TryGetValue(c.Label, out var l) && l.Count > 1).Select(c => scores[c.Label].Max() - scores[c.Label].Min()).ToList();
+                step.Passed = valid == runs.Count;
+                detail.Append($"valid {valid}/{runs.Count}; latency median {Median(latencies)?.ToString("0.0", CultureInfo.InvariantCulture)} s, max {latencies.DefaultIfEmpty(0).Max().ToString("0.0", CultureInfo.InvariantCulture)} s; ");
+                detail.Append("trait average (0-5) weak / mid / strong: " + string.Join(" / ", means.Select(m => m.HasValue ? m.Value.ToString("0.00", CultureInfo.InvariantCulture) : "n/a")));
+                detail.Append(ordered ? "; order weak<mid<strong: yes" : "; order weak<mid<strong: NO");
+                if (spreads.Count > 0)
+                {
+                    detail.Append("; repeat spread " + spreads.Average().ToString("0.00", CultureInfo.InvariantCulture));
+                }
+            }
+            else
+            {
+                var reports = runs.Where(r => r.Run.Ok).Select(r => ParseListeningReport(r.Run.Text)).Where(r => r is { SpeechPresent: true }).Select(r => r!).ToList();
+                var wordSets = reports.Select(r => r.Transcript.ToLowerInvariant().Split(new[] { ' ', '.', ',', '!', '?', ';', ':' }, StringSplitOptions.RemoveEmptyEntries).ToHashSet()).ToList();
+                var agreement = new List<double>();
+                for (var i = 0; i < wordSets.Count; i++)
+                {
+                    for (var j = i + 1; j < wordSets.Count; j++)
+                    {
+                        var union = wordSets[i].Union(wordSets[j]).Count();
+                        agreement.Add(union == 0 ? 1 : (double)wordSets[i].Intersect(wordSets[j]).Count() / union);
+                    }
+                }
+                step.Passed = reports.Count == runs.Count;
+                var firstWords = reports.Count > 0 ? string.Join(' ', reports[0].Transcript.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(14)) : "none";
+                detail.Append($"heard {reports.Count}/{runs.Count}; latency median {Median(latencies)?.ToString("0.0", CultureInfo.InvariantCulture)} s, max {latencies.DefaultIfEmpty(0).Max().ToString("0.0", CultureInfo.InvariantCulture)} s; ");
+                detail.Append($"words per transcript {(reports.Count > 0 ? reports.Average(r => r.Transcript.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length).ToString("0.0", CultureInfo.InvariantCulture) : "n/a")}; ");
+                detail.Append($"transcript agreement between runs {(agreement.Count > 0 ? agreement.Average().ToString("0.00", CultureInfo.InvariantCulture) : "n/a")}; first: \"{firstWords}\"");
+            }
+            if (failedRuns.Count > 0)
+            {
+                detail.Append("; failures: " + string.Join(" | ", failedRuns.Select(r => r.Run.Error).Distinct().Take(2)));
+            }
+            step.Detail = detail.ToString();
+            steps.Add(step);
+        }
+        return steps;
     }
 
     // ── Provider call (direct recorder path) ─────────────────────────────────

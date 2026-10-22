@@ -84,20 +84,29 @@ export function AssessingCard({
   const submitted = (status?.speakingSubmitted ?? 0) + (status?.writingSubmitted ?? 0);
   const done = Math.min(submitted, (status?.speakingRatings ?? 0) + (status?.writingRatings ?? 0));
   const percent = submitted > 0 ? Math.round((done / submitted) * 100) : 0;
+  // A provider problem never turns into a failure for the candidate: the assessment is retried automatically every 15 minutes
+  // until it is done, and the candidate is told so plainly (no AI wording: owner rule for Writing).
+  const retrying = (status?.retrying ?? 0) > 0;
 
   return (
     <section className="space-y-5 rounded-2xl border border-border bg-surface p-5 sm:p-6" aria-live="polite">
       <div className="space-y-2">
         {timedOut ? null : <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden />}
         <h2 className="text-xl font-semibold text-navy">
-          {timedOut ? 'Still assessing your responses' : 'Being assessed - your result appears in a moment.'}
+          {retrying
+            ? 'We are still working on your assessment'
+            : timedOut
+              ? 'Still assessing your responses'
+              : 'Being assessed - your result appears in a moment.'}
         </h2>
         <p className="text-sm leading-relaxed text-muted">
-          {timedOut
-            ? 'This is taking longer than usual. Your responses are saved, and your result will also appear in your placement history when it is ready.'
-            : 'This page updates by itself.'}
+          {retrying
+            ? 'Our assessment service is taking longer than usual to respond. Your responses are saved. We will try again automatically every 15 minutes until your result is ready, and we will notify you as soon as it is. You do not need to stay on this page: your result will also appear in your placement history.'
+            : timedOut
+              ? 'This is taking longer than usual. Your responses are saved, and your result will also appear in your placement history when it is ready.'
+              : 'This page updates by itself.'}
         </p>
-        {timedOut ? null : (
+        {timedOut || retrying ? null : (
           <p className="text-sm leading-relaxed text-muted">
             Your Speaking and Writing responses are saved. This usually takes a minute or two.
           </p>

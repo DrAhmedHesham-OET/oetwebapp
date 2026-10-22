@@ -678,6 +678,9 @@ export interface PlacementResultStatus {
   speakingSubmitted: number;
   writingSubmitted: number;
   pendingAssessment: number;
+  /** Pending responses waiting for an automatic retry after a provider problem. */
+  retrying: number;
+  nextRetryAt: string | null;
 }
 
 export async function fetchPlacementResultStatus(sessionId: string): Promise<PlacementResultStatus> {
@@ -693,6 +696,8 @@ export async function fetchPlacementResultStatus(sessionId: string): Promise<Pla
     speakingSubmitted: firstNumber(status.speaking_submitted, status.speakingSubmitted) ?? 0,
     writingSubmitted: firstNumber(status.writing_submitted, status.writingSubmitted) ?? 0,
     pendingAssessment: firstNumber(status.pending_assessment, status.pendingAssessment) ?? 0,
+    retrying: firstNumber(status.retrying) ?? 0,
+    nextRetryAt: typeof (status.next_retry_at ?? status.nextRetryAt) === 'string' ? String(status.next_retry_at ?? status.nextRetryAt) : null,
   };
 }
 

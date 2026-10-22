@@ -194,6 +194,10 @@ public sealed class PlacementResultStatus
     [JsonPropertyName("speaking_submitted")] public int SpeakingSubmitted { get; set; }
     [JsonPropertyName("writing_submitted")] public int WritingSubmitted { get; set; }
     [JsonPropertyName("pending_assessment")] public int PendingAssessment { get; set; }
+    /// <summary>How many of the pending tasks are waiting for an automatic retry after a provider problem (the candidate is told we keep trying).</summary>
+    [JsonPropertyName("retrying")] public int Retrying { get; set; }
+    /// <summary>When the earliest held task is tried again (ISO), if any.</summary>
+    [JsonPropertyName("next_retry_at")] public string? NextRetryAt { get; set; }
 }
 
 // ── Rating ───────────────────────────────────────────────────────────────────

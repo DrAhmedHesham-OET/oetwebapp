@@ -558,8 +558,18 @@ const CHECK_STAGES: Array<{ stage: PlacementLiveCheckStage; label: string; hint:
   { stage: 'speaking', label: 'Check Speaking rating', hint: 'One real Speaking rating: MiMo listens to the sample clip, DeepSeek V4.1 Flash rates the report (about 20 seconds).' },
   { stage: 'audio', label: 'Check Speaking audio fallback', hint: 'One real Speaking rating by the paid audio-capable fallback (needs its key).' },
   { stage: 'opencode-audio', label: 'Check DeepSeek hearing audio', hint: 'Sends one approved sample recording to DeepSeek V4.1 Flash and to the audio-capable MiMo models on the OpenCode subscription, and reports which of them really hear it.' },
+  { stage: 'compare-writing', label: 'Compare Writing efforts', hint: 'DeepSeek V4.1 Flash rates three Writing samples (weak, mid, strong) twice each at high, extra high (xhigh) and max reasoning; reports validity, speed, score order and repeat spread (about 2-4 minutes).' },
+  { stage: 'compare-speaking', label: 'Compare Speaking rating efforts', hint: 'DeepSeek V4.1 Flash rates three Speaking reports (weak, mid, strong) at high, extra high (xhigh) and max reasoning (about 2-4 minutes).' },
+  { stage: 'compare-listening', label: 'Compare listening efforts', hint: 'MiMo V2.6 Flash listens to the sample clip three times at high, extra high (xhigh) and max reasoning; reports speed, words heard and agreement between runs (about 1-3 minutes).' },
   { stage: 'opencode-audio-formats', label: 'Check DeepSeek audio formats', hint: 'Tries DeepSeek V4.1 Flash with the recording as mp3 and wav input_audio, an audio_url, a file part, at low and max effort, and the free Zen id, and reports which shape it hears.' },
 ];
+
+/** Comparison steps are named cmp_<task>_<model>_<effort>; show them as a readable line. */
+function stepLabelFallback(name: string): string {
+  if (!name.startsWith('cmp_')) return name;
+  const [, task, model, effort] = name.split('_');
+  return ['Compare', task, model, effort].filter(Boolean).join(' · ');
+}
 
 const CHECK_STEP_LABEL: Record<string, string> = {
   facade_models: 'OpenCode and its models',
@@ -640,7 +650,7 @@ function RatingCheckGroup() {
                   <Badge variant={step.skipped ? 'slate' : step.passed ? 'success' : 'danger'}>
                     {step.skipped ? 'Skipped' : step.passed ? 'Passed' : 'Failed'}
                   </Badge>
-                  <span className="text-sm font-medium text-navy">{CHECK_STEP_LABEL[step.name] ?? step.name}</span>
+                  <span className="text-sm font-medium text-navy">{CHECK_STEP_LABEL[step.name] ?? stepLabelFallback(step.name)}</span>
                   {step.seconds !== null ? <span className="text-xs text-muted">{step.seconds.toFixed(1)} s</span> : null}
                 </div>
                 {step.detail ? <p className="mt-1 break-words text-xs text-muted">{step.detail}</p> : null}

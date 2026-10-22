@@ -541,6 +541,22 @@ public sealed partial class PlacementProductiveService
         var session = await EnsureRatingsAsync(sessionId, ct);
 
         var pending = PendingTaskIds(session.SpkState).Count + PendingTaskIds(session.WrtState).Count;
+        var retrying = 0;
+        DateTimeOffset? nextRetry = null;
+        foreach (var state in new[] { session.SpkState, session.WrtState })
+        {
+            foreach (var taskId in PendingTaskIds(state))
+            {
+                if (state.TaskMeta.TryGetValue(taskId, out var meta) && !string.IsNullOrEmpty(meta.NextRatingAttemptAt))
+                {
+                    retrying++;
+                    if (TryParseTime(meta.NextRatingAttemptAt, out var at) && (nextRetry is null || at < nextRetry))
+                    {
+                        nextRetry = at;
+                    }
+                }
+            }
+        }
         return new PlacementResultStatus
         {
             SessionId = sessionId,
@@ -553,6 +569,8 @@ public sealed partial class PlacementProductiveService
             SpeakingSubmitted = session.SpkState.SubmittedTasks.Count,
             WritingSubmitted = session.WrtState.SubmittedTasks.Count,
             PendingAssessment = pending,
+            Retrying = retrying,
+            NextRetryAt = nextRetry?.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
         };
     }
 }
