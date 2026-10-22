@@ -615,9 +615,9 @@ public static class PlacementEndpoints
             string? stage, CancellationToken ct) =>
         {
             var wanted = (stage ?? "models").Trim().ToLowerInvariant();
-            if (wanted is not ("models" or "writing" or "fallback" or "speaking" or "audio" or "opencode-audio" or "all"))
+            if (wanted is not ("models" or "writing" or "fallback" or "speaking" or "audio" or "opencode-audio" or "opencode-audio-formats" or "all"))
             {
-                throw ApiException.Validation("placement_live_check_stage", "The stage must be models, writing, fallback, speaking, audio, opencode-audio or all.");
+                throw ApiException.Validation("placement_live_check_stage", "The stage must be models, writing, fallback, speaking, audio, opencode-audio, opencode-audio-formats or all.");
             }
             var result = await gateway.RunRatingLiveCheckAsync(wanted, ct);
             AddPlacementAuditEvent(db, http, "PlacementRatingLiveCheck", "PlacementRating", wanted,

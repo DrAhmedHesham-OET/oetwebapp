@@ -1219,7 +1219,7 @@ export async function fetchPlacementOps(): Promise<PlacementOpsSnapshot> {
 
 // ── Rating live check (owner order 2026-10-21) ───────────────────────
 
-export type PlacementLiveCheckStage = 'models' | 'writing' | 'fallback' | 'speaking' | 'audio' | 'opencode-audio';
+export type PlacementLiveCheckStage = 'models' | 'writing' | 'fallback' | 'speaking' | 'audio' | 'opencode-audio' | 'opencode-audio-formats';
 
 export interface PlacementLiveCheckStep {
   /** facade_models | writing_rating | speaking_rating. */

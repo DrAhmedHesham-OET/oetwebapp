@@ -512,6 +512,7 @@ const CHECK_STAGES: Array<{ stage: PlacementLiveCheckStage; label: string; hint:
   { stage: 'speaking', label: 'Check Speaking rating', hint: 'One real Speaking rating: Gemini listens, ChatGPT 6 Sol rates (about 1 to 2 minutes).' },
   { stage: 'audio', label: 'Check Speaking audio fallback', hint: 'One real Speaking rating by the paid audio-capable fallback (needs its key).' },
   { stage: 'opencode-audio', label: 'Check DeepSeek hearing audio', hint: 'Sends one approved sample recording to DeepSeek V4.1 Flash and to the audio-capable MiMo models on the OpenCode subscription, and reports which of them really hear it.' },
+  { stage: 'opencode-audio-formats', label: 'Check DeepSeek audio formats', hint: 'Tries DeepSeek V4.1 Flash with the recording as mp3 and wav input_audio, an audio_url, a file part, at low and max effort, and the free Zen id, and reports which shape it hears.' },
 ];
 
 const CHECK_STEP_LABEL: Record<string, string> = {
@@ -523,6 +524,12 @@ const CHECK_STEP_LABEL: Record<string, string> = {
   'opencode_audio_deepseek-v4.1-flash': 'Hears audio: DeepSeek V4.1 Flash',
   'opencode_audio_mimo-v2.6-flash': 'Hears audio: MiMo V2.6 Flash',
   'opencode_audio_mimo-v2.5': 'Hears audio: MiMo V2.5',
+  'opencode_audio_fmt_mp3-input_audio-low': 'DeepSeek audio: mp3 input_audio, low effort',
+  'opencode_audio_fmt_mp3-input_audio-max': 'DeepSeek audio: mp3 input_audio, max effort',
+  'opencode_audio_fmt_wav-input_audio': 'DeepSeek audio: wav input_audio',
+  'opencode_audio_fmt_mp3-audio_url': 'DeepSeek audio: audio_url (data URL)',
+  'opencode_audio_fmt_mp3-file': 'DeepSeek audio: file part',
+  'opencode_audio_fmt_zen-free-mp3': 'DeepSeek audio: free Zen id (deepseek-v4.1-flash-free)',
 };
 
 /**

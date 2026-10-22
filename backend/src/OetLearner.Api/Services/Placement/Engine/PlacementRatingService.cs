@@ -720,6 +720,18 @@ public sealed class PlacementRatingService(
                     : await LiveCheckOpenCodeAudioAsync(candidate, sampleAudio, sampleMime, ct));
             }
         }
+        if (all || wanted == "opencode-audio-formats")
+        {
+            // Owner statement 2026-10-23: "DeepSeek V4.1 Flash can process audio". The first check sent ONE shape (an mp3
+            // input_audio chat part at low effort) and DeepSeek heard nothing; this tries the other shapes the gateway may
+            // accept, each as its own recorded call, so the answer is a measured fact either way.
+            foreach (var variant in OpenCodeAudioFormatVariants)
+            {
+                result.Steps.Add(sampleAudio is not { Length: > 0 }
+                    ? new PlacementRatingLiveCheckStep { Name = "opencode_audio_fmt_" + variant.Key, Skipped = true, Detail = "Skipped: no approved sample recording exists yet." }
+                    : await LiveCheckOpenCodeAudioFormatAsync(variant, sampleAudio, sampleMime, ct));
+            }
+        }
         if (all || wanted == "audio")
         {
             result.Steps.Add(sampleAudio is not { Length: > 0 }
@@ -782,6 +794,215 @@ public sealed class PlacementRatingService(
         catch (Exception ex)
         {
             step.Detail = $"The Writing fallback check failed unexpectedly ({ex.GetType().Name}).";
+        }
+        step.Seconds = Math.Round(timer.Elapsed.TotalSeconds, 1);
+        return step;
+    }
+
+    private sealed record AudioFormatVariant(string Key, string Model, string Part, string Effort, string? BaseUrl = null);
+
+    /// <summary>Every request shape tried on DeepSeek V4.1 Flash (and its free id on the Zen gateway) by the "opencode-audio-formats" check.</summary>
+    private static readonly AudioFormatVariant[] OpenCodeAudioFormatVariants =
+    [
+        new("mp3-input_audio-low", "deepseek-v4.1-flash", "input_audio-mp3", "low"),
+        new("mp3-input_audio-max", "deepseek-v4.1-flash", "input_audio-mp3", "max"),
+        new("wav-input_audio", "deepseek-v4.1-flash", "input_audio-wav", "high"),
+        new("mp3-audio_url", "deepseek-v4.1-flash", "audio_url-mp3", "high"),
+        new("mp3-file", "deepseek-v4.1-flash", "file-mp3", "high"),
+        new("zen-free-mp3", "deepseek-v4.1-flash-free", "input_audio-mp3", "high", "https://opencode.ai/zen/v1"),
+    ];
+
+    /// <summary>One raw chat call to an OpenCode gateway with the recording in a given content-part shape. It is a normal
+    /// recorded call (lease, usage row, failure classification); only the request body differs from the registry's. The prompt
+    /// tokens come back in the call's trace so a clip that was silently dropped (a tiny prompt) is visible.</summary>
+    private async Task<PlacementRatingLiveCheckStep> LiveCheckOpenCodeAudioFormatAsync(AudioFormatVariant variant, byte[] audio, string? mime, CancellationToken ct)
+    {
+        var step = new PlacementRatingLiveCheckStep { Name = "opencode_audio_fmt_" + variant.Key };
+        var timer = Stopwatch.StartNew();
+        try
+        {
+            var row = await registry.FindByCodeAsync(WritingFallbackProviderCode, ct);
+            var key = row is { IsActive: true } ? await registry.GetPlatformKeyAsync(WritingFallbackProviderCode, ct) : null;
+            var baseUrl = variant.BaseUrl ?? (row is null || string.IsNullOrWhiteSpace(row.BaseUrl) ? null : row.BaseUrl.Trim().TrimEnd('/'));
+            if (row is null || !row.IsActive || string.IsNullOrWhiteSpace(key) || baseUrl is null
+                || AiProviderConnectionTester.GetUnsafeBaseUrlReason(baseUrl) is not null)
+            {
+                step.Skipped = true;
+                step.Detail = "Skipped: the OpenCode provider row is not active with a key (Admin > AI providers).";
+                return step;
+            }
+
+            byte[] clip;
+            string format;
+            var wantsWav = variant.Part.EndsWith("-wav", StringComparison.Ordinal);
+            if (wantsWav)
+            {
+                var isWav = audio.Length > 12 && audio[0] == 'R' && audio[1] == 'I' && audio[2] == 'F' && audio[3] == 'F'
+                    && audio[8] == 'W' && audio[9] == 'A' && audio[10] == 'V' && audio[11] == 'E';
+                if (!isWav)
+                {
+                    step.Skipped = true;
+                    step.Detail = "Skipped: the sample recording is not a WAV file.";
+                    return step;
+                }
+                clip = audio;
+                format = "wav";
+            }
+            else
+            {
+                SpeakingAudioJoin joined;
+                using (var input = new MemoryStream(audio, writable: false))
+                {
+                    joined = await transcoder.JoinToMp3Async(
+                        new[] { new SpeakingAudioClipInput(input, string.IsNullOrWhiteSpace(mime) ? "audio/wav" : mime) }, ct);
+                }
+                clip = joined.Mp3;
+                format = "mp3";
+            }
+
+            var b64 = Convert.ToBase64String(clip);
+            var dataMime = format == "wav" ? "audio/wav" : "audio/mpeg";
+            object audioPart = variant.Part.StartsWith("audio_url", StringComparison.Ordinal)
+                ? new Dictionary<string, object?> { ["type"] = "audio_url", ["audio_url"] = new Dictionary<string, object?> { ["url"] = "data:" + dataMime + ";base64," + b64 } }
+                : variant.Part.StartsWith("file", StringComparison.Ordinal)
+                    ? new Dictionary<string, object?> { ["type"] = "file", ["file"] = new Dictionary<string, object?> { ["filename"] = "clip." + format, ["file_data"] = "data:" + dataMime + ";base64," + b64 } }
+                    : new Dictionary<string, object?> { ["type"] = "input_audio", ["input_audio"] = new Dictionary<string, object?> { ["data"] = b64, ["format"] = format } };
+
+            var request = new PlacementSpeakingRatingRequest
+            {
+                SessionId = "live-check",
+                CandidateUid = string.Empty,
+                TaskId = "live-check-opencode-fmt",
+                Route = PlacementRoutes.B1B2,
+                TaskType = "extended_response",
+                PromptText = "Speak in English for a few seconds about any topic.",
+                AudioBytes = audio,
+            };
+            var payload = new Dictionary<string, object?>
+            {
+                ["model"] = variant.Model,
+                ["messages"] = new object[]
+                {
+                    new Dictionary<string, object?> { ["role"] = "system", ["content"] = ListenerSystemPrompt },
+                    new Dictionary<string, object?>
+                    {
+                        ["role"] = "user",
+                        ["content"] = new object[]
+                        {
+                            new Dictionary<string, object?> { ["type"] = "text", ["text"] = BuildListenerUserPrompt(request, PlacementRoutes.B1B2) },
+                            audioPart,
+                        },
+                    },
+                },
+                ["max_tokens"] = 16384,
+                ["stream"] = false,
+                ["response_format"] = new Dictionary<string, object?> { ["type"] = "json_object" },
+                ["reasoning_effort"] = variant.Effort,
+            };
+            var json = JsonSerializer.Serialize(payload);
+            var gatewayKey = key;
+
+            var outcome = await InvokeProviderAsync(
+                new ProviderCall
+                {
+                    FeatureCode = AiFeatureCodes.PlacementSpeakingListen,
+                    TraceName = "placement.listen.fmt",
+                    ProviderCode = WritingFallbackProviderCode,
+                    Model = variant.Model,
+                    PromptVersion = ListenerPromptVersion,
+                    SystemPrompt = ListenerSystemPrompt,
+                    UserPrompt = variant.Key,
+                    RequestHash = TaggedHash(Convert.ToHexString(SHA256.HashData(clip)), "fmt:" + variant.Key),
+                    ApiKey = gatewayKey,
+                    BaseUrl = baseUrl,
+                    UserId = null,
+                    ResourceId = BuildResourceId(request.SessionId, request.TaskId) + "-" + variant.Key.Length,
+                    MaxTokens = 16384,
+                    ResponseFormatJson = "json_object",
+                    PricePerPromptK = row.PricePer1kPromptTokens,
+                    PricePerCompletionK = row.PricePer1kCompletionTokens,
+                    Deadline = FallbackDeadline,
+                    Sender = async token =>
+                    {
+                        var client = httpClientFactory.CreateClient("AiRegistryClient");
+                        client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+                        client.Timeout = TimeSpan.FromSeconds(110);
+                        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", gatewayKey);
+                        OpenCodeGatewayHeaders.Apply(client.DefaultRequestHeaders, null);
+                        using var response = await client.PostAsync("chat/completions", new StringContent(json, Encoding.UTF8, "application/json"), token);
+                        var body = await response.Content.ReadAsStringAsync(token);
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            var shown = body;
+                            try
+                            {
+                                using var errDoc = JsonDocument.Parse(body);
+                                if (errDoc.RootElement.TryGetProperty("error", out var err))
+                                {
+                                    shown = err.ValueKind == JsonValueKind.Object && err.TryGetProperty("message", out var m) ? (m.GetString() ?? body) : err.ToString();
+                                }
+                            }
+                            catch (JsonException)
+                            {
+                            }
+                            shown = shown.Replace(gatewayKey, "***", StringComparison.Ordinal).Replace('\n', ' ').Replace('\r', ' ');
+                            throw new InvalidOperationException("AI provider returned an error: HTTP " + (int)response.StatusCode + " " + (shown.Length > 150 ? shown.Substring(0, 150) : shown));
+                        }
+
+                        using var doc = JsonDocument.Parse(body);
+                        var root = doc.RootElement;
+                        string text = string.Empty;
+                        if (root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0
+                            && choices[0].TryGetProperty("message", out var message) && message.TryGetProperty("content", out var content))
+                        {
+                            text = content.ValueKind == JsonValueKind.String
+                                ? content.GetString() ?? string.Empty
+                                : string.Concat(content.EnumerateArray().Select(p => p.TryGetProperty("text", out var t) ? t.GetString() : null));
+                        }
+                        var promptTokens = 0;
+                        var completionTokens = 0;
+                        if (root.TryGetProperty("usage", out var usage))
+                        {
+                            if (usage.TryGetProperty("prompt_tokens", out var pt) && pt.TryGetInt32(out var pti)) promptTokens = pti;
+                            if (usage.TryGetProperty("completion_tokens", out var ct2) && ct2.TryGetInt32(out var cti)) completionTokens = cti;
+                        }
+                        if (string.IsNullOrWhiteSpace(text))
+                        {
+                            throw new InvalidOperationException("AI provider returned an empty reply (prompt_tokens=" + promptTokens + ").");
+                        }
+                        return new AiProviderCompletion
+                        {
+                            Text = text,
+                            Usage = new AiUsage { PromptTokens = promptTokens, CompletionTokens = completionTokens },
+                            ProviderJobId = "prompt_tokens=" + promptTokens,
+                        };
+                    },
+                },
+                1, ct);
+
+            if (outcome.Text is null)
+            {
+                step.Detail = $"{variant.Key}: {outcome.Failure?.Detail ?? outcome.FailureReason}";
+            }
+            else
+            {
+                var report = ParseListeningReport(outcome.Text);
+                var words = report is null ? 0 : report.Transcript.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+                step.Passed = report is { SpeechPresent: true } && words >= 5;
+                step.Detail = step.Passed
+                    ? $"{variant.Model} HEARD the recording ({variant.Part}, effort {variant.Effort}): {words} word(s) transcribed, {outcome.JobId}."
+                    : report is null
+                        ? $"{variant.Model} answered, but not with a readable listening report ({variant.Part}, effort {variant.Effort}; {outcome.JobId})."
+                        : $"{variant.Model} answered but did not hear it: speechPresent={report.SpeechPresent.ToString().ToLowerInvariant()}, {words} word(s) ({variant.Part}, effort {variant.Effort}; {outcome.JobId}).";
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            step.Detail = $"The audio-format check failed unexpectedly ({ex.GetType().Name}).";
         }
         step.Seconds = Math.Round(timer.Elapsed.TotalSeconds, 1);
         return step;
@@ -1221,6 +1442,9 @@ public sealed class PlacementRatingService(
         public TimeSpan? Deadline { get; init; }
         /// <summary>Reasoning effort for providers that take one (OpenCode); null = the row's own setting.</summary>
         public string? ThinkingEffort { get; init; }
+        /// <summary>A raw request for the admin audio-format check (a content-part shape the registry does not build). Still runs
+        /// through the lease and the usage record like every other call.</summary>
+        public Func<CancellationToken, Task<AiProviderCompletion>>? Sender { get; init; }
     }
 
     /// <summary>Why a provider call produced no text. <paramref name="Temporary"/>: the same call can succeed later
@@ -1467,7 +1691,7 @@ public sealed class PlacementRatingService(
         if (ex is InvalidOperationException
             && (message.StartsWith("OpenCode ", StringComparison.Ordinal) || message.StartsWith("AI provider ", StringComparison.Ordinal)))
         {
-            return new RatingFailure("ubag_provider_reply", message.Length > 160 ? message.Substring(0, 160) : message, true, false);
+            return new RatingFailure("ubag_provider_reply", message.Length > 220 ? message.Substring(0, 220) : message, true, false);
         }
         if (ex is JsonException)
         {
@@ -1484,6 +1708,10 @@ public sealed class PlacementRatingService(
 
     private async Task<AiProviderCompletion> SendToProviderAsync(ProviderCall call, CancellationToken ct)
     {
+        if (call.Sender is { } sender)
+        {
+            return await sender(ct);
+        }
         var hasAudio = call.Audio is { Length: > 0 };
         // stateProtection is required on the OpenCode lane: without it the registry throws "Gateway state protection is unavailable."
         // AFTER a successful call (it seals the provider state it returns), so every OpenCode rating failed in 6-15 s.
