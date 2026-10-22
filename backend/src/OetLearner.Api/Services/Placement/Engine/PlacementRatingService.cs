@@ -1462,7 +1462,8 @@ public sealed class PlacementRatingService(
         }
         // OpenCode streaming faults ("OpenCode returned no answer or tool calls.", "... stream ended before completion.") are fixed
         // strings that never carry a response body or a credential, so the sentence itself is the diagnosis.
-        if (ex is InvalidOperationException && message.StartsWith("OpenCode ", StringComparison.Ordinal))
+        if (ex is InvalidOperationException
+            && (message.StartsWith("OpenCode ", StringComparison.Ordinal) || message.StartsWith("AI provider ", StringComparison.Ordinal)))
         {
             return new RatingFailure("ubag_provider_reply", message.Length > 160 ? message.Substring(0, 160) : message, true, false);
         }
