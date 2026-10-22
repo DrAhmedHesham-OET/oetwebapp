@@ -922,6 +922,26 @@ export interface PlacementOpsTruth {
   writingRaterConfigured: boolean | null;
 }
 
+export interface PlacementOpsRetryAttempt {
+  at: string;
+  reason: string;
+  detail: string | null;
+}
+
+export interface PlacementOpsRetryTask {
+  sessionRef: string;
+  module: string;
+  taskRef: string;
+  /** waiting | pending | rated | sent_to_person */
+  status: string;
+  failedAttempts: number;
+  firstFailedAt: string | null;
+  lastError: string | null;
+  lastErrorAt: string | null;
+  nextAttemptAt: string | null;
+  log: PlacementOpsRetryAttempt[];
+}
+
 export interface PlacementOpsProcessing {
   pendingTasks: number | null;
   oldestPendingSeconds: number | null;
@@ -943,6 +963,8 @@ export interface PlacementOpsProcessing {
   ratedTasks30d: number | null;
   humanReviewTasks30d: number | null;
   humanReviewRate30dPercent: number | null;
+  /** Every task with at least one failed automatic attempt (newest first): the 15-minute retry loop, traceable. */
+  retryTasks: PlacementOpsRetryTask[];
 }
 
 export interface PlacementOpsRequestFailure {
@@ -1096,6 +1118,22 @@ function toOpsProcessing(row: ApiRecord): PlacementOpsProcessing {
     ratedTasks30d: toNumberOrNull(row.ratedTasks30d),
     humanReviewTasks30d: toNumberOrNull(row.humanReviewTasks30d),
     humanReviewRate30dPercent: toNumberOrNull(row.humanReviewRate30dPercent),
+    retryTasks: toRecordRows(row.retryTasks).map((task) => ({
+      sessionRef: toText(task.sessionRef),
+      module: toText(task.module),
+      taskRef: toText(task.taskRef),
+      status: toText(task.status),
+      failedAttempts: toNumberOrNull(task.failedAttempts) ?? 0,
+      firstFailedAt: toNullableString(task.firstFailedAt),
+      lastError: toNullableString(task.lastError),
+      lastErrorAt: toNullableString(task.lastErrorAt),
+      nextAttemptAt: toNullableString(task.nextAttemptAt),
+      log: toRecordRows(task.log).map((entry) => ({
+        at: toText(entry.at),
+        reason: toText(entry.reason),
+        detail: toNullableString(entry.detail),
+      })),
+    })),
   };
 }
 
@@ -1219,7 +1257,7 @@ export async function fetchPlacementOps(): Promise<PlacementOpsSnapshot> {
 
 // ── Rating live check (owner order 2026-10-21) ───────────────────────
 
-export type PlacementLiveCheckStage = 'models' | 'writing' | 'fallback' | 'speaking' | 'audio' | 'opencode-audio' | 'opencode-audio-formats';
+export type PlacementLiveCheckStage = 'models' | 'writing' | 'speaking' | 'audio' | 'opencode-audio' | 'opencode-audio-formats';
 
 export interface PlacementLiveCheckStep {
   /** facade_models | writing_rating | speaking_rating. */

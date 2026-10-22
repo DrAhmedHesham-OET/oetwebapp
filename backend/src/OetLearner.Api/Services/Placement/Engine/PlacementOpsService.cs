@@ -53,7 +53,24 @@ public sealed record PlacementOpsProcessing(
     // first rating, or a rating queued for review) and what share of the total that is.
     int RatedTasks30d,
     int HumanReviewTasks30d,
-    double? HumanReviewRate30dPercent);
+    double? HumanReviewRate30dPercent,
+    // Every task that has had at least one failed automatic attempt (newest first, at most 60): the retry loop, traceable.
+    IReadOnlyList<PlacementOpsRetryTask> RetryTasks);
+
+/// <summary>One task in the automatic retry loop: where it stands and every failed attempt so far (the last 12).</summary>
+public sealed record PlacementOpsRetryTask(
+    string SessionRef,
+    string Module,
+    string TaskRef,
+    string Status,
+    int FailedAttempts,
+    string? FirstFailedAt,
+    string? LastError,
+    string? LastErrorAt,
+    string? NextAttemptAt,
+    IReadOnlyList<PlacementOpsRetryAttempt> Log);
+
+public sealed record PlacementOpsRetryAttempt(string At, string Reason, string? Detail);
 
 public sealed record PlacementOpsRequestFailure(string At, string Feature, string Code, string? Message, string? Trace);
 
@@ -270,6 +287,7 @@ public sealed class PlacementOpsService(
         var exhausted = 0;
         DateTimeOffset? nextRetry = null;
         var retryReasons = new Dictionary<string, int>(StringComparer.Ordinal);
+        var retryTasks = new List<PlacementOpsRetryTask>();
 
         foreach (var session in sessions)
         {
@@ -281,6 +299,34 @@ public sealed class PlacementOpsService(
                     var known = TryParse(meta?.SubmittedAt, out var submittedAt);
                     var ratings = state.Ratings.Where(r => string.Equals(r.TaskId, taskId, StringComparison.Ordinal)).ToList();
                     var hasLive = ratings.Any(r => r.SupersededBy == null);
+
+                    if (meta is { RatingAttemptLog.Count: > 0 })
+                    {
+                        var log = meta.RatingAttemptLog!;
+                        string retryStatus;
+                        if (hasLive)
+                        {
+                            var firstRating = ratings.OrderBy(r => r.CreatedAt, StringComparer.Ordinal).First();
+                            retryStatus = firstRating.Rater == "pending_review" || !firstRating.Usable || firstRating.HumanReviewStatus == "queued"
+                                ? "sent_to_person"
+                                : "rated";
+                        }
+                        else
+                        {
+                            retryStatus = string.IsNullOrEmpty(meta.NextRatingAttemptAt) ? "pending" : "waiting";
+                        }
+                        retryTasks.Add(new PlacementOpsRetryTask(
+                            session.SessionId.Length > 8 ? session.SessionId[..8] : session.SessionId,
+                            state.Module,
+                            taskId,
+                            retryStatus,
+                            meta.RatingAttempts,
+                            log[0].At,
+                            meta.LastRatingError,
+                            meta.LastRatingErrorAt,
+                            retryStatus == "waiting" ? meta.NextRatingAttemptAt : null,
+                            log.Skip(Math.Max(0, log.Count - 12)).Select(e => new PlacementOpsRetryAttempt(e.At, e.Reason, e.Detail)).ToList()));
+                    }
 
                     if (!hasLive)
                     {
@@ -358,7 +404,8 @@ public sealed class PlacementOpsService(
             RetriesExhausted30d: exhausted,
             RatedTasks30d: rated,
             HumanReviewTasks30d: toPerson,
-            HumanReviewRate30dPercent: rated == 0 ? null : Math.Round(100.0 * toPerson / rated, 1));
+            HumanReviewRate30dPercent: rated == 0 ? null : Math.Round(100.0 * toPerson / rated, 1),
+            RetryTasks: retryTasks.OrderByDescending(t => t.LastErrorAt ?? string.Empty, StringComparer.Ordinal).Take(60).ToList());
     }
 
     // ── Traffic and media ────────────────────────────────────────────────────
@@ -559,11 +606,9 @@ public sealed class PlacementOpsService(
         // success rate of the zero-cost primary are both readable.
         (string Route, string Label, string Feature, string Provider)[] definitions =
         [
-            ("speaking_listen_ubag", "Speaking: Gemini listens (UBAG)", AiFeatureCodes.PlacementSpeakingListen, PlacementRatingService.SpeakingProviderCode),
-            ("speaking_rate_ubag", "Speaking: ChatGPT 6 Sol rates (UBAG)", AiFeatureCodes.PlacementSpeakingRate, PlacementRatingService.SpeakingProviderCode),
-            ("speaking_audio_fallback", "Speaking: audio fallback (Gemini native)", AiFeatureCodes.PlacementSpeakingRate, PlacementRatingService.SpeakingAudioFallbackProviderCode),
-            ("writing_ubag", "Writing: ChatGPT 6 Sol (UBAG)", AiFeatureCodes.PlacementWritingRate, PlacementRatingService.WritingProviderCode),
-            ("writing_fallback", "Writing: DeepSeek V4.1 Flash (OpenCode)", AiFeatureCodes.PlacementWritingRate, PlacementRatingService.WritingFallbackProviderCode),
+            ("speaking_listen", "Speaking: MiMo listens (OpenCode)", AiFeatureCodes.PlacementSpeakingListen, PlacementRatingService.SpeakingProviderCode),
+            ("speaking_rate", "Speaking: DeepSeek V4.1 Flash rates (OpenCode)", AiFeatureCodes.PlacementSpeakingRate, PlacementRatingService.SpeakingProviderCode),
+            ("writing_rate", "Writing: DeepSeek V4.1 Flash rates (OpenCode)", AiFeatureCodes.PlacementWritingRate, PlacementRatingService.WritingProviderCode),
         ];
         double? Rate(int part, int whole) => whole == 0 ? null : Math.Round(100.0 * part / whole, 1);
         var routeStats = new List<PlacementOpsRouteStat>();
@@ -594,13 +639,18 @@ public sealed class PlacementOpsService(
             var whole = RouteOf(primary).Succeeded30d + RouteOf(fallback).Succeeded30d;
             return Rate(RouteOf(fallback).Succeeded30d, whole);
         }
-        var openCode = RouteOf("writing_fallback");
+        // Every route is on OpenCode now: one subscription, no fallback provider. (The summary field names keep their old
+        // shape for the admin page; the two fallback shares are null because there is no fallback.)
+        var openCodeCalls30d = routeStats.Sum(r => r.Calls30d);
+        var openCodeTokens30d = routeStats.Sum(r => r.Tokens30d);
+        var openCodeCost30d = routeStats.Sum(r => r.CostUsd30d);
+        var openCodeCalls24h = routeStats.Sum(r => r.Calls24h);
         var summary = new PlacementOpsRouteSummary(
-            Combined("speaking_listen_ubag", "speaking_rate_ubag"),
-            Combined("writing_ubag"),
-            FallbackShare("writing_ubag", "writing_fallback"),
-            FallbackShare("speaking_rate_ubag", "speaking_audio_fallback"),
-            openCode.Calls30d, openCode.Tokens30d, openCode.CostUsd30d, openCode.Calls24h);
+            Combined("speaking_listen", "speaking_rate"),
+            Combined("writing_rate"),
+            null,
+            null,
+            openCodeCalls30d, openCodeTokens30d, openCodeCost30d, openCodeCalls24h);
 
         return new PlacementOpsTracking(
             Calls24h: rows.Count(r => r.CreatedAt >= day),

@@ -48,13 +48,14 @@ public sealed partial class PlacementProductiveService
     /// process (a blue/green overlap) has already ended and is never started a second time.</summary>
     private static readonly TimeSpan SweepRestartAfter = TimeSpan.FromMinutes(12);
 
-    /// <summary>Owner order 2026-10-21: after a TEMPORARY provider error (UBAG busy, unreachable, a failed browser
-    /// job ...) the task is not sent to a person; the rating sweep retries it automatically every 30 minutes.</summary>
-    public static readonly TimeSpan RatingRetryInterval = TimeSpan.FromMinutes(30);
+    /// <summary>Owner order 2026-10-23: after a TEMPORARY provider error (a timeout, a busy or unreachable provider ...) the
+    /// task is not sent to a person; the rating sweep retries it automatically every 15 minutes, for as long as it takes.</summary>
+    public static readonly TimeSpan RatingRetryInterval = TimeSpan.FromMinutes(15);
 
-    /// <summary>How long a task may keep waiting for its automatic retries (48 attempts) before a person gets it, so a
-    /// response is still never "being assessed" for ever.</summary>
-    public static readonly TimeSpan RatingRetryWindow = TimeSpan.FromHours(24);
+    /// <summary>Owner order 2026-10-23: "keep retrying until the task is achieved". The window is ten years, i.e. a held task is
+    /// never sent to a person because retries ran out; only a result that is not a provider problem (an unreadable or empty
+    /// recording, the model's own verdict) ever reaches a person.</summary>
+    public static readonly TimeSpan RatingRetryWindow = TimeSpan.FromDays(3650);
 
     /// <summary>"sessionId:taskId" → when a background rating for it started.
     /// Process-wide on purpose: it stops the status poll from starting a second
@@ -1232,7 +1233,7 @@ public sealed partial class PlacementProductiveService
     }
 
     /// <summary>A temporary provider error ended the attempt: keep the task waiting and schedule the next automatic
-    /// attempt 30 minutes out (recording how many attempts failed and why, which the operations card shows). Returns
+    /// attempt 15 minutes out (recording how many attempts failed and why, which the operations card shows). Returns
     /// true when the task is being held. Returns false when it cannot be held any longer - it has been retried for a
     /// whole <see cref="RatingRetryWindow"/> - in which case <paramref name="rating"/> is turned into the honest
     /// queued-for-review row and the caller stores it.</summary>
@@ -1246,6 +1247,8 @@ public sealed partial class PlacementProductiveService
         var now = _clock.GetUtcNow();
         var reason = string.IsNullOrWhiteSpace(rating.UnusableReason) ? "rating_provider_unavailable" : rating.UnusableReason!;
         if (reason.Length > 64) reason = reason[..64];
+        var detail = rating.FailureDetail ?? string.Empty;
+        if (detail.Length > 220) detail = detail[..220];
         var held = false;
         var attempts = 0;
         var next = now.Add(RatingRetryInterval);
@@ -1269,6 +1272,12 @@ public sealed partial class PlacementProductiveService
                     attempts = meta.RatingAttempts;
                     meta.LastRatingError = reason;
                     meta.LastRatingErrorAt = now.ToString("o");
+                    meta.RatingAttemptLog ??= new List<PlacementRatingAttemptLogEntry>();
+                    meta.RatingAttemptLog.Add(new PlacementRatingAttemptLogEntry { At = now.ToString("o"), Reason = reason, Detail = string.IsNullOrEmpty(detail) ? null : detail });
+                    if (meta.RatingAttemptLog.Count > 100)
+                    {
+                        meta.RatingAttemptLog.RemoveRange(0, meta.RatingAttemptLog.Count - 100);
+                    }
                     s.StateVersion += 1;
                     if (TryParseTime(meta.SubmittedAt, out var submittedAt) && now - submittedAt >= RatingRetryWindow)
                     {

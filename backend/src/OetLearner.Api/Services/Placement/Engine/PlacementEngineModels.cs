@@ -668,6 +668,10 @@ public sealed class PlacementProductiveRating
     /// task waiting and retries it on a schedule instead of storing this placeholder for a person.</summary>
     [JsonIgnore] public bool RetryableFailure { get; set; }
 
+    /// <summary>Runtime only, never stored: the short sentence that says why the provider call failed (no response body, no
+    /// credential). It rides into the task's attempt log so the admin panel can show what each retry hit.</summary>
+    [JsonIgnore] public string? FailureDetail { get; set; }
+
     public PlacementProductiveRating Clone()
     {
         var copy = (PlacementProductiveRating)MemberwiseClone();
@@ -726,6 +730,18 @@ public sealed class PlacementTaskMeta
     /// Also the claim marker: the sweep pushes it forward before it starts an attempt, so two API processes
     /// never start the same attempt.</summary>
     [JsonPropertyName("next_rating_attempt_at")] public string? NextRatingAttemptAt { get; set; }
+
+    /// <summary>Every automatic attempt that ended in a temporary provider error, oldest first, capped at the last 100. The admin
+    /// panel shows it per task so the whole retry loop is traceable. It never changes a score.</summary>
+    [JsonPropertyName("rating_attempt_log")] public List<PlacementRatingAttemptLogEntry>? RatingAttemptLog { get; set; }
+}
+
+/// <summary>One failed automatic rating attempt of a task.</summary>
+public sealed class PlacementRatingAttemptLogEntry
+{
+    [JsonPropertyName("at")] public string At { get; set; } = string.Empty;
+    [JsonPropertyName("reason")] public string Reason { get; set; } = string.Empty;
+    [JsonPropertyName("detail")] public string? Detail { get; set; }
 }
 
 public sealed class PlacementProductiveState

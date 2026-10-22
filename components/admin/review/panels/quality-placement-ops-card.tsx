@@ -29,7 +29,7 @@ import {
  * (owner closure specification, sections 13, 14 and 18). The report is read-only: it
  * is built on the server from stored sessions, the AI usage log and in-process
  * counters and calls no AI provider. The one action is the explicit rating check (an
- * admin click that runs a real rating through UBAG). It loads on its own, so a failure
+ * admin click that runs a real rating through OpenCode). It loads on its own, so a failure
  * here never blanks the review queue or the item bank below it.
  */
 
@@ -214,7 +214,7 @@ function TruthGroup({ truth }: { truth: PlacementOpsTruth | null }) {
                     : 'Not configured'
               }
               tone={truth.speakingRaterConfigured === null ? 'default' : truth.speakingRaterConfigured ? 'good' : 'warn'}
-              hint={truth.speakingRaterConfigured === false ? 'UBAG is not ready for Speaking. Responses wait and are retried every 30 minutes.' : undefined}
+              hint={truth.speakingRaterConfigured === false ? 'OpenCode is not ready for Speaking. Responses wait and are retried every 15 minutes.' : undefined}
             />
             <Stat
               label="Writing rater"
@@ -226,7 +226,7 @@ function TruthGroup({ truth }: { truth: PlacementOpsTruth | null }) {
                     : 'Not configured'
               }
               tone={truth.writingRaterConfigured === null ? 'default' : truth.writingRaterConfigured ? 'good' : 'warn'}
-              hint={truth.writingRaterConfigured === false ? 'UBAG is not ready for Writing. Responses wait and are retried every 30 minutes.' : undefined}
+              hint={truth.writingRaterConfigured === false ? 'OpenCode is not ready for Writing. Responses wait and are retried every 15 minutes.' : undefined}
             />
           </dl>
           <p className="text-xs text-muted">
@@ -274,8 +274,8 @@ function ProcessingGroup({ processing }: { processing: PlacementOpsProcessing | 
             tone={processing.waitingForRetry !== null && processing.waitingForRetry > 0 ? 'warn' : 'default'}
             hint={
               processing.waitingForRetry && processing.nextRetryAt
-                ? `Retried every 30 minutes. Next: ${formatTime(processing.nextRetryAt)}`
-                : 'A temporary UBAG error holds a response and retries it every 30 minutes'
+                ? `Retried every 15 minutes until done. Next: ${formatTime(processing.nextRetryAt)}`
+                : 'A temporary provider error holds a response and retries it every 15 minutes until it is rated'
             }
           />
           <Stat
@@ -291,12 +291,62 @@ function ProcessingGroup({ processing }: { processing: PlacementOpsProcessing | 
             label="Retries ran out"
             value={formatInt(processing.retriesExhausted30d)}
             tone={processing.retriesExhausted30d !== null && processing.retriesExhausted30d > 0 ? 'bad' : 'default'}
-            hint="Unrated after a day of retries, sent to a person (last 30 days)"
+            hint="No longer used: retries now continue until the response is rated"
           />
         </dl>
       )}
       {processing && processing.waitingForRetry ? (
         <CountList title="Last error of the held responses" counts={processing.retryReasons} limit={6} />
+      ) : null}
+      {processing && processing.retryTasks.length > 0 ? (
+        <div className="space-y-1.5">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">Automatic retry log (every 15 minutes until rated)</h4>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] border-collapse text-sm">
+              <caption className="sr-only">Tasks in the automatic rating retry loop</caption>
+              <thead>
+                <tr className="border-b border-border text-left text-xs text-muted">
+                  <th scope="col" className="py-1.5 pr-3 font-medium">Task</th>
+                  <th scope="col" className="px-2 py-1.5 font-medium">Status</th>
+                  <th scope="col" className="px-2 py-1.5 font-medium">Failed attempts</th>
+                  <th scope="col" className="px-2 py-1.5 font-medium">First failed</th>
+                  <th scope="col" className="px-2 py-1.5 font-medium">Last error</th>
+                  <th scope="col" className="py-1.5 pl-2 font-medium">Next attempt</th>
+                </tr>
+              </thead>
+              <tbody>
+                {processing.retryTasks.map((task) => (
+                  <tr key={`${task.sessionRef}-${task.taskRef}`} className="border-b border-border align-top last:border-0">
+                    <td className="py-1.5 pr-3 text-muted">
+                      <span className="font-mono text-xs">{task.sessionRef}</span> · {task.module} · {task.taskRef}
+                    </td>
+                    <td className="px-2 py-1.5 font-medium text-navy">
+                      {task.status === 'waiting' ? 'Waiting for retry' : task.status === 'rated' ? 'Rated after retries' : task.status === 'sent_to_person' ? 'Sent to a person' : 'Pending'}
+                    </td>
+                    <td className="px-2 py-1.5 text-muted">{formatInt(task.failedAttempts)}</td>
+                    <td className="px-2 py-1.5 text-muted">{task.firstFailedAt ? formatTime(task.firstFailedAt) : NO_VALUE}</td>
+                    <td className="break-words px-2 py-1.5 text-muted">
+                      {task.lastError ?? NO_VALUE}
+                      {task.log.length > 0 ? (
+                        <details className="mt-1 text-xs">
+                          <summary className="cursor-pointer text-navy">Every failed attempt ({task.log.length})</summary>
+                          <ul className="mt-1 space-y-0.5">
+                            {task.log.map((entry, index) => (
+                              <li key={`${entry.at}-${index}`}>
+                                {formatTime(entry.at)} · {entry.reason}{entry.detail ? ` - ${entry.detail}` : ''}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      ) : null}
+                    </td>
+                    <td className="py-1.5 pl-2 text-muted">{task.nextAttemptAt ? formatTime(task.nextAttemptAt) : NO_VALUE}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       ) : null}
     </Group>
   );
@@ -420,10 +470,8 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
           </dl>
           {tracking.summary ? (
             <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              <Stat label="UBAG Speaking success" value={formatPercent(tracking.summary.ubagSpeakingSuccessRate30dPercent)} hint="Listening step and rating, 30 days" />
-              <Stat label="UBAG Writing success" value={formatPercent(tracking.summary.ubagWritingSuccessRate30dPercent)} hint="30 days" />
-              <Stat label="Writing fallback share" value={formatPercent(tracking.summary.writingFallbackRate30dPercent)} hint="Ratings served by DeepSeek (OpenCode)" />
-              <Stat label="Speaking fallback share" value={formatPercent(tracking.summary.speakingFallbackRate30dPercent)} hint="Ratings served by the audio fallback" />
+              <Stat label="Speaking success" value={formatPercent(tracking.summary.ubagSpeakingSuccessRate30dPercent)} hint="Listening step and rating, 30 days" />
+              <Stat label="Writing success" value={formatPercent(tracking.summary.ubagWritingSuccessRate30dPercent)} hint="30 days" />
               <Stat
                 label="OpenCode usage"
                 value={`${formatInt(tracking.summary.openCodeCalls30d)} calls · ${formatInt(tracking.summary.openCodeTokens30d)} tokens`}
@@ -477,7 +525,7 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
                     <th scope="col" className="px-2 py-1.5 font-medium">Step</th>
                     <th scope="col" className="px-2 py-1.5 font-medium">Reason</th>
                     <th scope="col" className="px-2 py-1.5 font-medium">What happened</th>
-                    <th scope="col" className="py-1.5 pl-2 font-medium">Trace (try, UBAG job)</th>
+                    <th scope="col" className="py-1.5 pl-2 font-medium">Trace (try)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -495,9 +543,8 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
             </div>
           )}
           <p className="text-xs text-muted">
-            Every call is one row in the AI usage log (Admin &gt; AI usage). A successful call&apos;s trace carries the UBAG job
-            id (job_000000001315 style), which can be opened in UBAG at GET /v1/jobs/&lt;id&gt;. A temporary failure is
-            retried automatically; this list is the record of it.
+            Every call is one row in the AI usage log (Admin &gt; AI usage). A temporary failure is retried automatically every 15
+            minutes until the response is rated; this list and the retry log above are the record of it.
           </p>
         </div>
       )}
@@ -506,20 +553,19 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
 }
 
 const CHECK_STAGES: Array<{ stage: PlacementLiveCheckStage; label: string; hint: string }> = [
-  { stage: 'models', label: 'Check UBAG', hint: 'Lists the UBAG models. No browser job.' },
-  { stage: 'writing', label: 'Check Writing rating', hint: 'One real Writing rating on ChatGPT 6 Sol (about 20 seconds).' },
-  { stage: 'fallback', label: 'Check Writing fallback', hint: 'One real Writing rating by DeepSeek V4.1 Flash on the OpenCode subscription.' },
-  { stage: 'speaking', label: 'Check Speaking rating', hint: 'One real Speaking rating: Gemini listens, ChatGPT 6 Sol rates (about 1 to 2 minutes).' },
+  { stage: 'models', label: 'Check OpenCode', hint: 'Confirms the OpenCode row is active with a key. No model call.' },
+  { stage: 'writing', label: 'Check Writing rating', hint: 'One real Writing rating by DeepSeek V4.1 Flash at max reasoning on OpenCode (about 10 seconds).' },
+  { stage: 'speaking', label: 'Check Speaking rating', hint: 'One real Speaking rating: MiMo listens to the sample clip, DeepSeek V4.1 Flash rates the report (about 20 seconds).' },
   { stage: 'audio', label: 'Check Speaking audio fallback', hint: 'One real Speaking rating by the paid audio-capable fallback (needs its key).' },
   { stage: 'opencode-audio', label: 'Check DeepSeek hearing audio', hint: 'Sends one approved sample recording to DeepSeek V4.1 Flash and to the audio-capable MiMo models on the OpenCode subscription, and reports which of them really hear it.' },
   { stage: 'opencode-audio-formats', label: 'Check DeepSeek audio formats', hint: 'Tries DeepSeek V4.1 Flash with the recording as mp3 and wav input_audio, an audio_url, a file part, at low and max effort, and the free Zen id, and reports which shape it hears.' },
 ];
 
 const CHECK_STEP_LABEL: Record<string, string> = {
-  facade_models: 'UBAG and its models',
-  writing_rating: 'Writing rating',
+  facade_models: 'OpenCode and its models',
+  writing_rating: 'Writing rating (DeepSeek)',
   writing_fallback_rating: 'Writing fallback (DeepSeek)',
-  speaking_rating: 'Speaking rating',
+  speaking_rating: 'Speaking rating (MiMo listens, DeepSeek rates)',
   speaking_audio_fallback_rating: 'Speaking audio fallback',
   'opencode_audio_deepseek-v4.1-flash': 'Hears audio: DeepSeek V4.1 Flash',
   'opencode_audio_mimo-v2.6-flash': 'Hears audio: MiMo V2.6 Flash',
@@ -560,7 +606,7 @@ function RatingCheckGroup() {
 
   const shown = Object.values(steps);
   return (
-    <Group title="Rating check (ChatGPT 6 Sol on UBAG)">
+    <Group title="Rating check (OpenCode: DeepSeek V4.1 Flash rates, MiMo listens)">
       <div className="space-y-2">
         <div className="flex flex-wrap gap-2">
           {CHECK_STAGES.map((item) => (
@@ -577,8 +623,8 @@ function RatingCheckGroup() {
           ))}
         </div>
         <p className="text-xs text-muted">
-          Each button runs one real check through UBAG when you press it (never on a schedule). Speaking rates one approved
-          sample clip: Gemini on UBAG listens and ChatGPT 6 Sol rates what it heard.
+          Each button runs one real check through OpenCode when you press it (never on a schedule). Speaking rates one approved
+          sample clip: MiMo listens and DeepSeek V4.1 Flash rates what it heard.
         </p>
         {error ? <InlineAlert variant="warning">{error}</InlineAlert> : null}
         {shown.length > 0 ? (
@@ -699,7 +745,7 @@ export function PlacementOpsCard({ reloadSignal = 0 }: { reloadSignal?: number }
           <InfoTip label="About the operations report" className="h-7 w-7">
             Production flags and versions, how long a response takes to assess, media and upload health, the cost of one
             completed attempt, the tracking of every AI call and the launch alert rules. The report is read-only; the
-            rating check calls UBAG only when you press one of its buttons.
+            rating check calls the AI provider only when you press one of its buttons.
           </InfoTip>
         </div>
         <div className="flex items-center gap-3">

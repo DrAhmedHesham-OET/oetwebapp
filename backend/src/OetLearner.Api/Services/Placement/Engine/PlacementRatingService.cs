@@ -53,21 +53,25 @@ public sealed class PlacementRatingService(
     IDataProtectionProvider stateProtection,
     ILogger<PlacementRatingService> logger) : IPlacementRatingService
 {
-    /// <summary>Registry row that hears the Speaking recording (UBAG facade).</summary>
-    public const string SpeakingProviderCode = UbagProviderRouteDefaults.ProviderCode;
+    /// <summary>Owner order 2026-10-23: every placement AI call runs on the OpenCode subscription (UBAG is not used). The
+    /// registry row that serves Speaking listening and rating.</summary>
+    public const string SpeakingProviderCode = OpenCodeProviderDefaults.ProviderCode;
 
-    /// <summary>Registry row that rates the Writing text (UBAG facade, OpenAI-compatible endpoint).</summary>
-    public const string WritingProviderCode = UbagProviderRouteDefaults.ProviderCode;
+    /// <summary>The registry row that rates the Writing text.</summary>
+    public const string WritingProviderCode = OpenCodeProviderDefaults.ProviderCode;
 
-    /// <summary>ChatGPT 6 Sol, the UBAG model every placement rating uses (owner order 2026-10-21).
-    /// Fixed here rather than read from the row, so changing the row's default model never changes who rates.</summary>
-    public const string RatingModel = UbagProviderRouteDefaults.DefaultModel;
+    /// <summary>DeepSeek V4.1 Flash at max reasoning: rates every Writing response and every Speaking report. Fixed here rather
+    /// than read from the row, so changing the row's default model never changes who rates.</summary>
+    public const string RatingModel = OpenCodeProviderDefaults.DefaultModel;
+    public const string RatingEffort = "max";
 
-    /// <summary>UBAG's Gemini 3.8 Flash at LOW thinking, the only UBAG setting that hears an audio attachment reliably
-    /// (ChatGPT answers "no audio attached"; 4 Argon heard nothing in 5 of 5 trials; 3.8 Flash at High thinking spent
-    /// 3-5 minutes before its first token). It listens and reports; it never rates. The id is the curated one UBAG
-    /// published on 2026-10-21 (it pins model and thinking together).</summary>
-    public const string ListenerModel = "gemini_web|3.8 Flash Low";
+    /// <summary>DeepSeek V4.1 Flash cannot hear audio (measured 2026-10-23 on the OpenCode gateway in six request shapes: mp3 and
+    /// wav input_audio, audio_url, file, low and max effort), so the recording is heard by MiMo V2.6 Flash, which is also on the
+    /// OpenCode subscription: 13 words transcribed in 7.8 s on the admin check. MiMo V2.5 is the in-run backup (6.9 s). The
+    /// listener only writes a structured report; DeepSeek rates it.</summary>
+    public const string ListenerModel = "mimo-v2.6-flash";
+    public const string ListenerBackupModel = "mimo-v2.5";
+    public const string ListenerEffort = "low";
 
     /// <summary>The paid audio-capable model is NOT used on the first tries: waiting is free for a placement candidate,
     /// so the zero-cost UBAG chain gets the first attempts (each 30 minutes apart). Only a task whose UBAG attempts
@@ -105,8 +109,7 @@ public sealed class PlacementRatingService(
     // Deadlines of ONE attempt. A provider that is "delayed" is treated like one that is down, so the fallback or the
     // automatic retry starts instead of the candidate waiting on a stuck browser job. UBAG normally answers in 10-60 s.
     private static readonly TimeSpan UbagWritingDeadline = TimeSpan.FromSeconds(120);
-    private static readonly TimeSpan UbagListenDeadline = TimeSpan.FromSeconds(250);
-    private static readonly TimeSpan UbagRateDeadline = TimeSpan.FromSeconds(150);
+    private static readonly TimeSpan UbagListenDeadline = TimeSpan.FromSeconds(120);
     private static readonly TimeSpan FallbackDeadline = TimeSpan.FromSeconds(240);
 
     private const int MaxCandidateTextChars = 10000;
@@ -206,22 +209,17 @@ public sealed class PlacementRatingService(
         var availability = new PlacementRatingAvailability();
         try
         {
-            var row = await registry.FindByCodeAsync(UbagProviderRouteDefaults.ProviderCode, ct);
+            var row = await registry.FindByCodeAsync(WritingProviderCode, ct);
             if (row is null || !row.IsActive) return availability;
-            var key = await registry.GetPlatformKeyAsync(UbagProviderRouteDefaults.ProviderCode, ct);
+            var key = await registry.GetPlatformKeyAsync(WritingProviderCode, ct);
             if (string.IsNullOrWhiteSpace(key)) return availability;
-
-            // The row and its key exist; UBAG must also answer and offer the models the ratings use.
-            var models = await ReadFacadeModelsAsync(row, key, forceFresh: false, ct);
-            if (models is null || !models.Contains(RatingModel)) return availability;
+            var baseUrl = string.IsNullOrWhiteSpace(row.BaseUrl) ? null : row.BaseUrl.Trim().TrimEnd('/');
+            if (baseUrl is not null && AiProviderConnectionTester.GetUnsafeBaseUrlReason(baseUrl) is not null) return availability;
 
             availability.Writing = true;
             availability.WritingProvider = WritingProviderCode;
-            if (models.Contains(ListenerModel))
-            {
-                availability.Speaking = true;
-                availability.SpeakingProvider = SpeakingProviderCode;
-            }
+            availability.Speaking = true;
+            availability.SpeakingProvider = SpeakingProviderCode;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -232,72 +230,6 @@ public sealed class PlacementRatingService(
             logger.LogWarning(ex, "Placement rating availability check failed; reporting the raters as not available.");
         }
         return availability;
-    }
-
-    private static readonly object ModelListLock = new();
-    private static (DateTimeOffset At, HashSet<string> Ids)? _modelList;
-
-    /// <summary>The model ids the UBAG facade offers right now (<c>GET {base}/models</c>, no browser job), cached for
-    /// a minute. Null when UBAG does not answer.</summary>
-    private async Task<HashSet<string>?> ReadFacadeModelsAsync(AiProvider row, string apiKey, bool forceFresh, CancellationToken ct)
-    {
-        var now = clock.GetUtcNow();
-        if (!forceFresh)
-        {
-            lock (ModelListLock)
-            {
-                if (_modelList is { } cached && now - cached.At < ModelListCacheFor) return cached.Ids;
-            }
-        }
-
-        var baseUrl = (row.BaseUrl ?? string.Empty).Trim().TrimEnd('/');
-        if (baseUrl.Length == 0 || AiProviderConnectionTester.GetUnsafeBaseUrlReason(baseUrl) is not null) return null;
-
-        try
-        {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(6));
-            var client = httpClientFactory.CreateClient("AiRegistryClient");
-            using var request = new HttpRequestMessage(HttpMethod.Get, baseUrl + "/models");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            using var response = await client.SendAsync(request, timeout.Token);
-            if (!response.IsSuccessStatusCode)
-            {
-                logger.LogWarning("The UBAG model list answered HTTP {Status}.", (int)response.StatusCode);
-                return null;
-            }
-
-            await using var body = await response.Content.ReadAsStreamAsync(timeout.Token);
-            using var doc = await JsonDocument.ParseAsync(body, cancellationToken: timeout.Token);
-            var ids = new HashSet<string>(StringComparer.Ordinal);
-            if (doc.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in data.EnumerateArray())
-                {
-                    if (item.ValueKind == JsonValueKind.Object
-                        && item.TryGetProperty("id", out var id)
-                        && id.ValueKind == JsonValueKind.String
-                        && id.GetString() is { Length: > 0 } value)
-                    {
-                        ids.Add(value);
-                    }
-                }
-            }
-            lock (ModelListLock)
-            {
-                _modelList = (now, ids);
-            }
-            return ids;
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning("The UBAG model list could not be read ({Type}).", ex.GetType().Name);
-            return null;
-        }
     }
 
     // ── Speaking ─────────────────────────────────────────────────────────────
@@ -393,27 +325,15 @@ public sealed class PlacementRatingService(
                     SpeakingPromptVersion, AudioUnreadableReason, SpeakingUnreadableRationale, model);
         }
 
-        // 5-6. The zero-cost chain on UBAG: Gemini listens, ChatGPT 6 Sol rates.
-        var rating = await RateSpeakingViaUbagAsync(request, route, metrics, row, apiKey, baseUrl, joined.Mp3, audio, ct);
-        if (!rating.RetryableFailure)
-        {
-            return rating;
-        }
-
-        // UBAG had a temporary problem (or answered with an unusable rating). Speaking is only ever rated by a model
-        // that HEARD the recording - never from a transcript alone, never by the text-only OpenCode models - so the
-        // one fallback is a paid audio-capable model. Waiting is free for a candidate, so it is used only after the
-        // zero-cost chain has already failed on SpeakingAudioFallbackAfterFailedAttempts earlier tries (about an hour
-        // of 30-minute retries), and only when its row is usable. Before that the task waits for the automatic retry.
-        var fallback = allowFallback && request.PriorFailedAttempts >= SpeakingAudioFallbackAfterFailedAttempts
-            ? await RateSpeakingViaNativeAudioAsync(request, route, metrics, joined.Mp3, ct)
-            : null;
-        return fallback ?? rating;
+        // 5-6. MiMo listens, DeepSeek V4.1 Flash rates (both on the OpenCode subscription). A temporary provider problem
+        // comes back as a retryable placeholder: the task is held and retried every 15 minutes until it is rated.
+        return await RateSpeakingViaOpenCodeAsync(request, route, metrics, row, apiKey, baseUrl, joined.Mp3, audio, ct);
     }
 
-    /// <summary>The zero-cost Speaking chain on UBAG: Gemini listens to the mp3 and writes a structured report, then
-    /// ChatGPT 6 Sol rates the report against the rubric. A temporary problem comes back as a retryable placeholder.</summary>
-    private async Task<PlacementProductiveRating> RateSpeakingViaUbagAsync(
+    /// <summary>The Speaking chain on OpenCode: MiMo V2.6 Flash (backup MiMo V2.5) listens to the mp3 and writes a structured
+    /// report, then DeepSeek V4.1 Flash at max reasoning rates the report against the rubric. A temporary problem comes back as a
+    /// retryable placeholder.</summary>
+    private async Task<PlacementProductiveRating> RateSpeakingViaOpenCodeAsync(
         PlacementSpeakingRatingRequest request,
         string route,
         PlacementAudioMetrics metrics,
@@ -429,31 +349,42 @@ public sealed class PlacementRatingService(
         var resourceId = BuildResourceId(request.SessionId, request.TaskId);
         var audioHash = Convert.ToHexString(SHA256.HashData(audio));
 
-        // 5. Listen: UBAG's Gemini writes a structured report of what it hears. It never rates.
-        var heard = await InvokeWithQuickRetryAsync(
-            new ProviderCall
+        // 5. Listen: MiMo writes a structured report of what it hears (it never rates); the backup model is tried in the same run.
+        ProviderOutcome heard = null!;
+        var hop = 0;
+        foreach (var listenerModel in new[] { ListenerModel, ListenerBackupModel })
+        {
+            hop++;
+            heard = await InvokeWithQuickRetryAsync(
+                new ProviderCall
+                {
+                    FeatureCode = AiFeatureCodes.PlacementSpeakingListen,
+                    TraceName = "placement.listen",
+                    ProviderCode = SpeakingProviderCode,
+                    Model = listenerModel,
+                    PromptVersion = ListenerPromptVersion,
+                    SystemPrompt = ListenerSystemPrompt,
+                    UserPrompt = BuildListenerUserPrompt(request, route),
+                    RequestHash = TaggedHash(audioHash, "listen:" + listenerModel),
+                    ApiKey = apiKey,
+                    BaseUrl = baseUrl,
+                    UserId = userId,
+                    ResourceId = resourceId + "-l" + hop,
+                    MaxTokens = ListenMaxTokens,
+                    ResponseFormatJson = "json_object",
+                    Audio = mp3,
+                    AudioMime = "audio/mpeg",
+                    PricePerPromptK = row.PricePer1kPromptTokens,
+                    PricePerCompletionK = row.PricePer1kCompletionTokens,
+                    Deadline = UbagListenDeadline,
+                    ThinkingEffort = ListenerEffort,
+                },
+                ct);
+            if (heard.Text is not null)
             {
-                FeatureCode = AiFeatureCodes.PlacementSpeakingListen,
-                TraceName = "placement.listen",
-                ProviderCode = SpeakingProviderCode,
-                Model = ListenerModel,
-                PromptVersion = ListenerPromptVersion,
-                SystemPrompt = ListenerSystemPrompt,
-                UserPrompt = BuildListenerUserPrompt(request, route),
-                RequestHash = TaggedHash(audioHash, "listen"),
-                ApiKey = apiKey,
-                BaseUrl = baseUrl,
-                UserId = userId,
-                ResourceId = resourceId + "-l",
-                MaxTokens = ListenMaxTokens,
-                ResponseFormatJson = "json_object",
-                Audio = mp3,
-                AudioMime = "audio/mpeg",
-                PricePerPromptK = row.PricePer1kPromptTokens,
-                PricePerCompletionK = row.PricePer1kCompletionTokens,
-                Deadline = UbagListenDeadline,
-            },
-            ct);
+                break;
+            }
+        }
         if (heard.Text is null)
         {
             return PendingFromFailure(
@@ -533,7 +464,8 @@ public sealed class PlacementRatingService(
                 AudioMime = null,
                 PricePerPromptK = row.PricePer1kPromptTokens,
                 PricePerCompletionK = row.PricePer1kCompletionTokens,
-                Deadline = UbagRateDeadline,
+                Deadline = FallbackDeadline,
+                ThinkingEffort = RatingEffort,
             },
             ct);
         if (outcome.Text is null)
@@ -644,38 +576,28 @@ public sealed class PlacementRatingService(
             ListenerModel = ListenerModel,
         };
 
-        var row = await registry.FindByCodeAsync(UbagProviderRouteDefaults.ProviderCode, ct);
-        var key = row is { IsActive: true } ? await registry.GetPlatformKeyAsync(UbagProviderRouteDefaults.ProviderCode, ct) : null;
+        var row = await registry.FindByCodeAsync(WritingProviderCode, ct);
+        var key = row is { IsActive: true } ? await registry.GetPlatformKeyAsync(WritingProviderCode, ct) : null;
 
-        // models: always checked, because every other stage needs it.
+        // The OpenCode row is the only provider: it must be active with a key and a safe address. No browser job, no model call.
         var models = new PlacementRatingLiveCheckStep { Name = "facade_models" };
         var timer = Stopwatch.StartNew();
-        HashSet<string>? offered = null;
         if (row is null || !row.IsActive)
         {
-            models.Detail = "The ubag provider row is missing or switched off (Admin > AI providers).";
+            models.Detail = "The OpenCode provider row is missing or switched off (Admin > AI providers).";
         }
         else if (string.IsNullOrWhiteSpace(key))
         {
-            models.Detail = "The ubag provider row has no key (the UBAG_OET_PAT token).";
+            models.Detail = "The OpenCode provider row has no key.";
+        }
+        else if (!string.IsNullOrWhiteSpace(row.BaseUrl) && AiProviderConnectionTester.GetUnsafeBaseUrlReason(row.BaseUrl.Trim().TrimEnd('/')) is not null)
+        {
+            models.Detail = "The OpenCode provider address is not allowed.";
         }
         else
         {
-            offered = await ReadFacadeModelsAsync(row, key, forceFresh: true, ct);
-            if (offered is null)
-            {
-                models.Detail = "UBAG did not answer the model-list request (unreachable, refused the token, or the address is not allowed).";
-            }
-            else
-            {
-                var missing = new List<string>();
-                if (!offered.Contains(RatingModel)) missing.Add(RatingModel);
-                if (!offered.Contains(ListenerModel)) missing.Add(ListenerModel);
-                models.Passed = missing.Count == 0;
-                models.Detail = missing.Count == 0
-                    ? $"UBAG answered and offers both {RatingModel} (rates) and {ListenerModel} (listens); {offered.Count} model(s) listed."
-                    : $"UBAG answered but does not offer: {string.Join(", ", missing)}.";
-            }
+            models.Passed = true;
+            models.Detail = $"OpenCode is active with a key. {RatingModel} (max reasoning) rates Writing and Speaking; {ListenerModel} (backup {ListenerBackupModel}) listens.";
         }
         models.Seconds = Math.Round(timer.Elapsed.TotalSeconds, 1);
         result.Steps.Add(models);
@@ -700,10 +622,6 @@ public sealed class PlacementRatingService(
                     : await LiveCheckSpeakingAsync(sampleAudio, sampleMime, ct));
         }
 
-        if (all || wanted == "fallback")
-        {
-            result.Steps.Add(await LiveCheckWritingFallbackAsync(ct));
-        }
         if (all || wanted == "opencode-audio")
         {
             // Owner order 2026-10-21 ("use DeepSeek for audio and check"): does DeepSeek V4.1 Flash on the existing
@@ -1263,89 +1181,10 @@ public sealed class PlacementRatingService(
         var userId = NormalizeUserId(request.CandidateUid);
         var resourceId = BuildResourceId(request.SessionId, request.TaskId);
 
-        // 2. PRIMARY: ChatGPT 6 Sol on UBAG (zero marginal cost). Needs the ubag row active with its key and a safe address;
-        // when it is not usable the fallback below is tried straight away instead of the candidate waiting.
-        string? apiKey = null;
-        if (row is not null && row.IsActive)
-        {
-            apiKey = await registry.GetPlatformKeyAsync(WritingProviderCode, ct);
-        }
-        var baseUrl = row is null || string.IsNullOrWhiteSpace(row.BaseUrl) ? null : row.BaseUrl.Trim().TrimEnd('/');
-        var primaryUsable = row is not null && row.IsActive && !string.IsNullOrWhiteSpace(apiKey);
-        if (primaryUsable && baseUrl is not null && AiProviderConnectionTester.GetUnsafeBaseUrlReason(baseUrl) is { } unsafeReason)
-        {
-            logger.LogWarning("Placement Writing rating on UBAG skipped: provider base URL refused ({Reason}).", unsafeReason);
-            primaryUsable = false;
-        }
-
-        PlacementProductiveRating? invalidPrimary = null;
-        ProviderOutcome? failedPrimary = null;
-        if (primaryUsable)
-        {
-            var outcome = await InvokeWithQuickRetryAsync(
-                new ProviderCall
-                {
-                    FeatureCode = AiFeatureCodes.PlacementWritingRate,
-                    ProviderCode = WritingProviderCode,
-                    Model = model,
-                    PromptVersion = WritingPromptVersion,
-                    SystemPrompt = systemPrompt,
-                    UserPrompt = userPrompt,
-                    RequestHash = requestHash,
-                    ApiKey = apiKey!,
-                    BaseUrl = baseUrl,
-                    UserId = userId,
-                    ResourceId = resourceId,
-                    MaxTokens = WritingMaxTokens,
-                    ResponseFormatJson = "json_object",
-                    Audio = null,
-                    AudioMime = null,
-                    PricePerPromptK = row!.PricePer1kPromptTokens,
-                    PricePerCompletionK = row.PricePer1kCompletionTokens,
-                    Deadline = UbagWritingDeadline,
-                },
-                ct);
-            if (outcome.Text is not null)
-            {
-                var rating = RatingFromModelText(
-                    outcome.Text, outcome.ServedModel, PlacementTraits.Writing,
-                    request.SessionId, request.TaskId, PlacementModules.Writing, route,
-                    WritingPromptVersion, model, false, WritingUnavailableRationale);
-                if (rating.Rater != "pending_review")
-                {
-                    // A real rating, or the model's honest verdict that the response is unusable: both are final.
-                    return rating;
-                }
-                invalidPrimary = rating;
-            }
-            else
-            {
-                failedPrimary = outcome;
-            }
-        }
-
-        // 3. FALLBACK: DeepSeek V4.1 Flash at max reasoning on the existing OpenCode subscription, with the SAME prompts,
-        // rubric, JSON schema and downstream thresholds. Used when UBAG is unavailable, delayed or returned an invalid
-        // rating. Null when the OpenCode row is not usable.
-        var fallback = allowFallback
-            ? await RateWritingViaOpenCodeAsync(request, route, systemPrompt, userPrompt, requestHash, userId, resourceId, ct)
-            : null;
-        if (fallback is not null)
-        {
-            return fallback;
-        }
-
-        if (invalidPrimary is not null)
-        {
-            return invalidPrimary;
-        }
-        if (failedPrimary is not null)
-        {
-            return PendingFromFailure(
-                request.SessionId, request.TaskId, PlacementModules.Writing, route,
-                WritingPromptVersion, failedPrimary, WritingUnavailableRationale, model);
-        }
-        return PendingReview(
+        // 2. DeepSeek V4.1 Flash at max reasoning on the OpenCode subscription (owner order 2026-10-23: OpenCode for all placement
+        // AI, UBAG not used). Null only when the OpenCode row is not active with a key; the task then waits for the retry.
+        var rated = await RateWritingViaOpenCodeAsync(request, route, systemPrompt, userPrompt, requestHash, userId, resourceId, ct);
+        return rated ?? PendingReview(
             request.SessionId, request.TaskId, PlacementModules.Writing, route,
             WritingPromptVersion, NotConfiguredReason, WritingNotConfiguredRationale, model, retryable: true);
     }
@@ -1380,7 +1219,7 @@ public sealed class PlacementRatingService(
             new ProviderCall
             {
                 FeatureCode = AiFeatureCodes.PlacementWritingRate,
-                TraceName = "placement.rate.fallback",
+                TraceName = "placement.rate",
                 ProviderCode = WritingFallbackProviderCode,
                 Model = WritingFallbackModel,
                 PromptVersion = WritingPromptVersion,
@@ -2349,10 +2188,14 @@ public sealed class PlacementRatingService(
         ProviderOutcome outcome,
         string rationale,
         string? model)
-        => PendingReview(
+    {
+        var pending = PendingReview(
             sessionId, taskId, module, route, promptVersion,
             outcome.FailureReason, rationale, model,
             retryable: outcome.Failure?.Temporary ?? true);
+        pending.FailureDetail = outcome.Failure?.Detail;
+        return pending;
+    }
 
     // ── Small helpers ────────────────────────────────────────────────────────
 
