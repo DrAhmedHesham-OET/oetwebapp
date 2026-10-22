@@ -63,6 +63,37 @@ public static class ListeningAnswerKey
         return tokens;
     }
 
+    /// <summary>
+    /// The printed forms with the stored canonical answer as the anchor. A canonical answer that is itself a slash list
+    /// ("Yellow / Jaundiced", "146 / 102") makes the plain split above cut it in the wrong place; when the printed key
+    /// starts with the canonical answer, that whole text is the first form and the alternatives follow it.
+    /// </summary>
+    public static IReadOnlyList<string> PrintedTokens(string? explanation, string? canonical)
+    {
+        if (!IsPrintedKeyOnly(explanation)) return Array.Empty<string>();
+
+        var body = explanation!.Trim()[PrintedKeyPrefix.Length..].Trim();
+        var key = (canonical ?? string.Empty).Trim();
+        if (key.Length == 0
+            || !body.StartsWith(key, StringComparison.OrdinalIgnoreCase)
+            || (body.Length > key.Length && !body[key.Length..].StartsWith(" / ", StringComparison.Ordinal)))
+        {
+            return PrintedTokens(explanation);
+        }
+
+        var tokens = new List<string> { key };
+        if (body.Length > key.Length)
+        {
+            foreach (var alternative in body[(key.Length + 3)..].Split(", ", StringSplitOptions.RemoveEmptyEntries))
+            {
+                var trimmed = alternative.Trim();
+                if (trimmed.Length > 0) tokens.Add(trimmed);
+            }
+        }
+
+        return tokens;
+    }
+
     /// <summary>Alternatives to the canonical answer, de-duplicated ignoring case, in authored order.</summary>
     public static IReadOnlyList<string> Alternatives(string? canonical, IEnumerable<string> accepted)
     {

@@ -196,8 +196,12 @@ public sealed class ListeningIntegrityService(
                 var storedKeys = new HashSet<string>(StringComparer.Ordinal);
                 storedKeys.Add(ListeningAnswerKey.Normalize(canonical));
                 foreach (var alternative in stored) storedKeys.Add(ListeningAnswerKey.Normalize(alternative));
-                var printed = ListeningAnswerKey.PrintedTokens(question.ExplanationMarkdown);
-                if (printed.Any(token => !storedKeys.Contains(ListeningAnswerKey.Normalize(token))))
+                var printed = ListeningAnswerKey.PrintedTokens(question.ExplanationMarkdown, canonical);
+
+                // A canonical answer written as a slash list ("Yellow / Jaundiced") lists alternatives of its own. The rule that
+                // adds them (ListeningPrintedKeyAlternatives) is the rule the audit applies, so what it would still add is reported.
+                if (printed.Any(token => !storedKeys.Contains(ListeningAnswerKey.Normalize(token)))
+                    || ListeningPrintedKeyAlternatives.MissingAlternatives(question.CorrectAnswerJson, question.AcceptedSynonymsJson, out _).Count > 0)
                 {
                     printedMismatch.Add(question.QuestionNumber);
                 }

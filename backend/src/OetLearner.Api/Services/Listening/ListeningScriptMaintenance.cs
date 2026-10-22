@@ -58,7 +58,7 @@ public sealed class ListeningScriptMaintenanceService(
     internal const string SnapshotAction = "listening.integrity.snapshot";
 
     /// <summary>Bump to write a new snapshot after the next deploy.</summary>
-    internal const int SnapshotRevision = 1;
+    internal const int SnapshotRevision = 2;
 
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(3);
 
@@ -219,8 +219,8 @@ public sealed class ListeningScriptMaintenanceService(
     }
 
     /// <summary>
-    /// Due when no snapshot exists for this revision, or when a script was corrected or transcribed after the newest one.
-    /// Never on a timer.
+    /// Due when no snapshot exists for this revision, or when a script was corrected or transcribed, or a question's accepted
+    /// answers were completed from its printed key, after the newest one. Never on a timer.
     /// </summary>
     private async Task<bool> SnapshotIsDueAsync(CancellationToken ct)
     {
@@ -234,6 +234,7 @@ public sealed class ListeningScriptMaintenanceService(
         var changed = await db.AuditEvents.AsNoTracking().AnyAsync(
             e => e.OccurredAt > latest.OccurredAt
                 && ((e.ActorId == ActorId && e.Action == CorrectionAction)
+                    || e.Action == ListeningPrintedKeyAlternatives.Action
                     || (e.ActorId == ListeningScriptTranscriptionService.ActorId
                         && e.Action == ListeningScriptTranscriptionService.RunAction
                         && e.Details != null
