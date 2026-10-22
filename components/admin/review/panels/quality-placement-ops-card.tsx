@@ -509,7 +509,7 @@ const CHECK_STAGES: Array<{ stage: PlacementLiveCheckStage; label: string; hint:
   { stage: 'models', label: 'Check UBAG', hint: 'Lists the UBAG models. No browser job.' },
   { stage: 'writing', label: 'Check Writing rating', hint: 'One real Writing rating on ChatGPT 6 Sol (about 20 seconds).' },
   { stage: 'fallback', label: 'Check Writing fallback', hint: 'One real Writing rating by DeepSeek V4.1 Flash on the OpenCode subscription.' },
-  { stage: 'speaking', label: 'Check Speaking rating', hint: 'One real Speaking rating: Gemini hears the recording and rates it (about 1 to 2 minutes).' },
+  { stage: 'speaking', label: 'Check Speaking rating', hint: 'One real Speaking rating: Gemini listens, ChatGPT 6 Sol rates (about 1 to 2 minutes).' },
   { stage: 'audio', label: 'Check Speaking audio fallback', hint: 'One real Speaking rating by the paid audio-capable fallback (needs its key).' },
   { stage: 'opencode-audio', label: 'Check DeepSeek hearing audio', hint: 'Sends one approved sample recording to DeepSeek V4.1 Flash and to the audio-capable MiMo models on the OpenCode subscription, and reports which of them really hear it.' },
 ];
@@ -553,7 +553,7 @@ function RatingCheckGroup() {
 
   const shown = Object.values(steps);
   return (
-    <Group title="Rating check (UBAG: Sol rates Writing, Gemini hears and rates Speaking)">
+    <Group title="Rating check (ChatGPT 6 Sol on UBAG)">
       <div className="space-y-2">
         <div className="flex flex-wrap gap-2">
           {CHECK_STAGES.map((item) => (
@@ -571,7 +571,7 @@ function RatingCheckGroup() {
         </div>
         <p className="text-xs text-muted">
           Each button runs one real check through UBAG when you press it (never on a schedule). Speaking rates one approved
-          sample clip: Gemini on UBAG hears it and rates it. Writing is rated by ChatGPT 6 Sol.
+          sample clip: Gemini on UBAG listens and ChatGPT 6 Sol rates what it heard.
         </p>
         {error ? <InlineAlert variant="warning">{error}</InlineAlert> : null}
         {shown.length > 0 ? (

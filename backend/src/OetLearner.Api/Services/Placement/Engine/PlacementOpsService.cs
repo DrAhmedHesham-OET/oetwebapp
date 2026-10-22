@@ -559,7 +559,8 @@ public sealed class PlacementOpsService(
         // success rate of the zero-cost primary are both readable.
         (string Route, string Label, string Feature, string Provider)[] definitions =
         [
-            ("speaking_rate_ubag", "Speaking: Gemini hears and rates (UBAG)", AiFeatureCodes.PlacementSpeakingRate, PlacementRatingService.SpeakingProviderCode),
+            ("speaking_listen_ubag", "Speaking: Gemini listens (UBAG)", AiFeatureCodes.PlacementSpeakingListen, PlacementRatingService.SpeakingProviderCode),
+            ("speaking_rate_ubag", "Speaking: ChatGPT 6 Sol rates (UBAG)", AiFeatureCodes.PlacementSpeakingRate, PlacementRatingService.SpeakingProviderCode),
             ("speaking_audio_fallback", "Speaking: audio fallback (Gemini native)", AiFeatureCodes.PlacementSpeakingRate, PlacementRatingService.SpeakingAudioFallbackProviderCode),
             ("writing_ubag", "Writing: ChatGPT 6 Sol (UBAG)", AiFeatureCodes.PlacementWritingRate, PlacementRatingService.WritingProviderCode),
             ("writing_fallback", "Writing: DeepSeek V4.1 Flash (OpenCode)", AiFeatureCodes.PlacementWritingRate, PlacementRatingService.WritingFallbackProviderCode),
@@ -595,7 +596,7 @@ public sealed class PlacementOpsService(
         }
         var openCode = RouteOf("writing_fallback");
         var summary = new PlacementOpsRouteSummary(
-            Combined("speaking_rate_ubag"),
+            Combined("speaking_listen_ubag", "speaking_rate_ubag"),
             Combined("writing_ubag"),
             FallbackShare("writing_ubag", "writing_fallback"),
             FallbackShare("speaking_rate_ubag", "speaking_audio_fallback"),
