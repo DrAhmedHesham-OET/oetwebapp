@@ -1243,7 +1243,13 @@ export interface PlacementLiveCheck {
  * minute, so each stage is its own request. Admin click only; never automatic.
  */
 export async function runPlacementRatingLiveCheck(stage: PlacementLiveCheckStage): Promise<PlacementLiveCheck> {
-  const payload = await apiRequest<ApiRecord>(`/v1/admin/placement/rating/live-check?stage=${stage}`, { method: 'POST' });
+  // A Speaking stage is a real browser job (Gemini answers in 30-160 s), so the default 30 s timeout would abort it and a retry
+  // would start a SECOND job on the same provider session. One request, no retry, and a ceiling just under the proxy's 300 s.
+  const payload = await apiRequest<ApiRecord>(
+    `/v1/admin/placement/rating/live-check?stage=${stage}`,
+    { method: 'POST' },
+    { timeoutMs: 290_000, maxRetries: 0 },
+  );
   const root: ApiRecord = toSectionRecord(payload) ?? {};
   return {
     ok: toBooleanOrNull(root.ok) === true,
