@@ -50,6 +50,13 @@ public sealed partial class AiMonitoringService(
             logger.LogWarning("OCR live alerts could not be built ({Type}).", ex.GetType().Name);
         }
 
+        // A held handwritten letter waits for an admin and nothing else releases it, so its age is alerted on its own.
+        try { alerts.AddRange(await PaperHeldAlertsAsync(now, ct)); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Paper held-letter alert could not be built ({Type}).", ex.GetType().Name);
+        }
+
         try { alerts.AddRange((await BuildReviewerAsync("24h", since, now, false, ct)).Alerts); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -154,7 +154,7 @@ export function PaperStatusView({ attemptId }: { attemptId: string }) {
             })}
           </ol>
           {!isFinal && !needsReupload ? (
-            <p className="mt-4 text-xs text-muted">{t('writing.paperMode.status.leaveNote')}</p>
+            <p className="mt-4 text-xs text-muted">{t(current === 'verification_needed' ? 'writing.paperMode.status.leaveNoteHeld' : 'writing.paperMode.status.leaveNote')}</p>
           ) : null}
         </Card>
       ) : null}

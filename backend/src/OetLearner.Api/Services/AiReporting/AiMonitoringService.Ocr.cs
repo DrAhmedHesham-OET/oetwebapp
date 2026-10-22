@@ -211,6 +211,33 @@ public sealed partial class AiMonitoringService
             Sampled: processed.Count > sampleCap);
     }
 
+    private const string HeldRoute = "/admin/writing/paper";
+    private const int HeldWarnMinutes = 30;
+    private const int HeldCriticalMinutes = 120;
+
+    // A letter the gate held waits for an admin (approve, correct or re-upload); no sweep releases it, so the candidate
+    // would wait forever unnoticed. Age is measured from UpdatedAt, which processing sets the instant it holds the letter.
+    private async Task<IReadOnlyList<MonitoringAlert>> PaperHeldAlertsAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var cutoff = now.AddMinutes(-HeldWarnMinutes);
+        var waiting = await db.WritingPaperAttempts.AsNoTracking()
+            .Where(a => a.Status == WritingPaperStatuses.Held && a.UpdatedAt <= cutoff)
+            .OrderBy(a => a.UpdatedAt)
+            .Select(a => a.UpdatedAt)
+            .Take(1000)
+            .ToListAsync(ct);
+        if (waiting.Count == 0) return [];
+
+        var oldest = now - waiting[0];
+        var age = oldest.TotalMinutes >= 60 ? $"{(int)oldest.TotalHours} h {oldest.Minutes} min" : $"{(int)oldest.TotalMinutes} min";
+        return [new MonitoringAlert("paper_held_too_long",
+            oldest.TotalMinutes >= HeldCriticalMinutes ? "critical" : "warning",
+            "Handwritten letters waiting for verification",
+            $"{waiting.Count} Paper-Based letter(s) held for over {HeldWarnMinutes} minutes; the oldest has waited {age}. "
+            + "The candidate sees \"Verification needed\" until an admin approves, corrects or asks for a re-upload.",
+            HeldRoute)];
+    }
+
     private async Task<IReadOnlyList<MonitoringAlert>> OcrAlertsAsync(
         string window, DateTimeOffset start, long reads, long failures,
         IReadOnlyList<OcrProviderLine> providers, int submissions, decimal cost, CancellationToken ct)

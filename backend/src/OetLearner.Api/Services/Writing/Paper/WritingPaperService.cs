@@ -882,7 +882,9 @@ public sealed class WritingPaperService(
             case WritingPaperStatuses.ReadingHandwriting:
                 return ("reading_handwriting", "We are reading your handwriting.", "No action is needed.");
             case WritingPaperStatuses.Held:
-                return ("verification_needed", WritingPaperConfidenceGate.CandidateHoldMessage, "No action is needed. This page updates by itself.");
+                return ("verification_needed",
+                    WritingPaperConfidenceGate.CandidateHoldMessage + " This check can take longer than usual.",
+                    "No action is needed. Your pages are safe, and your assessment will open here as soon as it is ready.");
             case WritingPaperStatuses.NeedsReupload:
                 return ("needs_reupload",
                     attempt.StatusReason ?? "We could not read part of your page clearly. Please retake this photo before submitting.",
