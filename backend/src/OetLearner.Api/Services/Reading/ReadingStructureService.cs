@@ -1416,14 +1416,6 @@ public sealed class ReadingStructureService : IReadingStructureService
                 Message: "Reading rule R04.5 — short-answer marking must be strict; fuzzy_levenshtein_1 is forbidden. Switch the paper policy to trim_collapse_case_insensitive or exact.",
                 TargetId: paperId));
         }
-        if (resolvedPolicy is not null && resolvedPolicy.ShortAnswerAcceptSynonyms)
-        {
-            issues.Add(new(
-                Code: "short_answer_synonyms_paper_wide",
-                Severity: "warning",
-                Message: "Reading rule R04.6 — Part A short-answer and sentence-completion items must come word-for-word from the text. Paper-wide synonym acceptance increases the risk of false positives; prefer per-question accepted variants only.",
-                TargetId: paperId));
-        }
 
         // Phase 4 — every question must be Published before paper publish.
         // Anything else surfaces as a single warning per non-published item

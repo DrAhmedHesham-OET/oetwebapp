@@ -181,13 +181,15 @@ export default function AdminReadingGlobalPolicyPage() {
             onChange={(e) => setField('sentenceCompletionStrictness', e.target.value)}
           />
           <label className="flex items-center gap-2 col-span-2 text-sm">
+            {/* The paper's printed-key alternatives always earn credit (owner decision 23 Oct 2026, as in Listening): shown on and locked. */}
             <input
               type="checkbox"
               className="h-4 w-4 rounded border-border text-primary"
-              checked={formData.shortAnswerAcceptSynonyms}
-              onChange={(e) => setField('shortAnswerAcceptSynonyms', e.target.checked)}
+              checked
+              disabled
+              readOnly
             />
-            Accept authored short-answer variants (non-standard)
+            Accept the answer key&apos;s authored alternatives (always on; fuzzy matching and misspellings are never accepted)
           </label>
           <label className="flex items-center gap-2 col-span-2 text-sm">
             <input

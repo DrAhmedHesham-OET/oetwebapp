@@ -14,6 +14,7 @@ public sealed class ReadingReasoningWorker(
 {
     private static readonly TimeSpan BusyDelay = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan IdleDelay = TimeSpan.FromMinutes(45);
+    private static readonly TimeSpan FailureDelay = TimeSpan.FromMinutes(20);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -29,6 +30,9 @@ public sealed class ReadingReasoningWorker(
                 {
                     var report = await RunOnceAsync(stoppingToken);
                     if (report.Generated > 0 || report.Superseded > 0 || report.SourceReextractions > 0) delay = BusyDelay;
+                    // A pass that produced nothing but provider failures (a spent subscription window, a refused model) waits
+                    // longer before trying again instead of failing a handful of questions every two minutes.
+                    if (report.Failed > 0 && report.Validated == 0) delay = FailureDelay;
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
@@ -48,11 +52,14 @@ public sealed class ReadingReasoningWorker(
                 PaperId: null,
                 MaxQuestions: configuration.GetValue("Reading:Reasoning:MaxQuestionsPerPass", 400),
                 Budget: TimeSpan.FromMinutes(configuration.GetValue("Reading:Reasoning:BudgetMinutes", 40)),
-                MaxParallel: configuration.GetValue("Reading:Reasoning:MaxParallel", 8),
-                // The feature's default route (reading.explanation.v1) lands on the `anthropic` row, whose stored key Anthropic
-                // rejects (22 Oct 2026). The batch is pinned to a working paid row instead; set the key empty to use the default route.
-                Provider: configuration.GetValue("Reading:Reasoning:Provider", "openai-platform"),
-                Model: configuration.GetValue("Reading:Reasoning:Model", string.Empty)),
+                MaxParallel: configuration.GetValue("Reading:Reasoning:MaxParallel", 4),
+                // Owner decision 23 Oct 2026: the batch runs on the Claude subscription (the two Max accounts, spread by question)
+                // with Sonnet 5.5 at extra-high thinking. The feature's default route (reading.explanation.v1) lands on the
+                // `anthropic` API row, whose stored key Anthropic rejects, so the providers are always pinned.
+                Providers: configuration.GetValue("Reading:Reasoning:Providers", "writing-claude-sub,writing-claude-sub-2")
+                    .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries),
+                Model: configuration.GetValue("Reading:Reasoning:Model", "claude-sonnet-5-5"),
+                ThinkingEffort: configuration.GetValue("Reading:Reasoning:ThinkingEffort", "xhigh")),
             ct);
         if (report.Generated > 0 || report.Superseded > 0 || report.SourceReextractions > 0)
         {

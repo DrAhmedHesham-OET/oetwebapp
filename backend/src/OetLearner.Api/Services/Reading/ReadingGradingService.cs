@@ -860,6 +860,13 @@ public sealed class ReadingGradingService(
         return (ok, ok ? q.Points : 0);
     }
 
+    /// <summary>
+    /// Authored accepted answers (the printed key's alternatives) always earn full credit (owner decision 23 Oct 2026, as in
+    /// Listening). The captured <c>ShortAnswerAcceptSynonyms</c> flag no longer switches them off; fuzzy matching, unlisted
+    /// synonyms and genuine misspellings are still refused.
+    /// </summary>
+    private static bool AcceptsAuthoredVariants(ReadingResolvedPolicy policy) => true;
+
     private static (bool, int) GradeStrictTextAnswer(ReadingQuestion q, ReadingAnswer a, ReadingResolvedPolicy policy)
     {
         var correct = ParseJsonString(q.CorrectAnswerJson);
@@ -872,7 +879,7 @@ public sealed class ReadingGradingService(
         // additional accepted answers, and the owner policy controls whether
         // those variants are active for this attempt.
         var candidates = new List<string> { correct };
-        if (policy.ShortAnswerAcceptSynonyms)
+        if (AcceptsAuthoredVariants(policy))
         {
             ParseLabeledSynonyms(q.AcceptedSynonymsJson, out var globalSynonyms, out _);
             if (globalSynonyms is not null)
@@ -902,7 +909,7 @@ public sealed class ReadingGradingService(
         catch (JsonException) { user = a.UserAnswerJson ?? ""; }
 
         var candidates = new List<string> { correct };
-        if (policy.ShortAnswerAcceptSynonyms && !string.IsNullOrWhiteSpace(q.AcceptedSynonymsJson))
+        if (AcceptsAuthoredVariants(policy) && !string.IsNullOrWhiteSpace(q.AcceptedSynonymsJson))
         {
             try
             {
@@ -929,7 +936,7 @@ public sealed class ReadingGradingService(
         ReadingAnswer a,
         ReadingResolvedPolicy policy)
     {
-        if (!policy.ShortAnswerAcceptSynonyms
+        if (!AcceptsAuthoredVariants(policy)
             || q.QuestionType is not (ReadingQuestionType.ShortAnswer
                 or ReadingQuestionType.SentenceCompletion
                 or ReadingQuestionType.FillInBlank

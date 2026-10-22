@@ -31,8 +31,21 @@ public sealed record ReadingReasoningRunOptions(
     TimeSpan Budget,
     int MaxParallel,
     bool RetryFlagged = false,
-    string? Provider = null,
-    string? Model = null);
+    IReadOnlyList<string>? Providers = null,
+    string? Model = null,
+    string? ThinkingEffort = null)
+{
+    /// <summary>Spreads the questions over the configured providers (the two Claude Max accounts) by a stable hash of the question id.</summary>
+    public string ProviderFor(string questionId)
+    {
+        if (Providers is not { Count: > 0 }) return string.Empty;
+        var sum = 0;
+        foreach (var ch in questionId) sum = unchecked(sum * 31 + ch);
+        return Providers[(int)((uint)sum % (uint)Providers.Count)];
+    }
+
+    public bool UsesThinking => !string.IsNullOrWhiteSpace(ThinkingEffort);
+}
 
 public sealed record ReadingReasoningRunReport(
     int PapersChecked,
@@ -425,10 +438,13 @@ public sealed class ReadingReasoningService(
             {
                 Prompt = prompt,
                 UserInput = ReadingReasoningPrompts.BuildGenerationPrompt(brief, item.Source.Text, item.RetryHint),
-                Provider = options.Provider ?? string.Empty,
+                Provider = options.ProviderFor(item.QuestionId),
                 Model = options.Model ?? string.Empty,
                 Temperature = 0.1,
-                MaxTokens = 3000,
+                // Thinking tokens count against max_tokens, so extended thinking gets ample room.
+                MaxTokens = options.UsesThinking ? 32_000 : 3000,
+                EnableExtendedThinking = options.UsesThinking,
+                ThinkingEffort = options.ThinkingEffort,
                 FeatureCode = AiFeatureCodes.ReadingExplanation,
                 PromptTemplateId = ReadingReasoningPrompts.GenerateTemplateId,
             }, ct);
@@ -517,10 +533,13 @@ public sealed class ReadingReasoningService(
             {
                 Prompt = prompt,
                 UserInput = ReadingReasoningPrompts.BuildSupportPrompt(brief, draft),
-                Provider = options.Provider ?? string.Empty,
+                Provider = options.ProviderFor(brief.QuestionId),
                 Model = options.Model ?? string.Empty,
                 Temperature = 0,
-                MaxTokens = 600,
+                MaxTokens = options.UsesThinking ? 8000 : 600,
+                EnableExtendedThinking = options.UsesThinking,
+                // A one-line blind choice needs less depth than writing the reasoning.
+                ThinkingEffort = options.UsesThinking ? "high" : null,
                 FeatureCode = AiFeatureCodes.ReadingExplanation,
                 PromptTemplateId = ReadingReasoningPrompts.SupportTemplateId,
             }, ct);
