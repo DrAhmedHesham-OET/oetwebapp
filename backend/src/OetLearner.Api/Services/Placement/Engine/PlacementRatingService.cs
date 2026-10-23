@@ -2641,11 +2641,16 @@ public sealed class PlacementRatingService(
     private static string TaggedHash(string hash, string tag) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hash + "|" + tag)));
 
-    private static string BuildResourceId(string? sessionId, string? taskId)
+    /// <summary>"plc:" + 16 hex characters: the same for every call (and every retry) of one session task, so the operations
+    /// report can find a task's calls from the stored session.</summary>
+    internal static string ResourcePrefix(string? sessionId, string? taskId)
     {
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes((sessionId ?? string.Empty) + "|" + (taskId ?? string.Empty))));
-        return "plc:" + key.Substring(0, 16) + ":" + Guid.NewGuid().ToString("N").Substring(0, 12);
+        return "plc:" + key.Substring(0, 16);
     }
+
+    private static string BuildResourceId(string? sessionId, string? taskId) =>
+        ResourcePrefix(sessionId, taskId) + ":" + Guid.NewGuid().ToString("N").Substring(0, 12);
 
     /// <summary>The container is read from the bytes, never trusted from the client.</summary>
     private static string ResolveAudioMime(byte[] audio, string? claimedMime)

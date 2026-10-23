@@ -510,6 +510,66 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
               </table>
             </div>
           ) : null}
+          {tracking.recentAttempts.length > 0 ? (
+            <div className="space-y-1.5">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">Recent attempts, task by task</h4>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[820px] border-collapse text-sm">
+                  <caption className="sr-only">Models, fallback, latency and saved result for the most recent placement attempts</caption>
+                  <thead>
+                    <tr className="border-b border-border text-left text-xs text-muted">
+                      <th scope="col" className="py-1.5 pr-3 font-medium">Attempt · task</th>
+                      <th scope="col" className="px-2 py-1.5 font-medium">Status</th>
+                      <th scope="col" className="px-2 py-1.5 font-medium">Rated by</th>
+                      <th scope="col" className="px-2 py-1.5 font-medium">Fallback used</th>
+                      <th scope="col" className="px-2 py-1.5 font-medium">Failed calls</th>
+                      <th scope="col" className="px-2 py-1.5 font-medium">Time to rating</th>
+                      <th scope="col" className="py-1.5 pl-2 font-medium">Result saved</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tracking.recentAttempts.map((trace) => (
+                      <tr key={`${trace.sessionRef}-${trace.taskRef}`} className="border-b border-border align-top last:border-0">
+                        <td className="py-1.5 pr-3 text-muted">
+                          <span className="font-mono text-xs">{trace.sessionRef}</span> · {trace.module} · {trace.taskRef}
+                          <span className="block text-xs">Started {formatTime(trace.startedAt)}</span>
+                          {trace.calls.length > 0 ? (
+                            <details className="mt-1 text-xs">
+                              <summary className="cursor-pointer text-navy">Every call ({trace.calls.length})</summary>
+                              <ul className="mt-1 space-y-0.5">
+                                {trace.calls.map((call, index) => (
+                                  <li key={`${call.at}-${index}`}>
+                                    {formatTime(call.at)} · {call.step} · {call.model ?? NO_VALUE} ·{' '}
+                                    {call.succeeded ? 'ok' : `failed (${call.errorCode ?? 'unknown'})`} ·{' '}
+                                    {call.latencyMs === null ? NO_VALUE : formatDuration(call.latencyMs / 1000)}
+                                  </li>
+                                ))}
+                              </ul>
+                            </details>
+                          ) : (
+                            <span className="block text-xs">No provider call recorded yet.</span>
+                          )}
+                        </td>
+                        <td className="px-2 py-1.5 font-medium text-navy">
+                          {trace.outcome === 'rated' ? 'Rated' : trace.outcome === 'sent_to_person' ? 'Sent to a person' : trace.outcome === 'waiting' ? 'Waiting for retry' : 'Pending'}
+                        </td>
+                        <td className="px-2 py-1.5 text-muted">{trace.ratedBy ?? NO_VALUE}</td>
+                        <td className={`px-2 py-1.5 ${trace.fallbackUsed ? 'font-medium text-warning-strong' : 'text-muted'}`}>{trace.fallbackUsed ? 'Yes' : 'No'}</td>
+                        <td className={`px-2 py-1.5 tabular-nums ${trace.failedCalls > 0 ? 'font-medium text-warning-strong' : 'text-muted'}`}>{trace.failedCalls}</td>
+                        <td className="px-2 py-1.5 tabular-nums text-muted">{formatDuration(trace.assessmentSeconds)}</td>
+                        <td className="py-1.5 pl-2 text-muted">{trace.resultSaved ?? 'Not yet'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs text-muted">
+                The listener is the first call of a Speaking task (MiMo V2.6 Flash, backup MiMo V2.5); the rater is DeepSeek V4.1 Flash;
+                the second rater (GLM-5.3 Flash) appears only when DeepSeek failed. The saved result appears once the candidate has opened
+                the finished result.
+              </p>
+            </div>
+          ) : null}
           <CountList title="Failures by reason (30 days)" counts={tracking.failuresByReason30d} limit={8} />
           {tracking.recentFailures.length === 0 ? (
             <p className="flex items-center gap-2 text-sm text-success-strong">

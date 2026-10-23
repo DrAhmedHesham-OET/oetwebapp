@@ -85,7 +85,27 @@ public sealed record PlacementOpsTracking(
     string? LastSuccessAt,
     IReadOnlyList<PlacementOpsRequestFailure> RecentFailures,
     IReadOnlyList<PlacementOpsRouteStat> Routes,
-    PlacementOpsRouteSummary Summary);
+    PlacementOpsRouteSummary Summary,
+    IReadOnlyList<PlacementOpsAttemptTrace>? RecentAttempts = null);
+
+/// <summary>One provider call of a scored task: which step it was, the model that served it, how it ended and how long it took.</summary>
+public sealed record PlacementOpsAttemptCall(string At, string Step, string? Model, bool Succeeded, string? ErrorCode, int LatencyMs);
+
+/// <summary>One submitted Speaking or Writing task of a recent attempt, end to end: the calls that were made for it (listener, rater,
+/// second rater, quick retries and the 15-minute retries), what the stored rating says, and whether the final result is saved.</summary>
+public sealed record PlacementOpsAttemptTrace(
+    string SessionRef,
+    string StartedAt,
+    string Module,
+    string TaskRef,
+    string? SubmittedAt,
+    string Outcome,
+    string? RatedBy,
+    double? AssessmentSeconds,
+    int FailedCalls,
+    bool FallbackUsed,
+    string? ResultSaved,
+    IReadOnlyList<PlacementOpsAttemptCall> Calls);
 
 /// <summary>One provider route (a feature on a provider): its calls, success rate, latency, tokens and cost.</summary>
 public sealed record PlacementOpsRouteStat(
@@ -232,7 +252,7 @@ public sealed class PlacementOpsService(
         var processing = BuildProcessing(sessions, flags, now);
         var traffic = BuildTraffic(sessions, now);
         var cost = await BuildCostAsync(sessions, now, ct);
-        var tracking = await BuildTrackingAsync(now, ct);
+        var tracking = (await BuildTrackingAsync(now, ct)) with { RecentAttempts = await BuildAttemptTracesAsync(sessions, ct) };
         var alerts = BuildAlerts(truth, processing, traffic, cost, tracking, now);
 
         return new PlacementOpsSnapshot(now.ToString("o", CultureInfo.InvariantCulture), truth, processing, traffic, cost, tracking, alerts);
@@ -673,6 +693,127 @@ public sealed class PlacementOpsService(
                 .ToList(),
             Routes: routeStats,
             Summary: summary);
+    }
+
+    // ── Per-attempt trace (owner order 2026-10-23: verify one real attempt end to end) ──
+
+    private const int RecentAttemptSessions = 5;
+
+    // A placement operation's resource id is "plc:" + 16 hex (session and task) + ":" + 12 hex + a step suffix:
+    // "-l1"/"-l2" the listener and its backup, "-g" the second rater (Writing: "-f-g"), "-r2" the quick retry of any of them.
+    private const int ResourceIdBaseLength = 33;
+
+    private static string AttemptStepOf(string feature, string suffix)
+    {
+        var quickRetry = suffix.EndsWith("-r2", StringComparison.Ordinal);
+        var tag = quickRetry ? suffix[..^3] : suffix;
+        var step = feature == AiFeatureCodes.PlacementSpeakingListen
+            ? (tag == "-l2" ? "Listener (backup model)" : "Listener")
+            : (tag.EndsWith("-g", StringComparison.Ordinal) ? "Second rater" : "Rater");
+        return quickRetry ? step + ", quick retry" : step;
+    }
+
+    /// <summary>The last few attempts, one row per submitted task. Unreadable usage data must never break the report, so a failure here
+    /// yields an empty list.</summary>
+    private async Task<IReadOnlyList<PlacementOpsAttemptTrace>> BuildAttemptTracesAsync(
+        IReadOnlyList<PlacementSessionState> sessions, CancellationToken ct)
+    {
+        try
+        {
+            var recent = sessions
+                .Where(s => s.SpkState.SubmittedTasks.Count + s.WrtState.SubmittedTasks.Count > 0)
+                .OrderByDescending(s => s.CreatedAt, StringComparer.Ordinal)
+                .Take(RecentAttemptSessions)
+                .ToList();
+            if (recent.Count == 0) return [];
+
+            var sessionIds = recent.Select(s => s.SessionId).ToList();
+            var savedStatus = (await db.PlacementResults.AsNoTracking()
+                    .Where(r => sessionIds.Contains(r.SessionId))
+                    .Select(r => new { r.SessionId, r.Status })
+                    .ToListAsync(ct))
+                .GroupBy(r => r.SessionId)
+                .ToDictionary(g => g.Key, g => g.First().Status, StringComparer.Ordinal);
+
+            var oldest = recent.Min(s => TryParse(s.CreatedAt, out var created) ? created : DateTimeOffset.MinValue);
+            var usage = await db.AiUsageRecords.AsNoTracking()
+                .Where(r => r.CreatedAt >= oldest && r.OperationId != null
+                    && (r.FeatureCode == AiFeatureCodes.PlacementSpeakingRate
+                        || r.FeatureCode == AiFeatureCodes.PlacementSpeakingListen
+                        || r.FeatureCode == AiFeatureCodes.PlacementWritingRate))
+                .Select(r => new { r.OperationId, r.FeatureCode, r.Model, r.CreatedAt, r.Outcome, r.ErrorCode, r.LatencyMs })
+                .ToListAsync(ct);
+            var operationIds = usage.Select(r => r.OperationId!).Distinct().ToList();
+            var resourceByOperation = await db.AiOperations.AsNoTracking()
+                .Where(o => operationIds.Contains(o.Id) && o.ResourceId != null)
+                .Select(o => new { o.Id, o.ResourceId })
+                .ToDictionaryAsync(o => o.Id, o => o.ResourceId!, ct);
+
+            var callsByTask = new Dictionary<string, List<(DateTimeOffset At, PlacementOpsAttemptCall Call)>>(StringComparer.Ordinal);
+            foreach (var row in usage)
+            {
+                if (!resourceByOperation.TryGetValue(row.OperationId!, out var resourceId)
+                    || resourceId.Length < ResourceIdBaseLength || !resourceId.StartsWith("plc:", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                var key = resourceId[..20];
+                if (!callsByTask.TryGetValue(key, out var list)) callsByTask[key] = list = new();
+                list.Add((row.CreatedAt, new PlacementOpsAttemptCall(
+                    row.CreatedAt.ToString("o", CultureInfo.InvariantCulture),
+                    AttemptStepOf(row.FeatureCode, resourceId[ResourceIdBaseLength..]),
+                    row.Model,
+                    row.Outcome == AiCallOutcome.Success,
+                    row.Outcome == AiCallOutcome.Success ? null : (string.IsNullOrWhiteSpace(row.ErrorCode) ? "unknown" : row.ErrorCode),
+                    row.LatencyMs)));
+            }
+
+            var traces = new List<PlacementOpsAttemptTrace>();
+            foreach (var session in recent)
+            {
+                foreach (var state in ProductiveStates(session))
+                {
+                    foreach (var taskId in state.SubmittedTasks.OrderBy(t => t, StringComparer.Ordinal))
+                    {
+                        state.TaskMeta.TryGetValue(taskId, out var meta);
+                        var calls = callsByTask.TryGetValue(PlacementRatingService.ResourcePrefix(session.SessionId, taskId), out var found)
+                            ? found.OrderBy(c => c.At).Select(c => c.Call).ToList()
+                            : new List<PlacementOpsAttemptCall>();
+                        var live = state.Ratings
+                            .Where(r => string.Equals(r.TaskId, taskId, StringComparison.Ordinal) && r.SupersededBy == null)
+                            .OrderByDescending(r => r.CreatedAt, StringComparer.Ordinal)
+                            .FirstOrDefault();
+
+                        var outcome = live is null
+                            ? (string.IsNullOrEmpty(meta?.NextRatingAttemptAt) ? "pending" : "waiting")
+                            : live.Rater == "pending_review" || !live.Usable || live.HumanReviewStatus == "queued" ? "sent_to_person" : "rated";
+                        double? seconds = live is not null && TryParse(live.CreatedAt, out var ratedAt) && TryParse(meta?.SubmittedAt, out var submittedAt) && ratedAt >= submittedAt
+                            ? Math.Round((ratedAt - submittedAt).TotalSeconds)
+                            : null;
+
+                        traces.Add(new PlacementOpsAttemptTrace(
+                            session.SessionId.Length > 8 ? session.SessionId[..8] : session.SessionId,
+                            session.CreatedAt,
+                            state.Module,
+                            taskId,
+                            meta?.SubmittedAt,
+                            outcome,
+                            live is null ? null : live.Rater == "ai" ? (live.Model ?? "ai") : live.Rater,
+                            seconds,
+                            calls.Count(c => !c.Succeeded),
+                            calls.Any(c => c.Step.StartsWith("Second rater", StringComparison.Ordinal) || c.Step.StartsWith("Listener (backup", StringComparison.Ordinal)),
+                            savedStatus.GetValueOrDefault(session.SessionId),
+                            calls));
+                    }
+                }
+            }
+            return traces;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Placement ops: the per-attempt trace could not be built.");
+            return [];
+        }
     }
 
     // ── Alert rules (closure specification, section 18.3) ────────────────────

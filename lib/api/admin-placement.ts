@@ -988,6 +988,37 @@ export interface PlacementOpsTracking {
   /** Per provider route: calls, success rate, latency, tokens and cost. */
   routes: PlacementOpsRouteStat[];
   summary: PlacementOpsRouteSummary | null;
+  /** The last few attempts, one row per submitted Speaking/Writing task, with every provider call made for it. */
+  recentAttempts: PlacementOpsAttemptTrace[];
+}
+
+/** One provider call of a scored task. */
+export interface PlacementOpsAttemptCall {
+  at: string;
+  /** 'Listener', 'Listener (backup model)', 'Rater', 'Second rater', each optionally ', quick retry'. */
+  step: string;
+  model: string | null;
+  succeeded: boolean;
+  errorCode: string | null;
+  latencyMs: number | null;
+}
+
+export interface PlacementOpsAttemptTrace {
+  sessionRef: string;
+  startedAt: string;
+  module: string;
+  taskRef: string;
+  submittedAt: string | null;
+  /** 'rated' | 'sent_to_person' | 'waiting' | 'pending'. */
+  outcome: string;
+  /** The model that made the stored rating, or 'human' / 'pending_review'. */
+  ratedBy: string | null;
+  assessmentSeconds: number | null;
+  failedCalls: number;
+  fallbackUsed: boolean;
+  /** Status of the saved final result of the session ('completed' | 'partial'); null when none is saved yet. */
+  resultSaved: string | null;
+  calls: PlacementOpsAttemptCall[];
 }
 
 export interface PlacementOpsRouteStat {
@@ -1177,6 +1208,27 @@ function toOpsTracking(row: ApiRecord): PlacementOpsTracking {
       openCodeCostUsd30d: toNumberOrNull(summary.openCodeCostUsd30d),
       openCodeCalls24h: toNumberOrNull(summary.openCodeCalls24h),
     } : null)(toSectionRecord(row.summary)),
+    recentAttempts: toRecordRows(row.recentAttempts).map((trace) => ({
+      sessionRef: toText(trace.sessionRef),
+      startedAt: toText(trace.startedAt),
+      module: toText(trace.module),
+      taskRef: toText(trace.taskRef),
+      submittedAt: toNullableString(trace.submittedAt),
+      outcome: toText(trace.outcome),
+      ratedBy: toNullableString(trace.ratedBy),
+      assessmentSeconds: toNumberOrNull(trace.assessmentSeconds),
+      failedCalls: toNumberOrNull(trace.failedCalls) ?? 0,
+      fallbackUsed: toBooleanOrNull(trace.fallbackUsed) ?? false,
+      resultSaved: toNullableString(trace.resultSaved),
+      calls: toRecordRows(trace.calls).map((call) => ({
+        at: toText(call.at),
+        step: toText(call.step),
+        model: toNullableString(call.model),
+        succeeded: toBooleanOrNull(call.succeeded) ?? false,
+        errorCode: toNullableString(call.errorCode),
+        latencyMs: toNumberOrNull(call.latencyMs),
+      })),
+    })),
   };
 }
 
