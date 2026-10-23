@@ -29,7 +29,10 @@ provider/account list, limit, budget, interval, exclusion list, threshold and ro
   knob "for later", and do not read a new `IConfiguration` key or hard-code a number an owner could want to change.
 - **What is not a knob:** secrets stay in the encrypted credential stores (still managed from the admin UI), and a hard owner
   rule that forbids a value (for example no AI token quotas) is enforced by code and has no field. Everything else gets one.
-- Existing code-only knobs are backlog: convert them when you touch the file, and never copy the pattern.
+- Existing code-only knobs are backlog (`docs/ADMIN-CONFIGURABILITY-BACKLOG.md`, converted in waves): convert them when you
+  touch the file, and never copy the pattern. **Enforced mechanically:** `scripts/admin/verify-admin-configurable.mjs` (run
+  by `pnpm run ship:gate`) fails on any NEW `IConfiguration`/env read; the legacy reads are frozen in
+  `scripts/admin/admin-configurable-baseline.json`, which only shrinks (remove an entry in the same commit that converts it).
 
 ## Mandatory accelerated baseline (owner directive 2026-10-04; no deviations)
 

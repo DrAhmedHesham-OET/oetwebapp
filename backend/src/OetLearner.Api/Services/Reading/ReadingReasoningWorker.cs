@@ -28,7 +28,7 @@ public sealed class ReadingReasoningWorker(
             var delay = IdleDelay;
             try
             {
-                if (configuration.GetValue("Reading:Reasoning:Enabled", true) && await AdminEnabledAsync(stoppingToken))
+                if (await AdminEnabledAsync(stoppingToken))
                 {
                     var report = await RunOnceAsync(stoppingToken);
                     if (report.Generated > 0 || report.Superseded > 0 || report.SourceReextractions > 0) delay = BusyDelay;

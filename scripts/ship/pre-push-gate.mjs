@@ -540,6 +540,15 @@ async function main(argv) {
     process.exit(1);
   }
 
+  // Owner directive 2026-10-23: every backend tunable is admin-panel configurable, so no NEW code-only config/env read.
+  const { adminConfigurableFailures } = await import('../admin/verify-admin-configurable.mjs');
+  const configurableFailures = adminConfigurableFailures(root);
+  for (const failure of configurableFailures) console.error(`admin-configurable: ${failure}`);
+  if (configurableFailures.length) {
+    console.error('ship-gate FAILED (admin configurable) - add the setting to the admin panel, not to config/env');
+    process.exit(1);
+  }
+
   // Agent domain maps: every path a map points at exists, so no agent follows a stale map.
   const { agentMapFailures } = await import('../agent/verify-agent-maps.mjs');
   const mapFailures = agentMapFailures(root);
