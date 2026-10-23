@@ -3,9 +3,9 @@
 Session: readiness-progress-dashboard-facts
 Goal: Deliver the 22 Oct 2026 brief "Readiness & Progress: fix the facts first": one performance source of truth, readiness as an evidence status (no gauge, no fixed 70%, no 5% probability), one Daily Learning Streak, fresh results everywhere, a minimal Dashboard and a useful Progress page, and the live "Improve Your OET Practice" offer card.
 Mode: verify
-Updated: 2026-10-23T12:00:00Z
-Branch: feat/readiness-progress
-HEAD: 9afdcc530
+Updated: 2026-10-23T13:00:00Z
+Branch: main
+HEAD: c1c4ed449
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -61,12 +61,13 @@ Owner brief `OET_Readiness_Progress_Dashboard_Fixes_Short_Brief.pdf` (22 Oct 202
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
-| ship-gate | pnpm run ship:gate | local:ship:gate | NOT RUN |
-| build | build-images.yml | NOT RUN | NOT RUN |
-| deploy | production-deploy.yml | NOT RUN | NOT RUN |
+| ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
+| build (c1c4ed449) | build-images.yml | 39880667703 | PASS |
+| deploy (c1c4ed449) | production-deploy.yml | 39881340405 | PASS |
 
 ## Blockers
 
+- Live proof: web, API ready and live all report `x-oet-release c1c4ed449`, blue slot, serving image OK; `/v1/me/performance`, `/v1/me/practice-offers` and `/v1/readiness` answer 401 unauthenticated (routes exist), the retired `/v1/readiness/forecast` and `/v1/learner/readiness/risk` answer 404. The push-to-live time was 571 s against the 300 s target (pipeline timing, no gate skipped).
 - Not tested - owner QA. Acceptance 01-05 need real test accounts (historical reconciliation via `GET /v1/admin/readiness/learners/{userId}/performance`, streak across days and time zones, offers and checkout). Before/after screenshots and the learner smoke test need the owner's sign-in; the agent never types credentials.
 
 ## Next action

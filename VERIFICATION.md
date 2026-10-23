@@ -6,6 +6,11 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10-23 01:01 | CI triage | CI triage | 39881573756 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | c1c4ed449 |
+| 2026-10-23 00:59 | CI triage | CI triage | 39881340401 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | c1c4ed449 |
+| 2026-10-23 00:59 | Deploy production | Deploy production | 39881340405 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | c1c4ed449 |
+| 2026-10-23 00:52 | Speaking Module CI | Speaking Module CI | 39880667708 | migrations-check=success secrets-scan=success | SUCCESS | c1c4ed449 |
+| 2026-10-23 00:52 | Build images | Build images | 39880667703 | Deployment contract guards=success Detect what changed=success Syntax gate (seconds)=success Typecheck + lint=success build-api=success Retag unchanged db-backup=success Retag unchanged agent-gateway=success build-web=success build-backup=skipped build-agent-gateway=skipped Publish verified release provenance=success | SUCCESS | c1c4ed449 |
 | 2026-10-22 23:46 | Build images | Build images | 39873966017 | Typecheck + lint=success Deployment contract guards=success Syntax gate (seconds)=success Detect what changed=success build-web=success build-api=success Retag unchanged db-backup=success Retag unchanged agent-gateway=success build-backup=skipped build-agent-gateway=skipped Publish verified release provenance=success | SUCCESS | d84ff66b4 |
 | 2026-10-22 23:29 | Build images | Build images | 39872088882 | Syntax gate (seconds)=success Detect what changed=success Deployment contract guards=success Typecheck + lint=success Retag unchanged agent-gateway=success build-api=success Retag unchanged db-backup=success build-web=success build-agent-gateway=skipped build-backup=skipped Publish verified release provenance=success | SUCCESS | 9dcd2a0c3 |
 | 2026-10-22 22:49 | CI triage | CI triage | 39867659456 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 763fd887c |

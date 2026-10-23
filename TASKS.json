@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-23T12:00:00Z",
+  "updated": "2026-10-23T13:00:00Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -901,14 +901,16 @@
     {
       "id": "RPD-04",
       "title": "Ship: commit explicit paths, pnpm run ship, confirm Build images, Deploy production and live health for the SHA",
-      "status": "pending",
+      "status": "done",
       "owner": "readiness-progress",
       "blockedBy": [
         "RPD-02",
         "RPD-03"
       ],
       "verify": "pnpm run ship",
-      "evidence": [],
+      "evidence": [
+        "c1c4ed449 live: Build images 39880667703, Deploy production 39881340405; x-oet-release c1c4ed449 on web and API; not tested - owner QA"
+      ],
       "files": []
     }
   ]

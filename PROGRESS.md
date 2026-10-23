@@ -11,6 +11,13 @@ Last updated: 2026-10-22
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
 
+## Active checkpoint - Readiness, Progress and Dashboard: fix the facts first (2026-10-23)
+
+- Owner brief `OET_Readiness_Progress_Dashboard_Fixes_Short_Brief.pdf` (22 Oct 2026). Not tested - owner QA; compile proof is the Build images run for the SHA. Reference: `docs/READINESS-PROGRESS-DASHBOARD-2026-10-22.md`.
+- Root causes: Readiness and Progress read only the legacy Attempts/Evaluations tables (Listening, Reading, Writing, Speaking results live elsewhere), targets defaulted to a fixed 70 with a forecast probability, `EngagementService.UpdateStreakAsync` had no caller (three streak pipelines, three numbers), and nothing expired the 24 h readiness snapshot on grading.
+- Shipped: one performance service (`GET /v1/me/performance`) for Dashboard, Progress, Readiness, Study Plan summary and Sami; readiness as Target met / Below target / Insufficient evidence (gauge, 70%, probability, forecast endpoints retired); one derived Daily Learning Streak in the saved time zone; live no-store views plus snapshot expiry on grading; minimal Dashboard with My OET Performance and the live "Improve Your OET Practice" card; Progress rewritten with the Weekly Study Recommendation; admin reconciliation endpoint `GET /v1/admin/readiness/learners/{userId}/performance`.
+- Live: `c1c4ed449` (Build images 39880667703, Deploy production 39881340405; web and API report `x-oet-release c1c4ed449`, blue slot). Open: owner QA of acceptance 01-05 and the before/after screenshots (need the owner sign-in).
+
 ## Active checkpoint - Reading post-submission review: part-scoped results, Source Evidence & Reasoning (2026-10-22)
 
 - Owner brief `OET_Reading_Review_Fixes_With_Video_Screenshots.pdf` (21 Oct 2026). Not tested - owner QA; compile proof is the Build images run for the SHA. Reference: `docs/READING-REVIEW-FIX-2026-10-22.md`.
