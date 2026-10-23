@@ -759,6 +759,7 @@ export async function fetchPlacementHistory(): Promise<PlacementHistoryItem[]> {
     return {
       id: String(row.id ?? ''),
       sessionId: String(row.sessionId ?? ''),
+      methodVersion: asString(row.methodVersion),
       rulesetVersion: String(row.rulesetVersion ?? 'unknown'),
       status,
       createdAt: String(row.createdAt ?? ''),
