@@ -11,6 +11,14 @@ Last updated: 2026-10-23
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
 
+## Active checkpoint - Reading completion round: coverage by part, controlled re-mark, mixed-PDF read, Max guard (2026-10-23)
+
+- Owner reply of 23 Oct 2026; report: `docs/READING-COMPLETION-REPORT-2026-10-23.md` (figures read from production with the owner's sign-in; appendices list papers and question numbers). Not tested - owner QA; compile proof is the Build images runs below.
+- Production 16:48 UTC: 2,928 of 3,310 questions validated (A 1,401/1,580, B 407/474, C 1,120/1,256), 354 held (212 passage missing from the PDF on 63 paper-parts, 75 key conflicts, 67 failed a check), 28 not generated; backfill continues in the ai-worker on the two Max accounts. Re-mark: 66 attempts, 110 marks, 0 outstanding.
+- Fixed: mixed PDFs read page by page; OCR outage retried; failed calls retryable (resource slot); blank provider list no longer falls through to the paid API; Max usage guard; held drafts re-checked without a model call across the library; widened answer check (a regex bug in the first version was found by reading production and fixed in 3b47d0d86); valid answers kept when a text is replaced; Reading mock results no longer send the legacy explanation.
+- Releases (Build images / Deploy production): 88be718fe 39963568531 / 39964957686; 9f6db2208 39967101542 / 39967914564; b01931d4b 39968493751 / 39969352578; 91918e04a 39978608247 / 39979400774; 3b47d0d86 39987203412 / 39987837452.
+- Open (owner): source PDFs for Atlas 16/17/18 Part B and C, Anna Hartford 2 Part A and the other gaps; garbled Nova keys (Nova 2-5); 75 key conflicts; per-account Max usage estimates on AI Pipelines.
+
 ## Active checkpoint - AI cost and reliability: Voyage waste, provider failures, reviewer health, report accuracy (2026-10-23)
 
 - Owner order of 23 Oct 2026 (Voyage ~30,000 calls and $9.3/day; Gemini 64% failed; Anthropic API 26/26 failed; Writing reviewer 1 of 5). Not tested - owner QA; compile proof is the Build images run for the SHA. Reference: `docs/ops/VOYAGE-EMBEDDINGS.md`, `docs/ops/AI-COST-RELIABILITY-2026-10-23.md`.
