@@ -338,6 +338,10 @@ if (flag('reviewer-health')) {
     const key = `${r.outcome}/${r.errorCode ?? '-'}`;
     tally[key] = (tally[key] ?? 0) + 1;
   }
+  // Why a Speaking grade left the paid API step: its failed calls, newest first (codes and short messages only).
+  const apiGrade = await ai('/usage?featureCode=speaking.grade&providerId=anthropic&pageSize=100');
+  const apiFailed = (apiGrade.json?.rows ?? []).filter((r) => r.outcome !== 'Success');
+  out.push(`paid API Speaking grade failures (HTTP ${apiGrade.status}, ${apiFailed.length} of ${(apiGrade.json?.rows ?? []).length} newest): ${cut(apiFailed.slice(0, 12).map((r) => ({ at: r.createdAt, outcome: r.outcome, errorCode: r.errorCode, errorMessage: String(r.errorMessage ?? '').slice(0, 160), latencyMs: r.latencyMs, learner: Boolean(r.userId) })), 3000)}`);
   out.push(`Codex review usage rows (HTTP ${usage.status}, ${usageRows.length} newest): ${cut(tally)}; newest: ${cut(usageRows.slice(0, 3).map((r) => ({ at: r.createdAt, outcome: r.outcome, errorCode: r.errorCode, errorMessage: String(r.errorMessage ?? '').slice(0, 120), latencyMs: r.latencyMs })), 900)}`);
 
   const queue = await ai('/reviewer-queue');
