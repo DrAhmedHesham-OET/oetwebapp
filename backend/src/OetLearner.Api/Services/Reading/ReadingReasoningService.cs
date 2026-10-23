@@ -353,6 +353,17 @@ public sealed class ReadingReasoningService(
             .Select(p => p.ExtractedTextJson)
             .SingleOrDefaultAsync(ct) ?? "{}";
 
+        // Questions the model said the stored paper text cannot answer: a mixed PDF (typed question pages, scanned passages) was
+        // stored from its typed pages only, so the passages were never read.
+        var heldIncomplete = (await db.ReadingQuestionReasonings.AsNoTracking()
+                .Where(r => r.PaperId == paper.Id
+                    && r.Status == ReadingReasoningStatus.NeedsReview
+                    && r.StatusReason == "source_text_incomplete")
+                .Select(r => r.ReadingQuestionId)
+                .Distinct()
+                .ToListAsync(ct))
+            .ToHashSet(StringComparer.Ordinal);
+
         var sources = new Dictionary<string, PartSource?>(StringComparer.Ordinal);
         foreach (var part in parts)
         {
@@ -361,13 +372,18 @@ public sealed class ReadingReasoningService(
             if (asset is null) { sources[code] = null; continue; }
 
             var text = ReadAssetText(blob, asset.Id);
-            if (Tokens(text) < MinimumSourceTokens && await ShouldRereadAsync(asset.Id, ct))
+            var existingTokens = Tokens(text);
+            // A scan whose text layer held only a watermark was cached as "text" once and never read again, and so was a mixed
+            // PDF. Read the PDF page by page (OCR for pages with no real text), once per PDF and reason; the better text
+            // (longer than the cached one) replaces it.
+            var rereadAction = existingTokens < MinimumSourceTokens
+                ? SourceRereadAction
+                : part.Questions.Any(q => heldIncomplete.Contains(q.Id)) ? PagesRereadAction : null;
+            if (rereadAction is not null && await ShouldRereadAsync(asset.Id, rereadAction, ct))
             {
-                // A scan whose text layer held only a watermark was cached as "text" once and never read again. Read this one
-                // PDF page by page (OCR for pages with no real text), once per PDF; the better text replaces the cached one.
                 counters.Reextractions++;
-                var reread = await RereadSourcePdfAsync(paper.Id, asset.Id, ct);
-                if (reread is not null && Tokens(reread) > Tokens(text)) text = reread;
+                var reread = await RereadSourcePdfAsync(paper.Id, asset.Id, rereadAction, existingTokens, ct);
+                if (reread is not null && Tokens(reread) > existingTokens) text = reread;
             }
 
             var normalised = ReadingReasoningText.Normalise(text);
@@ -841,10 +857,15 @@ public sealed class ReadingReasoningService(
     /// usable, and again (after a wait) when the last read failed because the OCR provider was unavailable, so an outage never
     /// leaves a scanned paper unread for good. Replacing the file creates a new asset, which has no audit row yet.
     /// </summary>
-    private async Task<bool> ShouldRereadAsync(string assetId, CancellationToken ct)
+    private const string SourceRereadAction = "reading.reasoning.source_reread";
+
+    /// <summary>The page-by-page read of a PDF whose stored text was long enough but did not hold the passages the questions rely on.</summary>
+    private const string PagesRereadAction = "reading.reasoning.source_reread_pages";
+
+    private async Task<bool> ShouldRereadAsync(string assetId, string action, CancellationToken ct)
     {
         var last = await db.AuditEvents.AsNoTracking()
-            .Where(a => a.Action == "reading.reasoning.source_reread" && a.ResourceId == assetId)
+            .Where(a => a.Action == action && a.ResourceId == assetId)
             .OrderByDescending(a => a.OccurredAt)
             .Select(a => new { a.OccurredAt, a.Details })
             .FirstOrDefaultAsync(ct);
@@ -859,7 +880,7 @@ public sealed class ReadingReasoningService(
     /// stores the result as the paper's text for that asset when it is usable. Every attempt is an audit event, so a PDF the
     /// OCR tier cannot read is never billed again.
     /// </summary>
-    private async Task<string?> RereadSourcePdfAsync(string paperId, string assetId, CancellationToken ct)
+    private async Task<string?> RereadSourcePdfAsync(string paperId, string assetId, string action, int existingTokens, CancellationToken ct)
     {
         string? text = null;
         string outcome;
@@ -891,7 +912,8 @@ public sealed class ReadingReasoningService(
                     text = await extractor.ExtractAsync(stream, ct);
                 }
 
-                if (Tokens(text) >= MinimumSourceTokens)
+                // Replaced only when usable and longer than what is stored: the read must add passages, never lose them.
+                if (Tokens(text) >= MinimumSourceTokens && Tokens(text) > existingTokens)
                 {
                     await extraction.ReplaceAssetTextAsync(paperId, assetId, text, ct);
                     outcome = "replaced";
@@ -919,10 +941,10 @@ public sealed class ReadingReasoningService(
             OccurredAt = DateTimeOffset.UtcNow,
             ActorId = SystemActor,
             ActorName = SystemActor,
-            Action = "reading.reasoning.source_reread",
+            Action = action,
             ResourceType = "ContentPaperAsset",
             ResourceId = assetId,
-            Details = $"paper={paperId}; outcome={outcome}; characters={text?.Length ?? 0}; the extracted text of this question paper was too short to quote from.",
+            Details = $"paper={paperId}; outcome={outcome}; characters={text?.Length ?? 0}; stored words={existingTokens}; the stored text of this question paper was too short or lacked the passages the questions rely on.",
         });
         await db.SaveChangesAsync(ct);
         return text;
