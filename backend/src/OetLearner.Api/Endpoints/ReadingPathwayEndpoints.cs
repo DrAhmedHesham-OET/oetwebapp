@@ -456,9 +456,17 @@ public static class ReadingPathwayEndpoints
                     question.Stem,
                     question.CorrectAnswerJson,
                     question.OptionDistractorsJson,
-                    question.ExplanationMarkdown,
-                    question.EvidenceSentence,
                 }).ToListAsync(ct);
+            // The stored, validated "Source Evidence & Reasoning" only. The legacy explanation / evidence strings on the question
+            // are key-only placeholders and are never sent to a candidate (owner brief 21 Oct 2026).
+            var reasoningQuestions = await db.ReadingQuestions.AsNoTracking()
+                .Where(question => questionIdStrings.Contains(question.Id))
+                .ToListAsync(ct);
+            var partCodeByQuestionId = questionParts.ToDictionary(question => question.Id, question => question.PartCode.ToString());
+            var reasoning = await ReadingReasoningReader.LoadCurrentAsync(
+                db,
+                reasoningQuestions.Select(question => (question, partCodeByQuestionId[question.Id])),
+                ct);
             var questionAttempts = await db.ReadingQuestionAttempts.AsNoTracking()
                 .Where(attempt => attempt.UserId == userId
                     && attempt.PracticeSessionId == sessionId
@@ -540,8 +548,8 @@ public static class ReadingPathwayEndpoints
                                     DecodeMockAnswer(question.CorrectAnswerJson),
                                     question.OptionDistractorsJson,
                                     question.SkillTag),
-                        Explanation: question.ExplanationMarkdown,
-                        Evidence: question.EvidenceSentence);
+                        Explanation: reasoning.TryGetValue(question.Id, out var stored) ? $"{stored.Meaning} {stored.WhyCorrect}" : null,
+                        Evidence: reasoning.TryGetValue(question.Id, out var storedEvidence) ? storedEvidence.SourceEvidence : null);
                 })
                 .ToList();
             itemReview = MockResultReviewOrdering.Prioritize(itemReview);

@@ -15,6 +15,8 @@ import { isApiError } from '@/lib/api/client';
 
 const REASON_LABEL: Record<string, string> = {
   source_text_unavailable: 'The paper text could not be read (missing or too short)',
+  source_text_incomplete: 'The paper text lacks the passage this question relies on',
+  evidence_garbled: 'The quotation still has the PDF letter-spacing',
   quote_not_in_source: 'The quotation was not found in the paper text',
   answer_not_in_evidence: 'The approved answer words are not in the quotation',
   reference_missing: 'The draft names no text (for example "Text C")',
@@ -56,6 +58,34 @@ const draftOf = (item: ReadingReasoningFlaggedItem): Draft => ({
   whyCorrect: item.whyCorrect,
   whyNotOthers: item.whyNotOthers ?? '',
 });
+
+const CATEGORY_LABEL: Record<string, string> = {
+  source_missing: 'Source passage missing: upload the complete source for that part',
+  source_unreadable: 'Paper unreadable (scan): upload a readable PDF for that part',
+  key_conflict: 'Key and evidence disagree: check the approved key against the paper',
+  validation_failed: 'Draft failed a check: retried automatically, then write it here',
+  retrying: 'Provider error: retried automatically',
+  other: 'Other',
+};
+
+const csvCell = (value: string | number | null) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+
+/** The exact papers and questions still held, with what each needs: the owner's exceptions list. */
+function downloadExceptions(items: ReadingReasoningFlaggedItem[]) {
+  const header = ['Paper', 'Paper id', 'Part', 'Question', 'Question id', 'Category', 'Reason', 'Approved answer', 'Needs', 'Detail'];
+  const rows = items.map((item) =>
+    [item.paperTitle, item.paperId, item.partCode, item.questionNumber, item.questionId, item.category, item.reason, item.approvedAnswer, item.ownerAction, item.detail]
+      .map(csvCell)
+      .join(','),
+  );
+  const blob = new Blob([[header.map(csvCell).join(','), ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `reading-reasoning-exceptions-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
 const truncate = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
@@ -175,6 +205,50 @@ export function ReadingReasoningPanel() {
 
         {coverage ? (
           <div className="space-y-3 text-sm text-admin-fg-muted">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[420px] text-left">
+                <thead>
+                  <tr className="border-b border-admin-border text-xs uppercase tracking-wide">
+                    <th className="py-2 pr-3">Reading part</th>
+                    <th className="py-2 pr-3 text-right">Questions</th>
+                    <th className="py-2 pr-3 text-right">Validated</th>
+                    <th className="py-2 pr-3 text-right">Needs review</th>
+                    <th className="py-2 text-right">Not generated</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {coverage.byPart.map((part) => (
+                    <tr key={part.partCode} className="border-b border-admin-border/60">
+                      <td className="py-2 pr-3 text-admin-fg-strong">Part {part.partCode}</td>
+                      <td className="py-2 pr-3 text-right tabular-nums">{part.questions.toLocaleString()}</td>
+                      <td className="py-2 pr-3 text-right tabular-nums">{part.validated.toLocaleString()}</td>
+                      <td className="py-2 pr-3 text-right tabular-nums">{part.needsReview.toLocaleString()}</td>
+                      <td className="py-2 text-right tabular-nums">{part.notGenerated.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {coverage.byCategory.length > 0 ? (
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-semibold text-admin-fg-strong">What the held questions need</h3>
+                  <Button size="sm" variant="outline" onClick={() => downloadExceptions(coverage.flagged)}>
+                    Download exceptions (CSV)
+                  </Button>
+                </div>
+                <ul className="list-disc space-y-1 pl-5">
+                  {coverage.byCategory.map((entry) => (
+                    <li key={entry.reason}>
+                      <strong className="tabular-nums text-admin-fg-strong">{entry.count.toLocaleString()}</strong>{' '}
+                      {CATEGORY_LABEL[entry.reason] ?? entry.reason}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
             <details>
               <summary className="cursor-pointer font-semibold text-admin-fg-strong">Coverage by paper</summary>
               <div className="mt-3 overflow-x-auto">

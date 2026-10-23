@@ -52,6 +52,16 @@ public static partial class Tunables
         "Maximum characters of the paper's own text included in a reasoning prompt.",
         60000, 5000, 400000, "characters");
 
+    public static readonly Tunable<int> ReadingReasoningAccountCeilingPercent = Int(
+        "reading.reasoning_account_ceiling_percent", AreaReading, "Reasoning backfill: pause an account at this usage",
+        "The Source Evidence backfill stops using a Claude Max account once its 5-hour or weekly usage reaches this percentage (estimate set on AI Pipelines), so Writing and Speaking grading keep headroom. A drained or quota-parked account is skipped too. 100 turns the usage guard off.",
+        75, 10, 100, "percent");
+
+    public static readonly Tunable<int> ReadingReasoningRereadRetryHours = Int(
+        "reading.reasoning_reread_retry_hours", AreaReading, "Scanned paper: read again after a provider error",
+        "A scanned PDF whose text read failed because the OCR provider was unavailable is read again after this long. A PDF the OCR did read and could not make usable is not read again until it is replaced.",
+        6, 1, 720, "hours");
+
     // ---- RD-03 Reading reasoning model calls (generation and blind second reading) ----
     public static readonly Tunable<double> ReadingReasoningTemperature = Decimal(
         "reading.reasoning_temperature", AreaReading, "Reasoning generation temperature",

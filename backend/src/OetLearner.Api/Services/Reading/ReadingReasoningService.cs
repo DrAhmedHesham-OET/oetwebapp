@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.AiPipeline;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Rulebook;
 using OetLearner.Api.Services.TunableConfig;
@@ -57,7 +58,8 @@ public sealed record ReadingReasoningRunReport(
     int Failed,
     int Superseded,
     int SourceReextractions,
-    bool BudgetExhausted);
+    bool BudgetExhausted,
+    bool Paused = false);
 
 public sealed record ReadingReasoningReasonCount(string Reason, int Count);
 
@@ -68,6 +70,8 @@ public sealed record ReadingReasoningPaperCoverage(
     int Validated,
     int NeedsReview,
     int Pending);
+
+public sealed record ReadingReasoningPartCoverage(string PartCode, int Questions, int Validated, int NeedsReview, int NotGenerated);
 
 public sealed record ReadingReasoningFlaggedItem(
     string QuestionId,
@@ -85,7 +89,9 @@ public sealed record ReadingReasoningFlaggedItem(
     string Meaning,
     string WhyCorrect,
     string? WhyNotOthers,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string Category,
+    string OwnerAction);
 
 public sealed record ReadingReasoningCoverage(
     DateTimeOffset GeneratedAt,
@@ -97,7 +103,9 @@ public sealed record ReadingReasoningCoverage(
     int KeyOnlyLegacyExplanations,
     IReadOnlyList<ReadingReasoningReasonCount> FlagReasons,
     IReadOnlyList<ReadingReasoningPaperCoverage> ByPaper,
-    IReadOnlyList<ReadingReasoningFlaggedItem> Flagged);
+    IReadOnlyList<ReadingReasoningFlaggedItem> Flagged,
+    IReadOnlyList<ReadingReasoningPartCoverage> ByPart,
+    IReadOnlyList<ReadingReasoningReasonCount> ByCategory);
 
 public sealed record ReadingReasoningEdit(
     string SourceReference,
@@ -128,6 +136,7 @@ public sealed class ReadingReasoningService(
     IContentTextExtractionService extraction,
     IFileStorage storage,
     IPdfTextExtractor extractor,
+    ISubscriptionAccountStateProvider accountState,
     ILogger<ReadingReasoningService> logger) : IReadingReasoningService
 {
     /// <summary>Generation attempts per question fingerprint before it stays flagged for an administrator.</summary>
@@ -186,13 +195,40 @@ public sealed class ReadingReasoningService(
         if (!string.IsNullOrWhiteSpace(options.PaperId)) papersQuery = papersQuery.Where(p => p.Id == options.PaperId);
         var papers = await papersQuery.OrderBy(p => p.Title).Select(p => new PaperRef(p.Id, p.Title)).ToListAsync(ct);
 
+        // Owner rule 23 Oct 2026: this batch runs on the Claude Max pool only. With no provider named the gateway would take the
+        // feature's default route, the paid Anthropic API, so a pass never starts without one.
+        if (options.Providers is not { Count: > 0 })
+        {
+            logger.LogWarning("{Event}: no provider is configured, so the pass does not run (it would fall through to the paid API).", "reading.reasoning.no_provider");
+            return new ReadingReasoningRunReport(0, 0, 0, 0, 0, 0, 0, 0, false, Paused: true);
+        }
+
         var budgetExhausted = false;
+        var paused = false;
+        var allProviders = options.Providers;
+        var gateCheckedAt = DateTimeOffset.MinValue;
         foreach (var paper in papers)
         {
             if (Volatile.Read(ref counters.Started) >= options.MaxQuestions || DateTimeOffset.UtcNow - started > options.Budget)
             {
                 budgetExhausted = true;
                 break;
+            }
+
+            // Writing and Speaking grading share these accounts and come first: an account at its usage ceiling, drained by an
+            // admin or parked by a real quota error is left alone, and the pass waits when none is left. Re-read every few
+            // minutes so a long pass notices an account filling up.
+            if (DateTimeOffset.UtcNow - gateCheckedAt > UsageGateInterval)
+            {
+                gateCheckedAt = DateTimeOffset.UtcNow;
+                var usable = await UsableProvidersAsync(allProviders, ct);
+                if (usable.Count == 0)
+                {
+                    paused = true;
+                    break;
+                }
+
+                options = options with { Providers = usable };
             }
 
             counters.Papers++;
@@ -243,7 +279,46 @@ public sealed class ReadingReasoningService(
             counters.Failed,
             counters.Superseded,
             counters.Reextractions,
-            budgetExhausted);
+            budgetExhausted,
+            paused);
+    }
+
+    private static readonly TimeSpan UsageGateInterval = TimeSpan.FromMinutes(3);
+
+    /// <summary>
+    /// The configured subscription accounts this backfill may use now. An account is skipped when an admin drained it, a real
+    /// quota error parked it until a reset still ahead, or a usage window reached the ceiling (an estimate, as on AI Pipelines).
+    /// An account whose usage cannot be read is kept: unknown is not full, and a real refusal stops the pass anyway.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> UsableProvidersAsync(IReadOnlyList<string> providers, CancellationToken ct)
+    {
+        var ceiling = Tunables.ReadingReasoningAccountCeilingPercent.Value;
+        if (ceiling >= 100) return providers;
+
+        SubscriptionAccountSample sample;
+        try { sample = await accountState.SampleAsync(ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "{Event}", "reading.reasoning.usage_unreadable");
+            return providers;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var usable = new List<string>(providers.Count);
+        foreach (var code in providers)
+        {
+            var info = sample.Accounts.FirstOrDefault(a => string.Equals(a.ProviderCode, code, StringComparison.OrdinalIgnoreCase));
+            var skip = info is not null
+                && (info.Drained
+                    || info.LastQuotaErrorResetsAt is { } reset && reset > now
+                    || info.Windows.Any(w => w.Cap is > 0 && w.UsedPct is { } used && used * 100.0 >= ceiling));
+            if (skip)
+                logger.LogInformation("{Event} account={Account} ceiling={Ceiling}", "reading.reasoning.account_skipped", code, ceiling);
+            else
+                usable.Add(code);
+        }
+
+        return usable;
     }
 
     /// <summary>
@@ -727,9 +802,23 @@ public sealed class ReadingReasoningService(
     private static int Tokens(string text)
         => string.IsNullOrWhiteSpace(text) ? 0 : ReadingReasoningText.Tokenise(ReadingReasoningText.Normalise(text)).Length;
 
+    /// <summary>
+    /// A PDF is read again once per state of the file: never when the last read succeeded or ran and could not make the text
+    /// usable, and again (after a wait) when the last read failed because the OCR provider was unavailable, so an outage never
+    /// leaves a scanned paper unread for good. Replacing the file creates a new asset, which has no audit row yet.
+    /// </summary>
     private async Task<bool> ShouldRereadAsync(string assetId, CancellationToken ct)
-        => !await db.AuditEvents.AsNoTracking()
-            .AnyAsync(a => a.Action == "reading.reasoning.source_reread" && a.ResourceId == assetId, ct);
+    {
+        var last = await db.AuditEvents.AsNoTracking()
+            .Where(a => a.Action == "reading.reasoning.source_reread" && a.ResourceId == assetId)
+            .OrderByDescending(a => a.OccurredAt)
+            .Select(a => new { a.OccurredAt, a.Details })
+            .FirstOrDefaultAsync(ct);
+        if (last is null) return true;
+        var transient = last.Details.Contains("outcome=ocr_unavailable", StringComparison.Ordinal)
+            || last.Details.Contains("outcome=failed", StringComparison.Ordinal);
+        return transient && DateTimeOffset.UtcNow - last.OccurredAt >= TimeSpan.FromHours(Tunables.ReadingReasoningRereadRetryHours.Value);
+    }
 
     /// <summary>
     /// Reads one question-paper PDF page by page with the embedded text layer first and OCR for pages without real text, and
@@ -740,6 +829,7 @@ public sealed class ReadingReasoningService(
     {
         string? text = null;
         string outcome;
+        var providerDown = false;
         try
         {
             var storagePath = await db.ContentPaperAssets.AsNoTracking()
@@ -759,6 +849,8 @@ public sealed class ReadingReasoningService(
                     text = string.Join(
                         Environment.NewLine + Environment.NewLine,
                         result.Pages.Select(page => page.Text).Where(t => !string.IsNullOrWhiteSpace(t)));
+                    // The OCR provider being down or unkeyed says nothing about the PDF: it is read again later.
+                    providerDown = result.OcrStatus is "unavailable" or "not_configured";
                 }
                 else
                 {
@@ -772,7 +864,7 @@ public sealed class ReadingReasoningService(
                 }
                 else
                 {
-                    outcome = "still_unusable";
+                    outcome = providerDown ? "ocr_unavailable" : "still_unusable";
                 }
             }
         }
@@ -822,6 +914,8 @@ public sealed class ReadingReasoningService(
         var rowsByQuestion = rows.ToLookup(r => r.ReadingQuestionId);
 
         var perPaper = new Dictionary<string, int[]>(StringComparer.Ordinal);
+        var perPart = new Dictionary<string, int[]>(StringComparer.Ordinal);
+        var categories = new Dictionary<string, int>(StringComparer.Ordinal);
         var flagged = new List<ReadingReasoningFlaggedItem>();
         var reasons = new Dictionary<string, int>(StringComparer.Ordinal);
         var legacy = 0;
@@ -832,10 +926,12 @@ public sealed class ReadingReasoningService(
         {
             var code = part.PartCode.ToString();
             if (!perPaper.TryGetValue(part.PaperId, out var counts)) perPaper[part.PaperId] = counts = new int[4];
+            if (!perPart.TryGetValue(code, out var partCounts)) perPart[code] = partCounts = new int[4];
             foreach (var question in part.Questions)
             {
                 total++;
                 counts[0]++;
+                partCounts[0]++;
                 if (ReadingReasoningText.IsKeyOnlyPlaceholder(question.ExplanationMarkdown)) legacy++;
                 var fingerprint = ReadingReasoningText.QuestionFingerprint(question, code);
                 var current = rowsByQuestion[question.Id]
@@ -846,38 +942,42 @@ public sealed class ReadingReasoningService(
                 {
                     pending++;
                     counts[3]++;
+                    partCounts[3]++;
                 }
                 else if (current.Status == ReadingReasoningStatus.Validated)
                 {
                     validated++;
                     counts[1]++;
+                    partCounts[1]++;
                 }
                 else
                 {
                     held++;
                     counts[2]++;
+                    partCounts[2]++;
                     var reason = current.StatusReason ?? "needs_review";
                     reasons[reason] = reasons.GetValueOrDefault(reason) + 1;
-                    if (flagged.Count < 400)
-                    {
-                        flagged.Add(new ReadingReasoningFlaggedItem(
-                            question.Id,
-                            part.PaperId,
-                            titles.GetValueOrDefault(part.PaperId) ?? part.PaperId,
-                            code,
-                            current.QuestionNumber,
-                            reason,
-                            current.StatusDetail,
-                            current.Attempts,
-                            question.Stem ?? string.Empty,
-                            string.Join(" / ", ReadingQuestionOptions.DecodeAnswers(question.CorrectAnswerJson)),
-                            current.SourceReference,
-                            current.SourceEvidence,
-                            current.Meaning,
-                            current.WhyCorrect,
-                            current.WhyNotOthers,
-                            current.UpdatedAt));
-                    }
+                    var (category, ownerAction) = Classify(reason);
+                    categories[category] = categories.GetValueOrDefault(category) + 1;
+                    flagged.Add(new ReadingReasoningFlaggedItem(
+                        question.Id,
+                        part.PaperId,
+                        titles.GetValueOrDefault(part.PaperId) ?? part.PaperId,
+                        code,
+                        current.QuestionNumber,
+                        reason,
+                        current.StatusDetail,
+                        current.Attempts,
+                        question.Stem ?? string.Empty,
+                        string.Join(" / ", ReadingQuestionOptions.DecodeAnswers(question.CorrectAnswerJson)),
+                        current.SourceReference,
+                        current.SourceEvidence,
+                        current.Meaning,
+                        current.WhyCorrect,
+                        current.WhyNotOthers,
+                        current.UpdatedAt,
+                        category,
+                        ownerAction));
                 }
             }
         }
@@ -905,8 +1005,29 @@ public sealed class ReadingReasoningService(
                 .OrderBy(f => f.PaperTitle, StringComparer.Ordinal)
                 .ThenBy(f => f.PartCode, StringComparer.Ordinal)
                 .ThenBy(f => f.QuestionNumber)
-                .ToList());
+                .ToList(),
+            perPart
+                .OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                .Select(kv => new ReadingReasoningPartCoverage(kv.Key, kv.Value[0], kv.Value[1], kv.Value[2], kv.Value[3]))
+                .ToList(),
+            categories.OrderByDescending(kv => kv.Value).Select(kv => new ReadingReasoningReasonCount(kv.Key, kv.Value)).ToList());
     }
+
+    /// <summary>
+    /// Groups a hold reason into what has to happen next, so the exceptions an owner must act on are separated from the ones the
+    /// worker clears by itself. Nothing here ever marks a question complete.
+    /// </summary>
+    internal static (string Category, string OwnerAction) Classify(string reason) => reason switch
+    {
+        "source_text_incomplete" => ("source_missing", "The paper's PDF for this part lacks the passage this question relies on: upload the complete source for this part."),
+        "source_text_unavailable" => ("source_unreadable", "The paper text for this part could not be read (scan or too short): upload a readable PDF for this part."),
+        "reasoning_not_supporting_key" or "key_not_in_options" => ("key_conflict", "The evidence does not support the approved key (or the key is not an option): check the key against the paper, then correct it or approve the text."),
+        "quote_not_in_source" or "answer_not_in_evidence" or "reference_missing" or "reference_mismatch" or "evidence_garbled"
+            or "forbidden_wording" or "too_thin" or "too_long" or "unreadable_reply"
+            => ("validation_failed", "A draft failed a check. It is retried automatically up to the attempt limit; after that write the text here or regenerate."),
+        "generation_failed" or "support_check_failed" => ("retrying", "A provider error, retried automatically; nothing to do."),
+        _ => ("other", "Held for review."),
+    };
 
     // ── Admin ──────────────────────────────────────────────────────────────
 

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using OetLearner.Api.Data;
 using OetLearner.Api.Services.Reading;
 
 namespace OetLearner.Api.Endpoints;
@@ -9,6 +10,9 @@ namespace OetLearner.Api.Endpoints;
 ///   GET  /v1/admin/reading/reasoning/coverage     — questions with valid reasoning / held for review / not yet generated, per paper, plus the held drafts
 ///   POST /v1/admin/reading/reasoning/regenerate   — supersede the current rows of a paper or a question; the ai-worker generates them again
 ///   PUT  /v1/admin/reading/reasoning/questions/{id} — an administrator writes or corrects the text (same checks unless overridden)
+///
+///   GET  /v1/admin/reading/remark/status          — answers still marked wrong that equal an authored accepted answer, and the re-marks already done
+///   POST /v1/admin/reading/remark/run             — re-marks the outstanding attempts now (the same controlled run the ai-worker does once after each start)
 ///
 /// All routes require <c>AdminContentWrite</c> (the report carries answer keys). Nothing here runs on a schedule or in CI and
 /// no route calls a model: generation happens only in the ai-worker's <see cref="ReadingReasoningWorker"/>.
@@ -81,6 +85,27 @@ public static class ReadingReasoningAdminEndpoints
                 ? Results.Ok(new { saved = true })
                 : Results.BadRequest(new { code = result.Reason ?? "not_saved", message = result.Detail });
         });
+
+        var remark = app.MapGroup("/v1/admin/reading/remark");
+
+        remark.MapGet("/status", async (LearnerDbContext db, CancellationToken ct) =>
+                Results.Ok(await ReadingAuthoredVariantRemark.BuildStatusAsync(db, ct)))
+            .RequireAuthorization("AdminAssessmentGovernanceRead");
+
+        remark.MapPost("/run", async (
+                LearnerDbContext db,
+                IReadingGradingService grader,
+                ILoggerFactory loggers,
+                HttpContext http,
+                CancellationToken ct) =>
+            {
+                var adminId = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "admin";
+                var report = await ReadingAuthoredVariantRemark.RunAsync(
+                    db, grader, adminId, loggers.CreateLogger("ReadingAuthoredVariantRemark"), ct);
+                return Results.Ok(new { report, status = await ReadingAuthoredVariantRemark.BuildStatusAsync(db, ct) });
+            })
+            .RequireAuthorization("AdminAssessmentGovernanceExecute")
+            .RequireRateLimiting("PerUserWrite");
 
         return app;
     }

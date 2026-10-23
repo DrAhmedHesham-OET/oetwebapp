@@ -37,6 +37,8 @@ public sealed class ReadingReasoningWorker(
                     // A pass that produced nothing but provider failures (a spent subscription window, a refused model) waits
                     // longer before trying again instead of failing a handful of questions every two minutes.
                     if (report.Failed > 0 && report.Validated == 0) delay = FailureDelay;
+                    // Every Max account is at its usage ceiling (or none is configured): Writing and Speaking keep the headroom.
+                    if (report.Paused) delay = FailureDelay;
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
