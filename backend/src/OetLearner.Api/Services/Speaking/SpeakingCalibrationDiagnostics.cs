@@ -72,7 +72,11 @@ internal static class SpeakingCalibrationDiagnosticsJson
         var diagnostics = new SpeakingCalibrationGradeDiagnostics(
             OetScoring.SpeakingMappingVersion,
             outcome.Review?.PrimaryScores,
-            outcome.Review,
+            // Numbers only: the reviewer's reasons quote the learner, and calibration reports become workflow artifacts.
+            outcome.Review is null ? null : outcome.Review with
+            {
+                Proposals = outcome.Review.Proposals?.Select(p => p with { Rationale = null, EvidenceQuotes = [] }).ToList(),
+            },
             new SpeakingCalibrationAudioDiagnostics(
                 audio is null ? null : Card(audio),
                 (outcome.CardAudio ?? []).Select(card => card is null ? null : Card(card)).ToList()),

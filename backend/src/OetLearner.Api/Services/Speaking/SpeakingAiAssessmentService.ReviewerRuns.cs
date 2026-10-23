@@ -22,8 +22,9 @@ public sealed partial class SpeakingAiAssessmentService
     {
         // A review that ran on the paid API route (or carries a fallback reason) is a paid fallback; a Codex
         // review is not. This mirrors the shared runner's own classification.
-        var usedFallback = !string.IsNullOrWhiteSpace(trace.FallbackReason)
-            || string.Equals(trace.Provider, WritingSubscriptionProviders.ClaudeApi, StringComparison.OrdinalIgnoreCase);
+        // "unavailable" carries a reason but ran on no route, so it is not a paid fallback.
+        var usedFallback = trace.Status != "unavailable" && (!string.IsNullOrWhiteSpace(trace.FallbackReason)
+            || string.Equals(trace.Provider, WritingSubscriptionProviders.ClaudeApi, StringComparison.OrdinalIgnoreCase));
 
         return recorder.RecordAsync(new AiReviewerRunRecord(
             AssessmentType: AiReviewerRunTypes.Speaking,
@@ -37,7 +38,7 @@ public sealed partial class SpeakingAiAssessmentService
             DurationMs: durationMs,
             ScoreBefore: MeanCriterionScore(trace.PrimaryScores),
             ScoreAfter: ReviewedCriterionScore(trace),
-            Succeeded: trace.Status is "ran" or "unchanged",
+            Succeeded: trace.Status is "ran" or "unchanged" or "advisory",
             Status: trace.Status,
             ErrorClass: null), ct);
     }

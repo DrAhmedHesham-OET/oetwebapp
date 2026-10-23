@@ -51,6 +51,12 @@ public static partial class Tunables
         "Output-length parameter sent with the Speaking grade reviewer request.",
         8000, 1024, 64000, "tokens");
 
+    // Owner decision 23 Oct 2026: on Mock 2 the reviewer's moves lowered criterion agreement with the reference (90% -> 80%).
+    public static readonly Tunable<string> SpeakingReviewMode = Choice(
+        "speaking.review_mode", AreaSpeaking, "Speaking reviewer: advisory or applied",
+        "advisory (default): the second assessor still reviews every grade and its proposed scores and reasons are recorded for audit, but the candidate keeps the first assessor's scores. apply: the reviewer moves a criterion by at most one band, as before 23 Oct 2026. Keep advisory until human-rated evidence supports the reviewer's changes.",
+        "advisory", ["advisory", "apply"]);
+
     // ── Audio assessment (SP-02) ──────────────────────────────────────────────
 
     public static readonly Tunable<string> SpeakingAudioModel = Text(

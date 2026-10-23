@@ -674,11 +674,14 @@ Scoring rules:
         // reserved key (no migration); nothing that looks up a criterion code sees it.
         if (audio is not null) rationalesPayload[AcousticKey] = JsonSerializer.SerializeToElement(AcousticPayload(audio), ReportJson);
 
-        // What the secondary review did (Claude's own scores before it, the reviewer's, every change): scores only, never shown
-        // to a candidate, so a grade can be explained after the fact without database archaeology.
+        // What the secondary review did (Claude's own scores before it, the reviewer's, every change, and since 23 Oct 2026 the
+        // reviewer's reasons and quotes for every proposed move): never shown to a candidate, so a grade can be audited afterwards.
         rationalesPayload[ReviewKey] = JsonSerializer.SerializeToElement(new
         {
             status = review.Status,
+            mode = review.Mode,
+            templateId = SpeakingGradeReviewer.TemplateId,
+            proposals = review.Proposals,
             model = review.Model,
             // Which route ran the review and, when the shared reviewer pipeline left Codex, why.
             provider = review.Provider,

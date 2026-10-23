@@ -102,7 +102,7 @@ export function diagnosticMarkdown(view) {
       md.push(`2. Overall /500: expert ${p.expertOverall} (${p.expertGrade}) | AI as reported ${g.reportedScaled ?? 'n/a'}${g.reportedGrade ? ` (${g.reportedGrade})` : ''}${notNull(g.reportedError) ? `, error ${signed(g.reportedError)}` : ''}`);
       md.push(`3. Claude PRIMARY scores before the reviewer: ${d?.primaryScores ? CODES.map((c) => d.primaryScores[c] ?? '?').join('/') : none}`);
       md.push(`4. Reviewer PROPOSED scores: ${review?.reviewerScores ? CODES.map((c) => review.reviewerScores[c] ?? '?').join('/') : review ? `none (${review.status})` : none}`);
-      md.push(`5. Changes the reviewer actually made: ${review ? (review.changes?.length ? review.changes.map((c) => `${c.criterion} ${c.from}->${c.to} (reviewer asked ${c.reviewerRaw})`).join(', ') : 'none') : none}`);
+      md.push(`5. Changes the reviewer actually made: ${review ? (review.changes?.length ? review.changes.map((c) => `${c.criterion} ${c.from}->${c.to} (reviewer asked ${c.reviewerRaw})`).join(', ') : 'none') : none}${review?.proposals?.length ? `; proposed (${review.mode ?? 'apply'} mode): ${review.proposals.map((p) => `${p.criterion} ${p.from}->${p.proposed}`).join(', ')}` : ''}`);
       md.push(`6. AI raw criterion total before /500 mapping: ${g.raw} / 39 (expert ${p.expertRaw})${d?.stages ? `; Claude ${d.stages.primaryRaw ?? '?'} -> after reviewer ${d.stages.afterReviewRaw ?? '?'} -> final ${d.stages.finalRaw}` : ''}`);
       md.push(`7. /500 through the production mapping: ${g.reportedScaled ?? 'n/a'} (through a map fitted on the expert marks, leave-one-out: ${g.scaledLeaveOneOut} ${g.grade})`);
       md.push(`8. Mapping version: \`${d?.mappingVersion ?? mappingVersion}\``);

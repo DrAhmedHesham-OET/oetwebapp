@@ -80,6 +80,11 @@ on:
         description: 'Owner-ordered: make this Codex provider code (e.g. writing-codex-sub-3) the FIRST hop of the speaking.grade.review plan; other hops and the API fallback unchanged (audited, reversible by pipeline rollback). Starts no run'
         required: false
         default: ''
+      review_api_off:
+        description: 'Owner-ordered (23 Oct 2026): switch off every non-Codex step of the speaking.grade.review plan, so a grade with no independent Codex review is recorded "independent review unavailable" instead of a paid Claude review (audited, reversible). Starts no run'
+        required: false
+        default: false
+        type: boolean
       require_codex:
         description: 'Refuse to grade unless the independent Codex reviewer answers a real call first (use for a blind calibration, so the second assessor is not the primary model)'
         required: false
@@ -123,7 +128,7 @@ permissions:
 
 # A run that grades is serialized (the API allows one at a time); a read-only status/list/compare never waits behind one.
 concurrency:
-  group: speaking-grader-calibration${{ (inputs.status || inputs.probe || inputs.reviewer_health || inputs.codex_token_check || inputs.set_review_hop != '' || inputs.benchmark_route != '' || inputs.list || inputs.compare) && format('-read-{0}', github.run_id) || '' }}
+  group: speaking-grader-calibration${{ (inputs.status || inputs.probe || inputs.reviewer_health || inputs.codex_token_check || inputs.set_review_hop != '' || inputs.review_api_off || inputs.benchmark_route != '' || inputs.list || inputs.compare) && format('-read-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -153,6 +158,7 @@ jobs:
           CODEX_TOKEN_CHECK: ${{ inputs.codex_token_check }}
           REQUIRE_CODEX: ${{ inputs.require_codex }}
           SET_REVIEW_HOP: ${{ inputs.set_review_hop }}
+          REVIEW_API_OFF: ${{ inputs.review_api_off }}
           BENCHMARK_ROUTE: ${{ inputs.benchmark_route }}
           BENCHMARK_RUN: ${{ inputs.benchmark_run }}
           REVIEWER_PROBE: ${{ inputs.reviewer_probe }}
@@ -172,6 +178,7 @@ jobs:
           if [ "$REVIEWER_HEALTH" = "true" ]; then ARGS="$ARGS --reviewer-health"; fi
           if [ "$CODEX_TOKEN_CHECK" = "true" ]; then ARGS="$ARGS --codex-token-check"; fi
           if [ "$REQUIRE_CODEX" = "true" ]; then ARGS="$ARGS --require-codex"; fi
+          if [ "$REVIEW_API_OFF" = "true" ]; then ARGS="$ARGS --review-api-off"; fi
           if [ -n "$SET_REVIEW_HOP" ]; then ARGS="$ARGS --set-review-hop $SET_REVIEW_HOP"; fi
           if [ -n "$BENCHMARK_ROUTE" ]; then ARGS="$ARGS --benchmark-route $BENCHMARK_ROUTE"; fi
           if [ -n "$BENCHMARK_RUN" ]; then ARGS="$ARGS --benchmark-run $BENCHMARK_RUN"; fi

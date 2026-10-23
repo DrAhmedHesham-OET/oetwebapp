@@ -141,9 +141,11 @@ public static class SpeakingGradeReviewer
         catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
         {
             logger.LogWarning("Speaking review skipped ({ErrorType}); keeping the primary grade.", ex.GetType().Name);
+            // With the API step off, a Codex failure means no independent review this time: said explicitly, never reported as reviewed.
             return new SpeakingReviewResult(
                 primary.Completion,
-                new SpeakingReviewTrace("failed", null, ScoresOf(primary.Completion) ?? new Dictionary<string, int>(), null, []));
+                new SpeakingReviewTrace(apiOn ? "failed" : "unavailable", null, ScoresOf(primary.Completion) ?? new Dictionary<string, int>(), null, [],
+                    FallbackReason: apiOn ? null : "independent_review_unavailable"));
         }
     }
 
@@ -173,11 +175,45 @@ public static class SpeakingGradeReviewer
             Model = model,
         }, token);
 
-        var merged = Merge(primary.Completion, review.Completion);
         var resolvedModel = string.IsNullOrWhiteSpace(review.ResolvedModel) ? model : review.ResolvedModel.Trim();
+        var proposals = Proposals(primary.Completion, review.Completion);
+        if (!string.Equals(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingReviewMode.Value, "apply", StringComparison.OrdinalIgnoreCase))
+        {
+            // Advisory (owner decision 23 Oct 2026): record what the reviewer proposed and why; the candidate keeps the first grade.
+            var advisory = BuildTrace(primary.Completion, review.Completion, null, resolvedModel);
+            return new SpeakingReviewResult(primary.Completion, advisory with
+            {
+                Status = advisory.ReviewerScores is null ? "failed" : proposals.Count > 0 ? "advisory" : "unchanged",
+                Provider = providerCode,
+                Proposals = proposals,
+                Mode = "advisory",
+            });
+        }
+
+        var merged = Merge(primary.Completion, review.Completion);
         return new SpeakingReviewResult(
             merged ?? primary.Completion,
-            BuildTrace(primary.Completion, review.Completion, merged, resolvedModel) with { Provider = providerCode });
+            BuildTrace(primary.Completion, review.Completion, merged, resolvedModel) with { Provider = providerCode, Proposals = proposals, Mode = "apply" });
+    }
+
+    /// <summary>Every criterion where the reviewer's score differs from the first assessor's, with the reviewer's own rationale and
+    /// quotes: the audit record of what it proposed and why, whether or not the move was applied.</summary>
+    internal static List<SpeakingReviewProposal> Proposals(string? primaryJson, string? reviewJson)
+    {
+        var list = new List<SpeakingReviewProposal>();
+        if (Parse(primaryJson)?["criterionScores"] is not JsonObject pc || Parse(reviewJson)?["criterionScores"] is not JsonObject rc) return list;
+        foreach (var (name, rNode) in rc)
+        {
+            if (!pc.TryGetPropertyValue(name, out var pNode) || ScoreOf(pNode) is not { } from || ScoreOf(rNode) is not { } proposed || from == proposed) continue;
+            var ro = rNode as JsonObject;
+            var rationale = ro?["rationale"] is JsonValue rv && rv.TryGetValue<string>(out var text) ? text : null;
+            var quotes = ro?["evidenceQuotes"] is JsonArray qa
+                ? qa.Select(q => q is JsonValue qv && qv.TryGetValue<string>(out var s) ? s : null).OfType<string>().ToList()
+                : new List<string>();
+            list.Add(new SpeakingReviewProposal(SpeakingAiAssessmentService.CanonicalCriterionCode(name), from, proposed, rationale, quotes));
+        }
+
+        return list;
     }
 
     /// <summary>What the review did: <c>ran</c> (it moved at least one criterion), <c>unchanged</c> (it replied and agreed) or
@@ -285,12 +321,16 @@ public static class SpeakingGradeReviewer
 /// and the score the reviewer itself proposed.</summary>
 public sealed record SpeakingReviewChange(string Criterion, int From, int To, int ReviewerRaw);
 
+/// <summary>One criterion the reviewer scored differently from the first assessor, with its own rationale and quotes.</summary>
+public sealed record SpeakingReviewProposal(string Criterion, int From, int Proposed, string? Rationale, IReadOnlyList<string> EvidenceQuotes);
+
 /// <summary>
-/// What the secondary review did to one grade. <c>Status</c>: <c>ran</c> | <c>unchanged</c> | <c>failed</c> | <c>skipped</c> (the
-/// first grade was unreadable, so no review was attempted). <c>PrimaryScores</c> are Claude's own scores BEFORE the review;
-/// <c>ReviewerScores</c> what the reviewer proposed (null when it failed). <c>Provider</c> is the route that produced the
-/// review (<c>writing-codex-sub</c> or the API fallback row) and <c>FallbackReason</c> why the shared pipeline left Codex
-/// (null on a Codex review). Scores only: no transcript, no learner text.
+/// What the secondary review did to one grade. <c>Status</c>: <c>ran</c> (moves applied) | <c>advisory</c> (moves proposed, not
+/// applied) | <c>unchanged</c> | <c>failed</c> | <c>unavailable</c> (no independent reviewer answered and the API step is off) |
+/// <c>skipped</c> (the first grade was unreadable, so no review was attempted). <c>PrimaryScores</c> are Claude's own scores
+/// BEFORE the review; <c>ReviewerScores</c> what the reviewer proposed (null when it failed). <c>Provider</c> is the route that
+/// produced the review (<c>writing-codex-sub*</c> or the API fallback row) and <c>FallbackReason</c> why the shared pipeline left
+/// Codex (null on a Codex review). <c>Proposals</c> carry the reviewer's reasons and quotes; <c>Mode</c> is advisory or apply.
 /// </summary>
 public sealed record SpeakingReviewTrace(
     string Status,
@@ -299,7 +339,9 @@ public sealed record SpeakingReviewTrace(
     IReadOnlyDictionary<string, int>? ReviewerScores,
     IReadOnlyList<SpeakingReviewChange> Changes,
     string? Provider = null,
-    string? FallbackReason = null)
+    string? FallbackReason = null,
+    IReadOnlyList<SpeakingReviewProposal>? Proposals = null,
+    string? Mode = null)
 {
     public static SpeakingReviewTrace Skipped(IReadOnlyDictionary<string, int>? primaryScores = null)
         => new("skipped", null, primaryScores ?? new Dictionary<string, int>(), null, []);

@@ -270,6 +270,38 @@ if (flag('set-review-hop')) {
   process.exit(0);
 }
 
+// ── --review-api-off: switch off every non-Codex step of the speaking.grade.review plan (owner decision 23 Oct 2026: when no
+// independent Codex reviewer answers, the grade is recorded "independent review unavailable" instead of a paid Claude review).
+// Same audited admin endpoint as --set-review-hop; reversible from the AI Pipelines page or its history.
+if (flag('review-api-off')) {
+  const adminAi = `${API_BASE}/v1/admin/ai/pipelines`;
+  const plan = await request('GET', adminAi);
+  const stage = (plan.json?.stages ?? []).find((x) => x.stageKey === 'speaking.grade.review');
+  if (!stage) throw new Error(`the speaking.grade.review stage was not found (HTTP ${plan.status})`);
+  const show = (hops) => hops.map((h) => `${h.provider}/${h.model}${h.enabled ? '' : ' (off)'}`).join(' > ');
+  console.log(`before: version ${stage.version}: ${show(stage.hops)}`);
+  const isCodex = (h) => String(h.provider).includes('codex');
+  if (stage.hops.every((h) => isCodex(h) || !h.enabled)) {
+    console.log('no enabled non-Codex step; nothing changed');
+    process.exit(0);
+  }
+  const hops = stage.hops.map((h) => ({
+    provider: h.provider, model: h.model, enabled: isCodex(h) ? h.enabled : false, attempts: h.attempts, budgetSeconds: h.budgetSeconds, benchmarkRunId: null,
+  }));
+  const saved = await request('PUT', `${adminAi}/speaking.grade.review`, {
+    stageEnabled: stage.stageEnabled,
+    hops,
+    expectedVersion: stage.version,
+    reason: arg('reason', 'Owner decision 23 Oct 2026: no paid Claude API review when no independent Codex reviewer answers; the grade is recorded as independent review unavailable.'),
+    confirmation: null,
+  });
+  console.log(`save: HTTP ${saved.status} ${JSON.stringify(saved.json).slice(0, 500)}`);
+  if (saved.status !== 200) process.exit(1);
+  const after = (await request('GET', adminAi)).json?.stages?.find((x) => x.stageKey === 'speaking.grade.review');
+  console.log(`after: version ${after?.version}: ${show(after?.hops ?? [])}`);
+  process.exit(0);
+}
+
 // ── --reviewer-health: is the independent Speaking reviewer route (Codex, GPT-6.1 Sol) working? Numbers and statuses only. ──
 if (flag('reviewer-health')) {
   const ai = (path) => request('GET', `${API_BASE}/v1/admin/ai${path}`);
