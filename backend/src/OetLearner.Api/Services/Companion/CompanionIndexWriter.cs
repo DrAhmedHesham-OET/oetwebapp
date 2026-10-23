@@ -261,6 +261,7 @@ internal static class CompanionIndexWriter
         {
             // Semantic-only: a provider failure throws here and the chunks stay unembedded,
             // instead of being given hash vectors that look real and rank on noise.
+            using var _purpose = OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.Begin(OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.CompanionIndex);
             var vectors = await embeddings.TryEmbedSemanticBatchAsync(chunks.Select(c => c.Text).ToList(), ct);
             if (vectors is null)
             {

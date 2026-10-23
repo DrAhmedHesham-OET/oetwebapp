@@ -2,7 +2,7 @@
  * Admin client for the Listening integrity evidence (owner remediation spec, 21 Oct 2026).
  * Backend: backend/src/OetLearner.Api/Endpoints/ListeningIntegrityAdminEndpoints.cs
  */
-import { apiRequest } from './client';
+import { apiBlobRequest, apiRequest } from './client';
 
 export interface ListeningScriptSectionSummary {
   code: string;
@@ -162,6 +162,10 @@ export const runListeningRemark = (limit?: number): Promise<ListeningRemarkRunRe
     },
     LONG_RUNNING,
   );
+
+/** ZIP of the stored, verified transcripts of Atlas 11-15 (E2 Listening Test I-V) as PDFs. No AI is called. */
+export const downloadListeningTranscriptsZip = (from = 11, to = 15): Promise<Blob> =>
+  apiBlobRequest(`${base}/script-export?from=${from}&to=${to}`, undefined, { timeoutMs: LONG_RUNNING.timeoutMs });
 
 export const runListeningScriptRepair = (force = false, limit = 3): Promise<ListeningScriptRepairReport> =>
   apiRequest<ListeningScriptRepairReport>(

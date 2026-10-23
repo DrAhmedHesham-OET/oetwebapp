@@ -36,10 +36,19 @@ public sealed record ListeningScriptPdfFile(
     string Sha256,
     string Fingerprint);
 
+/// <summary>One PDF of the admin transcript export (file name inside the ZIP, and its bytes).</summary>
+public sealed record ListeningScriptExportFile(string FileName, byte[] Content);
+
 public interface IListeningScriptPdfService
 {
     /// <summary>Renders the per-part PDFs of every Atlas paper whose verified script changed since they were last rendered.</summary>
     Task<IReadOnlyList<ListeningScriptPdfFile>> RenderPendingAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Renders, in memory only, the complete and per-part transcript PDFs of Atlas papers <paramref name="fromAtlas"/>..<paramref name="toAtlas"/>
+    /// from their stored verified script. Throws <see cref="InvalidOperationException"/> naming every Atlas number that has no verified script.
+    /// </summary>
+    Task<IReadOnlyList<ListeningScriptExportFile>> ExportAsync(int fromAtlas, int toAtlas, CancellationToken ct);
 }
 
 public sealed class ListeningScriptPdfService(
@@ -156,14 +165,95 @@ public sealed class ListeningScriptPdfService(
         return rendered;
     }
 
-    /// <summary>"Atlas 11 — Part A Script (A1, A2)", "Atlas 11 — Part B Script (B1–B6)", "Atlas 11 — Part C Script (C1, C2)".</summary>
-    internal static string DisplayName(string number, string part, IReadOnlyList<ListeningScriptSection> sections)
+    public async Task<IReadOnlyList<ListeningScriptExportFile>> ExportAsync(int fromAtlas, int toAtlas, CancellationToken ct)
     {
-        var codes = part == "B"
+        // Same paper, asset and parse logic as RenderPendingAsync, restricted to the requested numbers. Pure read + render.
+        var papers = await db.ContentPapers.AsNoTracking()
+            .Where(p => p.SubtestCode == "listening" && p.Status != ContentStatus.Archived && p.Title.Contains("Atlas"))
+            .Select(p => new { p.Id, p.Title, p.ExtractedTextJson })
+            .ToListAsync(ct);
+        var scriptAssets = await db.ContentPaperAssets.AsNoTracking()
+            .Where(a => a.Role == PaperAssetRole.AudioScript && a.IsPrimary)
+            .Select(a => new { a.PaperId, a.Id })
+            .ToListAsync(ct);
+
+        var files = new List<ListeningScriptExportFile>();
+        var missing = new List<int>();
+        for (var atlas = fromAtlas; atlas <= toAtlas; atlas++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var paper = papers.OrderBy(p => p.Title, StringComparer.Ordinal).FirstOrDefault(p =>
+            {
+                var m = AtlasTitle.Match(p.Title);
+                return m.Success && int.TryParse(m.Groups["n"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n == atlas;
+            });
+            var asset = paper is null ? null : scriptAssets.FirstOrDefault(a => a.PaperId == paper.Id);
+            if (paper is null || asset is null)
+            {
+                missing.Add(atlas);
+                continue;
+            }
+
+            var document = ListeningScriptParser.Parse(ListeningScriptRepairService.ReadAssetText(paper.ExtractedTextJson, asset.Id));
+            if (document.Status != ListeningScriptStatus.Verified)
+            {
+                missing.Add(atlas);
+                continue;
+            }
+
+            var testName = ExportTestName(atlas);
+            const string subtitle = "OET Listening · Practice test transcript";
+            var ordered = document.Sections.OrderBy(s => s.Part, StringComparer.Ordinal).ThenBy(s => s.Code, StringComparer.Ordinal).ToList();
+            files.Add(new ListeningScriptExportFile($"{testName}.pdf", Render($"{testName} — Complete Transcript", subtitle, ordered)));
+            foreach (var group in ordered.GroupBy(s => s.Part, StringComparer.Ordinal))
+            {
+                var sections = group.ToList();
+                var name = $"{testName} — Part {group.Key} Transcript";
+                var codes = PartCodes(group.Key, sections);
+                files.Add(new ListeningScriptExportFile(
+                    $"{testName} - Part {group.Key}.pdf",
+                    Render(codes is null ? name : $"{name} ({codes})", subtitle, sections)));
+            }
+        }
+
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"No verified stored transcript for Atlas {string.Join(", ", missing)}. Nothing was exported; fix or re-read those scripts first.");
+        }
+
+        return files;
+    }
+
+    /// <summary>Atlas 11 → "E2 Listening Test I" … Atlas 15 → "V"; Atlas 8–10 keep their Atlas number so a name is never invented.</summary>
+    private static string ExportTestName(int atlas)
+    {
+        if (atlas <= 10) return $"E2 Listening Test (Atlas {atlas})";
+        var n = atlas - 10;
+        var roman = new StringBuilder();
+        foreach (var (value, symbol) in new[] { (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I") })
+        {
+            while (n >= value)
+            {
+                roman.Append(symbol);
+                n -= value;
+            }
+        }
+
+        return $"E2 Listening Test {roman}";
+    }
+
+    private static string? PartCodes(string part, IReadOnlyList<ListeningScriptSection> sections) =>
+        part == "B"
             ? "B1–B6"
             : sections.Count > 1
                 ? string.Join(", ", sections.Select(s => s.Code))
                 : null;
+
+    /// <summary>"Atlas 11 — Part A Script (A1, A2)", "Atlas 11 — Part B Script (B1–B6)", "Atlas 11 — Part C Script (C1, C2)".</summary>
+    internal static string DisplayName(string number, string part, IReadOnlyList<ListeningScriptSection> sections)
+    {
+        var codes = PartCodes(part, sections);
         return codes is null
             ? $"Atlas {number} — Part {part} Script"
             : $"Atlas {number} — Part {part} Script ({codes})";

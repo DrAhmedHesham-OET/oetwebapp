@@ -370,7 +370,7 @@ public sealed class EmbeddingService : IEmbeddingService
                         SystemPrompt: null, UserPrompt: null, StartedAt: startedAt),
                     providerId, model, AiCallOutcome.ProviderError,
                     $"http_{(int)response.StatusCode}", "embedding_http_error",
-                    (int)sw.ElapsedMilliseconds, "embeddings.failed", ct,
+                    (int)sw.ElapsedMilliseconds, $"embeddings.failed;src={EmbeddingPurpose.Name ?? "other"}", ct,
                     operationId: lease.OperationId, attemptNumber: lease.AttemptNumber);
 
                 // Close the Voyage operation so a rate-limited bulk build does not leave a leased
@@ -459,7 +459,7 @@ public sealed class EmbeddingService : IEmbeddingService
                     RulebookVersion: null, PromptTemplateId: null,
                     SystemPrompt: null, UserPrompt: null, StartedAt: startedAt),
                 providerId, model, usage,
-                (int)sw.ElapsedMilliseconds, $"embeddings.n={texts.Count}", costUsd, ct,
+                (int)sw.ElapsedMilliseconds, $"embeddings.n={texts.Count};src={EmbeddingPurpose.Name ?? "other"}", costUsd, ct,
                 operationId: lease.OperationId, attemptNumber: lease.AttemptNumber);
             if (lease.OperationId is not null)
             {

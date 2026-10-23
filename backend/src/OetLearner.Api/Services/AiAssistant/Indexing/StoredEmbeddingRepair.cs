@@ -145,6 +145,7 @@ public sealed class StoredEmbeddingRepair(
 
     private async Task<(int Repaired, string? Error)> RepairCodebaseAsync(string label, int maxBatches, CancellationToken ct)
     {
+        using var _purpose = OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.Begin(OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.CodebaseRepair);
         var repaired = 0;
         var skipped = new HashSet<string>(StringComparer.Ordinal);
 
@@ -195,6 +196,7 @@ public sealed class StoredEmbeddingRepair(
 
     private async Task<(int Repaired, string? Error)> RepairScenariosAsync(string label, int maxBatches, CancellationToken ct)
     {
+        using var _purpose = OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.Begin(OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.WritingScenarioRepair);
         var repaired = 0;
         var skipped = new HashSet<Guid>();
 
@@ -288,6 +290,7 @@ public sealed class StoredEmbeddingRepair(
 
     private async Task<(int Repaired, string? Error)> RepairRecordingsAsync(string label, int maxBatches, CancellationToken ct)
     {
+        using var _purpose = OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.Begin(OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.RecordingRepair);
         var repaired = 0;
         var skipped = new HashSet<string>(StringComparer.Ordinal);
 

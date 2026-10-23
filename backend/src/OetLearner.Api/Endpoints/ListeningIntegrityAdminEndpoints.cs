@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Security.Claims;
 using OetLearner.Api.Services.Listening;
 
@@ -11,6 +12,7 @@ namespace OetLearner.Api.Endpoints;
 ///   GET  /v1/admin/listening/integrity/remark-preview      — attempts that lost credit for an authored alternative
 ///   POST /v1/admin/listening/integrity/remark              — re-mark those attempts (needs { "confirm": true })
 ///   POST /v1/admin/listening/integrity/script-repair       — re-read unreadable script PDFs now (OCR for scans)
+///   GET  /v1/admin/listening/integrity/script-export       — ZIP of the stored verified transcripts as PDFs (?from=11&amp;to=15; read + render only)
 ///
 /// All routes require <c>AdminContentWrite</c> (the report carries answer keys). None runs on a schedule or in CI;
 /// none calls a generation model.
@@ -66,6 +68,45 @@ public static class ListeningIntegrityAdminEndpoints
             IListeningScriptRepairService service,
             CancellationToken ct) =>
             Results.Ok(await service.RepairAsync(body?.Force ?? false, body?.Limit ?? 3, ct)));
+
+        group.MapGet("/script-export", async (
+            IListeningScriptPdfService pdfs,
+            CancellationToken ct,
+            int from = 11,
+            int to = 15) =>
+        {
+            if (from < 8 || to < from || to > 99 || to - from + 1 > 10)
+            {
+                return Results.BadRequest(new
+                {
+                    code = "invalid_range",
+                    message = "from and to must satisfy 8 <= from <= to <= 99, with at most 10 papers.",
+                });
+            }
+
+            IReadOnlyList<ListeningScriptExportFile> files;
+            try
+            {
+                files = await pdfs.ExportAsync(from, to, ct);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.Conflict(new { code = "transcripts_not_verified", message = ex.Message });
+            }
+
+            using var zipStream = new MemoryStream();
+            using (var zip = new ZipArchive(zipStream, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                foreach (var file in files)
+                {
+                    var entry = zip.CreateEntry(file.FileName, CompressionLevel.Optimal);
+                    using var entryStream = entry.Open();
+                    entryStream.Write(file.Content);
+                }
+            }
+
+            return Results.File(zipStream.ToArray(), "application/zip", "E2-Listening-Transcripts.zip");
+        });
 
         return app;
     }

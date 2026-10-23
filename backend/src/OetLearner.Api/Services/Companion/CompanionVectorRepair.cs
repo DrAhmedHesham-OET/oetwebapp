@@ -183,6 +183,7 @@ public sealed class CompanionVectorRepair(
 
         try
         {
+            using var _purpose = OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.Begin(OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.CompanionRepair);
             var vectors = await embeddings.TryEmbedSemanticBatchAsync(chunks.Select(Input).ToList(), ct);
             if (vectors is null) return null;
 
@@ -210,6 +211,7 @@ public sealed class CompanionVectorRepair(
             ct.ThrowIfCancellationRequested();
             try
             {
+                using var _purpose = OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.Begin(OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.CompanionRepair);
                 var single = await embeddings.TryEmbedSemanticBatchAsync(new[] { Input(chunk) }, ct);
                 if (single is null) return embedded == 0 ? null : embedded;
                 if (single.Count != 1) continue;

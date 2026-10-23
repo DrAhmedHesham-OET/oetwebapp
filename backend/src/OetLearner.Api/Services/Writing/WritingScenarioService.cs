@@ -339,6 +339,7 @@ public sealed class WritingScenarioService(
             var label = OetLearner.Api.Services.Companion.CompanionIndexWriter.SemanticLabel(
                 await embeddingService.TryGetSemanticModelAsync(ct));
             if (label is null) return;
+            using var _purpose = OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.Begin(OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.WritingScenarioWrite);
             var embedded = await embeddingService.TryEmbedSemanticBatchAsync(new[] { text }, ct);
             if (embedded is null || embedded.Count != 1 || embedded[0] is not { Length: 1536 } vector) return;
             var existing = await db.WritingScenarioEmbeddings

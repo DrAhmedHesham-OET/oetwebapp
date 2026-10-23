@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/admin/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
+  downloadListeningTranscriptsZip,
   getListeningIntegrityReport,
   getListeningRemarkPreview,
   runListeningGradingSelfCheck,
@@ -17,7 +18,7 @@ import {
   type ListeningScriptRepairReport,
 } from '@/lib/api/listening-integrity';
 
-type Busy = 'report' | 'selfcheck' | 'preview' | 'remark' | 'repair' | null;
+type Busy = 'report' | 'selfcheck' | 'preview' | 'remark' | 'repair' | 'export' | null;
 
 const BLOCKER_LABEL: Record<string, string> = {
   script_asset_missing: 'No Audio Script PDF attached',
@@ -65,6 +66,15 @@ export function ListeningIntegrityPanel({ canWrite }: { canWrite: boolean }) {
     }
   }
 
+  function saveBlob(blob: Blob) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'E2-Listening-Transcripts.zip';
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   const blocked = report?.papers.filter((paper) => paper.verdict !== 'ok') ?? [];
 
   return (
@@ -100,6 +110,16 @@ export function ListeningIntegrityPanel({ canWrite }: { canWrite: boolean }) {
                   {busy === 'repair' ? 'Re-reading PDFs…' : 'Re-read unreadable scripts (3 at a time)'}
                 </Button>
               ) : null}
+              {canWrite ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy !== null}
+                  onClick={() => void run('export', () => downloadListeningTranscriptsZip(), saveBlob)}
+                >
+                  {busy === 'export' ? 'Preparing ZIP…' : 'Download E2 transcripts (ZIP)'}
+                </Button>
+              ) : null}
               {canWrite && preview && preview.affectedAttempts > 0 ? (
                 <Button
                   size="sm"
@@ -118,6 +138,12 @@ export function ListeningIntegrityPanel({ canWrite }: { canWrite: boolean }) {
                 </Button>
               ) : null}
             </div>
+
+            {canWrite ? (
+              <p className="text-xs">
+                Atlas 11-15 as E2 Listening Test I-V: one complete PDF and Part A/B/C PDFs each. Reads stored, verified text only; no AI is called.
+              </p>
+            ) : null}
 
             {error ? <p className="rounded-admin border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-3 py-2 text-[var(--admin-danger)]">{error}</p> : null}
 

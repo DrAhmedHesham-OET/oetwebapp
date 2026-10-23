@@ -3433,6 +3433,7 @@ app.MapAnswerKeyReportAdminEndpoints();
 app.MapAdminCampaignEndpoints();
 app.MapAdminLaunchReadinessEndpoints();
 app.MapAiUsageAdminEndpoints();
+app.MapEmbeddingUsageAdminEndpoints();
 app.MapAiPipelineAdminEndpoints();
 app.MapAiCostReportAdminEndpoints();
 app.MapAiOperationsAdminEndpoints();

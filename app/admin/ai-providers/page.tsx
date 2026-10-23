@@ -30,6 +30,7 @@ import {
 } from '@/lib/ai-management-api';
 import { AiProviderAccountsModal } from '@/components/domain/ai-provider-accounts-modal';
 import { AiProviderCapabilityPanel } from '@/components/domain/ai-provider-capability-panel';
+import { EmbeddingUsagePanel } from '@/components/domain/embedding-usage-panel';
 type PageStatus = 'loading' | 'success' | 'error';
 type ToastState = { variant: 'success' | 'error'; message: string } | null;
 
@@ -757,6 +758,7 @@ export default function AiProvidersPage() {
           // Auto-selection, per-feature routes and tool grants moved to AI > Routing (one home for "who serves what").
           <div className="space-y-6">
             <AiProviderCapabilityPanel />
+            <EmbeddingUsagePanel />
           </div>
         }
       >

@@ -203,79 +203,116 @@ public sealed class CodebaseIndexer : ICodebaseIndexer
         if (allChunks.Count == 0)
             return;
 
-        // Check which chunks already exist with same hash (dedup)
-        var hashes = allChunks.Select(c => c.hash).Distinct().ToList();
-        var existingHashes = await db.AiCodebaseChunks
-            .Where(c => hashes.Contains(c.ContentHash))
-            .Select(c => c.ContentHash)
-            .ToListAsync(ct);
-
-        var existingHashSet = new HashSet<string>(existingHashes);
-
-        var newChunks = allChunks.Where(c => !existingHashSet.Contains(c.hash)).ToList();
-        if (newChunks.Count == 0)
-            return;
-
-        // Remove old chunks for files we're re-indexing
-        var filesToReindex = newChunks.Select(c => c.relativePath).Distinct().ToList();
-        var oldChunks = await db.AiCodebaseChunks
-            .Where(c => filesToReindex.Contains(c.FilePath))
-            .ToListAsync(ct);
-        if (oldChunks.Count > 0)
-        {
-            db.AiCodebaseChunks.RemoveRange(oldChunks);
-        }
-
-        // Generate embeddings for new chunks: SEMANTIC vectors only, labelled with the model that
-        // produced them. With no semantic provider (or a provider failure) the chunks are stored
-        // without a vector and found by keyword; the embedding repair pass fills them in later.
-        // A hash fallback is never stored: it ranks on noise.
-        var texts = newChunks.Select(c => StoredEmbeddingRepair.ForEmbedding(c.chunk.Content)).ToList();
+        // The semantic label first: a stored vector is reusable only when this model produced it.
         string? semanticLabel = null;
-        List<float[]>? embeddings = null;
         try
         {
             semanticLabel = CompanionIndexWriter.SemanticLabel(await _embeddingService.TryGetSemanticModelAsync(ct));
-            if (semanticLabel is not null)
-            {
-                embeddings = await _embeddingService.TryEmbedSemanticBatchAsync(texts, ct);
-            }
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            // A registry/DB error or a provider timeout: the chunks are stored without vectors.
             _logger.LogWarning(ex, "Codebase chunks indexed without vectors; the repair pass will embed them.");
-            embeddings = null;
         }
 
-        // Store new chunks
-        for (int i = 0; i < newChunks.Count; i++)
+        // Reconcile each file against what is stored: a chunk whose text is unchanged is KEPT (its lines are refreshed,
+        // its vector stays), a chunk that no longer exists is removed, and only a genuinely new chunk is added and
+        // embedded. The earlier version removed every stored chunk of a file whenever one chunk had changed and
+        // re-added only the changed one, so the unchanged chunks vanished and were embedded again next cycle, forever.
+        var paths = allChunks.Select(c => c.relativePath).Distinct().ToList();
+        var stored = (await db.AiCodebaseChunks.Where(c => paths.Contains(c.FilePath)).ToListAsync(ct))
+            .ToLookup(c => c.FilePath, StringComparer.Ordinal);
+
+        // A vector already held under the current model, for the same text anywhere in the index, is reused.
+        var knownVectors = new Dictionary<string, Pgvector.Vector>(StringComparer.Ordinal);
+        if (semanticLabel is not null)
         {
-            var (chunk, relativePath, hash) = newChunks[i];
-            float[]? vector = embeddings is not null && i < embeddings.Count && embeddings[i] is { Length: > 0 } v
-                ? v
-                : null;
-            var entity = new AiCodebaseChunk
+            var hashes = allChunks.Select(c => c.hash).Distinct().ToList();
+            var held = await db.AiCodebaseChunks
+                .Where(c => hashes.Contains(c.ContentHash) && c.Embedding != null && c.EmbeddingModelId == semanticLabel)
+                .Select(c => new { c.ContentHash, c.Embedding })
+                .ToListAsync(ct);
+            foreach (var h in held)
             {
-                Id = Guid.NewGuid().ToString("N"),
-                FilePath = relativePath,
-                StartLine = chunk.StartLine,
-                EndLine = chunk.EndLine,
-                Content = chunk.Content,
-                Language = chunk.Language,
-                ChunkType = "block",
-                SymbolName = chunk.Symbol,
-                Embedding = vector is null ? null : new Pgvector.Vector(vector),
-                EmbeddingModelId = vector is null ? null : semanticLabel,
-                EmbeddedAt = vector is null ? null : DateTimeOffset.UtcNow,
-                ContentHash = hash,
-                IndexedAt = DateTimeOffset.UtcNow
-            };
-            db.AiCodebaseChunks.Add(entity);
+                if (h.Embedding is not null) knownVectors.TryAdd(h.ContentHash, h.Embedding);
+            }
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var added = new List<(AiCodebaseChunk Entity, string Text)>();
+        var kept = 0;
+        foreach (var file in allChunks.GroupBy(c => c.relativePath, StringComparer.Ordinal))
+        {
+            var unused = stored[file.Key].ToList();
+            foreach (var (chunk, relativePath, hash) in file.DistinctBy(c => c.hash))
+            {
+                var match = unused.FirstOrDefault(c => c.ContentHash == hash);
+                if (match is not null)
+                {
+                    unused.Remove(match);
+                    match.StartLine = chunk.StartLine;
+                    match.EndLine = chunk.EndLine;
+                    match.SymbolName = chunk.Symbol;
+                    kept++;
+                    continue;
+                }
+
+                var entity = new AiCodebaseChunk
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    FilePath = relativePath,
+                    StartLine = chunk.StartLine,
+                    EndLine = chunk.EndLine,
+                    Content = chunk.Content,
+                    Language = chunk.Language,
+                    ChunkType = "block",
+                    SymbolName = chunk.Symbol,
+                    ContentHash = hash,
+                    IndexedAt = now,
+                };
+                if (knownVectors.TryGetValue(hash, out var vector))
+                {
+                    entity.Embedding = vector;
+                    entity.EmbeddingModelId = semanticLabel;
+                    entity.EmbeddedAt = now;
+                }
+                else
+                {
+                    added.Add((entity, StoredEmbeddingRepair.ForEmbedding(chunk.Content)));
+                }
+
+                db.AiCodebaseChunks.Add(entity);
+            }
+
+            if (unused.Count > 0) db.AiCodebaseChunks.RemoveRange(unused);
+        }
+
+        // SEMANTIC vectors only for the genuinely new text, labelled with the model that produced them. With no
+        // semantic provider (or a provider failure) the chunks are stored without a vector and found by keyword; the
+        // embedding repair pass fills them in later. A hash fallback is never stored: it ranks on noise.
+        if (semanticLabel is not null && added.Count > 0)
+        {
+            try
+            {
+                using var _ = EmbeddingPurpose.Begin(EmbeddingPurpose.CodebaseIndex);
+                var embeddings = await _embeddingService.TryEmbedSemanticBatchAsync(added.Select(a => a.Text).ToList(), ct);
+                for (var i = 0; embeddings is not null && i < added.Count && i < embeddings.Count; i++)
+                {
+                    if (embeddings[i] is not { Length: > 0 } vector) continue;
+                    added[i].Entity.Embedding = new Pgvector.Vector(vector);
+                    added[i].Entity.EmbeddingModelId = semanticLabel;
+                    added[i].Entity.EmbeddedAt = now;
+                }
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                // A registry/DB error or a provider timeout: the chunks are stored without vectors.
+                _logger.LogWarning(ex, "Codebase chunks indexed without vectors; the repair pass will embed them.");
+            }
         }
 
         await db.SaveChangesAsync(ct);
-        _logger.LogDebug("Indexed {Count} new chunks from {FileCount} files.", newChunks.Count, filesToReindex.Count);
+        _logger.LogDebug("Codebase batch: {Kept} chunks kept, {Added} added ({Embedded} embedded), {FileCount} files.",
+            kept, added.Count, added.Count(a => a.Entity.Embedding is not null), paths.Count);
     }
 
     private List<string> DiscoverFiles(string rootPath)

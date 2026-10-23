@@ -59,7 +59,15 @@ public sealed class CodebaseIndexerHostedService : BackgroundService
         {
             try
             {
-                await RunIndexingAsync(stoppingToken);
+                // Admin tunable ai.background_embedding_enabled pauses every background embedding job.
+                if (OetLearner.Api.Services.TunableConfig.Tunables.AiBackgroundEmbeddingEnabled.Value)
+                {
+                    await RunIndexingAsync(stoppingToken);
+                }
+                else
+                {
+                    _logger.LogInformation("Codebase indexing is paused (Admin > Settings > All backend tunables > Background embedding).");
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

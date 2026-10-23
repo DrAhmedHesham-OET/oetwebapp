@@ -39,7 +39,7 @@ public sealed class SamiSemanticIndexHostedService(
 
             while (!stoppingToken.IsCancellationRequested)
             {
-                var wait = Interval;
+                var wait = NoProviderInterval;
                 try
                 {
                     wait = await RunOnceAsync(stoppingToken);
@@ -74,6 +74,9 @@ public sealed class SamiSemanticIndexHostedService(
         var flags = scope.ServiceProvider.GetRequiredService<ICompanionFeatureFlags>();
         var companionEnabled = await flags.IsEnabledAsync(ct);
 
+        // Admin tunable ai.background_embedding_enabled: the pause switch for every background embedding job.
+        var repairEnabled = OetLearner.Api.Services.TunableConfig.Tunables.AiBackgroundEmbeddingEnabled.Value;
+        var now = DateTimeOffset.UtcNow;
         var wait = Interval;
 
         if (companionEnabled)
@@ -96,14 +99,18 @@ public sealed class SamiSemanticIndexHostedService(
 
             // Knowledge-corpus vectors: re-embed (in bounded batches per cycle) any chunk whose
             // vector is not a verified semantic one. Cheap when nothing is pending.
-            var repair = scope.ServiceProvider.GetRequiredService<ICompanionVectorRepair>();
-            var repaired = await repair.RepairAsync(maxBatches: 30, ct);
-            if (repaired.Repaired > 0 || repaired.Error is not null)
+            if (repairEnabled && OetLearner.Api.Services.AiAssistant.Indexing.BackgroundEmbeddingGate.IsDue("companion.repair", now))
             {
-                logger.LogInformation(
-                    "Companion vector repair: {Repaired} chunk(s) re-embedded, {Remaining} remaining{Error}.",
-                    repaired.Repaired, repaired.Remaining,
-                    repaired.Error is null ? string.Empty : "; " + repaired.Error);
+                var repair = scope.ServiceProvider.GetRequiredService<ICompanionVectorRepair>();
+                var repaired = await repair.RepairAsync(maxBatches: 30, ct);
+                OetLearner.Api.Services.AiAssistant.Indexing.BackgroundEmbeddingGate.Record("companion.repair", repaired.Repaired, repaired.Remaining, repaired.Error is not null, now);
+                if (repaired.Repaired > 0 || repaired.Error is not null)
+                {
+                    logger.LogInformation(
+                        "Companion vector repair: {Repaired} chunk(s) re-embedded, {Remaining} remaining{Error}.",
+                        repaired.Repaired, repaired.Remaining,
+                        repaired.Error is null ? string.Empty : "; " + repaired.Error);
+                }
             }
         }
         else
@@ -113,18 +120,22 @@ public sealed class SamiSemanticIndexHostedService(
 
         // The other embedding stores (codebase index, Writing scenario exemplars, recording
         // chunks): same rule, bounded per cycle.
-        var stored = scope.ServiceProvider
-            .GetRequiredService<OetLearner.Api.Services.AiAssistant.Indexing.IStoredEmbeddingRepair>();
-        var storedResult = await stored.RepairAsync(maxBatches: 20, ct);
-        if (storedResult.Codebase + storedResult.WritingScenarios + storedResult.Recordings > 0
-            || storedResult.Error is not null)
+        if (repairEnabled && OetLearner.Api.Services.AiAssistant.Indexing.BackgroundEmbeddingGate.IsDue("stored.repair", now))
         {
-            logger.LogInformation(
-                "Stored embedding repair: {Codebase} codebase chunk(s), {Scenarios} Writing scenario(s), "
-                + "{Recordings} recording chunk(s) re-embedded, {Remaining} remaining{Error}.",
-                storedResult.Codebase, storedResult.WritingScenarios, storedResult.Recordings,
-                storedResult.Remaining,
-                storedResult.Error is null ? string.Empty : "; " + storedResult.Error);
+            var stored = scope.ServiceProvider
+                .GetRequiredService<OetLearner.Api.Services.AiAssistant.Indexing.IStoredEmbeddingRepair>();
+            var storedResult = await stored.RepairAsync(maxBatches: 20, ct);
+            var storedRepaired = storedResult.Codebase + storedResult.WritingScenarios + storedResult.Recordings;
+            OetLearner.Api.Services.AiAssistant.Indexing.BackgroundEmbeddingGate.Record("stored.repair", storedRepaired, storedResult.Remaining, storedResult.Error is not null, now);
+            if (storedRepaired > 0 || storedResult.Error is not null)
+            {
+                logger.LogInformation(
+                    "Stored embedding repair: {Codebase} codebase chunk(s), {Scenarios} Writing scenario(s), "
+                    + "{Recordings} recording chunk(s) re-embedded, {Remaining} remaining{Error}.",
+                    storedResult.Codebase, storedResult.WritingScenarios, storedResult.Recordings,
+                    storedResult.Remaining,
+                    storedResult.Error is null ? string.Empty : "; " + storedResult.Error);
+            }
         }
 
         if (companionEnabled)

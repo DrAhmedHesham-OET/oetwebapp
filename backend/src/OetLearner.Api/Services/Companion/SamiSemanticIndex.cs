@@ -203,6 +203,7 @@ public sealed class SamiSemanticIndex(
                 // identity, so a repeated wording is never refused as a duplicate. It is a
                 // learner/admin query (the stored wordings are documents), which Voyage embeds
                 // differently.
+                using var _purpose = OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.Begin(OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.SamiQuery);
                 var embedded = await embeddings.TryEmbedSemanticBatchAsync(new[] { normalised }, ct, plain: true);
                 if (embedded is null || embedded.Count != 1 || embedded[0].Length == 0)
                 {
@@ -351,6 +352,7 @@ public sealed class SamiSemanticIndex(
                 List<float[]>? vectors;
                 try
                 {
+                    using var _purpose = OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.Begin(OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.SamiWordings);
                     vectors = await embeddings.TryEmbedSemanticBatchAsync(texts, ct, plain: true);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)

@@ -768,6 +768,7 @@ public sealed class LiveClassRecordingProcessingService(
             if (label is null) return (null, null);
 
             var inputs = texts.Select(t => t.Length <= 8000 ? t : t[..8000]).ToList();
+            using var _purpose = OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.Begin(OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.RecordingWrite);
             var vectors = await embeddingService.TryEmbedSemanticBatchAsync(inputs, ct);
             return vectors is null ? (null, null) : (vectors, label);
         }

@@ -60,3 +60,27 @@ dashboard before a full Sami rebuild: a low-limit account answers 429, the build
 shown, and **Build missing** resumes where it stopped.
 
 Code: `Services/Seeding/VoyageProviderDefaults.cs`, `Services/AiAssistant/Indexing/EmbeddingService.cs`.
+
+
+## Cost control and call sources (23 Oct 2026)
+
+Owner order: find why about 30,000 embedding calls a day occur, show them by source, stop re-embedding unchanged data, no
+new cap (report only).
+
+- **Sources are now tagged.** Every physical call carries `src=<name>` in its usage record's policy trace
+  (`EmbeddingPurpose`): `companion.index`, `companion.repair`, `companion.query`, `sami.wordings`, `sami.query`,
+  `codebase.index`, `codebase.repair`, `codebase.query`, `writing.scenario.repair`, `writing.scenario.write`,
+  `recording.repair`, `recording.write`. Older rows read `other`. **Admin > AI Providers > Embedding usage** (and
+  `GET /v1/admin/ai/embeddings/usage?days=7`) shows calls, failures, tokens and the INTERNAL cost estimate per source, the
+  vectors still waiting for the current model, and Voyage all-time tokens against the published 200M-token free allowance. The
+  Voyage dashboard is the only record of what was actually charged.
+- **Defect fixed: the admin code-search index re-embedded unchanged code.** When one chunk of a file changed, every stored chunk
+  of that file was deleted and only the changed one re-added, so the unchanged chunks were "new" again next cycle. It ran at
+  every API start (every deploy) and every 6 hours. The index now reconciles per file: unchanged chunks are kept, lines are
+  refreshed, only new text is embedded, and a vector already held for identical text is reused.
+- **Idempotent repair loops.** `BackgroundEmbeddingGate` backs a repair job off (30 minutes doubling to 12 hours) after a pass
+  that was billed and failed, or that repaired items yet left as many pending as the pass before; it clears on the first good
+  pass. In memory per process.
+- **Admin controls** (Settings > AI Gateway): `Background embedding repair` (pause switch for the companion, codebase, Writing
+  scenario and recording repair and the code-search index), minutes between passes (default 10) and hours between code-search
+  refreshes (default 6). A pause never affects live Sami questions, the Sami wording build, or admin-click rebuilds.
