@@ -867,7 +867,6 @@ export async function bulkPlacementAudioStep(input: {
     processed: (Array.isArray(record.processed) ? record.processed : []).filter((id): id is string => typeof id === 'string'),
     remaining: toCount(record.remaining),
     total: toCount(record.total),
-    approved: record.approved === true,
   };
 }
 

@@ -589,7 +589,7 @@ public static class PlacementEndpoints
                 new PlacementActor(http.UserId(), http.AdminName()),
                 ct);
             AddPlacementAuditEvent(db, http, "PlacementAudioVariantReviewed", "PlacementAudio", variantId, clock.GetUtcNow(),
-                new { variantId, assetId = variant.AssetId, status = variant.Status, accent = variant.Accent, listened });
+                new { variantId, assetId = variant.AssetId, status = variant.Status, accent = variant.Accent, listened = request.Listened ?? false, serves_candidates = PlacementAudioCatalog.ServesCandidates(variant) });
             await db.SaveChangesAsync(ct);
             return Results.Ok(variant);
         }).WithAdminWrite("AdminReviewOps");
