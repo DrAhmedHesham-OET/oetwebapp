@@ -254,6 +254,11 @@ public static partial class Tunables
         "How many approved devices an account keeps by default. A per-account override set by support still wins. Candidate help text may still quote 2.",
         2, 1, 5, "devices");
 
+    public static readonly Tunable<bool> SecurityConcurrentAdminSessions = Bool(
+        "security.concurrent_admin_sessions", AreaSecurity, "Admin accounts: stay signed in in more than one place",
+        "On: signing in as an admin no longer signs that admin out everywhere else, so the admin panel and another browser/device stay signed in together. Candidate and tutor accounts keep single-active-session enforcement. Default on (owner directive 2026-10-24).",
+        true);
+
     // ── Feature switches that used to need a restart (SEC-12) ────────────────────────────────────────────────────────
 
     public static readonly Tunable<bool> SecuritySponsorPortalEnabled = Bool(

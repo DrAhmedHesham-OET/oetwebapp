@@ -109,6 +109,12 @@ Bunny library setting and a real playback/network test are recorded.
   itself require a device to be "known," only that there is exactly one live
   session at a time. Device *binding* (spec §3.2) is a separate, additional
   gate — see §6 — is also enforced.
+- **Admin accounts:** while the tunable `security.concurrentAdminSessions`
+  is on (default, owner directive 24 Oct 2026) an admin sign-in no longer
+  revokes the admin's other sessions, so the admin panel and another
+  browser/device stay signed in together. Every other role keeps the rule
+  exactly as described above; the switch is editable at Admin → Settings →
+  All backend tunables.
 
 ## 6. Device binding (spec §3.2) — shipped and enforced
 

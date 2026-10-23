@@ -753,11 +753,21 @@ public sealed partial class AuthService
         if (familyId is null)
         {
             var securitySettings = (await runtimeSettingsProvider.GetAsync(cancellationToken)).Security;
-            // The anti-sharing device policy is a hard invariant: an
-            // emergency toggle cannot turn a per-learner device override into
-            // simultaneous account access. The legacy switch still controls
-            // accounts that have device enforcement disabled.
-            if (securitySettings.SingleActiveSessionEnabled || securitySettings.TrustedDeviceRequired)
+            // Owner directive 2026-10-24: admin accounts may stay signed in in
+            // more than one place at once (the admin panel plus another
+            // browser/device), so an admin sign-in never signs the admin out
+            // everywhere else. Candidate and tutor accounts keep the rule.
+            // Admin-controlled: Admin > Settings > All backend tunables >
+            // security.concurrent_admin_sessions (default on).
+            var adminMayKeepSeveralSessions =
+                string.Equals(account.Role, ApplicationUserRoles.Admin, StringComparison.Ordinal)
+                && OetLearner.Api.Services.TunableConfig.Tunables.SecurityConcurrentAdminSessions.Value;
+            // The anti-sharing device policy remains a hard invariant for every
+            // non-admin account: an emergency toggle cannot turn a per-learner
+            // device override into simultaneous account access. The legacy
+            // switch still controls accounts with device enforcement disabled.
+            if (!adminMayKeepSeveralSessions
+                && (securitySettings.SingleActiveSessionEnabled || securitySettings.TrustedDeviceRequired))
             {
                 await sessionRevocationService.RevokeAllFamiliesAsync(
                     account.Id, exceptFamilyId: resolvedFamilyId, reason: "new_sign_in", cancellationToken);

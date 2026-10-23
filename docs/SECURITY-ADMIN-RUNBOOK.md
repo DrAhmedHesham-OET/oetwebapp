@@ -16,6 +16,7 @@ required.
 | Field (JSON path) | Default | What it does | When to touch it |
 |---|---|---|---|
 | `security.singleActiveSessionEnabled` | `true` | Signing in anywhere revokes every other session immediately. | Flip to `false` only if this produces unexpected lockouts you need to investigate — it is the P0 control from spec §3.1 and should stay on. |
+| `security.concurrentAdminSessions` (Admin → Settings → All backend tunables) | `true` | Admin accounts only: signing in as an admin no longer revokes that admin's other active sessions, so the admin panel and another browser/device stay signed in together. Learner and tutor accounts keep single-active-session enforcement. | Default on by owner directive (24 Oct 2026). Turn it off to put admin accounts back under the sign-in-elsewhere rule. |
 | `security.riskMode` | `"enforce"` | `"off"` \| `"log_only"` \| `"enforce"`. Medium-risk sign-ins require email-OTP step-up; High-risk sign-ins get `403 sign_in_blocked_risk`, an admin notification, and an account-owner alert. | Keep enforced. Temporarily use `log_only` only while investigating a demonstrated false positive. |
 | `security.trustedDeviceRequired` | `true` | Spec §3.2 device binding: valid credentials on a new `X-OET-Device-Id` need email OTP; free slot (fewer than 2) approves without replacement choice; full (2) needs explicit `replacement_required` selection before OTP; OTP success revokes only the selected device. | Keep enforced. Use Admin → Security device reset for recovery. |
 | `security.deviceChangeWindowDays` / `security.deviceChangeMaxPerWindow` | `7` / `3` | Device-change cooldown: more than N OTP-approved replacements inside the window. Cooldown response includes `cooldownUntil`, exact `secondsRemaining`, configured `window`/`limit`, and live human-readable `countdown`. Learners keep email-OTP recovery; privileged get the exact cooldown error (`device_change_cooldown`) and Admin reset remains the recovery path. Bootstrap not counted; same browser/app identity after IP/location change or storage recovery via `oet_device_binding` not counted. | Adjust only after reviewing device-change telemetry; use Admin → Security device reset when the approved identity itself is compromised or lost. |
@@ -73,6 +74,14 @@ The anti-sharing device policy is a hard invariant: while
 boundary remains enforced even if the legacy single-session switch is turned
 off. This prevents an approved-device override from permitting simultaneous
 learner use.
+
+**Admin accounts are the one exception** (owner directive, 24 Oct 2026).
+While `security.concurrentAdminSessions` is on (the default), an admin
+sign-in does not revoke the admin's other active sessions, so the admin panel
+and another browser/device can stay signed in at the same time. This applies
+to the `admin` role only; every learner and tutor account keeps the single
+active session rule, and the owner/staff device-verification exemption list
+(`DeviceVerificationExemptEmails`) is unchanged.
 
 ## 2. Reading the security event feed
 
