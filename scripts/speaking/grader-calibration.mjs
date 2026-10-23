@@ -316,6 +316,9 @@ if (flag('reviewer-health')) {
 
   const plan = await ai('/pipelines');
   out.push(`credit guard (decides whether the paid API grading step runs first): ${cut(plan.json?.creditGuard, 900)}`);
+  const gradeStage = (plan.json?.stages ?? []).find((x) => x.stageKey === 'speaking.grade');
+  out.push(`speaking.grade: next run starts on ${gradeStage?.nextRunStartsOn ?? 'n/a'}; last served ${cut(gradeStage?.lastServed, 300)}; models sent in 7 days ${cut(gradeStage?.recentModels, 600)}`);
+  out.push(`anthropic provider row: ${cut((plan.json?.providers ?? []).find((x) => x.code === 'anthropic'), 600)}`);
   const stage = (plan.json?.stages ?? []).find((x) => x.stageKey === 'speaking.grade.review');
   out.push(`speaking.grade.review plan (HTTP ${plan.status}): ${cut(stage
     ? { enabled: stage.enabled ?? stage.stageEnabled, hops: (stage.hops ?? []).map((h) => ({ provider: h.providerCode ?? h.provider, model: h.model, status: h.status, enabled: h.enabled })) }
