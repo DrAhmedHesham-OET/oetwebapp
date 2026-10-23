@@ -470,8 +470,8 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
           </dl>
           {tracking.summary ? (
             <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              <Stat label="Speaking success" value={formatPercent(tracking.summary.ubagSpeakingSuccessRate30dPercent)} hint="Listening step and rating, 30 days" />
-              <Stat label="Writing success" value={formatPercent(tracking.summary.ubagWritingSuccessRate30dPercent)} hint="30 days" />
+              <Stat label="Speaking success" value={formatPercent(tracking.summary.speakingSuccessRate30dPercent)} hint="Listening step and rating, 30 days" />
+              <Stat label="Writing success" value={formatPercent(tracking.summary.writingSuccessRate30dPercent)} hint="30 days" />
               <Stat
                 label="OpenCode usage"
                 value={`${formatInt(tracking.summary.openCodeCalls30d)} calls · ${formatInt(tracking.summary.openCodeTokens30d)} tokens`}
@@ -556,6 +556,7 @@ const CHECK_STAGES: Array<{ stage: PlacementLiveCheckStage; label: string; hint:
   { stage: 'models', label: 'Check OpenCode', hint: 'Confirms the OpenCode row is active with a key. No model call.' },
   { stage: 'writing', label: 'Check Writing rating', hint: 'One real Writing rating by DeepSeek V4.1 Flash at max reasoning on OpenCode (about 10 seconds).' },
   { stage: 'speaking', label: 'Check Speaking rating', hint: 'One real Speaking rating: MiMo listens to the sample clip, DeepSeek V4.1 Flash rates the report (about 20 seconds).' },
+  { stage: 'second-rater', label: 'Check second rater', hint: 'One real Writing rating by the second rater (GLM-5.3 Flash by default) on its own, so it is proven before DeepSeek ever fails.' },
   { stage: 'audio', label: 'Check Speaking audio fallback', hint: 'One real Speaking rating by the paid audio-capable fallback (needs its key).' },
 ];
 
@@ -569,7 +570,7 @@ function stepLabelFallback(name: string): string {
 const CHECK_STEP_LABEL: Record<string, string> = {
   facade_models: 'OpenCode and its models',
   writing_rating: 'Writing rating (DeepSeek)',
-  writing_fallback_rating: 'Writing fallback (DeepSeek)',
+  writing_second_rater_rating: 'Writing second rater (GLM)',
   speaking_rating: 'Speaking rating (MiMo listens, DeepSeek rates)',
   speaking_audio_fallback_rating: 'Speaking audio fallback',
   'opencode_audio_deepseek-v4.1-flash': 'Hears audio: DeepSeek V4.1 Flash',

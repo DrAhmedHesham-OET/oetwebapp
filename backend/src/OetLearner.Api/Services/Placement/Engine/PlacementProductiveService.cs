@@ -1351,7 +1351,7 @@ public sealed partial class PlacementProductiveService
                     var inFlight = IsRatingInFlight(session.SessionId, taskId, now);
 
                     // A task held for the automatic retry schedule (a temporary provider error): the sweep owns
-                    // it. It is NOT queued for a person at 30 minutes; it is retried when its time comes, and
+                    // it. It is NOT queued for a person at 30 minutes of age; it is retried when its time comes, and
                     // only after the whole retry window has passed (a safety net for a lost attempt).
                     if (InRetryMode(state, taskId))
                     {
@@ -1416,7 +1416,7 @@ public sealed partial class PlacementProductiveService
 
     /// <summary>Claims one scheduled automatic attempt: pushes the task's next-attempt time out past a whole attempt
     /// (the stale window) so a second API process, or the next sweep, does not start the same attempt. If the attempt
-    /// then fails the usual way, HoldForRetryAsync sets the next time to 30 minutes after that failure; if the attempt
+    /// then fails the usual way, HoldForRetryAsync sets the next time to 15 minutes after that failure; if the attempt
     /// dies silently, the sweep tries again when this claim runs out. Returns true when this call won the claim.</summary>
     private async Task<bool> ClaimRetryAsync(string sessionId, string taskId, string module, DateTimeOffset now, CancellationToken ct)
     {
@@ -1732,7 +1732,7 @@ public sealed partial class PlacementProductiveService
         var session = loaded.Session;
 
         // A task held for the automatic retry schedule is left to the sweep: starting it here on every status
-        // poll would hammer a provider that just failed and break the 30-minute rhythm.
+        // poll would hammer a provider that just failed and break the 15-minute rhythm.
         foreach (var pendingSpeaking in PendingTaskIds(session.SpkState))
         {
             if (InRetryMode(session.SpkState, pendingSpeaking)) continue;

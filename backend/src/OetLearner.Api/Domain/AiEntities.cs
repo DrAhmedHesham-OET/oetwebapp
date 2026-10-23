@@ -469,18 +469,19 @@ public static class AiFeatureCodes
     // they are indicative placement ratings, not OET scoring, so the budget-class heuristics land
     // on InteractiveLearning.
 
-    /// <summary>Placement Speaking rating: ChatGPT 6 Sol listens to the candidate's recording and rates it
-    /// against the placement rubric (provider row <c>ubag</c>, model <c>chatgpt_web|GPT-6</c>). Direct call; a missing or
-    /// failing provider leaves the task queued for human review, never a fabricated rating.</summary>
+    /// <summary>Placement Speaking rating: DeepSeek V4.1 Flash (max reasoning; GLM-5.3 Flash as the second rater) rates the
+    /// listening report of the candidate's recording against the placement rubric (provider row <c>opencode</c>). Direct call; a
+    /// missing or failing provider holds the task for the automatic retry, never a fabricated rating.</summary>
     public const string PlacementSpeakingRate = "placement.speaking.rate";
-    /// <summary>Placement Speaking listening step (owner order 2026-10-21): ChatGPT 6 Sol cannot hear audio through UBAG, so
-    /// UBAG's Gemini hears the recording first and returns a structured listening report (exact words, pauses, fillers,
-    /// unclear words, pronunciation notes) that <see cref="PlacementSpeakingRate"/> then rates. Direct call, one usage row
+    /// <summary>Placement Speaking listening step (owner order 2026-10-23): DeepSeek cannot hear audio, so MiMo V2.6 Flash
+    /// (backup MiMo V2.5, provider row <c>opencode</c>) hears the recording first and returns a structured listening report
+    /// (exact words, pauses, fillers, unclear words, intelligibility, pronunciation, delivery and fluency notes) that
+    /// <see cref="PlacementSpeakingRate"/> then rates. Direct call, one usage row
     /// per physical call. The report is transient: it is never stored.</summary>
     public const string PlacementSpeakingListen = "placement.speaking.listen";
     /// <summary>Placement Writing rating: a text rating of the candidate's response against the placement rubric
-    /// (provider row <c>ubag</c>, model <c>chatgpt_web|GPT-6</c>). Direct call; a missing or failing provider leaves the task queued for
-    /// human review, never a fabricated rating.</summary>
+    /// (provider row <c>opencode</c>, DeepSeek V4.1 Flash at max reasoning; GLM-5.3 Flash as the second rater). Direct call; a
+    /// missing or failing provider holds the task for the automatic retry, never a fabricated rating.</summary>
     public const string PlacementWritingRate = "placement.writing.rate";
 
     // ── TypeSafe SystemOne (model "Jev") — direct judgment calls ────────────

@@ -75,7 +75,7 @@ public sealed record PlacementOpsRetryAttempt(string At, string Reason, string? 
 public sealed record PlacementOpsRequestFailure(string At, string Feature, string Code, string? Message, string? Trace);
 
 // Request tracking of every placement AI call (the listening step, the Speaking rating and the Writing rating): what
-// was asked, what failed and why, and the UBAG job id of each call (in the trace) so it can be looked up in UBAG.
+// was asked, what failed and why, and the provider call id of each call (in the trace).
 public sealed record PlacementOpsTracking(
     int Calls24h,
     int Failed24h,
@@ -105,8 +105,8 @@ public sealed record PlacementOpsRouteStat(
 
 /// <summary>The headline monitoring figures the owner asked for (order of 2026-10-21).</summary>
 public sealed record PlacementOpsRouteSummary(
-    double? UbagSpeakingSuccessRate30dPercent,
-    double? UbagWritingSuccessRate30dPercent,
+    double? SpeakingSuccessRate30dPercent,
+    double? WritingSuccessRate30dPercent,
     double? WritingFallbackRate30dPercent,
     double? SpeakingFallbackRate30dPercent,
     int OpenCodeCalls30d,
@@ -336,7 +336,7 @@ public sealed class PlacementOpsService(
 
                         pending++;
 
-                        // Held for the 30-minute automatic retry (a temporary provider error): waiting on
+                        // Held for the 15-minute automatic retry (a temporary provider error): waiting on
                         // purpose, so it never counts toward the "assessments are not finishing" age.
                         if (meta is not null && !string.IsNullOrEmpty(meta.NextRatingAttemptAt))
                         {
@@ -550,8 +550,8 @@ public sealed class PlacementOpsService(
             Last24h: Window(now.AddHours(-24), now.AddMinutes(1)),
             Baseline14d: Window(now.AddDays(-15), now.AddHours(-24)),
             Last30d: Window(now.AddDays(-30), now.AddMinutes(1)),
-            // The rater is the UBAG row, whose cost model is a browser session at a deliberate price of zero
-            // (owner order 2026-10-21), so a zero Speaking cost is expected and never an unset price.
+            // The raters are on the OpenCode subscription, priced per token on the provider row. The price is the row's
+            // own, so it is never "unset" here.
             SpeakingPriceMissing: false,
             SpeakingAudioSeconds30d: SubmittedAudioSeconds(sessions, now.AddDays(-30)));
     }
@@ -589,7 +589,7 @@ public sealed class PlacementOpsService(
             .OrderByDescending(r => r.CreatedAt)
             .Select(r => new
             {
-                r.FeatureCode, r.ProviderId, r.CreatedAt, r.Outcome, r.ErrorCode, r.ErrorMessage, r.PolicyTrace,
+                r.FeatureCode, r.ProviderId, r.Model, r.CreatedAt, r.Outcome, r.ErrorCode, r.ErrorMessage, r.PolicyTrace,
                 r.LatencyMs, r.PromptTokens, r.CompletionTokens, r.CostEstimateUsd,
             })
             .ToListAsync(ct);
@@ -604,18 +604,23 @@ public sealed class PlacementOpsService(
 
         // Per route: the same feature served by different providers is different rows, so the fallback share and the
         // success rate of the zero-cost primary are both readable.
-        (string Route, string Label, string Feature, string Provider)[] definitions =
+        // The second rater (GLM) is the same feature and provider as DeepSeek, told apart by the model the call used.
+        static bool IsPrimaryRater(string? model) => string.Equals(model, PlacementRatingService.RatingModel, StringComparison.OrdinalIgnoreCase);
+        (string Route, string Label, string Feature, string Provider, Func<string?, bool> Model)[] definitions =
         [
-            ("speaking_listen", "Speaking: MiMo listens (OpenCode)", AiFeatureCodes.PlacementSpeakingListen, PlacementRatingService.SpeakingProviderCode),
-            ("speaking_rate", "Speaking: DeepSeek V4.1 Flash rates (OpenCode)", AiFeatureCodes.PlacementSpeakingRate, PlacementRatingService.SpeakingProviderCode),
-            ("writing_rate", "Writing: DeepSeek V4.1 Flash rates (OpenCode)", AiFeatureCodes.PlacementWritingRate, PlacementRatingService.WritingProviderCode),
+            ("speaking_listen", "Speaking: MiMo listens (OpenCode)", AiFeatureCodes.PlacementSpeakingListen, PlacementRatingService.SpeakingProviderCode, _ => true),
+            ("speaking_rate", "Speaking: DeepSeek V4.1 Flash rates (OpenCode)", AiFeatureCodes.PlacementSpeakingRate, PlacementRatingService.SpeakingProviderCode, IsPrimaryRater),
+            ("speaking_rate_second", "Speaking: second rater when DeepSeek fails (OpenCode)", AiFeatureCodes.PlacementSpeakingRate, PlacementRatingService.SpeakingProviderCode, m => !IsPrimaryRater(m)),
+            ("writing_rate", "Writing: DeepSeek V4.1 Flash rates (OpenCode)", AiFeatureCodes.PlacementWritingRate, PlacementRatingService.WritingProviderCode, IsPrimaryRater),
+            ("writing_rate_second", "Writing: second rater when DeepSeek fails (OpenCode)", AiFeatureCodes.PlacementWritingRate, PlacementRatingService.WritingProviderCode, m => !IsPrimaryRater(m)),
         ];
         double? Rate(int part, int whole) => whole == 0 ? null : Math.Round(100.0 * part / whole, 1);
         var routeStats = new List<PlacementOpsRouteStat>();
         foreach (var definition in definitions)
         {
             var set = rows.Where(r => r.FeatureCode == definition.Feature
-                && string.Equals(r.ProviderId, definition.Provider, StringComparison.OrdinalIgnoreCase)).ToList();
+                && string.Equals(r.ProviderId, definition.Provider, StringComparison.OrdinalIgnoreCase)
+                && definition.Model(r.Model)).ToList();
             var ok = set.Where(r => r.Outcome == AiCallOutcome.Success).ToList();
             var set24 = set.Where(r => r.CreatedAt >= day).ToList();
             var latencies = ok.Select(r => (double)r.LatencyMs).OrderBy(x => x).ToList();
@@ -639,8 +644,8 @@ public sealed class PlacementOpsService(
             var whole = RouteOf(primary).Succeeded30d + RouteOf(fallback).Succeeded30d;
             return Rate(RouteOf(fallback).Succeeded30d, whole);
         }
-        // Every route is on OpenCode now: one subscription, no fallback provider. (The summary field names keep their old
-        // shape for the admin page; the two fallback shares are null because there is no fallback.)
+        // Every route is on OpenCode: one subscription, one provider. The fallback shares are the part of the successful
+        // ratings that the second rater made because DeepSeek failed.
         var openCodeCalls30d = routeStats.Sum(r => r.Calls30d);
         var openCodeTokens30d = routeStats.Sum(r => r.Tokens30d);
         var openCodeCost30d = routeStats.Sum(r => r.CostUsd30d);
@@ -648,8 +653,8 @@ public sealed class PlacementOpsService(
         var summary = new PlacementOpsRouteSummary(
             Combined("speaking_listen", "speaking_rate"),
             Combined("writing_rate"),
-            null,
-            null,
+            FallbackShare("writing_rate", "writing_rate_second"),
+            FallbackShare("speaking_rate", "speaking_rate_second"),
             openCodeCalls30d, openCodeTokens30d, openCodeCost30d, openCodeCalls24h);
 
         return new PlacementOpsTracking(
@@ -746,17 +751,17 @@ public sealed class PlacementOpsService(
         }
 
         // (e2) Responses held for the automatic retry after a temporary provider error. They are not lost and not
-        // with a person: the rating sweep retries each one every 30 minutes (for up to a day) on its own.
+        // with a person: the rating sweep retries each one every 15 minutes (for up to a day) on its own.
         if (processing.WaitingForRetry > 0)
         {
             var reasons = string.Join(", ", processing.RetryReasons.OrderByDescending(p => p.Value).Take(3).Select(p => $"{p.Key} x{p.Value}"));
             alerts.Add(new PlacementOpsAlert("placement_provider_retrying", "warning", "Waiting for the AI provider",
-                $"{processing.WaitingForRetry} response(s) are held for an automatic retry every 30 minutes after a temporary UBAG problem ({reasons}). Next attempt: {processing.NextRetryAt ?? "soon"}. Nothing needs doing unless this does not clear."));
+                $"{processing.WaitingForRetry} response(s) are held for an automatic retry every 15 minutes after a temporary provider problem ({reasons}). Next attempt: {processing.NextRetryAt ?? "soon"}. Nothing needs doing unless this does not clear."));
         }
         if (processing.RetriesExhausted30d > 0)
         {
             alerts.Add(new PlacementOpsAlert("placement_retries_exhausted", "critical", "Automatic retries ran out",
-                $"{processing.RetriesExhausted30d} response(s) in the last 30 days were still unrated after a day of automatic retries and were queued for human review. Check the UBAG provider."));
+                $"{processing.RetriesExhausted30d} response(s) in the last 30 days were still unrated after a day of automatic retries and were queued for human review. Check the OpenCode provider."));
         }
 
         // (e3) Request tracking: placement AI calls failing in the last day.
@@ -764,7 +769,7 @@ public sealed class PlacementOpsService(
         {
             var top = tracking.FailuresByReason30d.Count == 0 ? "unknown" : tracking.FailuresByReason30d.First().Key;
             alerts.Add(new PlacementOpsAlert("placement_ai_failures", "warning", "Placement AI calls are failing",
-                $"{tracking.Failed24h} of {tracking.Calls24h} placement AI calls failed in the last 24 hours (most common reason over 30 days: {top}). The Request tracking block lists each one with its UBAG job id."));
+                $"{tracking.Failed24h} of {tracking.Calls24h} placement AI calls failed in the last 24 hours (most common reason over 30 days: {top}). The Request tracking block lists each one."));
         }
 
         // (f) Cost per completed attempt above twice the recent stable baseline.
@@ -784,7 +789,7 @@ public sealed class PlacementOpsService(
         if (truth.Enabled && (!truth.SpeakingRaterConfigured || !truth.WritingRaterConfigured))
         {
             alerts.Add(new PlacementOpsAlert("placement_rater_missing", "warning", "Automated assessment is not fully configured",
-                "Responses are queued for human review until the UBAG provider is active with its key (Admin > AI providers)."));
+                "Responses are queued for human review until the OpenCode provider is active with its key (Admin > AI providers)."));
         }
         if (cost.SpeakingPriceMissing)
         {

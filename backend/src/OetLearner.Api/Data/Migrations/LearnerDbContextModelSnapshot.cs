@@ -24448,6 +24448,17 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<int?>("PlacementRetentionDays")
                         .HasColumnType("integer");
 
+                    b.Property<string>("PlacementSecondRaterEffort")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<bool?>("PlacementSecondRaterEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PlacementSecondRaterModel")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("ProductFromAddress")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");

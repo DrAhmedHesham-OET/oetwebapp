@@ -484,8 +484,16 @@ public sealed record PlacementSettings(
     bool PlacementEnabled,
     bool BetaOnly,
     string? BetaEmails,
-    int RetentionDays = PlacementSettings.DefaultRetentionDays)
+    int RetentionDays = PlacementSettings.DefaultRetentionDays,
+    bool SecondRaterEnabled = true,
+    string SecondRaterModel = PlacementSettings.DefaultSecondRaterModel,
+    string SecondRaterEffort = PlacementSettings.DefaultSecondRaterEffort)
 {
+    /// <summary>The second text rater used when DeepSeek fails (owner order 2026-10-23): GLM-5.3 Flash at max reasoning.</summary>
+    public const string DefaultSecondRaterModel = "glm-5.3-flash";
+    public const string DefaultSecondRaterEffort = "max";
+    public static readonly string[] SecondRaterEfforts = ["low", "high", "max"];
+
     /// <summary>Days a placement session's recordings (and an abandoned session) are kept when no
     /// admin value is set - the retention policy in force since launch.</summary>
     public const int DefaultRetentionDays = 90;

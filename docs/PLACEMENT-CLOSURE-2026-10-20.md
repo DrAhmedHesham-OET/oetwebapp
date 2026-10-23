@@ -76,21 +76,22 @@ not tested); **OWNER** = needs the owner or a real device; **DEFERRED** = the sp
 - **Retention:** 90 days (configurable 7-730 on Runtime settings) for Speaking recordings and abandoned attempts; a session
   awaiting staff review is kept at most 30 days longer; a session with a result keeps its answers, ratings and Writing text;
   the history row is permanent until the account is deleted. Transcripts are never stored (the listening step's report of what was heard is held in memory for the one rating call and is not persisted or logged).
-- **AI providers (production, from the code; changed 2026-10-21 by the owner's order):** Speaking and Writing are rated by the
-  UBAG provider (`ubag` row) with the ChatGPT 6 Sol model (`chatgpt_web|GPT-6`) through the direct AI path
-  (`placement.speaking.rate`, `placement.writing.rate`). ChatGPT cannot hear audio through UBAG, so a Speaking recording is first
-  heard by UBAG's Gemini (`placement.speaking.listen`, a structured listening report that is never stored) and Sol rates that
-  report. A temporary UBAG error holds the response and retries it automatically every 30 minutes for up to a day (nothing goes to
-  a person early); every call is tracked on the Operations card. The only other AI-like call in placement is ElevenLabs
-  text-to-speech for clip making, which UBAG cannot do.
+- **AI providers (production, from the code; changed 2026-10-23 by the owner's order):** Speaking and Writing are rated on the
+  OpenCode subscription (`opencode` row) through the direct AI path (`placement.speaking.rate`, `placement.writing.rate`): Writing by
+  DeepSeek V4.1 Flash at max reasoning; Speaking is first heard by MiMo V2.6 Flash (backup V2.5; `placement.speaking.listen`, a
+  structured listening report with pauses, fillers, unclear words, intelligibility, pronunciation, delivery and fluency evidence that
+  is never stored) and DeepSeek rates that report. If DeepSeek fails, GLM-5.3 Flash rates the same text as the second rater. A
+  temporary provider error holds the response and retries it automatically every 15 minutes for up to a day (nothing goes to a
+  person early); every call is tracked on the Operations card. UBAG is not part of the placement path. The only other AI-like call
+  in placement is ElevenLabs text-to-speech for clip making.
 - **Estimated marginal cost per complete attempt:** about **$0.11** (range $0.06-$0.23): Speaking $0.08 (8 tasks), Writing
   $0.022 (3 tasks), transcription $0. **Measured** figures replace this estimate on the Operations card once there is
-  traffic; UBAG is priced at zero by design, so recorded AI cost reads $0. Subscription and
+  traffic; OpenCode is billed through the existing subscription and recorded at the provider row's per-token price. Subscription and
   fixed infrastructure costs are not marginal API spend and are not included.
 
 ## Owner actions still needed
 
-1. Make sure the `ubag` provider row is active with its key (Admin > AI providers), so Speaking and Writing are rated automatically by ChatGPT 6 Sol.
+1. Make sure the `opencode` provider row is active with its key (Admin > AI providers), so Speaking and Writing are rated automatically (DeepSeek V4.1 Flash; MiMo listens).
 2. Keep `Beta only` ON; run the UAT checklist (sections 1-14 on real devices, 14A as admin) and approve.
 3. After the first real attempts, read the Operations card: median / p95 assessment time and cost per completed attempt.
 
@@ -153,7 +154,7 @@ Owner switches: Admin > Placement > Content packs (each pack on/off, effective f
 2. Add the ElevenLabs key (Admin > Voice design), then on Admin > Placement > Listening audio and accents press **Make and approve every clip** once (choose one or two voice sets, tick both boxes). It makes and approves the clips for the 24 Speaking set B prompts and the 14 Listening recordings; until it has run those two packs are written, validated and visible on the inventory ("waiting for audio"), and candidates are served the pilot content exactly as before.
 3. Run the real-device UAT (`docs/PLACEMENT-REAL-DEVICE-CHECKLIST.md`, including the admin rows 14A.12-14A.17). Optional: an English-language assessment expert may still review the packs; a pack can be switched off on Admin > Placement > Content packs in one click.
 4. Run the bulk step again with other accents (British, Australian, Indian, ...) for more variety; a recording with several approved clips plays one per attempt.
-5. Make sure the `ubag` provider row is active with its key so Speaking and Writing are rated automatically by ChatGPT 6 Sol (otherwise they are queued for a person).
+5. Make sure the `opencode` provider row is active with its key so Speaking and Writing are rated automatically (otherwise they wait for the automatic retry).
 6. After real traffic, read the Operations card (median / p95 assessment time, cost per completed attempt) and the exposure block.
 
 ## Deferred (named, not silently complete)

@@ -213,8 +213,8 @@ public sealed class PlacementSpeakingRatingRequest
     public string PromptText { get; set; } = string.Empty;
     public string? AudioScript { get; set; }
     public byte[]? AudioBytes { get; set; }
-    /// <summary>How many earlier automatic attempts at this task ended in a temporary provider error. The paid
-    /// audio-capable model is only used once this reaches PlacementRatingService.SpeakingAudioFallbackAfterFailedAttempts.</summary>
+    /// <summary>How many earlier automatic attempts at this task ended in a temporary provider error. Informational:
+    /// the rater does not change its route on it (DeepSeek, then the second rater, every time).</summary>
     public int PriorFailedAttempts { get; set; }
     /// <summary>"audio/wav" | "audio/mp4" | "audio/webm" | "application/octet-stream".</summary>
     public string AudioMime { get; set; } = "application/octet-stream";
@@ -244,13 +244,13 @@ public interface IPlacementRatingService
     Task<PlacementProductiveRating> RateWritingAsync(PlacementWritingRatingRequest request, CancellationToken ct);
 
     /// <summary>Whether an automated rater is configured right now (for the
-    /// readiness endpoint). Cheap: one model-list request to UBAG (cached for a minute), no rating call.</summary>
+    /// readiness endpoint). Cheap: it reads the OpenCode provider row and its key, no model call.</summary>
     Task<PlacementRatingAvailability> GetAvailabilityAsync(CancellationToken ct);
 
     /// <summary>On-demand admin check of the rating chain through the real provider (owner order 2026-10-21).
-    /// <paramref name="stage"/> is <c>models</c> (the UBAG model list), <c>writing</c> (one Writing rating on
-    /// ChatGPT 6 Sol), <c>speaking</c> (the listening step then the rating, on <paramref name="sampleAudio"/>)
-    /// or <c>all</c>; the stages are separate requests because a browser job takes up to a minute. Writes nothing
+    /// <paramref name="stage"/> is <c>models</c> (the OpenCode row is active with a key), <c>writing</c> (one Writing rating on
+    /// DeepSeek V4.1 Flash), <c>speaking</c> (MiMo listens, then DeepSeek rates, on <paramref name="sampleAudio"/>)
+    /// or <c>all</c>; the stages are separate requests because a call can take a minute. Writes nothing
     /// but the usual usage rows; never runs on a schedule.</summary>
     Task<PlacementRatingLiveCheck> RunLiveCheckAsync(string stage, byte[]? sampleAudio, string? sampleMime, CancellationToken ct);
 }

@@ -955,7 +955,7 @@ export interface PlacementOpsProcessing {
   waitingForRetry: number | null;
   /** When the earliest held response is next retried (ISO), if any. */
   nextRetryAt: string | null;
-  /** Last error code of each held response, counted (for example ubag_overloaded). */
+  /** Last error code of each held response, counted (for example opencode_overloaded). */
   retryReasons: Record<string, number>;
   /** Responses still unrated after a whole day of automatic retries, queued for a person (30 days). */
   retriesExhausted30d: number | null;
@@ -972,7 +972,7 @@ export interface PlacementOpsRequestFailure {
   feature: string;
   code: string;
   message: string | null;
-  /** Policy trace of the call: carries the UBAG job id (ubag_job=...) and the attempt number (try=N). */
+  /** Policy trace of the call: carries the provider call id (job=...) and the attempt number (try=N). */
   trace: string | null;
 }
 
@@ -1006,10 +1006,10 @@ export interface PlacementOpsRouteStat {
   costUsd30d: number | null;
 }
 
-/** The headline monitoring figures: UBAG success rates, fallback shares and OpenCode usage. */
+/** The headline monitoring figures: success rates, second-rater shares and OpenCode usage. */
 export interface PlacementOpsRouteSummary {
-  ubagSpeakingSuccessRate30dPercent: number | null;
-  ubagWritingSuccessRate30dPercent: number | null;
+  speakingSuccessRate30dPercent: number | null;
+  writingSuccessRate30dPercent: number | null;
   writingFallbackRate30dPercent: number | null;
   speakingFallbackRate30dPercent: number | null;
   openCodeCalls30d: number | null;
@@ -1168,8 +1168,8 @@ function toOpsTracking(row: ApiRecord): PlacementOpsTracking {
       costUsd30d: toNumberOrNull(route.costUsd30d),
     })),
     summary: ((summary) => summary ? {
-      ubagSpeakingSuccessRate30dPercent: toNumberOrNull(summary.ubagSpeakingSuccessRate30dPercent),
-      ubagWritingSuccessRate30dPercent: toNumberOrNull(summary.ubagWritingSuccessRate30dPercent),
+      speakingSuccessRate30dPercent: toNumberOrNull(summary.speakingSuccessRate30dPercent),
+      writingSuccessRate30dPercent: toNumberOrNull(summary.writingSuccessRate30dPercent),
       writingFallbackRate30dPercent: toNumberOrNull(summary.writingFallbackRate30dPercent),
       speakingFallbackRate30dPercent: toNumberOrNull(summary.speakingFallbackRate30dPercent),
       openCodeCalls30d: toNumberOrNull(summary.openCodeCalls30d),
@@ -1257,10 +1257,10 @@ export async function fetchPlacementOps(): Promise<PlacementOpsSnapshot> {
 
 // ── Rating live check (owner order 2026-10-21) ───────────────────────
 
-export type PlacementLiveCheckStage = 'models' | 'writing' | 'speaking' | 'audio' | 'opencode-audio' | 'opencode-audio-formats' | 'compare-writing' | 'compare-speaking' | 'compare-listening';
+export type PlacementLiveCheckStage = 'models' | 'writing' | 'speaking' | 'second-rater' | 'audio' | 'opencode-audio' | 'opencode-audio-formats' | 'compare-writing' | 'compare-speaking' | 'compare-listening';
 
 export interface PlacementLiveCheckStep {
-  /** facade_models | writing_rating | speaking_rating. */
+  /** facade_models | writing_rating | writing_second_rater_rating | speaking_rating. */
   name: string;
   passed: boolean;
   skipped: boolean;
@@ -1277,12 +1277,12 @@ export interface PlacementLiveCheck {
 }
 
 /**
- * Runs one stage of the on-demand rating check through the real provider. A browser job takes up to a
+ * Runs one stage of the on-demand rating check through the real provider. A stage can take up to a
  * minute, so each stage is its own request. Admin click only; never automatic.
  */
 export async function runPlacementRatingLiveCheck(stage: PlacementLiveCheckStage): Promise<PlacementLiveCheck> {
-  // A Speaking stage is a real browser job (Gemini answers in 30-160 s), so the default 30 s timeout would abort it and a retry
-  // would start a SECOND job on the same provider session. One request, no retry, and a ceiling just under the proxy's 300 s.
+  // A Speaking stage is a real model call chain (listen, then rate; up to a few minutes with max reasoning), so the default 30 s timeout
+  // would abort it and a retry would start a SECOND call. One request, no retry, and a ceiling just under the proxy's 300 s.
   const payload = await apiRequest<ApiRecord>(
     `/v1/admin/placement/rating/live-check?stage=${stage}`,
     { method: 'POST' },

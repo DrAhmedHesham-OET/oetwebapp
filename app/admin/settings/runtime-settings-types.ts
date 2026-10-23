@@ -195,6 +195,10 @@ export interface PlacementSettings {
   betaOnly: boolean | null;
   betaEmails: string | null;
   retentionDays: number | null;
+  /** Second text rater when DeepSeek fails (GLM-5.3 Flash on OpenCode). Effective value on GET; blank on save clears the override. */
+  secondRaterEnabled: boolean | null;
+  secondRaterModel: string | null;
+  secondRaterEffort: string | null;
 }
 
 export interface CheckoutComSettings {

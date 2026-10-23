@@ -220,6 +220,13 @@ public class RuntimeSettingsRow
     /// <summary>Days a placement session's recordings (and an abandoned session) are kept before
     /// the retention sweep removes them. Null = the built-in default (90).</summary>
     public int? PlacementRetentionDays { get; set; }
+    /// <summary>Whether a second text rater (GLM-5.3 Flash on OpenCode) rates a Writing response or a Speaking
+    /// listening report when DeepSeek fails. Null = the built-in default (on).</summary>
+    public bool? PlacementSecondRaterEnabled { get; set; }
+    /// <summary>OpenCode model id of the second rater. Null = the built-in default (glm-5.3-flash).</summary>
+    [MaxLength(64)] public string? PlacementSecondRaterModel { get; set; }
+    /// <summary>Reasoning effort of the second rater (low, high or max). Null = the built-in default (max).</summary>
+    [MaxLength(16)] public string? PlacementSecondRaterEffort { get; set; }
 
     // ── Checkout.com (premium MENA + global cards) ─────────────────
     [MaxLength(512)] public string? CheckoutComApiBaseUrl { get; set; }

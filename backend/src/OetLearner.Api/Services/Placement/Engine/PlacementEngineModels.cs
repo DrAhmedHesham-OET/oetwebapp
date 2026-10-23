@@ -664,7 +664,7 @@ public sealed class PlacementProductiveRating
     [JsonPropertyName("reviewer_name")] public string? ReviewerName { get; set; }
 
     /// <summary>Runtime only, never stored: the automated rating could not be made because the provider was
-    /// temporarily unavailable (UBAG busy, unreachable, a failed browser job ...). The rating pipeline keeps the
+    /// temporarily unavailable (the gateway busy, unreachable, a failed call ...). The rating pipeline keeps the
     /// task waiting and retries it on a schedule instead of storing this placeholder for a person.</summary>
     [JsonIgnore] public bool RetryableFailure { get; set; }
 
@@ -719,11 +719,11 @@ public sealed class PlacementTaskMeta
 
     // ── Automated-rating retry state (owner order 2026-10-21) ──
     // A temporary provider error never sends a response to a person: the task keeps waiting here and the
-    // rating sweep retries it every 30 minutes until it is rated (or a day has passed). None of it changes a score.
+    // rating sweep retries it every 15 minutes until it is rated (or a day has passed). None of it changes a score.
 
     /// <summary>How many automated attempts ended in a temporary provider error.</summary>
     [JsonPropertyName("rating_attempts")] public int RatingAttempts { get; set; }
-    /// <summary>The short code of the last temporary error (for example ubag_overloaded).</summary>
+    /// <summary>The short code of the last temporary error (for example opencode_overloaded).</summary>
     [JsonPropertyName("last_rating_error")] public string? LastRatingError { get; set; }
     [JsonPropertyName("last_rating_error_at")] public string? LastRatingErrorAt { get; set; }
     /// <summary>When the sweep may start the next automated attempt; null when the task is not waiting for a retry.

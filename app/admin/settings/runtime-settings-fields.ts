@@ -239,6 +239,20 @@ export const PLACEMENT_FIELDS: FieldDef<PlacementSettings>[] = [
   { key: 'betaOnly', label: 'Beta only', type: 'checkbox', hint: "Off = every learner can start the test once Enabled. Keep ON until the owner's real-device UAT passes." },
   { key: 'betaEmails', label: 'Beta emails', type: 'textarea', hint: 'Comma or semicolon separated. Only these accounts can start the test while Beta only is on. Blank clears the list.' },
   { key: 'retentionDays', label: 'Retention (days)', type: 'number', hint: 'Speaking recordings and abandoned attempts are removed after this many days. 7-730. Blank = the built-in 90.' },
+  { key: 'secondRaterEnabled', label: 'Second rater when DeepSeek fails', type: 'checkbox', hint: 'On (default): if DeepSeek cannot rate a Writing response or a Speaking report, a second model rates the same text before the response is held for an automatic retry.' },
+  { key: 'secondRaterModel', label: 'Second rater model', hint: 'OpenCode model id. Default glm-5.3-flash. Text only; it never hears audio.' },
+  {
+    key: 'secondRaterEffort',
+    label: 'Second rater reasoning effort',
+    type: 'select',
+    hint: 'Default max.',
+    options: [
+      { value: '', label: 'Built-in default (max)' },
+      { value: 'low', label: 'Low' },
+      { value: 'high', label: 'High' },
+      { value: 'max', label: 'Max' },
+    ],
+  },
 ];
 
 export const CHECKOUT_COM_FIELDS: FieldDef<CheckoutComSettings>[] = [

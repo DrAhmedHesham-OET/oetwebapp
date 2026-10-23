@@ -606,18 +606,18 @@ public static class PlacementEndpoints
             return Results.Ok(result);
         }).WithAdminWrite("AdminReviewOps").RequireRateLimiting("PerUserWrite");
 
-        // Owner order 2026-10-21: on-demand live check of the rating chain through the real provider (UBAG: the model
-        // list, one Writing rating on ChatGPT 6 Sol, one Speaking rating = listening step + rating). One stage per call
-        // ("models" | "writing" | "speaking") because a browser job takes up to a minute. Admin click only; never on a
+        // Owner order 2026-10-21: on-demand live check of the rating chain through the real provider (OpenCode: the row
+        // check, one Writing rating on DeepSeek V4.1 Flash, one Speaking rating = MiMo listens + DeepSeek rates). One stage
+        // per call ("models" | "writing" | "speaking") because a call can take a minute. Admin click only; never on a
         // schedule and never in CI; audited; writes nothing but the usual usage rows.
         adminPlacement.MapPost("/rating/live-check", async Task<IResult> (
             HttpContext http, LearnerDbContext db, TimeProvider clock, PlacementGateway gateway,
             string? stage, CancellationToken ct) =>
         {
             var wanted = (stage ?? "models").Trim().ToLowerInvariant();
-            if (wanted is not ("models" or "writing" or "speaking" or "audio" or "opencode-audio" or "opencode-audio-formats" or "compare-writing" or "compare-speaking" or "compare-listening" or "all"))
+            if (wanted is not ("models" or "writing" or "speaking" or "second-rater" or "audio" or "opencode-audio" or "opencode-audio-formats" or "compare-writing" or "compare-speaking" or "compare-listening" or "all"))
             {
-                throw ApiException.Validation("placement_live_check_stage", "The stage must be models, writing, speaking, audio, opencode-audio, opencode-audio-formats, compare-writing, compare-speaking, compare-listening or all.");
+                throw ApiException.Validation("placement_live_check_stage", "The stage must be models, writing, speaking, second-rater, audio, opencode-audio, opencode-audio-formats, compare-writing, compare-speaking, compare-listening or all.");
             }
             var result = await gateway.RunRatingLiveCheckAsync(wanted, ct);
             AddPlacementAuditEvent(db, http, "PlacementRatingLiveCheck", "PlacementRating", wanted,

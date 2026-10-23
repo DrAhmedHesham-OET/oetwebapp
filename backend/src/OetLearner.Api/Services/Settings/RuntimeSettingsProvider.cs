@@ -1122,7 +1122,12 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
             PlacementEnabled: enabled,
             BetaOnly: betaOnly,
             BetaEmails: betaEmails,
-            RetentionDays: retentionDays);
+            RetentionDays: retentionDays,
+            SecondRaterEnabled: r.PlacementSecondRaterEnabled ?? true,
+            SecondRaterModel: string.IsNullOrWhiteSpace(r.PlacementSecondRaterModel) ? PlacementSettings.DefaultSecondRaterModel : r.PlacementSecondRaterModel.Trim(),
+            SecondRaterEffort: PlacementSettings.SecondRaterEfforts.Contains(r.PlacementSecondRaterEffort ?? string.Empty, StringComparer.Ordinal)
+                ? r.PlacementSecondRaterEffort!
+                : PlacementSettings.DefaultSecondRaterEffort);
     }
 
     private static int? ParseInt(string? s)

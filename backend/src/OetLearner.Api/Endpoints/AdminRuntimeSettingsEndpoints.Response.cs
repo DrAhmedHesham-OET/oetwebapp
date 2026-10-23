@@ -202,6 +202,9 @@ public static partial class AdminRuntimeSettingsEndpoints
                 betaOnly = settings.Placement.BetaOnly,
                 betaEmails = settings.Placement.BetaEmails,
                 retentionDays = settings.Placement.RetentionDays,
+                secondRaterEnabled = settings.Placement.SecondRaterEnabled,
+                secondRaterModel = settings.Placement.SecondRaterModel,
+                secondRaterEffort = settings.Placement.SecondRaterEffort,
             },
             checkoutCom = new
             {
@@ -676,6 +679,9 @@ public static partial class AdminRuntimeSettingsEndpoints
                 betaOnly = r.PlacementBetaOnly,
                 betaEmails = r.PlacementBetaEmails,
                 retentionDays = r.PlacementRetentionDays,
+                secondRaterEnabled = r.PlacementSecondRaterEnabled,
+                secondRaterModel = r.PlacementSecondRaterModel,
+                secondRaterEffort = r.PlacementSecondRaterEffort,
             },
             updatedBy = r.UpdatedByUserName,
             updatedByUserId = r.UpdatedByUserId,
