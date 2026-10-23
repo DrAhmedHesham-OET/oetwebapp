@@ -204,6 +204,14 @@ public static class AiProviderErrorParser
                 using var doc = JsonDocument.Parse(body!, JsonOptions);
                 ReadEnvelope(doc.RootElement, env);
             }
+            else if (LooksLikeJsonArray(body))
+            {
+                // Gemini's OpenAI-compatible endpoint answers some errors as [{"error": {...}}]; without this the
+                // daily-quota token was lost and the 429 was classed as a per-minute rate limit.
+                using var doc = JsonDocument.Parse(body!, JsonOptions);
+                if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0)
+                    ReadEnvelope(doc.RootElement[0], env);
+            }
         }
         catch
         {
@@ -420,6 +428,11 @@ public static class AiProviderErrorParser
         => !string.IsNullOrEmpty(body)
            && body.Length <= MaxJsonBodyChars
            && body.AsSpan().TrimStart().StartsWith("{", StringComparison.Ordinal);
+
+    private static bool LooksLikeJsonArray(string? body)
+        => !string.IsNullOrEmpty(body)
+           && body.Length <= MaxJsonBodyChars
+           && body.AsSpan().TrimStart().StartsWith("[", StringComparison.Ordinal);
 
     private static void ReadEnvelope(JsonElement root, Envelope env)
     {

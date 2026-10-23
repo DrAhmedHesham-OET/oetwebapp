@@ -392,6 +392,12 @@ public sealed class GeminiAudioTranscriber(
             if (status == 429 && (lower.Contains("limit: 0", StringComparison.Ordinal)
                     || lower.Contains("perday", StringComparison.Ordinal)
                     || lower.Contains("per day", StringComparison.Ordinal)
+                    // A spend cap or an empty prepayment balance is also not cured by waiting: it was retried six times
+                    // per section, for every section, every cycle.
+                    || lower.Contains("spending cap", StringComparison.Ordinal)
+                    || lower.Contains("spend cap", StringComparison.Ordinal)
+                    || lower.Contains("monthly", StringComparison.Ordinal) && lower.Contains("cap", StringComparison.Ordinal)
+                    || lower.Contains("depleted", StringComparison.Ordinal)
                     || lower.Contains("billing", StringComparison.Ordinal) && lower.Contains("prepay", StringComparison.Ordinal)))
             {
                 code = "quota_unavailable";

@@ -530,11 +530,18 @@ public sealed class RegistryBackedProvider(
                         throw new AiProviderHttpException("UBAG", status, response.ReasonPhrase, providerError.RetryAfter, providerError);
                     }
 
-                    throw new InvalidOperationException(AiProviderErrorMessages.HttpFailure(
-                        ubagFacade ? "UBAG provider" : "AI provider",
-                        status,
-                        response.ReasonPhrase,
-                        ExtractUbagErrorDetail(body)));
+                    // The message stays exactly as before (callers parse it), and the typed error rides as the inner
+                    // exception: without it a daily-quota or spend-cap 429 looked like a per-minute rate limit and was
+                    // retried (Gemini, every other OpenAI-compatible row).
+                    var genericError = AiProviderErrorParser.Parse(
+                        AiProviderErrorDialect.OpenAi, status, body, response.Headers, apiKey, retainProviderText: false);
+                    throw new InvalidOperationException(
+                        AiProviderErrorMessages.HttpFailure(
+                            ubagFacade ? "UBAG provider" : "AI provider",
+                            status,
+                            response.ReasonPhrase,
+                            ExtractUbagErrorDetail(body)),
+                        new AiProviderHttpException("AI provider", status, response.ReasonPhrase, genericError.RetryAfter, genericError));
                 }
 
                 using var doc = JsonDocument.Parse(body);

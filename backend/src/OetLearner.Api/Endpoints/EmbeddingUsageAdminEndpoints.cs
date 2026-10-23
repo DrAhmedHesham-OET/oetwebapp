@@ -4,7 +4,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiAssistant.Indexing;
 using OetLearner.Api.Services.Companion;
 using OetLearner.Api.Services.Seeding;
-using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Endpoints;
 
@@ -21,8 +21,8 @@ namespace OetLearner.Api.Endpoints;
 /// </summary>
 public static class EmbeddingUsageAdminEndpoints
 {
-    /// <summary>Voyage's published free allowance per account for the Voyage 4 models (docs.voyageai.com/docs/pricing, read 2026-10-14).</summary>
-    private const long VoyageFreeTokens = 200_000_000;
+    /// <summary>Voyage's published free allowance per account for the Voyage 4 models (docs.voyageai.com/docs/pricing); admin tunable ai.voyage_free_tokens_millions.</summary>
+    private static long VoyageFreeTokens => Tunables.AiVoyageFreeTokensMillions.Value * 1_000_000L;
 
     public static IEndpointRouteBuilder MapEmbeddingUsageAdminEndpoints(this IEndpointRouteBuilder app)
     {
@@ -31,7 +31,6 @@ public static class EmbeddingUsageAdminEndpoints
                 LearnerDbContext db,
                 ICompanionVectorRepair companion,
                 IStoredEmbeddingRepair stored,
-                IRuntimeSettingsProvider settings,
                 CancellationToken ct) =>
             {
                 var windowDays = Math.Clamp(days ?? 7, 1, 14);
@@ -66,6 +65,17 @@ public static class EmbeddingUsageAdminEndpoints
                         tokens = g.Sum(x => x.Tokens),
                         estimatedCostUsd = g.Sum(x => x.Cost),
                     })
+                    .OrderByDescending(x => x.calls)
+                    .ToList();
+
+                // Why calls failed: the stored error code, per source (http_429, http_401, timeout, ...).
+                var failureReasons = (await embeddings
+                        .Where(r => r.CreatedAt >= since && r.Outcome != AiCallOutcome.Success)
+                        .GroupBy(r => new { r.PolicyTrace, r.ErrorCode })
+                        .Select(g => new { g.Key.PolicyTrace, g.Key.ErrorCode, Calls = g.Count() })
+                        .ToListAsync(ct))
+                    .GroupBy(x => new { Source = SourceOf(x.PolicyTrace), Code = x.ErrorCode ?? "unknown" })
+                    .Select(g => new { source = g.Key.Source, errorCode = g.Key.Code, calls = g.Sum(x => x.Calls) })
                     .OrderByDescending(x => x.calls)
                     .ToList();
 
@@ -120,7 +130,6 @@ public static class EmbeddingUsageAdminEndpoints
                 var voyageCost = voyage?.Cost ?? 0m;
                 var billableShare = voyageTokens > VoyageFreeTokens ? (decimal)(voyageTokens - VoyageFreeTokens) / voyageTokens : 0m;
 
-                var gateway = (await settings.GetAsync(ct)).AiGateway;
                 var companionHealth = await companion.GetHealthAsync(ct);
                 var storedHealth = await stored.GetHealthAsync(ct);
 
@@ -137,6 +146,7 @@ public static class EmbeddingUsageAdminEndpoints
                     },
                     bySource,
                     byProvider,
+                    failureReasons,
                     perDay,
                     voyageAllTime = new
                     {
@@ -161,9 +171,9 @@ public static class EmbeddingUsageAdminEndpoints
                         .ToList(),
                     settings = new
                     {
-                        backgroundEmbeddingEnabled = gateway.BackgroundEmbeddingEnabled,
-                        backgroundEmbeddingIntervalMinutes = gateway.BackgroundEmbeddingIntervalMinutes,
-                        codebaseIndexIntervalHours = gateway.CodebaseIndexIntervalHours,
+                        backgroundEmbeddingEnabled = Tunables.AiBackgroundEmbeddingEnabled.Value,
+                        backgroundEmbeddingIntervalMinutes = Tunables.SamiIndexCycleMinutes.Value,
+                        codebaseIndexIntervalHours = Tunables.AiIndexReindexHours.Value,
                     },
                 });
             })

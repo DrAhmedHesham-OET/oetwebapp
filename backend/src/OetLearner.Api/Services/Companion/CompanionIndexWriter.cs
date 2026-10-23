@@ -259,22 +259,42 @@ internal static class CompanionIndexWriter
 
         try
         {
-            // Semantic-only: a provider failure throws here and the chunks stay unembedded,
-            // instead of being given hash vectors that look real and rank on noise.
             using var _purpose = OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.Begin(OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.CompanionIndex);
-            var vectors = await embeddings.TryEmbedSemanticBatchAsync(chunks.Select(c => c.Text).ToList(), ct);
+            // A new source version re-publishes mostly identical text: a vector already held for the same text under
+            // this model is reused, and only genuinely new text is sent to the provider.
+            var embedded = 0;
+            var held = await HeldVectorsAsync(db, semanticLabel, chunks, ct);
+            var toEmbed = new List<CompanionChunk>(chunks.Count);
+            foreach (var chunk in chunks)
+            {
+                if (held.TryGetValue(chunk.ContentHash, out var reused))
+                {
+                    chunk.Embedding = reused;
+                    chunk.EmbeddingModelId = semanticLabel;
+                    embedded++;
+                }
+                else
+                {
+                    toEmbed.Add(chunk);
+                }
+            }
+
+            if (toEmbed.Count == 0) return embedded;
+
+            // Semantic-only: a provider failure leaves the chunks unembedded, instead of being given hash vectors
+            // that look real and rank on noise. Groups of 20; a refusal is never expanded into single requests.
+            var vectors = await EmbeddingBatchRunner.EmbedAsync(embeddings, toEmbed.Select(c => c.Text).ToList(), logger, ct);
             if (vectors is null)
             {
                 warnings.Add("The semantic embedding provider became unavailable; chunks indexed without vectors.");
-                return 0;
+                return embedded;
             }
 
-            var embedded = 0;
-
-            for (var i = 0; i < chunks.Count && i < vectors.Count; i++)
+            for (var i = 0; i < toEmbed.Count; i++)
             {
-                chunks[i].Embedding = new Vector(vectors[i]);
-                chunks[i].EmbeddingModelId = semanticLabel;
+                if (vectors[i] is not { Length: > 0 } vector) continue;
+                toEmbed[i].Embedding = new Vector(vector);
+                toEmbed[i].EmbeddingModelId = semanticLabel;
                 embedded++;
             }
 
@@ -286,6 +306,29 @@ internal static class CompanionIndexWriter
             warnings.Add($"Embedding failed ({ex.GetType().Name}); chunks indexed without vectors.");
             return 0;
         }
+    }
+
+    /// <summary>
+    /// Vectors already stored for the same text (content hash) under the same semantic label, so unchanged text is never
+    /// embedded (and billed) again. Keyed by content hash.
+    /// </summary>
+    internal static async Task<Dictionary<string, Vector>> HeldVectorsAsync(
+        LearnerDbContext db, string label, IEnumerable<CompanionChunk> chunks, CancellationToken ct)
+    {
+        var hashes = chunks.Select(c => c.ContentHash).Where(h => !string.IsNullOrEmpty(h)).Distinct().ToList();
+        var result = new Dictionary<string, Vector>(StringComparer.Ordinal);
+        if (hashes.Count == 0 || !db.Database.IsNpgsql()) return result;
+
+        var rows = await db.CompanionChunks.AsNoTracking()
+            .Where(c => hashes.Contains(c.ContentHash) && c.EmbeddingModelId == label && c.Embedding != null)
+            .Select(c => new { c.ContentHash, c.Embedding })
+            .ToListAsync(ct);
+        foreach (var row in rows)
+        {
+            if (row.Embedding is not null) result.TryAdd(row.ContentHash, row.Embedding);
+        }
+
+        return result;
     }
 
     internal static string Sha256(string value) =>

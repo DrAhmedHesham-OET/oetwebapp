@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
@@ -161,8 +160,31 @@ public sealed class StoredEmbeddingRepair(
                 .ToListAsync(ct);
             if (chunks.Count == 0) break;
 
-            var vectors = await EmbedTextsAsync(chunks.Select(c => ForEmbedding(c.Content)).ToList(), ct);
-            if (vectors is null) return (repaired, "The semantic embedding provider did not accept the codebase batch; it will retry.");
+            // Identical text elsewhere in the index (same hash, current model) already has a vector: reuse it.
+            var hashes = chunks.Select(c => c.ContentHash).Distinct().ToList();
+            var heldRows = await db.AiCodebaseChunks.AsNoTracking()
+                .Where(c => hashes.Contains(c.ContentHash) && c.EmbeddingModelId == label && c.Embedding != null)
+                .Select(c => new { c.ContentHash, c.Embedding })
+                .ToListAsync(ct);
+            var held = new Dictionary<string, Vector>(StringComparer.Ordinal);
+            foreach (var row in heldRows)
+            {
+                if (row.Embedding is not null) held.TryAdd(row.ContentHash, row.Embedding);
+            }
+
+            var toEmbed = chunks.Where(c => !held.ContainsKey(c.ContentHash)).ToList();
+            var embeddedVectors = toEmbed.Count == 0
+                ? new List<float[]?>()
+                : await EmbedTextsAsync(toEmbed.Select(c => ForEmbedding(c.Content)).ToList(), ct);
+            if (embeddedVectors is null && held.Count == 0)
+                return (repaired, "The semantic embedding provider did not accept the codebase batch; it will retry.");
+
+            var byChunk = new Dictionary<string, float[]?>(StringComparer.Ordinal);
+            for (var i = 0; i < toEmbed.Count && embeddedVectors is not null; i++) byChunk[toEmbed[i].Id] = embeddedVectors[i];
+
+            var vectors = chunks
+                .Select(c => held.TryGetValue(c.ContentHash, out var reused) ? reused.ToArray() : byChunk.GetValueOrDefault(c.Id))
+                .ToList();
 
             var now = DateTimeOffset.UtcNow;
             var progress = 0;
@@ -361,78 +383,13 @@ public sealed class StoredEmbeddingRepair(
     // ── Shared ───────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Embeds the texts as one semantic batch, falling back to one call per text so a single input the
-    /// provider rejects cannot block the rest. Null when the provider is unavailable altogether;
-    /// otherwise one entry per text, null where that text could not be embedded.
+    /// Embeds the texts in groups of 20 (one request each). A group the provider rejected on its input is isolated text by
+    /// text; any other refusal (rate limit, outage, timeout, key) stops the pass and is never expanded into single-text
+    /// requests. Null when the provider is unavailable altogether; otherwise one entry per text, null where that text could
+    /// not be embedded.
     /// </summary>
-    private async Task<List<float[]?>?> EmbedTextsAsync(IReadOnlyList<string> texts, CancellationToken ct)
-    {
-        if (texts.Count == 0) return new List<float[]?>();
-
-        try
-        {
-            var vectors = await embeddings.TryEmbedSemanticBatchAsync(texts, ct);
-            if (vectors is null) return null;
-            if (vectors.Count == texts.Count) return vectors.Select(v => (float[]?)v).ToList();
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            logger.LogDebug(ex, "Stored embedding batch failed; trying texts one at a time.");
-        }
-
-        var result = new List<float[]?>(texts.Count);
-        var embedded = 0;
-        var consecutiveFailures = 0;
-        foreach (var text in texts)
-        {
-            ct.ThrowIfCancellationRequested();
-            try
-            {
-                var single = await embeddings.TryEmbedSemanticBatchAsync(new[] { text }, ct);
-                if (single is null)
-                {
-                    if (embedded == 0) return null;
-                    while (result.Count < texts.Count) result.Add(null);
-                    return result;
-                }
-
-                if (single.Count == 1 && single[0].Length > 0)
-                {
-                    result.Add(single[0]);
-                    embedded++;
-                    consecutiveFailures = 0;
-                }
-                else
-                {
-                    result.Add(null);
-                }
-            }
-            catch (Exception ex) when (!ct.IsCancellationRequested)
-            {
-                result.Add(null);
-
-                // An input the provider rejects is the text's fault, not the provider's.
-                var inputRejected = ex is HttpRequestException
-                {
-                    StatusCode: HttpStatusCode.BadRequest
-                        or HttpStatusCode.RequestEntityTooLarge
-                        or HttpStatusCode.UnprocessableEntity,
-                };
-                if (inputRejected) continue;
-
-                consecutiveFailures++;
-                if (consecutiveFailures >= 3)
-                {
-                    // The provider, not the input: stop here instead of trying every remaining text.
-                    if (embedded == 0) return null;
-                    while (result.Count < texts.Count) result.Add(null);
-                    return result;
-                }
-            }
-        }
-
-        return result;
-    }
+    private Task<List<float[]?>?> EmbedTextsAsync(IReadOnlyList<string> texts, CancellationToken ct)
+        => EmbeddingBatchRunner.EmbedAsync(embeddings, texts, logger, ct);
 
     public async Task<StoredEmbeddingHealth> GetHealthAsync(CancellationToken ct)
     {

@@ -372,6 +372,10 @@ public sealed class WritingGradeReviewer(
         }
         var codexHops = SharedReviewerRunner.SubscriptionCodexHops(reviewPlan);
         var apiHop = reviewPlan?.Hops.FirstOrDefault(h => OetLearner.Api.Services.AiPipeline.SubscriptionAccountGroups.GroupOf(h.Provider) is null);
+        var apiHops = reviewPlan?.Hops
+            .Where(h => OetLearner.Api.Services.AiPipeline.SubscriptionAccountGroups.GroupOf(h.Provider) is null)
+            .OrderBy(h => h.Index)
+            .ToList() ?? [];
         var codexOn = reviewPlan is null || codexHops.Count > 0;
         var apiOn = reviewPlan is null || apiHop is not null;
         var apiFirst = codexHops.Count > 0 && apiHop is not null && apiHop.Index < codexHops[0].Index;
@@ -425,16 +429,38 @@ public sealed class WritingGradeReviewer(
             {
                 // The review cap from the same provider row: never Max, never a new integration. The API fallback
                 // uses the same prompt/parse/merge semantics, so the fallback is a real review, not a skip.
-                var apiTemplate = template with
+                // Every non-subscription step of the SAVED reviewer plan (the paid API, then any later one such as Z.AI) is
+                // tried in its saved order: when the first is dead the review no longer fails while a later approved
+                // route is enabled. Each step has its own operation slot. No step is added, enabled or reordered here.
+                var apiSteps = apiHops.Count > 0
+                    ? apiHops.Select(h => (h.Provider, Model: string.IsNullOrWhiteSpace(h.Model) ? apiModel : h.Model)).ToList()
+                    : [(apiProvider, apiModel)];
+                Exception? lastApi = null;
+                for (var step = 0; step < apiSteps.Count; step++)
                 {
-                    Provider = apiProvider,
-                    Model = apiModel,
-                    ResourceVersion = WritingGradeChain.ReviewApiResourceVersion(request.GradeEpoch, pass),
-                };
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                timeout.CancelAfter(TimeSpan.FromSeconds(Math.Min(shared.ApiAttemptSeconds, (int)Math.Max(remaining.TotalSeconds, 1))));
-                var apiResult = await gateway.CompleteAsync(apiTemplate, timeout.Token);
-                return ParseResult(apiResult);
+                    var apiTemplate = template with
+                    {
+                        Provider = apiSteps[step].Provider,
+                        Model = apiSteps[step].Model,
+                        ResourceVersion = WritingGradeChain.ReviewApiResourceVersion(request.GradeEpoch, pass) + step,
+                    };
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(Math.Min(shared.ApiAttemptSeconds, (int)Math.Max(remaining.TotalSeconds, 1))));
+                    try
+                    {
+                        var apiResult = await gateway.CompleteAsync(apiTemplate, timeout.Token);
+                        return ParseResult(apiResult);
+                    }
+                    catch (Exception ex) when (WritingGradeChain.IsFailoverable(ex, token) && step + 1 < apiSteps.Count)
+                    {
+                        lastApi = ex;
+                        logger.LogWarning(
+                            "Writing reviewer API step {Provider} failed ({ErrorType}); trying the next step of the saved plan.",
+                            apiSteps[step].Provider, ex.GetType().Name);
+                    }
+                }
+
+                throw lastApi ?? new InvalidOperationException("The reviewer API step failed.");
             },
             logger,
             ct,

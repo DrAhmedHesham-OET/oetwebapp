@@ -102,6 +102,23 @@ public sealed class CodebaseIndexerHostedService : BackgroundService
         _logger.LogInformation("Starting codebase indexing cycle.");
 
         await using var scope = _scopeFactory.CreateAsyncScope();
+
+        // One process embeds the code index (two API slots and the ai-worker all host this service), and not past the
+        // admin's optional daily budget.
+        var db = scope.ServiceProvider.GetRequiredService<OetLearner.Api.Data.LearnerDbContext>();
+        await using var leader = await EmbeddingMaintenanceLock.TryAcquireAsync(db, EmbeddingMaintenanceLock.CodebaseCycle, _logger, ct);
+        if (leader is null)
+        {
+            _logger.LogInformation("Codebase indexing skipped: another process holds the embedding maintenance lock.");
+            return;
+        }
+
+        if (await BackgroundEmbeddingBudget.IsPausedAsync(db, ct))
+        {
+            _logger.LogInformation("Codebase indexing paused: the background embedding daily budget has been reached.");
+            return;
+        }
+
         var indexer = scope.ServiceProvider.GetRequiredService<ICodebaseIndexer>();
 
         await indexer.IndexFullAsync(ct);

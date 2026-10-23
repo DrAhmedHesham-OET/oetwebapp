@@ -148,7 +148,9 @@ public sealed record AiCostReport(
     // Owner directive 2026-10-17. Null on a stored report written before these existed, or when a source was unreadable.
     OcrReportSection? Ocr = null,
     ReviewerUsageReport? ReviewerUsage = null,
-    SamiMonitorReport? Sami = null);
+    SamiMonitorReport? Sami = null,
+    // Owner order 2026-10-23: day-over-day, failure reasons, Voyage free allowance, recurring vs one-off cost. Null on an older stored report.
+    AiCostControlSection? CostControl = null);
 
 /// <summary>Fixed defaults for the daily report (owner directive 2026-10-15).</summary>
 public static class AiCostReportDefaults

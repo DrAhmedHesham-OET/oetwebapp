@@ -23,6 +23,7 @@ export interface EmbeddingUsageReport {
   totals: EmbeddingUsageTotals;
   bySource: Array<EmbeddingUsageTotals & { source: string }>;
   byProvider: Array<EmbeddingUsageTotals & { providerId: string }>;
+  failureReasons?: Array<{ source: string; errorCode: string; calls: number }>;
   perDay: Array<EmbeddingUsageTotals & { day: string }>;
   voyageAllTime: {
     calls: number;

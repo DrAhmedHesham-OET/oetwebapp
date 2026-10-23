@@ -68,6 +68,12 @@ public sealed class SamiSemanticIndexHostedService(
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
         if (!db.Database.IsNpgsql()) return NoProviderInterval;
 
+        // One process runs this cycle (two API slots and the ai-worker all host this service): without a leader each
+        // of them picked the same pending rows and embedded them again.
+        await using var leader = await OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingMaintenanceLock
+            .TryAcquireAsync(db, OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingMaintenanceLock.SamiCycle, logger, ct);
+        if (leader is null) return Interval;
+
         // The Sami matcher index, the companion knowledge repair and wording promotion are companion
         // features; the other embedding stores below (admin code search, Writing scenarios,
         // recordings) are not, so they run whatever the companion flag says.
@@ -75,7 +81,8 @@ public sealed class SamiSemanticIndexHostedService(
         var companionEnabled = await flags.IsEnabledAsync(ct);
 
         // Admin tunable ai.background_embedding_enabled: the pause switch for every background embedding job.
-        var repairEnabled = OetLearner.Api.Services.TunableConfig.Tunables.AiBackgroundEmbeddingEnabled.Value;
+        var repairEnabled = OetLearner.Api.Services.TunableConfig.Tunables.AiBackgroundEmbeddingEnabled.Value
+            && !await OetLearner.Api.Services.AiAssistant.Indexing.BackgroundEmbeddingBudget.IsPausedAsync(db, ct);
         var now = DateTimeOffset.UtcNow;
         var wait = Interval;
 

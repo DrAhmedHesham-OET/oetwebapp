@@ -68,4 +68,21 @@ public static partial class Tunables
         "ai.backoff_jitter_percent", AreaAiCost, "Transient error retry jitter",
         "Random spread added to or taken from every wait before a retry of a transient provider error, so retries do not synchronise.",
         25, 0, 100, "percent");
+
+    // ── Reviewer (Codex) health ─────────────────────────────────────────────
+
+    public static readonly Tunable<int> AiReviewerCodexParkFailures = Int(
+        "ai.reviewer_codex_park_failures", AreaAiCost, "Reviewer: Codex failed passes before it is parked",
+        "After this many Codex review passes in a row that ended without a review, new reviews skip Codex and go straight to the API route (a quota or sign-in failure parks at once). One probe pass reopens it.",
+        2, 1, 10, "passes");
+
+    public static readonly Tunable<int> AiReviewerCodexParkMinutes = Int(
+        "ai.reviewer_codex_park_minutes", AreaAiCost, "Reviewer: how long Codex stays parked",
+        "How long reviews skip Codex after it is parked, before one probe pass is let through.",
+        15, 1, 720, "minutes");
+
+    public static readonly Tunable<int> AiEmbeddingBatchSize = Int(
+        "ai.embedding_batch_size", AreaAiCost, "Embeddings: texts per request",
+        "How many texts go in one embeddings request. Fewer, larger requests stay under the provider's per-minute request limit; the provider accepts up to 1000 texts and 120K tokens per request, and a request over the token limit is rejected and split. Tokens billed are the same either way.",
+        20, 1, 128, "texts");
 }

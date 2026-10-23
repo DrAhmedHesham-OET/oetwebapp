@@ -38,7 +38,8 @@ public sealed class EmbeddingService : IEmbeddingService
 
     /// <summary>The <c>vector(1536)</c> column width; shorter provider vectors are zero-padded to it.</summary>
     internal const int DefaultDimension = 1536;
-    private const int BatchSize = 20;
+    // Texts per embeddings request (admin tunable ai.embedding_batch_size; Voyage accepts up to 1000 inputs / 120K tokens).
+    private static int BatchSize => OetLearner.Api.Services.TunableConfig.Tunables.AiEmbeddingBatchSize.Value;
 
     // The registry client refuses redirects, so a 30x can never leave the host the SSRF guard checked.
     private static readonly TimeSpan VoyageTimeout = TimeSpan.FromSeconds(60);
@@ -158,11 +159,20 @@ public sealed class EmbeddingService : IEmbeddingService
             model = effective.AiAssistant.EmbeddingModel;
         }
 
+        // The same question is never embedded (and billed) twice within the cache window.
+        string? cacheKey = null;
+        if (texts.Count == 1 && (isQuery || plain))
+        {
+            cacheKey = $"{(voyage is null ? "gw" : "vy")}|{model}|{(isQuery ? 'q' : 'd')}{(plain ? 'p' : 'n')}|{texts[0]}";
+            if (EmbeddingQueryCache.TryGet(cacheKey, out var cached)) return new List<float[]> { cached };
+        }
+
         var all = new List<float[]>(texts.Count);
-        for (var i = 0; i < texts.Count; i += BatchSize)
+        var batchSize = BatchSize;
+        for (var i = 0; i < texts.Count; i += batchSize)
         {
             ct.ThrowIfCancellationRequested();
-            var batch = texts.Skip(i).Take(BatchSize).ToList();
+            var batch = texts.Skip(i).Take(batchSize).ToList();
             var vectors = await CallEmbeddingApiAsync(
                 batch, baseUrl, apiKey, model, ct, uniqueOperation: true, voyage: voyage, isQuery: isQuery, plain: plain);
             if (vectors.Count != batch.Count)
@@ -170,6 +180,7 @@ public sealed class EmbeddingService : IEmbeddingService
             all.AddRange(vectors);
         }
 
+        if (cacheKey is not null && all.Count == 1) EmbeddingQueryCache.Store(cacheKey, all[0]);
         return all;
     }
 
@@ -204,11 +215,12 @@ public sealed class EmbeddingService : IEmbeddingService
 
         var allEmbeddings = new List<float[]>(texts.Count);
 
-        for (int i = 0; i < texts.Count; i += BatchSize)
+        var batchSize = BatchSize;
+        for (int i = 0; i < texts.Count; i += batchSize)
         {
             ct.ThrowIfCancellationRequested();
 
-            var batch = texts.Skip(i).Take(BatchSize).ToList();
+            var batch = texts.Skip(i).Take(batchSize).ToList();
             try
             {
                 var batchResults = await CallEmbeddingApiAsync(batch, baseUrl, opts.ApiKey, embeddingModel, ct);
@@ -245,10 +257,11 @@ public sealed class EmbeddingService : IEmbeddingService
         IReadOnlyList<string> texts, string baseUrl, string apiKey, string model, CancellationToken ct)
     {
         var allEmbeddings = new List<float[]>(texts.Count);
-        for (int i = 0; i < texts.Count; i += BatchSize)
+        var batchSize = BatchSize;
+        for (int i = 0; i < texts.Count; i += batchSize)
         {
             ct.ThrowIfCancellationRequested();
-            var batch = texts.Skip(i).Take(BatchSize).ToList();
+            var batch = texts.Skip(i).Take(batchSize).ToList();
             try
             {
                 var batchResults = await CallEmbeddingApiAsync(batch, baseUrl, apiKey, model, ct);
@@ -293,6 +306,9 @@ public sealed class EmbeddingService : IEmbeddingService
             if (unsafeBaseUrlReason is not null)
                 throw new InvalidOperationException(unsafeBaseUrlReason);
         }
+
+        // A provider that is known to be refusing work is not called again until it has had time to recover.
+        if (voyage is not null) EmbeddingProviderHealth.ThrowIfBlocked(EmbeddingPurpose.Name, DateTimeOffset.UtcNow);
 
         var providerId = voyage is null ? "openai-embeddings" : VoyageProviderDefaults.ProviderCode;
 
@@ -343,23 +359,27 @@ public sealed class EmbeddingService : IEmbeddingService
         var startedAt = DateTimeOffset.UtcNow;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         HttpResponseMessage response;
-        if (_usageRecorder is not null && lease is not null)
+        try
         {
-            response = await DirectAiOperationReconciler.RunAsync(
-                _usageRecorder,
-                lease,
-                providerId,
-                async () => await client.SendAsync(request, ct),
-                ct);
+            if (_usageRecorder is not null && lease is not null)
+            {
+                response = await DirectAiOperationReconciler.RunAsync(
+                    _usageRecorder,
+                    lease,
+                    providerId,
+                    async () => await client.SendAsync(request, ct),
+                    ct);
+            }
+            else
+            {
+                response = await client.SendAsync(request, ct);
+            }
         }
-        else
+        catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or TaskCanceledException or TimeoutException)
         {
-            response = await client.SendAsync(request, ct);
-        }
-
-        if (!response.IsSuccessStatusCode)
-        {
+            // A timeout or a connection failure was never recorded before, so the daily report undercounted failures.
             sw.Stop();
+            if (voyage is not null) EmbeddingProviderHealth.Failed(null, null, DateTimeOffset.UtcNow);
             if (_usageRecorder is not null && lease is not null)
             {
                 await _usageRecorder.RecordFailureAsync(
@@ -369,7 +389,43 @@ public sealed class EmbeddingService : IEmbeddingService
                         RulebookVersion: null, PromptTemplateId: null,
                         SystemPrompt: null, UserPrompt: null, StartedAt: startedAt),
                     providerId, model, AiCallOutcome.ProviderError,
-                    $"http_{(int)response.StatusCode}", "embedding_http_error",
+                    ex is HttpRequestException ? "network_error" : "timeout", ex.GetType().Name,
+                    (int)sw.ElapsedMilliseconds, $"embeddings.failed;src={EmbeddingPurpose.Name ?? "other"}", CancellationToken.None,
+                    operationId: lease.OperationId, attemptNumber: lease.AttemptNumber);
+            }
+
+            throw;
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            sw.Stop();
+            if (voyage is not null)
+                EmbeddingProviderHealth.Failed(response.StatusCode, response.Headers.RetryAfter?.Delta, DateTimeOffset.UtcNow);
+
+            // WHY it failed, in the usage record: the provider's own one-line reason (never our input).
+            string detail = "embedding_http_error";
+            try
+            {
+                var body = await response.Content.ReadAsStringAsync(CancellationToken.None);
+                var oneLine = body.ReplaceLineEndings(" ").Trim();
+                if (oneLine.Length > 0) detail = "embedding_http_error: " + (oneLine.Length <= 300 ? oneLine : oneLine[..300]);
+            }
+            catch
+            {
+                // The status code alone is already recorded.
+            }
+
+            if (_usageRecorder is not null && lease is not null)
+            {
+                await _usageRecorder.RecordFailureAsync(
+                    new AiUsageContext(
+                        UserId: null, AuthAccountId: null, TenantId: null,
+                        FeatureCode: AiFeatureCodes.EmbeddingsGenerate,
+                        RulebookVersion: null, PromptTemplateId: null,
+                        SystemPrompt: null, UserPrompt: null, StartedAt: startedAt),
+                    providerId, model, AiCallOutcome.ProviderError,
+                    $"http_{(int)response.StatusCode}", detail,
                     (int)sw.ElapsedMilliseconds, $"embeddings.failed;src={EmbeddingPurpose.Name ?? "other"}", ct,
                     operationId: lease.OperationId, attemptNumber: lease.AttemptNumber);
 
@@ -429,6 +485,7 @@ public sealed class EmbeddingService : IEmbeddingService
         }
 
         sw.Stop();
+        if (voyage is not null) EmbeddingProviderHealth.Succeeded();
         if (_usageRecorder is not null && lease is not null)
         {
             var approxTokens = texts.Sum(t => Math.Max(1, t.Length / 4));

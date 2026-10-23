@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
@@ -170,76 +169,51 @@ public sealed class CompanionVectorRepair(
     }
 
     /// <summary>
-    /// Embeds the batch, falling back to one call per chunk so a single input the provider
-    /// rejects cannot block the rest. Null when the provider is unavailable altogether.
+    /// Embeds the batch. Text that already has a vector under the current model (the same text in another source version)
+    /// reuses it and costs nothing; the rest goes out in groups of 20. A group the provider rejected on its input is isolated
+    /// text by text; a rate limit, outage, timeout or key problem stops the pass and is never expanded into single-text
+    /// requests. Null when nothing could be embedded because the provider stopped.
     /// </summary>
     private async Task<int?> EmbedAsync(
         List<CompanionChunk> chunks, string label, DateTimeOffset now, CancellationToken ct)
     {
         if (chunks.Count == 0) return 0;
 
+        using var _purpose = OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.Begin(OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.CompanionRepair);
+
         static string Input(CompanionChunk c) =>
             c.Text.Length <= MaxInputChars ? c.Text : c.Text[..MaxInputChars];
 
-        try
-        {
-            using var _purpose = OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.Begin(OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.CompanionRepair);
-            var vectors = await embeddings.TryEmbedSemanticBatchAsync(chunks.Select(Input).ToList(), ct);
-            if (vectors is null) return null;
-
-            if (vectors.Count == chunks.Count)
-            {
-                for (var i = 0; i < chunks.Count; i++)
-                {
-                    chunks[i].Embedding = new Vector(vectors[i]);
-                    chunks[i].EmbeddingModelId = label;
-                    chunks[i].UpdatedAt = now;
-                }
-
-                return chunks.Count;
-            }
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            logger.LogDebug(ex, "Companion vector repair batch failed; trying chunks one at a time.");
-        }
-
         var embedded = 0;
-        var consecutiveFailures = 0;
+        var held = await CompanionIndexWriter.HeldVectorsAsync(db, label, chunks.Where(c => c.Text.Length <= MaxInputChars), ct);
+        var toEmbed = new List<CompanionChunk>(chunks.Count);
         foreach (var chunk in chunks)
         {
-            ct.ThrowIfCancellationRequested();
-            try
+            if (held.TryGetValue(chunk.ContentHash, out var reused))
             {
-                using var _purpose = OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.Begin(OetLearner.Api.Services.AiAssistant.Indexing.EmbeddingPurpose.CompanionRepair);
-                var single = await embeddings.TryEmbedSemanticBatchAsync(new[] { Input(chunk) }, ct);
-                if (single is null) return embedded == 0 ? null : embedded;
-                if (single.Count != 1) continue;
-
-                chunk.Embedding = new Vector(single[0]);
+                chunk.Embedding = reused;
                 chunk.EmbeddingModelId = label;
                 chunk.UpdatedAt = now;
                 embedded++;
-                consecutiveFailures = 0;
             }
-            catch (Exception ex) when (!ct.IsCancellationRequested)
+            else
             {
-                // One input the provider rejects: leave it unlabelled (keyword-only) and move
-                // on. Three failures in a row with nothing embedded is the provider, not the
-                // input: stop and report unavailable rather than hammer it for the whole batch.
-                logger.LogDebug(ex, "Companion chunk {ChunkId} could not be embedded.", chunk.Id);
-
-                var inputRejected = ex is HttpRequestException
-                {
-                    StatusCode: HttpStatusCode.BadRequest
-                        or HttpStatusCode.RequestEntityTooLarge
-                        or HttpStatusCode.UnprocessableEntity,
-                };
-                if (inputRejected) continue;
-
-                consecutiveFailures++;
-                if (consecutiveFailures >= 3) return embedded == 0 ? null : embedded;
+                toEmbed.Add(chunk);
             }
+        }
+
+        if (toEmbed.Count == 0) return embedded;
+
+        var vectors = await EmbeddingBatchRunner.EmbedAsync(embeddings, toEmbed.Select(Input).ToList(), logger, ct);
+        if (vectors is null) return embedded == 0 ? null : embedded;
+
+        for (var i = 0; i < toEmbed.Count; i++)
+        {
+            if (vectors[i] is not { Length: > 0 } vector) continue;
+            toEmbed[i].Embedding = new Vector(vector);
+            toEmbed[i].EmbeddingModelId = label;
+            toEmbed[i].UpdatedAt = now;
+            embedded++;
         }
 
         return embedded;

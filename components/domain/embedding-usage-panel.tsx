@@ -53,7 +53,7 @@ export function EmbeddingUsagePanel() {
   return (
     <SettingsSection
       title="Embedding usage"
-      description="Calls, tokens and estimated cost by source. Pause or tune the background jobs in Settings > AI Gateway."
+      description={'Calls, tokens and estimated cost by source. Pause or tune the background jobs in Settings > All backend tunables (area "AI cost and failures").'}
     >
       <AsyncStateWrapper status={status}>
         {report && (
@@ -110,6 +110,33 @@ export function EmbeddingUsagePanel() {
                 &quot;other&quot; is any call made before sources were tagged, or by a caller that names none.
               </p>
             </div>
+
+            {(report.failureReasons ?? []).length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-admin-fg-muted">
+                      <th className="py-2 pr-3">Why calls failed</th>
+                      <th className="py-2 pr-3">Error code</th>
+                      <th className="py-2">Calls</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(report.failureReasons ?? []).map((f) => (
+                      <tr key={`${f.source}-${f.errorCode}`} className="border-t border-admin-border">
+                        <td className="py-2 pr-3 font-mono text-xs">{f.source}</td>
+                        <td className="py-2 pr-3 font-mono text-xs">{f.errorCode}</td>
+                        <td className="py-2 tabular-nums">{nf.format(f.calls)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="mt-2 text-xs text-admin-fg-muted">
+                  http_429 = rate limit, http_401/403 = rejected key or account, timeout / network_error = no answer. Rate limits and
+                  rejected keys pause the background jobs instead of being retried.
+                </p>
+              </div>
+            )}
 
             <div className="overflow-x-auto">
               <table className="w-full text-sm">

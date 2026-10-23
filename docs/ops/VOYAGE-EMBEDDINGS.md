@@ -81,6 +81,29 @@ new cap (report only).
 - **Idempotent repair loops.** `BackgroundEmbeddingGate` backs a repair job off (30 minutes doubling to 12 hours) after a pass
   that was billed and failed, or that repaired items yet left as many pending as the pass before; it clears on the first good
   pass. In memory per process.
-- **Admin controls** (Settings > AI Gateway): `Background embedding repair` (pause switch for the companion, codebase, Writing
-  scenario and recording repair and the code-search index), minutes between passes (default 10) and hours between code-search
-  refreshes (default 6). A pause never affects live Sami questions, the Sami wording build, or admin-click rebuilds.
+- **Admin controls** (Admin > Settings > All backend tunables, area "AI cost and failures"): `Background embedding jobs` (pause switch for the
+  companion, codebase, Writing scenario and recording repair and the code-search index; live Sami questions, the Sami wording
+  build and admin-click rebuilds are never affected), minutes between passes (`sami.index_cycle_minutes`, default 10) and hours
+  between code-search refreshes (`ai.index.reindex_hours`, default 6).
+
+### Safeguards added the same day (cost and reliability order)
+
+- **One leader.** The two API slots and the ai-worker all host the Sami index cycle and the code-search indexer; without a lock each
+  picked the same pending rows and embedded them again. `EmbeddingMaintenanceLock` is a Postgres session advisory lock on a
+  non-pooled connection: one process runs the cycle, the others skip it. It fails closed (a cycle that cannot check the lock is skipped).
+- **No fan-out on a refusal.** `EmbeddingBatchRunner` sends one request per group (`ai.embedding_batch_size`, default 20) and keeps the
+  vectors of groups that succeeded. Only an input the provider rejects (400/413/422) is isolated text by text, for that group only. A
+  429, a 5xx, a timeout or a rejected key stops the pass; the old code re-sent every text of the batch one by one.
+- **Provider health memory.** `EmbeddingProviderHealth`: after a transient error (429/408/5xx/timeout) background jobs wait
+  (`ai.embedding_failure_backoff_minutes` doubling, with jitter, up to `ai.embedding_failure_backoff_max_minutes`, honouring
+  Retry-After); after a credential, payment or model error (401/402/403/404) every caller stops for `ai.embedding_auth_block_minutes`,
+  then one call probes. A learner question is never held back by a transient error. The hold shows in the daily report.
+- **Failures are recorded with their reason.** A timeout or connection failure was never written to the usage records (the report
+  undercounted failures); it is now (`timeout`, `network_error`), and an HTTP failure carries the provider's own one-line reason.
+- **Reuse.** A vector already stored under the current model for the same text (content hash) is reused by the companion index writer,
+  the companion repair and the codebase repair, so a new source version of mostly identical text costs only the changed text.
+- **Query cache.** The vector of a recent question is kept in memory (`ai.embedding_query_cache_minutes`, default 360, 0 = off).
+- **Optional daily budget** for the background jobs (`ai.background_embedding_daily_budget_usd`, default $2): an alert in the report;
+  `ai.background_budget_enforced` (off by default) also pauses the jobs for the rest of the UTC day. Candidate questions are never paused.
+- **Free allowance** is a setting (`ai.voyage_free_tokens_millions`, default 200). The daily report (section J) and the embedding usage
+  endpoint count usage inside it as free, in time order, and show estimated cash separately from the list-price estimate.

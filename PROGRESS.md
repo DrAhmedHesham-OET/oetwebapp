@@ -1,6 +1,6 @@
 # PROGRESS — Durable Checkpoint Ledger
 
-Last updated: 2026-10-22
+Last updated: 2026-10-23
 
 ## How this file works
 
@@ -11,6 +11,12 @@ Last updated: 2026-10-22
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
 
+## Active checkpoint - AI cost and reliability: Voyage waste, provider failures, reviewer health, report accuracy (2026-10-23)
+
+- Owner order of 23 Oct 2026 (Voyage ~30,000 calls and $9.3/day; Gemini 64% failed; Anthropic API 26/26 failed; Writing reviewer 1 of 5). Not tested - owner QA; compile proof is the Build images run for the SHA. Reference: `docs/ops/VOYAGE-EMBEDDINGS.md`, `docs/ops/AI-COST-RELIABILITY-2026-10-23.md`.
+- Voyage: one leader across API slots and ai-worker (advisory lock), no single-text fan-out on 429/5xx/timeout/key errors, provider health memory with backoff and jitter, hash reuse, query cache, failures recorded with reason, optional daily budget, free allowance as a setting. Gemini: spend-cap/depleted-balance 429s are not retried, array-shaped error bodies are classified, retry waits have jitter, OCR read-2 failures keep their real class; every OpenAI-compatible 429 now carries its typed class (a daily quota is no longer retried as a rate limit). Reviewer: Codex health memory (parked after repeated failed passes, one probe reopens it), later saved-plan API steps (e.g. Z.AI) are tried when the first is dead. Report: day-over-day, failure reasons by error code, Voyage free allowance and cash, recurring vs one-off cost, cost per candidate, spike alerts.
+- Not measured from this session: production call counts, Gemini/Anthropic/Voyage billing and the root cause of the Anthropic failures (no production access); see the report doc for the exact checks.
+
 ## Active checkpoint - Readiness, Progress and Dashboard: fix the facts first (2026-10-23)
 
 - Owner brief `OET_Readiness_Progress_Dashboard_Fixes_Short_Brief.pdf` (22 Oct 2026). Not tested - owner QA; compile proof is the Build images run for the SHA. Reference: `docs/READINESS-PROGRESS-DASHBOARD-2026-10-22.md`.
@@ -20,7 +26,7 @@ Last updated: 2026-10-22
 ## Active checkpoint - Embedding cost: sources tagged, code-search index made incremental, pause switch, transcript ZIP (2026-10-23)
 
 - Owner order of 23 Oct 2026 (Voyage ~30,000 calls a day; E2 Listening transcripts). Not tested - owner QA; compile proof is the Build images run for the SHA. Reference: `docs/ops/VOYAGE-EMBEDDINGS.md` ("Cost control and call sources").
-- Found in code: the admin code-search index (`CodebaseIndexer`) deleted every stored chunk of a file when one chunk changed and re-added only the changed one, so unchanged chunks were embedded again each cycle (every API start and every 6 h). Now reconciled per file (kept / removed / added), identical text reuses a held vector. Every embeddings call now carries `src=<job>` in its usage record; Admin > AI Providers > Embedding usage and `GET /v1/admin/ai/embeddings/usage` show calls, tokens, estimated cost and pending vectors per source. Repair jobs back off (30 min doubling to 12 h) after a pass that was billed and failed or left as many pending; admin settings: Background embedding repair (pause), minutes between passes, hours between code-search refreshes (migration `20270221090000`). No spending cap (owner: report only).
+- Found in code: the admin code-search index (`CodebaseIndexer`) deleted every stored chunk of a file when one chunk changed and re-added only the changed one, so unchanged chunks were embedded again each cycle (every API start and every 6 h). Now reconciled per file (kept / removed / added), identical text reuses a held vector. Every embeddings call now carries `src=<job>` in its usage record; Admin > AI Providers > Embedding usage and `GET /v1/admin/ai/embeddings/usage` show calls, tokens, estimated cost and pending vectors per source. Repair jobs back off (30 min doubling to 12 h) after a pass that was billed and failed or left as many pending; admin settings (tunables): Background embedding jobs (pause), minutes between passes, hours between code-search refreshes. No spending cap (owner: report only).
 - Admin > Content > Listening > integrity: "Download E2 transcripts (ZIP)" (`GET /v1/admin/listening/integrity/script-export`) renders Atlas 11-15 as E2 Listening Test I-V (complete + Part A/B/C PDFs) from the stored verified text; no AI, nothing stored.
 - Not measured from this session: production call counts, Voyage billing, Reading reasoning coverage (no production access here).
 

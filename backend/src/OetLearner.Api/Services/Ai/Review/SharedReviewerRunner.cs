@@ -1,5 +1,6 @@
 using OetLearner.Api.Services.AiManagement;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Ai.Review;
 
@@ -85,7 +86,17 @@ public static class SharedReviewerRunner
             fallbackReason = "api_failed";
         }
 
-        if (codexEnabled)
+        if (codexEnabled && CodexReviewerHealth.ShouldSkip(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(options.CodexBudgetSeconds + 60)))
+        {
+            // Codex failed its last passes in a row: it is not asked again (and the review does not wait out another
+            // 8-minute Codex budget) until one probe pass after the park has shown it works.
+            fallbackReason = "codex_parked";
+            if (!apiFirst) metrics.ApiFallbackStarted(assessmentType, fallbackReason);
+            logger.LogWarning(
+                "reviewer.codex.parked assessmentType={AssessmentType} assessmentId={AssessmentId}",
+                assessmentType, assessmentId);
+        }
+        else if (codexEnabled)
         {
             // Bounded FIFO gate wait, then the Codex phase. The permit is held only for the Codex phase.
             (CodexReviewerPermit? permit, TimeSpan wait) = await TryEnterGateAsync(assessmentType, assessmentId, gate, ct);
@@ -96,6 +107,8 @@ public static class SharedReviewerRunner
                 {
                     var (completed, value, last, attempts) = await RunCodexPhaseAsync();
                     codexAttempts = attempts;
+                    if (completed) CodexReviewerHealth.Succeeded();
+                    else CodexReviewerHealth.PhaseFailed(DateTimeOffset.UtcNow, last is not null && IsPermanent(last));
                     if (completed)
                     {
                         metrics.ReviewCompleted(assessmentType, usedApiFallback: false, (long)(DateTimeOffset.UtcNow - started).TotalMilliseconds);
@@ -283,4 +296,52 @@ public static class SharedReviewerRunner
            && !(ex is OperationCanceledException && ct.IsCancellationRequested);
 }
 
+/// <summary>
+/// Health memory of the Codex reviewer lane (in memory per process). A Codex pass that ends without a review, several in a
+/// row, parks Codex: reviews go straight to the API route instead of each spending the whole Codex budget (up to 8 minutes)
+/// first. A quota or credential failure parks at once. After the park ONE pass is let through as the probe; the first success
+/// reopens the lane. Gate saturation is not a failure. Admin tunables ai.reviewer_codex_park_failures / _minutes.
+/// </summary>
+internal static class CodexReviewerHealth
+{
+    private static readonly object Gate = new();
+    private static int _failures;
+    private static DateTimeOffset _parkedUntil;
 
+    public static bool ShouldSkip(DateTimeOffset now, TimeSpan probeWindow)
+    {
+        lock (Gate)
+        {
+            if (_parkedUntil == default) return false;
+            if (now < _parkedUntil) return true;
+
+            // Park over: this caller is the probe; everyone else stays parked until the probe finishes (or its window ends).
+            _parkedUntil = now + probeWindow;
+            return false;
+        }
+    }
+
+    public static void Succeeded()
+    {
+        lock (Gate)
+        {
+            _failures = 0;
+            _parkedUntil = default;
+        }
+    }
+
+    public static void PhaseFailed(DateTimeOffset now, bool permanent)
+    {
+        lock (Gate)
+        {
+            _failures++;
+            if (permanent || _failures >= Tunables.AiReviewerCodexParkFailures.Value)
+                _parkedUntil = now.AddMinutes(Tunables.AiReviewerCodexParkMinutes.Value);
+        }
+    }
+
+    public static (int Failures, DateTimeOffset? ParkedUntil) Snapshot()
+    {
+        lock (Gate) return (_failures, _parkedUntil == default ? null : _parkedUntil);
+    }
+}

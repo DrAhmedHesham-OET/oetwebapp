@@ -123,7 +123,16 @@ public sealed class AiCostReportService(
             warnings.Add("The candidate Sami section could not be built for this report. Open Admin > AI Pipelines > Reviewer & Sami monitoring.");
         }
 
+        AiCostControlSection? costControl = null;
+        try { costControl = await AiCostControlBuilder.BuildAsync(db, periodStart, periodEnd, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "The cost-control section of the daily report could not be built.");
+            warnings.Add("The cost-control section (day-over-day, failure reasons, Voyage allowance) could not be built for this report.");
+        }
+
         var alerts = BuildAlerts(providers, money, subscriptions, reviewers, entitlements, credits);
+        foreach (var controlAlert in costControl?.Alerts ?? []) alerts.Add(controlAlert);
         foreach (var monitoringAlert in (ocr?.Day.Alerts ?? []).Concat(reviewerUsage?.Alerts ?? []).Concat(sami?.Alerts ?? []))
             alerts.Add(monitoringAlert.Text);
 
@@ -166,7 +175,8 @@ public sealed class AiCostReportService(
             Warnings: warnings,
             Ocr: ocr,
             ReviewerUsage: reviewerUsage,
-            Sami: sami);
+            Sami: sami,
+            CostControl: costControl);
     }
 
     // ── Section A: API cost by provider ────────────────────────────────────
@@ -857,6 +867,7 @@ public sealed class AiCostReportService(
         if (report.Ocr is not null) foreach (var t in AiCostReportSections.Ocr(report.Ocr)) yield return t;
         if (report.ReviewerUsage is not null) foreach (var t in AiCostReportSections.Reviewer(report.ReviewerUsage)) yield return t;
         if (report.Sami is not null) foreach (var t in AiCostReportSections.Sami(report.Sami)) yield return t;
+        if (report.CostControl is not null) foreach (var t in AiCostControlTables.Tables(report.CostControl)) yield return t;
     }
 
     private static void AppendEmailTable(StringBuilder sb, ReportTable table)

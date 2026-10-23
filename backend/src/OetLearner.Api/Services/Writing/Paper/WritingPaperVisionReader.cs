@@ -177,7 +177,9 @@ public sealed class WritingPaperVisionReader(
                     sw.Stop();
                     await recorder.RecordFailureAsync(
                         context, Provider, model, AiCallOutcome.ProviderError,
-                        "paper_read2_failed", $"Second read failed ({ex.GetType().Name}).",
+                        // The real class (provider_429, provider_quota_exhausted, provider_auth, provider_5xx ...), so the
+                        // daily report can tell a billing problem from an outage instead of one catch-all code.
+                        OetLearner.Api.Services.Rulebook.AiGatewayService.ClassifyError(ex), $"Second read failed ({ex.GetType().Name}).",
                         (int)sw.ElapsedMilliseconds, "paper.read2.failed", CancellationToken.None,
                         operationId: lease.OperationId, attemptNumber: lease.AttemptNumber);
                     throw;

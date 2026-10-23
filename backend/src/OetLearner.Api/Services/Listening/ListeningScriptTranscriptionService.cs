@@ -678,7 +678,7 @@ public sealed class ListeningScriptTranscriptionService(
                 if (draft is not null || fatal || !call.Retryable) break;
                 if (attempt < MaxAttemptsPerRun - 1)
                 {
-                    await Task.Delay(call.RetryAfter ?? TimeSpan.FromSeconds(RetryDelay.TotalSeconds * Math.Min(attempt + 1, 3)), ct);
+                    await Task.Delay(OetLearner.Api.Services.Ai.AiBackoff.WithJitter(call.RetryAfter ?? TimeSpan.FromSeconds(RetryDelay.TotalSeconds * Math.Min(attempt + 1, 3))), ct);
                 }
             }
         }
