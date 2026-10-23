@@ -210,10 +210,27 @@ public sealed class CompanionGetStudyPlanTool(
             failed = p.Failed,
             latest_result = p.LatestDisplay,
             previous_result = p.PreviousDisplay,
+            best_result = p.BestDisplay,
             trend = p.Trend,
             target_score = p.TargetScore,
+            status = p.StatusLabel,
             weak_areas = p.WeakAreas,
         }).ToList();
+        var weeklyRecommendation = new
+        {
+            basis = summary.WeeklyRecommendation.BasisLabel,
+            hours_per_week = summary.WeeklyRecommendation.HoursPerWeek,
+            saved_availability_hours = summary.WeeklyRecommendation.AvailabilityHours,
+            weeks_to_exam = summary.WeeklyRecommendation.WeeksToExam,
+            allocation = summary.WeeklyRecommendation.Allocation.Select(a => new { subtest = a.Subtest, hours = a.Hours, reason = a.Reason }).ToList(),
+            rationale = summary.WeeklyRecommendation.Rationale,
+        };
+        var dailyStreak = new
+        {
+            current_days = summary.Streak.Current,
+            longest_days = summary.Streak.Longest,
+            studied_today = summary.Streak.ActiveToday,
+        };
         var savedTargets = new
         {
             listening = savedGoal?.TargetListeningScore,
@@ -221,7 +238,7 @@ public sealed class CompanionGetStudyPlanTool(
             writing = savedGoal?.TargetWritingScore,
             speaking = savedGoal?.TargetSpeakingScore,
         };
-        const string progressBasis = "Counted from the learner's recorded attempts and released results only: attempted, completed, graded, pending and failed are different things. A result that is not listed does not exist yet; never estimate or invent one, and never infer progress from page visits or credits spent.";
+        const string progressBasis = "Counted from the learner's recorded attempts and released results only: attempted, completed, graded, pending and failed are different things. Listening and Reading count full 42-question papers only; Part A, B and C practice is separate and is never a 0-500 result. A result that is not listed does not exist yet; never estimate or invent one, and never infer progress from page visits or credits spent.";
 
         if (plan is null)
         {
@@ -239,6 +256,8 @@ public sealed class CompanionGetStudyPlanTool(
                 },
                 progress,
                 progress_basis = progressBasis,
+                weekly_recommendation = weeklyRecommendation,
+                daily_learning_streak = dailyStreak,
             }));
         }
 
@@ -285,6 +304,8 @@ public sealed class CompanionGetStudyPlanTool(
             },
             progress,
             progress_basis = progressBasis,
+            weekly_recommendation = weeklyRecommendation,
+            daily_learning_streak = dailyStreak,
             url = (await destinations.ResolveAsync("study.plan", context, ct)).Url,
         }));
     }

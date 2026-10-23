@@ -1,11 +1,11 @@
 # SESSION STATE
 
-Session: final-dashboard-primary-email-studyplan
-Goal: Deliver the 21 Oct 2026 final brief: one always-present package card with the Admin-designated Primary featured with its genuine details, the two never-delivered access e-mails diagnosed and fixed with honest delivery status, the Placement card moved to the side menu, and one Study Plan entry with verified four-subtest progress shared with Sami.
+Session: readiness-progress-dashboard-facts
+Goal: Deliver the 22 Oct 2026 brief "Readiness & Progress: fix the facts first": one performance source of truth, readiness as an evidence status (no gauge, no fixed 70%, no 5% probability), one Daily Learning Streak, fresh results everywhere, a minimal Dashboard and a useful Progress page, and the live "Improve Your OET Practice" offer card.
 Mode: verify
-Updated: 2026-10-21T20:30:00Z
-Branch: main
-HEAD: edebbadc
+Updated: 2026-10-23T12:00:00Z
+Branch: feat/readiness-progress
+HEAD: 9afdcc530
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -26,50 +26,49 @@ Rules
 
 ## Objective
 
-Owner brief `OET_Final_Candidate_Dashboard_Primary_Package_Email_StudyPlan_Brief.pdf` (21 Oct 2026). Two candidates received no access e-mail: production audit (read-only) showed both are verified accounts with a legacy GLOBAL `brevo_unsubscribed` suppression that swallowed the policy-protected access e-mail. Acceptance bar: Build images and Deploy production green, live release headers on the SHA, the wrongly suppressed e-mail re-sent, the dashboard and Study Plan changes live. QA is the owner's.
+Owner brief `OET_Readiness_Progress_Dashboard_Fixes_Short_Brief.pdf` (22 Oct 2026). Root causes found in code: Readiness and Progress read only the legacy `Attempts`/`Evaluations`/`MockReports` tables (Listening, Reading, Writing and Speaking results live elsewhere), readiness defaulted every target to 70 and forecast a probability, `EngagementService.UpdateStreakAsync` had no caller so the Dashboard streak never moved, and nothing refreshed the 24 h readiness snapshot when a grade landed. Full write-up: `docs/READINESS-PROGRESS-DASHBOARD-2026-10-22.md`. Acceptance bar: Build images and Deploy production green, live health on the SHA; QA is the owner's.
 
 ## Acceptance criteria
 
-- [x] AC-1 An essential service e-mail ignores marketing / legacy suppressions and honours only address-safety blocks, event-specific rows and admin suppressions; the one wrongly suppressed e-mail per learner is re-sent once.
-- [x] AC-2 Admin > Notices > Access shows Held / Queued / Suppressed / Failed / Provider accepted / Delivered / Bounced with times, the provider message id and retry history; provider delivery events update the exact attempt (SMTP relay `X-Mailin-custom`, message id, then the old fallback).
-- [x] AC-3 `GET /v1/me/active-access` returns the Admin-designated Primary first with its own genuine details and honest status; the dashboard card always renders, no price, the separate subscription strip is gone; purchases and legacy grants no longer move a designated Primary.
-- [x] AC-4 The Placement card left the dashboard (side menu: Free English Placement Test, My Study Plan); one "My Study Plan" section with one dynamic CTA and verified four-subtest progress (`GET /v1/study-plan/summary`) shared with the Study Plan page and Sami; Sami saves target scores only on confirmation.
+- [x] AC-1 One performance service (`GET /v1/me/performance`) counts completed full tests, last five valid results, latest, best, target and status for Listening, Reading, Writing and Speaking; a missing score is never 0; Part A/B/C practice is separate with its own denominator.
+- [x] AC-2 Readiness is an evidence status (Target met / Below target / Insufficient evidence) from the learner's own Goals target; gauge, fixed 70% and target-date probability retired; forecast, history, blockers and risk endpoints removed.
+- [x] AC-3 One derived Daily Learning Streak in the learner's saved time zone, read by Dashboard, Progress, header badge, Achievements, Reading pathway, achievements criteria and Sami.
+- [x] AC-4 Graded results land everywhere at once: learner views are live (`no-store`, `staleTime: 0`) and the stored readiness mirror is expired when Listening, Reading, Writing or Speaking grades.
+- [x] AC-5 Minimal Dashboard (Current Focus, Active Courses & Packages, Study Plan, My OET Performance), useful Progress page with the Weekly Study Recommendation, and "Improve Your OET Practice" with live price and ownership.
 
 ## Decisions (do not revisit)
 
-- D-1 Production e-mail goes through MailKit SMTP (Brevo relay), not the Brevo HTTP API: delivery correlation must work on SMTP (`X-Mailin-custom` = attempt id, SMTP reply kept as evidence) — the first release matched only Brevo message ids and stopped recording delivered events until the hotfix (`edebbadcd`). Reversing this loses delivered / bounced evidence.
-- D-2 A suppression applies to an essential (policy-protected) service event only when it is for that exact event, was made by an admin, or is an address-safety reason (hard bounce, blocked, spam, invalid, error). Reversing this re-opens the incident.
-- D-3 The Primary is `Users.PrimaryPlanCode` only; a purchase, a payment approval or a legacy grant only FILLS an empty Primary. A paused / expired Primary is shown with its honest status; draft, pending and cancelled rows are never featured.
-- D-4 Progress counts full 42-question Listening / Reading papers only, Writing released graded letters only, Speaking the History page's results; weak areas come from the learner's own evidenced errors.
+- D-1 The streak is derived from recorded study (submitted or finished attempts in the four sub-tests, mock sections, legacy attempts, Reading-pathway day rows), never counted by an event handler. Days are cut in `Users.Timezone`, saved once from the browser while it is still the UTC default. Reversing this re-opens double-count, missed-event and cross-device bugs.
+- D-2 Readiness shows no number. A numerical readiness model needs independent validation first; until then only Target met / Below target / Insufficient evidence from valid scored evidence and the learner's own Goals target. There is no default target.
+- D-3 A Listening/Reading test is a submitted 42-question paper; a part practice is shown with its own raw marks and is never converted to 0-500.
+- D-4 The stored `ReadinessSnapshot` is a staff-only mirror (Admin > Readiness); learner views never read it.
 
 ## Touched files
 
 | Path | Change |
 | --- | --- |
-| backend/.../Services/{EmailLane,NotificationService.Consent,NotificationService.Delivery,NotificationService.BrevoWebhooks,BrevoEmailSender,SmtpEmailSender,EmailSendReceipt}.cs | essential-event suppression rule, receipts, correlation header, webhook matching |
-| backend/.../Services/AccessActivation/{LearnerAccessActivationService,LearnerAccessEmailTemplate}.cs | active-access Primary + features, honest e-mail stages, repair sweep, resend cooldown, brief copy |
-| backend/.../Services/StudyPlan/StudyPlanSummaryService.cs, Endpoints/LearnerEndpoints.cs, Program.cs | the one study-plan summary + endpoint |
-| backend/.../Services/AiTools/Tools/CompanionStudyPlanTools.cs | Sami reads saved goals / progress, saves target scores on confirmation |
-| backend/.../Domain/Entities.cs, AdminService.Subscriptions.cs, LearnerService.Fulfillment.cs, ManualPaymentService.cs, BillingExpansionEndpoints.cs | Primary only filled, never overridden |
-| app/(learner)/page.tsx, study-plan/page.tsx, components/domain/dashboard/*, components/layout/sidebar.tsx, components/learner/learner-dashboard-details.tsx | unified package card, Study Plan section, side menu, removed duplicates |
-| components/admin/notifications/access-activations-panel.tsx, lib/api/{access-activations,study-plan}.ts, lib/query/keys.ts | honest e-mail stages, summary client |
-| docs/CANDIDATE-ACCESS-CONFIRMATION.md | incident evidence and the final-brief section |
+| backend/.../Services/Performance/*.cs | new: performance, streak, weekly recommendation, practice offers, freshness |
+| backend/.../Services/Readiness/ReadinessComputationService.cs, Endpoints/ReadinessEndpoints.cs, Contracts/ReadinessContracts.cs | rewritten around the performance service; forecast and blocker engines deleted |
+| backend/.../Services/{StudyPlan/StudyPlanSummaryService,EngagementService,GamificationService,LearnerService*,Reading/StreakService}.cs, Endpoints/{LearnerEndpoints,AdminReadinessEndpoints}.cs, Program.cs | one streak, one summary, new routes and DI |
+| backend/.../Services/{Reading/ReadingGradingService,Listening/ListeningGradingService,Writing/WritingSubmissionEvaluationPipeline,Speaking/SpeakingAiAssessmentService}.cs | freshness hook after a graded result |
+| backend/.../Services/AiTools/Tools/CompanionStudyPlanTools.cs | Sami reads the same status, best result, weekly recommendation and streak |
+| app/(learner)/{page,progress/page,readiness/page,mocks/report/[id]/page}.tsx, app/ai-packages/page.tsx | minimal Dashboard, evidence Progress and Readiness, status banner, ?tab=separate |
+| components/domain/{performance,dashboard}/*, readiness-status-banner.tsx, lib/api/performance.ts, lib/query/*, lib/hooks/use-dashboard-home.ts | new My OET Performance, offers section, weekly card, trend, status badge |
+| components/** deleted | learner-dashboard-details, dashboard-addons-widget, readiness meter / forecast / subtest / blocker / delta / target-date, weakest-link, pronunciation tile |
+| AGENTS.md, docs/READINESS-PROGRESS-DASHBOARD-2026-10-22.md | permanent rule and the write-up |
 
 ## Verification gates
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
-| static gate | pnpm run ship:gate | local:ship:gate | PASS |
-| build (first release e5591648) | build-images.yml | 39664115507 | PASS |
-| deploy (first release e5591648) | production-deploy.yml | 39665512364 | PASS |
-| build (hotfix edebbadcd) | build-images.yml | 39667507253 | PASS |
-| deploy (hotfix edebbadcd) | production-deploy.yml | 39668058402 | PASS |
+| ship-gate | pnpm run ship:gate | local:ship:gate | NOT RUN |
+| build | build-images.yml | NOT RUN | NOT RUN |
+| deploy | production-deploy.yml | NOT RUN | NOT RUN |
 
 ## Blockers
 
-- Not tested - owner QA. Inbox receipt proof for the two recipients needs the owner's inboxes: their repair e-mails were sent at 19:55 UTC on release `e5591648` (SMTP accepted); that release matched delivery events only by Brevo message id, so no delivered event was recorded for them. Use Admin > Notices > Access > Resend email on both rows (60 s cooldown) to get a delivered event on the corrected release.
-- "Unavailable days" is not a stored goal field (Sami's availability service shapes the plan; the Goals page keeps weekly hours).
+- Not tested - owner QA. Acceptance 01-05 need real test accounts (historical reconciliation via `GET /v1/admin/readiness/learners/{userId}/performance`, streak across days and time zones, offers and checkout). Before/after screenshots and the learner smoke test need the owner's sign-in; the agent never types credentials.
 
 ## Next action
 
-1. Owner: open Admin > Notices > Access, check the two repaired rows, click Resend email on each, and confirm the rows reach "Delivered" and the inboxes show the e-mail; then walk the dashboard with a multi-package test learner (Primary switch, paused / expired Primary, 360 px).
+1. Owner: with two real test accounts, open Dashboard, Progress and Readiness, compare each sub-test with the admin reconciliation endpoint, then complete a graded test and confirm Dashboard, Progress, Readiness and Sami agree at once.

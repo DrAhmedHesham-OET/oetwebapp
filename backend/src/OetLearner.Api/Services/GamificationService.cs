@@ -2,10 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Performance;
 
 namespace OetLearner.Api.Services;
 
-public class GamificationService(LearnerDbContext db)
+public class GamificationService(LearnerDbContext db, ILearnerStreakService streaks)
 {
     // ── XP ──────────────────────────────────────────────────────────────
 
@@ -54,66 +55,16 @@ public class GamificationService(LearnerDbContext db)
 
     // ── Streaks ──────────────────────────────────────────────────────────
 
+    /// <summary>The ONE Daily Learning Streak (see <see cref="ILearnerStreakService"/>): the same number on every surface.</summary>
     public async Task<object> GetStreakAsync(string userId, CancellationToken ct)
-    {
-        var streak = await EnsureStreakAsync(userId, ct);
-        var reading = await GetLatestStreakRecordAsync(userId, ct);
-        var engagement = await db.Users.AsNoTracking()
-            .Where(u => u.Id == userId)
-            .Select(u => new { u.CurrentStreak, u.LongestStreak, u.LastPracticeDate })
-            .SingleOrDefaultAsync(ct);
+        => MapStreak(await streaks.GetAsync(userId, null, ct));
 
-        var mergedCurrent = Math.Max(streak.CurrentStreak, Math.Max(reading?.CurrentStreak ?? 0, engagement?.CurrentStreak ?? 0));
-        var mergedLongest = Math.Max(streak.LongestStreak, Math.Max(reading?.LongestStreak ?? 0, engagement?.LongestStreak ?? 0));
-
-        var lastActive = streak.LastActiveDate;
-        if (reading is not null && reading.HasActivity && reading.Date > lastActive)
-            lastActive = reading.Date;
-        if (engagement?.LastPracticeDate is { } lastPractice)
-        {
-            var practiceDate = DateOnly.FromDateTime(lastPractice.UtcDateTime);
-            if (practiceDate > lastActive) lastActive = practiceDate;
-        }
-
-        return MapStreak(streak, mergedCurrent, mergedLongest, lastActive);
-    }
-
+    /// <summary>
+    /// Kept for older callers. The streak is no longer a counter this endpoint can bump: it is derived from the learner's
+    /// recorded study, so an activity ping can neither extend it twice nor invent a study day. Returns the current streak.
+    /// </summary>
     public async Task<object> RecordActivityAsync(string userId, CancellationToken ct)
-    {
-        var streak = await EnsureStreakAsync(userId, ct);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var yesterday = today.AddDays(-1);
-
-        if (streak.LastActiveDate == today)
-            return new { updated = false, streak = MapStreak(streak) };
-
-        if (streak.LastActiveDate == yesterday)
-        {
-            streak.CurrentStreak++;
-        }
-        else if (streak.LastActiveDate < yesterday)
-        {
-            // Streak broken — check freeze
-            if (streak.StreakFreezeCount > streak.StreakFreezeUsedCount && streak.LastActiveDate == today.AddDays(-2))
-            {
-                streak.StreakFreezeUsedCount++;
-                streak.LastFreezeUsedDate = today;
-                streak.CurrentStreak++;
-            }
-            else
-            {
-                streak.CurrentStreak = 1;
-            }
-        }
-
-        if (streak.CurrentStreak > streak.LongestStreak)
-            streak.LongestStreak = streak.CurrentStreak;
-
-        streak.LastActiveDate = today;
-        await db.SaveChangesAsync(ct);
-
-        return new { updated = true, streak = MapStreak(streak) };
-    }
+        => new { updated = false, streak = MapStreak(await streaks.GetAsync(userId, null, ct)) };
 
     // ── Achievements ────────────────────────────────────────────────────
 
@@ -172,13 +123,9 @@ public class GamificationService(LearnerDbContext db)
             where user.Id == userId
             join learnerXp in db.LearnerXPs on user.Id equals learnerXp.UserId into xpRows
             from xpRow in xpRows.DefaultIfEmpty()
-            join learnerStreak in db.LearnerStreaks on user.Id equals learnerStreak.UserId into streakRows
-            from streak in streakRows.DefaultIfEmpty()
             select new
             {
                 Xp = xpRow,
-                CurrentStreak = (int?)streak.CurrentStreak ?? 0,
-                EngagementCurrentStreak = user.CurrentStreak,
                 // Completed attempts only: the seeded criteria read "Complete N
                 // practice attempts", and only the authoritative evaluation
                 // transitions an attempt to Completed — an InProgress/Paused/
@@ -208,12 +155,9 @@ public class GamificationService(LearnerDbContext db)
             .SingleOrDefaultAsync(ct);
 
         var readingTotal = await GetReadingTotalXpAsync(userId, ct);
-        var latestReadingStreak = await GetLatestStreakRecordAsync(userId, ct);
 
         var xp = prerequisites?.Xp;
         var mergedTotalXp = (xp?.TotalXP ?? 0) + readingTotal;
-        var mergedStreak = Math.Max(prerequisites?.CurrentStreak ?? 0,
-            Math.Max(latestReadingStreak?.CurrentStreak ?? 0, prerequisites?.EngagementCurrentStreak ?? 0));
 
         // Extended evidence (F-120): grades, sessions and standings are loaded
         // only when a candidate actually needs them, so the common triggers
@@ -222,6 +166,11 @@ public class GamificationService(LearnerDbContext db)
         // graded/released results, finished sessions — never starts or drafts.
         var neededTypes = new HashSet<string>(
             candidates.Select(CriteriaTypeOf).Where(t => t is not null).Select(t => t!), StringComparer.Ordinal);
+
+        // The streak badges read the ONE Daily Learning Streak, and only when a streak badge is actually still open.
+        var mergedStreak = neededTypes.Contains("streak_days")
+            ? (await streaks.GetAsync(userId, null, ct)).Current
+            : 0;
 
         IReadOnlyList<GradeResult> grades = [];
         if (neededTypes.Contains("first_grade") || neededTypes.Contains("all_subtests_grade") ||
@@ -536,42 +485,16 @@ public class GamificationService(LearnerDbContext db)
         return xp;
     }
 
-    private async Task<LearnerStreak> EnsureStreakAsync(string userId, CancellationToken ct)
-    {
-        var streak = await db.LearnerStreaks.FindAsync([userId], ct);
-        if (streak != null) return streak;
-
-        streak = new LearnerStreak
-        {
-            UserId = userId,
-            CurrentStreak = 0,
-            LongestStreak = 0,
-            LastActiveDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1),
-            StreakFreezeCount = 1,
-            StreakFreezeUsedCount = 0
-        };
-        db.LearnerStreaks.Add(streak);
-        await db.SaveChangesAsync(ct);
-        return streak;
-    }
-
     /// <summary>
-    /// XP and streaks are also written by the Reading pathway (LearnerXp /
-    /// StreakRecord) and the engagement mirror on Users. Merge those sources at
-    /// read time so the top-bar badges, /achievements and the leaderboard
-    /// reflect all learner activity, not just grammar/study-plan awards.
+    /// XP is also written by the Reading pathway (LearnerXp). Merge it at read time so the top-bar
+    /// badges, /achievements and the leaderboard reflect all learner activity, not just
+    /// grammar/study-plan awards. (Streaks are not merged: there is one derived streak.)
     /// </summary>
     private async Task<long> GetReadingTotalXpAsync(string userId, CancellationToken ct) =>
         await db.LearnerXps.AsNoTracking()
             .Where(x => x.UserId == userId)
             .Select(x => (long?)x.TotalXp)
             .SingleOrDefaultAsync(ct) ?? 0L;
-
-    private async Task<StreakRecord?> GetLatestStreakRecordAsync(string userId, CancellationToken ct) =>
-        await db.StreakRecords.AsNoTracking()
-            .Where(s => s.UserId == userId)
-            .OrderByDescending(s => s.Date)
-            .FirstOrDefaultAsync(ct);
 
     private static int ComputeLevel(long totalXp)
     {
@@ -603,12 +526,13 @@ public class GamificationService(LearnerDbContext db)
         return (long)(100 * level * (level - 1) / 2);
     }
 
-    private static object MapStreak(LearnerStreak s, int? currentStreak = null, int? longestStreak = null, DateOnly? lastActiveDate = null) => new
+    private static object MapStreak(DailyLearningStreak streak) => new
     {
-        currentStreak = currentStreak ?? s.CurrentStreak,
-        longestStreak = longestStreak ?? s.LongestStreak,
-        lastActiveDate = lastActiveDate ?? s.LastActiveDate,
-        streakFreezesAvailable = s.StreakFreezeCount - s.StreakFreezeUsedCount
+        currentStreak = streak.Current,
+        longestStreak = streak.Longest,
+        lastActiveDate = streak.LastActiveDate,
+        streakFreezesAvailable = streak.FreezesAvailable,
+        activeToday = streak.ActiveToday
     };
 
     /// <summary>
@@ -915,9 +839,7 @@ public class GamificationService(LearnerDbContext db)
             .Where(c => c.UserId == userId && c.IsActive)
             .FirstOrDefaultAsync(ct);
 
-        var streak = await db.LearnerStreaks
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s => s.UserId == userId, ct);
+        var streak = await streaks.GetAsync(userId, null, ct);
 
         return new
         {
@@ -925,8 +847,8 @@ public class GamificationService(LearnerDbContext db)
             dailyMinutes = commitment?.DailyMinutes ?? 0,
             freezeProtections = commitment?.FreezeProtections ?? 0,
             freezeProtectionsUsed = commitment?.FreezeProtectionsUsed ?? 0,
-            currentStreak = streak?.CurrentStreak ?? 0,
-            longestStreak = streak?.LongestStreak ?? 0
+            currentStreak = streak.Current,
+            longestStreak = streak.Longest
         };
     }
 

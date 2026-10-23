@@ -1175,9 +1175,11 @@ builder.Services.AddScoped<OetLearner.Api.Services.Mocks.Results.MockSectionResu
 builder.Services.AddScoped<OetLearner.Api.Services.Mocks.Results.IMockReportAggregationService,
     OetLearner.Api.Services.Mocks.Results.MockReportAggregationService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Mocks.MockReadinessTrendService>();
-builder.Services.AddScoped<OetLearner.Api.Services.Readiness.ReadinessForecastCalculator>();
-builder.Services.AddScoped<OetLearner.Api.Services.Readiness.ReadinessBlockerRules>();
 builder.Services.AddScoped<OetLearner.Api.Services.Readiness.ReadinessComputationService>();
+// One Daily Learning Streak and one performance picture (Dashboard, Progress, Readiness, Study Plan, Sami all read these).
+builder.Services.AddScoped<OetLearner.Api.Services.Performance.ILearnerStreakService, OetLearner.Api.Services.Performance.LearnerStreakService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Performance.ILearnerPerformanceService, OetLearner.Api.Services.Performance.LearnerPerformanceService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Performance.IPracticeOffersService, OetLearner.Api.Services.Performance.PracticeOffersService>();
 // Wave 2 service registrations — added by W2-A on behalf of W2-D/E/F.
 // W2-A's own services:
 builder.Services.AddScoped<OetLearner.Api.Services.Mocks.MockBundleReviewStageService>();

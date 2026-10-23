@@ -966,6 +966,9 @@ public sealed class WritingSubmissionEvaluationPipeline(
             "Writing graded submission {SubmissionId} scenario {ScenarioId} user {UserId} grade {GradeId} rawTotal {RawTotal}.",
             submission.Id, submission.ScenarioId, submission.UserId, grade.Id, grade.RawTotal);
 
+        // A graded result just landed: mark the stored readiness mirror stale so every surface rebuilds from it now.
+        await OetLearner.Api.Services.Performance.LearnerEvidenceFreshness.ExpireAsync(db, submission.UserId, ct);
+
         try
         {
             await mistakeService.IncrementForCanonViolationsAsync(submission.UserId, canon.Violations, ct);

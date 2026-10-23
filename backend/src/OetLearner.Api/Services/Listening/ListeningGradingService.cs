@@ -53,6 +53,9 @@ public sealed class ListeningGradingService
         var result = await GradeAttemptAsync(attempt, refreshSubmittedAt: true, ct);
         await _db.SaveChangesAsync(ct);
 
+        // A graded result just landed: mark the stored readiness mirror stale so every surface rebuilds from it now.
+        await OetLearner.Api.Services.Performance.LearnerEvidenceFreshness.ExpireAsync(_db, attempt.UserId, ct);
+
         EnsureAttemptNotOnAdminReviewHold(attempt);
 
         return result;

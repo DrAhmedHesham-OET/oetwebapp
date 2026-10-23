@@ -19,6 +19,8 @@ export const queryKeys = {
     aiPackageCredits: (userId: string) => ['dashboard', userId, 'ai-package-credits'] as const,
     activeAccess: (userId: string) => ['dashboard', userId, 'active-access'] as const,
     studyPlanSummary: (userId: string) => ['dashboard', userId, 'study-plan-summary'] as const,
+    performance: (userId: string) => ['dashboard', userId, 'performance'] as const,
+    practiceOffers: (userId: string) => ['dashboard', userId, 'practice-offers'] as const,
     accessConfirmations: (userId: string) => ['dashboard', userId, 'access-confirmations'] as const,
   },
   readiness: {

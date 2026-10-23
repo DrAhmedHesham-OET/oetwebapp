@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Performance;
 
 namespace OetLearner.Api.Services.Reading;
 
@@ -29,7 +30,7 @@ public sealed record StreakStatusDto(
     int QuestionsToday,
     bool StreakQualifiesForToday);
 
-public sealed class StreakService(LearnerDbContext db) : IStreakService
+public sealed class StreakService(LearnerDbContext db, ILearnerStreakService streaks) : IStreakService
 {
     /// <summary>Minimum questions per day to count as a streak day.</summary>
     private const int StreakThreshold = 8;
@@ -105,37 +106,13 @@ public sealed class StreakService(LearnerDbContext db) : IStreakService
             .AsNoTracking()
             .FirstOrDefaultAsync(r => r.UserId == userId && r.Date == today, ct);
 
-        // If no record yet today, the current streak is from yesterday (if it was qualifying)
-        int currentStreak;
-        int longestStreak;
-        int questionsToday;
-        bool qualifies;
-
-        if (todayRecord is not null)
-        {
-            currentStreak = todayRecord.CurrentStreak;
-            longestStreak = todayRecord.LongestStreak;
-            questionsToday = todayRecord.QuestionsAnsweredToday;
-            qualifies = todayRecord.HasActivity;
-        }
-        else
-        {
-            questionsToday = 0;
-            qualifies = false;
-
-            // Carry forward streak from yesterday
-            var yesterday = today.AddDays(-1);
-            var yesterdayRecord = await db.StreakRecords
-                .AsNoTracking()
-                .FirstOrDefaultAsync(r => r.UserId == userId && r.Date == yesterday, ct);
-
-            currentStreak = yesterdayRecord?.HasActivity == true ? yesterdayRecord.CurrentStreak : 0;
-            longestStreak = await db.StreakRecords
-                .AsNoTracking()
-                .Where(r => r.UserId == userId)
-                .MaxAsync(r => (int?)r.LongestStreak, ct) ?? 0;
-        }
-
-        return new StreakStatusDto(currentStreak, longestStreak, questionsToday, qualifies);
+        // The streak itself is the ONE Daily Learning Streak shared with the Dashboard and Progress. This service only keeps
+        // the Reading pathway's own signal: how many questions were answered today and whether that alone makes a streak day.
+        var daily = await streaks.GetAsync(userId, null, ct);
+        return new StreakStatusDto(
+            daily.Current,
+            daily.Longest,
+            todayRecord?.QuestionsAnsweredToday ?? 0,
+            todayRecord?.HasActivity ?? false);
     }
 }

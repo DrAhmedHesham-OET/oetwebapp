@@ -36,7 +36,7 @@ export default function WritingPathwayPage() {
         highlights={pathway ? [
           { icon: Target, label: 'Stage', value: writingStageLabels[currentStage] ?? currentStage },
           { icon: CalendarDays, label: 'Weeks left', value: `${pathway.weeksRemaining}` },
-          { icon: CheckCircle2, label: 'Readiness', value: `${pathway.readinessScore}%` },
+          { icon: CheckCircle2, label: 'Readiness', value: pathway.readinessScore > 0 ? `${pathway.readinessScore}%` : 'No data yet' },
         ] : []}
       />
 

@@ -355,7 +355,8 @@ export interface ActivityCalendarDto {
 }
 
 export interface ReadingDashboardDto {
-  readinessScore: number;
+  /** Null until the Reading pathway has real practice behind it: a missing score is never shown as 0%. */
+  readinessScore: number | null;
   predictedScore: number | null;
   streak: number;
   longestStreak: number;
@@ -713,7 +714,7 @@ export const markStrategyRead = (slug: string) =>
 
 export const getReadingDashboard = () =>
   api<RawDashboardStatsDto>('/v1/reading-pathway/stats/dashboard').then((raw) => ({
-    readinessScore: raw.readinessScore ?? 0,
+    readinessScore: raw.readinessScore ?? null,
     predictedScore: raw.predictedScore ?? null,
     streak: raw.streakStatus?.currentStreak ?? 0,
     longestStreak: raw.streakStatus?.longestStreak ?? 0,

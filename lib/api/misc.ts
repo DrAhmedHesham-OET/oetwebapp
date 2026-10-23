@@ -12,10 +12,6 @@ export async function regenerateStudyPlan(): Promise<ApiRecord> {
   return apiRequest<ApiRecord>('/v1/study-plan/regenerate', { method: 'POST' });
 }
 
-export async function fetchReadinessRisk() {
-  return apiRequest('/v1/learner/readiness/risk');
-}
-
 export async function applyStreakFreeze(): Promise<{ applied: boolean; message: string }> {
   return apiRequest('/v1/learner/engagement/streak-freeze', { method: 'POST' });
 }

@@ -4,7 +4,7 @@ import { fetchWithTimeout } from '../network/fetch-with-timeout';
 import { titleCase, toSubTest } from './task-mappers';
 import { mapMockBooking, normalizeMockDeliveryMode } from './mock-bookings';
 import { normalizeRouteValues } from './route-normalizer';
-import { type DiagnosticRecommendedLevel, DiagnosticRecommendedPlan, DiagnosticStudyPathStep, MockBooking, MockConfig, MockDeliveryMode, MockDiagnosticEntitlement, MockOptions, MockReport, MockSession, MockStrictness, MockTypeToken, ReadinessData, SubTestReadiness } from '../mock-data';
+import { type DiagnosticRecommendedLevel, DiagnosticRecommendedPlan, DiagnosticStudyPathStep, MockBooking, MockConfig, MockDeliveryMode, MockDiagnosticEntitlement, MockOptions, MockReport, MockSession, MockStrictness, MockTypeToken } from '../mock-data';
 
 export function mockSubtestColors(name: string) {
   switch (name) {
@@ -967,69 +967,4 @@ export function parseScoreValue(range: string): number {
   if (!range) return 0;
   const numeric = range.match(/\d+/)?.[0];
   return numeric ? Number(numeric) : 0;
-}
-
-export function mapReadinessResponse(readiness: ApiRecord): ReadinessData {
-  const evidence = asRecord(readiness.evidence);
-  const vocabulary = asRecord(readiness.vocabulary);
-  const computedAt = toNullableString(readiness.computedAt);
-
-  return {
-    targetDate: readiness.targetDate,
-    weeksRemaining: readiness.weeksRemaining,
-    overallRisk: titleCase(readiness.overallRisk) as ReadinessData['overallRisk'],
-    overallReadiness: typeof readiness.overallReadiness === 'number' ? readiness.overallReadiness : undefined,
-    recommendedStudyHours: readiness.recommendedStudyHoursPerWeek ?? readiness.recommendedStudyHours,
-    recommendedStudyHoursRationale: typeof readiness.recommendedStudyHoursRationale === 'string' ? readiness.recommendedStudyHoursRationale : undefined,
-    weakestLink: readiness.weakestSubtest ?? readiness.weakestLink ?? 'No readiness evidence yet',
-    targetDateProbability: typeof readiness.targetDateProbability === 'number' ? readiness.targetDateProbability : null,
-    confidenceLevel: (readiness.confidenceLevel ?? 'Low') as ReadinessData['confidenceLevel'],
-    dataPointCount: typeof readiness.dataPointCount === 'number' ? readiness.dataPointCount : 0,
-    subTests: asArray(readiness.subTests).map((item: ApiRecord) => {
-      const name = (item.name ?? item.code ?? '') as string;
-      return {
-        id: (item.code ?? item.id ?? '').toString().toLowerCase(),
-        name: name as SubTestReadiness['name'],
-        readiness: Number(item.readiness ?? item.current ?? 0),
-        target: Number(item.target ?? 70),
-        status: item.status ?? 'Unknown',
-        color: name === 'Writing' ? '#e11d48' : name === 'Speaking' ? '#7c3aed' : name === 'Reading' ? '#2563eb' : '#4f46e5',
-        bg: name === 'Writing' ? '#fff1f2' : name === 'Speaking' ? '#f5f3ff' : name === 'Reading' ? '#eff6ff' : '#eef2ff',
-        barColor: name === 'Writing' ? '#fb7185' : name === 'Speaking' ? '#a78bfa' : name === 'Reading' ? '#60a5fa' : '#818cf8',
-        isWeakest: Boolean(item.isWeakest),
-        confidenceBand: typeof item.confidenceBand === 'string' ? item.confidenceBand : undefined,
-        dataPoints: typeof item.dataPoints === 'number' ? item.dataPoints : undefined,
-      };
-    }),
-    vocabulary: vocabulary && typeof vocabulary.readiness === 'number' ? {
-      readiness: Number(vocabulary.readiness),
-      target: Number(vocabulary.target ?? 100),
-      mastered: Number(vocabulary.mastered ?? 0),
-      masteryTarget: Number(vocabulary.masteryTarget ?? 600),
-      accuracy30d: Number(vocabulary.accuracy30d ?? 0),
-      dataPoints: Number(vocabulary.dataPoints ?? 0),
-    } : undefined,
-    blockers: asArray(readiness.blockers).map((b: ApiRecord) => ({
-      id: b.id,
-      title: b.title,
-      description: b.description,
-      actionLabel: typeof b.actionLabel === 'string' ? b.actionLabel : undefined,
-      actionHref: typeof b.actionHref === 'string' ? b.actionHref : undefined,
-      impactScore: typeof b.impactScore === 'number' ? b.impactScore : undefined,
-      severity: (typeof b.severity === 'string' ? b.severity : undefined) as 'high' | 'medium' | 'low' | undefined,
-    })),
-    evidence: {
-      source: typeof evidence.source === 'string' ? evidence.source : undefined,
-      mocksCompleted: Number(evidence.mocksCompleted ?? 0),
-      practiceQuestions: Number(evidence.practiceQuestions ?? 0),
-      expertReviews: Number(evidence.expertReviews ?? 0),
-      vocabReviewed30d: typeof evidence.vocabReviewed30d === 'number' ? evidence.vocabReviewed30d : undefined,
-      recentTrend: typeof evidence.recentTrend === 'string' && evidence.recentTrend.length > 0
-        ? evidence.recentTrend
-        : 'Trend data will appear after more practice.',
-      lastUpdated: typeof evidence.lastUpdated === 'string' && evidence.lastUpdated.length > 0
-        ? evidence.lastUpdated
-        : computedAt?.slice(0, 10) ?? 'Unknown',
-    },
-  };
 }

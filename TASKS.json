@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-21T20:35:00Z",
+  "updated": "2026-10-23T12:00:00Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -847,6 +847,69 @@
         "components/domain/dashboard/study-plan-section.tsx",
         "backend/src/OetLearner.Api/Services/AiTools/Tools/CompanionStudyPlanTools.cs"
       ]
+    },
+    {
+      "id": "RPD-01",
+      "title": "Map the readiness, progress, streak and dashboard data paths and find the root causes (read-only)",
+      "status": "done",
+      "owner": "readiness-progress",
+      "blockedBy": [],
+      "verify": "read-only mapping",
+      "evidence": [
+        "Readiness and Progress read only legacy Attempts/Evaluations; fixed 70% targets; UpdateStreakAsync had no caller; 24 h snapshot never expired on grading"
+      ],
+      "files": []
+    },
+    {
+      "id": "RPD-02",
+      "title": "Backend: performance service, derived Daily Learning Streak, weekly recommendation, readiness as evidence status, freshness hooks, practice offers, admin reconciliation endpoint",
+      "status": "done",
+      "owner": "readiness-progress",
+      "blockedBy": [
+        "RPD-01"
+      ],
+      "verify": "static review only; compiled by Build images",
+      "evidence": [
+        "Independent compile review by a second reader; not compiled locally (owner directive 2026-10-06)"
+      ],
+      "files": [
+        "backend/src/OetLearner.Api/Services/Performance/",
+        "backend/src/OetLearner.Api/Services/Readiness/ReadinessComputationService.cs",
+        "backend/src/OetLearner.Api/Endpoints/ReadinessEndpoints.cs"
+      ]
+    },
+    {
+      "id": "RPD-03",
+      "title": "Frontend: minimal Dashboard, evidence Progress and Readiness pages, offers card, status banner, deleted retired components",
+      "status": "done",
+      "owner": "readiness-progress",
+      "blockedBy": [
+        "RPD-01"
+      ],
+      "verify": "static review only; next build in Build images",
+      "evidence": [
+        "Not tested - owner QA"
+      ],
+      "files": [
+        "app/(learner)/page.tsx",
+        "app/(learner)/progress/page.tsx",
+        "app/(learner)/readiness/page.tsx",
+        "components/domain/dashboard/oet-performance-section.tsx",
+        "components/domain/dashboard/practice-offers-section.tsx"
+      ]
+    },
+    {
+      "id": "RPD-04",
+      "title": "Ship: commit explicit paths, pnpm run ship, confirm Build images, Deploy production and live health for the SHA",
+      "status": "pending",
+      "owner": "readiness-progress",
+      "blockedBy": [
+        "RPD-02",
+        "RPD-03"
+      ],
+      "verify": "pnpm run ship",
+      "evidence": [],
+      "files": []
     }
   ]
 }

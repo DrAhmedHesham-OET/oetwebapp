@@ -594,23 +594,19 @@ public static class LearnerEndpoints
         // Exam family reference
         v1.MapGet("/reference/exam-families", async (LearnerService service, CancellationToken ct) => Results.Ok(await service.GetExamFamiliesAsync(ct)));
 
-        // Target-date risk assessment. Projects from the unified ReadinessSnapshot
-        // (computed by ReadinessComputationService) so legacy callers receive the
-        // same risk signal as /v1/readiness instead of the disconnected EngagementService stub.
-        v1.MapGet("/learner/readiness/risk", async (HttpContext http, ReadinessComputationService readiness, CancellationToken ct) =>
+        // The one performance picture (per-sub-test results, evidence status, Daily Learning Streak, weekly recommendation):
+        // read by the Dashboard summary and the Progress page. Computed live on every read; never cached.
+        v1.MapGet("/me/performance", async (HttpContext http, string? tz, OetLearner.Api.Services.Performance.ILearnerPerformanceService performance, CancellationToken ct) =>
         {
-            var snapshot = await readiness.GetOrComputeAsync(http.UserId(), ct);
-            var payload = JsonSupport.Deserialize<JsonElement>(snapshot.PayloadJson, default);
-            var factors = payload.TryGetProperty("riskFactors", out var rf) && rf.ValueKind == JsonValueKind.Array
-                ? rf.Deserialize<object[]>() ?? []
-                : Array.Empty<object>();
-            return Results.Ok(new
-            {
-                riskProbability = snapshot.TargetDateProbability ?? 0m,
-                riskLevel = snapshot.OverallRisk,
-                factors,
-                recommendation = $"Focus on {snapshot.WeakestSubtest ?? "your weakest sub-test"} and aim for {snapshot.RecommendedStudyHoursPerWeek} hours of study per week."
-            });
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(await performance.GetAsync(http.UserId(), tz, ct));
+        });
+
+        // The three live-catalogue practice products for the dashboard offer card, filtered by ownership and unlimited entitlement.
+        v1.MapGet("/me/practice-offers", async (HttpContext http, OetLearner.Api.Services.Performance.IPracticeOffersService offers, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(await offers.GetAsync(http.UserId(), ct));
         });
 
         // Streak freeze

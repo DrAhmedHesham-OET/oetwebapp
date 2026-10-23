@@ -1,6 +1,5 @@
 'use client';
 
-import dynamic from 'next/dynamic';
 import { useContext, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,12 +9,11 @@ import {
   Calendar,
   CheckCircle2,
   FilePenLine,
-  Flag,
   Headphones,
+  Hourglass,
   Mic,
-  Sparkles,
   Shield,
-  Star,
+  Sparkles,
   Timer,
 } from 'lucide-react';
 import { Button, Card, CardContent, CardHeader, CardTitle } from '@/components/ui';
@@ -26,43 +24,28 @@ import {
   LearnerSurfaceCard,
 } from '@/components/domain';
 import { LearnerEmptyState } from '@/components/domain/learner-empty-state';
-import { LearnerSkillSwitcher } from '@/components/domain/learner-skill-switcher';
 import { CreditBalanceCard, hasVisibleCreditActivity } from '@/components/domain/billing/credit-balance-card';
 import { AsyncStateWrapper } from '@/components/state';
 import { OnboardingChecklist } from '@/components/onboarding/onboarding-checklist';
 import { AppDownloadPromo, PostLoginAppModal } from '@/components/marketing/app-download-promo';
 import { AccessGrantedModal } from '@/components/domain/dashboard/access-granted-modal';
 import { ActiveAccessSection } from '@/components/domain/dashboard/active-access-section';
+import { OetPerformanceSection } from '@/components/domain/dashboard/oet-performance-section';
+import { PracticeOffersSection } from '@/components/domain/dashboard/practice-offers-section';
 import { StudyPlanSection } from '@/components/domain/dashboard/study-plan-section';
+import { ExtendAccessCta } from '@/components/learner/extend-access-cta';
 import { AuthContext } from '@/contexts/auth-context';
 import { useDashboardHome } from '@/lib/hooks/use-dashboard-home';
 import {
-  learnerGetScoringPolicy,
   fetchMyAiPackageCredits,
   fetchMyEntitlementSnapshot,
   type MyEntitlementSnapshot,
 } from '@/lib/api';
+import { fetchStudyPlanSummary } from '@/lib/api/study-plan';
 import { queryKeys } from '@/lib/query/hooks';
 import type { SubTest } from '@/lib/mock-data';
 import type { LearnerSurfaceCardModel } from '@/lib/learner-surface';
 
-const LearnerDashboardDetails = dynamic(
-  () => import('@/components/learner/learner-dashboard-details').then((module) => module.LearnerDashboardDetails),
-  {
-    // The lower dashboard contains readiness, pronunciation, scoring, and
-    // activity widgets. Keep that tree out of the mobile hydration critical
-    // path; it is still rendered as soon as the deferred chunk is ready.
-    ssr: false,
-    loading: () => null,
-  },
-);
-
-function hasLiveReadinessEvidence(readiness: ReturnType<typeof useDashboardHome>['data']['readiness']) {
-  if (!readiness) return false;
-  const source = readiness.evidence?.source;
-  if (source === 'bootstrap' || source === 'no_evidence') return false;
-  return readiness.subTests.length > 0;
-}
 function routeForTask(task: { route?: string; subTest: SubTest }) {
   return task.route ?? `/${task.subTest.toLowerCase()}`;
 }
@@ -76,6 +59,14 @@ function taskAllowedByEntitlement(task: { subTest: SubTest }, entitlement: MyEnt
   return subTest === 'speaking' && modules.has('speakingsession');
 }
 
+function formatExamDate(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? null
+    : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 export default function Dashboard() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -87,23 +78,10 @@ export default function Dashboard() {
   const supplementalQueriesEnabled = authContext
     ? !authContext.loading && authContext.isAuthenticated
     : true;
-  // Longer staleTimes below (vs. the 30-60s these used to carry) are safe
-  // specifically because every mutation that actually changes this data
-  // already invalidates its query key explicitly — see the purchase-success
-  // effect a few lines down (entitlement/subscription/aiPackageCredits) —
-  // and scoring policy is admin-configured, not learner-mutable. That
-  // invalidation, not a short staleTime, is what keeps them correct; the
-  // longer staleTime only stops an *unnecessary* background refetch of
-  // still-valid data on every passive "leave and return to Dashboard".
-  // studyPlan/readiness/dashboardHome (use-dashboard-home.ts) intentionally
-  // keep their short staleTimes — those reflect the learner's own just-
-  // completed practice and have no equivalent invalidation hook yet.
-  const scoringPolicyQuery = useQuery({
-    queryKey: queryKeys.dashboard.scoringPolicy(queryUserId),
-    queryFn: learnerGetScoringPolicy,
-    staleTime: 5 * 60_000,
-    enabled: supplementalQueriesEnabled,
-  });
+  // Entitlement and credits keep their longer staleTimes because every mutation that changes them (a purchase) invalidates
+  // the key explicitly (see the purchase-success effect below). The learner's own RESULTS, streak and plan summary are the
+  // opposite: they change the moment work is graded, so those queries (My OET Performance, My Study Plan) never use a stale
+  // cache; they refetch on every mount.
   const entitlementQuery = useQuery({
     queryKey: queryKeys.dashboard.entitlement(queryUserId),
     queryFn: fetchMyEntitlementSnapshot,
@@ -116,25 +94,26 @@ export default function Dashboard() {
     staleTime: 2 * 60_000,
     enabled: supplementalQueriesEnabled,
   });
-  const scoringPolicy = scoringPolicyQuery.data ?? null;
+  // The same query (same key) as the "My Study Plan" section: the exam date and days remaining are the server's confirmed
+  // values, never a placeholder date stamped at onboarding.
+  const planSummaryQuery = useQuery({
+    queryKey: queryKeys.dashboard.studyPlanSummary(queryUserId),
+    queryFn: fetchStudyPlanSummary,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    enabled: supplementalQueriesEnabled,
+  });
   const entitlement = entitlementQuery.data ?? null;
   const aiPackageCredits = aiPackageCreditsQuery.data ?? null;
-  const { home, profile, readiness, tasks, engagement, loadedAt } = data;
+  const planSummary = planSummaryQuery.data ?? null;
+  const { home, profile, tasks } = data;
   const freeze = home?.freeze?.currentFreeze ?? null;
 
   const entitledTasks = tasks.filter((task) => taskAllowedByEntitlement(task, entitlement));
   const todayTasks = entitledTasks.filter((task) => task.section === 'today');
-  const upcomingTasks = entitledTasks.filter((task) => task.section === 'thisWeek');
   const completedToday = todayTasks.filter((task) => task.status === 'completed').length;
   const nextAction = todayTasks.find((task) => task.status !== 'completed');
   const asyncStatus = status === 'loading' ? 'loading' : status === 'error' ? 'error' : status === 'partial' ? 'partial' : !profile ? 'empty' : 'success' as const;
-  const liveReadiness = hasLiveReadinessEvidence(readiness) ? readiness : null;
-  const readinessSubTests = liveReadiness?.subTests ?? [];
-  const readinessAverage = readinessSubTests.length > 0
-    ? Math.round(readinessSubTests.reduce((sum, subTest) => sum + subTest.readiness, 0) / readinessSubTests.length)
-    : 0;
-  const readinessRecentTrend = liveReadiness?.evidence?.recentTrend ?? 'Trend data will appear after more practice.';
-  const readinessUpdatedAt = liveReadiness?.evidence?.lastUpdated ?? loadedAt;
 
   useEffect(() => {
     if (!purchaseSuccess || !supplementalQueriesEnabled) return;
@@ -143,22 +122,32 @@ export default function Dashboard() {
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.subscription(queryUserId) }),
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.activeAccess(queryUserId) }),
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.aiPackageCredits(queryUserId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.practiceOffers(queryUserId) }),
     ]);
   }, [purchaseSuccess, queryClient, queryUserId, supplementalQueriesEnabled]);
 
-  // Real count only — never default a missing value to 0 (owner rule: no fabricated state).
-  const pendingReviewCount = home?.cards?.pendingExpertReviews?.count;
+  const examDateLabel = formatExamDate(planSummary?.examDate) ?? 'Set your exam date';
+  const daysRemaining = planSummary?.daysToExam;
+  const daysRemainingLabel = planSummary == null
+    ? '—'
+    : daysRemaining == null
+      ? 'Set your exam date'
+      : daysRemaining === 0
+        ? 'Exam today'
+        : `${daysRemaining} ${daysRemaining === 1 ? 'day' : 'days'}`;
 
+  // Current Focus: exam date, days remaining and today's plan. No reviewer analytics here: grading status for Writing and
+  // Speaking lives in My Assessments / Submission History.
   const dashboardHeroHighlights = [
     {
       icon: Calendar,
-      label: 'Exam target',
-      value: home?.cards?.examDate?.value ?? profile?.examDate ?? 'Set your exam date',
+      label: 'Exam date',
+      value: examDateLabel,
     },
     {
-      icon: Star,
-      label: 'Pending reviews',
-      value: pendingReviewCount != null ? `${pendingReviewCount} in progress` : '—',
+      icon: Hourglass,
+      label: 'Days remaining',
+      value: daysRemainingLabel,
     },
     {
       icon: CheckCircle2,
@@ -197,27 +186,6 @@ export default function Dashboard() {
       } satisfies LearnerSurfaceCardModel)
     : null;
 
-  const nextMockRecommendation = home?.cards?.nextMockRecommendation;
-  const nextMockCard: LearnerSurfaceCardModel | null = nextMockRecommendation
-    ? {
-    kind: 'navigation',
-    sourceType: 'backend_summary',
-    accent: 'navy',
-    eyebrow: 'Mock Progression',
-    eyebrowIcon: Flag,
-    title: nextMockRecommendation.title,
-    description: nextMockRecommendation.rationale,
-    metaItems: [
-      { icon: Calendar, label: home?.cards?.examDate?.value ?? 'Exam date not set' },
-      ...(pendingReviewCount != null ? [{ icon: Star, label: `${pendingReviewCount} pending reviews` }] : []),
-    ],
-    primaryAction: {
-      label: 'Open Mock Center',
-      href: nextMockRecommendation.route ?? '/mocks',
-    },
-  }
-    : null;
-
   return (
     <>
       <PostLoginAppModal />
@@ -233,19 +201,11 @@ export default function Dashboard() {
           eyebrow="Current Focus"
           icon={Sparkles}
           accent="primary"
-          title="Keep today's priorities and exam signals in view"
-          description="Decide your next action, check your readiness, and move forward with confidence."
+          title="Your exam countdown and today's plan"
+          description="See how long you have and what to do next."
           highlights={dashboardHeroHighlights}
         />
       </div>
-
-      {/* ONE always-present package card: the Admin-designated Primary featured with its genuine details, every other
-          active product as a compact row. Primary stays a role, never a filter. Outside the data boundary so a slow
-          dashboard feed never hides it. */}
-      <ActiveAccessSection userId={queryUserId} enabled={supplementalQueriesEnabled} />
-
-      {/* ONE concise Study Plan entry with one dynamic call to action and a verified progress summary. */}
-      <StudyPlanSection userId={queryUserId} enabled={supplementalQueriesEnabled} />
 
       <AsyncStateWrapper
         status={asyncStatus}
@@ -269,8 +229,6 @@ export default function Dashboard() {
           />
         }
       >
-        {/* Same rhythm as the page flow; most important first: state that blocks
-            practice, getting started, then the next action. */}
         <div className="learner-page-flow">
           {asyncStatus === 'success' && error ? (
             <InlineAlert
@@ -331,52 +289,45 @@ export default function Dashboard() {
           <OnboardingChecklist />
 
           {/* The free placement test lives in the side menu (and keeps its own routes); it no longer takes dashboard space. */}
-          {nextActionCard || nextMockCard ? (
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              {nextActionCard ? (
-                <MotionItem>
-                  <div data-tour="learner-dashboard-next-action" className="h-full">
-                    <LearnerSurfaceCard card={nextActionCard} className="min-h-[260px]" />
-                  </div>
-                </MotionItem>
-              ) : null}
-              {nextMockCard ? (
-                <MotionItem delayIndex={1}>
-                  <LearnerSurfaceCard card={nextMockCard} className="min-h-[260px]" />
-                </MotionItem>
-              ) : null}
-            </div>
+          {nextActionCard ? (
+            <MotionItem>
+              <div data-tour="learner-dashboard-next-action" className="h-full">
+                <LearnerSurfaceCard card={nextActionCard} className="min-h-[200px]" />
+              </div>
+            </MotionItem>
           ) : null}
-
-          <div data-tour="learner-dashboard-skills">
-            <LearnerSkillSwitcher compact />
-          </div>
-
-          <LearnerDashboardDetails
-            liveReadiness={liveReadiness}
-            readinessAverage={readinessAverage}
-            readinessRecentTrend={readinessRecentTrend}
-            readinessUpdatedAt={readinessUpdatedAt}
-            todayTasks={todayTasks}
-            upcomingTasks={upcomingTasks}
-            completedToday={completedToday}
-            loadedAt={loadedAt}
-            engagement={engagement}
-            entitlement={entitlement}
-            scoringPolicy={scoringPolicy}
-            aiPackageCredits={aiPackageCredits}
-          />
-
-          {aiPackageCredits && hasVisibleCreditActivity(aiPackageCredits) ? (
-            <CreditBalanceCard snapshot={aiPackageCredits} />
-          ) : null}
-
-          {/* Keep this optional marketing promotion below the complete
-              dashboard content so it cannot compete with the first viewport
-              for LCP or introduce a visible mobile layout shift. */}
-          <AppDownloadPromo variant="banner" />
         </div>
       </AsyncStateWrapper>
+
+      {/* ONE always-present package card: the Admin-designated Primary featured with its genuine details, every other
+          active product as a compact row. Primary stays a role, never a filter. Outside the data boundary so a slow
+          dashboard feed never hides it. */}
+      <ActiveAccessSection userId={queryUserId} enabled={supplementalQueriesEnabled} />
+
+      {/* ONE concise Study Plan entry with the plan's actual status and one dynamic call to action. */}
+      <StudyPlanSection userId={queryUserId} enabled={supplementalQueriesEnabled} />
+
+      {/* ONE small, live four-sub-test summary plus the real Daily Learning Streak. */}
+      <OetPerformanceSection userId={queryUserId} enabled={supplementalQueriesEnabled} />
+
+      {/* Three live-catalogue products and one link to the Individual Skill Packages; ownership and eligibility decided server-side. */}
+      <PracticeOffersSection userId={queryUserId} enabled={supplementalQueriesEnabled} />
+
+      <div className="learner-page-flow mt-4">
+        <ExtendAccessCta
+          hasEligibleSubscription={entitlement?.hasEligibleSubscription ?? false}
+          expiresAt={entitlement?.expiresAt}
+        />
+
+        {aiPackageCredits && hasVisibleCreditActivity(aiPackageCredits) ? (
+          <CreditBalanceCard snapshot={aiPackageCredits} />
+        ) : null}
+
+        {/* Keep this optional marketing promotion below the complete
+            dashboard content so it cannot compete with the first viewport
+            for LCP or introduce a visible mobile layout shift. */}
+        <AppDownloadPromo variant="banner" />
+      </div>
     </>
   );
 }

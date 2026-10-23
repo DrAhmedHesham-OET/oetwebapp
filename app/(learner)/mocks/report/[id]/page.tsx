@@ -20,7 +20,8 @@ import {
 import Link from 'next/link';
 import { LearnerSurfaceSectionHeader, OetStatementOfResultsCard } from '@/components/domain';
 import { WeaknessNarrative } from '@/components/domain/mock-weakness-narrative';
-import { ReadinessDeltaBanner } from '@/components/domain/readiness-delta-banner';
+import { ReadinessStatusBanner } from '@/components/domain/readiness-status-banner';
+import type { PerformanceStatus } from '@/lib/api/performance';
 import { TimeAnalyticsBreakdown } from '@/components/domain/mock-time-analytics';
 import { MockVocabularyReview } from '@/components/domain/vocabulary';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -126,9 +127,8 @@ function MockReportContent() {
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [resultTemplate, setResultTemplate] = useState<LearnerResultTemplateDto | null>(null);
   const [resultTemplateUrl, setResultTemplateUrl] = useState<string | null>(null);
-  const [readinessBefore, setReadinessBefore] = useState<number | null>(null);
-  const [readinessAfter, setReadinessAfter] = useState<number | null>(null);
-  const [readinessRisk, setReadinessRisk] = useState('Unknown');
+  const [readinessHeadline, setReadinessHeadline] = useState<string | null>(null);
+  const [readinessStatus, setReadinessStatus] = useState<PerformanceStatus | null>(null);
   const [readinessLoading, setReadinessLoading] = useState(true);
 
   useEffect(() => {
@@ -138,39 +138,21 @@ function MockReportContent() {
       .catch(() => setError('Could not load report.'));
   }, [id]);
 
+  // Where the learner stands now, from the live readiness (an evidence status, never a number).
   useEffect(() => {
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    const applySnapshot = (snapshot: { overallReadiness?: number; overallRisk?: string }, isFollowUp: boolean) => {
-      const score = typeof snapshot.overallReadiness === 'number' ? snapshot.overallReadiness : null;
-      const risk = snapshot.overallRisk?.trim() || 'Unknown';
-      if (cancelled) return;
-      if (!isFollowUp) {
-        setReadinessBefore(score);
-        setReadinessAfter(null);
-      } else {
-        setReadinessAfter(score);
-      }
-      setReadinessRisk(risk);
-      setReadinessLoading(isFollowUp ? false : true);
-    };
-
-    const load = async (isFollowUp: boolean) => {
-      try {
-        const snapshot = await fetchReadiness();
-        applySnapshot(snapshot, isFollowUp);
-      } catch {
+    fetchReadiness()
+      .then((readiness) => {
+        if (cancelled) return;
+        setReadinessHeadline(readiness.headline);
+        setReadinessStatus(readiness.overallStatus);
+      })
+      .catch(() => undefined)
+      .finally(() => {
         if (!cancelled) setReadinessLoading(false);
-      }
-    };
-
-    void load(false);
-    timer = setTimeout(() => { void load(true); }, 4000);
-
+      });
     return () => {
       cancelled = true;
-      if (timer) clearTimeout(timer);
     };
   }, [id]);
 
@@ -347,13 +329,11 @@ function MockReportContent() {
         )}
       />
 
-      {/* Readiness delta banner — surfaces the change this mock made
-          to the learner's overall readiness and links into the
-          full readiness centre for the "see why" follow-up. */}
-      <ReadinessDeltaBanner
-        before={readinessBefore}
-        after={readinessAfter}
-        risk={readinessRisk}
+      {/* Readiness status banner — where the learner stands now against their own
+          targets, linking into the readiness centre for the "see why" follow-up. */}
+      <ReadinessStatusBanner
+        headline={readinessHeadline}
+        status={readinessStatus}
         loading={readinessLoading}
       />
 

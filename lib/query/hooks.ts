@@ -88,13 +88,15 @@ export function useStudyPlan(userId: string, options: QueryOpts<Awaited<ReturnTy
 // fetchStreak()/fetchXP() call in a useEffect — because the header remounts on
 // every learner navigation (AppShell has no persistent layout), that fired two
 // fresh network requests on every single tap. Both change at most once per
-// completed activity, not per navigation, so a 60s staleTime plus the shared
-// QueryClient's cache is enough to make repeat mounts free.
+// completed activity, not per navigation, so a short staleTime plus the shared
+// QueryClient's cache is enough to make repeat mounts nearly free. It reads the ONE Daily
+// Learning Streak (derived from recorded study), so it is kept short enough that the badge
+// agrees with the Dashboard after a newly completed test.
 export function useStreak(userId: string, options: QueryOpts<Awaited<ReturnType<typeof fetchStreak>>> = {}) {
   return useQuery({
     queryKey: queryKeys.gamification.streak(userId),
     queryFn: fetchStreak,
-    staleTime: 60_000,
+    staleTime: 15_000,
     ...options,
   });
 }

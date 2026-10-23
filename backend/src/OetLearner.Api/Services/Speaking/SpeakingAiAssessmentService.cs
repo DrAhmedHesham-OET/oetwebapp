@@ -465,6 +465,9 @@ Scoring rules:
             throw;
         }
 
+        // A graded result just landed: mark the stored readiness mirror stale so every surface rebuilds from it now.
+        await OetLearner.Api.Services.Performance.LearnerEvidenceFreshness.ExpireAsync(db, session.UserId, ct);
+
         // Project from the stored row so the response a learner gets straight after grading is exactly what
         // every later read shows (clamped scores, internal rule IDs scrubbed from the text).
         return ProjectAssessment(row, RehydrateCriterionScores(row));

@@ -1,377 +1,273 @@
 'use client';
 
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect } from 'react';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
+import { ArrowRight, Calendar, Flame, Hourglass, Target, TrendingUp } from 'lucide-react';
 import { MotionSection } from '@/components/ui/motion-primitives';
-import {
-  LineChart,
-  Line,
-  AreaChart,
-  Area,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend
-} from '@/components/charts/dynamic-recharts';
-import {
-  TrendingUp,
-  Activity,
-  CheckCircle2,
-  Clock
-} from 'lucide-react';
 import { AuthContext } from '@/contexts/auth-context';
-import { fetchTrendData, fetchCompletionData, fetchSubmissionVolume, fetchProgressEvidenceSummary } from '@/lib/api';
-import type { ProgressEvidenceSummary, TrendPoint } from '@/lib/mock-data';
+import { fetchPerformance, type PartPracticeSummary, type SubtestPerformance } from '@/lib/api/performance';
 import { analytics } from '@/lib/analytics';
-import { queryKeys } from '@/lib/query/hooks';
+import { queryKeys } from '@/lib/query/keys';
 import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Tabs, TabPanel } from '@/components/ui/tabs';
-import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
-import { LearnerEmptyState } from '@/components/domain/learner-empty-state';
-import { LearnerFreshnessIndicator } from '@/components/domain/learner-freshness-indicator';
+import { LearnerPageHero } from '@/components/domain';
 import { LearnerSkeleton } from '@/components/domain/learner-skeletons';
-import { seriesColor } from '@/lib/domain/chart-palette';
-
-type CompletionPoint = { day: string; completed: number };
-type VolumePoint = { week: string; submissions: number };
-
-// Non-series colours mirror globals.css tokens (SVG attributes can't read CSS vars);
-// sub-test series use the shared chart palette so every chart agrees.
-const CHART_COLORS = {
-  success: '#10b981',
-  warning: '#d97706',
-  muted: '#526072',
-  border: '#d8e0e8',
-} as const;
-
-const CHART_TICK = { fontSize: 12, fill: CHART_COLORS.muted } as const;
-const CHART_TOOLTIP_STYLE = { borderRadius: '16px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)' } as const;
-const CRITERION_TABS = [
-  { id: 'Writing', label: 'Writing' },
-  { id: 'Speaking', label: 'Speaking' },
-];
-
-function ChartEmptyState({ title, description }: { title: string; description: string }) {
-  return (
-    <div className="flex min-h-[240px] items-center justify-center">
-      <LearnerEmptyState
-        compact
-        icon={TrendingUp}
-        title={title}
-        description={description}
-        primaryAction={{ label: 'Start Practice', href: '/writing' }}
-        secondaryAction={{ label: 'Open Study Plan', href: '/study-plan' }}
-      />
-    </div>
-  );
-}
-
-function SrChartSummary({ children }: { children: string }) {
-  return <p className="sr-only">{children}</p>;
-}
+import { MiniTrend } from '@/components/domain/performance/mini-trend';
+import { PerformanceStatusBadge, formatResultDate } from '@/components/domain/performance/performance-status';
+import { WeeklyRecommendationCard } from '@/components/domain/performance/weekly-recommendation-card';
 
 function plural(count: number, noun: string) {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
+function formatExamDate(value: string | null): string {
+  if (!value) return 'Set your exam date';
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? 'Set your exam date'
+    : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function Stat({ label, value, hint }: { label: string; value: string; hint?: string | null }) {
+  return (
+    <div className="min-w-0 rounded-xl border border-border bg-background-light px-3 py-2">
+      <p className="tile-label text-muted">{label}</p>
+      <p className="mt-0.5 break-words text-lg font-bold tabular-nums text-navy">{value}</p>
+      {hint ? <p className="text-2xs text-muted">{hint}</p> : null}
+    </div>
+  );
+}
+
+/** Part A / B / C practice with its OWN raw denominator. It is never converted into a 0-500 result. */
+function PartPractice({ subtest }: { subtest: SubtestPerformance }) {
+  const parts: PartPracticeSummary[] = subtest.parts.filter((part) => part.completed > 0);
+  if (parts.length === 0) return null;
+  return (
+    <div className="mt-4" data-testid={`progress-parts-${subtest.subtest}`}>
+      <p className="tile-label text-muted">Part practice (marked out of its own questions)</p>
+      <ul className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {parts.map((part) => (
+          <li key={part.part} className="min-w-0 rounded-xl border border-border bg-background-light px-3 py-2">
+            <p className="text-sm font-bold text-navy">
+              {part.label}
+              <span className="ms-1 text-2xs font-normal text-muted">{plural(part.completed, 'practice')}</span>
+            </p>
+            {part.recent.length > 0 ? (
+              <ul className="mt-1 space-y-0.5">
+                {part.recent.map((result) => (
+                  <li key={result.id} className="flex items-center justify-between gap-2 text-xs">
+                    <Link
+                      href={result.href}
+                      className="min-w-0 truncate text-muted hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      title={result.title}
+                    >
+                      {formatResultDate(result.at)}
+                    </Link>
+                    <span className="font-bold tabular-nums text-navy">{result.display}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-2xs text-muted">No marked result yet.</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** One sub-test: how many tests were completed, the last five valid results (dated and clickable), latest, best and target. */
+function SubtestSection({ subtest, delayIndex }: { subtest: SubtestPerformance; delayIndex: number }) {
+  const notes = [
+    subtest.pending > 0 ? `${subtest.pending} awaiting a result` : null,
+    subtest.failed > 0 ? `${subtest.failed} could not be graded` : null,
+  ].filter(Boolean);
+
+  return (
+    <MotionSection delayIndex={delayIndex}>
+      <Card padding="lg" id={subtest.subtest} data-testid={`progress-${subtest.subtest}`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold text-navy">{subtest.label}</h2>
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+              <span>{plural(subtest.completed, subtest.subtest === 'listening' || subtest.subtest === 'reading' ? 'test' : 'attempt')} completed</span>
+              {subtest.target != null ? (
+                <span className="inline-flex items-center gap-1">
+                  <Target className="h-3 w-3" aria-hidden="true" /> Your target {subtest.target}
+                </span>
+              ) : (
+                <Link href="/goals" className="font-semibold text-primary hover:underline">
+                  Set your target
+                </Link>
+              )}
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <MiniTrend
+              recentNewestFirst={subtest.recent}
+              target={subtest.target}
+              label={`${subtest.label} trend`}
+            />
+            <PerformanceStatusBadge status={subtest.status} />
+          </div>
+        </div>
+
+        <dl className="mt-3 grid grid-cols-3 gap-2">
+          <Stat label="Completed" value={String(subtest.completed)} hint={notes.length > 0 ? notes.join(' · ') : null} />
+          <Stat
+            label="Latest"
+            value={subtest.latest?.display ?? '—'}
+            hint={subtest.latest ? [formatResultDate(subtest.latest.at), subtest.latest.note].filter(Boolean).join(' · ') : null}
+          />
+          <Stat
+            label="Best"
+            value={subtest.best?.display ?? '—'}
+            hint={subtest.best ? formatResultDate(subtest.best.at) : null}
+          />
+        </dl>
+
+        {subtest.recent.length > 0 ? (
+          <div className="mt-4">
+            <p className="tile-label text-muted">Last {subtest.recent.length === 1 ? 'valid result' : `${subtest.recent.length} valid results`}</p>
+            <ol className="mt-2 divide-y divide-border/60 rounded-xl border border-border">
+              {subtest.recent.map((result) => (
+                <li key={result.id}>
+                  <Link
+                    href={result.href}
+                    className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-3 py-2 text-sm hover:bg-background-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold text-navy">{result.title}</span>
+                      <span className="block text-2xs text-muted">
+                        {[formatResultDate(result.at), result.detail ? `Marks ${result.detail}` : null, result.note].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <span className="font-bold tabular-nums text-navy">{result.display}</span>
+                      {result.grade ? <span className="rounded-full bg-lavender px-2 py-0.5 text-2xs font-bold text-primary">Grade {result.grade}</span> : null}
+                      <ArrowRight className="h-3.5 w-3.5 text-muted rtl:rotate-180" aria-hidden="true" />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-background-light px-3 py-3">
+            <p className="min-w-0 flex-1 text-sm text-muted">
+              No valid scored result yet. Complete a full {subtest.label} {subtest.subtest === 'writing' ? 'letter' : subtest.subtest === 'speaking' ? 'session' : 'test'} and your result will appear here straight away.
+            </p>
+            <Link
+              href={subtest.practiceHref}
+              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              Open {subtest.label} <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+            </Link>
+          </div>
+        )}
+
+        <PartPractice subtest={subtest} />
+
+        {subtest.weakAreas.length > 0 ? (
+          <p className="mt-3 text-xs text-navy">
+            <span className="font-semibold">Weak areas: </span>
+            {subtest.weakAreas.join(' · ')}
+          </p>
+        ) : null}
+      </Card>
+    </MotionSection>
+  );
+}
+
 export default function ProgressDashboard() {
-  const [criterionFilter, setCriterionFilter] = useState('Writing');
   const authContext = useContext(AuthContext);
   const queryUserId = authContext?.user?.userId ?? 'current';
   const queriesEnabled = authContext ? !authContext.loading && authContext.isAuthenticated : true;
-  const trendQuery = useQuery({
-    queryKey: queryKeys.progress.trend(queryUserId),
-    queryFn: fetchTrendData,
-    staleTime: 45_000,
+
+  // The one performance picture (the same query as the dashboard summary). Results and the streak change the moment work is
+  // graded, so this is never served from a stale cache.
+  const query = useQuery({
+    queryKey: queryKeys.dashboard.performance(queryUserId),
+    queryFn: fetchPerformance,
+    staleTime: 0,
+    refetchOnMount: 'always',
     enabled: queriesEnabled,
   });
-  const completionQuery = useQuery({
-    queryKey: queryKeys.progress.completion(queryUserId),
-    queryFn: fetchCompletionData,
-    staleTime: 45_000,
-    enabled: queriesEnabled,
-  });
-  const volumeQuery = useQuery({
-    queryKey: queryKeys.progress.submissionVolume(queryUserId),
-    queryFn: fetchSubmissionVolume,
-    staleTime: 45_000,
-    enabled: queriesEnabled,
-  });
-  const summaryQuery = useQuery({
-    queryKey: queryKeys.progress.evidence(queryUserId),
-    queryFn: fetchProgressEvidenceSummary,
-    staleTime: 45_000,
-    enabled: queriesEnabled,
-  });
-  const progressQueries = [trendQuery, completionQuery, volumeQuery, summaryQuery];
-  const trendData = (trendQuery.data ?? []) as TrendPoint[];
-  const completionData = (completionQuery.data ?? []) as CompletionPoint[];
-  const volumeData = (volumeQuery.data ?? []) as VolumePoint[];
-  const progressSummary = (summaryQuery.data ?? null) as ProgressEvidenceSummary | null;
-  const loading = queriesEnabled && progressQueries.some((query) => query.isPending);
-  const failedQueries = progressQueries.filter((query) => query.error);
-  const allFailed = failedQueries.length === progressQueries.length
-    && progressQueries.every((query) => query.data === undefined);
-  const error = failedQueries.length === 0
-    ? null
-    : allFailed
-      ? 'Failed to load progress data. Please try again.'
-      : 'Some progress data could not be loaded.';
+  const performance = query.data;
 
   useEffect(() => {
     analytics.track('progress_viewed');
   }, []);
 
-  const completedLast7 = completionData.reduce((sum, point) => sum + point.completed, 0);
-  const averageTurnaroundHours = progressSummary?.reviewUsage.averageTurnaroundHours ?? null;
-  const averageTurnaroundLabel = averageTurnaroundHours
-    ? `${averageTurnaroundHours}h avg`
-    : 'Pending';
-  const hasTrendData = trendData.length > 0;
-  const hasCompletionData = completionData.length > 0;
-  const hasVolumeData = volumeData.length > 0;
-  const hasAnyProgressData = hasTrendData || hasCompletionData || hasVolumeData || Boolean(progressSummary);
-  const generatedAt = progressSummary?.freshness.generatedAt ?? null;
-  // Real counts once loaded; a dash when that series failed, never a stuck "Loading...".
-  const countLabel = (failed: boolean, label: string) => (loading ? 'Loading...' : failed ? '—' : label);
-
   return (
     <>
       <LearnerPageHero
-        eyebrow="Evidence Check"
+        eyebrow="Your Progress"
         icon={TrendingUp}
         accent="primary"
-        title="See whether recent effort is turning into better evidence"
-        description="Track your score trends, completed work, and review activity to choose your next priority."
+        title="Your actual exams and results"
+        description="Every result here is counted from your completed tests and released results, and compared with your own targets."
         highlights={[
-          { icon: Activity, label: 'Trend coverage', value: countLabel(Boolean(trendQuery.error), plural(trendData.length, 'checkpoint')) },
-          { icon: CheckCircle2, label: 'Completed work', value: countLabel(Boolean(completionQuery.error), plural(completedLast7, 'task')) },
-          { icon: Clock, label: 'Review speed', value: averageTurnaroundLabel },
+          { icon: Calendar, label: 'Exam date', value: performance ? formatExamDate(performance.examDate) : '—' },
+          {
+            icon: Hourglass,
+            label: 'Days remaining',
+            value: performance
+              ? performance.daysToExam == null ? 'Set your exam date' : plural(performance.daysToExam, 'day')
+              : '—',
+          },
+          {
+            icon: Flame,
+            label: 'Daily Learning Streak',
+            value: performance ? plural(performance.streak.current, 'day') : '—',
+          },
         ]}
-        aside={<LearnerFreshnessIndicator updatedAt={generatedAt} staleAfterMinutes={1440} />}
       />
 
-      {loading && (
-        <LearnerSkeleton variant="chart-panel" />
-      )}
+      {query.isPending && queriesEnabled ? <LearnerSkeleton variant="chart-panel" /> : null}
 
-      {!loading && error && (
+      {query.isError ? (
         <InlineAlert
-          variant={hasAnyProgressData ? 'warning' : 'error'}
-          action={<Button size="sm" variant="outline" onClick={() => failedQueries.forEach((query) => void query.refetch())}>Retry</Button>}
+          variant="error"
+          action={<Button size="sm" variant="outline" onClick={() => void query.refetch()}>Retry</Button>}
         >
-          {error}
+          Your progress could not be loaded right now. Please try again.
         </InlineAlert>
-      )}
+      ) : null}
 
-      {!loading && (
+      {performance ? (
         <>
-          {!hasAnyProgressData ? (
-            <LearnerEmptyState
-              icon={Activity}
-              title="No progress evidence yet"
-              description="Complete practice submissions or mock tests to unlock charts and review timing insights."
-              primaryAction={{ label: 'Start Writing Practice', href: '/writing' }}
-              secondaryAction={{ label: 'Open Study Plan', href: '/study-plan' }}
-            />
+          {performance.readiness.status !== 'target_met' ? (
+            <MotionSection delayIndex={0}>
+              <Card padding="lg" data-testid="progress-readiness">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="tile-label text-muted">Where you stand</p>
+                    <p className="mt-1 text-sm font-semibold text-navy">{performance.readiness.headline}</p>
+                  </div>
+                  <Link
+                    href="/readiness"
+                    className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    Readiness details <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+                  </Link>
+                </div>
+              </Card>
+            </MotionSection>
           ) : null}
 
-          {/* 1. Sub-test Trend */}
-          <MotionSection delayIndex={0}>
-            <Card padding="lg">
-              <LearnerSurfaceSectionHeader
-                eyebrow="Sub-test Performance Trend"
-                title="See score movement across all skills"
-                description="Compare your trajectory across all four sub-tests at a glance."
-                className="mb-6"
-              />
-              {hasTrendData ? (
-                <>
-                  <SrChartSummary>
-                    {`Sub-test trend has ${trendData.length} checkpoints. Latest checkpoint is ${trendData[trendData.length - 1]?.date ?? 'unknown'}.`}
-                  </SrChartSummary>
-                  <div className="h-[240px] w-full sm:h-[280px] lg:h-[300px]" role="img" aria-label="Sub-test performance trend chart showing reading, listening, writing, and speaking scores over time">
-                    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                      <LineChart data={trendData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_COLORS.border} />
-                        <XAxis dataKey="date" axisLine={false} tickLine={false} tick={CHART_TICK} dy={10} />
-                        <YAxis axisLine={false} tickLine={false} tick={CHART_TICK} />
-                        <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                        <Legend iconType="circle" wrapperStyle={{ fontSize: '12px', paddingTop: '20px' }} />
-                        <Line type="monotone" dataKey="reading" name="Reading" stroke={seriesColor('reading')} strokeWidth={3} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 6 }} />
-                        <Line type="monotone" dataKey="listening" name="Listening" stroke={seriesColor('listening')} strokeWidth={3} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 6 }} />
-                        <Line type="monotone" dataKey="writing" name="Writing" stroke={seriesColor('writing')} strokeWidth={3} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 6 }} />
-                        <Line type="monotone" dataKey="speaking" name="Speaking" stroke={seriesColor('speaking')} strokeWidth={3} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 6 }} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                </>
-              ) : (
-                <ChartEmptyState
-                  title="No trend data yet"
-                  description="Complete a few scored submissions to unlock movement across Reading, Listening, Writing, and Speaking."
-                />
-              )}
-            </Card>
-          </MotionSection>
+          {performance.subtests.map((subtest, index) => (
+            <SubtestSection key={subtest.subtest} subtest={subtest} delayIndex={index + 1} />
+          ))}
 
-          {/* 2. Criterion Trend */}
-          <MotionSection delayIndex={1}>
-            <Card padding="lg">
-              <LearnerSurfaceSectionHeader
-                eyebrow="Criterion Trend"
-                title="Filter deeper without losing the main story"
-                description="Filter Writing and Speaking by individual criterion to see exactly where you're improving."
-                action={(
-                  <Tabs
-                    tabs={CRITERION_TABS}
-                    activeTab={criterionFilter}
-                    onChange={setCriterionFilter}
-                    scrollable={false}
-                    className="w-auto shrink-0 self-start sm:self-auto"
-                  />
-                )}
-                className="mb-6"
-              />
-              <TabPanel id={criterionFilter} activeTab={criterionFilter}>
-                {hasTrendData ? (
-                  <>
-                    <SrChartSummary>
-                      {`${criterionFilter} criterion trend is displayed using the same ${trendData.length} score checkpoints.`}
-                    </SrChartSummary>
-                    <div className="h-[240px] w-full sm:h-[280px] lg:h-[300px]" role="img" aria-label={`Criterion trend chart for ${criterionFilter} skills`}>
-                      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                        <LineChart data={trendData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_COLORS.border} />
-                          <XAxis dataKey="date" axisLine={false} tickLine={false} tick={CHART_TICK} dy={10} />
-                          <YAxis axisLine={false} tickLine={false} tick={CHART_TICK} />
-                          <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                          <Legend iconType="circle" wrapperStyle={{ fontSize: '12px', paddingTop: '20px' }} />
-                          {criterionFilter === 'Writing' ? (
-                            <Line type="monotone" dataKey="writing" name="Writing Score" stroke={seriesColor('writing')} strokeWidth={3} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 6 }} />
-                          ) : (
-                            <Line type="monotone" dataKey="speaking" name="Speaking Score" stroke={seriesColor('speaking')} strokeWidth={3} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 6 }} />
-                          )}
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </>
-                ) : (
-                  <ChartEmptyState
-                    title={`No ${criterionFilter.toLowerCase()} trend yet`}
-                    description="Submit scored work in this skill to unlock criterion movement."
-                  />
-                )}
-              </TabPanel>
-            </Card>
-          </MotionSection>
-
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* 3. Completion Trend */}
-            <MotionSection delayIndex={2}>
-              <Card padding="lg" className="h-full">
-                <LearnerSurfaceSectionHeader
-                  eyebrow="Completion Trend"
-                  title="Keep task completion visible"
-                  description="Progress isn't just score movement; it's also how consistently you're completing planned work."
-                  className="mb-6"
-                />
-                {hasCompletionData ? (
-                  <>
-                    <SrChartSummary>{`${completedLast7} tasks are represented across ${completionData.length} completion points.`}</SrChartSummary>
-                    <div className="h-[220px] w-full sm:h-[240px] lg:h-[250px]" role="img" aria-label="Completion trend chart showing tasks completed over the last 7 days">
-                      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                        <AreaChart data={completionData} margin={{ top: 5, right: 0, bottom: 5, left: -20 }}>
-                          <defs>
-                            <linearGradient id="colorCompleted" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="5%" stopColor={CHART_COLORS.success} stopOpacity={0.3} />
-                              <stop offset="95%" stopColor={CHART_COLORS.success} stopOpacity={0} />
-                            </linearGradient>
-                          </defs>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_COLORS.border} />
-                          <XAxis dataKey="day" axisLine={false} tickLine={false} tick={CHART_TICK} dy={10} />
-                          <YAxis axisLine={false} tickLine={false} tick={CHART_TICK} />
-                          <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                          <Area type="monotone" dataKey="completed" name="Tasks Completed" stroke={CHART_COLORS.success} strokeWidth={3} fillOpacity={1} fill="url(#colorCompleted)" />
-                        </AreaChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </>
-                ) : (
-                  <ChartEmptyState
-                    title="No completion trend yet"
-                    description="Complete planned tasks to make your weekly consistency visible."
-                  />
-                )}
-              </Card>
-            </MotionSection>
-
-            {/* 4. Submission Volume */}
-            <MotionSection delayIndex={3}>
-              <Card padding="lg" className="h-full">
-                <LearnerSurfaceSectionHeader
-                  eyebrow="Submission Volume"
-                  title="Make writing and speaking effort visible"
-                  description="Your submission volume shows how much practice you've banked."
-                  className="mb-6"
-                />
-                {hasVolumeData ? (
-                  <>
-                    <SrChartSummary>{`Submission volume includes ${volumeData.length} weekly points.`}</SrChartSummary>
-                    <div className="h-[220px] w-full sm:h-[240px] lg:h-[250px]" role="img" aria-label="Submission volume chart showing Writing and Speaking tasks submitted">
-                      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                        <BarChart data={volumeData} margin={{ top: 5, right: 0, bottom: 5, left: -20 }}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_COLORS.border} />
-                          <XAxis dataKey="week" axisLine={false} tickLine={false} tick={CHART_TICK} dy={10} />
-                          <YAxis axisLine={false} tickLine={false} tick={CHART_TICK} />
-                          <Tooltip cursor={{ fill: CHART_COLORS.border }} contentStyle={CHART_TOOLTIP_STYLE} />
-                          <Bar dataKey="submissions" name="Submissions" fill={CHART_COLORS.warning} radius={[6, 6, 0, 0]} barSize={32} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </>
-                ) : (
-                  <ChartEmptyState
-                    title="No submissions yet"
-                    description="Submit Writing or Speaking work to see weekly volume and transfer practice."
-                  />
-                )}
-              </Card>
-            </MotionSection>
-          </div>
-
-          {/* 5. Review Usage */}
-          <MotionSection delayIndex={4}>
-            <Card padding="lg">
-              <LearnerSurfaceSectionHeader
-                eyebrow="Tutor Review Turnaround"
-                icon={Clock}
-                title="Keep human-feedback timing visible"
-                description="Average time from submission to feedback"
-                className="mb-5"
-              />
-              <div className="inline-flex flex-col rounded-2xl border border-border bg-background-light px-5 py-4">
-                <p className="tile-label text-muted">Avg Turnaround</p>
-                <p className="mt-1 flex items-baseline gap-2">
-                  <span className="text-3xl font-bold tabular-nums text-navy">{averageTurnaroundHours ?? 'Pending'}</span>
-                  {averageTurnaroundHours != null ? <span className="text-sm font-semibold text-muted">hours</span> : null}
-                </p>
-              </div>
-              {progressSummary?.freshness.usesFallbackSeries ? (
-                <p className="mt-4 text-xs text-muted">
-                  Review timing is still based on limited data and will sharpen after more requests complete.
-                </p>
-              ) : null}
-            </Card>
+          <MotionSection delayIndex={5}>
+            <WeeklyRecommendationCard recommendation={performance.weeklyRecommendation} />
           </MotionSection>
         </>
-      )}
+      ) : null}
     </>
   );
 }

@@ -5,7 +5,7 @@ import { Card } from '@/components/ui/card';
 import { CountUp } from '@/components/ui/count-up';
 
 interface DashboardHeroProps {
-  readinessScore: number;
+  readinessScore: number | null;
   predictedScore: number | null;
   daysToExam: number | null;
   streak: number;
@@ -25,11 +25,12 @@ function metric(value: number, suffix = ''): ReactNode {
 
 export function DashboardHero({ readinessScore, predictedScore, daysToExam, streak }: DashboardHeroProps) {
   const cards: StatTile[] = [
+    // A missing readiness is "no data yet", never a 0% in an alarming colour; there are no fixed 60/80 bands.
     {
       label: 'Readiness',
-      value: metric(readinessScore, '%'),
-      sub: readinessScore >= 80 ? 'Exam ready' : readinessScore >= 60 ? 'Getting there' : 'Keep going',
-      accent: readinessScore >= 80 ? 'text-success-strong' : readinessScore >= 60 ? 'text-warning-strong' : 'text-danger-strong',
+      value: readinessScore != null && readinessScore > 0 ? metric(readinessScore, '%') : '–',
+      sub: readinessScore != null && readinessScore > 0 ? 'From your Reading practice' : 'No data yet',
+      accent: 'text-muted',
     },
     {
       label: 'Practice Score',

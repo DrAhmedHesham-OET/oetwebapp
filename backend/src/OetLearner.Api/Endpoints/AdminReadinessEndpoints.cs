@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
+using OetLearner.Api.Services.Performance;
 using OetLearner.Api.Services.Readiness;
 
 namespace OetLearner.Api.Endpoints;
@@ -93,6 +94,31 @@ public static class AdminReadinessEndpoints
             });
         }).WithAdminRead("AdminLearnerRead");
 
+        // Historical reconciliation (owner brief 22 Oct 2026, acceptance 01): the learner's performance exactly as the learner sees it,
+        // next to the raw row counts of the authoritative attempt and result tables it is counted from. Read-only: it grants
+        // nothing, writes nothing and calls no AI provider.
+        admin.MapGet("/learners/{userId}/performance", async (
+            string userId,
+            ILearnerPerformanceService performance,
+            LearnerDbContext db,
+            CancellationToken ct) =>
+        {
+            var facts = await performance.GetAsync(userId, null, ct);
+            var counts = new
+            {
+                listeningAttempts = await db.ListeningAttempts.AsNoTracking().CountAsync(a => a.UserId == userId, ct),
+                listeningSubmitted = await db.ListeningAttempts.AsNoTracking().CountAsync(a => a.UserId == userId && a.Status == Domain.ListeningAttemptStatus.Submitted, ct),
+                readingAttempts = await db.ReadingAttempts.AsNoTracking().CountAsync(a => a.UserId == userId, ct),
+                readingSubmitted = await db.ReadingAttempts.AsNoTracking().CountAsync(a => a.UserId == userId && a.Status == Domain.ReadingAttemptStatus.Submitted, ct),
+                writingSubmissions = await db.WritingSubmissions.AsNoTracking().CountAsync(s => s.UserId == userId, ct),
+                writingGraded = await db.WritingSubmissions.AsNoTracking().CountAsync(s => s.UserId == userId && s.Status == Domain.WritingSubmissionStatuses.Graded, ct),
+                speakingSessions = await db.SpeakingSessions.AsNoTracking().CountAsync(s => s.UserId == userId, ct),
+                speakingExams = await db.SpeakingExamSessions.AsNoTracking().CountAsync(e => e.UserId == userId, ct),
+                legacyAttempts = await db.Attempts.AsNoTracking().CountAsync(a => a.UserId == userId, ct),
+            };
+            return Results.Ok(new { userId, authoritativeCounts = counts, performance = facts });
+        }).WithAdminRead("AdminLearnerRead");
+
         admin.MapPost("/learners/{userId}/recompute", async (
             string userId,
             ReadinessComputationService service,
@@ -120,7 +146,8 @@ public static class AdminReadinessEndpoints
                 ModerateRisk: latestByUser.Count(s => s.OverallRisk == "Moderate"),
                 LowRisk: latestByUser.Count(s => s.OverallRisk == "Low"),
                 UnknownRisk: latestByUser.Count(s => s.OverallRisk == "Unknown"),
-                InterventionCandidates: latestByUser.Count(s => s.TargetDateProbability < 50m),
+                // The unvalidated target-date probability is retired: a learner needs intervention when two or more sub-tests are below target.
+                InterventionCandidates: latestByUser.Count(s => s.OverallRisk == "High"),
                 StaleSnapshots: latestByUser.Count(s => s.ComputedAt < staleCutoff),
                 AvgWriting: avg(s => s.WritingReadiness),
                 AvgSpeaking: avg(s => s.SpeakingReadiness),

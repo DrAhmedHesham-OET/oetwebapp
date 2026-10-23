@@ -27,11 +27,12 @@ public partial class LearnerService
     {
         var profile = await EnsureLearnerProfileStateAsync(userId, cancellationToken);
         var freeze = await GetFreezeStatusForLoadedUserAsync(profile.User, cancellationToken);
-        var readiness = await GetReadinessForLoadedProfileAsync(profile, cancellationToken);
         var dashboardPlan = await GetDashboardPlanAsync(profile, cancellationToken);
         var activePlan = dashboardPlan.Plan;
         var planItems = dashboardPlan.Items;
         var evidence = await GetDashboardEvidenceAsync(userId, cancellationToken);
+        // The ONE Daily Learning Streak (derived from recorded study); the User mirror columns are never written any more.
+        var dailyStreak = learnerStreaks is null ? null : await learnerStreaks.GetAsync(userId, null, cancellationToken);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var todaysTasks = planItems
             .Where(x => string.Equals(x.Section, "today", StringComparison.OrdinalIgnoreCase) || x.DueDate <= today)
@@ -70,7 +71,6 @@ public partial class LearnerService
         {
             cards = new
             {
-                readiness,
                 examDate = new { value = profile.Goal.TargetExamDate, route = "/goals" },
                 todaysTasks = todaysTasks.Select(StudyPlanItemDto),
                 latestEvaluatedSubmission = evidence.EvaluationId is null || evidence.AttemptId is null
@@ -79,17 +79,16 @@ public partial class LearnerService
                 weakCriteria = evidence.EvaluationId is null
                     ? new List<Dictionary<string, object?>>()
                     : JsonSupport.Deserialize<List<Dictionary<string, object?>>>(evidence.CriterionScoresJson, []),
-                momentum = new { streakDays = profile.User.CurrentStreak, completionRate, dueItems = dueItems.Count, completedDueItems },
+                momentum = new { streakDays = dailyStreak?.Current ?? profile.User.CurrentStreak, completionRate, dueItems = dueItems.Count, completedDueItems },
                 nextMockRecommendation = nextMockItem is null
                     ? null
-                    : new { title = nextMockItem.Title, route = StudyPlanRouteForItem(nextMockItem), rationale = nextMockItem.Rationale },
-                pendingExpertReviews = new { count = evidence.PendingReviews, route = "/reviews" }
+                    : new { title = nextMockItem.Title, route = StudyPlanRouteForItem(nextMockItem), rationale = nextMockItem.Rationale }
             },
             engagement = new
             {
-                currentStreak = profile.User.CurrentStreak,
-                longestStreak = profile.User.LongestStreak,
-                lastPracticeDate = profile.User.LastPracticeDate,
+                currentStreak = dailyStreak?.Current ?? profile.User.CurrentStreak,
+                longestStreak = dailyStreak?.Longest ?? profile.User.LongestStreak,
+                lastPracticeDate = dailyStreak?.LastActiveDate ?? profile.User.LastPracticeDate?.ToString("yyyy-MM-dd"),
                 totalPracticeMinutes = profile.User.TotalPracticeMinutes,
                 totalPracticeSessions = profile.User.TotalPracticeSessions
             },
@@ -183,12 +182,6 @@ public partial class LearnerService
                 from owner in db.Users.AsNoTracking().Where(x => x.Id == userId)
                 from evaluation in latestEvaluationQuery.AsNoTracking().DefaultIfEmpty()
                 select new DashboardEvidenceRow(
-                    db.ReviewRequests.Count(review =>
-                        (review.State == ReviewRequestState.Submitted
-                         || review.State == ReviewRequestState.Queued
-                         || review.State == ReviewRequestState.InReview)
-                        && db.Attempts.Any(attempt =>
-                            attempt.Id == review.AttemptId && attempt.UserId == owner.Id)),
                     evaluation == null ? null : evaluation.Id,
                     evaluation == null ? null : evaluation.AttemptId,
                     evaluation == null ? null : evaluation.SubtestCode,

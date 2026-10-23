@@ -58,7 +58,8 @@ public partial class LearnerService(
     IFreeTierContentResolver? freeTierContentResolver = null,
     IMemoryCache? memoryCache = null,
     OetLearner.Api.Services.Companion.IErrorDnaService? errorDna = null,
-    UserStateCache? userStateCache = null)
+    UserStateCache? userStateCache = null,
+    OetLearner.Api.Services.Performance.ILearnerStreakService? learnerStreaks = null)
 {
     private const string PaymentWebhookParserVersion = "payment-webhook-v1";
 
@@ -91,7 +92,6 @@ public partial class LearnerService(
         List<StudyPlanItem> Items);
 
     private sealed record DashboardEvidenceRow(
-        int PendingReviews,
         string? EvaluationId,
         string? AttemptId,
         string? SubtestCode,

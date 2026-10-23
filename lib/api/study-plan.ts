@@ -2,6 +2,7 @@ import { apiRequest, type ApiRecord } from './client';
 import { minutesToLabel, toSubTest } from './task-mappers';
 import { normalizeAppRoute } from './route-normalizer';
 import { type StudyPlanTask } from '../mock-data';
+import type { DailyLearningStreak, PerformanceStatus, WeeklyRecommendation } from './performance';
 
 /**
  * Study plan tasks + swap.
@@ -24,7 +25,7 @@ export interface StudyPlanSubtestProgress {
   graded: number;
   pending: number;
   failed: number;
-  /** Scaled 0-500; null when the subtest has no scored result (Writing reports its band instead). */
+  /** Scaled 0-500; null when the subtest has no valid scored result (never 0). */
   latestScore: number | null;
   latestDisplay: string | null;
   latestAt: string | null;
@@ -34,6 +35,11 @@ export interface StudyPlanSubtestProgress {
   targetScore: number | null;
   weakAreas: string[];
   source: string;
+  /** Evidence status against the learner's own Goals target. */
+  status: PerformanceStatus;
+  statusLabel: string;
+  bestScore: number | null;
+  bestDisplay: string | null;
 }
 
 /**
@@ -54,6 +60,8 @@ export interface StudyPlanSummary {
   ctaHref: string;
   progress: StudyPlanSubtestProgress[];
   generatedAt: string;
+  weeklyRecommendation: WeeklyRecommendation;
+  streak: DailyLearningStreak;
 }
 
 export async function fetchStudyPlanSummary(): Promise<StudyPlanSummary> {

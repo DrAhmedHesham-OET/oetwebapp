@@ -74,20 +74,6 @@ public record ReadinessHistoryResponseDto(
     string Risk,
     decimal? TargetDateProbability);
 
-public record ReadinessForecastResponse(
-    decimal Probability,
-    decimal WeeksNeeded,
-    int WeeksAvailable,
-    decimal RequiredImprovement,
-    decimal SlopePerWeek,
-    ForecastScenarioResponseDto[] Scenarios);
-
-public record ForecastScenarioResponseDto(
-    string Label,
-    int HoursPerWeek,
-    decimal ProjectedReadinessAtTarget,
-    decimal Probability);
-
 public record AdminReadinessLearnerRow(
     string UserId,
     string DisplayName,

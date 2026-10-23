@@ -698,73 +698,6 @@ export interface MockDiagnosticEntitlement {
 
 // ═══════════════════ PROGRESS & READINESS TYPES ═══════════════════
 
-export interface TrendPoint {
-  date: string;
-  reading?: number;
-  listening?: number;
-  writing?: number;
-  speaking?: number;
-  [key: string]: string | number | undefined;
-}
-
-export interface SubTestReadiness {
-  id: string;
-  name: SubTest;
-  readiness: number;
-  target: number;
-  status: string;
-  color: string;
-  bg: string;
-  barColor: string;
-  isWeakest?: boolean;
-  confidenceBand?: string;
-  dataPoints?: number;
-}
-
-export interface ReadinessBlocker {
-  id: string | number;
-  title: string;
-  description: string;
-  actionLabel?: string;
-  actionHref?: string;
-  impactScore?: number;
-  severity?: 'high' | 'medium' | 'low';
-}
-
-export interface ReadinessVocabulary {
-  readiness: number;
-  target: number;
-  mastered: number;
-  masteryTarget: number;
-  accuracy30d: number;
-  dataPoints: number;
-}
-
-export interface ReadinessData {
-  targetDate: string;
-  weeksRemaining: number;
-  overallRisk: RiskLevel | 'Unknown';
-  overallReadiness?: number;
-  recommendedStudyHours: number;
-  recommendedStudyHoursRationale?: string;
-  weakestLink: string;
-  targetDateProbability?: number | null;
-  confidenceLevel?: 'Low' | 'Medium' | 'High';
-  dataPointCount?: number;
-  subTests: SubTestReadiness[];
-  vocabulary?: ReadinessVocabulary;
-  blockers: ReadinessBlocker[];
-  evidence: {
-    source?: string;
-    mocksCompleted: number;
-    practiceQuestions: number;
-    expertReviews: number;
-    vocabReviewed30d?: number;
-    recentTrend: string;
-    lastUpdated: string;
-  };
-}
-
 export interface ReadinessHistoryPoint {
   weekStartDate: string;
   overall: number;
@@ -775,22 +708,6 @@ export interface ReadinessHistoryPoint {
   vocabulary: number;
   risk: string;
   targetDateProbability?: number | null;
-}
-
-export interface ReadinessForecastScenario {
-  label: string;
-  hoursPerWeek: number;
-  projectedReadinessAtTarget: number;
-  probability: number;
-}
-
-export interface ReadinessForecast {
-  probability: number;
-  weeksNeeded: number;
-  weeksAvailable: number;
-  requiredImprovement: number;
-  slopePerWeek: number;
-  scenarios: ReadinessForecastScenario[];
 }
 
 export interface Submission {
@@ -947,19 +864,6 @@ export interface SpeakingTranscriptReview {
   waveformPeaks: number[];
   disclaimer?: string;
   roleCard?: RoleCard;
-}
-
-export interface ProgressEvidenceSummary {
-  reviewUsage: {
-    totalRequests: number;
-    completedRequests: number;
-    averageTurnaroundHours: number | null;
-    creditsConsumed: number;
-  };
-  freshness: {
-    generatedAt: string;
-    usesFallbackSeries: boolean;
-  };
 }
 
 // ═══════════════════ EXPERT REVIEW TYPES ═══════════════════

@@ -60,13 +60,7 @@ import type {
   DiagnosticRecommendedLevel,
   DiagnosticRecommendedPlan,
   DiagnosticStudyPathStep,
-  ReadinessData,
-  ReadinessBlocker,
   ReadinessHistoryPoint,
-  ReadinessForecast,
-  SubTestReadiness,
-  ProgressEvidenceSummary,
-  TrendPoint,
   Submission,
   SubmissionComparison,
   SubmissionDetail,
@@ -329,12 +323,17 @@ export {
 } from './api/mock-attempts';
 // Readiness
 export {
-  fetchReadiness, fetchReadinessHistory, fetchReadinessBlockers, fetchReadinessForecast,
-  refreshReadiness, fetchAdminReadinessLearners, fetchAdminReadinessLearner,
-  recomputeAdminReadiness, fetchAdminReadinessMetrics, fetchTrendData,
-  fetchCompletionData, fetchSubmissionVolume, fetchProgressEvidenceSummary,
+  fetchReadiness, fetchAdminReadinessLearners, fetchAdminReadinessLearner,
+  recomputeAdminReadiness, fetchAdminReadinessMetrics,
+  type ReadinessEvidence, type ReadinessSubtestView, type ReadinessActionView,
   type AdminReadinessLearnerRow, type AdminReadinessLearnerList, type AdminReadinessMetrics,
 } from './api/readiness';
+// The one performance picture (results, evidence status, Daily Learning Streak, weekly recommendation) and the live offers.
+export {
+  fetchPerformance, fetchPracticeOffers, browserTimeZone,
+  type LearnerPerformance, type SubtestPerformance, type PerformanceResult, type PerformanceStatus,
+  type PracticeOffer, type PracticeOffers,
+} from './api/performance';
 // Submissions
 export { fetchSubmissions, fetchSubmissionDetail, fetchSubmissionComparison } from './api/submissions';
 // Billing core
@@ -1191,7 +1190,6 @@ export {
   applyStreakFreeze,
   fetchDiagnosticPersonalization,
   fetchFluencyTimeline,
-  fetchReadinessRisk,
   fetchSponsorBilling,
   fetchSponsorDashboard,
   fetchSponsoredLearners,

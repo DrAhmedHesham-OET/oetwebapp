@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Minus, Target, TrendingDown, TrendingUp } from 'lucide-react';
 import { Card } from '@/components/ui';
+import { PerformanceStatusBadge } from '@/components/domain/performance/performance-status';
 import { AuthContext } from '@/contexts/auth-context';
 import { fetchStudyPlanSummary, type StudyPlanSubtestProgress } from '@/lib/api/study-plan';
 import { queryKeys } from '@/lib/query/keys';
@@ -102,9 +103,12 @@ export function StudyPlanProgressPanel() {
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-bold text-navy">{item.label}</p>
-              <TrendBadge trend={item.trend} />
+              <div className="flex flex-wrap items-center gap-2">
+                <PerformanceStatusBadge status={item.status} />
+                <TrendBadge trend={item.trend} />
+              </div>
             </div>
-            <dl className="mt-2 grid grid-cols-3 gap-2 text-center">
+            <dl className="mt-2 grid grid-cols-4 gap-2 text-center">
               <div>
                 <dt className="text-2xs text-muted">Completed</dt>
                 <dd className="text-sm font-bold tabular-nums text-navy">{item.completed}</dd>
@@ -116,6 +120,10 @@ export function StudyPlanProgressPanel() {
               <div>
                 <dt className="text-2xs text-muted">Previous</dt>
                 <dd className="text-sm font-bold tabular-nums text-navy">{item.previousDisplay ?? '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-2xs text-muted">Best</dt>
+                <dd className="text-sm font-bold tabular-nums text-navy">{item.bestDisplay ?? '—'}</dd>
               </div>
             </dl>
             <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted">

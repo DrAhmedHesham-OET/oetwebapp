@@ -6,40 +6,27 @@ import { useAnalytics } from '@/hooks/use-analytics';
 import { ApiError, isApiError } from '@/lib/api';
 import {
   useDashboardHome as useDashboardHomeQuery,
-  useEngagement,
-  useReadiness,
   useStudyPlan,
   useUserProfileQuery,
 } from '@/lib/query/hooks';
-import type { ReadinessData, StudyPlanTask, UserProfile } from '@/lib/mock-data';
+import type { StudyPlanTask, UserProfile } from '@/lib/mock-data';
 
-export interface EngagementData {
-  currentStreak: number;
-  longestStreak: number;
-  lastPracticeDate: string | null;
-  totalPracticeMinutes: number;
-  totalPracticeSessions: number;
-  avgSessionMinutes: number;
-  weeklyActivity: { day: string; active: boolean }[];
-  streakFreezeAvailable: boolean;
-  streakFreezeUsedThisWeek: boolean;
-}
-
+/**
+ * The dashboard's shell data: the profile, today's plan tasks and the dashboard highlights. Results, the Daily Learning
+ * Streak and readiness are NOT loaded here any more: they come from the one performance service (My OET Performance), so the
+ * dashboard has a single source for every score, percentage and streak it shows.
+ */
 export interface DashboardHomeData {
   home: Record<string, any> | null;
   profile: UserProfile | null;
-  readiness: ReadinessData | null;
   tasks: StudyPlanTask[];
-  engagement: EngagementData | null;
   loadedAt: string | null;
 }
 
 const emptyData: DashboardHomeData = {
   home: null,
   profile: null,
-  readiness: null,
   tasks: [],
-  engagement: null,
   loadedAt: null,
 };
 
@@ -122,17 +109,13 @@ export function useDashboardHome() {
     retry: (failureCount: number, error: Error) => !isAuthFailure(error) && failureCount < 1,
   };
   const tasksQuery = useStudyPlan(userId, queryOptions);
-  const readinessQuery = useReadiness(userId, queryOptions);
   const profileQuery = useUserProfileQuery(userId, queryOptions);
   const homeQuery = useDashboardHomeQuery(userId, queryOptions);
-  const engagementQuery = useEngagement(userId, queryOptions);
 
   const namedQueries = [
     { name: 'Study Plan', query: tasksQuery },
-    { name: 'Readiness Metrics', query: readinessQuery },
     { name: 'Candidate Profile', query: profileQuery },
     { name: 'Dashboard Highlights', query: homeQuery },
-    { name: 'Practice Streak', query: engagementQuery },
   ];
 
   const queries = namedQueries.map((nq) => nq.query);
@@ -165,9 +148,8 @@ export function useDashboardHome() {
     });
   }, [hasAuthFailure, signOut, userId]);
 
-  // Profile and today's plan power the first viewport. Highlights, readiness,
-  // and engagement are widgets — a single failure must stay inline instead of
-  // turning into a global banner.
+  // Profile and today's plan power the first viewport. The highlights are a
+  // widget — a single failure must stay inline instead of turning into a global banner.
   const criticalQueries = [tasksQuery, profileQuery];
   const criticalPending = enabled && criticalQueries.some((query) => query.isPending);
   const criticalError = criticalQueries.find((query) => query.error)?.error ?? null;
@@ -178,27 +160,13 @@ export function useDashboardHome() {
     track('readiness_viewed');
   }, [allSuccessful, track, userId]);
 
-  const rawEngagement = (engagementQuery.data ?? {}) as Partial<EngagementData>;
-  const engagement: EngagementData = {
-    currentStreak: rawEngagement.currentStreak ?? 0,
-    longestStreak: rawEngagement.longestStreak ?? 0,
-    lastPracticeDate: rawEngagement.lastPracticeDate ?? null,
-    totalPracticeMinutes: rawEngagement.totalPracticeMinutes ?? 0,
-    totalPracticeSessions: rawEngagement.totalPracticeSessions ?? 0,
-    avgSessionMinutes: rawEngagement.avgSessionMinutes ?? 0,
-    weeklyActivity: rawEngagement.weeklyActivity ?? [],
-    streakFreezeAvailable: rawEngagement.streakFreezeAvailable ?? false,
-    streakFreezeUsedThisWeek: rawEngagement.streakFreezeUsedThisWeek ?? false,
-  };
   const latestUpdate = Math.max(...queries.map((query) => query.dataUpdatedAt), 0);
   const data: DashboardHomeData = !isAuthenticated
     ? emptyData
     : {
         home: homeQuery.data ?? null,
         profile: profileQuery.data ?? null,
-        readiness: readinessQuery.data ?? null,
         tasks: tasksQuery.data ?? [],
-        engagement,
         loadedAt: latestUpdate > 0 ? new Date(latestUpdate).toISOString() : null,
       };
   const status = authLoading || hasAuthFailure || criticalPending

@@ -452,6 +452,9 @@ public sealed class ReadingGradingService(
             // Winner not yet committed - rare. Fall through with our values.
         }
 
+        // A graded result just landed: mark the stored readiness mirror stale so every surface rebuilds from it now.
+        await OetLearner.Api.Services.Performance.LearnerEvidenceFreshness.ExpireAsync(db, attempt.UserId, ct);
+
         return new ReadingGradingResult(
             RawScore: raw,
             MaxRawScore: attempt.MaxRawScore,

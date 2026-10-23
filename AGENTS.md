@@ -102,6 +102,17 @@ Learning Companion`) by a quota plan they never knew they had.
 
 No candidate-visible Writing text (web, Android, iOS, desktop, package/marketing copy, candidate emails, notifications, chatbot answers) may contain the term "AI" or a variant (AI-graded, AI-assisted, AI-based, AI score, AI reviewer, graded by AI), nor "second quality review". Approved wording: while grading **"Your letter is being assessed"**; the countdown **"Time until your assessment is ready"** (15:00); the result **"Writing Assessment Score"** (Speaking: "Speaking Assessment Score"); free practice **"Try one free Writing Assessment"**. "Assessed by our mentors" / "Mentor-Reviewed" is allowed only when a human mentor actually reviewed that submission; otherwise use "assessed using our mentor-designed assessment standards". The "Practice estimate - not an official OET result" UI line is removed from Writing. Paper-Based and Computer-Based share ONE post-submit screen (`/writing/submissions/{id}/grading`, countdown from the server `releaseAt`/`serverNow`). Internal identifiers, admin/tutor screens and logs may still say AI. Do not change how grading technically runs. Detail and the string-scan report: `docs/WRITING-FINAL-FIX-PACK-2026-10-17.md`.
 
+## Learner results, readiness and the streak — COMPULSORY (owner brief 2026-10-22; PERMANENT)
+
+Every visible score, percentage, count and streak traces to real, correctly attributed learner evidence; a missing value is never shown as 0.
+Detail and the root causes: `docs/READINESS-PROGRESS-DASHBOARD-2026-10-22.md`.
+
+- **One source of truth:** `LearnerPerformanceService` (`GET /v1/me/performance`) feeds the Dashboard summary, Progress, Readiness, the Study Plan summary and Sami. Do not add a second calculation of results, counts or status, and never read only the legacy `Attempts`/`Evaluations` tables for them.
+- A Listening/Reading **test** is a submitted 42-question paper; Part A/B/C practice is shown with its own raw denominator and is never converted to a 0-500 result. A **valid** result has a real scaled score behind an approved conversion.
+- **Readiness is an evidence status** (Target met / Below target / Insufficient evidence) against the learner's own Goals target. No 0-100 gauge, no fixed 70% target, no target-date probability and no forecast until a numerical model has been independently validated. There is no default target.
+- **One Daily Learning Streak** (`LearnerStreakService`), derived from recorded study in the learner's saved time zone. Do not add another counter, mirror or per-module streak.
+- A graded result must be visible everywhere at once: learner views are computed live (`no-store`, `staleTime: 0`); call `LearnerEvidenceFreshness.ExpireAsync` where a new grading path lands.
+
 ## Stack
 
 - Frontend: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, motion v12.

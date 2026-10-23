@@ -93,6 +93,12 @@ export default function AiPackagesPage() {
     presentationRef.current = presentation;
   }, [presentation]);
 
+  // Deep link from the dashboard ("Individual Skill Packages") opens the right tab: /ai-packages?tab=separate.
+  useEffect(() => {
+    const tab = searchParams?.get('tab');
+    if (tab === 'full' || tab === 'separate' || tab === 'mock') setActiveTab(tab);
+  }, [searchParams]);
+
   // Admin package copy rides on the public catalogue. It never blocks the page: until it
   // arrives (or if it cannot be loaded) the static package copy is shown, and a failed refresh
   // keeps the copy already loaded.

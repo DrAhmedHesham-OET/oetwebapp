@@ -1,65 +1,67 @@
-import { apiRequest, asArray, type ApiRecord } from './client';
-import { mapReadinessResponse, parseScoreValue } from './mock-attempts';
-import { type ProgressEvidenceSummary, ReadinessBlocker, ReadinessData, ReadinessForecast, ReadinessHistoryPoint, TrendPoint } from '../mock-data';
+import { apiRequest, type ApiRecord } from './client';
+import type { ReadinessHistoryPoint } from '../mock-data';
+import {
+  browserTimeZone,
+  type DailyLearningStreak,
+  type PerformanceStatus,
+  type PerformanceSubtest,
+  type WeeklyRecommendation,
+} from './performance';
 
 /**
- * Readiness, trends, completion, progress evidence + admin readiness views.
- * Extracted verbatim from `lib/api.ts`; re-exported there.
+ * Readiness is an EVIDENCE STATUS, not a forecast. Each sub-test reads Target met / Below target / Insufficient evidence from
+ * the learner's own Goals target and only valid scored results. The 0-100 gauge, the fixed 70% targets and the target-date
+ * probability were retired because none of them was validated; an unscored or low-confidence sub-test is never shown as a
+ * percentage. Everything here is computed live on the server, so a newly graded assessment appears on the next read.
  */
-export async function fetchReadiness(): Promise<ReadinessData> {
-  const readiness = await apiRequest<ApiRecord>('/v1/readiness');
-  return mapReadinessResponse(readiness);
+export interface ReadinessSubtestView {
+  code: PerformanceSubtest;
+  name: string;
+  status: PerformanceStatus;
+  statusLabel: string;
+  /** The learner's own Goals target (0-500); null when none is saved. */
+  target: number | null;
+  latestScore: number | null;
+  latestDisplay: string | null;
+  latestAt: string | null;
+  bestScore: number | null;
+  completed: number;
+  scored: number;
+  pending: number;
+  provisional: boolean;
+  practiceHref: string;
 }
 
-export async function fetchReadinessHistory(weeks = 12): Promise<ReadinessHistoryPoint[]> {
-  const rows = await apiRequest<ApiRecord[]>(`/v1/readiness/history?weeks=${weeks}`);
-  return (Array.isArray(rows) ? rows : []).map((row) => ({
-    weekStartDate: row.weekStartDate,
-    overall: Number(row.overall ?? 0),
-    writing: Number(row.writing ?? 0),
-    speaking: Number(row.speaking ?? 0),
-    reading: Number(row.reading ?? 0),
-    listening: Number(row.listening ?? 0),
-    vocabulary: Number(row.vocabulary ?? 0),
-    risk: row.risk ?? 'Unknown',
-    targetDateProbability: typeof row.targetDateProbability === 'number' ? row.targetDateProbability : null,
-  }));
+export interface ReadinessActionView {
+  id: string;
+  title: string;
+  description: string;
+  actionLabel: string;
+  actionHref: string;
+  severity: 'high' | 'medium' | 'low';
 }
 
-export async function fetchReadinessBlockers(): Promise<ReadinessBlocker[]> {
-  const blockers = await apiRequest<ApiRecord[]>('/v1/readiness/blockers');
-  return (Array.isArray(blockers) ? blockers : []).map((b) => ({
-    id: b.id,
-    title: b.title,
-    description: b.description,
-    actionLabel: typeof b.actionLabel === 'string' ? b.actionLabel : undefined,
-    actionHref: typeof b.actionHref === 'string' ? b.actionHref : undefined,
-    impactScore: typeof b.impactScore === 'number' ? b.impactScore : undefined,
-    severity: (typeof b.severity === 'string' ? b.severity : undefined) as 'high' | 'medium' | 'low' | undefined,
-  }));
+export interface ReadinessEvidence {
+  version: number;
+  mode: string;
+  targetDate: string | null;
+  targetDateConfirmed: boolean;
+  weeksRemaining: number | null;
+  daysToExam: number | null;
+  overallStatus: PerformanceStatus;
+  overallStatusLabel: string;
+  headline: string;
+  weakestSubtest: string | null;
+  subTests: ReadinessSubtestView[];
+  weeklyRecommendation: WeeklyRecommendation;
+  actions: ReadinessActionView[];
+  streak: DailyLearningStreak;
+  computedAt: string;
 }
 
-export async function fetchReadinessForecast(hoursPerWeek?: number): Promise<ReadinessForecast> {
-  const url = hoursPerWeek != null ? `/v1/readiness/forecast?hoursPerWeek=${hoursPerWeek}` : '/v1/readiness/forecast';
-  const result = await apiRequest<ApiRecord>(url);
-  return {
-    probability: Number(result.probability ?? 0),
-    weeksNeeded: Number(result.weeksNeeded ?? 0),
-    weeksAvailable: Number(result.weeksAvailable ?? 0),
-    requiredImprovement: Number(result.requiredImprovement ?? 0),
-    slopePerWeek: Number(result.slopePerWeek ?? 0),
-    scenarios: asArray(result.scenarios).map((s: ApiRecord) => ({
-      label: String(s.label ?? ''),
-      hoursPerWeek: Number(s.hoursPerWeek ?? 0),
-      projectedReadinessAtTarget: Number(s.projectedReadinessAtTarget ?? 0),
-      probability: Number(s.probability ?? 0),
-    })),
-  };
-}
-
-export async function refreshReadiness(): Promise<ReadinessData> {
-  const readiness = await apiRequest<ApiRecord>('/v1/readiness/refresh', { method: 'POST' });
-  return mapReadinessResponse(readiness);
+export async function fetchReadiness(): Promise<ReadinessEvidence> {
+  const tz = browserTimeZone();
+  return apiRequest<ReadinessEvidence>(`/v1/readiness${tz ? `?tz=${encodeURIComponent(tz)}` : ''}`);
 }
 
 export interface AdminReadinessLearnerRow {
@@ -135,42 +137,4 @@ export async function recomputeAdminReadiness(userId: string): Promise<void> {
 
 export async function fetchAdminReadinessMetrics(): Promise<AdminReadinessMetrics> {
   return apiRequest<AdminReadinessMetrics>('/v1/admin/readiness/metrics');
-}
-
-export async function fetchTrendData(): Promise<TrendPoint[]> {
-  const progress = await apiRequest<ApiRecord>('/v1/progress');
-  const grouped = new Map<string, TrendPoint>();
-  for (const point of progress.trend ?? []) {
-    const label = point.week ?? new Date(point.generatedAt).toLocaleDateString();
-    const existing: TrendPoint = grouped.get(label) ?? { date: label };
-    existing[String(point.subtest).toLowerCase()] = parseScoreValue(point.scoreRange);
-    grouped.set(label, existing);
-  }
-  return Array.from(grouped.values());
-}
-
-export async function fetchCompletionData(): Promise<{ day: string; completed: number }[]> {
-  const progress = await apiRequest<ApiRecord>('/v1/progress');
-  return progress.completion ?? [];
-}
-
-export async function fetchSubmissionVolume(): Promise<{ week: string; submissions: number }[]> {
-  const progress = await apiRequest<ApiRecord>('/v1/progress');
-  return progress.submissionVolume ?? [];
-}
-
-export async function fetchProgressEvidenceSummary(): Promise<ProgressEvidenceSummary> {
-  const progress = await apiRequest<ApiRecord>('/v1/progress');
-  return {
-    reviewUsage: {
-      totalRequests: Number(progress.reviewUsage?.totalRequests ?? 0),
-      completedRequests: Number(progress.reviewUsage?.completedRequests ?? 0),
-      averageTurnaroundHours: progress.reviewUsage?.averageTurnaroundHours ?? null,
-      creditsConsumed: Number(progress.reviewUsage?.creditsConsumed ?? 0),
-    },
-    freshness: {
-      generatedAt: progress.freshness?.generatedAt ?? new Date().toISOString(),
-      usesFallbackSeries: Boolean(progress.freshness?.usesFallbackSeries),
-    },
-  };
 }

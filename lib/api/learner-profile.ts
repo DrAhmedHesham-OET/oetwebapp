@@ -33,7 +33,9 @@ export async function fetchUserProfile(): Promise<UserProfile> {
     confidenceLevel: (goals.confidenceLevel ?? null) as string | null,
     onboardingComplete: Boolean(bootstrap.onboarding?.completed),
     goalsComplete: Boolean(goals.submittedAt || goals.professionId),
-    diagnosticComplete: Array.isArray(bootstrap.readiness?.subTests) && bootstrap.readiness.subTests.length > 0,
+    // True once any sub-test has a valid scored result behind it (readiness lists all four sub-tests from the start).
+    diagnosticComplete: Array.isArray(bootstrap.readiness?.subTests)
+      && bootstrap.readiness.subTests.some((subTest: ApiRecord) => Number(subTest?.scored ?? 0) > 0),
     createdAt: user.createdAt,
   };
 }

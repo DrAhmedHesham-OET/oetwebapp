@@ -30,23 +30,28 @@ public partial class LearnerService
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId, ct)
             ?? throw ApiException.NotFound("user_not_found", "User not found.");
 
-        var weeklyActivity = JsonSupport.Deserialize<bool[]>(user.WeeklyActivityJson ?? "[]", []);
-        var daysLabels = new[] { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
+        // The ONE Daily Learning Streak, derived from the learner's recorded study in their own time zone. The week strip is
+        // the last seven local days, oldest first, ending today.
+        var streak = learnerStreaks is null ? null : await learnerStreaks.GetAsync(userId, null, ct);
+        var weeklyActivity = streak is null
+            ? JsonSupport.Deserialize<bool[]>(user.WeeklyActivityJson ?? "[]", [])
+                .Select((active, index) => new { day = index < 7 ? new[] { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }[index] : $"Day {index + 1}", active })
+                .ToList()
+            : streak.Last7Days
+                .Select(d => new { day = DateOnly.ParseExact(d.Date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture).DayOfWeek.ToString()[..3], active = d.Active })
+                .ToList();
 
         return new
         {
-            currentStreak = user.CurrentStreak,
-            longestStreak = user.LongestStreak,
-            lastPracticeDate = user.LastPracticeDate,
+            currentStreak = streak?.Current ?? user.CurrentStreak,
+            longestStreak = streak?.Longest ?? user.LongestStreak,
+            lastPracticeDate = streak?.LastActiveDate ?? user.LastPracticeDate?.ToString("yyyy-MM-dd"),
+            activeToday = streak?.ActiveToday ?? false,
             totalPracticeMinutes = user.TotalPracticeMinutes,
             totalPracticeSessions = user.TotalPracticeSessions,
             avgSessionMinutes = user.TotalPracticeSessions > 0 ? user.TotalPracticeMinutes / user.TotalPracticeSessions : 0,
-            weeklyActivity = weeklyActivity.Select((active, index) => new
-            {
-                day = index < daysLabels.Length ? daysLabels[index] : $"Day {index + 1}",
-                active
-            }),
-            streakFreezeAvailable = true,
+            weeklyActivity,
+            streakFreezeAvailable = (streak?.FreezesAvailable ?? 0) > 0,
             streakFreezeUsedThisWeek = false
         };
     }
