@@ -368,6 +368,10 @@ public class RuntimeSettingsRow
     [MaxLength(128)] public string? ReadingReasoningModel { get; set; }
     [MaxLength(16)] public string? ReadingReasoningEffort { get; set; }
     public int? ReadingReasoningMaxParallel { get; set; }
+    public int? ReadingReasoningMaxQuestionsPerPass { get; set; }
+    public int? ReadingReasoningBudgetMinutes { get; set; }
+    public int? AiProviderClaudeMaxFallbackMaxTokens { get; set; }
+    [MaxLength(512)] public string? AiProviderClaudeMaxFallbackExcludedFeaturesCsv { get; set; }
 
     // ── Writing module V2 (Wave 2) ─────────────────────────────────
     // Feature flags + coach/queue/OCR tunables. GcvApiKey is the only secret.

@@ -16,6 +16,9 @@ and fast to scan.
 
 ## Principles
 
+- **Everything the backend does is configurable here (owner directive 2026-10-23, no exceptions).** Every backend switch,
+  model, effort, list, limit and interval gets a clearly labelled field with its default and valid range in the hint,
+  validated and audited. Group it with its hub (AI Gateway, AI Pipelines, ...), never a code-only knob. See AGENTS.md.
 - Favor information density and clarity over decoration. Tables, filters, and forms over hero banners.
 - Reuse existing admin primitives in `components/domain/admin/**` and `components/admin/**` before
   building new UI.

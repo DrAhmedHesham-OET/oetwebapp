@@ -370,6 +370,10 @@ public static partial class AdminRuntimeSettingsEndpoints
                 readingReasoningModel = settings.AiGateway.ReadingReasoningModel,
                 readingReasoningEffort = settings.AiGateway.ReadingReasoningEffort,
                 readingReasoningMaxParallel = settings.AiGateway.ReadingReasoningMaxParallel,
+                readingReasoningMaxQuestionsPerPass = settings.AiGateway.ReadingReasoningMaxQuestionsPerPass,
+                readingReasoningBudgetMinutes = settings.AiGateway.ReadingReasoningBudgetMinutes,
+                claudeMaxFallbackMaxTokens = settings.AiGateway.ClaudeMaxFallbackMaxTokens,
+                claudeMaxFallbackExcludedFeaturesCsv = settings.AiGateway.ClaudeMaxFallbackExcludedFeaturesCsv,
             },
             writing = new
             {

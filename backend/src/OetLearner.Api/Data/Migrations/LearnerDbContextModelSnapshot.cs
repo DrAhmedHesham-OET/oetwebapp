@@ -23907,6 +23907,13 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<bool?>("AiProviderClaudeMaxFallbackEnabled")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("AiProviderClaudeMaxFallbackExcludedFeaturesCsv")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<int?>("AiProviderClaudeMaxFallbackMaxTokens")
+                        .HasColumnType("integer");
+
                     b.Property<string>("AiProviderClaudeMaxFallbackModel")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
@@ -24497,6 +24504,9 @@ namespace OetLearner.Api.Data.Migrations
                         .HasMaxLength(1024)
                         .HasColumnType("character varying(1024)");
 
+                    b.Property<int?>("ReadingReasoningBudgetMinutes")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ReadingReasoningEffort")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
@@ -24505,6 +24515,9 @@ namespace OetLearner.Api.Data.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<int?>("ReadingReasoningMaxParallel")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ReadingReasoningMaxQuestionsPerPass")
                         .HasColumnType("integer");
 
                     b.Property<string>("ReadingReasoningModel")

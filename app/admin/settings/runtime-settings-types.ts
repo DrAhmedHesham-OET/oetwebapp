@@ -339,6 +339,10 @@ export interface AiGatewaySettings {
   readingReasoningModel: string;
   readingReasoningEffort: string;
   readingReasoningMaxParallel: number | null;
+  readingReasoningMaxQuestionsPerPass: number | null;
+  readingReasoningBudgetMinutes: number | null;
+  claudeMaxFallbackMaxTokens: number | null;
+  claudeMaxFallbackExcludedFeaturesCsv: string;
 }
 
 export interface WritingSettings {

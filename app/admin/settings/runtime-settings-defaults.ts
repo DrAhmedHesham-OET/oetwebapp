@@ -369,6 +369,10 @@ export function emptyResponse(): RuntimeSettingsResponse {
       readingReasoningModel: '',
       readingReasoningEffort: '',
       readingReasoningMaxParallel: null,
+      readingReasoningMaxQuestionsPerPass: null,
+      readingReasoningBudgetMinutes: null,
+      claudeMaxFallbackMaxTokens: null,
+      claudeMaxFallbackExcludedFeaturesCsv: '',
     },
     writing: {
       cronsEnabled: null,

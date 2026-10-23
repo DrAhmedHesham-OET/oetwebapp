@@ -26,6 +26,14 @@ immutable DTOs, nullable annotations, and cancellation tokens on async operation
 - Every route declares its auth intent: `.RequireAuthorization(...)` (usually on the group) or an
   explicit `.AllowAnonymous()`. There is no fallback policy; `EndpointRegistrationTests` enforces it.
 
+## Admin-configurable, always (owner directive 2026-10-23, no exceptions)
+
+Every tunable you add (switch, model, effort, provider/account list, limit, budget, interval, exclusion list, threshold)
+ships in the same commit with its admin-panel control: a runtime setting (`RuntimeSettingsRow` column + migration + snapshot +
+`IRuntimeSettingsProvider` + `AdminRuntimeSettingsEndpoints` Apply/Contracts/Response + `app/admin/settings`) or the matching
+existing admin page. Env, `appsettings`, `IOptions` and constants are only the built-in default and the unreadable-setting
+fallback. Do not read a new `IConfiguration` key or hard-code an owner-changeable number. See AGENTS.md.
+
 ## Errors
 
 - New or edited code signals failures with `throw ApiException.<Kind>(code, message)`

@@ -700,8 +700,18 @@ public sealed record AiGatewaySettings(
     string ReadingReasoningProvidersCsv = AiGatewaySettings.DefaultClaudeMaxAccountsCsv,
     string ReadingReasoningModel = AiGatewaySettings.DefaultClaudeMaxModel,
     string ReadingReasoningEffort = AiGatewaySettings.DefaultClaudeMaxEffort,
-    int ReadingReasoningMaxParallel = 4)
+    int ReadingReasoningMaxParallel = 4,
+    int ClaudeMaxFallbackMaxTokens = AiGatewaySettings.DefaultClaudeMaxFallbackMaxTokens,
+    string ClaudeMaxFallbackExcludedFeaturesCsv = AiGatewaySettings.DefaultClaudeMaxExcludedFeaturesCsv,
+    int ReadingReasoningMaxQuestionsPerPass = 400,
+    int ReadingReasoningBudgetMinutes = 40)
 {
+    /// <summary>Output budget of a Max retry (thinking tokens count against it).</summary>
+    public const int DefaultClaudeMaxFallbackMaxTokens = 32_000;
+
+    /// <summary>Feature-code fragments the Max retry never serves (owner order 2026-10-23: Writing and Speaking keep their saved flow).</summary>
+    public const string DefaultClaudeMaxExcludedFeaturesCsv = "writing,speaking";
+
     /// <summary>Owner order 2026-10-23: Claude Max side work runs Sonnet 5.5 at extra-high thinking, never Opus.</summary>
     public const string DefaultClaudeMaxModel = "claude-sonnet-5-5";
     public const string DefaultClaudeMaxEffort = "xhigh";

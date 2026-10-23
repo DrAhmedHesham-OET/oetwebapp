@@ -370,7 +370,7 @@ export const AI_GATEWAY_FIELDS: FieldDef<AiGatewaySettings>[] = [
   { key: 'aiToolExternalNetworkPerUserDailyCalls', label: 'External Network Daily Calls per User', type: 'number', hint: '0 disables. Default 200 (env AiTool:ExternalNetworkPerUserDailyCalls).', tip: 'Calls per user per day for ExternalNetwork tools. Admin-class features (admin and expert assistant, admin drafts) are exempt.' },
   { key: 'aiToolExternalNetworkTimeoutMilliseconds', label: 'External Network Timeout (ms)', type: 'number', hint: 'Default 4000 (env AiTool:ExternalNetworkTimeoutMilliseconds).' },
   { key: 'aiToolExternalNetworkMaxResponseBytes', label: 'External Network Max Response (bytes)', type: 'number', hint: 'Blocks unbounded downloads. Default 65536 (env AiTool:ExternalNetworkMaxResponseBytes).' },
-  { key: 'claudeMaxFallbackEnabled', label: 'Claude Max retry when the Anthropic API fails', type: 'checkbox', hint: 'On (default): a failed paid Anthropic API call is repeated on the Claude Max accounts below, so a dead API key never fails a job.', tip: 'Never used for Writing or Speaking tasks (grading, review, OCR, model answers, live voice): those keep their saved order on AI Pipelines. Only calls that did not pin a provider are retried, and never audio.' },
+  { key: 'claudeMaxFallbackEnabled', label: 'Claude Max retry when the Anthropic API fails', type: 'checkbox', hint: 'On (default): a failed paid Anthropic API call is repeated on the Claude Max accounts below, so a dead API key never fails a job.', tip: 'By default never used for Writing or Speaking tasks (see the exclusion list below): those keep their saved order on AI Pipelines. Only calls that did not pin a provider are retried, and never audio.' },
   { key: 'claudeMaxFallbackModel', label: 'Claude Max retry: model', type: 'text', hint: 'Default claude-sonnet-5-5. Blank = the default.' },
   { key: 'claudeMaxFallbackEffort', label: 'Claude Max retry: thinking effort', type: 'text', hint: 'low, medium, high, xhigh or max. Default xhigh (extra high). Blank = the default.' },
   { key: 'claudeMaxFallbackAccountsCsv', label: 'Claude Max retry: accounts (CSV)', type: 'text', hint: 'Provider codes tried in order. Default writing-claude-sub,writing-claude-sub-2. Inactive rows are skipped.' },
@@ -379,6 +379,10 @@ export const AI_GATEWAY_FIELDS: FieldDef<AiGatewaySettings>[] = [
   { key: 'readingReasoningModel', label: 'Reading reasoning: model', type: 'text', hint: 'Default claude-sonnet-5-5. Blank = the default.' },
   { key: 'readingReasoningEffort', label: 'Reading reasoning: thinking effort', type: 'text', hint: 'low, medium, high, xhigh or max. Default xhigh (extra high).' },
   { key: 'readingReasoningMaxParallel', label: 'Reading reasoning: parallel questions', type: 'number', hint: '1-16. Default 4.' },
+  { key: 'readingReasoningMaxQuestionsPerPass', label: 'Reading reasoning: questions per pass', type: 'number', hint: '1-5000. Default 400.' },
+  { key: 'readingReasoningBudgetMinutes', label: 'Reading reasoning: minutes per pass', type: 'number', hint: '1-240. Default 40.' },
+  { key: 'claudeMaxFallbackMaxTokens', label: 'Claude Max retry: output token budget', type: 'number', hint: '1000-128000. Default 32000. Thinking tokens count against it.' },
+  { key: 'claudeMaxFallbackExcludedFeaturesCsv', label: 'Claude Max retry: never retry features containing (CSV)', type: 'text', hint: 'Feature-code fragments the retry never serves. Default writing,speaking (those keep their saved flow). Blank = the default.' },
 ];
 
 export const WRITING_FIELDS: FieldDef<WritingSettings>[] = [

@@ -164,7 +164,6 @@ public sealed class AiGatewayService(
             && string.IsNullOrWhiteSpace(request.Provider)
             && request.AudioAttachments is not { Count: > 0 }
             && !ct.IsCancellationRequested
-            && !IsWritingOrSpeakingFeature(request.FeatureCode)
             && string.Equals(probe.ProviderCode, OetLearner.Api.Services.AiPipeline.AiPipelineDefaults.ClaudeApiProvider, StringComparison.OrdinalIgnoreCase))
         {
             var served = await TryClaudeMaxFallbackAsync(request, ct);
@@ -173,11 +172,13 @@ public sealed class AiGatewayService(
         }
     }
 
-    /// <summary>Writing and Speaking tasks (grading, review, OCR, model answers, live voice ...) never take the generic Max retry.</summary>
-    private static bool IsWritingOrSpeakingFeature(string? featureCode)
+    /// <summary>True when the feature code contains one of the admin-set fragments (default "writing,speaking": Writing and
+    /// Speaking tasks keep their saved flow and never take the generic Max retry).</summary>
+    private static bool IsExcludedFromMaxRetry(string? featureCode, string excludedCsv)
         => !string.IsNullOrWhiteSpace(featureCode)
-           && (featureCode.Contains("writing", StringComparison.OrdinalIgnoreCase)
-               || featureCode.Contains("speaking", StringComparison.OrdinalIgnoreCase));
+           && excludedCsv
+               .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+               .Any(fragment => featureCode.Contains(fragment, StringComparison.OrdinalIgnoreCase));
 
     private async Task<AiGatewayResult?> TryClaudeMaxFallbackAsync(AiGatewayRequest request, CancellationToken ct)
     {
@@ -196,6 +197,7 @@ public sealed class AiGatewayService(
         }
 
         if (!cfg.ClaudeMaxFallbackEnabled) return null;
+        if (IsExcludedFromMaxRetry(request.FeatureCode, cfg.ClaudeMaxFallbackExcludedFeaturesCsv)) return null;
 
         var accounts = cfg.ClaudeMaxFallbackAccountsCsv
             .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -219,7 +221,7 @@ public sealed class AiGatewayService(
                         Model = cfg.ClaudeMaxFallbackModel,
                         EnableExtendedThinking = true,
                         ThinkingEffort = cfg.ClaudeMaxFallbackEffort,
-                        MaxTokens = Math.Max(request.MaxTokens ?? 0, 32_000),
+                        MaxTokens = Math.Max(request.MaxTokens ?? 0, cfg.ClaudeMaxFallbackMaxTokens),
                         AttemptNumberOffset = offset,
                     },
                     new ProviderCallProbe(), ct);

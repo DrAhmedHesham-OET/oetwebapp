@@ -854,7 +854,18 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
             ReadingReasoningProvidersCsv: NullIfEmpty(r.ReadingReasoningProvidersCsv) ?? AiGatewaySettings.DefaultClaudeMaxAccountsCsv,
             ReadingReasoningModel: NullIfEmpty(r.ReadingReasoningModel) ?? AiGatewaySettings.DefaultClaudeMaxModel,
             ReadingReasoningEffort: EffortOrDefault(r.ReadingReasoningEffort),
-            ReadingReasoningMaxParallel: r.ReadingReasoningMaxParallel is >= 1 and <= 16 ? r.ReadingReasoningMaxParallel.Value : 4);
+            ReadingReasoningMaxParallel: r.ReadingReasoningMaxParallel is >= 1 and <= 16 ? r.ReadingReasoningMaxParallel.Value : 4,
+            ClaudeMaxFallbackMaxTokens: r.AiProviderClaudeMaxFallbackMaxTokens is >= 1_000 and <= 128_000
+                ? r.AiProviderClaudeMaxFallbackMaxTokens.Value
+                : AiGatewaySettings.DefaultClaudeMaxFallbackMaxTokens,
+            ClaudeMaxFallbackExcludedFeaturesCsv: NullIfEmpty(r.AiProviderClaudeMaxFallbackExcludedFeaturesCsv)
+                ?? AiGatewaySettings.DefaultClaudeMaxExcludedFeaturesCsv,
+            ReadingReasoningMaxQuestionsPerPass: r.ReadingReasoningMaxQuestionsPerPass is >= 1 and <= 5_000
+                ? r.ReadingReasoningMaxQuestionsPerPass.Value
+                : 400,
+            ReadingReasoningBudgetMinutes: r.ReadingReasoningBudgetMinutes is >= 1 and <= 240
+                ? r.ReadingReasoningBudgetMinutes.Value
+                : 40);
     }
 
     /// <summary>A stored effort the providers accept, else the owner's extra-high default.</summary>

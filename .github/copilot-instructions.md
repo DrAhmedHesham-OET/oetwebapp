@@ -19,6 +19,11 @@ Preserve the owner-console PR-only Ship-executor exception. The 8m30.24s baselin
 is measured evidence, not a duration guarantee.
 Before product catalogue, checkout, entitlement, dashboard, add-on, Tutor Book, or course expiry work, load `docs/OET_2026_Product_Portfolio_Claude_Code_Codex.md` and preserve its product IDs, pricing, flags, entitlement templates, and acceptance criteria.
 
+## Admin-configurable backend (owner directive 2026-10-23, PERMANENT)
+
+Every backend tunable (switch, model, effort, list, limit, interval) must be editable from the admin panel UI in the same
+commit that adds it; env, config and constants are only the built-in default. See `AGENTS.md`.
+
 ## Lean Context Policy
 
 - Do not eager-load broad skill catalogs, prompt libraries, generated bundles, or whole-codebase docs.

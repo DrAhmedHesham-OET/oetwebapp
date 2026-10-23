@@ -76,8 +76,8 @@ public sealed class ReadingReasoningWorker(
         var report = await service.RunAsync(
             new ReadingReasoningRunOptions(
                 PaperId: null,
-                MaxQuestions: configuration.GetValue("Reading:Reasoning:MaxQuestionsPerPass", 400),
-                Budget: TimeSpan.FromMinutes(configuration.GetValue("Reading:Reasoning:BudgetMinutes", 40)),
+                MaxQuestions: gateway.ReadingReasoningMaxQuestionsPerPass,
+                Budget: TimeSpan.FromMinutes(gateway.ReadingReasoningBudgetMinutes),
                 // Provider, model, effort and parallelism are admin settings (Admin > Settings > AI Gateway). Owner decision
                 // 23 Oct 2026: by default the Claude subscription (the two Max accounts, spread by question) with Sonnet 5.5 at
                 // extra-high thinking. The feature's default route (reading.explanation.v1) lands on the `anthropic` API row,

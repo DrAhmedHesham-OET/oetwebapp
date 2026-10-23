@@ -129,6 +129,10 @@ public sealed class RuntimeSettingsAiGatewayUpdate
     public string? ReadingReasoningModel { get; set; }
     public string? ReadingReasoningEffort { get; set; }
     public JsonElement? ReadingReasoningMaxParallel { get; set; }
+    public JsonElement? ReadingReasoningMaxQuestionsPerPass { get; set; }
+    public JsonElement? ReadingReasoningBudgetMinutes { get; set; }
+    public JsonElement? ClaudeMaxFallbackMaxTokens { get; set; }
+    public string? ClaudeMaxFallbackExcludedFeaturesCsv { get; set; }
 }
 
 /// <summary>Writing module V2 feature flags + coach/queue/OCR tunables (Wave 2).</summary>

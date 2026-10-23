@@ -603,6 +603,10 @@ public static partial class AdminRuntimeSettingsEndpoints
         RequireValidEffort(d.ReadingReasoningEffort, "aiGateway.readingReasoningEffort");
         if (TrySetPlain(d.ReadingReasoningEffort, v => row.ReadingReasoningEffort = v, "aiGateway.readingReasoningEffort", changed)) { }
         if (TrySetNullableInt(d.ReadingReasoningMaxParallel, v => row.ReadingReasoningMaxParallel = v, "aiGateway.readingReasoningMaxParallel", changed, min: 1, max: 16)) { }
+        if (TrySetNullableInt(d.ReadingReasoningMaxQuestionsPerPass, v => row.ReadingReasoningMaxQuestionsPerPass = v, "aiGateway.readingReasoningMaxQuestionsPerPass", changed, min: 1, max: 5_000)) { }
+        if (TrySetNullableInt(d.ReadingReasoningBudgetMinutes, v => row.ReadingReasoningBudgetMinutes = v, "aiGateway.readingReasoningBudgetMinutes", changed, min: 1, max: 240)) { }
+        if (TrySetNullableInt(d.ClaudeMaxFallbackMaxTokens, v => row.AiProviderClaudeMaxFallbackMaxTokens = v, "aiGateway.claudeMaxFallbackMaxTokens", changed, min: 1_000, max: 128_000)) { }
+        if (TrySetPlain(d.ClaudeMaxFallbackExcludedFeaturesCsv, v => row.AiProviderClaudeMaxFallbackExcludedFeaturesCsv = v, "aiGateway.claudeMaxFallbackExcludedFeaturesCsv", changed)) { }
     }
 
     /// <summary>A typed effort must be one a provider accepts; blank clears to the default.</summary>
