@@ -57,6 +57,20 @@ public static partial class Tunables
         "The Source Evidence backfill stops using a Claude Max account once its 5-hour or weekly usage reaches this percentage (estimate set on AI Pipelines), so Writing and Speaking grading keep headroom. A drained or quota-parked account is skipped too. 100 turns the usage guard off.",
         75, 10, 100, "percent");
 
+    // ---- RD-03 Reading reasoning: the account estimates the usage guard measures against ----
+    // The sidecar reports its own caps only when it was started with WRITING_CLAUDE_*_TOKEN_CAP. Nothing reads those
+    // from the admin panel, so the guard could never fire; these two settings are the admin-owned estimate instead.
+    // They measure the WHOLE account (Writing, Speaking and Reading), which is what the subscription window is.
+    public static readonly Tunable<int> ReadingReasoningFiveHourTokenEstimate = Int(
+        "reading.reasoning_claude_5h_token_estimate", AreaReading, "Claude Max account: 5-hour token estimate",
+        "Roughly how many tokens one Claude Max account may use in its rolling 5-hour window. The reasoning backfill leaves the account alone at or above the pause percentage, so Writing and Speaking keep headroom. Measured against the account's real use; 0 = no estimate (the guard cannot fire on the 5-hour window).",
+        0, 0, 500_000_000, "tokens");
+
+    public static readonly Tunable<int> ReadingReasoningWeeklyTokenEstimate = Int(
+        "reading.reasoning_claude_weekly_token_estimate", AreaReading, "Claude Max account: weekly token estimate",
+        "Roughly how many tokens one Claude Max account may use in its weekly window. Same guard as the 5-hour estimate. 0 = no estimate.",
+        0, 0, 2_000_000_000, "tokens");
+
     public static readonly Tunable<int> ReadingReasoningRereadRetryHours = Int(
         "reading.reasoning_reread_retry_hours", AreaReading, "Scanned paper: read again after a provider error",
         "A scanned PDF whose text read failed because the OCR provider was unavailable is read again after this long. A PDF the OCR did read and could not make usable is not read again until it is replaced.",

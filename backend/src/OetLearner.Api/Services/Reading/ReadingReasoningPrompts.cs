@@ -266,9 +266,11 @@ public static class ReadingReasoningPrompts
         {
             return Fail(
                 "quote_not_in_source",
-                quote.FailedFragment is null
-                    ? "The quotation is missing or too short."
-                    : $"These words were not found in the exam text: \"{Trim(quote.FailedFragment, 140)}\".");
+                quote.Mode == "short"
+                    ? "The quotation is too short to verify: it needs at least five words and one phrase of three words."
+                    : quote.FailedFragment is null
+                        ? "The quotation is missing."
+                        : $"These words were not found in the exam text: \"{Trim(quote.FailedFragment, 140)}\".");
         }
 
         if (brief.IsMatching)
@@ -308,11 +310,11 @@ public static class ReadingReasoningPrompts
 
     private static bool AnswerInEvidence(IReadOnlyList<string> answers, string evidence)
     {
-        var evidenceNormalised = ReadingReasoningText.Normalise(evidence);
+        var evidenceNormalised = ExpandContractions(ReadingReasoningText.Normalise(evidence));
         var evidenceCompact = Compact(evidenceNormalised);
         foreach (var answer in answers)
         {
-            var normalised = ReadingReasoningText.Normalise(answer);
+            var normalised = ExpandContractions(ReadingReasoningText.Normalise(answer));
             if (normalised.Length == 0) continue;
             // A very short answer ("A", "5", "no") must be a word of its own, not a fragment of another word.
             if (normalised.Length < 4)
@@ -355,6 +357,25 @@ public static class ReadingReasoningPrompts
     };
 
     private static readonly Regex Parenthetical = new(@"\([^)]*\)", RegexOptions.Compiled);
+
+    /// <summary>
+    /// "isn't" and "is not" are the same words, so a quotation that prints the contracted form still holds the approved
+    /// answer. Applied inside this check only: the paper's stored version and the quote check must not change. Only the real
+    /// negatives are listed, so an ordinary word that happens to end in "nt" is never rewritten.
+    /// </summary>
+    private static readonly Regex NegationContraction = new(
+        @"\b(is|are|was|were|do|does|did|has|have|had|would|could|should|must|need|ca|wo|sha|ai)n['’]?t\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static string ExpandContractions(string value)
+        => NegationContraction.Replace(value, m => m.Groups[1].Value.ToLowerInvariant() switch
+        {
+            "ca" => "can not",
+            "wo" => "will not",
+            "sha" => "shall not",
+            "ai" => "is not",
+            var stem => stem + " not",
+        });
 
     private static string StemToken(string token)
     {

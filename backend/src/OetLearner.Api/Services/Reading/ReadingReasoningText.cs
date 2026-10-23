@@ -232,9 +232,13 @@ public static class ReadingReasoningText
     public static string StripPageNumber(string? reference)
         => PageNumber.Replace(reference ?? string.Empty, string.Empty).Trim().TrimEnd(',', ';', ' ');
 
-    /// <summary>The model talking about its own input instead of the paper ("the supplied extraction", "cannot be provided").</summary>
+    /// <summary>
+    /// The model talking about its own input instead of the paper ("the supplied extraction", "cannot be provided").
+    /// A bare "extraction" or "garbled" is the paper's own word (pentane extraction, biocompatibility extraction, slurred or
+    /// garbled speech), so only the phrases that can only mean the input are matched here.
+    /// </summary>
     private static readonly Regex MetaWording = new(
-        @"\b(?:extraction|extracted\s+text|text\s+layer|supplied\s+(?:text|excerpt|extraction)|cannot\s+be\s+provided|without\s+inventing|OCR|garbled)\b",
+        @"\b(?:extracted\s+text|text\s+layer|supplied\s+(?:text|excerpt|extraction)|the\s+extraction|cannot\s+be\s+provided|without\s+inventing|\bOCR\b|garbled\s+(?:text|extraction)|the\s+text\s+is\s+garbled)\b",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>
@@ -275,20 +279,42 @@ public static class ReadingReasoningText
 
     /// <summary>
     /// True when the text still has the PDF's letter-spacing ("T r ea tmen t"): a large share of one-letter words other than
-    /// "a" and "I". A candidate must never be shown it as a quotation.
+    /// "a" and "I". A candidate must never be shown it as a quotation. A single letter that belongs to an abbreviation or a
+    /// hyphenated code is not letter-spacing — "e.g." (e, g), "SP-B and SP-C" (b, c) and "i.v." are ordinary print — so those
+    /// are not counted.
     /// </summary>
     public static bool LooksLetterSpaced(string? text)
     {
-        var tokens = Tokenise(Normalise(text));
-        if (tokens.Length < 6) return false;
-        var singles = tokens.Count(t => t.Length == 1 && char.IsLetter(t[0]) && t != "a" && t != "i");
-        return singles / (double)tokens.Length > 0.15;
+        var normalised = Normalise(text);
+        if (normalised.Length == 0) return false;
+        var tokens = 0;
+        var singles = 0;
+        foreach (Match match in TokenPattern.Matches(normalised))
+        {
+            tokens++;
+            if (match.Length != 1 || !char.IsLetter(match.Value[0]) || match.Value is "a" or "i") continue;
+            // The character in front of the letter: a full stop ("e.g."), a hyphen or slash ("SP-B", "i/v") or an opening
+            // bracket with a spaced code ("( b") is part of printed shorthand, not of a letter-spaced word.
+            var at = match.Index - 1;
+            while (at >= 0 && normalised[at] == ' ') at--;
+            if (at >= 0 && normalised[at] is '.' or '-' or '/') continue;
+            singles++;
+        }
+
+        return tokens >= 6 && singles / (double)tokens > 0.15;
     }
 
     /// <summary>
     /// Every fragment of <paramref name="evidence"/> (separated by "…" or "...") must be found in the paper text: as an exact
     /// substring, or with every word present in order inside a short window of the source (the PDF text layer interleaves
-    /// columns, so a sentence is not always contiguous). A fragment shorter than three words is refused.
+    /// columns, so a sentence is not always contiguous).
+    ///
+    /// <para>
+    /// A bullet list in the paper is written with an ellipsis between its items ("Hydrocolloids … concerns about use for
+    /// infected wounds"), so one side of that ellipsis is a single word or a two-word heading. Those short fragments are
+    /// verified like any other rather than refused as "too short": the quotation as a whole must still hold at least five
+    /// words and one fragment of at least three words, and every fragment must be found in the paper.
+    /// </para>
     /// </summary>
     public static ReadingQuoteCheck CheckQuote(string? evidence, string sourceNormalised, string[] sourceTokens)
     {
@@ -301,20 +327,22 @@ public static class ReadingReasoningText
         var mode = "exact";
         var worst = 1.0;
         var totalTokens = 0;
+        var longest = 0;
         string? sourceCompact = null;
         foreach (var fragment in fragments)
         {
             var normalised = Normalise(fragment);
             var tokens = Tokenise(normalised);
-            if (tokens.Length < 3) return new ReadingQuoteCheck(false, "none", 0, fragment);
+            if (tokens.Length == 0) continue;
             totalTokens += tokens.Length;
+            longest = Math.Max(longest, tokens.Length);
             if (sourceNormalised.Contains(normalised, StringComparison.Ordinal)) continue;
 
             // The PDF text layer sometimes runs words together or spaces letters apart; a quotation written as it should
-            // read still matches when only letters and digits are compared.
+            // read still matches when only letters and digits are compared. Only a substantial phrase is compared this way.
             sourceCompact ??= CompactAlphanumeric(sourceNormalised);
             var compact = CompactAlphanumeric(normalised);
-            if (compact.Length >= 12 && sourceCompact.Contains(compact, StringComparison.Ordinal))
+            if (tokens.Length >= 3 && compact.Length >= 12 && sourceCompact.Contains(compact, StringComparison.Ordinal))
             {
                 if (mode == "exact") mode = "spaced";
                 continue;
@@ -326,7 +354,8 @@ public static class ReadingReasoningText
             worst = Math.Min(worst, coverage);
         }
 
-        if (totalTokens < 5) return new ReadingQuoteCheck(false, "none", 0, null);
+        // A quotation of scattered short words proves nothing; it must still contain one real phrase.
+        if (totalTokens < 5 || longest < 3) return new ReadingQuoteCheck(false, "short", 0, null);
         return new ReadingQuoteCheck(true, mode, mode == "windowed" ? worst : 1.0, null);
     }
 

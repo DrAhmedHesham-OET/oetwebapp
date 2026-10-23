@@ -431,6 +431,13 @@ public sealed class ReadingReasoningService(
     /// The configured subscription accounts this backfill may use now. An account is skipped when an admin drained it, a real
     /// quota error parked it until a reset still ahead, or a usage window reached the ceiling (an estimate, as on AI Pipelines).
     /// An account whose usage cannot be read is kept: unknown is not full, and a real refusal stops the pass anyway.
+    ///
+    /// <para>
+    /// The window cap comes from the account's own sidecar, which only reports one when it was started with a token cap.
+    /// The account estimate here (Admin > Settings > All backend tunables, "Claude Max account: 5-hour / weekly token
+    /// estimate") is the admin-owned fallback, so the guard works without touching a deployment. It measures the whole
+    /// account, so Writing and Speaking keep the headroom the percentage leaves.
+    /// </para>
     /// </summary>
     private async Task<IReadOnlyList<string>> UsableProvidersAsync(IReadOnlyList<string> providers, CancellationToken ct)
     {
@@ -445,6 +452,8 @@ public sealed class ReadingReasoningService(
             return providers;
         }
 
+        var fiveHourEstimate = Tunables.ReadingReasoningFiveHourTokenEstimate.Value;
+        var weeklyEstimate = Tunables.ReadingReasoningWeeklyTokenEstimate.Value;
         var now = DateTimeOffset.UtcNow;
         var usable = new List<string>(providers.Count);
         foreach (var code in providers)
@@ -453,7 +462,7 @@ public sealed class ReadingReasoningService(
             var skip = info is not null
                 && (info.Drained
                     || info.LastQuotaErrorResetsAt is { } reset && reset > now
-                    || info.Windows.Any(w => w.Cap is > 0 && w.UsedPct is { } used && used * 100.0 >= ceiling));
+                    || info.Windows.Any(w => ReachedCeiling(w, ceiling, fiveHourEstimate, weeklyEstimate)));
             if (skip)
                 logger.LogInformation("{Event} account={Account} ceiling={Ceiling}", "reading.reasoning.account_skipped", code, ceiling);
             else
@@ -461,6 +470,21 @@ public sealed class ReadingReasoningService(
         }
 
         return usable;
+    }
+
+    /// <summary>
+    /// True when a window is at or above the pause percentage: the sidecar's own percentage when it reports one, otherwise
+    /// the share of the admin estimate that the account's real use has consumed. A window with neither is unknown, never full.
+    /// </summary>
+    private static bool ReachedCeiling(SubscriptionAccountWindow window, int ceiling, int fiveHourEstimate, int weeklyEstimate)
+    {
+        if (window.Cap is > 0 && window.UsedPct is { } reported) return reported * 100.0 >= ceiling;
+
+        var label = window.Label;
+        var estimate = label.StartsWith("week", StringComparison.OrdinalIgnoreCase) ? weeklyEstimate
+            : label.StartsWith("5", StringComparison.Ordinal) ? fiveHourEstimate
+            : 0;
+        return estimate > 0 && window.UsedTokens * 100.0 / estimate >= ceiling;
     }
 
     /// <summary>
