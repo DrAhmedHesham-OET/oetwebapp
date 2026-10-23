@@ -288,16 +288,16 @@ internal static class AiCostControlTables
         {
             var rows = new List<string[]>
             {
-                ["Calls today", N(v.CallsToday), "all Voyage embeddings calls, failures included"],
-                ["Tokens billed today", N(v.TokensToday), "successful calls only"],
-                ["List-price estimate today", Usd(v.ListPriceUsdToday), "tokens x the provider row's price, before the free allowance"],
-                ["Free allowance (setting)", N(v.FreeAllowanceTokens), "Admin > Settings > All backend tunables > Voyage free-token allowance"],
-                ["Free tokens used today", N(v.FreeTokensUsedToday), "free tokens are consumed in time order"],
-                ["Free tokens remaining", N(v.FreeTokensRemaining), "estimate; the Voyage dashboard is the real balance"],
-                ["ESTIMATED CASH today (after free allowance)", Usd(v.EstimatedCashUsdToday), "what is left to pay for today, estimate only"],
-                ["Background jobs spent today (list price)", Usd(v.BackgroundSpentTodayUsd),
-                    $"budget ${v.BackgroundBudgetUsd:0.00}/day, {(v.BackgroundBudgetEnforced ? "pauses the jobs" : "alert only")}"],
-                ["Provider hold", v.ProviderHold ?? "none", "set after a rate limit, outage or rejected key; background jobs wait, one probe call follows"],
+                new[] { "Calls today", N(v.CallsToday), "all Voyage embeddings calls, failures included" },
+                new[] { "Tokens billed today", N(v.TokensToday), "successful calls only" },
+                new[] { "List-price estimate today", Usd(v.ListPriceUsdToday), "tokens x the provider row's price, before the free allowance" },
+                new[] { "Free allowance (setting)", N(v.FreeAllowanceTokens), "Admin > Settings > All backend tunables > Voyage free-token allowance" },
+                new[] { "Free tokens used today", N(v.FreeTokensUsedToday), "free tokens are consumed in time order" },
+                new[] { "Free tokens remaining", N(v.FreeTokensRemaining), "estimate; the Voyage dashboard is the real balance" },
+                new[] { "ESTIMATED CASH today (after free allowance)", Usd(v.EstimatedCashUsdToday), "what is left to pay for today, estimate only" },
+                new[] { "Background jobs spent today (list price)", Usd(v.BackgroundSpentTodayUsd),
+                    $"budget ${v.BackgroundBudgetUsd:0.00}/day, {(v.BackgroundBudgetEnforced ? "pauses the jobs" : "alert only")}" },
+                new[] { "Provider hold", v.ProviderHold ?? "none", "set after a rate limit, outage or rejected key; background jobs wait, one probe call follows" },
             };
             foreach (var src in v.Sources)
                 rows.Add([$"Source: {src.Source}", $"{N(src.Calls)} calls", $"{N(src.Tokens)} tokens, {Usd(src.ListPriceUsd)}"]);
