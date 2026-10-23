@@ -13,6 +13,7 @@ const Speaking = dynamic(() => import('@/components/admin/review/panels/calibrat
 const Graders = dynamic(() => import('@/components/admin/review/panels/calibration-graders-panel'), { loading });
 const Runs = dynamic(() => import('@/components/admin/review/panels/calibration-runs-panel'), { loading });
 const Private = dynamic(() => import('@/components/admin/review/panels/calibration-private-panel'), { loading });
+const ReviewAudit = dynamic(() => import('@/components/admin/review/panels/calibration-review-audit-panel'), { loading });
 const Writing = dynamic(() => import('@/components/admin/review/panels/calibration-writing-panel'), { loading });
 
 // Each tab keeps the permission its old page had; the route permission is the union (adminRoutePermissionMap).
@@ -20,6 +21,7 @@ const TABS: HubTab[] = [
   { id: 'speaking', label: 'Speaking', permissions: [AdminPermission.ReviewOps], render: () => <Speaking /> },
   { id: 'graders', label: 'Graders', permissions: [AdminPermission.ContentWrite], render: () => <Graders /> },
   { id: 'runs', label: 'Runs', permissions: [AdminPermission.ContentWrite], render: () => <Runs /> },
+  { id: 'review-audit', label: 'Reviewer audit', permissions: [AdminPermission.ContentWrite], render: () => <ReviewAudit /> },
   { id: 'private', label: 'Private', permissions: [AdminPermission.ReviewOps], render: () => <Private /> },
   { id: 'writing', label: 'Writing', permissions: [AdminPermission.QualityAnalytics], render: () => <Writing /> },
 ];

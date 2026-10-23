@@ -315,6 +315,7 @@ if (flag('reviewer-health')) {
     : 'no Codex circuit row (closed)'}`);
 
   const plan = await ai('/pipelines');
+  out.push(`credit guard (decides whether the paid API grading step runs first): ${cut(plan.json?.creditGuard, 900)}`);
   const stage = (plan.json?.stages ?? []).find((x) => x.stageKey === 'speaking.grade.review');
   out.push(`speaking.grade.review plan (HTTP ${plan.status}): ${cut(stage
     ? { enabled: stage.enabled ?? stage.stageEnabled, hops: (stage.hops ?? []).map((h) => ({ provider: h.providerCode ?? h.provider, model: h.model, status: h.status, enabled: h.enabled })) }

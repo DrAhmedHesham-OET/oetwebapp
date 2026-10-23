@@ -400,3 +400,40 @@ export function adminListGraderCalibrationRuns(): Promise<GraderCalibrationRunVi
 export function adminGetGraderCalibrationRun(id: string): Promise<GraderCalibrationRunView> {
   return apiClient.get<GraderCalibrationRunView>(`${BASE}/runs/${encodeURIComponent(id)}`);
 }
+
+// ── Reviewer audit (owner directive 23 Oct 2026): read-only, shows AI results, so used only by its own admin tab. ──
+
+export interface SpeakingReviewProposal {
+  criterion: string;
+  from: number;
+  proposed: number;
+  rationale: string | null;
+  evidenceQuotes: string[];
+}
+
+export interface SpeakingReviewAuditRow {
+  assessmentId: string;
+  kind: 'card' | 'full_mock';
+  sessionId: string;
+  generatedAt: string;
+  provider: string;
+  modelId: string;
+  graderVersion: string | null;
+  scaled: number;
+  review: {
+    status?: string;
+    mode?: string | null;
+    templateId?: string;
+    model?: string | null;
+    provider?: string | null;
+    fallbackReason?: string | null;
+    primaryScores?: Record<string, number>;
+    reviewerScores?: Record<string, number> | null;
+    changes?: { criterion: string; from: number; to: number; reviewerRaw: number }[];
+    proposals?: SpeakingReviewProposal[] | null;
+  } | null;
+}
+
+export function adminListSpeakingReviewAudit(take = 50): Promise<SpeakingReviewAuditRow[]> {
+  return apiClient.get<SpeakingReviewAuditRow[]>(`/v1/admin/speaking/review-audit?take=${take}`);
+}

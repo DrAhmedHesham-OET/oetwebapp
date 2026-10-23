@@ -3581,6 +3581,7 @@ app.MapTutorEndpoints();
 app.MapCompanionTutorBriefEndpoints();
 app.MapSpeakingCalibrationEndpoints();
 app.MapSpeakingGraderCalibrationEndpoints();
+app.MapSpeakingReviewAuditEndpoints();
 app.MapSpeakingAudioProbeEndpoints();
 
 // ── OET Speaking module (Phase 1+ role-play cards, sessions, compliance) ──
