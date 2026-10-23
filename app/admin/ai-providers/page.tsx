@@ -30,7 +30,7 @@ import {
 } from '@/lib/ai-management-api';
 import { AiProviderAccountsModal } from '@/components/domain/ai-provider-accounts-modal';
 import { AiProviderCapabilityPanel } from '@/components/domain/ai-provider-capability-panel';
-import { EmbeddingUsagePanel } from '@/components/domain/embedding-usage-panel';
+import { EmbeddingUsagePanel } from '@/components/admin/ai/embedding-usage-panel';
 type PageStatus = 'loading' | 'success' | 'error';
 type ToastState = { variant: 'success' | 'error'; message: string } | null;
 
