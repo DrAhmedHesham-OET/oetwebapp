@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Reading;
 
@@ -150,16 +151,15 @@ public static class ReadingAuthoredVariantRemark
 /// <summary>Runs <see cref="ReadingAuthoredVariantRemark"/> once after start (ai-worker only). Switch off with <c>Reading:AuthoredVariantRemark:Enabled=false</c>.</summary>
 public sealed class ReadingAuthoredVariantRemarkWorker(
     IServiceScopeFactory scopeFactory,
-    IConfiguration configuration,
     ILogger<ReadingAuthoredVariantRemarkWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!configuration.GetValue("Reading:AuthoredVariantRemark:Enabled", true)) return;
-
         try
         {
             await Task.Delay(TimeSpan.FromMinutes(6), stoppingToken);
+            // Read after the start-up delay so the admin value (loaded within seconds of start) is the one that applies.
+            if (!Tunables.ReadingAuthoredVariantRemarkEnabled.Value) return;
             using var scope = scopeFactory.CreateScope();
             var report = await ReadingAuthoredVariantRemark.RunAsync(
                 scope.ServiceProvider.GetRequiredService<LearnerDbContext>(),

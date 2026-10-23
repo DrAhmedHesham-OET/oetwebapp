@@ -7,6 +7,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiManagement;
 using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -190,7 +191,7 @@ public sealed class WritingEvaluationPipeline(
             {
                 Prompt = prompt,
                 UserInput = BuildUserInput(attempt, content, letterType, candidateCountry, ruleFindings),
-                Temperature = 0.2,
+                Temperature = Tunables.WritingGradeTemperature.Value,
                 FeatureCode = AiFeatureCodes.WritingGrade,
                 UserId = attempt.UserId,
                 PromptTemplateId = "writing.score.v1",

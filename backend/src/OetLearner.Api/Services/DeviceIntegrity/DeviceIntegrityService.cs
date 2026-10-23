@@ -43,7 +43,7 @@ public sealed class DeviceIntegrityService(
     IOptions<DeviceAttestationOptions> options,
     ILogger<DeviceIntegrityService> logger) : IDeviceIntegrityService
 {
-    private static readonly TimeSpan ChallengeTtl = TimeSpan.FromSeconds(90);
+    private static TimeSpan ChallengeTtl => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SecurityDeviceIntegrityChallengeSeconds.Value);
     private const int PlatformMaxLength = 32;
 
     private readonly DeviceAttestationOptions _options = options.Value;

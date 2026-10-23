@@ -209,10 +209,10 @@ public sealed class AiCostBreakdownService(
     public const string LiveVoiceRateFlagPrefix = "ai_live_voice_rate_per_min:";
 
     /// <summary>Starting estimates used until the owner enters a figure. NOT provider billing.</summary>
-    internal static readonly IReadOnlyDictionary<string, decimal> AssumedPerMinuteUsd = new Dictionary<string, decimal>(StringComparer.Ordinal)
+    internal static IReadOnlyDictionary<string, decimal> AssumedPerMinuteUsd => new Dictionary<string, decimal>(StringComparer.Ordinal)
     {
-        ["openai"] = 0.12m,
-        ["gemini"] = 0.04m,
+        ["openai"] = (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiRateLiveVoiceOpenAiPerMinuteUsd.Value,
+        ["gemini"] = (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiRateLiveVoiceGeminiPerMinuteUsd.Value,
     };
 
     private static readonly (string Id, string Label)[] Windows =
@@ -223,10 +223,11 @@ public sealed class AiCostBreakdownService(
         ("all", "All time"),
     ];
 
-    private static readonly TimeSpan RunGap = TimeSpan.FromMinutes(45);
-    private static readonly TimeSpan MaxLiveSessionSpan = TimeSpan.FromMinutes(25);
-    private const int MaxRunRows = 4000;
-    private const int MaxRuns = 25;
+    private static TimeSpan RunGap => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.AiRateCostRunGapMinutes.Value);
+    private static TimeSpan MaxLiveSessionSpan => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.AiRateLiveSessionMaxMinutes.Value);
+    private static int MaxRunRows => OetLearner.Api.Services.TunableConfig.Tunables.AiRateCostRunRows.Value;
+    private static int MaxRuns => OetLearner.Api.Services.TunableConfig.Tunables.AiRateCostRunsShown.Value;
+    private static TimeSpan CacheTtl => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiRateCostCacheSeconds.Value);
 
     private static readonly ConcurrentDictionary<string, (CostBreakdownResponse Response, DateTimeOffset At)> Cache = new();
 
@@ -245,7 +246,7 @@ public sealed class AiCostBreakdownService(
     {
         var key = Windows.Any(w => string.Equals(w.Id, window, StringComparison.OrdinalIgnoreCase)) ? window!.ToLowerInvariant() : "7d";
         var now = clock.GetUtcNow();
-        if (Cache.TryGetValue(key, out var hit) && now - hit.At < TimeSpan.FromSeconds(60))
+        if (Cache.TryGetValue(key, out var hit) && now - hit.At < CacheTtl)
             return hit.Response;
 
         await using var scope = scopeFactory.CreateAsyncScope();

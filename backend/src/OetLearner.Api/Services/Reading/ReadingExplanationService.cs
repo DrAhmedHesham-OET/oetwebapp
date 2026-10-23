@@ -7,6 +7,7 @@ using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Ai.TypeSafe;
 using OetLearner.Api.Services.Assessment;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Reading;
 
@@ -180,7 +181,7 @@ public sealed class ReadingExplanationService(
                 PromptTemplateId,
                 rationaleId,
                 question.Id,
-                ttl: TimeSpan.FromDays(30),
+                ttl: TimeSpan.FromDays(Tunables.ReadingExplanationCacheDays.Value),
                 CancellationToken.None);
         }
 
@@ -290,7 +291,7 @@ public sealed class ReadingExplanationService(
                 Prompt = prompt,
                 UserInput = userMessage,
                 Model = string.Empty,
-                Temperature = 0.2,
+                Temperature = Tunables.ReadingExplanationTemperature.Value,
                 FeatureCode = AiFeatureCodes.ReadingExplanation,
                 PromptTemplateId = PromptTemplateId,
                 UserId = userId,

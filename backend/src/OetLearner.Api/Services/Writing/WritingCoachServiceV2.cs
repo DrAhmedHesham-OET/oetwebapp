@@ -9,6 +9,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai.TypeSafe;
 using OetLearner.Api.Services.Rulebook;
 using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -155,7 +156,7 @@ public sealed class WritingCoachServiceV2(
             {
                 Prompt = prompt,
                 UserInput = BuildCoachInput(request, likelyNeed),
-                Temperature = 0.2,
+                Temperature = Tunables.WritingCoachTemperature.Value,
                 FeatureCode = AiFeatureCodes.WritingCoachV1,
                 PromptTemplateId = "writing.coach.v1",
                 UserId = request.UserId,
@@ -355,7 +356,7 @@ public sealed class WritingCoachServiceV2(
             {
                 Prompt = prompt,
                 UserInput = BuildGuidedInput(request),
-                Temperature = 0.2,
+                Temperature = Tunables.WritingCoachTemperature.Value,
                 FeatureCode = AiFeatureCodes.WritingCoachV1,
                 PromptTemplateId = "writing.coach.v1",
                 UserId = userId,
@@ -403,7 +404,7 @@ public sealed class WritingCoachServiceV2(
             {
                 Prompt = prompt,
                 UserInput = BuildCompareInput(request),
-                Temperature = 0.2,
+                Temperature = Tunables.WritingCoachTemperature.Value,
                 FeatureCode = AiFeatureCodes.WritingCoachV1,
                 PromptTemplateId = "writing.coach.v1",
                 UserId = userId,

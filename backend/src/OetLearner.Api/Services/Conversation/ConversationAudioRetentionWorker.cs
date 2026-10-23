@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using OetLearner.Api.Data;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Conversation;
 
@@ -11,12 +12,11 @@ public sealed class ConversationAudioRetentionWorker(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var interval = TimeSpan.FromHours(6);
         while (!stoppingToken.IsCancellationRequested)
         {
             try { await SweepOnceAsync(stoppingToken); }
             catch (Exception ex) { logger.LogError(ex, "Conversation audio retention sweep failed"); }
-            try { await Task.Delay(interval, stoppingToken); } catch (TaskCanceledException) { }
+            try { await Task.Delay(TimeSpan.FromHours(Tunables.WorkerConversationAudioSweepHours.Value), stoppingToken); } catch (TaskCanceledException) { }
         }
     }
 
@@ -33,7 +33,7 @@ public sealed class ConversationAudioRetentionWorker(
 
         var dueTurns = await db.ConversationTurns
             .Where(t => t.AudioUrl != null && t.CreatedAt < cutoff)
-            .OrderBy(t => t.CreatedAt).Take(500).ToListAsync(ct);
+            .OrderBy(t => t.CreatedAt).Take(Tunables.WorkerConversationAudioSweepBatch.Value).ToListAsync(ct);
 
         int deleted = 0;
         foreach (var turn in dueTurns)

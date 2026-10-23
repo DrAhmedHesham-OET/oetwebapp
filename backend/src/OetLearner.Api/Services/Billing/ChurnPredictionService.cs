@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Billing;
 
@@ -27,17 +28,15 @@ public sealed class ChurnPredictionService : IChurnPredictionService
     private readonly ILogger<ChurnPredictionService> _logger;
 
     // ── Feature weights (sum need not = 1; final score is sigmoid-normalised) ──
-    private const decimal WeightInactivityDays = 0.020m;       // per day since last login
-    private const decimal WeightFailedPayments = 0.150m;       // per failed payment in last 30d
-    private const decimal WeightCreditUnused = 0.0001m;        // per credit unused vs included
-    private const decimal WeightDunningActive = 0.350m;        // active dunning campaign
-    private const decimal WeightCancelIntent = 0.300m;         // any prior cancellation intent
-    private const decimal WeightTrialEndingSoon = 0.250m;      // trial ends ≤ 3 days
-    private const decimal WeightShortTenure = 0.080m;          // tenure < 14d
-    private const decimal WeightAiUsageDeclining = 0.180m;     // AI calls last week / prior week < 0.5
-    private const decimal WeightSupportTickets = 0.040m;       // per open ticket
-    private const decimal WeightPlanDowngraded = 0.120m;       // any downgrade in last 30d
-    private const decimal WeightRefundRequested = 0.220m;      // any refund in last 60d
+    // Every weight, cap, window and band is an admin tunable (Admin > Settings > All backend tunables, area Billing).
+    private static decimal WeightInactivityDays => (decimal)Tunables.BillingChurnWeightInactivity.Value;    // per day since last login
+    private static decimal WeightFailedPayments => (decimal)Tunables.BillingChurnWeightFailedPayment.Value; // per failed payment in the window
+    private static decimal WeightDunningActive => (decimal)Tunables.BillingChurnWeightDunning.Value;        // active dunning campaign
+    private static decimal WeightCancelIntent => (decimal)Tunables.BillingChurnWeightCancelIntent.Value;    // any prior cancellation intent
+    private static decimal WeightTrialEndingSoon => (decimal)Tunables.BillingChurnWeightTrialEnding.Value;  // trial ends soon
+    private static decimal WeightShortTenure => (decimal)Tunables.BillingChurnWeightShortTenure.Value;      // short tenure
+    private static decimal WeightAiUsageDeclining => (decimal)Tunables.BillingChurnWeightAiDecline.Value;   // AI calls last week / prior week below the ratio
+    private static decimal WeightRefundRequested => (decimal)Tunables.BillingChurnWeightRefund.Value;       // any refund in the window
 
     public ChurnPredictionService(LearnerDbContext db, ILogger<ChurnPredictionService> logger)
     {
@@ -61,8 +60,8 @@ public sealed class ChurnPredictionService : IChurnPredictionService
             .Where(i => i.UserId == userId)
             .CountAsync(ct);
 
-        var thirtyDaysAgo = now.AddDays(-30);
-        var sixtyDaysAgo = now.AddDays(-60);
+        var thirtyDaysAgo = now.AddDays(-Tunables.BillingChurnFailedPaymentWindowDays.Value);
+        var sixtyDaysAgo = now.AddDays(-Tunables.BillingChurnRefundWindowDays.Value);
         var sevenDaysAgo = now.AddDays(-7);
         var fourteenDaysAgo = now.AddDays(-14);
 
@@ -93,15 +92,16 @@ public sealed class ChurnPredictionService : IChurnPredictionService
         var factors = new Dictionary<string, decimal>();
         decimal score = 0m;
 
-        if (inactivityDays > 7)
+        var inactivityGraceDays = Tunables.BillingChurnInactivityGraceDays.Value;
+        if (inactivityDays > inactivityGraceDays)
         {
-            var contribution = Math.Min(0.30m, WeightInactivityDays * (inactivityDays - 7));
+            var contribution = Math.Min((decimal)Tunables.BillingChurnCapInactivity.Value, WeightInactivityDays * (inactivityDays - inactivityGraceDays));
             score += contribution;
             factors["inactivity_days"] = contribution;
         }
         if (failedPayments > 0)
         {
-            var c = Math.Min(0.45m, WeightFailedPayments * failedPayments);
+            var c = Math.Min((decimal)Tunables.BillingChurnCapFailedPayments.Value, WeightFailedPayments * failedPayments);
             score += c;
             factors["failed_payments_30d"] = c;
         }
@@ -112,25 +112,26 @@ public sealed class ChurnPredictionService : IChurnPredictionService
         }
         if (intents > 0)
         {
-            var c = Math.Min(0.45m, WeightCancelIntent * intents);
+            var c = Math.Min((decimal)Tunables.BillingChurnCapCancelIntent.Value, WeightCancelIntent * intents);
             score += c;
             factors["cancel_intents"] = c;
         }
         if (subscription is { Status: SubscriptionStatus.Trial })
         {
             var daysToTrialEnd = (decimal)(subscription.NextRenewalAt - now).TotalDays;
-            if (daysToTrialEnd <= 3)
+            if (daysToTrialEnd <= Tunables.BillingChurnTrialEndingDays.Value)
             {
                 score += WeightTrialEndingSoon;
                 factors["trial_ending_soon"] = WeightTrialEndingSoon;
             }
         }
-        if (tenureDays < 14)
+        if (tenureDays < Tunables.BillingChurnShortTenureDays.Value)
         {
             score += WeightShortTenure;
             factors["short_tenure"] = WeightShortTenure;
         }
-        if (aiCallsPrior >= 5 && aiCallsRecent < aiCallsPrior * 0.5m)
+        if (aiCallsPrior >= Tunables.BillingChurnAiDeclineMinPriorCalls.Value
+            && aiCallsRecent < aiCallsPrior * (decimal)Tunables.BillingChurnAiDeclineRatio.Value)
         {
             score += WeightAiUsageDeclining;
             factors["ai_usage_declining"] = WeightAiUsageDeclining;
@@ -144,12 +145,11 @@ public sealed class ChurnPredictionService : IChurnPredictionService
         // Sigmoid-style cap to [0,1].
         var normalized = score / (1m + score);
 
-        var band = normalized switch
-        {
-            < 0.25m => "low",
-            < 0.60m => "medium",
-            _ => "high",
-        };
+        var bandMedium = (decimal)Tunables.BillingChurnBandMedium.Value;
+        var bandHigh = (decimal)Tunables.BillingChurnBandHigh.Value;
+        var band = normalized < bandMedium ? "low"
+            : normalized < bandHigh ? "medium"
+            : "high";
 
         var recommendedAction = band switch
         {
@@ -196,7 +196,7 @@ public sealed class ChurnPredictionService : IChurnPredictionService
     public async Task<int> RollupAllUsersAsync(CancellationToken ct)
     {
         // Score active learners only (excludes cancelled / expired older than 90d).
-        var cutoff = DateTimeOffset.UtcNow.AddDays(-90);
+        var cutoff = DateTimeOffset.UtcNow.AddDays(-Tunables.BillingChurnRollupLookbackDays.Value);
         var activeUserIds = await _db.Subscriptions
             .Where(s => s.Status != SubscriptionStatus.Expired || s.ChangedAt > cutoff)
             .Select(s => s.UserId)
@@ -247,7 +247,6 @@ public sealed class ChurnPredictionWorker : BackgroundService
 {
     private readonly IServiceProvider _services;
     private readonly ILogger<ChurnPredictionWorker> _logger;
-    private readonly TimeSpan _interval = TimeSpan.FromHours(12);
 
     public ChurnPredictionWorker(IServiceProvider services, ILogger<ChurnPredictionWorker> logger)
     {
@@ -274,7 +273,7 @@ public sealed class ChurnPredictionWorker : BackgroundService
                 _logger.LogError(ex, "ChurnPredictionWorker iteration failed.");
             }
 
-            try { await Task.Delay(_interval, stoppingToken); } catch { }
+            try { await Task.Delay(TimeSpan.FromHours(Tunables.BillingChurnWorkerHours.Value), stoppingToken); } catch { }
         }
     }
 }

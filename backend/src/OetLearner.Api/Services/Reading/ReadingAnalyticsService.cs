@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Reading;
 
@@ -109,20 +110,20 @@ public sealed class ReadingAnalyticsService(LearnerDbContext db) : IReadingAnaly
 {
     /// <summary>Min answers per question before we report a stat. Stops a
     /// single learner's bad day from labelling a question "too hard".</summary>
-    private const int MinSampleSize = 5;
+    private static int MinSampleSize => Tunables.ReadingAnalyticsMinSampleSize.Value;
 
     /// <summary>Correct-rate ≤ this is flagged "too hard".</summary>
-    private const double TooHardThreshold = 0.20;
+    private static double TooHardThreshold => Tunables.ReadingAnalyticsTooHardRate.Value;
 
     /// <summary>Correct-rate ≥ this is flagged "too easy".</summary>
-    private const double TooEasyThreshold = 0.95;
+    private static double TooEasyThreshold => Tunables.ReadingAnalyticsTooEasyRate.Value;
 
     /// <summary>Discrimination index ≤ this is flagged "low_discrimination".</summary>
-    private const double LowDiscriminationThreshold = 0.20;
+    private static double LowDiscriminationThreshold => Tunables.ReadingAnalyticsLowDiscrimination.Value;
 
     /// <summary>Fraction of ranked attempts taken as the upper / lower group
     /// for the discrimination index (classic upper-lower 27% rule).</summary>
-    private const double DiscriminationGroupFraction = 0.27;
+    private static double DiscriminationGroupFraction => Tunables.ReadingAnalyticsGroupFraction.Value;
 
     public async Task<ReadingPaperAnalytics> GetPaperAnalyticsAsync(string paperId, CancellationToken ct)
     {

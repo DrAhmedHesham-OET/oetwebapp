@@ -7,7 +7,7 @@ namespace OetLearner.Api.Services;
 /// <summary>Elo-based adaptive difficulty engine for content selection and skill tracking.</summary>
 public class AdaptiveDifficultyService(LearnerDbContext db)
 {
-    private const double KFactor = 32.0;
+    private static double KFactor => OetLearner.Api.Services.TunableConfig.Tunables.EngagementEloKFactor.Value;
     private const double DefaultRating = 1500.0;
 
     // ── Skill profile ────────────────────────────────────────────────────

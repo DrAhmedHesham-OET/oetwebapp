@@ -10,6 +10,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -165,40 +166,40 @@ public sealed class ListeningScriptTranscriptionService(
     internal const string RejectedAction = "listening.script.transcribe_rejected";
 
     /// <summary>Gemini calls the provider answered (a transcript, or one the checks rejected) allowed per section and revision.</summary>
-    internal const int MaxCallsPerSection = 6;
+    internal static int MaxCallsPerSection => Tunables.ListeningTranscribeMaxCallsPerSection.Value;
 
     /// <summary>Runs per paper and revision before the worker leaves a paper alone (a person must look at it).</summary>
-    internal const int MaxRunsPerRevision = 6;
+    internal static int MaxRunsPerRevision => Tunables.ListeningTranscribeMaxRunsPerRevision.Value;
 
-    private static readonly TimeSpan MinimumGapBetweenRuns = TimeSpan.FromMinutes(10);
+    private static TimeSpan MinimumGapBetweenRuns => TimeSpan.FromMinutes(Tunables.ListeningTranscribeMinGapMinutes.Value);
 
     /// <summary>Attempts at one section in one run; each waits longer than the last (or the provider's own retry delay).</summary>
-    private const int MaxAttemptsPerRun = 6;
+    private static int MaxAttemptsPerRun => Tunables.ListeningTranscribeMaxAttemptsPerRun.Value;
 
     /// <summary>Pause before the second attempt (twice that before the third), so a rate limit or an overload can clear.</summary>
-    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(45);
+    private static TimeSpan RetryDelay => TimeSpan.FromSeconds(Tunables.ListeningTranscribeRetryDelaySeconds.Value);
 
     /// <summary>
     /// A transcript is not stored when a section's two readings agree less than this. A transcript that is accurate but
     /// cut short agrees at about 2r/(1+r) of the recogniser's length r, so 0.75 also catches one missing a third of the audio.
     /// </summary>
-    internal const double MinAgreementToStore = 0.75;
+    internal static double MinAgreementToStore => Tunables.ListeningTranscribeMinAgreement.Value;
 
     /// <summary>... or when the transcript has fewer than this share, or more than the other share, of the other recogniser's words.</summary>
-    internal const double MinWordRatioToStore = 0.70;
+    internal static double MinWordRatioToStore => Tunables.ListeningTranscribeMinWordRatio.Value;
 
-    internal const double MaxWordRatioToStore = 1.40;
+    internal static double MaxWordRatioToStore => Tunables.ListeningTranscribeMaxWordRatio.Value;
 
     /// <summary>... or when fewer than this share of Part A's authored answers are heard in it.</summary>
-    internal const double MinAnswerCoverageToStore = 0.60;
+    internal static double MinAnswerCoverageToStore => Tunables.ListeningTranscribeMinAnswerCoverage.Value;
 
     /// <summary>A Part A consultation is a conversation: no turn averages more words than this (the real ones average 40 to 60).</summary>
-    internal const int MaxWordsPerPartATurn = 150;
+    internal static int MaxWordsPerPartATurn => Tunables.ListeningTranscribeMaxWordsPerPartATurn.Value;
 
     /// <summary>Part B is six short exchanges with the announcer's lines between them: far more turns than this (the real ones have 40 or more).</summary>
-    internal const int MinTurnsInPartB = 12;
+    internal static int MinTurnsInPartB => Tunables.ListeningTranscribeMinTurnsInPartB.Value;
 
-    private const int MaxInlineAudioBytes = 14 * 1024 * 1024;
+    private static int MaxInlineAudioBytes => Tunables.ListeningTranscribeMaxInlineAudioMb.Value * 1024 * 1024;
 
     // ── Candidates ──────────────────────────────────────────────────────────
 
@@ -275,7 +276,7 @@ public sealed class ListeningScriptTranscriptionService(
     }
 
     // A refused call costs nothing, so the cap is short: once the account is funded the job resumes within half an hour.
-    private static readonly TimeSpan MaximumRefusedBackoff = TimeSpan.FromMinutes(30);
+    private static TimeSpan MaximumRefusedBackoff => TimeSpan.FromMinutes(Tunables.ListeningTranscribeMaxRefusedBackoffMinutes.Value);
 
     /// <summary>
     /// The prompt revision, outcome and number of billed calls recorded in a run event. <c>Legacy</c> marks a run written
@@ -367,7 +368,7 @@ public sealed class ListeningScriptTranscriptionService(
         }
 
         // Give the PDF reader and the OCR repair a chance first: a fresh upload is read by the content worker within minutes.
-        if (now - assetCreatedAt < TimeSpan.FromHours(6)) return null;
+        if (now - assetCreatedAt < TimeSpan.FromHours(Tunables.ListeningTranscribeFreshUploadGraceHours.Value)) return null;
 
         if (LooksLikePracticeSitePrintout(text)) return "practice_site_printout_not_a_script";
 
@@ -1209,7 +1210,7 @@ public sealed class ListeningScriptTranscriptionService(
     /// A recording that announces its extracts has at least this many of the six announcements in the recogniser's reading
     /// (a short "Question 28" is sometimes missed; four or five of six are heard). Fewer means the audio is not announced.
     /// </summary>
-    internal const int MinAnnouncementsInAnnouncedAudio = 3;
+    internal static int MinAnnouncementsInAnnouncedAudio => Tunables.ListeningTranscribeMinAnnouncements.Value;
 
     /// <summary>The question numbers 25 to 30 that the recogniser heard announced ("Now look at question 26", "Question 27").</summary>
     internal static IReadOnlySet<int> AnnouncementsHeard(string? recogniserText)
@@ -1451,10 +1452,9 @@ public sealed class ListeningScriptTranscriptionService(
 /// </summary>
 public sealed class ListeningScriptTranscriptionWorker(
     IServiceScopeFactory scopeFactory,
-    IConfiguration configuration,
     ILogger<ListeningScriptTranscriptionWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
+    private static TimeSpan Interval => TimeSpan.FromMinutes(Tunables.ListeningTranscribeCycleMinutes.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -1472,7 +1472,7 @@ public sealed class ListeningScriptTranscriptionWorker(
 
     public async Task RunOnceAsync(CancellationToken ct)
     {
-        if (!configuration.GetValue("Listening:ScriptTranscription:Enabled", true)) return;
+        if (!Tunables.ListeningTranscribeEnabled.Value) return;
 
         IReadOnlyList<string> paperIds;
         using (var scope = scopeFactory.CreateScope())
@@ -1483,7 +1483,7 @@ public sealed class ListeningScriptTranscriptionWorker(
 
         if (paperIds.Count == 0) return;
 
-        var parallel = Math.Clamp(configuration.GetValue("Listening:ScriptTranscription:MaxParallelPapers", 2), 1, 6);
+        var parallel = Math.Clamp(Tunables.ListeningTranscribeMaxParallelPapers.Value, 1, 6);
         logger.LogInformation(
             "{Event} papers={Papers} parallel={Parallel}", "listening.script.transcribe_tick", paperIds.Count, parallel);
 

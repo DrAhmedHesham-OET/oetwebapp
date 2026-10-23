@@ -57,7 +57,7 @@ public sealed class SpeakingTranscriptionPipeline(
     /// (process killed mid-ASR) and is put back in the queue by
     /// <see cref="RequeueStaleProcessingAsync(CancellationToken)"/>.
     /// </summary>
-    internal static readonly TimeSpan ProcessingLease = TimeSpan.FromMinutes(15);
+    internal static TimeSpan ProcessingLease => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingTranscriptLeaseMinutes.Value);
 
     /// <summary>
     /// Ceiling for the inline grade that follows a landed transcript. A healthy
@@ -65,10 +65,10 @@ public sealed class SpeakingTranscriptionPipeline(
     /// stays under <see cref="Ai.AiOperationWorker.LeaseDuration"/> (30 minutes) so
     /// the hand-back below happens before the operation's lease would expire.
     /// </summary>
-    internal static readonly TimeSpan InlineAssessCeiling = TimeSpan.FromMinutes(20);
+    internal static TimeSpan InlineAssessCeiling => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingInlineAssessCeilingMinutes.Value);
 
     /// <summary>How many times one pass re-reads the queue after losing a claim race.</summary>
-    private const int MaxClaimAttempts = 5;
+    private static int MaxClaimAttempts => OetLearner.Api.Services.TunableConfig.Tunables.SpeakingTranscriptClaimAttempts.Value;
 
     /// <summary>Add a session to the transcription queue. Idempotent — if
     /// there's already a non-failed pending/processing row for this

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -51,17 +52,15 @@ public sealed class WritingSubscriptionQuotaService(
 {
     // Sidecar usage probe cadence. Cheap internal GET; 5 min is fresh enough for
     // a weekly allowance gauge and keeps the sidecar idle.
-    private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan PollTimeout = TimeSpan.FromSeconds(8);
+    private static TimeSpan PollInterval => TimeSpan.FromMinutes(Tunables.WritingQuotaPollMinutes.Value);
+    private static TimeSpan PollTimeout => TimeSpan.FromSeconds(Tunables.WritingQuotaPollTimeoutSeconds.Value);
 
     private WritingQuotaSnapshot? _cached;
     private DateTimeOffset _cachedAt;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    private long WeeklyTokenCap =>
-        long.TryParse(configuration["WritingAi:ClaudeWeeklyTokenCap"], out var cap) && cap > 0
-            ? cap
-            : 0;
+    // Display-only gauge denominator, an admin tunable (writing.claude_weekly_token_estimate); 0 = unknown.
+    private static long WeeklyTokenCap => (long)Math.Max(0, Tunables.WritingClaudeWeeklyTokenEstimate.Value);
 
     public async Task<WritingQuotaSnapshot> GetSnapshotAsync(CancellationToken ct)
     {

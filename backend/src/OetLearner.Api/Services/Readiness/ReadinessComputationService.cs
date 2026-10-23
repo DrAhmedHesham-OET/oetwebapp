@@ -64,8 +64,8 @@ public sealed class ReadinessComputationService(
 {
     public const int PayloadVersion = 2;
     public const int VocabularyMasteryTarget = 600;
-    public static readonly TimeSpan SnapshotCacheTtl = TimeSpan.FromHours(24);
-    public static readonly TimeSpan DebounceWindow = TimeSpan.FromSeconds(60);
+    public static TimeSpan SnapshotCacheTtl => TimeSpan.FromHours(OetLearner.Api.Services.TunableConfig.Tunables.EngagementReadinessSnapshotHours.Value);
+    public static TimeSpan DebounceWindow => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.EngagementReadinessDebounceSeconds.Value);
 
     // Per-learner single-flight for the stale-snapshot path. Striped rather than one-semaphore-per-user so nothing has to be
     // cleaned up; a collision only makes two different learners wait for each other's compute, never skips one.

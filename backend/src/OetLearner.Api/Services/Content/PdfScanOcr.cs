@@ -1,3 +1,5 @@
+using OetLearner.Api.Services.TunableConfig;
+
 namespace OetLearner.Api.Services.Content;
 
 /// <summary>
@@ -9,7 +11,7 @@ namespace OetLearner.Api.Services.Content;
 /// </summary>
 internal static class PdfScanOcr
 {
-    private const int MaxPages = 20;
+    private static int MaxPages => Tunables.ContentLocalOcrMaxPages.Value;
 
     private static readonly string[] TessdataCandidates =
     [

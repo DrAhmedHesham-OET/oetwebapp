@@ -6,6 +6,7 @@ using OetLearner.Api.Configuration;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Billing;
 
@@ -29,9 +30,8 @@ public sealed class FxRateService : IFxRateService
     private readonly IRuntimeSettingsProvider _runtimeSettings;
     private readonly ILogger<FxRateService> _logger;
 
-    // Currencies we care about for the launch regions + global fallback.
-    private static readonly string[] SupportedCurrencies =
-        new[] { "USD", "GBP", "EUR", "AED", "SAR", "OMR", "QAR", "KWD", "BHD", "EGP", "PKR", "AUD", "INR", "CAD", "JPY", "CHF", "SGD" };
+    // Currencies we care about for the launch regions + global fallback (admin tunable billing.fx_supported_currencies).
+    private static IReadOnlyList<string> SupportedCurrencies => Tunables.BillingFxSupportedCurrencies.Value;
 
     public FxRateService(LearnerDbContext db, HttpClient http, IOptions<FxOptions> options, IRuntimeSettingsProvider runtimeSettings, ILogger<FxRateService> logger)
     {
@@ -49,7 +49,7 @@ public sealed class FxRateService : IFxRateService
         if (from == to) return 1m;
 
         var row = await DirectRateAsync(from, to, ct);
-        if (row is not null && (DateTimeOffset.UtcNow - row.Value.EffectiveFrom).TotalHours <= 24)
+        if (row is not null && (DateTimeOffset.UtcNow - row.Value.EffectiveFrom).TotalHours <= Tunables.BillingFxRateMaxAgeHours.Value)
         {
             return row.Value.Rate;
         }
@@ -128,8 +128,9 @@ public sealed class FxRateService : IFxRateService
                 await using var stream = await resp.Content.ReadAsStreamAsync(ct);
                 using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
                 var rates = doc.RootElement.GetProperty("rates");
+                var supported = SupportedCurrencies;
                 latest = rates.EnumerateObject()
-                    .Where(p => SupportedCurrencies.Contains(p.Name))
+                    .Where(p => supported.Contains(p.Name, StringComparer.OrdinalIgnoreCase))
                     .ToDictionary(p => p.Name, p => p.Value.GetDecimal());
             }
             catch (Exception ex)
@@ -223,7 +224,6 @@ public sealed class FxRateRefreshWorker : BackgroundService
 {
     private readonly IServiceProvider _services;
     private readonly ILogger<FxRateRefreshWorker> _logger;
-    private readonly TimeSpan _interval = TimeSpan.FromHours(24);
 
     public FxRateRefreshWorker(IServiceProvider services, ILogger<FxRateRefreshWorker> logger)
     {
@@ -249,7 +249,7 @@ public sealed class FxRateRefreshWorker : BackgroundService
                 _logger.LogError(ex, "FxRateRefreshWorker iteration failed.");
             }
 
-            try { await Task.Delay(_interval, stoppingToken); } catch { }
+            try { await Task.Delay(TimeSpan.FromHours(Tunables.BillingFxRefreshHours.Value), stoppingToken); } catch { }
         }
     }
 }

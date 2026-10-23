@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -27,7 +28,7 @@ public sealed class ListeningAttemptExpireWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<ListeningAttemptExpireWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
+    private static TimeSpan Interval => TimeSpan.FromMinutes(Tunables.ListeningExpireSweepMinutes.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -75,7 +76,7 @@ public sealed class ListeningAttemptExpireWorker(
             .Where(a => a.Status == ListeningAttemptStatus.InProgress
                 && ((a.DeadlineAt != null && a.DeadlineAt < now)
                     || a.LastActivityAt < idleCutoff))
-            .Take(500)
+            .Take(Tunables.ListeningExpireSweepBatch.Value)
             .ToListAsync(ct);
 
         if (stale.Count == 0) return 0;

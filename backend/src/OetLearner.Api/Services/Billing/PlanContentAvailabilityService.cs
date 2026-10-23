@@ -61,7 +61,7 @@ public sealed class PlanContentAvailabilityService(
     LearnerDbContext db,
     IMemoryCache cache) : IPlanContentAvailabilityService
 {
-    private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
+    private static TimeSpan CacheTtl => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.BillingPlanContentCacheMinutes.Value);
 
     public async Task<PlanContentAvailability> ResolveAsync(
         BillingPlan plan, string? professionId, CancellationToken ct)

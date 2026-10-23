@@ -4,6 +4,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.LiveClasses;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.RemoteJobs;
 
@@ -38,14 +39,14 @@ public sealed class RemoteAudioExtractionProducer(
     public const string Enqueuer = "system:live-class-recording";
 
     /// <summary>A job that finished this recently with no manifest on the recording is a read race, not a vanished manifest.</summary>
-    private static readonly TimeSpan JustFinished = TimeSpan.FromMinutes(2);
+    private static TimeSpan JustFinished => TimeSpan.FromMinutes(Tunables.WorkerRemoteAudioJustFinishedMinutes.Value);
 
     /// <summary>
     /// The transcribe stage asks again every 45 s (and its own failure retries come within half a minute), so a wait nobody asked about
     /// for this long ended somewhere else (another process finished it, an administrator retried the recording much later): its clock
     /// restarts, instead of failing the new wait on the old one.
     /// </summary>
-    private static readonly TimeSpan WaitIdleReset = TimeSpan.FromMinutes(15);
+    private static TimeSpan WaitIdleReset => TimeSpan.FromMinutes(Tunables.WorkerRemoteAudioWaitIdleResetMinutes.Value);
 
     public async Task<AudioExtractPlan> PlanAsync(string recordingId, string storageKey, long sizeBytes, CancellationToken ct)
     {

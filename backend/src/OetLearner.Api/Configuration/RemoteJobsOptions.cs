@@ -1,3 +1,5 @@
+using OetLearner.Api.Services.TunableConfig;
+
 namespace OetLearner.Api.Configuration;
 
 /// <summary>
@@ -84,44 +86,66 @@ public sealed class RemoteJobsOptions
             ? options.EngineVersion.Trim()
             : null;
 
-    /// <summary>Values clamped to ranges the state machine can honour (a typo must not brick leasing).</summary>
+    /// <summary>
+    /// Values clamped to ranges the state machine can honour (a typo must not brick leasing). Every numeric, timing and
+    /// switch value is an admin tunable (Admin &gt; Settings &gt; All backend tunables, area "Workers and jobs"; owner
+    /// directive 2026-10-23): the properties above are only the historic defaults and are no longer read. Only the two
+    /// protocol numbers still come from configuration (they are the wire contract, not a tunable).
+    /// </summary>
     public RemoteJobsOptions Normalized()
     {
         var current = Math.Max(1, CurrentProtocol);
+        var sampleRate = Tunables.WorkerRemoteVerifySampleRate.Value;
         return new RemoteJobsOptions
         {
             CurrentProtocol = current,
             MinProtocol = Math.Clamp(MinProtocol, 1, current),
-            LeaseSeconds = Math.Clamp(LeaseSeconds, 30, 900),
-            HeartbeatEverySeconds = Math.Clamp(HeartbeatEverySeconds, 5, 300),
-            NodeHeartbeatSeconds = Math.Clamp(NodeHeartbeatSeconds, 5, 300),
-            NodeStaleAfterSeconds = Math.Clamp(NodeStaleAfterSeconds, 15, 3600),
-            NodeOfflineAfterSeconds = Math.Clamp(NodeOfflineAfterSeconds, 60, 86400),
-            MaxAttempts = Math.Clamp(MaxAttempts, 1, 10),
-            ReleaseLimit = Math.Clamp(ReleaseLimit, 0, 50),
-            BackoffBaseSeconds = Math.Clamp(BackoffBaseSeconds, 1, 600),
-            BackoffMaxSeconds = Math.Clamp(BackoffMaxSeconds, 1, 3600),
-            BackoffJitterPercent = Math.Clamp(BackoffJitterPercent, 0, 100),
-            ReaperIntervalSeconds = Math.Clamp(ReaperIntervalSeconds, 5, 600),
-            ReaperBatch = Math.Clamp(ReaperBatch, 1, 1000),
-            FallbackAfterMinutes = Math.Clamp(FallbackAfterMinutes, 1, 1440),
-            FallbackHardAfterMinutes = Math.Clamp(FallbackHardAfterMinutes, 1, 10080),
-            JobRetentionDays = Math.Clamp(JobRetentionDays, 1, 3650),
-            DeferredResultRetentionDays = Math.Clamp(DeferredResultRetentionDays, 1, 365),
-            SpeakingJoinOutputTtlHours = Math.Clamp(SpeakingJoinOutputTtlHours, 1, 168),
-            AudioExtractOutputTtlHours = Math.Clamp(AudioExtractOutputTtlHours, 1, 720),
-            LiveClassChunkRunBudgetMinutes = Math.Clamp(LiveClassChunkRunBudgetMinutes, 1, 15),
-            IntegrityStrikeLimit = Math.Clamp(IntegrityStrikeLimit, 1, 100),
-            StrikeWindowMinutes = Math.Clamp(StrikeWindowMinutes, 1, 1440),
-            FairShareGate = FairShareGate,
-            ClaimRatePerMinute = Math.Clamp(ClaimRatePerMinute, 1, 6000),
-            TokenTtlDays = Math.Clamp(TokenTtlDays, 1, 365),
-            FleetTokenTtlDays = Math.Clamp(FleetTokenTtlDays, 1, 365),
-            TokenRotationGraceSeconds = Math.Clamp(TokenRotationGraceSeconds, 0, 86400),
-            FleetAllowedCidrs = FleetAllowedCidrs ?? [],
-            VerifySampleRate = double.IsNaN(VerifySampleRate) ? 0d : Math.Clamp(VerifySampleRate, 0d, 1d),
-            Kinds = Kinds ?? new Dictionary<string, RemoteKindOptions>(StringComparer.Ordinal),
+            LeaseSeconds = Math.Clamp(Tunables.WorkerRemoteLeaseSeconds.Value, 30, 900),
+            HeartbeatEverySeconds = Math.Clamp(Tunables.WorkerRemoteHeartbeatEverySeconds.Value, 5, 300),
+            NodeHeartbeatSeconds = Math.Clamp(Tunables.WorkerRemoteNodeHeartbeatSeconds.Value, 5, 300),
+            NodeStaleAfterSeconds = Math.Clamp(Tunables.WorkerRemoteNodeStaleAfterSeconds.Value, 15, 3600),
+            NodeOfflineAfterSeconds = Math.Clamp(Tunables.WorkerRemoteNodeOfflineAfterSeconds.Value, 60, 86400),
+            MaxAttempts = Math.Clamp(Tunables.WorkerRemoteMaxAttempts.Value, 1, 10),
+            ReleaseLimit = Math.Clamp(Tunables.WorkerRemoteReleaseLimit.Value, 0, 50),
+            BackoffBaseSeconds = Math.Clamp(Tunables.WorkerRemoteBackoffBaseSeconds.Value, 1, 600),
+            BackoffMaxSeconds = Math.Clamp(Tunables.WorkerRemoteBackoffMaxSeconds.Value, 1, 3600),
+            BackoffJitterPercent = Math.Clamp(Tunables.WorkerRemoteBackoffJitterPercent.Value, 0, 100),
+            ReaperIntervalSeconds = Math.Clamp(Tunables.WorkerRemoteReaperIntervalSeconds.Value, 5, 600),
+            ReaperBatch = Math.Clamp(Tunables.WorkerRemoteReaperBatch.Value, 1, 1000),
+            FallbackAfterMinutes = Math.Clamp(Tunables.WorkerRemoteFallbackAfterMinutes.Value, 1, 1440),
+            FallbackHardAfterMinutes = Math.Clamp(Tunables.WorkerRemoteFallbackHardAfterMinutes.Value, 1, 10080),
+            JobRetentionDays = Math.Clamp(Tunables.WorkerRemoteJobRetentionDays.Value, 1, 3650),
+            DeferredResultRetentionDays = Math.Clamp(Tunables.WorkerRemoteDeferredResultRetentionDays.Value, 1, 365),
+            SpeakingJoinOutputTtlHours = Math.Clamp(Tunables.WorkerRemoteSpeakingJoinTtlHours.Value, 1, 168),
+            AudioExtractOutputTtlHours = Math.Clamp(Tunables.WorkerRemoteAudioExtractTtlHours.Value, 1, 720),
+            LiveClassChunkRunBudgetMinutes = Math.Clamp(Tunables.WorkerRemoteLiveClassChunkBudgetMinutes.Value, 1, 15),
+            IntegrityStrikeLimit = Math.Clamp(Tunables.WorkerRemoteIntegrityStrikeLimit.Value, 1, 100),
+            StrikeWindowMinutes = Math.Clamp(Tunables.WorkerRemoteStrikeWindowMinutes.Value, 1, 1440),
+            FairShareGate = Tunables.WorkerRemoteFairShareGate.Value,
+            ClaimRatePerMinute = Math.Clamp(Tunables.WorkerRemoteClaimRatePerMinute.Value, 1, 6000),
+            TokenTtlDays = Math.Clamp(Tunables.WorkerRemoteTokenTtlDays.Value, 1, 365),
+            FleetTokenTtlDays = Math.Clamp(Tunables.WorkerRemoteFleetTokenTtlDays.Value, 1, 365),
+            TokenRotationGraceSeconds = Math.Clamp(Tunables.WorkerRemoteTokenRotationGraceSeconds.Value, 0, 86400),
+            FleetAllowedCidrs = Tunables.WorkerRemoteFleetAllowedCidrs.Value.ToArray(),
+            VerifySampleRate = double.IsNaN(sampleRate) ? 0d : Math.Clamp(sampleRate, 0d, 1d),
+            Kinds = WithEnginePins(Kinds ?? new Dictionary<string, RemoteKindOptions>(StringComparer.Ordinal)),
         };
+    }
+
+    /// <summary>The admin-pinned engine strings win over any configured per-kind pin; a blank tunable leaves the configured/computed one.</summary>
+    private static Dictionary<string, RemoteKindOptions> WithEnginePins(Dictionary<string, RemoteKindOptions> configured)
+    {
+        var merged = new Dictionary<string, RemoteKindOptions>(configured, StringComparer.Ordinal);
+        Pin(merged, "pdf.extract", Tunables.WorkerRemoteEnginePdfExtract.Value);
+        Pin(merged, "companion.index-prep", Tunables.WorkerRemoteEngineCompanionIndexPrep.Value);
+        Pin(merged, "media.audio-extract", Tunables.WorkerRemoteEngineAudioExtract.Value);
+        Pin(merged, "media.speaking-join", Tunables.WorkerRemoteEngineSpeakingJoin.Value);
+        return merged;
+    }
+
+    private static void Pin(Dictionary<string, RemoteKindOptions> map, string kind, string value)
+    {
+        if (!string.IsNullOrWhiteSpace(value)) map[kind] = new RemoteKindOptions { EngineVersion = value.Trim() };
     }
 }
 

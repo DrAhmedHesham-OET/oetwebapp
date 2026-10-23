@@ -21,7 +21,7 @@ public sealed class NotificationCampaignService(
     TimeProvider clock,
     ILogger<NotificationCampaignService> logger) : INotificationCampaignService
 {
-    internal const int RecipientBatchSize = 500;
+    internal static int RecipientBatchSize => OetLearner.Api.Services.TunableConfig.Tunables.NotifyCampaignRecipientBatch.Value;
 
     public async Task<NotificationCampaign> CreateAsync(string adminId, CreateCampaignRequest request, CancellationToken ct)
     {

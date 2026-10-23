@@ -35,7 +35,7 @@ public sealed class IpinfoIpIntelligenceService(
     ILogger<IpinfoIpIntelligenceService> logger) : IIpIntelligenceService
 {
     public const string HttpClientName = "IpinfoIpIntelligence";
-    private static readonly TimeSpan CacheDuration = TimeSpan.FromHours(1);
+    private static TimeSpan CacheDuration => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SecurityIpIntelligenceCacheMinutes.Value);
 
     public async Task<IpIntelligence?> LookupAsync(string? ipAddress, CancellationToken ct)
     {

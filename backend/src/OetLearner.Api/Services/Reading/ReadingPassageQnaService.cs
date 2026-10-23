@@ -6,6 +6,7 @@ using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Reading;
 
@@ -33,7 +34,7 @@ public sealed class ReadingPassageQnaService(
     ILogger<ReadingPassageQnaService>? logger = null)
     : IReadingPassageQnaService
 {
-    private const int SessionTurnCap = 50;
+    private static int SessionTurnCap => Tunables.ReadingQnaSessionTurnCap.Value;
     private const string PromptTemplateId = "reading.passage_qna.v1";
 
     public async Task<PassageQnaResponse> AskAsync(
@@ -158,8 +159,8 @@ public sealed class ReadingPassageQnaService(
                 FeatureCode = AiFeatureCodes.ReadingPassageQna,
                 PromptTemplateId = PromptTemplateId,
                 UserId = userId,
-                Temperature = 0.2,
-                MaxTokens = 700,
+                Temperature = Tunables.ReadingQnaTemperature.Value,
+                MaxTokens = Tunables.ReadingQnaMaxTokens.Value,
             }, ct);
             var reply = ParseReply(result.Completion);
             if (string.IsNullOrWhiteSpace(reply))

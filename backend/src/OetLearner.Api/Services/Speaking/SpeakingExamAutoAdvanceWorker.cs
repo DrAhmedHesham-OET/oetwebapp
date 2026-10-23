@@ -28,23 +28,24 @@ public sealed class SpeakingExamAutoAdvanceWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<SpeakingExamAutoAdvanceWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan SweepInterval = TimeSpan.FromSeconds(20);
-    private static readonly TimeSpan HoldSweepInterval = TimeSpan.FromHours(1);
+    // Admin-panel tunables (owner directive 2026-10-23), read on every loop iteration so a change applies live.
+    private static TimeSpan SweepInterval => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingExamSweepSeconds.Value);
+    private static TimeSpan HoldSweepInterval => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingCreditHoldSweepMinutes.Value);
 
     /// <summary>
     /// An overdue role-play is only finished this long after its hard stop. Older Active rows
     /// (abandoned before this sweep existed) are left alone: grading them all at once would flood
     /// the grader, and their credit holds are already refunded by the stale-hold sweep.
     /// </summary>
-    internal static readonly TimeSpan RolePlaySweepHorizon = TimeSpan.FromHours(12);
-    private const int RolePlaySweepBatch = 500;
+    internal static TimeSpan RolePlaySweepHorizon => TimeSpan.FromHours(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingRolePlaySweepHorizonHours.Value);
+    private static int RolePlaySweepBatch => OetLearner.Api.Services.TunableConfig.Tunables.SpeakingRolePlaySweepBatch.Value;
 
     /// <summary>
     /// How long past its hard stop a role-play that ended some other way is still swept for live
     /// OpenAI sessions: long enough to ride out a worker restart, short enough that a restart never
     /// re-hangs-up a whole day of role-plays.
     /// </summary>
-    internal static readonly TimeSpan HangUpHorizon = TimeSpan.FromMinutes(10);
+    internal static TimeSpan HangUpHorizon => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingHangUpHorizonMinutes.Value);
 
     // Session id -> when its hang-up was attempted, so the 20 s pass tries each role-play once.
     // ponytail: one attempt, in process. A failed hang-up is logged, not retried (retries in a slow

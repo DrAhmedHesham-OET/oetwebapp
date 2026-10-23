@@ -23,8 +23,7 @@ public sealed class SubscriptionAccountStateProvider(
     public const string SwitchPercentFlagKey = "subscription_pool_switch_percent";
     public const string DrainFlagPrefix = "subscription_account_drain:";
 
-    private const double DefaultSwitchPercent = 95;
-    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
+    private static TimeSpan ProbeTimeout => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiPoolProbeSeconds.Value);
 
     public async Task<SubscriptionAccountSample> SampleAsync(CancellationToken ct)
     {
@@ -58,7 +57,7 @@ public sealed class SubscriptionAccountStateProvider(
             .FirstOrDefault();
         var switchPercent = switchFlag is { Enabled: true } && switchFlag.RolloutPercentage is >= 50 and <= 100
             ? switchFlag.RolloutPercentage
-            : DefaultSwitchPercent;
+            : OetLearner.Api.Services.TunableConfig.Tunables.AiPoolSwitchPercent.Value;
 
         var accounts = new List<SubscriptionAccountInfo>(rows.Count);
         foreach (var row in rows)
@@ -73,7 +72,10 @@ public sealed class SubscriptionAccountStateProvider(
             accounts.Add(Unreachable(code, drained.Contains(code)));
         }
 
-        return new SubscriptionAccountSample(switchPercent, TimeSpan.FromMinutes(5), accounts);
+        return new SubscriptionAccountSample(
+            switchPercent,
+            TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.AiPoolCooldownFloorMinutes.Value),
+            accounts);
     }
 
     private async Task<SubscriptionAccountInfo> ReadAccountAsync(

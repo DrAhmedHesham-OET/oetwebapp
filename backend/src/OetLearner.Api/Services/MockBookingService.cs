@@ -18,8 +18,8 @@ namespace OetLearner.Api.Services;
 /// </summary>
 public sealed class MockBookingService
 {
-    public const int MaxReschedulesPerBooking = 2;
-    public const int MinLeadTimeHours = 12;
+    public static int MaxReschedulesPerBooking => OetLearner.Api.Services.TunableConfig.Tunables.EngagementMockMaxReschedules.Value;
+    public static int MinLeadTimeHours => OetLearner.Api.Services.TunableConfig.Tunables.EngagementMockMinLeadHours.Value;
 
     private readonly LearnerDbContext _db;
     private readonly IHubContext<MockLiveRoomHub> _liveRoomHub;

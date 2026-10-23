@@ -5,6 +5,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services;
 using OetLearner.Api.Services.Listening;
 using OetLearner.Api.Services.Reading;
+using OetLearner.Api.Services.TunableConfig;
 using OetLearner.Api.Services.Writing;
 
 namespace OetLearner.Api.Services.Content;
@@ -155,11 +156,11 @@ public sealed class ContentPaperService(
 {
     /// <summary>Upper bound on ids accepted by a single bulk call (mirrors the
     /// vocabulary bulk cap). Keeps one transaction from growing unbounded.</summary>
-    private const int BulkIdLimit = 2000;
+    private static int BulkIdLimit => Tunables.ContentBulkIdLimit.Value;
 
     /// <summary>Errors list cap so a huge failing batch doesn't bloat the
     /// response / audit detail.</summary>
-    private const int BulkErrorCap = 20;
+    private static int BulkErrorCap => Tunables.ContentBulkErrorCap.Value;
 
     private static readonly string[] BulkActions =
         ["archive", "publish", "unpublish", "submit-for-review", "approve-publish", "reject", "delete", "force-delete"];
@@ -542,7 +543,7 @@ public sealed class ContentPaperService(
                 .AsQueryable(),
             query);
         var page = Math.Max(1, query.Page);
-        var size = Math.Clamp(query.PageSize, 1, 200);
+        var size = Math.Clamp(query.PageSize, 1, Tunables.ContentPaperListMaxPageSize.Value);
         return await q
             .OrderByDescending(p => p.Priority)
             .ThenByDescending(p => p.UpdatedAt)

@@ -505,33 +505,34 @@ public sealed class SamiLiveRunService(
     /// <summary>The fixed first turn for questions that refer to "the last resource" in the same thread.</summary>
     internal const string FixedFirstPrompt = "Where do I find Reading practice?";
 
-    private const int MaxAnswerChars = 12_000;
+    // Admin tunables, area Sami: sami.live_run_*.
+    private static int MaxAnswerChars => OetLearner.Api.Services.TunableConfig.Tunables.SamiLiveRunMaxAnswerChars.Value;
     private const int MaxUsageRowsPerTurn = 12;
 
     /// <summary>A stuck turn is recorded as <c>timeout</c> and the run continues.</summary>
-    private static readonly TimeSpan TurnTimeout = TimeSpan.FromSeconds(180);
+    private static TimeSpan TurnTimeout => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SamiLiveRunTurnTimeoutSeconds.Value);
 
     /// <summary>
     /// How long past <see cref="TurnTimeout"/> the run waits for a provider that ignores cancellation
     /// before it abandons the call and records <c>timeout</c>.
     /// </summary>
-    private static readonly TimeSpan HangGrace = TimeSpan.FromSeconds(15);
+    private static TimeSpan HangGrace => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SamiLiveRunHangGraceSeconds.Value);
 
     /// <summary>A Started row without a Finished one inside this window blocks a second run (another instance).</summary>
-    private static readonly TimeSpan OpenRunLookback = TimeSpan.FromHours(6);
+    private static TimeSpan OpenRunLookback => TimeSpan.FromHours(OetLearner.Api.Services.TunableConfig.Tunables.SamiLiveRunOpenLookbackHours.Value);
 
     /// <summary>
     /// A live run writes a row at least every few minutes (a turn is at most 195 s, a trust item two of them).
     /// An open run with no row for this long was lost to a crash or a kill, so it no longer blocks a new run.
     /// </summary>
-    private static readonly TimeSpan OpenRunStaleAfter = TimeSpan.FromMinutes(20);
+    private static TimeSpan OpenRunStaleAfter => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SamiLiveRunStaleMinutes.Value);
 
     /// <summary>Mirrors <c>SamiIntentClassifier.InputRoute</c>: the trace tag of the matcher's model call.</summary>
     private const string ClassifierRoute = "sami-intent-classifier";
 
-    // Mirror SamiIntentClassifier.RateWindow / RateLimitPerWindow (private there): 8 calls per learner per 10 min.
-    private static readonly TimeSpan ClassifierRateWindow = TimeSpan.FromMinutes(10);
-    private const int ClassifierRateLimitPerWindow = 8;
+    // The classifier's own limits (admin tunables sami.classifier_rate_*; default 8 calls per learner per 10 min).
+    private static TimeSpan ClassifierRateWindow => SamiIntentClassifier.RateWindow;
+    private static int ClassifierRateLimitPerWindow => SamiIntentClassifier.RateLimitPerWindow;
 
     internal static readonly string[] WordingOrder = ["en", "ar", "mixed"];
 
@@ -1823,8 +1824,9 @@ public sealed class SamiLiveRunService(
         var (outcome, code) = Classify(failure, eventCode, answer, completed, learnerRows);
         var served = learnerRows.LastOrDefault(u => u.Outcome == AiCallOutcome.Success);
 
-        var truncated = answer.Length > MaxAnswerChars;
-        if (truncated) answer = answer[..MaxAnswerChars];
+        var maxAnswerChars = MaxAnswerChars;
+        var truncated = answer.Length > maxAnswerChars;
+        if (truncated) answer = answer[..maxAnswerChars];
 
         string handledBy;
         if (nav is null)

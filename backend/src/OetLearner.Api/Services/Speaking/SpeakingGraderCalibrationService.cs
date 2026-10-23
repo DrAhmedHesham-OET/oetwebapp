@@ -27,7 +27,7 @@ public sealed partial class SpeakingGraderCalibrationService(
     SpeakingAiAssessmentService? assessor = null)
 {
     /// <summary>How long a promoted performance's audio is kept (the privacy call recorded in the plan).</summary>
-    public static readonly TimeSpan CalibrationAudioRetention = TimeSpan.FromDays(365);
+    public static TimeSpan CalibrationAudioRetention => TimeSpan.FromDays(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingCalibrationAudioRetentionDays.Value);
 
     /// <summary>Run scopes: <see cref="ScopeCard"/> grades each marked single card with the card grader;
     /// <see cref="ScopeMock"/> grades each marked Full Mock with the combined grader (speaking.score.v3-combined).</summary>

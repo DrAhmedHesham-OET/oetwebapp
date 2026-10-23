@@ -9,6 +9,7 @@ using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Rulebook;
 using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.TunableConfig;
 using OetLearner.Api.Services.Writing.Configuration;
 
 namespace OetLearner.Api.Services.Writing;
@@ -63,9 +64,10 @@ public sealed class WritingOcrService(
     ILogger<WritingOcrService> logger) : IWritingOcrService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private const int MaxFileCount = 5;
-    private const long MaxFileBytes = 8L * 1024 * 1024;
-    private const long MaxJobBytes = 30L * 1024 * 1024;
+    // Admin tunables (area Writing, keys writing.ocr_*), read on every upload; defaults 5 images, 8 MB each, 30 MB per job.
+    private static int MaxFileCount => Tunables.WritingOcrMaxFiles.Value;
+    private static long MaxFileBytes => Tunables.WritingOcrMaxFileMb.Value * 1024L * 1024;
+    private static long MaxJobBytes => Tunables.WritingOcrMaxJobMb.Value * 1024L * 1024;
 
     public async Task<WritingOcrJobView> EnqueueAsync(string userId, Guid? submissionId, IReadOnlyList<string> imageUrls, CancellationToken ct)
     {
@@ -469,7 +471,7 @@ public sealed class WritingOcrService(
     {
         if (file.Length > MaxFileBytes)
         {
-            throw ApiException.Validation("writing_ocr_file_too_large", "Each OCR image must be 8 MB or smaller.");
+            throw ApiException.Validation("writing_ocr_file_too_large", $"Each OCR image must be {Tunables.WritingOcrMaxFileMb.Value} MB or smaller.");
         }
         var contentType = file.ContentType.Trim().ToLowerInvariant();
         if (contentType is not ("image/jpeg" or "image/png" or "image/webp"))

@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Ai;
 
@@ -26,8 +27,9 @@ public sealed record AiRetryClassification(
 /// </summary>
 public static class AiRetryPolicy
 {
-    public const int MaxProviderRetries = 3;
-    public const int MaxSchemaRepairRetries = 1;
+    // Admin tunables ai.max_provider_retries (default 3) and ai.max_schema_repair_retries (default 1).
+    public static int MaxProviderRetries => Tunables.AiMaxProviderRetries.Value;
+    public static int MaxSchemaRepairRetries => Tunables.AiMaxSchemaRepairRetries.Value;
 
     private static readonly Regex HttpStatusRegex = new(
         @"\bHTTP\s+(\d{3})\b",
@@ -188,7 +190,7 @@ public static class AiRetryPolicy
     /// <summary>Longest provider Retry-After the gateway will sleep through inside one call. A
     /// larger value (a quota window, a hostile or buggy upstream) must not pin a request thread
     /// for minutes; the retry then simply runs after this cap.</summary>
-    internal static readonly TimeSpan MaxHonouredRetryAfter = TimeSpan.FromSeconds(30);
+    internal static TimeSpan MaxHonouredRetryAfter => TimeSpan.FromSeconds(Tunables.AiRetryAfterCapSeconds.Value); // admin tunable ai.retry_after_cap_seconds (default 30)
 
     private static TimeSpan? TryGetRetryAfter(Exception exception)
     {

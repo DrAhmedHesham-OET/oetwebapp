@@ -54,10 +54,10 @@ public static class CompanionCalendarCapacity
     public const int WindowMinutes = (WindowEndHour - WindowStartHour) * 60;
 
     /// <summary>Busy minutes in the window at or above which the day is closed for study.</summary>
-    public const int ClosedDayBusyMinutes = 10 * 60;
+    public static int ClosedDayBusyMinutes => OetLearner.Api.Services.TunableConfig.Tunables.SamiCalendarClosedDayBusyMinutes.Value;
 
     /// <summary>Busy minutes at or above which the declared capacity is halved.</summary>
-    public const int LongDayBusyMinutes = 7 * 60;
+    public static int LongDayBusyMinutes => OetLearner.Api.Services.TunableConfig.Tunables.SamiCalendarLongDayBusyMinutes.Value;
 
     public static int Apply(int declaredMinutes, int busyMinutes)
     {
@@ -139,10 +139,10 @@ public sealed class CompanionCalendarService(
     ];
 
     /// <summary>Days ahead of today whose busy time is read; later dates plan on declared availability.</summary>
-    private const int HorizonDays = 14;
+    private static int HorizonDays => OetLearner.Api.Services.TunableConfig.Tunables.SamiCalendarHorizonDays.Value;
 
-    private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan CacheFailureFor = TimeSpan.FromMinutes(2);
+    private static TimeSpan CacheFor => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SamiCalendarCacheMinutes.Value);
+    private static TimeSpan CacheFailureFor => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SamiCalendarFailureCacheMinutes.Value);
 
     private readonly IDataProtector _stateProtector =
         dataProtectionProvider.CreateProtector("Companion.CalendarOAuthState.v1");
@@ -367,7 +367,7 @@ public sealed class CompanionCalendarService(
     private const string UserProperty = "oetUserId";
 
     /// <summary>Local hour of day a planned session is placed at when pushed.</summary>
-    private const int SessionHour = 18;
+    private static int SessionHour => OetLearner.Api.Services.TunableConfig.Tunables.SamiCalendarSessionHour.Value;
 
     public async Task<CompanionCalendarSyncResult> SyncAsync(string userId, int days, CancellationToken ct)
     {

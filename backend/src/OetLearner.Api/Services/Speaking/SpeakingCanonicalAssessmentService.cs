@@ -79,7 +79,7 @@ public sealed class SpeakingCanonicalAssessmentService(
 
     /// <summary>How long an assessment may wait for a recorder-fallback
     /// transcript before it is reported as failed.</summary>
-    private static readonly TimeSpan TranscriptWait = TimeSpan.FromHours(1);
+    private static TimeSpan TranscriptWait => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingCanonicalTranscriptWaitMinutes.Value);
 
     public string ComputeIdentityHash(
         string sessionId,

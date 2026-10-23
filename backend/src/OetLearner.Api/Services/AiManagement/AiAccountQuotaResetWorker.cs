@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.AiManagement;
 
@@ -20,7 +21,7 @@ public sealed class AiAccountQuotaResetWorker(
     TimeProvider clock,
     ILogger<AiAccountQuotaResetWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
+    private static TimeSpan Interval => TimeSpan.FromMinutes(Tunables.WorkerAiAccountQuotaResetMinutes.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

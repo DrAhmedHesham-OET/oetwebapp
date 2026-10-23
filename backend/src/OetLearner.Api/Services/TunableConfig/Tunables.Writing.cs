@@ -1,0 +1,436 @@
+namespace OetLearner.Api.Services.TunableConfig;
+
+/// <summary>
+/// Writing grading, review, model-answer, cron and paper tunables (backlog WR-01..WR-08, WR-11..WR-13). Every default equals the
+/// value the code used before this file existed. WR-09 (15-minute result-release window) and WR-10 (unrestricted accounts) are
+/// owner decisions and are deliberately NOT here. Model/provider text values are pins only: the saved AI pipeline order
+/// (AiPipelineStages) still decides which route serves a grade, and Claude Max is never switched off by any value here.
+/// </summary>
+public static partial class Tunables
+{
+    private const string AreaWriting = "Writing";
+
+    // ---- WR-01: grade chain (WritingGradeChainOptions now reads these) ------------------------------------------------------
+
+    public static readonly Tunable<int> WritingGradeL1AttemptSeconds = Int(
+        "writing.grade_l1_attempt_seconds", AreaWriting, "Grade attempt time: Claude Max route",
+        "Time one grading attempt may take on the Claude Max subscription route before it is cancelled and the run moves on (legacy fixed plan).",
+        420, 20, 1500, "seconds");
+
+    public static readonly Tunable<int> WritingGradeL2AttemptSeconds = Int(
+        "writing.grade_l2_attempt_seconds", AreaWriting, "Grade attempt time: paid API route",
+        "Time the single grading attempt may take on the paid Anthropic API route (legacy fixed plan).",
+        150, 20, 1500, "seconds");
+
+    public static readonly Tunable<int> WritingGradeL3AttemptSeconds = Int(
+        "writing.grade_l3_attempt_seconds", AreaWriting, "Grade attempt time: Codex route",
+        "Time one grading attempt may take on the Codex subscription route (legacy fixed plan).",
+        420, 20, 1500, "seconds");
+
+    public static readonly Tunable<int> WritingGradeChainDeadlineSeconds = Int(
+        "writing.grade_chain_deadline_seconds", AreaWriting, "Grade run deadline",
+        "Total time one grading run (all routes together) may take before it gives up. Keep it below the 25-minute stale-claim lease (1500 seconds).",
+        1200, 60, 1440, "seconds");
+
+    public static readonly Tunable<int> WritingGradeMaxAutoRetries = Int(
+        "writing.grade_max_auto_retries", AreaWriting, "Automatic grade re-queues",
+        "How many times a letter is automatically re-queued after a retryable grading failure before it shows as failed. 0 = never re-queue.",
+        4, 0, 20, "times");
+
+    public static readonly Tunable<IReadOnlyList<string>> WritingGradeBackoffMinutes = Csv(
+        "writing.grade_backoff_minutes", AreaWriting, "Grade re-queue waits",
+        "Whole minutes to wait before automatic re-queue number 1, 2, 3 ... as a comma-separated list. The last value repeats. Example: 2,5,15,30.",
+        "2,5,15,30");
+
+    public static readonly Tunable<int> WritingReviewAttempts = Int(
+        "writing.review_attempts", AreaWriting, "Reviewer attempts per pass",
+        "Attempts per secondary-review pass on a Codex account (a quota or sign-in refusal skips the second attempt).",
+        2, 1, 5, "attempts");
+
+    public static readonly Tunable<int> WritingReviewAttemptSeconds = Int(
+        "writing.review_attempt_seconds", AreaWriting, "Reviewer attempt time",
+        "Time one reviewer attempt may take when the saved reviewer step does not set its own budget.",
+        240, 20, 1500, "seconds");
+
+    public static readonly Tunable<int> WritingReviewDeadlineSeconds = Int(
+        "writing.review_deadline_seconds", AreaWriting, "Reviewer pass deadline",
+        "Ceiling for ONE secondary-review pass. The time left in the claim lease can only lower it.",
+        600, 30, 1500, "seconds");
+
+    public static readonly Tunable<int> WritingReviewLeaseMarginSeconds = Int(
+        "writing.review_lease_margin_seconds", AreaWriting, "Reviewer lease margin",
+        "Safety margin kept clear of the 25-minute stale-claim lease so the recovery sweep never reclaims a live review.",
+        90, 0, 600, "seconds");
+
+    public static readonly Tunable<int> WritingReviewMaxHolds = Int(
+        "writing.review_max_holds", AreaWriting, "Reviewer outage holds",
+        "How many times a reviewer outage may re-queue (hold) a letter. After that the letter completes on its primary result, flagged for a tutor. 0 = the first failed review already falls back.",
+        2, 0, 10, "times");
+
+    public static readonly Tunable<int> WritingReviewGiveUpMinutes = Int(
+        "writing.review_give_up_minutes", AreaWriting, "Reviewer give-up time",
+        "Minutes after submission past which a failed review no longer holds the letter (the 15-minute release window is near).",
+        9, 1, 14, "minutes");
+
+    public static readonly Tunable<int> WritingPriorityAgingMinutes = Int(
+        "writing.priority_aging_minutes", AreaWriting, "Priority lane aging",
+        "While a priority-lane letter waits, a standard letter due for at least this long is served in the same class (oldest first). 0 = strict priority. It never makes a letter due earlier.",
+        10, 0, 120, "minutes");
+
+    public static readonly Tunable<int> WritingDuplicateSubmitWindowMinutes = Int(
+        "writing.duplicate_submit_window_minutes", AreaWriting, "Duplicate submission window",
+        "An identical letter (same learner, task and mode) submitted again inside this window is treated as the same grading attempt (double taps, browser retries).",
+        10, 1, 120, "minutes");
+
+    // ---- WR-02: reviewer policy numbers (WritingReviewOptions now reads these) -----------------------------------------------
+
+    public static readonly Tunable<int> WritingReviewEnhancedThreshold = Int(
+        "writing.review_enhanced_threshold", AreaWriting, "Enhanced verification score",
+        "Reported /500 score at or above which the reviewer's enhanced (high-score) verification runs.",
+        OetScoring.WritingEnhancedVerificationScaled, 100, 500, "/500");
+
+    public static readonly Tunable<int> WritingReviewMaxCriterionDelta = Int(
+        "writing.review_max_criterion_delta", AreaWriting, "Reviewer criterion move cap",
+        "Largest move of one criterion score the reviewer may make in one pass.",
+        2, 0, 7, "points");
+
+    public static readonly Tunable<int> WritingReviewMaxScaledDelta = Int(
+        "writing.review_max_scaled_delta", AreaWriting, "Reviewer /500 move cap",
+        "Largest move of the /500 estimate in one reviewer pass.",
+        60, 0, 500, "/500 points");
+
+    public static readonly Tunable<int> WritingReviewMaxScaledDeltaRawMoves = Int(
+        "writing.review_max_scaled_delta_raw_moves", AreaWriting, "Reviewer /500 move cap when raw moves",
+        "The same cap when the raw total moved by 3 or more.",
+        100, 0, 500, "/500 points");
+
+    public static readonly Tunable<int> WritingReviewScaledPerRawPoint = Int(
+        "writing.review_scaled_per_raw_point", AreaWriting, "Corridor slope",
+        "Reviewer consistency corridor: /500 points per raw-total point.",
+        10, 1, 50, "/500 points");
+
+    public static readonly Tunable<int> WritingReviewCorridorLowerOffset = Int(
+        "writing.review_corridor_lower_offset", AreaWriting, "Corridor lower offset",
+        "A reviewer-changed /500 score must be at least slope x raw + this offset.",
+        20, 0, 300, "/500 points");
+
+    public static readonly Tunable<int> WritingReviewCorridorUpperOffset = Int(
+        "writing.review_corridor_upper_offset", AreaWriting, "Corridor upper offset",
+        "A reviewer-changed /500 score must be at most slope x raw + this offset.",
+        100, 0, 500, "/500 points");
+
+    public static readonly Tunable<int> WritingReviewCorridorOpenFromRaw = Int(
+        "writing.review_corridor_open_from_raw", AreaWriting, "Corridor open from raw",
+        "From this raw total upwards the corridor is open above.",
+        36, 0, 38, "raw points");
+
+    public static readonly Tunable<int> WritingReviewEnhanced400MinPurpose = Int(
+        "writing.review_enhanced_min_purpose", AreaWriting, "Enhanced check: minimum Purpose",
+        "Enhanced (400+) checklist: Purpose must score at least this (0-3).",
+        2, 0, 3, "points");
+
+    public static readonly Tunable<int> WritingReviewEnhanced400MinOther = Int(
+        "writing.review_enhanced_min_other", AreaWriting, "Enhanced check: minimum other criteria",
+        "Enhanced (400+) checklist: every other criterion must score at least this (0-7).",
+        5, 0, 7, "points");
+
+    public static readonly Tunable<int> WritingReviewEnhanced400MaxMinorFindings = Int(
+        "writing.review_enhanced_max_minor", AreaWriting, "Enhanced check: minor findings",
+        "Enhanced (400+) checklist: at most this many surviving scored minor findings.",
+        5, 0, 50, "findings");
+
+    public static readonly Tunable<int> WritingReviewMaxAddedFindings = Int(
+        "writing.review_max_added_findings", AreaWriting, "Reviewer added findings",
+        "Findings the reviewer may add (false negatives of the primary grade) in one pass.",
+        5, 0, 20, "findings");
+
+    public static readonly Tunable<int> WritingReviewMaxEnhancedRounds = Int(
+        "writing.review_max_enhanced_rounds", AreaWriting, "Enhanced rounds",
+        "Enhanced passes after which a still-failing 400+ is published as recalibrated and flagged for a tutor.",
+        2, 0, 5, "rounds");
+
+    // ---- WR-03: the reviewer call -------------------------------------------------------------------------------------------
+
+    public static readonly Tunable<double> WritingReviewTemperature = Decimal(
+        "writing.review_temperature", AreaWriting, "Reviewer temperature",
+        "Sampling temperature of the secondary reviewer call.",
+        0.1, 0, 1);
+
+    public static readonly Tunable<int> WritingReviewMaxTokens = Int(
+        "writing.review_max_tokens", AreaWriting, "Reviewer reply size",
+        "Output tokens the reviewer reply may use (a size for the reply, not a usage quota).",
+        12000, 1000, 64000, "tokens");
+
+    public static readonly Tunable<string> WritingReviewCodexModelFallback = Text(
+        "writing.review_codex_model", AreaWriting, "Reviewer Codex model (fallback)",
+        "Model id used for a reviewer Codex step that names no model of its own. The saved reviewer order still wins when it names a model.",
+        "gpt-6.1-sol");
+
+    public static readonly Tunable<string> WritingReviewApiModelFallback = Text(
+        "writing.review_api_model", AreaWriting, "Reviewer API model (fallback)",
+        "Model id used for the reviewer's paid API fallback step when the saved reviewer order names no model.",
+        "claude-opus-5-5");
+
+    // ---- WR-04: the evaluation (grade) call ---------------------------------------------------------------------------------
+
+    public static readonly Tunable<double> WritingGradeTemperature = Decimal(
+        "writing.grade_temperature", AreaWriting, "Grade temperature",
+        "Sampling temperature of the Writing grade call (also the legacy attempt-based grading path).",
+        0.2, 0, 1);
+
+    public static readonly Tunable<int> WritingGradeMaxTokens = Int(
+        "writing.grade_max_tokens", AreaWriting, "Grade reply size",
+        "Output tokens the grade reply may use. The reply (findings, six criteria, scores) must fit or it truncates mid-JSON, so keep it generous. A size for the reply, not a usage quota.",
+        16000, 4000, 128000, "tokens");
+
+    public static readonly Tunable<string> WritingGradeModelLabelFallback = Text(
+        "writing.grade_model_label", AreaWriting, "Grade model label (fallback)",
+        "Model name recorded on a grade when the provider reports no model. Display only.",
+        "claude-sonnet-5");
+
+    // ---- WR-05: Model Answer generator and semantic validator pins ---------------------------------------------------------
+
+    public static readonly Tunable<string> WritingModelAnswerProvider = Text(
+        "writing.model_answer_provider", AreaWriting, "Model Answer provider",
+        "Provider code the Model Answer generator is pinned to. Changing it changes who is paid for Model Answer generation.",
+        "anthropic");
+
+    public static readonly Tunable<string> WritingModelAnswerModel = Text(
+        "writing.model_answer_model", AreaWriting, "Model Answer model",
+        "Model id the Model Answer generator is pinned to.",
+        "claude-sonnet-5");
+
+    public static readonly Tunable<string> WritingModelAnswerEffort = Choice(
+        "writing.model_answer_effort", AreaWriting, "Model Answer thinking effort",
+        "Thinking effort of the Model Answer generator. 'max' once produced no answer because thinking used the whole reply budget: raise the reply size first.",
+        "high", ["low", "medium", "high", "xhigh", "max"]);
+
+    public static readonly Tunable<int> WritingModelAnswerMaxTokens = Int(
+        "writing.model_answer_max_tokens", AreaWriting, "Model Answer reply size",
+        "Output tokens (thinking plus answer) the Model Answer generator may use per call.",
+        64000, 4000, 128000, "tokens");
+
+    public static readonly Tunable<double> WritingModelAnswerTemperature = Decimal(
+        "writing.model_answer_temperature", AreaWriting, "Model Answer temperature",
+        "Sampling temperature of the Model Answer generator.",
+        0.1, 0, 1);
+
+    public static readonly Tunable<string> WritingModelAnswerValidatorProvider = Text(
+        "writing.model_answer_validator_provider", AreaWriting, "Semantic validator provider",
+        "Provider code the Model Answer semantic validator is pinned to.",
+        "anthropic");
+
+    public static readonly Tunable<string> WritingModelAnswerValidatorModel = Text(
+        "writing.model_answer_validator_model", AreaWriting, "Semantic validator model",
+        "Model id the Model Answer semantic validator is pinned to.",
+        "claude-sonnet-5");
+
+    public static readonly Tunable<string> WritingModelAnswerValidatorEffort = Choice(
+        "writing.model_answer_validator_effort", AreaWriting, "Semantic validator thinking effort",
+        "Thinking effort of the Model Answer semantic validator.",
+        "high", ["low", "medium", "high", "xhigh", "max"]);
+
+    public static readonly Tunable<int> WritingModelAnswerValidatorMaxTokens = Int(
+        "writing.model_answer_validator_max_tokens", AreaWriting, "Semantic validator reply size",
+        "Output tokens (thinking plus verdict) the semantic validator may use per call.",
+        16000, 2000, 128000, "tokens");
+
+    public static readonly Tunable<double> WritingModelAnswerValidatorTemperature = Decimal(
+        "writing.model_answer_validator_temperature", AreaWriting, "Semantic validator temperature",
+        "Sampling temperature of the Model Answer semantic validator (0 = most deterministic).",
+        0, 0, 1);
+
+    // ---- WR-06 / WR-07: temperatures of the Writing V2 AI calls and the other Writing AI calls -------------------------------
+    // (The prompt-template registry holds model and size metadata that no call site reads, so only the temperature each call
+    // site really sends is exposed.)
+
+    public static readonly Tunable<double> WritingRewriteTemperature = Decimal(
+        "writing.rewrite_temperature", AreaWriting, "Rewrite temperature",
+        "Sampling temperature of the letter rewrite tool.", 0.7, 0, 1);
+
+    public static readonly Tunable<double> WritingParaphraseTemperature = Decimal(
+        "writing.paraphrase_temperature", AreaWriting, "Paraphrase temperature",
+        "Sampling temperature of the paraphrase tool.", 0.7, 0, 1);
+
+    public static readonly Tunable<double> WritingAskTemperature = Decimal(
+        "writing.ask_temperature", AreaWriting, "Ask-the-tutor temperature",
+        "Sampling temperature of the Writing ask tool.", 0.2, 0, 1);
+
+    public static readonly Tunable<double> WritingOutlineTemperature = Decimal(
+        "writing.outline_temperature", AreaWriting, "Outline temperature",
+        "Sampling temperature of the outline tool.", 0.2, 0, 1);
+
+    public static readonly Tunable<double> WritingScenarioGenerateTemperature = Decimal(
+        "writing.scenario_generate_temperature", AreaWriting, "Scenario generator temperature",
+        "Sampling temperature of the Writing scenario generator.", 0.7, 0, 1);
+
+    public static readonly Tunable<double> WritingCoachTemperature = Decimal(
+        "writing.coach_temperature", AreaWriting, "Coach temperature",
+        "Sampling temperature of the live coach hints, guided steps and compare calls.", 0.2, 0, 1);
+
+    public static readonly Tunable<double> WritingCoachSuggestTemperature = Decimal(
+        "writing.coach_suggest_temperature", AreaWriting, "Coach suggestion temperature",
+        "Sampling temperature of the coach suggestion call.", 0.3, 0, 1);
+
+    public static readonly Tunable<double> WritingCanonDetectTemperature = Decimal(
+        "writing.canon_detect_temperature", AreaWriting, "Canon detector temperature",
+        "Sampling temperature of the canon-rule detection call.", 0.2, 0, 1);
+
+    public static readonly Tunable<double> WritingCalibrationGradeTemperature = Decimal(
+        "writing.calibration_grade_temperature", AreaWriting, "Calibration grade temperature",
+        "Sampling temperature of the calibration letter grade call.", 0.1, 0, 1);
+
+    public static readonly Tunable<double> WritingDraftTemperature = Decimal(
+        "writing.draft_temperature", AreaWriting, "Admin draft temperature",
+        "Sampling temperature of the admin Writing draft assistant.", 0.4, 0, 1);
+
+    public static readonly Tunable<double> WritingModelAnswerFeedbackTemperature = Decimal(
+        "writing.model_answer_feedback_temperature", AreaWriting, "Learner model answer temperature",
+        "Sampling temperature of the per-submission learning model answer.", 0.1, 0, 1);
+
+    public static readonly Tunable<int> WritingModelAnswerFeedbackMaxTokens = Int(
+        "writing.model_answer_feedback_max_tokens", AreaWriting, "Learner model answer reply size",
+        "Output tokens the per-submission learning model answer may use.", 1800, 200, 16000, "tokens");
+
+    public static readonly Tunable<int> WritingPaperReadMaxTokens = Int(
+        "writing.paper_read_max_tokens", AreaWriting, "Paper second-read reply size",
+        "Output tokens the paper handwriting second read may use per page.", 4000, 500, 32000, "tokens");
+
+    public static readonly Tunable<string> WritingPaperReadModelFallback = Text(
+        "writing.paper_read_model", AreaWriting, "Paper second-read model (fallback)",
+        "Model id used when the second-read provider row has no default model of its own.", "gemini-3.5-flash");
+
+    // ---- WR-08: Writing crons (the interval is read on every loop, so a change applies without a restart) --------------------
+
+    public static readonly Tunable<int> WritingGradingSweepSeconds = Int(
+        "writing.grading_sweep_seconds", AreaWriting, "Grading sweep interval",
+        "How often the batch grading sweep looks for due, stale or re-queued letters.", 60, 10, 3600, "seconds");
+
+    public static readonly Tunable<int> WritingGradingSweepBatchSize = Int(
+        "writing.grading_sweep_batch_size", AreaWriting, "Grading sweep batch size",
+        "Letters graded per sweep tick (graders run one after another).", 5, 1, 50, "letters");
+
+    public static readonly Tunable<int> WritingExpressGraceMinutes = Int(
+        "writing.express_grace_minutes", AreaWriting, "Express grading grace",
+        "An express letter whose detached grade never started is picked up by the sweep after this long.", 2, 1, 30, "minutes");
+
+    public static readonly Tunable<int> WritingDailyPlanHourUtc = Int(
+        "writing.daily_plan_hour_utc", AreaWriting, "Daily plan hour",
+        "UTC hour at which the daily plan cron generates the next-day plans.", 2, 0, 23, "hour (UTC)");
+
+    public static readonly Tunable<int> WritingDailyPlanActiveDays = Int(
+        "writing.daily_plan_active_days", AreaWriting, "Daily plan active window",
+        "A learner counts as active for the daily plan if their Writing profile changed within this many days.", 7, 1, 90, "days");
+
+    public static readonly Tunable<int> WritingReadinessHourUtc = Int(
+        "writing.readiness_hour_utc", AreaWriting, "Readiness cron hour",
+        "UTC hour at which readiness is computed for recently active learners.", 3, 0, 23, "hour (UTC)");
+
+    public static readonly Tunable<int> WritingReadinessLookbackDays = Int(
+        "writing.readiness_lookback_days", AreaWriting, "Readiness lookback",
+        "Readiness is computed for learners who submitted a letter within this many days.", 30, 1, 365, "days");
+
+    public static readonly Tunable<int> WritingAnalyticsHourUtc = Int(
+        "writing.analytics_hour_utc", AreaWriting, "Analytics cron hour",
+        "UTC hour at which the analytics aggregation cron runs.", 4, 0, 23, "hour (UTC)");
+
+    public static readonly Tunable<int> WritingAnalyticsLookbackDays = Int(
+        "writing.analytics_lookback_days", AreaWriting, "Analytics lookback",
+        "Analytics are aggregated for learners who submitted a letter within this many days.", 30, 1, 365, "days");
+
+    public static readonly Tunable<int> WritingDraftCleanupHourUtc = Int(
+        "writing.draft_cleanup_hour_utc", AreaWriting, "Draft cleanup hour",
+        "UTC hour at which expired Writing drafts are removed (the cron acts in the first 35 minutes of that hour).", 4, 0, 23, "hour (UTC)");
+
+    public static readonly Tunable<int> WritingDraftKeepShortDays = Int(
+        "writing.draft_keep_short_days", AreaWriting, "Spent draft retention",
+        "Submitted drafts and empty legacy drafts are removed this many days after their last save.", 30, 1, 365, "days");
+
+    public static readonly Tunable<int> WritingDraftKeepLongDays = Int(
+        "writing.draft_keep_long_days", AreaWriting, "Active draft retention",
+        "An active draft with text (work the learner can still resume) is kept this many days after its last save.", 180, 1, 730, "days");
+
+    public static readonly Tunable<int> WritingTutorQueueAlertMinutes = Int(
+        "writing.tutor_queue_alert_minutes", AreaWriting, "Tutor queue alert interval",
+        "How often the tutor queue depth and oldest-wait alert check runs.", 60, 5, 1440, "minutes");
+
+    public static readonly Tunable<int> WritingContentAuditMinutes = Int(
+        "writing.content_audit_minutes", AreaWriting, "Content audit interval",
+        "How often recently changed Writing content is scanned. The scan looks back over the same span.", 60, 5, 1440, "minutes");
+
+    // ---- WR-11: Paper-Based workers ------------------------------------------------------------------------------------------
+
+    public static readonly Tunable<int> WritingPaperSweepSeconds = Int(
+        "writing.paper_sweep_seconds", AreaWriting, "Paper processing sweep interval",
+        "How often the paper processing sweep picks up stalled, delayed or never-started attempts.", 60, 10, 3600, "seconds");
+
+    public static readonly Tunable<int> WritingPaperSweepBatchSize = Int(
+        "writing.paper_sweep_batch_size", AreaWriting, "Paper sweep batch size",
+        "Paper attempts processed per sweep tick.", 5, 1, 50, "attempts");
+
+    public static readonly Tunable<int> WritingPaperExpireLookbackHours = Int(
+        "writing.paper_expire_lookback_hours", AreaWriting, "Paper expiry minimum age",
+        "An unfinished paper attempt is considered for expiry only once its reading phase started at least this long ago.", 2, 1, 72, "hours");
+
+    public static readonly Tunable<int> WritingPaperExpireBatchSize = Int(
+        "writing.paper_expire_batch_size", AreaWriting, "Paper expiry batch size",
+        "Unfinished paper attempts checked for expiry per sweep tick.", 200, 10, 2000, "attempts");
+
+    public static readonly Tunable<int> WritingPaperRetentionSweepHours = Int(
+        "writing.paper_retention_sweep_hours", AreaWriting, "Paper page retention sweep interval",
+        "How often stored original page files past the retention window are deleted.", 6, 1, 168, "hours");
+
+    public static readonly Tunable<int> WritingPaperRetentionBatchSize = Int(
+        "writing.paper_retention_batch_size", AreaWriting, "Paper page retention batch size",
+        "Original page files deleted per retention sweep.", 200, 10, 2000, "pages");
+
+    public static readonly Tunable<int> WritingPaperClaimLeaseMinutes = Int(
+        "writing.paper_claim_lease_minutes", AreaWriting, "Paper processing claim lease",
+        "A paper attempt claimed longer than this ago is presumed orphaned (the worker died) and is picked up again.", 10, 2, 120, "minutes");
+
+    public static readonly Tunable<int> WritingPaperMaxProcessAttempts = Int(
+        "writing.paper_max_process_attempts", AreaWriting, "Paper processing attempts",
+        "Transient failures after which a paper attempt is marked unable (no credit is used).", 8, 1, 30, "attempts");
+
+    public static readonly Tunable<int> WritingPaperRetryBaseSeconds = Int(
+        "writing.paper_retry_base_seconds", AreaWriting, "Paper retry first wait",
+        "Wait before the first paper retry; each further retry doubles it up to the cap.", 30, 5, 3600, "seconds");
+
+    public static readonly Tunable<int> WritingPaperRetryCapSeconds = Int(
+        "writing.paper_retry_cap_seconds", AreaWriting, "Paper retry longest wait",
+        "Longest wait between paper retries.", 1800, 30, 86400, "seconds");
+
+    // ---- WR-12: subscription usage gauge (display only; sidecar URLs are infrastructure and stay in configuration) -----------
+
+    public static readonly Tunable<double> WritingClaudeWeeklyTokenEstimate = Decimal(
+        "writing.claude_weekly_token_estimate", AreaWriting, "Claude Max weekly token estimate",
+        "Denominator of the legacy Claude Max weekly gauge when the sidecar reports none. Display only: it never limits, routes or blocks anything. 0 = unknown.",
+        0, 0, 1_000_000_000_000, "tokens");
+
+    public static readonly Tunable<int> WritingQuotaPollMinutes = Int(
+        "writing.quota_poll_minutes", AreaWriting, "Subscription gauge refresh",
+        "How often the Claude and Codex usage gauges read their sidecar.", 5, 1, 120, "minutes");
+
+    public static readonly Tunable<int> WritingQuotaPollTimeoutSeconds = Int(
+        "writing.quota_poll_timeout_seconds", AreaWriting, "Subscription gauge timeout",
+        "Time a sidecar usage read may take before the gauge shows unknown.", 8, 1, 60, "seconds");
+
+    // ---- WR-13: Writing OCR upload caps -------------------------------------------------------------------------------------
+
+    public static readonly Tunable<int> WritingOcrMaxFiles = Int(
+        "writing.ocr_max_files", AreaWriting, "OCR images per job",
+        "Most images one handwriting OCR job may contain.", 5, 1, 20, "images");
+
+    public static readonly Tunable<int> WritingOcrMaxFileMb = Int(
+        "writing.ocr_max_file_mb", AreaWriting, "OCR image size",
+        "Largest single image accepted for handwriting OCR.", 8, 1, 50, "MB");
+
+    public static readonly Tunable<int> WritingOcrMaxJobMb = Int(
+        "writing.ocr_max_job_mb", AreaWriting, "OCR job size",
+        "Largest total of all images in one handwriting OCR job.", 30, 1, 200, "MB");
+
+    public static readonly Tunable<int> WritingOcrRequestLimitMb = Int(
+        "writing.ocr_request_limit_mb", AreaWriting, "OCR upload request limit",
+        "Largest HTTP upload body the OCR endpoint accepts. Keep it at least the OCR job size. Applies after the next restart.",
+        30, 1, 200, "MB", restartRequired: true);
+}

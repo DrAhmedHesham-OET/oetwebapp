@@ -41,8 +41,14 @@ public sealed class CodexReviewerPermit : IDisposable
 /// </summary>
 public sealed class CodexReviewerGate
 {
-    public static CodexReviewerGate Default { get; } = new(capacity: 3, maxQueueWaitSeconds: 45);
+    // The shared gate reads its limits from the admin tunables (ai.reviewer_max_concurrency, default 3, and
+    // ai.reviewer_queue_wait_seconds, default 45) on every use, so a change applies live without a restart.
+    public static CodexReviewerGate Default { get; } = new(
+        () => OetLearner.Api.Services.TunableConfig.Tunables.AiReviewerMaxConcurrency.Value,
+        () => OetLearner.Api.Services.TunableConfig.Tunables.AiReviewerQueueWaitSeconds.Value);
 
+    private readonly Func<int>? _capacityProvider;
+    private readonly Func<int>? _queueWaitSecondsProvider;
     private readonly object _lock = new();
     private readonly Queue<Waiter> _waiters = new();
     // Priority-lane waiters (Package 32 / OET Mastery): always dequeued before _waiters, FIFO among themselves.
@@ -59,11 +65,22 @@ public sealed class CodexReviewerGate
         _metrics = metrics ?? ReviewerQueueMetrics.Instance;
     }
 
-    public int Capacity => _capacity;
+    private CodexReviewerGate(Func<int> capacity, Func<int> maxQueueWaitSeconds)
+    {
+        _capacityProvider = capacity;
+        _queueWaitSecondsProvider = maxQueueWaitSeconds;
+        _capacity = 3;
+        _maxQueueWait = TimeSpan.FromSeconds(45);
+        _metrics = ReviewerQueueMetrics.Instance;
+    }
 
-    public TimeSpan MaxQueueWait => _maxQueueWait;
+    public int Capacity => _capacityProvider is null ? _capacity : Math.Max(1, _capacityProvider());
 
-    public int MaxQueueWaitSeconds => (int)_maxQueueWait.TotalSeconds;
+    public TimeSpan MaxQueueWait => _queueWaitSecondsProvider is null
+        ? _maxQueueWait
+        : TimeSpan.FromSeconds(Math.Max(1, _queueWaitSecondsProvider()));
+
+    public int MaxQueueWaitSeconds => (int)MaxQueueWait.TotalSeconds;
 
     /// <summary>Atomically updates capacity and queue-wait (startup configuration; not a hot path).</summary>
     public void Configure(int capacity, int maxQueueWaitSeconds)
@@ -82,10 +99,11 @@ public sealed class CodexReviewerGate
     {
         var waiter = new Waiter(assessmentType, assessmentId);
         var acquiredAt = DateTimeOffset.UtcNow;
+        var maxQueueWait = MaxQueueWait;
         lock (_lock)
         {
             _metrics.JobArrived(assessmentType);
-            if (_inFlight < _capacity)
+            if (_inFlight < Capacity)
             {
                 _inFlight++;
                 waiter.Granted = true;
@@ -103,7 +121,7 @@ public sealed class CodexReviewerGate
             return new CodexReviewerPermit(this, assessmentType);
         }
 
-        using var timeout = new CancellationTokenSource(_maxQueueWait);
+        using var timeout = new CancellationTokenSource(maxQueueWait);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
         try
         {
@@ -129,7 +147,7 @@ public sealed class CodexReviewerGate
             if (timeout.IsCancellationRequested)
             {
                 throw new ReviewerCapacitySaturatedException(
-                    $"No Codex review slot for {assessmentType} job {assessmentId} within {_maxQueueWait.TotalSeconds:0}s; API fallback applies.");
+                    $"No Codex review slot for {assessmentType} job {assessmentId} within {maxQueueWait.TotalSeconds:0}s; API fallback applies.");
             }
 
             throw;
@@ -149,7 +167,9 @@ public sealed class CodexReviewerGate
     {
         // Transfer the slot to the next live waiter: the priority class first, then the standard class (FIFO inside
         // each), or free it. A cancelled/expired waiter is skipped in both queues.
-        var next = DequeueLive(_priorityWaiters) ?? DequeueLive(_waiters);
+        // When the admin lowered the capacity below the in-flight count, the slot is freed instead of handed on.
+        var capacity = Capacity;
+        var next = _inFlight <= capacity ? DequeueLive(_priorityWaiters) ?? DequeueLive(_waiters) : null;
 
         if (next is null)
         {
@@ -159,6 +179,14 @@ public sealed class CodexReviewerGate
         {
             next.Granted = true;
             next.Tcs.TrySetResult(true);
+        }
+
+        // When the admin raised the capacity while jobs were queued, start the extra waiters now.
+        while (_inFlight < capacity && (DequeueLive(_priorityWaiters) ?? DequeueLive(_waiters)) is { } extra)
+        {
+            _inFlight++;
+            extra.Granted = true;
+            extra.Tcs.TrySetResult(true);
         }
 
         if (countFinished) _metrics.JobFinished(assessmentType);

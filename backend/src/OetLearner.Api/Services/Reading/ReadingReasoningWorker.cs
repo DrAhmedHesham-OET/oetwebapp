@@ -1,4 +1,5 @@
 using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Reading;
 
@@ -14,9 +15,10 @@ public sealed class ReadingReasoningWorker(
     IConfiguration configuration,
     ILogger<ReadingReasoningWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan BusyDelay = TimeSpan.FromMinutes(2);
-    private static readonly TimeSpan IdleDelay = TimeSpan.FromMinutes(45);
-    private static readonly TimeSpan FailureDelay = TimeSpan.FromMinutes(20);
+    // Read on every loop iteration, so an admin change applies live.
+    private static TimeSpan BusyDelay => TimeSpan.FromMinutes(Tunables.ReadingReasoningBusyMinutes.Value);
+    private static TimeSpan IdleDelay => TimeSpan.FromMinutes(Tunables.ReadingReasoningIdleMinutes.Value);
+    private static TimeSpan FailureDelay => TimeSpan.FromMinutes(Tunables.ReadingReasoningFailureMinutes.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

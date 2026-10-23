@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Planner;
 
@@ -25,11 +26,11 @@ public sealed class StudyPlanReminderWorker(
     TimeProvider clock,
     ILogger<StudyPlanReminderWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
-    private const int MaxLearnersPerTick = 500;
-    private const int MorningLocalHour = 8;     // local 08:00–09:00 window
-    private const int EveningLocalHour = 20;    // local 20:00–21:00 window
-    private const int DueRemindLocalHour = 16;  // local 16:00 reminder if today's items still open
+    private static TimeSpan Interval => TimeSpan.FromMinutes(Tunables.NotifyStudyPlanTickMinutes.Value);
+    private static int MaxLearnersPerTick => Tunables.NotifyStudyPlanMaxLearnersPerTick.Value;
+    private static int MorningLocalHour => Tunables.NotifyStudyPlanMorningHour.Value;     // local hour window (default 08:00-09:00)
+    private static int EveningLocalHour => Tunables.NotifyStudyPlanEveningHour.Value;     // local hour window (default 20:00-21:00)
+    private static int DueRemindLocalHour => Tunables.NotifyStudyPlanDueHour.Value;       // local reminder if today's items still open (default 16:00)
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

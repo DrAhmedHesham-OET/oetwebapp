@@ -60,10 +60,10 @@ public sealed class CompanionDocumentIndexer(
     /// Documents already indexed and unchanged cost nothing, so successive runs
     /// walk through the backlog.
     /// </summary>
-    private const int MaxDocumentsPerRun = 200;
+    private static int MaxDocumentsPerRun => OetLearner.Api.Services.TunableConfig.Tunables.SamiDocumentIndexMaxPerRun.Value;
 
     /// <summary>How long a file that produced no chunks is deferred behind the rest of the backlog (per process).</summary>
-    private static readonly TimeSpan FailureBackoff = TimeSpan.FromHours(1);
+    private static TimeSpan FailureBackoff => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SamiIndexFailureBackoffMinutes.Value);
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> RecentFailures = new(StringComparer.Ordinal);
 

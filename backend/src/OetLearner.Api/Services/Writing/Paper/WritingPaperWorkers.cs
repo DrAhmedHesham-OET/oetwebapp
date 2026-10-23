@@ -3,6 +3,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.TunableConfig;
 using OetLearner.Api.Services.Writing.Crons;
 
 namespace OetLearner.Api.Services.Writing.Paper;
@@ -19,7 +20,7 @@ public sealed class WritingPaperProcessingCron(
     IRuntimeSettingsProvider settingsProvider,
     ILogger<WritingPaperProcessingCron> logger) : WritingCronBase(scopeFactory, clock, settingsProvider, logger)
 {
-    protected override TimeSpan Interval => TimeSpan.FromMinutes(1);
+    protected override TimeSpan Interval => TimeSpan.FromSeconds(Tunables.WritingPaperSweepSeconds.Value);
 
     protected override async Task RunOnceAsync(CancellationToken ct)
     {
@@ -29,7 +30,7 @@ public sealed class WritingPaperProcessingCron(
         using (var scope = ScopeFactory.CreateScope())
         {
             var processing = scope.ServiceProvider.GetRequiredService<IWritingPaperProcessingService>();
-            due = (await processing.DueAttemptIdsAsync(5, ct)).ToList();
+            due = (await processing.DueAttemptIdsAsync(Tunables.WritingPaperSweepBatchSize.Value, ct)).ToList();
         }
 
         foreach (var id in due)
@@ -64,11 +65,11 @@ public sealed class WritingPaperProcessingCron(
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
         var settings = await scope.ServiceProvider.GetRequiredService<IWritingPaperSettingsService>().GetAsync(ct);
         var now = Clock.GetUtcNow();
-        var cutoff = now.AddHours(-2);
+        var cutoff = now.AddHours(-Tunables.WritingPaperExpireLookbackHours.Value);
         var candidates = await db.WritingPaperAttempts
             .Where(a => a.Status == WritingPaperStatuses.InProgress && a.ReadingStartedAt < cutoff)
             .OrderBy(a => a.ReadingStartedAt)
-            .Take(200)
+            .Take(Tunables.WritingPaperExpireBatchSize.Value)
             .ToListAsync(ct);
         var changed = false;
         foreach (var attempt in candidates)
@@ -94,8 +95,9 @@ public sealed class WritingPaperRetentionWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<WritingPaperRetentionWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan SweepInterval = TimeSpan.FromHours(6);
-    private const int BatchSize = 200;
+    // Admin tunables (area Writing): the interval is read on every loop and the batch on every sweep, so changes apply live.
+    private static TimeSpan SweepInterval => TimeSpan.FromHours(Tunables.WritingPaperRetentionSweepHours.Value);
+    private static int BatchSize => Tunables.WritingPaperRetentionBatchSize.Value;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

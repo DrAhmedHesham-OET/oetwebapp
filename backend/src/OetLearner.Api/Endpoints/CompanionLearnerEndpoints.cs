@@ -1143,7 +1143,8 @@ public static class CompanionLearnerEndpoints
 
     private static string ResolvePersona(IConfiguration configuration)
     {
-        var configured = configuration[CompanionPromptComposer.PersonaSettingKey];
+        // The persona name is the admin tunable sami.persona_name; the parameter is kept so callers stay unchanged.
+        var configured = OetLearner.Api.Services.TunableConfig.Tunables.SamiPersonaName.Value;
         return string.IsNullOrWhiteSpace(configured)
             ? CompanionPromptComposer.DefaultPersona
             : configured.Trim();

@@ -77,7 +77,7 @@ public sealed partial class NotificationService(
     IWebHostEnvironment environment,
     ILogger<NotificationService> logger)
 {
-    private const int MaxPageSize = 100;
+    private static int MaxPageSize => OetLearner.Api.Services.TunableConfig.Tunables.NotifyFeedMaxPageSize.Value;
     private const int MaxFrequencyCapLimit = 10000;
     private static readonly NotificationDeliveryStatus[] FrequencyCapCountedStatuses =
     [
@@ -285,13 +285,13 @@ public sealed partial class NotificationService(
         {
             return await query
                 .OrderByDescending(item => item.CreatedAt)
-                .Take(500)
+                .Take(OetLearner.Api.Services.TunableConfig.Tunables.NotifyFeedMaxItems.Value)
                 .ToListAsync(ct);
         }
 
         return (await query.ToListAsync(ct))
             .OrderByDescending(item => item.CreatedAt)
-            .Take(500)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.NotifyFeedMaxItems.Value)
             .ToList();
     }
 

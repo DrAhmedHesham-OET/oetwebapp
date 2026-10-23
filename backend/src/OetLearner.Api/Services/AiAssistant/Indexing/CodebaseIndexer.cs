@@ -46,13 +46,11 @@ public sealed class CodebaseIndexer : ICodebaseIndexer
         "android", "ios", "capacitor-web", "tools", "ops", "agents",
     };
 
-    private static readonly HashSet<string> SkippedDirectories = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "node_modules", ".git", "dist", "coverage", ".next", "bin", "obj",
-        ".vs", ".idea", "wwwroot", "Migrations"
-    };
+    // Admin-editable (Admin > Settings > All backend tunables); the defaults are the original list.
+    private static HashSet<string> SkippedDirectories => new(
+        OetLearner.Api.Services.TunableConfig.Tunables.AiIndexSkippedDirectories.Value, StringComparer.OrdinalIgnoreCase);
 
-    private const int FileBatchSize = 10;
+    private static int FileBatchSize => OetLearner.Api.Services.TunableConfig.Tunables.AiIndexFileBatchSize.Value;
 
     // In-memory progress tracking
     private volatile bool _isRunning;
@@ -112,11 +110,12 @@ public sealed class CodebaseIndexer : ICodebaseIndexer
             _totalFiles = files.Count;
             _logger.LogInformation("Starting full codebase indexing: {Count} files found.", files.Count);
 
-            for (int i = 0; i < files.Count; i += FileBatchSize)
+            var fileBatchSize = FileBatchSize; // fixed for the whole pass so an admin edit cannot skip or repeat files
+            for (int i = 0; i < files.Count; i += fileBatchSize)
             {
                 ct.ThrowIfCancellationRequested();
 
-                var batch = files.Skip(i).Take(FileBatchSize).ToList();
+                var batch = files.Skip(i).Take(fileBatchSize).ToList();
                 await IndexBatchAsync(batch, repoRoot, ct);
                 _indexedFiles += batch.Count;
             }
@@ -282,6 +281,8 @@ public sealed class CodebaseIndexer : ICodebaseIndexer
     private List<string> DiscoverFiles(string rootPath)
     {
         var files = new List<string>();
+        var skippedDirectories = SkippedDirectories;
+        var maxFileBytes = OetLearner.Api.Services.TunableConfig.Tunables.AiIndexMaxFileKb.Value * 1024L;
 
         try
         {
@@ -294,7 +295,7 @@ public sealed class CodebaseIndexer : ICodebaseIndexer
                 // Check if any segment of the path is a skipped directory
                 var relativePath = Path.GetRelativePath(rootPath, file);
                 var segments = relativePath.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                if (segments.Any(s => SkippedDirectories.Contains(s)))
+                if (segments.Any(s => skippedDirectories.Contains(s)))
                     continue;
 
                 // The admin chatbot has full codebase access: index the whole
@@ -302,9 +303,9 @@ public sealed class CodebaseIndexer : ICodebaseIndexer
                 if (segments.Length == 0 || !SupportedRootPrefixes.Contains(segments[0]))
                     continue;
 
-                // Skip very large files (> 100KB)
+                // Skip very large files (default > 100KB)
                 var fileInfo = new FileInfo(file);
-                if (fileInfo.Length > 100 * 1024)
+                if (fileInfo.Length > maxFileBytes)
                     continue;
 
                 files.Add(file);

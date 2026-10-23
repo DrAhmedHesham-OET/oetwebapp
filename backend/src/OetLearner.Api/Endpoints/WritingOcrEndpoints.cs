@@ -1,11 +1,14 @@
 using Microsoft.AspNetCore.Mvc;
+using OetLearner.Api.Services.TunableConfig;
 using OetLearner.Api.Services.Writing;
 
 namespace OetLearner.Api.Endpoints;
 
 public static class WritingOcrEndpoints
 {
-    private const long MaxOcrRequestBytes = 30L * 1024 * 1024;
+    // Admin tunable writing.ocr_request_limit_mb (default 30 MB). The endpoint metadata is built once at startup, so a change
+    // applies after the next restart.
+    private static long MaxOcrRequestBytes => Tunables.WritingOcrRequestLimitMb.Value * 1024L * 1024;
 
     public static IEndpointRouteBuilder MapWritingOcrEndpoints(this IEndpointRouteBuilder app)
     {

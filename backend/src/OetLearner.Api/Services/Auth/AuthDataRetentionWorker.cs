@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Security;
 using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Auth;
 
@@ -32,14 +33,14 @@ public sealed class AuthDataRetentionWorker(
     ILogger<AuthDataRetentionWorker> logger) : BackgroundService
 {
     /// <summary>Keep expired OTPs around for 30 days before deletion.</summary>
-    public static readonly TimeSpan OtpRetention = TimeSpan.FromDays(30);
+    public static TimeSpan OtpRetention => TimeSpan.FromDays(Tunables.WorkerAuthOtpRetentionDays.Value);
 
     /// <summary>Keep revoked refresh tokens around for 14 days so reuse
     /// detection still flags replayed tokens during the grace period.</summary>
-    public static readonly TimeSpan RevokedRefreshRetention = TimeSpan.FromDays(14);
+    public static TimeSpan RevokedRefreshRetention => TimeSpan.FromDays(Tunables.WorkerAuthRevokedRefreshRetentionDays.Value);
 
-    private const int BatchSize = 500;
-    private static readonly TimeSpan SweepInterval = TimeSpan.FromHours(12);
+    private static int BatchSize => Tunables.WorkerAuthRetentionBatchSize.Value;
+    private static TimeSpan SweepInterval => TimeSpan.FromHours(Tunables.WorkerAuthRetentionSweepHours.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

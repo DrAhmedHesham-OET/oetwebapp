@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiPipeline;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.AiReporting;
 
@@ -15,11 +16,11 @@ public sealed partial class AiMonitoringService
 
     // A single review is "abnormal" at 250k tokens, or once there are 10+ reviews, at 50k+ tokens and 2.5x the
     // window's median. Relative on purpose: a steady ~100k review is the baseline, a sudden 3x is the signal.
-    private const long AbnormalAbsoluteTokens = 250_000;
-    private const long AbnormalMinTokens = 50_000;
-    private const double AbnormalMedianMultiple = 2.5;
-    public const string AbnormalRuleText =
-        "A review is flagged abnormal at 250,000 tokens, or (with 10+ reviews of its type in the window) at 50,000+ tokens and 2.5x that type's median.";
+    private static long AbnormalAbsoluteTokens => Tunables.AiMonitorAbnormalTokens.Value;
+    private static long AbnormalMinTokens => Tunables.AiMonitorAbnormalMinTokens.Value;
+    private static double AbnormalMedianMultiple => Tunables.AiMonitorAbnormalMedianMultiple.Value;
+    public static string AbnormalRuleText =>
+        $"A review is flagged abnormal at {AbnormalAbsoluteTokens:N0} tokens, or (with {Tunables.AiMonitorMinSamples.Value}+ reviews of its type in the window) at {AbnormalMinTokens:N0}+ tokens and {AbnormalMedianMultiple:0.#}x that type's median.";
 
     private sealed record ReviewRow(
         DateTimeOffset At, string FeatureCode, string ProviderId, int PromptTokens, int CompletionTokens,
@@ -50,7 +51,7 @@ public sealed partial class AiMonitoringService
         // so one shared median would flag every normal Writing review. Failed reviews record 0 tokens and are left out,
         // otherwise a failing account drags the median to 0 and every real review looks abnormal.
         var medians = rows.Where(r => r.Total > 0).GroupBy(r => r.FeatureCode, StringComparer.Ordinal)
-            .Where(g => g.Count() >= 10)
+            .Where(g => g.Count() >= Tunables.AiMonitorMinSamples.Value)
             .ToDictionary(g => g.Key, g => g.Select(x => x.Total).OrderBy(x => x).ElementAt(g.Count() / 2), StringComparer.Ordinal);
         bool IsAbnormal(ReviewRow r) => r.Total >= AbnormalAbsoluteTokens
             || (medians.TryGetValue(r.FeatureCode, out var median)
@@ -104,7 +105,7 @@ public sealed partial class AiMonitoringService
         // reviews differ by an order of magnitude, so a change in their mix must not look like a surge).
         if (window != "all" && start != DateTimeOffset.MinValue && rows.Count >= 5)
         {
-            var baselineStart = start.AddDays(-7);
+            var baselineStart = start.AddDays(-Tunables.AiMonitorBaselineDays.Value);
             var baselineRows = await db.AiUsageRecords.AsNoTracking()
                 .Where(r => ReviewerCodes.Contains(r.FeatureCode) && r.CreatedAt >= baselineStart && r.CreatedAt < start
                     && r.Outcome == AiCallOutcome.Success)
@@ -118,10 +119,10 @@ public sealed partial class AiMonitoringService
                 if (now.Count < 5 || before.Count < 5) continue;
                 var avgNow = now.Average();
                 var avgBefore = before.Average();
-                if (avgNow >= AbnormalMinTokens && avgNow >= 2 * avgBefore)
+                if (avgNow >= AbnormalMinTokens && avgNow >= Tunables.AiMonitorCostSpikeMultiple.Value * avgBefore)
                 {
                     alerts.Add(new MonitoringAlert($"reviewer_tokens_surge:{type}", "warning", "Reviewer tokens per review surged",
-                        $"{type}: average {avgNow:N0} tokens per review in {window} against {avgBefore:N0} over the previous 7 days.", ReviewerRoute));
+                        $"{type}: average {avgNow:N0} tokens per review in {window} against {avgBefore:N0} over the previous {Tunables.AiMonitorBaselineDays.Value} days.", ReviewerRoute));
                 }
             }
         }
@@ -134,9 +135,9 @@ public sealed partial class AiMonitoringService
             {
                 var snapshot = await codexQuota.GetSnapshotAsync(ct);
                 allowances.Add(new ReviewerAllowanceLine("ChatGPT/Codex subscription", snapshot.UtilizationPct, snapshot.Source, snapshot.WeekStartedAt));
-                if (snapshot.UtilizationPct is { } used && used >= 75.0)
+                if (snapshot.UtilizationPct is { } used && used >= Tunables.AiMonitorAllowanceWarnPct.Value)
                 {
-                    alerts.Add(new MonitoringAlert("reviewer_allowance_high", used >= 90.0 ? "critical" : "warning",
+                    alerts.Add(new MonitoringAlert("reviewer_allowance_high", used >= Tunables.AiMonitorAllowanceCriticalPct.Value ? "critical" : "warning",
                         "Reviewer subscription allowance high",
                         $"The Codex reviewer subscription is at {used:0.#}% of its measurable weekly window (source: {snapshot.Source}).",
                         ReviewerRoute));

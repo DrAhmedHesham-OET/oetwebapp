@@ -39,8 +39,9 @@ public sealed class GrammarEntitlementService(
     LearnerDbContext db,
     IEffectiveEntitlementResolver entitlementResolver) : IGrammarEntitlementService
 {
-    public const int FreeTierWeeklyLimit = 3;
-    public const int WindowDays = 7;
+    // Admin tunables billing.free_grammar_lessons_per_window (3) and billing.free_grammar_window_days (7).
+    public static int FreeTierWeeklyLimit => OetLearner.Api.Services.TunableConfig.Tunables.BillingFreeGrammarLessonsPerWindow.Value;
+    public static int WindowDays => OetLearner.Api.Services.TunableConfig.Tunables.BillingFreeGrammarWindowDays.Value;
 
     public async Task<GrammarEntitlement> CheckAsync(string? userId, CancellationToken ct)
     {

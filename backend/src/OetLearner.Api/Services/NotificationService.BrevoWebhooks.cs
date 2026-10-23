@@ -189,7 +189,7 @@ public sealed partial class NotificationService
                     attempt.AuthAccountId == authAccountId
                     && attempt.Channel == NotificationChannel.Email
                     && attempt.Status == NotificationDeliveryStatus.Sent
-                    && attempt.AttemptedAt >= now.AddHours(-24))
+                    && attempt.AttemptedAt >= now.AddHours(-OetLearner.Api.Services.TunableConfig.Tunables.NotifyEmailWebhookFallbackHours.Value))
                 .OrderByDescending(attempt => attempt.AttemptedAt)
                 .FirstOrDefaultAsync(ct);
         }

@@ -18,7 +18,7 @@ public static class SpeakingCreditSettlement
     /// <summary>Holds older than this with no graded result are treated as
     /// abandoned and refunded. Long enough for a learner to retry a failed
     /// grading on the same day.</summary>
-    public static readonly TimeSpan AbandonAfter = TimeSpan.FromHours(24);
+    public static TimeSpan AbandonAfter => TimeSpan.FromHours(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingCreditAbandonHours.Value);
 
     public static string PracticeReference(string sessionId) => $"practice:{sessionId}";
 

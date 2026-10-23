@@ -8,8 +8,9 @@ namespace OetLearner.Api.Services.Placement.Engine;
 /// </summary>
 public sealed class PlacementAudioCatalogWorker : BackgroundService
 {
-    private static readonly TimeSpan InitialDelay = TimeSpan.FromSeconds(20);
-    private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(5);
+    // Admin-panel tunables (owner directive 2026-10-23), read on every loop iteration so a change applies live.
+    private static TimeSpan InitialDelay => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.PlacementAudioCatalogInitialSeconds.Value);
+    private static TimeSpan RefreshInterval => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementAudioCatalogRefreshMinutes.Value);
 
     private readonly PlacementAudioCatalog _catalog;
     private readonly ILogger<PlacementAudioCatalogWorker> _logger;

@@ -100,7 +100,7 @@ public sealed class CompanionVoiceService(
     /// reading it, and a two-minute synthesis is a slow, expensive way to
     /// deliver a list.
     /// </summary>
-    private const int MaxSpokenChars = 1500;
+    private static int MaxSpokenChars => OetLearner.Api.Services.TunableConfig.Tunables.SamiVoiceMaxSpokenChars.Value;
 
     public async Task<CompanionVoiceTranscript> TranscribeAsync(
         byte[] audio,
@@ -164,12 +164,12 @@ public sealed class CompanionVoiceService(
     }
 
     /// <summary>A word below this probability is read back, not trusted.</summary>
-    private const double UncertainWordThreshold = 0.5;
+    private static double UncertainWordThreshold => OetLearner.Api.Services.TunableConfig.Tunables.SamiVoiceUncertainWordThreshold.Value;
 
     /// <summary>A number or date is held to a stricter bar: a misheard digit changes the fact.</summary>
-    private const double UncertainNumberThreshold = 0.7;
+    private static double UncertainNumberThreshold => OetLearner.Api.Services.TunableConfig.Tunables.SamiVoiceUncertainNumberThreshold.Value;
 
-    private const int MaxUncertainWords = 8;
+    private static int MaxUncertainWords => OetLearner.Api.Services.TunableConfig.Tunables.SamiVoiceMaxUncertainWords.Value;
 
     internal static IReadOnlyList<string>? FindUncertainWords(IReadOnlyList<ConversationWordConfidence>? words)
     {
@@ -230,7 +230,8 @@ public sealed class CompanionVoiceService(
     {
         if (risks is null) return words;
         var all = (words ?? Array.Empty<string>()).Concat(risks).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        return all.Count > MaxUncertainWords ? all.Take(MaxUncertainWords).ToList() : all;
+        var maxUncertain = MaxUncertainWords;
+        return all.Count > maxUncertain ? all.Take(maxUncertain).ToList() : all;
     }
 
     public async Task<CompanionVoiceReply> SpeakAsync(string text, string locale, CancellationToken ct)
@@ -240,7 +241,8 @@ public sealed class CompanionVoiceService(
             return new CompanionVoiceReply(false, [], string.Empty, 0, "empty_text");
         }
 
-        var spoken = text.Length > MaxSpokenChars ? text[..MaxSpokenChars] : text;
+        var maxSpoken = MaxSpokenChars;
+        var spoken = text.Length > maxSpoken ? text[..maxSpoken] : text;
 
         try
         {

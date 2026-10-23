@@ -105,7 +105,7 @@ public sealed class OwnerAgentUnlockService(
     private const int PayloadVersion = 1;
 
     /// <summary>The configured (clamped) fixed unlock lifetime.</summary>
-    public TimeSpan Lifetime => options.Value.UnlockLifetime;
+    public TimeSpan Lifetime => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SecurityOwnerAgentUnlockMinutes.Value);
 
     private readonly ITimeLimitedDataProtector _protector =
         dataProtectionProvider.CreateProtector(Purpose).ToTimeLimitedDataProtector();

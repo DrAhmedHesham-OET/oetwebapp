@@ -23,11 +23,12 @@ public sealed class OpenCodeResponsesProvider(IHttpClientFactory httpClientFacto
 {
     public string Name => "opencode-responses";
 
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(100);
+    // Same admin tunables as the OpenCode chat path (ai.opencode_call_timeout_seconds / ai.opencode_min_output_tokens).
+    private static TimeSpan Timeout => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiOpenCodeCallTimeoutSeconds.Value);
 
     /// <summary>Reasoning models spend part of <c>max_output_tokens</c> thinking; the floor matches the
     /// OpenCode chat path so an answer survives the thinking budget.</summary>
-    private const int MinOutputTokens = 16384;
+    private static int MinOutputTokens => OetLearner.Api.Services.TunableConfig.Tunables.AiOpenCodeMinOutputTokens.Value;
 
     public async Task<AiProviderCompletion> CompleteAsync(AiProviderRequest request, CancellationToken ct)
     {

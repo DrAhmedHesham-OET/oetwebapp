@@ -22,8 +22,8 @@ public sealed class AnswerKeyReportService(
 
     // The hint is computed on read and never stored (no schema change). Cached briefly so
     // refreshing the queue does not re-spend a Jev call; a failed attempt backs off even shorter.
-    private static readonly TimeSpan TriageCacheTtl = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan TriageFailureTtl = TimeSpan.FromMinutes(2);
+    private static TimeSpan TriageCacheTtl => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.WorkerAnswerKeyTriageCacheMinutes.Value);
+    private static TimeSpan TriageFailureTtl => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.WorkerAnswerKeyTriageFailureMinutes.Value);
     private const int TriageCandidateLimit = 25;
 
     private static readonly HashSet<string> Assessments = new(StringComparer.OrdinalIgnoreCase)

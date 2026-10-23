@@ -23,7 +23,8 @@ public sealed class AiRawResponseStore(
     LearnerDbContext db,
     IDataProtectionProvider dataProtection) : IAiRawResponseStore
 {
-    public static readonly TimeSpan RetentionWindow = TimeSpan.FromDays(7);
+    /// <summary>How long a captured raw provider response is kept (admin tunable, default 7 days).</summary>
+    public static TimeSpan RetentionWindow => TimeSpan.FromDays(OetLearner.Api.Services.TunableConfig.Tunables.AiRawResponseRetentionDays.Value);
     private readonly IDataProtector _protector = dataProtection.CreateProtector("AiRawResponse.v1");
 
     public async Task CaptureAsync(

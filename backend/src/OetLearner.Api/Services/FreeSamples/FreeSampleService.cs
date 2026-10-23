@@ -26,7 +26,7 @@ public sealed record FreeSampleOffer(
     int SuccessfulCount,
     string? LastResultRoute,
     string? LastSubmissionId,
-    int Limit = FreeSampleService.SuccessLimit)
+    int Limit)
 {
     public int Remaining => Math.Max(0, Limit - SuccessfulCount);
 }
@@ -73,9 +73,10 @@ public sealed class FreeSampleService(LearnerDbContext db) : IFreeSampleService
     public const string Writing = "writing";
     public const string Speaking = "speaking";
 
-    /// <summary>Successful results per learner per subtest (owner addendum 23 Sep 2026).</summary>
-    public const int SuccessLimit = 2;
-    public const int SpeakingSuccessLimit = 1;
+    /// <summary>Successful results per learner per subtest (owner addendum 23 Sep 2026); admin tunables
+    /// <c>billing.free_writing_results</c> (2) and <c>billing.free_speaking_results</c> (1).</summary>
+    public static int SuccessLimit => OetLearner.Api.Services.TunableConfig.Tunables.BillingFreeWritingResults.Value;
+    public static int SpeakingSuccessLimit => OetLearner.Api.Services.TunableConfig.Tunables.BillingFreeSpeakingResults.Value;
 
     public static int SuccessLimitFor(string subtest)
         => subtest == Speaking ? SpeakingSuccessLimit : SuccessLimit;

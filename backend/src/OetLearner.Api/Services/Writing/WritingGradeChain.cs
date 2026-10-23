@@ -1,43 +1,56 @@
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.AiManagement;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
-/// <summary>Bound from <c>Writing:GradeChain</c>. Seconds unless named otherwise.</summary>
+/// <summary>
+/// Grade-chain budgets. Every value is an admin tunable (Admin &gt; Settings &gt; All backend tunables, area Writing), read live on each
+/// use; the former <c>Writing:GradeChain</c> configuration section is no longer read. Seconds unless named otherwise.
+/// </summary>
 public sealed class WritingGradeChainOptions
 {
     public const string SectionName = "Writing:GradeChain";
 
     /// <summary>Per attempt on the Claude Max subscription (live p90 is ~85 s; the lane can queue).</summary>
-    public int L1AttemptSeconds { get; set; } = 420;
+    public int L1AttemptSeconds => Tunables.WritingGradeL1AttemptSeconds.Value;
 
     /// <summary>The one attempt on the Anthropic API.</summary>
-    public int L2AttemptSeconds { get; set; } = 150;
+    public int L2AttemptSeconds => Tunables.WritingGradeL2AttemptSeconds.Value;
 
     /// <summary>Per attempt on the Codex subscription.</summary>
-    public int L3AttemptSeconds { get; set; } = 420;
+    public int L3AttemptSeconds => Tunables.WritingGradeL3AttemptSeconds.Value;
 
     /// <summary>Whole-run budget; kept below <see cref="WritingGradeTimings.StaleClaimLease"/>.</summary>
-    public int ChainDeadlineSeconds { get; set; } = 1200;
+    public int ChainDeadlineSeconds => Tunables.WritingGradeChainDeadlineSeconds.Value;
 
     /// <summary>Automatic re-queues after a retryable failure before the row reads <c>failed</c>; 0 = never.</summary>
-    public int MaxAutoRetries { get; set; } = 4;
+    public int MaxAutoRetries => Tunables.WritingGradeMaxAutoRetries.Value;
 
     /// <summary>Wait before re-queue N (the last value repeats).</summary>
-    public int[] BackoffMinutes { get; set; } = [2, 5, 15, 30];
+    public int[] BackoffMinutes => ParseBackoff(Tunables.WritingGradeBackoffMinutes.Value);
+
+    private static int[] ParseBackoff(IReadOnlyList<string> items)
+    {
+        var steps = items
+            .Select(x => int.TryParse(x, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : -1)
+            .Where(n => n >= 0)
+            .ToArray();
+        return steps.Length > 0 ? steps : [2, 5, 15, 30];
+    }
 
     /// <summary>Attempts per secondary-review pass on the Codex subscription (typed quota/auth skips the second).</summary>
-    public int ReviewAttempts { get; set; } = 2;
+    public int ReviewAttempts => Tunables.WritingReviewAttempts.Value;
 
     /// <summary>Per attempt of a secondary-review pass (the Codex sidecar is one serial lane).</summary>
-    public int ReviewAttemptSeconds { get; set; } = 240;
+    public int ReviewAttemptSeconds => Tunables.WritingReviewAttemptSeconds.Value;
 
     /// <summary>Ceiling for ONE review pass; the stage budget (lease minus margin) can only lower it.</summary>
-    public int ReviewDeadlineSeconds { get; set; } = 600;
+    public int ReviewDeadlineSeconds => Tunables.WritingReviewDeadlineSeconds.Value;
 
     /// <summary>Kept clear of <see cref="WritingGradeTimings.StaleClaimLease"/> so the cron never reclaims a live review.</summary>
-    public int ReviewLeaseMarginSeconds { get; set; } = 90;
+    public int ReviewLeaseMarginSeconds => Tunables.WritingReviewLeaseMarginSeconds.Value;
 
     /// <summary>
     /// A reviewer outage holds (re-queues) a letter at most this many times; the next failed review completes the letter on
@@ -45,10 +58,10 @@ public sealed class WritingGradeChainOptions
     /// never leave a letter Queued). It also bounds the whole review stage: a letter that has been re-queued MORE than this many
     /// times skips the review stage entirely. 0 = the first failed review already falls back.
     /// </summary>
-    public int ReviewMaxHolds { get; set; } = 2;
+    public int ReviewMaxHolds => Tunables.WritingReviewMaxHolds.Value;
 
     /// <summary>Minutes after submission past which a failed review no longer holds the letter (the 15-minute release window is near).</summary>
-    public int ReviewGiveUpMinutes { get; set; } = 9;
+    public int ReviewGiveUpMinutes => Tunables.WritingReviewGiveUpMinutes.Value;
 
     /// <summary>
     /// Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026). Bounded aging only: while a Mastery letter is
@@ -56,7 +69,7 @@ public sealed class WritingGradeChainOptions
     /// first), so a steady priority stream can never starve it. 0 = strict priority. It only orders rows that are already
     /// due: it never makes a row due earlier and never shortens the 15-minute release window. No per-learner cap exists.
     /// </summary>
-    public int PriorityAgingMinutes { get; set; } = 10;
+    public int PriorityAgingMinutes => Tunables.WritingPriorityAgingMinutes.Value;
 }
 
 /// <summary>The three routes of one grading run, in order.</summary>

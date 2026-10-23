@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -33,8 +34,8 @@ public sealed class CodexSubscriptionQuotaService(
     TimeProvider clock,
     ILogger<CodexSubscriptionQuotaService> logger) : ICodexSubscriptionQuotaService
 {
-    private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan PollTimeout = TimeSpan.FromSeconds(8);
+    private static TimeSpan PollInterval => TimeSpan.FromMinutes(Tunables.WritingQuotaPollMinutes.Value);
+    private static TimeSpan PollTimeout => TimeSpan.FromSeconds(Tunables.WritingQuotaPollTimeoutSeconds.Value);
 
     private CodexQuotaSnapshot? _cached;
     private DateTimeOffset _cachedAt;

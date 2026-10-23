@@ -8,6 +8,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai.TypeSafe;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -260,8 +261,9 @@ public sealed class WritingTaskModelAnswerService(
     // content, generated once per task, so quality is prioritised over the
     // platform's default (cheaper) provider. Provider/Model set explicitly on
     // the request bypass feature-route resolution (AiGatewayService.cs).
-    private const string PinnedProvider = "anthropic";
-    private const string PinnedModel = "claude-sonnet-5";
+    // Now admin tunables (area Writing, keys writing.model_answer_*), defaults unchanged: anthropic / claude-sonnet-5 / high / 64000.
+    private static string PinnedProvider => Tunables.WritingModelAnswerProvider.Value;
+    private static string PinnedModel => Tunables.WritingModelAnswerModel.Value;
     // Owner instruction: this is one-time content-authoring, not per-candidate
     // grading, so pay for max reasoning quality/effort. claude-sonnet-5 uses
     // adaptive thinking (no manual token budget) - "max" is a valid
@@ -278,8 +280,8 @@ public sealed class WritingTaskModelAnswerService(
     // "max" must first raise MaxCompletionTokens far beyond the reasoning
     // budget and re-verify empirically against completionTokens in
     // GET /v1/admin/ai/usage. Pinned by WritingRev8ModelAnswerGateTests.
-    internal const string ThinkingEffort = "high";
-    internal const int MaxCompletionTokens = 64000;
+    internal static string ThinkingEffort => Tunables.WritingModelAnswerEffort.Value;
+    internal static int MaxCompletionTokens => Tunables.WritingModelAnswerMaxTokens.Value;
     // Addendum Rev8 §14: repair only the failed rules, then re-run ALL
     // validators. One generation + up to three targeted repairs.
     private const int MaxGenerationAttempts = 4;
@@ -1185,7 +1187,7 @@ public sealed class WritingTaskModelAnswerService(
                     Prompt = prompt,
                     Provider = PinnedProvider,
                     Model = PinnedModel,
-                    Temperature = 0.1,
+                    Temperature = Tunables.WritingModelAnswerTemperature.Value,
                     MaxTokens = MaxCompletionTokens,
                     EnableExtendedThinking = true,
                     ThinkingEffort = ThinkingEffort,

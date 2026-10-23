@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 using OetLearner.Api.Services.Writing.Paper;
 
 namespace OetLearner.Api.Services.AiReporting;
@@ -13,8 +14,8 @@ public sealed partial class AiMonitoringService
     private static readonly string[] OcrCodes = [AiFeatureCodes.OcrWritingHandwriting, AiFeatureCodes.OcrWritingVerifyRead];
 
     private const string OcrRoute = "/admin/writing/paper#ocr-monitor";
-    private const double OcrFailureWarnPct = 20.0;
-    private const double OcrFailureCriticalPct = 40.0;
+    private static double OcrFailureWarnPct => Tunables.AiMonitorOcrFailureWarnPct.Value;
+    private static double OcrFailureCriticalPct => Tunables.AiMonitorOcrFailureCriticalPct.Value;
 
     private sealed record OcrRow(
         string FeatureCode, string? ProviderId, string? Model, AiCallOutcome Outcome,
@@ -212,8 +213,8 @@ public sealed partial class AiMonitoringService
     }
 
     private const string HeldRoute = "/admin/writing/paper";
-    private const int HeldWarnMinutes = 30;
-    private const int HeldCriticalMinutes = 120;
+    private static int HeldWarnMinutes => Tunables.AiMonitorHeldWarnMinutes.Value;
+    private static int HeldCriticalMinutes => Tunables.AiMonitorHeldCriticalMinutes.Value;
 
     // The gate no longer parks a letter for an admin: the processing sweep auto-approves a held one within a minute. A
     // letter still held after 30 minutes therefore means the release is stuck (an admin hold, or the sweep failing), so
@@ -245,7 +246,7 @@ public sealed partial class AiMonitoringService
     {
         var alerts = new List<MonitoringAlert>();
 
-        if (reads >= 10 && failures * 100.0 / reads >= OcrFailureWarnPct)
+        if (reads >= Tunables.AiMonitorMinSamples.Value && failures * 100.0 / reads >= OcrFailureWarnPct)
         {
             var pct = failures * 100.0 / reads;
             alerts.Add(new MonitoringAlert("ocr_failure_rate", pct >= OcrFailureCriticalPct ? "critical" : "warning",
@@ -253,7 +254,7 @@ public sealed partial class AiMonitoringService
                 $"{failures} of {reads} OCR reads failed ({pct:0.#}%) in {window}. Handwritten letters may be delayed or held.", OcrRoute));
         }
 
-        foreach (var p in providers.Where(p => p.Reads >= 10 && p.Failures * 100.0 / p.Reads >= 30.0))
+        foreach (var p in providers.Where(p => p.Reads >= Tunables.AiMonitorMinSamples.Value && p.Failures * 100.0 / p.Reads >= Tunables.AiMonitorOcrProviderFailPct.Value))
         {
             alerts.Add(new MonitoringAlert($"ocr_provider_failing:{p.Role}:{p.ProviderId}", "warning",
                 $"OCR provider failing: {p.ProviderId}",
@@ -263,7 +264,7 @@ public sealed partial class AiMonitoringService
         // Cost spike: this window's OCR cost per submission against the seven days before it.
         if (window != "all" && start != DateTimeOffset.MinValue && submissions >= 3)
         {
-            var baselineStart = start.AddDays(-7);
+            var baselineStart = start.AddDays(-Tunables.AiMonitorBaselineDays.Value);
             var baselineCost = await db.AiUsageRecords.AsNoTracking()
                 .Where(r => OcrCodes.Contains(r.FeatureCode) && r.CreatedAt >= baselineStart && r.CreatedAt < start
                     && r.Outcome != AiCallOutcome.Cancelled)
@@ -274,10 +275,10 @@ public sealed partial class AiMonitoringService
             {
                 var now = cost / submissions;
                 var before = baselineCost / baselineSubmissions;
-                if (now >= before * 2 && now >= 0.01m)
+                if (now >= before * (decimal)Tunables.AiMonitorCostSpikeMultiple.Value && now >= 0.01m)
                 {
                     alerts.Add(new MonitoringAlert("ocr_cost_spike", "warning", "OCR cost per submission jumped",
-                        $"${now:0.0000} per submission in {window} against ${before:0.0000} over the previous 7 days.", OcrRoute));
+                        $"${now:0.0000} per submission in {window} against ${before:0.0000} over the previous {Tunables.AiMonitorBaselineDays.Value} days.", OcrRoute));
                 }
             }
         }

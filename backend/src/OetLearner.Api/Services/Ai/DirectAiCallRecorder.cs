@@ -114,7 +114,8 @@ public sealed class DirectAiCallRecorder(
     /// <summary>Bounds the "previous attempt failed, so this is re-work" walk
     /// in <see cref="BeginOperationAsync"/>. Small on purpose: it exists to
     /// survive a transient failure, not to become an unbounded retry loop.</summary>
-    private const int MaxRetryAfterFailureRounds = AiOperationReplayPolicy.DefaultMaxReplayRounds;
+    // Same admin tunable as the coordinated path (ai.max_replay_rounds), so both control-plane entry points behave alike.
+    private static int MaxRetryAfterFailureRounds => AiOperationReplayPolicy.ClampRounds(OetLearner.Api.Services.TunableConfig.Tunables.AiMaxReplayRounds.Value);
 
     /// <summary>Feature-code prefix of the TypeSafe Jev judgment features — the
     /// only direct callers the global kill switch / kill list apply to.</summary>

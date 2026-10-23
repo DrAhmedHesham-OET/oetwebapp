@@ -27,7 +27,7 @@ public static class VideoThumbnailUrl
     /// TTL to survive a browse tab left open — the file-scoped token can only
     /// fetch the one JPEG regardless of lifetime.
     /// </summary>
-    private static readonly TimeSpan TokenTtl = TimeSpan.FromDays(7);
+    private static TimeSpan TokenTtl => TimeSpan.FromDays(OetLearner.Api.Services.TunableConfig.Tunables.StorageVideoThumbnailTokenDays.Value);
 
     /// <summary>Resolve the display URL for a video's thumbnail (custom asset or signed Bunny URL).</summary>
     public static string? Resolve(LibraryVideo video, BunnyStreamSettings bunny)

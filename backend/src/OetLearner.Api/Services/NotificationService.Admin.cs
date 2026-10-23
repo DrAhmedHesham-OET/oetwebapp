@@ -309,7 +309,7 @@ public sealed partial class NotificationService
     public async Task<AdminNotificationHealthSnapshot> GetAdminHealthAsync(CancellationToken ct)
     {
         var now = timeProvider.GetUtcNow();
-        var since = now.AddHours(-24);
+        var since = now.AddHours(-OetLearner.Api.Services.TunableConfig.Tunables.NotifyAdminHealthWindowHours.Value);
 
         var queuedEvents = await db.BackgroundJobs.CountAsync(job => job.Type == JobType.NotificationFanout && job.State == AsyncState.Queued, ct);
         var failedEvents = await db.NotificationDeliveryAttempts.CountAsync(attempt => attempt.Status == NotificationDeliveryStatus.Failed && attempt.AttemptedAt >= since, ct);
@@ -348,7 +348,7 @@ public sealed partial class NotificationService
                 (attempt, notificationEvent) => new { attempt, notificationEvent })
             .Where(row => row.attempt.Status == NotificationDeliveryStatus.Failed || row.attempt.Status == NotificationDeliveryStatus.Expired)
             .OrderByDescending(row => row.attempt.AttemptedAt)
-            .Take(25)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.NotifyAdminFailureQueueSize.Value)
             .Select(row => new
             {
                 NotificationEventId = row.notificationEvent.Id,
@@ -667,7 +667,7 @@ public sealed partial class NotificationService
 
     private void EnsureProofHarnessEnabled()
     {
-        if (environment.IsDevelopment() || notificationProofOptions.Value.Enabled)
+        if (environment.IsDevelopment() || OetLearner.Api.Services.TunableConfig.Tunables.NotifyProofHarnessEnabled.Value)
         {
             return;
         }

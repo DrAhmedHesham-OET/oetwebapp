@@ -34,12 +34,14 @@ public sealed class AiCircuitBreakerStore(
     public const string StateOpen = "open";
     public const string StateHalfOpen = "half_open";
 
-    public static readonly TimeSpan OpenDuration = TimeSpan.FromMinutes(5);
+    // Admin tunables (area "AI core"): ai.circuit_open_minutes, ai.circuit_probe_abandoned_minutes,
+    // ai.circuit_failure_window_seconds, ai.circuit_failure_threshold. Defaults are the former constants.
+    public static TimeSpan OpenDuration => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.AiCircuitOpenMinutes.Value);
 
     /// <summary>Longer than the longest hop budget (900 s), so a probe still running is never mistaken for abandoned.</summary>
-    public static readonly TimeSpan ProbeAbandonedAfter = TimeSpan.FromMinutes(20);
-    public static readonly TimeSpan ProviderFailureWindow = TimeSpan.FromSeconds(60);
-    public const int ProviderFailureThreshold = 5;
+    public static TimeSpan ProbeAbandonedAfter => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.AiCircuitProbeAbandonedMinutes.Value);
+    public static TimeSpan ProviderFailureWindow => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiCircuitFailureWindowSeconds.Value);
+    public static int ProviderFailureThreshold => OetLearner.Api.Services.TunableConfig.Tunables.AiCircuitFailureThreshold.Value;
 
     // "quota_exhausted" / "auth" are the gateway's class codes for typed provider failures (billing
     // exhausted, credential rejected): retrying in a minute cannot help, so open at once. A typed

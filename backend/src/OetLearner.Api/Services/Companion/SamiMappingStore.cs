@@ -39,8 +39,8 @@ public sealed class SamiMappingStore(
     LearnerDbContext db,
     ILogger<SamiMappingStore> logger) : ISamiMappingOverrides
 {
-    private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(60);
-    private static readonly TimeSpan FailureTtl = TimeSpan.FromSeconds(30);
+    private static TimeSpan Ttl => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SamiMappingCacheSeconds.Value);
+    private static TimeSpan FailureTtl => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SamiMappingFailureCacheSeconds.Value);
 
     private sealed record Snapshot(
         IReadOnlyDictionary<string, string> Routes,

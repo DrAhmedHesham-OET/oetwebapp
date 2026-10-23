@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services;
 
@@ -14,11 +15,11 @@ namespace OetLearner.Api.Services;
 /// </remarks>
 public class ContentSearchService(LearnerDbContext db, IMemoryCache? cache = null)
 {
-    private const int MaxPageSize = 100;
-    private const int MaxRecommendationCount = 100;
+    private static int MaxPageSize => Tunables.ContentSearchMaxPageSize.Value;
+    private static int MaxRecommendationCount => Tunables.ContentSearchMaxRecommendations.Value;
 
     /// <summary>The six facet aggregates scan every published item; the counts barely move.</summary>
-    public static readonly TimeSpan FacetsCacheTtl = TimeSpan.FromSeconds(60);
+    public static TimeSpan FacetsCacheTtl => TimeSpan.FromSeconds(Tunables.ContentSearchFacetsCacheSeconds.Value);
     internal const string FacetsCacheKey = "content-search:facets:v1";
 
     // One recompute at a time when the facet entry expires, so a busy minute does not turn

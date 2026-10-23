@@ -9,6 +9,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services;
 using OetLearner.Api.Services.Reading;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Content;
 
@@ -27,9 +28,9 @@ namespace OetLearner.Api.Services.Content;
 /// </summary>
 public sealed class RealContentFolderImporter
 {
-    private const long MaxEntryBytes = 200L * 1024 * 1024;
-    private const long MaxTextEntryBytes = 2L * 1024 * 1024;
-    private const long MaxUncompressedBytes = 2L * 1024 * 1024 * 1024;
+    private static long MaxEntryBytes => Tunables.ContentImportMaxEntryMb.Value * 1024L * 1024L;
+    private static long MaxTextEntryBytes => Tunables.ContentImportMaxTextEntryMb.Value * 1024L * 1024L;
+    private static long MaxUncompressedBytes => Tunables.ContentImportMaxUncompressedMb.Value * 1024L * 1024L;
     private const int MaxEntryCount = 2_000;
     private readonly LearnerDbContext _db;
     private readonly IFileStorage _storage;

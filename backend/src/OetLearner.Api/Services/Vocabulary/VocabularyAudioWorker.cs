@@ -9,6 +9,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Conversation;
 using OetLearner.Api.Services.Conversation.Tts;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Vocabulary;
 
@@ -29,17 +30,17 @@ public sealed class VocabularyAudioWorker(
     IAudioWorkerLeaderLock leaderLock,
     ILogger<VocabularyAudioWorker> logger) : BackgroundService
 {
-    private const int MaxConcurrency = 1;
-    private const int MaxAttempts = 8;
-    private const int MaxTextBytes = 4 * 1024;
-    private const int InterJobDelayMs = 1100;
+    private static int MaxConcurrency => Tunables.WorkerVocabAudioConcurrency.Value;
+    private static int MaxAttempts => Tunables.WorkerVocabAudioMaxAttempts.Value;
+    private static int MaxTextBytes => Tunables.WorkerVocabAudioMaxTextBytes.Value;
+    private static int InterJobDelayMs => Tunables.WorkerVocabAudioInterJobDelayMs.Value;
     private const int MaxAudioUrlChars = 256;
 
     // Reconciliation sweep — restart-safe self-healing. Runs ONLY on the leader
     // so the full-corpus scan happens on one replica, not every blue/green one.
-    private static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(5);
+    private static TimeSpan SweepInterval => TimeSpan.FromMinutes(Tunables.WorkerVocabAudioSweepMinutes.Value);
     private static readonly TimeSpan InitialSweepDelay = TimeSpan.FromSeconds(30);
-    private const int SweepEnqueueCap = 500;
+    private static int SweepEnqueueCap => Tunables.WorkerVocabAudioSweepCap.Value;
 
     private readonly SemaphoreSlim _slots = new(MaxConcurrency, MaxConcurrency);
     // Global cooldown — when the upstream provider returns HTTP 429 we delay
@@ -539,7 +540,7 @@ public sealed class VocabularyAudioWorker(
         var nextAttempt = job.AttemptCount + 1;
         if (nextAttempt < MaxAttempts)
         {
-            var delaySeconds = Math.Min(60, Math.Pow(2, nextAttempt));
+            var delaySeconds = Math.Min(Tunables.WorkerVocabAudioBackoffCapSeconds.Value, Math.Pow(2, nextAttempt));
             logger.LogWarning(ex,
                 "Vocab audio job {TermId} attempt {Attempt} failed; retrying in {Delay}s",
                 job.TermId, nextAttempt, delaySeconds);

@@ -1,3 +1,5 @@
+using OetLearner.Api.Services.TunableConfig;
+
 namespace OetLearner.Api.Services.Reading;
 
 /// <summary>
@@ -9,7 +11,7 @@ public sealed class ReadingAttemptExpireWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<ReadingAttemptExpireWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
+    private static TimeSpan Interval => TimeSpan.FromMinutes(Tunables.ReadingExpireSweepMinutes.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

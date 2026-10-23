@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 using OetLearner.Api.Services;
 
 namespace OetLearner.Api.Services.Listening;
@@ -660,7 +661,7 @@ public sealed class ListeningSessionService
     /// payloads are rejected with <c>listening_annotations_too_large</c>. The
     /// limit is intentionally generous (64 KB) but bounded so a hostile
     /// client cannot stuff arbitrary blobs onto the attempt row.</summary>
-    public const int MaxAnnotationsBytes = 64 * 1024;
+    public static int MaxAnnotationsBytes => Tunables.ListeningAnnotationsMaxKb.Value * 1024;
 
     public async Task SaveAnnotationsAsync(
         string attemptId, string userId, string? annotationsJson, CancellationToken ct)

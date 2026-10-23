@@ -9,9 +9,10 @@ public sealed class LiveTutorRoomLifecycleWorker(
     TimeProvider clock,
     ILogger<LiveTutorRoomLifecycleWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan SweepInterval = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan ProvisionLookback = TimeSpan.FromHours(2);
-    private static readonly TimeSpan ProvisionLookahead = TimeSpan.FromMinutes(15);
+    // Admin-panel tunables (owner directive 2026-10-23), read on every loop iteration so a change applies live.
+    private static TimeSpan SweepInterval => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingTutorRoomSweepSeconds.Value);
+    private static TimeSpan ProvisionLookback => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingTutorRoomLookbackMinutes.Value);
+    private static TimeSpan ProvisionLookahead => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingTutorRoomLookaheadMinutes.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

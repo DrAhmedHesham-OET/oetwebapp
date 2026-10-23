@@ -4,6 +4,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.RemoteJobs;
 
@@ -200,7 +201,7 @@ public sealed class RemotePdfExtractionProducer(
         };
     }
 
-    private const int ShadowMaxPerTick = 5;
+    private static int ShadowMaxPerTick => Tunables.WorkerRemoteShadowMaxPerTick.Value;
 
     // Assets that are PDFs of a live paper and have no shadow job for this engine and these settings. Not tied to
     // ContentTextExtractionWorker.CandidatePaperIds: that predicate is "has an uncached PDF", so it skips exactly the already

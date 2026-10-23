@@ -12,8 +12,9 @@ namespace OetLearner.Api.Services.Placement.Engine;
 /// </summary>
 public sealed class PlacementRatingSweepWorker : BackgroundService
 {
-    private static readonly TimeSpan InitialDelay = TimeSpan.FromMinutes(2);
-    private static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(2);
+    // Admin-panel tunables (owner directive 2026-10-23), read on every loop iteration so a change applies live.
+    private static TimeSpan InitialDelay => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementRatingSweepInitialMinutes.Value);
+    private static TimeSpan SweepInterval => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementRatingSweepMinutes.Value);
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<PlacementRatingSweepWorker> _logger;

@@ -670,7 +670,7 @@ public sealed partial class NotificationService
         var eventLocalTime = NotificationScheduling.ConvertToLocalTime(notificationEvent.CreatedAt, decision.Timezone);
         var digestLocalTime = DateOnly.FromDateTime(eventLocalTime.DateTime)
             .AddDays(1)
-            .ToDateTime(new TimeOnly(8, 0), DateTimeKind.Unspecified);
+            .ToDateTime(new TimeOnly(OetLearner.Api.Services.TunableConfig.Tunables.NotifyDigestLocalHour.Value, 0), DateTimeKind.Unspecified);
         var digestAvailableAt = new DateTimeOffset(digestLocalTime, timezoneInfo.GetUtcOffset(digestLocalTime)).ToUniversalTime();
         if (digestAvailableAt <= timeProvider.GetUtcNow())
         {

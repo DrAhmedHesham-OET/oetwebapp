@@ -540,7 +540,7 @@ public sealed partial class AuthService
                 account,
                 "Security alert: identity confirmation locked",
                 "Several incorrect passwords or authenticator codes were entered to confirm your identity on your OET account. "
-                + "Further attempts are blocked for 15 minutes. If this was not you, change your password immediately.",
+                + $"Further attempts are blocked for {(int)StepUpFailureWindow.TotalMinutes} minutes. If this was not you, change your password immediately.",
                 "step_up_attempts_exceeded",
                 cancellationToken);
         }

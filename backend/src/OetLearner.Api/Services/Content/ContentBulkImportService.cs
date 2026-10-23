@@ -7,6 +7,7 @@ using OetLearner.Api.Configuration;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Content;
 
@@ -78,7 +79,7 @@ public sealed class ContentBulkImportService(
     private readonly ContentUploadOptions _opts = options.Value.ContentUpload;
     private static readonly Dictionary<string, BulkImportSession> _sessions = new(StringComparer.Ordinal);
     private static readonly object _sessionLock = new();
-    private const long MaxTextEntryBytes = 2L * 1024 * 1024;
+    private static long MaxTextEntryBytes => Tunables.ContentBulkTextEntryMaxMb.Value * 1024L * 1024L;
 
     public async Task<BulkImportSession> StagePayloadAsync(
         string adminId, Stream zipStream, string filename, CancellationToken ct)

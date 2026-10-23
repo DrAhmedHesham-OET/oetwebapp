@@ -6,6 +6,7 @@ using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -160,8 +161,8 @@ public sealed class ListeningQuestionQnaService(
                 Prompt = prompt,
                 UserInput = userInput,
                 Model = string.Empty,
-                Temperature = 0.2,
-                MaxTokens = 700,
+                Temperature = Tunables.ListeningQnaTemperature.Value,
+                MaxTokens = Tunables.ListeningQnaMaxTokens.Value,
                 FeatureCode = AiFeatureCodes.ListeningExplanation,
                 PromptTemplateId = PromptTemplateId,
                 UserId = userId,

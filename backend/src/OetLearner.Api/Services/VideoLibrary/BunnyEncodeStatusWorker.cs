@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.VideoLibrary;
 
@@ -18,13 +19,12 @@ public sealed class BunnyEncodeStatusWorker(
     IVideoWorkerLeaderLock leaderLock,
     ILogger<BunnyEncodeStatusWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan ChallengeRetention = TimeSpan.FromHours(1);
+    private static TimeSpan Interval => TimeSpan.FromMinutes(Tunables.WorkerBunnyStatusSweepMinutes.Value);
+    private static TimeSpan StaleAfter => TimeSpan.FromMinutes(Tunables.WorkerBunnyStaleAfterMinutes.Value);
+    private static TimeSpan ChallengeRetention => TimeSpan.FromMinutes(Tunables.WorkerVideoChallengeRetentionMinutes.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(Interval);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -45,7 +45,8 @@ public sealed class BunnyEncodeStatusWorker(
 
             try
             {
-                if (!await timer.WaitForNextTickAsync(stoppingToken)) break;
+                // Re-read each cycle so an admin change of the sweep interval applies without a restart.
+                await Task.Delay(Interval, stoppingToken);
             }
             catch (OperationCanceledException)
             {
@@ -72,7 +73,7 @@ public sealed class BunnyEncodeStatusWorker(
                     || v.EncodeStatus == VideoEncodeStatus.Encoding)
                 && v.UpdatedAt < staleBefore)
             .OrderBy(v => v.UpdatedAt)
-            .Take(25)
+            .Take(Tunables.WorkerBunnyReconcileBatch.Value)
             .ToListAsync(ct);
 
         foreach (var video in stale)

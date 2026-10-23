@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using OetLearner.Api.Configuration;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Content;
 
@@ -15,7 +16,7 @@ public sealed class AdminUploadCleanupWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<AdminUploadCleanupWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
+    private static TimeSpan Interval => TimeSpan.FromMinutes(Tunables.WorkerAdminUploadCleanupMinutes.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

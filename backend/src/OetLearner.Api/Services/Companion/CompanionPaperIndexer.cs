@@ -57,9 +57,9 @@ public sealed class CompanionPaperIndexer(
     ILogger<CompanionPaperIndexer> logger) : ICompanionPaperIndexer
 {
     /// <summary>Cap per run; unchanged assets cost nothing on the next pass.</summary>
-    private const int MaxAssetsPerRun = 150;
+    private static int MaxAssetsPerRun => OetLearner.Api.Services.TunableConfig.Tunables.SamiPaperIndexMaxPerRun.Value;
 
-    private static readonly TimeSpan FailureBackoff = TimeSpan.FromHours(1);
+    private static TimeSpan FailureBackoff => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SamiIndexFailureBackoffMinutes.Value);
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> RecentFailures =
         new(StringComparer.Ordinal);

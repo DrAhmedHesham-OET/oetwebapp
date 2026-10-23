@@ -73,8 +73,8 @@ public sealed class SamiWordingCache(
     ISamiMappingOverrides mappings,
     ILogger<SamiWordingCache> logger) : ISamiWordingCache
 {
-    private static readonly TimeSpan MemoryTtl = TimeSpan.FromMinutes(5);
-    private const int MemoryLimit = 1024;
+    private static TimeSpan MemoryTtl => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SamiWordingCacheMinutes.Value);
+    private static int MemoryLimit => OetLearner.Api.Services.TunableConfig.Tunables.SamiWordingCacheEntries.Value;
     private const int MaxWordingChars = 300;
 
     private sealed record Hot(SamiCachedWording? Value, DateTimeOffset At);

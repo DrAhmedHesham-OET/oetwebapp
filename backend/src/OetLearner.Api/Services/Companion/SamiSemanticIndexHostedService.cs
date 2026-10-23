@@ -26,9 +26,10 @@ public sealed class SamiSemanticIndexHostedService(
     ISamiSemanticIndex index,
     ILogger<SamiSemanticIndexHostedService> logger) : BackgroundService
 {
-    private static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(45);
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan NoProviderInterval = TimeSpan.FromMinutes(30);
+    // Admin tunables (area Sami, keys sami.index_*); the cycle intervals are read each round so a change applies live.
+    private static TimeSpan StartupDelay => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SamiIndexStartupDelaySeconds.Value);
+    private static TimeSpan Interval => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SamiIndexCycleMinutes.Value);
+    private static TimeSpan NoProviderInterval => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SamiIndexIdleCycleMinutes.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

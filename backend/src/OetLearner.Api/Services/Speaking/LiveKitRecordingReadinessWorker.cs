@@ -15,7 +15,7 @@ public sealed class LiveKitRecordingReadinessWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<LiveKitRecordingReadinessWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(15);
+    private static TimeSpan PollInterval => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingRecordingReadinessPollSeconds.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

@@ -7,33 +7,21 @@ public sealed record StoredMediaFile(Stream Stream, string ContentType, long Len
 
 public static class MediaStoragePolicy
 {
-    private static readonly HashSet<string> AllowedMediaContentTypes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf",
-        "audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg", "audio/webm",
-        // Video Library caption tracks (WebVTT canonical; SRT accepted on upload).
-        "text/vtt", "application/x-subrip"
-    };
-
-    private static readonly HashSet<string> AllowedMediaExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf",
-        ".mp3", ".m4a", ".mp4", ".wav", ".ogg", ".webm",
-        // Video Library caption tracks.
-        ".vtt", ".srt"
-    };
-
+    // The three allow-lists are admin tunables (area "Storage"); their built-in defaults are today's lists, including the Video
+    // Library caption tracks (WebVTT canonical; SRT accepted on upload).
     public static bool IsAllowedMediaContentType(string? contentType)
     {
         if (string.IsNullOrWhiteSpace(contentType)) return false;
         var normalized = NormalizeContentType(contentType);
-        return AllowedMediaContentTypes.Contains(normalized);
+        return OetLearner.Api.Services.TunableConfig.Tunables.StorageAllowedMediaContentTypes.Value
+            .Contains(normalized, StringComparer.OrdinalIgnoreCase);
     }
 
     public static bool IsAllowedMediaExtension(string? fileName)
     {
         if (string.IsNullOrWhiteSpace(fileName)) return false;
-        return AllowedMediaExtensions.Contains(Path.GetExtension(fileName));
+        return OetLearner.Api.Services.TunableConfig.Tunables.StorageAllowedMediaExtensions.Value
+            .Contains(Path.GetExtension(fileName), StringComparer.OrdinalIgnoreCase);
     }
 
     public static bool IsAllowedAudioContentType(string? contentType, StorageOptions options)
@@ -44,7 +32,8 @@ public static class MediaStoragePolicy
         }
 
         var normalized = NormalizeContentType(contentType);
-        return options.AllowedAudioContentTypes.Any(x => string.Equals(x, normalized, StringComparison.OrdinalIgnoreCase));
+        return OetLearner.Api.Services.TunableConfig.Tunables.StorageAllowedAudioContentTypes.Value
+            .Any(x => string.Equals(x, normalized, StringComparison.OrdinalIgnoreCase));
     }
 
     public static string GuessContentTypeFromKey(string storageKey)

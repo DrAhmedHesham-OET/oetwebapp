@@ -41,7 +41,7 @@ public sealed class CodexSidecarCredentialChecker(
 {
     // The sidecar serialises every request on its own lane, so a check can wait behind a running grade.
     // Below the ~120 s edge read limit, so the admin sees our own answer rather than a gateway timeout.
-    private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(100);
+    private static TimeSpan CheckTimeout => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiProbeSidecarCredentialSeconds.Value);
 
     public async Task<CodexTokenCheckResult> CheckAsync(string providerCode, string token, CancellationToken ct)
     {

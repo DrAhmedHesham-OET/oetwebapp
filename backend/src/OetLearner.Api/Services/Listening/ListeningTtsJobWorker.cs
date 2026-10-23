@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -22,15 +23,16 @@ public sealed class ListeningTtsJobWorker(
     IServiceProvider services,
     ILogger<ListeningTtsJobWorker> logger) : BackgroundService
 {
-    private const int BatchSize = 50;
-    private const int MaxRetries = 3;
+    private static int BatchSize => Tunables.ListeningTtsBatchSize.Value;
+    private static int MaxRetries => Tunables.ListeningTtsMaxRetries.Value;
 
-    private static readonly TimeSpan[] BackoffDelays =
-    [
-        TimeSpan.FromSeconds(30),
-        TimeSpan.FromMinutes(2),
-        TimeSpan.FromMinutes(10),
-    ];
+    // Retry 1, retry 2, then every later retry (all read live from admin tunables).
+    private static TimeSpan BackoffDelay(int retryCount) => retryCount switch
+    {
+        <= 1 => TimeSpan.FromSeconds(Tunables.ListeningTtsBackoffFirstSeconds.Value),
+        2 => TimeSpan.FromSeconds(Tunables.ListeningTtsBackoffSecondSeconds.Value),
+        _ => TimeSpan.FromSeconds(Tunables.ListeningTtsBackoffLaterSeconds.Value),
+    };
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -50,7 +52,7 @@ public sealed class ListeningTtsJobWorker(
                 logger.LogError(ex, "Unhandled error in ListeningTtsJobWorker loop.");
             }
 
-            await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await Task.Delay(TimeSpan.FromSeconds(Tunables.ListeningTtsPollSeconds.Value), stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
         logger.LogInformation("ListeningTtsJobWorker stopping.");
     }
@@ -119,7 +121,7 @@ public sealed class ListeningTtsJobWorker(
             else
             {
                 job.Status     = ListeningTtsJobStatus.Pending;
-                job.RetryAfter = DateTimeOffset.UtcNow + BackoffDelays[job.RetryCount - 1];
+                job.RetryAfter = DateTimeOffset.UtcNow + BackoffDelay(job.RetryCount);
                 job.UpdatedAt  = DateTimeOffset.UtcNow;
                 logger.LogWarning(ex,
                     "TTS job {JobId} failed (attempt {Attempt}/{Max}). Retrying after {Delay}.",

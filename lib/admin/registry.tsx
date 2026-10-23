@@ -321,6 +321,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   page('system', '/admin/settings?tab=security', 'Auth & security keys', 'oauth google apple facebook linkedin password policy tokens firebase otp device session risk'),
   page('system', '/admin/settings?tab=ai', 'AI & speaking keys', 'whisper livekit gateway assistant pronunciation recording retention compliance'),
   page('system', '/admin/settings?tab=platform', 'Platform keys', 'public url sentry data retention zoom writing expert auto assignment'),
+  page('system', '/admin/settings/tunables', 'All backend tunables', 'limits models effort timeouts intervals thresholds switches retry budget worker cadence rate limits defaults reset'),
   tab('system', '/admin/flags', 'Flags', 'Feature flags'),
   tab('system', '/admin/notifications', 'Notices', 'Notifications', 'email push campaigns'),
   more('system', '/admin/webhooks', 'Webhooks'),

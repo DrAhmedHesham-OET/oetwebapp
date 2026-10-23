@@ -1,6 +1,7 @@
 using System.Text.Json;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -44,8 +45,9 @@ public sealed class WritingModelAnswerSemanticValidator(
 {
     // Must fit AiOperation.PromptVersion varchar(32).
     public const string PromptVersion = "writing.model-answer-validate.v1";
-    private const string PinnedProvider = "anthropic";
-    private const string PinnedModel = "claude-sonnet-5";
+    // Admin tunables (area Writing, keys writing.model_answer_validator_*), defaults unchanged.
+    private static string PinnedProvider => Tunables.WritingModelAnswerValidatorProvider.Value;
+    private static string PinnedModel => Tunables.WritingModelAnswerValidatorModel.Value;
 
     public async Task<WritingModelAnswerSemanticResult> ValidateAsync(WritingModelAnswerSemanticRequest request, CancellationToken ct = default)
     {
@@ -65,10 +67,10 @@ public sealed class WritingModelAnswerSemanticValidator(
                 Prompt = prompt,
                 Provider = PinnedProvider,
                 Model = PinnedModel,
-                Temperature = 0,
-                MaxTokens = 16000,
+                Temperature = Tunables.WritingModelAnswerValidatorTemperature.Value,
+                MaxTokens = Tunables.WritingModelAnswerValidatorMaxTokens.Value,
                 EnableExtendedThinking = true,
-                ThinkingEffort = "high",
+                ThinkingEffort = Tunables.WritingModelAnswerValidatorEffort.Value,
                 FeatureCode = AiFeatureCodes.WritingModelAnswerPregenerate,
                 PromptTemplateId = PromptVersion,
                 UserId = request.AdminUserId,

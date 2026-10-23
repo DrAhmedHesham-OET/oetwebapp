@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -99,6 +100,31 @@ public sealed class StubListeningTtsSynthesisProvider : IListeningTtsSynthesisPr
         var samples = SampleRateHz * ms / 1000;
         var bytes = new byte[samples * 2]; // 16-bit mono = 2 bytes/sample
         return Task.FromResult(bytes);
+    }
+}
+
+/// <summary>
+/// The provider the DI seam hands out. It reads the admin tunable <c>listening.tts_provider</c> on every call, so the
+/// provider can be switched from the admin panel without a restart. "stub" stays refused in production.
+/// </summary>
+public sealed class ConfigurableListeningTtsSynthesisProvider(
+    StubListeningTtsSynthesisProvider stub,
+    ElevenLabsListeningTtsSynthesisProvider elevenLabs,
+    IHostEnvironment environment) : IListeningTtsSynthesisProvider
+{
+    // Both providers emit 16 kHz mono PCM, so the rate is the same whichever is chosen.
+    public int SampleRateHz => stub.SampleRateHz;
+
+    public Task<byte[]> SynthesizeAsync(string text, string? speakerHint, CancellationToken ct)
+    {
+        var provider = ListeningTtsProviderPolicy.Normalize(Tunables.ListeningTtsProvider.Value);
+        ListeningTtsProviderPolicy.EnsureAllowedForEnvironment(provider, environment.IsProduction());
+        return provider switch
+        {
+            "stub" => stub.SynthesizeAsync(text, speakerHint, ct),
+            "elevenlabs" => elevenLabs.SynthesizeAsync(text, speakerHint, ct),
+            _ => throw new InvalidOperationException($"Listening TTS provider '{provider}' is not registered. Use 'stub' (dev/CI) or 'elevenlabs'."),
+        };
     }
 }
 

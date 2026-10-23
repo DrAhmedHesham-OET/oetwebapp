@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services;
 
@@ -14,7 +15,7 @@ public partial class BackgroundJobProcessor
     private static async Task RunSubscriptionLifecycleCheckAsync(LearnerDbContext db, NotificationService notifications, CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
-        var renewalWindow = now.AddDays(7);
+        var renewalWindow = now.AddDays(Tunables.NotifyRenewalReminderDays.Value);
 
         // "Renews on …" is a billing event. One-time packages (plan not renewable)
         // must never receive it — their end date is access expiry, not a renewal.
@@ -100,7 +101,7 @@ public partial class BackgroundJobProcessor
     {
         var now = DateTimeOffset.UtcNow;
         // Alert experts 24h before SLA deadline
-        var alertThreshold = now.AddHours(24);
+        var alertThreshold = now.AddHours(Tunables.NotifySlaAlertLeadHours.Value);
 
         // Map turnaround options to hours for SLA calculation
         static int TurnaroundHours(string option) => option?.ToLowerInvariant() switch
@@ -165,7 +166,7 @@ public partial class BackgroundJobProcessor
         var today = now.UtcDateTime.ToString("yyyy-MM-dd");
 
         // Credit depletion nudge: learners with low credits
-        var lowCreditThreshold = 3;
+        var lowCreditThreshold = Tunables.NotifyLowCreditThreshold.Value;
         var lowCreditLearners = await db.Wallets
             .AsNoTracking()
             .Where(w => w.CreditBalance < lowCreditThreshold)
@@ -187,7 +188,7 @@ public partial class BackgroundJobProcessor
         }
 
         // Inactive learner nudge: no activity in 7 days
-        var inactiveThreshold = now.AddDays(-7);
+        var inactiveThreshold = now.AddDays(-Tunables.NotifyInactiveNudgeDays.Value);
         var inactiveLearners = db.Database.IsSqlite()
             ? (await db.Users
                 .AsNoTracking()

@@ -7,6 +7,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -120,7 +121,7 @@ public sealed class WritingDraftService(
             {
                 Prompt = prompt,
                 UserInput = userMessage,
-                Temperature = 0.4,
+                Temperature = Tunables.WritingDraftTemperature.Value,
                 FeatureCode = AiFeatureCodes.AdminWritingDraft,
                 UserId = adminId,
                 AuthAccountId = authAccountId,

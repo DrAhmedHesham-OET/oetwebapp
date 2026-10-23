@@ -27,10 +27,10 @@ public interface IAbandonedCartRecoveryService
 public sealed class AbandonedCartRecoveryService : IAbandonedCartRecoveryService
 {
     /// <summary>Carts older than this without checkout are considered abandoned.</summary>
-    public static readonly TimeSpan FirstRecoveryAge = TimeSpan.FromHours(24);
+    public static TimeSpan FirstRecoveryAge => TimeSpan.FromHours(OetLearner.Api.Services.TunableConfig.Tunables.BillingAbandonedCartAgeHours.Value);
 
     /// <summary>Default cap on carts processed per sweep — protects DB/email volume.</summary>
-    public const int DefaultBatchSize = 200;
+    public static int DefaultBatchSize => OetLearner.Api.Services.TunableConfig.Tunables.BillingAbandonedCartBatchSize.Value;
 
     private readonly LearnerDbContext _db;
     private readonly IBillingNotificationDispatcher _dispatcher;

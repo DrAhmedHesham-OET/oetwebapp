@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Seeding;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Rulebook;
 
@@ -143,45 +144,44 @@ public sealed class RegistryBackedProvider(
     // looks to the learner/admin like a long-running task hanging. 300s gives
     // real headroom without being unbounded; still comfortably under the
     // reverse-proxy layers' own read/send timeouts (raised alongside this).
-    private static readonly TimeSpan StandardProviderTimeout = TimeSpan.FromSeconds(300);
+    // Admin tunables (ai.standard_provider_timeout_seconds / ai.ubag_facade_timeout_seconds), read per call.
+    private static TimeSpan StandardProviderTimeout => TimeSpan.FromSeconds(Tunables.AiStandardProviderTimeoutSeconds.Value);
 
-    private static readonly TimeSpan UbagFacadeTimeout = TimeSpan.FromSeconds(300);
+    private static TimeSpan UbagFacadeTimeout => TimeSpan.FromSeconds(Tunables.AiUbagFacadeTimeoutSeconds.Value);
 
     // OpenCode inference gateway (owner directive 2026-10-04). Slow paid-gateway calls get their own
     // small lane instead of the shared platform gate, so they cannot stall Claude/Writing traffic;
     // a full lane fails fast (the learner sees the busy message) rather than queueing.
     // SAMI UAT finding (2026-10-07): one max-effort ReAct turn holds a slot across SEVERAL
     // sequential gateway calls, so a lane of 4 saturated with two learners chatting. The
-    // capacity is now configuration-tunable (AiOpenAiCompatible:OpenCodeMaxInFlight) with a
+    // capacity is now an admin tunable with a
     // higher default; the lane still protects Claude/Writing traffic by staying separate.
-    public static int OpenCodeMaxInFlight { get; } =
-        LoadLaneCapacity();
+    // Admin tunable ai.opencode_max_in_flight (default 8), re-read on every acquire so a change applies live.
+    public static int OpenCodeMaxInFlight => Tunables.AiOpenCodeMaxInFlight.Value;
     // UAT finding (2026-10-07): 5s of queueing failed whole turns while slots were
     // held by slow max-effort calls. 90s of bounded queueing answers instead — the
-    // learner waits longer rather than seeing the busy message.
-    private static readonly TimeSpan OpenCodeLaneWait = TimeSpan.FromSeconds(90);
+    // learner waits longer rather than seeing the busy message. (Admin tunable ai.opencode_lane_wait_seconds.)
+    private static TimeSpan OpenCodeLaneWait => TimeSpan.FromSeconds(Tunables.AiOpenCodeLaneWaitSeconds.Value);
 
-    private static int LoadLaneCapacity()
-    {
-        var raw = Environment.GetEnvironmentVariable("AiOpenAiCompatible__OpenCodeMaxInFlight");
-        return int.TryParse(raw, out var parsed) && parsed is >= 1 and <= 32 ? parsed : 8;
-    }
-    private static readonly SemaphoreSlim OpenCodeLane = new(OpenCodeMaxInFlight, OpenCodeMaxInFlight);
+    private static readonly OetLearner.Api.Services.Ai.AdjustableConcurrencyGate OpenCodeLane = new(() => Tunables.AiOpenCodeMaxInFlight.Value);
 
     // Below the ~120 s edge read limit for a non-streamed call, so a stall surfaces as our own timeout.
-    private static readonly TimeSpan OpenCodeProviderTimeout = TimeSpan.FromSeconds(100);
+    // (Admin tunable ai.opencode_call_timeout_seconds, default 100.)
+    private static TimeSpan OpenCodeProviderTimeout => TimeSpan.FromSeconds(Tunables.AiOpenCodeCallTimeoutSeconds.Value);
 
     // Forced thinking can spend the whole output budget before the first answer token.
     // SAMI UAT finding (2026-10-07): at effort=max deepseek-v4.1-flash exhausts 6,144
     // tokens reasoning on long learner turns and returns finish_reason=length with no
     // content. The model supports up to 64k output; floor raised to 16,384 so the
     // answer survives the thinking budget.
-    private const int OpenCodeMinMaxTokens = 16384;
+    // Admin tunable ai.opencode_min_output_tokens (default 16384).
+    private static int OpenCodeMinMaxTokens => Tunables.AiOpenCodeMinOutputTokens.Value;
 
     // Hard ceiling for the length-retry ladder. The model's own documented output
     // maximum is 64k, so this is the point past which another raise would be asking
     // for more than the provider can return.
-    private const int OpenCodeMaxMaxTokens = 65536;
+    // Admin tunable ai.opencode_max_output_tokens (default 65536).
+    private static int OpenCodeMaxMaxTokens => Tunables.AiOpenCodeMaxOutputTokens.Value;
 
     // SAMI UAT finding (2026-10-08, D-SAMI-003): one raise was not enough. Pack 2 on
     // a9a9fcc07 still logged `output limit` AFTER the retry, so the heaviest turns
@@ -189,7 +189,11 @@ public sealed class RegistryBackedProvider(
     // reasoning is included. Ladder is now 16,384 -> 32,768 -> 65,536, i.e. at most two
     // raises, then the honest failure. A learner waiting longer is the intended trade
     // against refusing the hardest turns outright.
-    private static readonly int[] OpenCodeLengthRetryCeilings = [32768, 65536];
+    // Admin tunable ai.opencode_length_retry_ceilings (comma-separated, default "32768,65536"); an unreadable item is skipped.
+    private static int[] OpenCodeLengthRetryCeilings => Tunables.AiOpenCodeLengthRetryCeilings.Value
+        .Select(s => int.TryParse(s, out var n) && n > 0 ? n : 0)
+        .Where(n => n > 0)
+        .ToArray();
 
     private static bool IsUbagFacadeRequest(string baseUrl, AiProviderRequest request)
         => string.Equals(request.ProviderCode, "ubag", StringComparison.OrdinalIgnoreCase)
@@ -457,6 +461,7 @@ public sealed class RegistryBackedProvider(
         // consumed the whole 16_384-token floor and returned finish_reason=length with no
         // answer. Turns that interleaved tool calls stayed under the floor and were fine,
         // which made it look like a capacity problem rather than a budget one.
+        var lengthRetryCeilings = OpenCodeLengthRetryCeilings;
         for (var attempt = 0; ; attempt++)
         {
             if (openCode) maxTokens = Math.Max(request.MaxTokens ?? 4096, OpenCodeMinMaxTokens);
@@ -536,13 +541,13 @@ public sealed class RegistryBackedProvider(
                 return ReadNonStreamedCompletion(doc.RootElement, request, ubagFacade, openCode, servedCredential);
             }
             catch (InvalidOperationException ex) when (openCode
-                                                       && attempt < OpenCodeLengthRetryCeilings.Length
+                                                       && attempt < lengthRetryCeilings.Length
                                                        && IsOutputLengthFailure(ex))
             {
                 // Bounded ladder: 16,384 -> 32,768 -> 65,536. A truncation past the last
                 // ceiling is a genuine runaway generation and surfaces the honest failure
                 // instead of looping.
-                maxTokens = Math.Min(OpenCodeLengthRetryCeilings[attempt], OpenCodeMaxMaxTokens);
+                maxTokens = Math.Min(lengthRetryCeilings[attempt], OpenCodeMaxMaxTokens);
             }
         }
     }

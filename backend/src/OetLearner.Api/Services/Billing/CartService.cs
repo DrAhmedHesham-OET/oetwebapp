@@ -7,8 +7,9 @@ namespace OetLearner.Api.Services.Billing;
 public sealed class CartService : ICartService
 {
     private readonly LearnerDbContext _db;
-    private static readonly TimeSpan CartTtl = TimeSpan.FromDays(7);
-    private const int MaxCartItemQuantity = 100;
+    // Admin tunables billing.cart_ttl_days (7) and billing.cart_max_item_quantity (100).
+    private static TimeSpan CartTtl => TimeSpan.FromDays(OetLearner.Api.Services.TunableConfig.Tunables.BillingCartTtlDays.Value);
+    private static int MaxCartItemQuantity => OetLearner.Api.Services.TunableConfig.Tunables.BillingCartMaxItemQuantity.Value;
 
     public CartService(LearnerDbContext db)
     {
@@ -61,7 +62,7 @@ public sealed class CartService : ICartService
 
     public async Task<CartDto> AddItemAsync(string cartId, string userId, AddCartItemRequest request, CancellationToken ct = default)
     {
-        if (request.Quantity is < 1 or > MaxCartItemQuantity)
+        if (request.Quantity < 1 || request.Quantity > MaxCartItemQuantity)
             throw ApiException.Validation("invalid_quantity", $"Quantity must be between 1 and {MaxCartItemQuantity}.");
 
         var cart = await LoadCartAsync(cartId, userId, ct);
@@ -113,7 +114,7 @@ public sealed class CartService : ICartService
 
     public async Task<CartDto> UpdateItemQuantityAsync(string cartId, string userId, Guid itemId, int quantity, CancellationToken ct = default)
     {
-        if (quantity is < 1 or > MaxCartItemQuantity)
+        if (quantity < 1 || quantity > MaxCartItemQuantity)
             throw ApiException.Validation("invalid_quantity", $"Quantity must be between 1 and {MaxCartItemQuantity}.");
 
         var cart = await LoadCartAsync(cartId, userId, ct);

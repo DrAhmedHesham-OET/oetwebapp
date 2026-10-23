@@ -1,7 +1,12 @@
+using OetLearner.Api.Services.TunableConfig;
+
 namespace OetLearner.Api.Configuration;
 
 /// <summary>
 /// Server-only configuration for the native realtime Speaking providers.
+/// Models, voices, timings, caps and retention are admin-panel tunables (owner directive 2026-10-23,
+/// Admin &gt; Settings &gt; All backend tunables): those properties read the tunable and ignore any bound
+/// configuration value. Only keys, URLs and the provider order seed stay configuration.
 /// One provider session serves one attempt. The candidates for a NEW attempt are
 /// <see cref="PrimaryProvider"/> first, then the other configured provider, each only
 /// while it is configured, catalog-verified and its circuit is closed or probing,
@@ -38,14 +43,14 @@ public sealed class LiveVoiceOptions
         + "names and were never published as API model ids, so every session created with them is refused. "
         + "Set LIVEVOICE__OPENAIMODEL=gpt-live-1.";
 
-    public string OpenAiModel { get; set; } = OpenAiLiveModel;
+    public string OpenAiModel { get => Tunables.SpeakingLiveOpenAiModel.Value; set { } }
 
     public string GeminiApiKey { get; set; } = string.Empty;
     public string GeminiBaseUrl { get; set; } = "https://generativelanguage.googleapis.com/v1beta/auth_tokens";
     public string GeminiModelsBaseUrl { get; set; } = "https://generativelanguage.googleapis.com/v1beta/models";
     public string GeminiWebSocketBaseUrl { get; set; } =
         "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
-    public string GeminiModel { get; set; } = "models/gemini-3.8-live";
+    public string GeminiModel { get => Tunables.SpeakingLiveGeminiModel.Value; set { } }
 
     // The voice the patient speaks with: a two-by-two table per provider, gender by age band (under 45 / 45 and over),
     // chosen from the card (LiveVoicePatientIdentityResolver) so every card is the same person on every provider and after
@@ -54,27 +59,27 @@ public sealed class LiveVoiceOptions
     // and can override any cell with LIVEVOICE__OPENAIVOICEMALEOLDER and the like. GPT-Live fixes the voice at session
     // start, so it is sent when the session is created. Any voice in OpenAI's published catalogue may be used, not only
     // these four: see LiveVoiceOpenAiVoices for the full list OpenAI documents (20 Oct 2026).
-    public string OpenAiVoiceFemaleYounger { get; set; } = "quartz";
-    public string OpenAiVoiceFemaleOlder { get; set; } = "willow";
-    public string OpenAiVoiceMaleYounger { get; set; } = "ripple";
-    public string OpenAiVoiceMaleOlder { get; set; } = "vesper";
-    public string GeminiVoiceFemaleYounger { get; set; } = "Leda";
-    public string GeminiVoiceFemaleOlder { get; set; } = "Kore";
-    public string GeminiVoiceMaleYounger { get; set; } = "Orus";
-    public string GeminiVoiceMaleOlder { get; set; } = "Charon";
+    public string OpenAiVoiceFemaleYounger { get => Tunables.SpeakingLiveOpenAiVoiceFemaleYounger.Value; set { } }
+    public string OpenAiVoiceFemaleOlder { get => Tunables.SpeakingLiveOpenAiVoiceFemaleOlder.Value; set { } }
+    public string OpenAiVoiceMaleYounger { get => Tunables.SpeakingLiveOpenAiVoiceMaleYounger.Value; set { } }
+    public string OpenAiVoiceMaleOlder { get => Tunables.SpeakingLiveOpenAiVoiceMaleOlder.Value; set { } }
+    public string GeminiVoiceFemaleYounger { get => Tunables.SpeakingLiveGeminiVoiceFemaleYounger.Value; set { } }
+    public string GeminiVoiceFemaleOlder { get => Tunables.SpeakingLiveGeminiVoiceFemaleOlder.Value; set { } }
+    public string GeminiVoiceMaleYounger { get => Tunables.SpeakingLiveGeminiVoiceMaleYounger.Value; set { } }
+    public string GeminiVoiceMaleOlder { get => Tunables.SpeakingLiveGeminiVoiceMaleOlder.Value; set { } }
 
     /// <summary>Kept so existing configuration still binds; it no longer has any effect. A Gemini
     /// token always lives until the role-play's hard stop plus 15 s (at most 1800 s from minting), so
     /// no value here can cut a conversation short (a 90 s lifetime did on 25 Sep 2026), and a larger
     /// one can never outlive the hard stop.</summary>
     public int GeminiTokenLifetimeSeconds { get; set; } = 900;
-    public int GeminiNewSessionLifetimeSeconds { get; set; } = 60;
+    public int GeminiNewSessionLifetimeSeconds { get => Tunables.SpeakingLiveGeminiNewSessionSeconds.Value; set { } }
 
     /// <summary>Timeout for one provider session-creation call (clamped 2..20). The learner is
     /// already inside the timed role-play, so a slow provider must give way to the next candidate
     /// quickly, and the ceiling stays below the browser's own 22 s create-call timeout so a slow
     /// provider always ends in the server's 503 (fail over) and never in a client-side timeout.</summary>
-    public int ProviderRequestTimeoutSeconds { get; set; } = 10;
+    public int ProviderRequestTimeoutSeconds { get => Tunables.SpeakingLiveProviderTimeoutSeconds.Value; set { } }
 
     /// <summary>The provider session-creation timeout actually applied: <see cref="ProviderRequestTimeoutSeconds"/>
     /// clamped to 2..20 s.</summary>
@@ -82,22 +87,22 @@ public sealed class LiveVoiceOptions
 
     /// <summary>Server-side ceiling on one role-play (clamped 180..1800 s). A card's own
     /// <c>RolePlayTimeSeconds</c> above this is capped to it.</summary>
-    public int MaxRoleplaySeconds { get; set; } = 600;
+    public int MaxRoleplaySeconds { get => Tunables.SpeakingLiveMaxRoleplaySeconds.Value; set { } }
 
     /// <summary>Slack after the role-play deadline before the server force-ends the session and
     /// closes provider sessions (clamped 0..120 s). Covers the client's own stop and flush.</summary>
-    public int HardStopGraceSeconds { get; set; } = 30;
+    public int HardStopGraceSeconds { get => Tunables.SpeakingLiveHardStopGraceSeconds.Value; set { } }
 
     /// <summary>How long after a role-play ended (or passed its hard stop) a late turn, transcript
     /// or recording is still accepted (clamped 60..3600 s), until grading freezes the transcript.</summary>
-    public int TranscriptFlushGraceSeconds { get; set; } = 900;
+    public int TranscriptFlushGraceSeconds { get => Tunables.SpeakingLiveTranscriptFlushSeconds.Value; set { } }
 
     /// <summary>Provider sessions one role-play may open: retries, reloads and failover all count
     /// (clamped 1..10). A creation the provider refused is never recorded, so it does not count.</summary>
-    public int MaxProviderSessionsPerRolePlay { get; set; } = 3;
+    public int MaxProviderSessionsPerRolePlay { get => Tunables.SpeakingLiveMaxProviderSessions.Value; set { } }
 
     /// <summary>Days that provider transcript and connection audit metadata are retained.</summary>
-    public int RetentionDays { get; set; } = 30;
+    public int RetentionDays { get => Tunables.SpeakingLiveRetentionDays.Value; set { } }
 
     public bool IsOpenAiConfigured => !string.IsNullOrWhiteSpace(OpenAiApiKey)
         && Uri.TryCreate(OpenAiBaseUrl, UriKind.Absolute, out _)

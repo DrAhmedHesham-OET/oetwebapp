@@ -24,8 +24,8 @@ public sealed class AccessConfirmationLinkResolver(
     /// <summary>The owner's official website (decision of 20 Oct 2026).</summary>
     public const string OfficialBaseUrl = "https://www.oetwithdrhesham.co.uk";
 
-    private static readonly TimeSpan SuccessTtl = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan FailureTtl = TimeSpan.FromMinutes(5);
+    private static TimeSpan SuccessTtl => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.WorkerAccessLinkOkCacheMinutes.Value);
+    private static TimeSpan FailureTtl => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.WorkerAccessLinkFailCacheMinutes.Value);
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static (DateTimeOffset At, bool Works)? cached;
 

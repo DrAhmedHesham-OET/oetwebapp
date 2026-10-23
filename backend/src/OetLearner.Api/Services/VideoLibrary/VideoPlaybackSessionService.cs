@@ -83,8 +83,8 @@ public sealed class VideoPlaybackSessionService(
     ISecurityEventLogger securityEventLogger,
     ILogger<VideoPlaybackSessionService> logger) : IVideoPlaybackSessionService
 {
-    private const int MaxConcurrentDistinctVideos = 3;
-    private static readonly TimeSpan MaxSessionLifetime = TimeSpan.FromHours(8);
+    private static int MaxConcurrentDistinctVideos => OetLearner.Api.Services.TunableConfig.Tunables.SecurityVideoMaxConcurrentVideos.Value;
+    private static TimeSpan MaxSessionLifetime => TimeSpan.FromHours(OetLearner.Api.Services.TunableConfig.Tunables.SecurityVideoSessionMaxHours.Value);
 
     public async Task<PlaybackSessionResult> IssueAsync(
         string userId,

@@ -8,6 +8,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -71,9 +72,9 @@ public sealed class ListeningWhisperSectionReader(
     internal const double PieceSeconds = 30;
 
     /// <summary>Reads of one piece that may have been billed (an answer or a timeout) before the reader leaves it alone.</summary>
-    internal const int MaxBilledReadsPerPiece = 3;
+    internal static int MaxBilledReadsPerPiece => Tunables.ListeningWhisperMaxBilledReadsPerPiece.Value;
 
-    private static readonly TimeSpan MinimumSpacing = TimeSpan.FromMilliseconds(1500);
+    private static TimeSpan MinimumSpacing => TimeSpan.FromMilliseconds(Tunables.ListeningWhisperSpacingMs.Value);
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static DateTimeOffset lastCallAt = DateTimeOffset.MinValue;
 

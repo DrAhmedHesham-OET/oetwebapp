@@ -137,8 +137,9 @@ public sealed class SpeakingAudioEvidenceService(
     /// <summary>The stage version stored in the grader version: the model that listened decides it.</summary>
     public static string StageVersion(string? model) => $"audio-openai.v2:{(string.IsNullOrWhiteSpace(model) ? "default" : model.Trim())}";
 
-    private const int MinimumDurationMs = 1500;
-    private const double MinimumOpeningMatch = 0.4;
+    // Admin-panel tunables (owner directive 2026-10-23).
+    private static int MinimumDurationMs => OetLearner.Api.Services.TunableConfig.Tunables.SpeakingAudioMinDurationMs.Value;
+    private static double MinimumOpeningMatch => OetLearner.Api.Services.TunableConfig.Tunables.SpeakingAudioMinOpeningMatch.Value;
 
     private readonly SpeakingAudioAssessmentOptions _options = options?.Value ?? new SpeakingAudioAssessmentOptions();
 
@@ -294,10 +295,10 @@ public sealed class SpeakingAudioEvidenceService(
     }
 
     /// <summary>Below this much candidate speech time (ms) the transcript's timing is not trusted to measure audio coverage against.</summary>
-    internal const int MinimumSpeechMsForCoverage = 5_000;
+    internal static int MinimumSpeechMsForCoverage => OetLearner.Api.Services.TunableConfig.Tunables.SpeakingAudioMinSpeechMsForCoverage.Value;
 
     /// <summary>A judgement from audio covering less than this share of the speech is kept but marked low confidence.</summary>
-    private const double PartialCoverageBelow = 0.8;
+    private static double PartialCoverageBelow => OetLearner.Api.Services.TunableConfig.Tunables.SpeakingAudioPartialCoverageBelow.Value;
 
     public async Task<SpeakingAudioProbeResult> ProbeAsync(Stream audio, string mimeType, string spokenPhrase, CancellationToken ct)
     {
@@ -343,7 +344,7 @@ public sealed class SpeakingAudioEvidenceService(
             Provider = AiProviderRegistry.SpeakingAudioProviderCode,
             Model = _options.Model?.Trim() ?? string.Empty,
             Temperature = 0,
-            MaxTokens = 1500,
+            MaxTokens = OetLearner.Api.Services.TunableConfig.Tunables.SpeakingAudioMaxTokens.Value,
             FeatureCode = AiFeatureCodes.SpeakingAudioAssess,
             PromptTemplateId = PromptTemplateId,
             UserId = userId,

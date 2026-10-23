@@ -235,6 +235,7 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
     public DbSet<ContentRevision> ContentRevisions => Set<ContentRevision>();
     public DbSet<AIConfigVersion> AIConfigVersions => Set<AIConfigVersion>();
     public DbSet<FeatureFlag> FeatureFlags => Set<FeatureFlag>();
+    public DbSet<AdminTunable> AdminTunables => Set<AdminTunable>();
     public DbSet<LaunchReadinessSettings> LaunchReadinessSettings => Set<LaunchReadinessSettings>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<CustomerSupportCase> CustomerSupportCases => Set<CustomerSupportCase>();

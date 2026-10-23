@@ -5,6 +5,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing.Paper;
 
@@ -34,9 +35,9 @@ public sealed class WritingPaperProcessingService(
     ILogger<WritingPaperProcessingService> logger) : IWritingPaperProcessingService
 {
     /// <summary>A claim older than this is presumed orphaned (the worker died mid-run) and the attempt is picked up again.</summary>
-    private static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(10);
+    private static TimeSpan ClaimLease => TimeSpan.FromMinutes(Tunables.WritingPaperClaimLeaseMinutes.Value);
 
-    private const int MaxProcessAttempts = 8;
+    private static int MaxProcessAttempts => Tunables.WritingPaperMaxProcessAttempts.Value;
 
     // Held is due too: a letter held before the auto-approval (2026-10-22) is released by the next sweep, with no admin step.
     private static readonly string[] DueStatuses =
@@ -378,7 +379,10 @@ public sealed class WritingPaperProcessingService(
                 "We could not read this submission reliably. No credit has been used and your pages are saved.", ct);
             return;
         }
-        var delaySeconds = Math.Min(1800, 30 * (int)Math.Pow(2, Math.Max(0, attempt.ProcessAttempts - 1)));
+        // Computed in double so a high admin attempt cap can never overflow into a negative (immediate) retry.
+        var delaySeconds = (int)Math.Min(
+            Tunables.WritingPaperRetryCapSeconds.Value,
+            Tunables.WritingPaperRetryBaseSeconds.Value * Math.Pow(2, Math.Max(0, attempt.ProcessAttempts - 1)));
         attempt.Status = WritingPaperStatuses.Delayed;
         attempt.NextProcessAt = now.AddSeconds(delaySeconds);
         await db.SaveChangesAsync(ct);

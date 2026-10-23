@@ -69,7 +69,7 @@ public sealed class AiProviderCapabilityProbe(
     /// <summary>Named client so a probe cannot exhaust or inherit the production call budget.</summary>
     public const string HttpClientName = "AiCapabilityProbe";
 
-    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(45);
+    private static TimeSpan ProbeTimeout => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiProbeCapabilitySeconds.Value);
 
     /// <summary>Enough for a short tool-call round trip, small enough that a rejected
     /// <c>max_tokens</c> is detected as a 400 rather than by timeout.</summary>

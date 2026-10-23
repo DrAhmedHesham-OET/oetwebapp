@@ -11229,6 +11229,28 @@ namespace OetLearner.Api.Data.Migrations
                     b.ToTable("ExternalIdentityLinks");
                 });
 
+            modelBuilder.Entity("OetLearner.Api.Domain.AdminTunable", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("ValueJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("AdminTunables");
+                });
+
             modelBuilder.Entity("OetLearner.Api.Domain.FeatureFlag", b =>
                 {
                     b.Property<string>("Id")

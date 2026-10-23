@@ -154,10 +154,10 @@ public sealed class SubscriptionService : ISubscriptionService
         var now = DateTimeOffset.UtcNow;
         if (pauseUntil.HasValue)
         {
-            // Policy: pause window is capped at 90 days. Clamp silently to keep
+            // Policy: pause window is capped at 90 days by default (admin tunable). Clamp silently to keep
             // the API call idempotent — callers can verify the returned DTO if
             // they care about the actual resume timestamp.
-            var max = now.AddDays(90);
+            var max = now.AddDays(OetLearner.Api.Services.TunableConfig.Tunables.BillingSubscriptionMaxPauseDays.Value);
             if (pauseUntil.Value > max)
             {
                 pauseUntil = max;

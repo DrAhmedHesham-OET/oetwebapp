@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Ai;
 
@@ -32,8 +33,7 @@ namespace OetLearner.Api.Services.Ai;
 public static class StreamingChatCompletionsCall
 {
     /// <summary>Master switch, retained under its original name for existing deployments.</summary>
-    public static bool IsStreamingEnabled() =>
-        Environment.GetEnvironmentVariable("AiOpenAiCompatible__OpenCodeStreaming") is not "false";
+    public static bool IsStreamingEnabled() => Tunables.AiStreamEnabled.Value;
 
     /// <param name="providerLabel">Provider name used in error messages, so a failure names the
     /// vendor that actually failed rather than always saying "OpenCode".</param>
@@ -84,7 +84,7 @@ public static class StreamingChatCompletionsCall
         using var stream = await response.Content.ReadAsStreamAsync(ct);
         using var reader = new StreamReader(stream);
         using var streamDeadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        streamDeadline.CancelAfter(TimeSpan.FromMinutes(10));
+        streamDeadline.CancelAfter(TimeSpan.FromMinutes(Tunables.AiStreamDeadlineMinutes.Value));
         while (await reader.ReadLineAsync(streamDeadline.Token) is { } line)
         {
             if (line is { Length: > 1048576 }) throw new InvalidOperationException($"{providerLabel} stream event exceeded its limit.");

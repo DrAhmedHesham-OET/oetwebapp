@@ -49,7 +49,7 @@ public sealed class ConversationAiOrchestrator(
     IOptions<TypeSafeOptions>? typeSafeOptions = null) : IConversationAiOrchestrator
 {
     // Hard bound on one background advisory (the Jev client itself times out at 10 s per attempt).
-    private static readonly TimeSpan JevAdvisoryBudget = TimeSpan.FromSeconds(20);
+    private static TimeSpan JevAdvisoryBudget => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingConversationAdvisorySeconds.Value);
 
     private Task<ConversationOptions> OptionsAsync(CancellationToken ct) => optionsProvider.GetAsync(ct);
 
@@ -103,7 +103,7 @@ public sealed class ConversationAiOrchestrator(
             FeatureCode = featureCode,
             Model = ResolveReplyModel(options),
             Temperature = options.ReplyTemperature,
-            MaxTokens = 600,
+            MaxTokens = OetLearner.Api.Services.TunableConfig.Tunables.SpeakingConversationReplyMaxTokens.Value,
             PromptTemplateId = task.ToString(),
         }, ct);
 
@@ -178,7 +178,7 @@ public sealed class ConversationAiOrchestrator(
             FeatureCode = AiFeatureCodes.ConversationEvaluation,
             Model = string.IsNullOrWhiteSpace(options.EvaluationModel) ? "claude-sonnet-5" : options.EvaluationModel,
             Temperature = options.EvaluationTemperature,
-            MaxTokens = 4096,
+            MaxTokens = OetLearner.Api.Services.TunableConfig.Tunables.SpeakingConversationEvalMaxTokens.Value,
             PromptTemplateId = "EvaluateConversation",
         }, ct);
 

@@ -1965,7 +1965,7 @@ public partial class AdminService
             .CountAsync(ct);
         var effectiveMaxDevices = authAccount.MaxDevicesOverride is > 0 and <= TrustedDeviceService.MaxAllowedDevicesOverride
             ? authAccount.MaxDevicesOverride.Value
-            : TrustedDeviceService.DefaultMaxDevices;
+            : TrustedDeviceService.EffectiveDefaultMaxDevices;
 
         var deviceVerificationExempt = false;
         if (runtimeSettingsProvider is not null)

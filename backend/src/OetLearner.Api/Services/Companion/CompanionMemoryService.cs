@@ -190,7 +190,30 @@ public sealed class ErrorDnaService(
     TimeProvider clock,
     ICompanionProgressNotificationService? progressNotifications = null) : IErrorDnaService
 {
-    private static readonly int[] ReviewIntervalDays = [1, 3, 7, 14, 30];
+    private static readonly int[] DefaultReviewIntervalDays = [1, 3, 7, 14, 30];
+
+    /// <summary>Review ladder in days (admin tunable <c>sami.error_review_intervals_days</c>); a malformed value falls back to 1,3,7,14,30.</summary>
+    private static int[] ReviewIntervalDays
+    {
+        get
+        {
+            var raw = OetLearner.Api.Services.TunableConfig.Tunables.SamiErrorReviewIntervalsDays.Value;
+            if (raw.Count < 2 || raw.Count > 12) return DefaultReviewIntervalDays;
+            var days = new int[raw.Count];
+            for (var i = 0; i < raw.Count; i++)
+            {
+                if (!int.TryParse(raw[i], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var d)
+                    || d < 1 || d > 365)
+                {
+                    return DefaultReviewIntervalDays;
+                }
+
+                days[i] = d;
+            }
+
+            return days;
+        }
+    }
 
     public static string PatternKeyOf(string category, string pattern)
     {
@@ -312,8 +335,9 @@ public sealed class ErrorDnaService(
         if (correct)
         {
             entry.MasteryScore = Math.Min(100, entry.MasteryScore + 20);
-            var ladder = Math.Min(entry.MasteryScore / 20, ReviewIntervalDays.Length - 1);
-            entry.NextReviewAt = now.AddDays(ReviewIntervalDays[ladder]);
+            var intervals = ReviewIntervalDays;
+            var ladder = Math.Min(entry.MasteryScore / 20, intervals.Length - 1);
+            entry.NextReviewAt = now.AddDays(intervals[ladder]);
         }
         else
         {
@@ -413,7 +437,7 @@ public static class ErrorDnaMasteryStates
     public const string Strengthening = "strengthening";
     public const string Mastered = "mastered";
 
-    private const int DecayBandFloorDays = 14;
+    private static int DecayBandFloorDays => OetLearner.Api.Services.TunableConfig.Tunables.SamiErrorDecayBandDays.Value;
 
     public static string Name(int masteryScore) => masteryScore switch
     {

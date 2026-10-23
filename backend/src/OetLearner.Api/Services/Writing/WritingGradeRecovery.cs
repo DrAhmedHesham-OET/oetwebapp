@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 using OetLearner.Api.Services.Writing.Review;
 
 namespace OetLearner.Api.Services.Writing;
@@ -30,7 +31,7 @@ public static class WritingGradeFailureCodes
 public static class WritingGradeRecovery
 {
     /// <summary>Rows graded per cron tick (graders are serial behind one Max lane).</summary>
-    public const int SweepBatchSize = 5;
+    public static int SweepBatchSize => Tunables.WritingGradingSweepBatchSize.Value;
 
     /// <summary>Prefix of every claim this process takes; the shutdown requeue matches it.</summary>
     public static string ProcessOwnerPrefix { get; } = $"{Environment.MachineName}:{Environment.ProcessId}:";
@@ -166,7 +167,7 @@ public static class WritingGradeRecovery
     /// </summary>
     internal static IQueryable<WritingSubmission> DueQuery(LearnerDbContext db, DateTimeOffset now)
     {
-        var staleExpressCutoff = now.AddMinutes(-2);
+        var staleExpressCutoff = now.AddMinutes(-Tunables.WritingExpressGraceMinutes.Value);
         return db.WritingSubmissions.AsNoTracking()
             .Where(s => s.Status == WritingSubmissionStatuses.Queued
                 && ((s.NextAutoRetryAt == null && (s.GradingTier == "batched" || s.SubmittedAt < staleExpressCutoff))

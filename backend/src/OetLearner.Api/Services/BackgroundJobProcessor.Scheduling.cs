@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services;
 
@@ -121,7 +122,7 @@ public partial class BackgroundJobProcessor
             }
         }
 
-        for (var processed = 0; processed < 5; processed += 1)
+        for (var processed = 0; processed < Tunables.WorkerSpeakingTranscriptionBatch.Value; processed += 1)
         {
             if (!await pipeline.ProcessNextAsync(cancellationToken))
             {
@@ -144,7 +145,7 @@ public partial class BackgroundJobProcessor
                      && a.ScheduledAt <= now
                      && a.ExecutedAt == null)
             .OrderBy(a => a.ScheduledAt)
-            .Take(50)
+            .Take(Tunables.WorkerDunningDispatchBatch.Value)
             .ToListAsync(cancellationToken);
 
         if (due.Count == 0) return;
@@ -224,13 +225,13 @@ public partial class BackgroundJobProcessor
 
     internal static async Task RunReadinessRolloverAsync(IServiceProvider services, LearnerDbContext db, CancellationToken cancellationToken)
     {
-        var staleCutoff = DateTimeOffset.UtcNow.AddHours(-24);
-        var recentActivityCutoff = DateTimeOffset.UtcNow.AddDays(-7);
+        var staleCutoff = DateTimeOffset.UtcNow.AddHours(-Tunables.WorkerReadinessStaleHours.Value);
+        var recentActivityCutoff = DateTimeOffset.UtcNow.AddDays(-Tunables.WorkerReadinessActiveDays.Value);
         var staleUserIds = await db.ReadinessSnapshots
             .Where(s => s.ComputedAt < staleCutoff)
             .Select(s => s.UserId)
             .Distinct()
-            .Take(100)
+            .Take(Tunables.WorkerReadinessRolloverBatch.Value)
             .ToListAsync(cancellationToken);
 
         if (staleUserIds.Count > 0)
@@ -256,7 +257,7 @@ public partial class BackgroundJobProcessor
         }
 
         // Prune history beyond 26 weeks
-        var pruneCutoff = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-26 * 7));
+        var pruneCutoff = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-Tunables.WorkerReadinessHistoryWeeks.Value * 7));
         await PruneReadinessHistoryAsync(db, pruneCutoff, cancellationToken);
     }
 

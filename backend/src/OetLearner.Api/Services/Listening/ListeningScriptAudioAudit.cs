@@ -8,6 +8,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -72,13 +73,13 @@ public sealed class ListeningScriptAudioAuditService(
     internal const string TextAction = "listening.script.whisper_text";
     internal const string AuditAction = "listening.script.audio_audit";
 
-    private const int MaxInlineAudioBytes = 24 * 1024 * 1024;
+    private static int MaxInlineAudioBytes => Tunables.ListeningAuditMaxInlineAudioMb.Value * 1024 * 1024;
 
     /// <summary>A section matches its audio at this agreement and length ratio or better; anything else is flagged for a person.</summary>
-    internal const double MinAgreementToMatch = 0.80;
+    internal static double MinAgreementToMatch => Tunables.ListeningAuditMinAgreement.Value;
 
-    internal const double MinLengthRatio = 0.75;
-    internal const double MaxLengthRatio = 1.30;
+    internal static double MinLengthRatio => Tunables.ListeningAuditMinLengthRatio.Value;
+    internal static double MaxLengthRatio => Tunables.ListeningAuditMaxLengthRatio.Value;
 
     public async Task<IReadOnlyList<string>> FindPapersAsync(CancellationToken ct)
     {
@@ -404,10 +405,9 @@ public sealed class ListeningScriptAudioAuditService(
 /// </summary>
 public sealed class ListeningScriptAudioAuditWorker(
     IServiceScopeFactory scopeFactory,
-    IConfiguration configuration,
     ILogger<ListeningScriptAudioAuditWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
+    private static TimeSpan Interval => TimeSpan.FromMinutes(Tunables.ListeningAuditCycleMinutes.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -425,7 +425,7 @@ public sealed class ListeningScriptAudioAuditWorker(
 
     public async Task RunOnceAsync(CancellationToken ct)
     {
-        if (!configuration.GetValue("Listening:ScriptAudit:Enabled", true)) return;
+        if (!Tunables.ListeningAuditEnabled.Value) return;
 
         IReadOnlyList<string> paperIds;
         using (var scope = scopeFactory.CreateScope())
@@ -435,7 +435,7 @@ public sealed class ListeningScriptAudioAuditWorker(
 
         if (paperIds.Count == 0) return;
 
-        var parallel = Math.Clamp(configuration.GetValue("Listening:ScriptAudit:MaxParallelPapers", 2), 1, 4);
+        var parallel = Math.Clamp(Tunables.ListeningAuditMaxParallelPapers.Value, 1, 4);
         logger.LogInformation("{Event} papers={Papers} parallel={Parallel}", "listening.script.audio_audit_tick", paperIds.Count, parallel);
 
         await Parallel.ForEachAsync(

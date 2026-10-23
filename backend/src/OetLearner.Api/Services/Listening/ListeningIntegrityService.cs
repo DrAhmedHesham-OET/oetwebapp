@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -642,23 +643,22 @@ public sealed class ListeningIntegrityService(
 /// <summary>
 /// One-time re-mark of attempts that lost credit for an authored accepted answer. Idempotent: once an attempt is
 /// re-marked it no longer matches, so a second run finds nothing. Disable with
-/// <c>Listening:AuthoredVariantRemark:Enabled=false</c>; every change is an audit event carrying the score before
+/// the admin tunable <c>listening.authored_variant_remark_enabled</c>; every change is an audit event carrying the score before
 /// and after.
 /// </summary>
 public sealed class ListeningAuthoredVariantRemarkWorker(
     IServiceScopeFactory scopeFactory,
-    IConfiguration configuration,
     ILogger<ListeningAuthoredVariantRemarkWorker> logger) : BackgroundService
 {
     private const string ActorId = "system:authored-variant-remark";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!configuration.GetValue("Listening:AuthoredVariantRemark:Enabled", true)) return;
-
         try
         {
             await Task.Delay(TimeSpan.FromMinutes(4), stoppingToken);
+            // Read after the start-up delay so the admin value (loaded within seconds of start) is the one that applies.
+            if (!Tunables.ListeningAuthoredVariantRemarkEnabled.Value) return;
             await RunOnceAsync(stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

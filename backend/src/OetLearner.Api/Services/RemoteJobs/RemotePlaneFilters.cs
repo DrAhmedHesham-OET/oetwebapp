@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using OetLearner.Api.Configuration;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.RemoteJobs;
 
@@ -27,20 +28,22 @@ public static class RemoteHeaders
 /// </summary>
 public sealed class RemoteJobsSettings(IOptionsMonitor<RemoteJobsOptions> monitor)
 {
-    private sealed record Cached(RemoteJobsOptions Raw, RemoteJobsOptions Normalized);
+    private sealed record Cached(RemoteJobsOptions Raw, RemoteJobsOptions Normalized, long Tick);
 
     private volatile Cached? _cached;
 
+    /// <summary>Rebuilt when configuration reloads and at least every 2 s, so an admin tunable change applies within seconds.</summary>
     public RemoteJobsOptions Current
     {
         get
         {
             var raw = monitor.CurrentValue;
+            var tick = Environment.TickCount64;
             var cached = _cached;
-            if (cached is not null && ReferenceEquals(cached.Raw, raw)) return cached.Normalized;
+            if (cached is not null && ReferenceEquals(cached.Raw, raw) && tick - cached.Tick < 2000) return cached.Normalized;
 
             var normalized = raw.Normalized();
-            _cached = new Cached(raw, normalized);
+            _cached = new Cached(raw, normalized, tick);
             return normalized;
         }
     }
@@ -188,7 +191,7 @@ public sealed class RemoteFleetPlaneFilter(
     RemoteRateLimits limits,
     ILogger<RemoteFleetPlaneFilter> logger) : IEndpointFilter
 {
-    public const int RequestsPerMinute = 120;
+    public static int RequestsPerMinute => Tunables.WorkerRemoteFleetRequestsPerMinute.Value;
 
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {

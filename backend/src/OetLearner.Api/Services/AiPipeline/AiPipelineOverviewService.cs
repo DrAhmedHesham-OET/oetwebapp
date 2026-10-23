@@ -186,7 +186,7 @@ public sealed class AiPipelineOverviewService(
     {
         var key = Normalize(window);
         var now = clock.GetUtcNow();
-        if (Cache.TryGetValue(key, out var hit) && now - hit.At < TimeSpan.FromSeconds(60))
+        if (Cache.TryGetValue(key, out var hit) && now - hit.At < TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiRateOverviewCacheSeconds.Value))
             return hit.Overview;
 
         var overview = await BuildUncachedAsync(key, now, ct);

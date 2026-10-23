@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Reading;
 
@@ -74,7 +75,7 @@ public static class ReadingReasoningPrompts
     public static bool SamePrompt(string? stored)
         => stored is not null && string.Equals(stored.Split('+')[0], PromptBase, StringComparison.Ordinal);
 
-    private const int MaxSourceCharacters = 60_000;
+    private static int MaxSourceCharacters => Tunables.ReadingReasoningMaxSourceChars.Value;
 
     public static string BuildGenerationPrompt(ReadingReasoningBrief brief, string sourceText, string? retryHint)
     {

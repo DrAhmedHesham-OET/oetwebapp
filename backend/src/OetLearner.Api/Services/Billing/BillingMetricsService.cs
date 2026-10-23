@@ -146,7 +146,6 @@ public sealed class BillingMetricsRollupWorker : BackgroundService
 {
     private readonly IServiceProvider _services;
     private readonly ILogger<BillingMetricsRollupWorker> _logger;
-    private readonly TimeSpan _interval = TimeSpan.FromHours(6);
 
     public BillingMetricsRollupWorker(IServiceProvider services, ILogger<BillingMetricsRollupWorker> logger)
     {
@@ -169,7 +168,7 @@ public sealed class BillingMetricsRollupWorker : BackgroundService
             {
                 _logger.LogError(ex, "BillingMetricsRollupWorker iteration failed.");
             }
-            await Task.Delay(_interval, stoppingToken);
+            await Task.Delay(TimeSpan.FromHours(OetLearner.Api.Services.TunableConfig.Tunables.BillingMetricsRollupHours.Value), stoppingToken);
         }
     }
 }

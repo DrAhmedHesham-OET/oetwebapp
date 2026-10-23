@@ -409,6 +409,7 @@ public static class ConversationRealtimeTransportLimits
     // 60KB doc + JSON framing), so chat uploads are never the binding cap.
     public const int MaximumReceiveMessageBytes = 28 * 1024 * 1024;
     public const int MaxBinaryChunkBytes = 256 * 1024;
-    public const int MaximumActiveStreams = 512;
-    public const long MaximumBufferedBytes = 64L * 1024 * 1024;
+    // Admin-panel tunables (owner directive 2026-10-23), read on every stream start.
+    public static int MaximumActiveStreams => OetLearner.Api.Services.TunableConfig.Tunables.SpeakingRealtimeMaxActiveStreams.Value;
+    public static long MaximumBufferedBytes => OetLearner.Api.Services.TunableConfig.Tunables.SpeakingRealtimeMaxBufferedMb.Value * 1024L * 1024;
 }

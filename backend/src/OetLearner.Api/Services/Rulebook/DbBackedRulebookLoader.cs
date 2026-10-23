@@ -24,7 +24,7 @@ namespace OetLearner.Api.Services.Rulebook;
 /// </summary>
 public sealed class DbBackedRulebookLoader : IRulebookLoader
 {
-    private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(60);
+    private static TimeSpan CacheTtl => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerRulebookCacheSeconds.Value);
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true,

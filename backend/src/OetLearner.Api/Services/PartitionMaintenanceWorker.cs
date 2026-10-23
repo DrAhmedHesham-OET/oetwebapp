@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services;
 
@@ -40,7 +41,7 @@ public sealed class PartitionMaintenanceWorker(
     };
 
     /// <summary>How many months ahead to pre-create partitions.</summary>
-    private const int LookaheadMonths = 2;
+    private static int LookaheadMonths => Tunables.WorkerPartitionLookaheadMonths.Value;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -57,7 +58,7 @@ public sealed class PartitionMaintenanceWorker(
             {
                 logger.LogError(ex, "Partition maintenance sweep failed");
             }
-            try { await Task.Delay(TimeSpan.FromHours(24), stoppingToken); }
+            try { await Task.Delay(TimeSpan.FromHours(Tunables.WorkerPartitionSweepHours.Value), stoppingToken); }
             catch (TaskCanceledException) { /* shutdown */ }
         }
     }

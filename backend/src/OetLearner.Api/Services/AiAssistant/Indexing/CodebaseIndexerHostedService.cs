@@ -12,8 +12,9 @@ public sealed class CodebaseIndexerHostedService : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<CodebaseIndexerHostedService> _logger;
 
-    private static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan ReindexInterval = TimeSpan.FromHours(6);
+    // Admin-editable (Admin > Settings > All backend tunables); read at each use so a change applies on the next cycle.
+    private static TimeSpan StartupDelay => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiIndexStartupDelaySeconds.Value);
+    private static TimeSpan ReindexInterval => TimeSpan.FromHours(OetLearner.Api.Services.TunableConfig.Tunables.AiIndexReindexHours.Value);
 
     /// <summary>
     /// Raised when a manual re-index is requested. The hosted service

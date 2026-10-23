@@ -35,8 +35,8 @@ public sealed class DailyPlanService(
     ISkillScoringService skillScoring,
     IStreakService streak) : IDailyPlanService
 {
-    private const int MaxTasksPerDay = 4;
-    private const int CarryOverCap = 6;
+    private static int MaxTasksPerDay => OetLearner.Api.Services.TunableConfig.Tunables.EngagementReadingDailyPlanMaxTasks.Value;
+    private static int CarryOverCap => OetLearner.Api.Services.TunableConfig.Tunables.EngagementReadingDailyPlanCarryOverCap.Value;
     private static readonly int[] StrategyReadWeeklyMax = { 2 }; // effectively constant
 
     // ── Estimated minutes per item type ──────────────────────────────────────

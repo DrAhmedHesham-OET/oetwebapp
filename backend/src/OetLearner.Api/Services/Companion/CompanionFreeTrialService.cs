@@ -91,12 +91,15 @@ public sealed class CompanionFreeTrialService(LearnerDbContext db, ILogger<Compa
 
             if (row is null)
             {
+                var startLimit = CompanionFreeTrial.DefaultLimit;
+                if (startLimit <= 0) return false; // an admin set the free allowance to zero: no new trial starts
+
                 row = new CompanionFreeTrial
                 {
                     Id = Guid.NewGuid().ToString("N"),
                     UserId = userId,
                     MessagesUsed = 1,
-                    MessageLimit = CompanionFreeTrial.DefaultLimit,
+                    MessageLimit = startLimit,
                     CreatedAt = now,
                     FirstMessageAt = now,
                     UpdatedAt = now,

@@ -118,7 +118,7 @@ public sealed class ConversationAsrProviderSelector(
 
     private bool IsProductionMockForbidden()
         => environment.IsProduction()
-           && !configuration.GetValue<bool>(ProductionProviderSafetyValidator.AllowMockProvidersKey);
+           && !OetLearner.Api.Services.TunableConfig.Tunables.AiMockAllowProductionProviders.Value;
 
     private async Task<bool> CanUseRealProviderAsync(ConversationOptions options, string providerName, CancellationToken ct)
     {

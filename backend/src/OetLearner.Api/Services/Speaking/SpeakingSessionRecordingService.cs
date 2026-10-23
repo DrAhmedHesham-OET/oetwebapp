@@ -41,9 +41,7 @@ public sealed class SpeakingSessionRecordingService(
     /// can recognise a recorder-fallback session.</summary>
     public static string RecordingIdFor(string sessionId) => $"srec_{sessionId}";
 
-    public long MaxUploadBytes { get; } = storageOptions?.Value.MaxUploadBytes is long max && max > 0
-        ? max
-        : 25L * 1024 * 1024;
+    public long MaxUploadBytes => OetLearner.Api.Services.TunableConfig.Tunables.StorageMaxUploadMb.Value * 1024L * 1024L;
 
     /// <summary>
     /// Stores the session's role-play recording and queues its transcription.

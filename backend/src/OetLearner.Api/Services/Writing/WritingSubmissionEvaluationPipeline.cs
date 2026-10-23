@@ -10,6 +10,7 @@ using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Ai.TypeSafe;
 using OetLearner.Api.Services.Rulebook;
 using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.TunableConfig;
 using OetLearner.Api.Services.Writing.Events;
 using OetLearner.Api.Services.Writing.Review;
 
@@ -159,7 +160,7 @@ public sealed class WritingSubmissionEvaluationPipeline(
     /// future re-submissions (which the service-layer submission lock governs
     /// once an attempt reaches a terminal state).
     /// </summary>
-    private static readonly TimeSpan DuplicateContentWindow = TimeSpan.FromMinutes(10);
+    private static TimeSpan DuplicateContentWindow => TimeSpan.FromMinutes(Tunables.WritingDuplicateSubmitWindowMinutes.Value);
 
     public async Task<Guid> CreateSubmissionAsync(WritingSubmissionGradeContext context, CancellationToken ct)
     {
@@ -2420,14 +2421,14 @@ private async Task AttachTaskModelAnswerAsync(
         {
             Prompt = prompt,
             UserInput = BuildRubricInput(submission, scenario, caseNotesSnapshot),
-            Temperature = 0.2,
+            Temperature = Tunables.WritingGradeTemperature.Value,
             // The grounded reply contract (findings + six criteria +
             // scores + advisory) dwarfs the provider default (1024
             // tokens): with a 230-rule grounded prompt a finding-rich
             // letter fills even 6000 output tokens and truncates mid-JSON
             // (observed live: outTokens=6000, braces 13/11). Size generously
             // so output exhaustion can never fail a valid grading.
-            MaxTokens = 16000,
+            MaxTokens = Tunables.WritingGradeMaxTokens.Value,
             FeatureCode = AiFeatureCodes.WritingGrade,
             PromptTemplateId = "writing.score.v1",
             UserId = submission.UserId,
@@ -2538,7 +2539,7 @@ private async Task AttachTaskModelAnswerAsync(
         var findings = ai.Findings ?? new List<RubricAiFinding>();
         var perCriterion = BuildPerCriterionFeedbackJson(c1, c2, c3, c4, c5, c6, findings);
         var topThree = BuildTopThreePrioritiesJson(findings);
-        var model = string.IsNullOrWhiteSpace(result.ResolvedModel) ? "claude-sonnet-5" : result.ResolvedModel;
+        var model = string.IsNullOrWhiteSpace(result.ResolvedModel) ? Tunables.WritingGradeModelLabelFallback.Value : result.ResolvedModel;
 
         // EstimatedBand is stored in raw-total units (0–38), matching the seed
         // data and analytics columns (RawTotal/EstimatedBand). The candidate-

@@ -69,13 +69,12 @@ public sealed class PlacementAssessmentService
 
     /// <summary>The approved-form gate: new sessions start only when the bank is the
     /// approved, checksum-verified bank with every band deliverable.
-    /// <c>ASSESSMENT_READINESS_GATE=false</c> disables the gate (rollback path).</summary>
+    /// The admin tunable <c>placement.readiness_gate_enabled</c> set to off disables the gate (rollback path).</summary>
     public (bool Ready, object Checks) GetReadiness()
     {
         var bank = _banks.Bank;
         var problems = bank.ReadinessProblems();
-        var gateDisabled = string.Equals(Environment.GetEnvironmentVariable("ASSESSMENT_READINESS_GATE"), "false", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(Environment.GetEnvironmentVariable("ASSESSMENT_READINESS_GATE"), "off", StringComparison.OrdinalIgnoreCase);
+        var gateDisabled = !OetLearner.Api.Services.TunableConfig.Tunables.PlacementReadinessGateEnabled.Value;
         var loaded = bank.LsItems.Count > 0 && bank.RdItems.Count > 0 && bank.LsnItems.Count > 0;
         var ready = problems.Count == 0 || gateDisabled;
         var checks = new

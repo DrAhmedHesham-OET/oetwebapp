@@ -34,9 +34,9 @@ public sealed class SignInRiskService(
     IIpIntelligenceService ipIntelligence,
     TimeProvider timeProvider) : ISignInRiskService
 {
-    private static readonly TimeSpan ImpossibleTravelWindow = TimeSpan.FromHours(2);
-    private const int DeviceChurnWindowDays = 7;
-    private const int DeviceChurnThreshold = 5;
+    private static TimeSpan ImpossibleTravelWindow => TimeSpan.FromHours(OetLearner.Api.Services.TunableConfig.Tunables.SecuritySignInImpossibleTravelHours.Value);
+    private static int DeviceChurnWindowDays => OetLearner.Api.Services.TunableConfig.Tunables.SecuritySignInDeviceChurnWindowDays.Value;
+    private static int DeviceChurnThreshold => OetLearner.Api.Services.TunableConfig.Tunables.SecuritySignInDeviceChurnThreshold.Value;
 
     public async Task<SignInRiskAssessment> EvaluateAsync(
         string authAccountId, string? currentCountryCode, string? ipAddress, CancellationToken ct)

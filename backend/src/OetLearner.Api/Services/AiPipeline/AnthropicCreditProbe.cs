@@ -101,7 +101,7 @@ public sealed class AnthropicCreditProbe(
         var now = clock.GetUtcNow();
         lock (Gate)
         {
-            if (!force && _cached is { } hit && now - _cachedAt < TimeSpan.FromMinutes(Math.Max(1, o.CacheMinutes)))
+            if (!force && _cached is { } hit && now - _cachedAt < TimeSpan.FromMinutes(Math.Max(1, OetLearner.Api.Services.TunableConfig.Tunables.AiProbeCreditCacheMinutes.Value)))
                 return hit;
         }
 

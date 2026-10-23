@@ -70,16 +70,16 @@ public sealed class PlacementRatingService(
 
     /// <summary>DeepSeek V4.1 Flash at max reasoning: rates every Writing response and every Speaking report. Fixed here rather
     /// than read from the row, so changing the row's default model never changes who rates.</summary>
-    public const string RatingModel = OpenCodeProviderDefaults.DefaultModel;
-    public const string RatingEffort = "max";
+    public static string RatingModel => OetLearner.Api.Services.TunableConfig.Tunables.PlacementRatingModel.Value;
+    public static string RatingEffort => OetLearner.Api.Services.TunableConfig.Tunables.PlacementRatingEffort.Value;
 
     /// <summary>DeepSeek V4.1 Flash cannot hear audio (measured 2026-10-23 on the OpenCode gateway in six request shapes: mp3 and
     /// wav input_audio, audio_url, file, low and max effort), so the recording is heard by MiMo V2.6 Flash, which is also on the
     /// OpenCode subscription: 13 words transcribed in 7.8 s on the admin check. MiMo V2.5 is the in-run backup (6.9 s). The
     /// listener only writes a structured report; DeepSeek rates it.</summary>
-    public const string ListenerModel = "mimo-v2.6-flash";
-    public const string ListenerBackupModel = "mimo-v2.5";
-    public const string ListenerEffort = "max";
+    public static string ListenerModel => OetLearner.Api.Services.TunableConfig.Tunables.PlacementListenerModel.Value;
+    public static string ListenerBackupModel => OetLearner.Api.Services.TunableConfig.Tunables.PlacementListenerBackupModel.Value;
+    public static string ListenerEffort => OetLearner.Api.Services.TunableConfig.Tunables.PlacementListenerEffort.Value;
 
     /// <summary>The provider row for the admin checks that call OpenCode directly (same row as <see cref="WritingProviderCode"/>).</summary>
     public const string WritingFallbackProviderCode = OpenCodeProviderDefaults.ProviderCode;
@@ -89,7 +89,7 @@ public sealed class PlacementRatingService(
     /// live voice. It HEARS the recording itself and returns the six-trait JSON (measured 2026-10-21: 3 of 3 valid ratings
     /// in 3-4 seconds). Paid, about a cent per recording.</summary>
     public const string SpeakingAudioFallbackProviderCode = AiProviderRegistry.SpeakingAudioProviderCode;
-    public const string SpeakingAudioFallbackDefaultModel = "gpt-audio-1.5";
+    public static string SpeakingAudioFallbackDefaultModel => OetLearner.Api.Services.TunableConfig.Tunables.PlacementAudioFallbackModel.Value;
 
     public const string SpeakingPromptVersion = "speaking_rater@v2.2";
     public const string SpeakingAudioPromptVersion = "speaking_rater@v2.2-audio";
@@ -98,20 +98,20 @@ public sealed class PlacementRatingService(
     public const string RatingRubricVersion = PlacementMethod.Version;
     public const string RatingBenchmarkSet = "pilot-v2";
 
-    private const double RatingTemperature = 0.2;
+    private static double RatingTemperature => OetLearner.Api.Services.TunableConfig.Tunables.PlacementRatingTemperature.Value;
 
     // Output budgets include the model's own reasoning tokens, so they are well above the
     // few hundred tokens the JSON object itself needs. Only the tokens actually used are counted.
-    private const int SpeakingMaxTokens = 6000;
-    private const int WritingMaxTokens = 4000;
-    private const int ListenMaxTokens = 2500;
+    private static int SpeakingMaxTokens => OetLearner.Api.Services.TunableConfig.Tunables.PlacementSpeakingMaxTokens.Value;
+    private static int WritingMaxTokens => OetLearner.Api.Services.TunableConfig.Tunables.PlacementWritingMaxTokens.Value;
+    private static int ListenMaxTokens => OetLearner.Api.Services.TunableConfig.Tunables.PlacementListenMaxTokens.Value;
 
     // Deadlines of ONE attempt. A provider that is "delayed" is treated like one that is down, so the second rater or the
     // automatic retry starts instead of the candidate waiting on a stuck call. Listening normally answers in under 10 s.
-    private static readonly TimeSpan ListenDeadline = TimeSpan.FromSeconds(120);
-    private static readonly TimeSpan FallbackDeadline = TimeSpan.FromSeconds(240);
+    private static TimeSpan ListenDeadline => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.PlacementListenDeadlineSeconds.Value);
+    private static TimeSpan FallbackDeadline => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.PlacementRatingDeadlineSeconds.Value);
 
-    private const int MaxCandidateTextChars = 10000;
+    private static int MaxCandidateTextChars => OetLearner.Api.Services.TunableConfig.Tunables.PlacementMaxCandidateTextChars.Value;
     private const int MaxRationaleChars = 1200;
     private const int MaxFlagChars = 48;
     private const int MaxReportTranscriptChars = 4000;
@@ -120,7 +120,7 @@ public sealed class PlacementRatingService(
     /// <summary>One quick second try inside the same attempt for a failure that proves the call never finished
     /// (the gateway busy, a failed call, an empty reply). A timeout is never retried here: the call may still be
     /// running, and the 15-minute automation retries it safely later.</summary>
-    private static readonly TimeSpan QuickRetryDelay = TimeSpan.FromSeconds(20);
+    private static TimeSpan QuickRetryDelay => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.PlacementQuickRetrySeconds.Value);
 
     private const string UnavailableReason = "rating_provider_unavailable";
     private const string NotConfiguredReason = "rating_provider_not_configured";
@@ -156,7 +156,9 @@ public sealed class PlacementRatingService(
 
     /// <summary>At most three provider calls in flight per process, so a burst of submissions cannot
     /// starve the platform's other AI traffic.</summary>
-    private static readonly SemaphoreSlim ProviderGate = new(3, 3);
+    private static readonly SemaphoreSlim ProviderGate = new(
+        OetLearner.Api.Services.TunableConfig.Tunables.PlacementProviderGate.Value,
+        OetLearner.Api.Services.TunableConfig.Tunables.PlacementProviderGate.Value);
 
     // ── Public contract ──────────────────────────────────────────────────────
 
@@ -236,7 +238,7 @@ public sealed class PlacementRatingService(
         var route = EffectiveRoute(request.Route);
         var metrics = request.Metrics ?? new PlacementAudioMetrics();
         var row = await registry.FindByCodeAsync(SpeakingProviderCode, ct);
-        const string model = RatingModel;
+        var model = RatingModel;
 
         // 1. Usability gate on the MEASURED properties. An unmeasured (null) property never fails it.
         var gate = CheckSpeakingUsability(metrics.DurationSec, metrics.ClippingRatio, metrics.SpeechRatio);
@@ -340,7 +342,7 @@ public sealed class PlacementRatingService(
         byte[] audio,
         CancellationToken ct)
     {
-        const string model = RatingModel;
+        var model = RatingModel;
         var userId = NormalizeUserId(request.CandidateUid);
         var resourceId = BuildResourceId(request.SessionId, request.TaskId);
         var audioHash = Convert.ToHexString(SHA256.HashData(audio));
@@ -1247,7 +1249,7 @@ public sealed class PlacementRatingService(
         var candidateText = request.CandidateText ?? string.Empty;
         var promptText = request.PromptText ?? string.Empty;
         var row = await registry.FindByCodeAsync(WritingProviderCode, ct);
-        const string model = RatingModel;
+        var model = RatingModel;
 
         // 1. Usability gate (fewer than 5 words, or the prompt copied back).
         var gate = CheckWritingUsability(candidateText, promptText);

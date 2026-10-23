@@ -110,15 +110,16 @@ public sealed class AiGatewayService(
     /// 25 Sep 2026 and the Writing API hop sent no effort at all, so Claude's default applied).
     /// Thinking tokens count against max_tokens, so grading gets ample room - the old
     /// 4096 cap truncated the scored JSON.</summary>
-    internal const int GradingMaxTokens = 128_000; // Claude 5 output maximum
+    // Admin tunable ai.grading_max_output_tokens (default 128000 = the Claude 5 output maximum).
+    internal static int GradingMaxTokens => OetLearner.Api.Services.TunableConfig.Tunables.AiGradingMaxOutputTokens.Value;
 
     internal static bool GradingMaxReasoning(string featureCode)
         // Effort "max" on Claude 5 models once consumed the whole token budget and returned empty
         // grades (2026-09-29), so every grading feature runs the approved GradingEffort ("high"):
         // the same depth the Claude Max sidecar is pinned to, on whichever route serves the run.
-        => string.Equals(featureCode, AiFeatureCodes.SpeakingGrade, StringComparison.OrdinalIgnoreCase)
-           || string.Equals(featureCode, AiFeatureCodes.WritingGrade, StringComparison.OrdinalIgnoreCase)
-           || string.Equals(featureCode, AiFeatureCodes.WritingSampleScore, StringComparison.OrdinalIgnoreCase);
+        // The feature list is the admin tunable ai.grading_feature_codes (default writing.grade, speaking.grade, writing.sample_score).
+        => OetLearner.Api.Services.TunableConfig.Tunables.AiGradingFeatureCodes.Value
+            .Contains(featureCode, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The approved grading effort (owner directive 2026-10-10: "Claude Opus 5.5 High"). It is the FALLBACK
@@ -127,7 +128,8 @@ public sealed class AiGatewayService(
     /// Max hop always grade at one depth. The previous API value was <c>max</c> for Speaking and unset
     /// (Claude's default) for Writing.
     /// </summary>
-    internal const string GradingEffort = "high";
+    // Admin tunable ai.grading_effort_fallback (default "high").
+    internal static string GradingEffort => OetLearner.Api.Services.TunableConfig.Tunables.AiGradingEffortFallback.Value;
 
     /// <summary>What <see cref="CompleteOnceAsync"/> tells its caller about the physical provider call it made.</summary>
     private sealed class ProviderCallProbe

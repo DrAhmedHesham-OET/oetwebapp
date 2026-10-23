@@ -29,6 +29,8 @@ using OetLearner.Api.Services.Placement.Engine;
 using OetLearner.Api.Observability;
 
 var builder = WebApplication.CreateBuilder(args);
+// Admin-configurable tunables read at startup (limits, rate limiters, HTTP timeouts) need the admin value before the host is built.
+OetLearner.Api.Services.TunableConfig.TunableBootstrap.Preload(builder.Configuration, builder.Environment.IsDevelopment());
 var oetRunModeIsWorker = OetLearner.Api.Services.Ai.AiRunMode.IsWorker(builder.Configuration);
 // Remote-worker boundary (OET-RWP/1): PostgreSQL-only (FOR UPDATE SKIP LOCKED + database clock). Decided once, here, from the
 // same connection string the DbContext uses; on SQLite/InMemory none of it is registered and no route is mapped.
@@ -138,6 +140,10 @@ builder.Services.Configure<UserStateCacheOptions>(builder.Configuration.GetSecti
 builder.Services.AddSingleton<UserStateCache>();
 builder.Services.AddSingleton<UserStateInvalidationInterceptor>();
 builder.Services.AddHostedService<UserStateCacheSwitchWorker>();
+
+// Admin-configurable backend tunables (owner directive 2026-10-23): one in-memory snapshot per process, refreshed every 20 s.
+builder.Services.AddSingleton<OetLearner.Api.Services.TunableConfig.ITunableStore, OetLearner.Api.Services.TunableConfig.TunableStore>();
+builder.Services.AddHostedService<OetLearner.Api.Services.TunableConfig.TunableRefreshWorker>();
 
 builder.Services.AddDbContext<LearnerDbContext>((serviceProvider, options) =>
 {
@@ -369,8 +375,9 @@ builder.Services.AddRateLimiter(options =>
     // content operations (e.g. uploading the full Materials library) without
     // being throttled. Auth brute-force is protected separately by the dedicated
     // "AuthBruteforce" limiter, so this does not weaken login protection.
-    var perUserPermitLimit = builder.Environment.IsDevelopment() ? 5000 : 5000;
-    var perUserWritePermitLimit = builder.Environment.IsDevelopment() ? 5000 : 5000;
+    // Permit counts below are admin-editable tunables (Admin > Settings > All backend tunables, area "Security"); each is read inside
+    // the partition factory so a change applies to every new window without a restart. Development keeps its generous test headroom.
+    var rlDev = builder.Environment.IsDevelopment();
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.OnRejected = async (context, ct) =>
     {
@@ -392,7 +399,7 @@ builder.Services.AddRateLimiter(options =>
             : httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         return RateLimitPartition.GetFixedWindowLimiter(userId, _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = perUserPermitLimit,
+            PermitLimit = OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlPerUserPerMin.Value,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         });
@@ -404,7 +411,7 @@ builder.Services.AddRateLimiter(options =>
             : httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         return RateLimitPartition.GetFixedWindowLimiter($"write-{userId}", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = perUserWritePermitLimit,
+            PermitLimit = OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlPerUserWritePerMin.Value,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         });
@@ -426,13 +433,13 @@ builder.Services.AddRateLimiter(options =>
             && !httpContext.Request.Path.Value!.EndsWith("/negotiate", StringComparison.OrdinalIgnoreCase))
             return RateLimitPartition.GetFixedWindowLimiter($"assistant-transport-{userId}", _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 600,
+                PermitLimit = OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlAssistantTransportPerMin.Value,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             });
         return RateLimitPartition.GetFixedWindowLimiter($"hub-connect-{userId}", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 30,
+            PermitLimit = OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlHubConnectPerMin.Value,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         });
@@ -449,7 +456,7 @@ builder.Services.AddRateLimiter(options =>
             ?? "unknown";
         return RateLimitPartition.GetFixedWindowLimiter($"ai-validate-{key}", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 20,
+            PermitLimit = OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlAiValidatePerMin.Value,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
         });
@@ -463,14 +470,14 @@ builder.Services.AddRateLimiter(options =>
             ?? "unknown";
         return RateLimitPartition.GetFixedWindowLimiter($"ai-scoring-{key}", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 2,
-            Window = TimeSpan.FromMinutes(1),
+            PermitLimit = OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlAiScoringPerWindow.Value,
+            Window = TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlAiScoringWindowSeconds.Value),
             // Queue a small number of waiters instead of hard-rejecting with 429. A hanging
             // or retried grading submit must WAIT for a slot, not surface "Too many requests"
             // to the candidate (production 30 Sep 2026: a candidate's retry after a stalled
             // grade hit this limiter and showed a raw 429). Still bounded — PermitLimit 2/min
             // plus a short queue keeps the anti-abuse ceiling intact.
-            QueueLimit = 3,
+            QueueLimit = OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlAiScoringQueue.Value,
             QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
         });
     });
@@ -481,7 +488,7 @@ builder.Services.AddRateLimiter(options =>
             ?? "unknown";
         return RateLimitPartition.GetFixedWindowLimiter($"ai-interactive-{key}", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 6,
+            PermitLimit = OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlAiInteractivePerMin.Value,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
         });
@@ -493,7 +500,7 @@ builder.Services.AddRateLimiter(options =>
             ?? "unknown";
         return RateLimitPartition.GetFixedWindowLimiter($"ai-interactive-day-{key}", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 50,
+            PermitLimit = OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlAiInteractivePerDay.Value,
             Window = TimeSpan.FromDays(1),
             QueueLimit = 0,
         });
@@ -505,7 +512,7 @@ builder.Services.AddRateLimiter(options =>
             ?? "unknown";
         return RateLimitPartition.GetConcurrencyLimiter($"ai-live-speaking-{key}", _ => new ConcurrencyLimiterOptions
         {
-            PermitLimit = 1,
+            PermitLimit = OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlAiLiveSpeakingConcurrent.Value,
             QueueLimit = 0,
         });
     });
@@ -516,7 +523,7 @@ builder.Services.AddRateLimiter(options =>
             ?? "unknown";
         return RateLimitPartition.GetConcurrencyLimiter($"ai-admin-gen-{key}", _ => new ConcurrencyLimiterOptions
         {
-            PermitLimit = 2,
+            PermitLimit = OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlAiAdminGenConcurrent.Value,
             QueueLimit = 0,
         });
     });
@@ -527,7 +534,7 @@ builder.Services.AddRateLimiter(options =>
             ?? "unknown";
         return RateLimitPartition.GetFixedWindowLimiter($"ai-admin-gen-day-{key}", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 30,
+            PermitLimit = OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlAiAdminGenPerDay.Value,
             Window = TimeSpan.FromDays(1),
             QueueLimit = 0,
         });
@@ -538,13 +545,12 @@ builder.Services.AddRateLimiter(options =>
     // after real users on shared/NAT'd networks (e.g. hospital or clinic WiFi) were
     // getting false-positive 429s during normal sign-in/OTP-verify flows.
     // Dev/test gets headroom so the E2E matrix doesn't false-positive.
-    var authBrutePermit = builder.Environment.IsDevelopment() ? 500 : 100;
     options.AddPolicy("AuthBruteforce", httpContext =>
     {
         var key = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         return RateLimitPartition.GetFixedWindowLimiter($"auth-brute-{key}", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = authBrutePermit,
+            PermitLimit = rlDev ? 500 : OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlAuthBrutePerMin.Value,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         });
@@ -555,29 +561,26 @@ builder.Services.AddRateLimiter(options =>
     // sign-in/register starves real users behind NAT and trips 429s during
     // multi-tab use. Single-use refresh-token rotation already provides the
     // anti-replay guarantee, so a higher limit here is safe.
-    var authRefreshPermit = builder.Environment.IsDevelopment() ? 500 : 300;
     options.AddPolicy("AuthRefresh", httpContext =>
     {
         var key = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         return RateLimitPartition.GetFixedWindowLimiter($"auth-refresh-{key}", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = authRefreshPermit,
+            PermitLimit = rlDev ? 500 : OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlAuthRefreshPerMin.Value,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         });
     });
-    var devicePairingRedeemPermit = builder.Environment.IsDevelopment() ? 100 : 50;
     options.AddPolicy("DevicePairingRedeem", httpContext =>
     {
         var key = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         return RateLimitPartition.GetFixedWindowLimiter($"device-pair-{key}", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = devicePairingRedeemPermit,
+            PermitLimit = rlDev ? 100 : OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlDevicePairingPerMin.Value,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         });
     });
-    var paymentVelocityPermit = builder.Environment.IsDevelopment() ? 200 : 60;
     options.AddPolicy("PaymentVelocity", httpContext =>
     {
         var userId = httpContext.User.Identity?.IsAuthenticated == true
@@ -585,7 +588,7 @@ builder.Services.AddRateLimiter(options =>
             : httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         return RateLimitPartition.GetFixedWindowLimiter($"payment-velocity-{userId}", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = paymentVelocityPermit,
+            PermitLimit = rlDev ? 200 : OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlPaymentVelocityPerMin.Value,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         });
@@ -594,7 +597,6 @@ builder.Services.AddRateLimiter(options =>
     // when Firebase SMS is used, context.Items["otp_phone"]. Existing email
     // handlers set Items inside the handler; ASP.NET evaluates the limiter
     // against that request context.
-    var otpPermit = builder.Environment.IsDevelopment() ? 100 : 50;
     options.AddPolicy("AuthOtpSend", httpContext =>
     {
         var key = (httpContext.Items["otp_email"] as string)
@@ -603,7 +605,7 @@ builder.Services.AddRateLimiter(options =>
             ?? "unknown";
         return RateLimitPartition.GetFixedWindowLimiter($"auth-otp-{key}", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = otpPermit,
+            PermitLimit = rlDev ? 100 : OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlAuthOtpSendPerHour.Value,
             Window = TimeSpan.FromHours(1),
             QueueLimit = 0
         });
@@ -627,14 +629,14 @@ builder.Services.AddRateLimiter(options =>
     // endpoints were pinned to a free-only policy with NO paid bump ever wired up,
     // so paying users were wrongly throttled to the free daily cap and hit
     // "Too many requests" after only a handful of submissions.
-    var writingSubmissionsFreeDay = builder.Environment.IsDevelopment() ? 500 : 20;
-    var writingSubmissionsPaidDay = builder.Environment.IsDevelopment() ? 3000 : 100;
     options.AddPolicy("writing-submissions", httpContext =>
     {
         var key = ResolveWritingUserKey(httpContext);
         var tier = httpContext.User.FindFirst("subscription_tier")?.Value?.ToLowerInvariant();
         var isPaid = tier is "paid" or "premium" or "pro" or "sponsor" or "trial";
-        var permit = isPaid ? writingSubmissionsPaidDay : writingSubmissionsFreeDay;
+        var permit = isPaid
+            ? (rlDev ? 3000 : OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlWritingSubmissionsPaidPerDay.Value)
+            : (rlDev ? 500 : OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlWritingSubmissionsFreePerDay.Value);
         return RateLimitPartition.GetSlidingWindowLimiter(
             $"writing-sub-{(isPaid ? "paid" : "free")}-{key}", _ => new SlidingWindowRateLimiterOptions
             {
@@ -648,38 +650,35 @@ builder.Services.AddRateLimiter(options =>
     // Coach: 1 hint per 30 seconds per session. Partition key includes the
     // sessionId pulled from the request body header (handler sets it on
     // HttpContext.Items["writing_coach_session"] before the limiter runs).
-    var writingCoachPermit = builder.Environment.IsDevelopment() ? 200 : 5;
     options.AddPolicy("writing-coach", httpContext =>
     {
         var userKey = ResolveWritingUserKey(httpContext);
         var sessionKey = (httpContext.Items["writing_coach_session"] as string) ?? userKey;
         return RateLimitPartition.GetFixedWindowLimiter($"writing-coach-{userKey}-{sessionKey}", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = writingCoachPermit,
+            PermitLimit = rlDev ? 200 : OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlWritingCoachPer30s.Value,
             Window = TimeSpan.FromSeconds(30),
             QueueLimit = 0,
         });
     });
 
-    var writingDrillsPermit = builder.Environment.IsDevelopment() ? 500 : 30;
     options.AddPolicy("writing-drills", httpContext =>
     {
         var key = ResolveWritingUserKey(httpContext);
         return RateLimitPartition.GetFixedWindowLimiter($"writing-drills-{key}", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = writingDrillsPermit,
+            PermitLimit = rlDev ? 500 : OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlWritingDrillsPerMin.Value,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
         });
     });
 
-    var writingOcrFreePermit = builder.Environment.IsDevelopment() ? 200 : 20;
     options.AddPolicy("writing-ocr-free", httpContext =>
     {
         var key = ResolveWritingUserKey(httpContext);
         return RateLimitPartition.GetSlidingWindowLimiter($"writing-ocr-free-{key}", _ => new SlidingWindowRateLimiterOptions
         {
-            PermitLimit = writingOcrFreePermit,
+            PermitLimit = rlDev ? 200 : OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlWritingOcrFreePerDay.Value,
             Window = TimeSpan.FromDays(1),
             SegmentsPerWindow = 24,
             QueueLimit = 0,
@@ -689,13 +688,12 @@ builder.Services.AddRateLimiter(options =>
     // Paper-Based Writing page uploads (learner + anonymous phone handoff): the partition is the learner, or the IP for the
     // token-only phone page. A letter is at most a handful of pages, with retakes; 60 per 10 minutes is generous for a
     // real candidate and refuses a scripted flood.
-    var writingPaperUploadPermit = builder.Environment.IsDevelopment() ? 500 : 60;
     options.AddPolicy("writing-paper-upload", httpContext =>
     {
         var key = ResolveWritingUserKey(httpContext);
         return RateLimitPartition.GetSlidingWindowLimiter($"writing-paper-upload-{key}", _ => new SlidingWindowRateLimiterOptions
         {
-            PermitLimit = writingPaperUploadPermit,
+            PermitLimit = rlDev ? 500 : OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlWritingPaperUploadPer10Min.Value,
             Window = TimeSpan.FromMinutes(10),
             SegmentsPerWindow = 10,
             QueueLimit = 0,
@@ -703,26 +701,24 @@ builder.Services.AddRateLimiter(options =>
     });
 
     // The phone page polls its state and re-fetches thumbnails: a roomier bucket than uploads.
-    var writingPaperHandoffReadPermit = builder.Environment.IsDevelopment() ? 3000 : 600;
     options.AddPolicy("writing-paper-handoff-read", httpContext =>
     {
         var key = ResolveWritingUserKey(httpContext);
         return RateLimitPartition.GetSlidingWindowLimiter($"writing-paper-handoff-read-{key}", _ => new SlidingWindowRateLimiterOptions
         {
-            PermitLimit = writingPaperHandoffReadPermit,
+            PermitLimit = rlDev ? 3000 : OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlWritingPaperHandoffReadPer10Min.Value,
             Window = TimeSpan.FromMinutes(10),
             SegmentsPerWindow = 10,
             QueueLimit = 0,
         });
     });
 
-    var writingOcrPaidPermit = builder.Environment.IsDevelopment() ? 1000 : 100;
     options.AddPolicy("writing-ocr-paid", httpContext =>
     {
         var key = ResolveWritingUserKey(httpContext);
         return RateLimitPartition.GetSlidingWindowLimiter($"writing-ocr-paid-{key}", _ => new SlidingWindowRateLimiterOptions
         {
-            PermitLimit = writingOcrPaidPermit,
+            PermitLimit = rlDev ? 1000 : OetLearner.Api.Services.TunableConfig.Tunables.SecurityRlWritingOcrPaidPerDay.Value,
             Window = TimeSpan.FromDays(1),
             SegmentsPerWindow = 24,
             QueueLimit = 0,
@@ -1387,30 +1383,13 @@ builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningPartAAiSc
 //   "elevenlabs"  — real ElevenLabs synthesis (pcm_16000). Set in production.
 // The full synthesis pipeline (segment concat, SHA-256, IFileStorage write,
 // audit log) is provider-agnostic and lives in ListeningTtsService.
-{
-    var ttsProvider = OetLearner.Api.Services.Listening.ListeningTtsProviderPolicy.Normalize(
-        builder.Configuration["Listening:TtsProvider"]);
-    OetLearner.Api.Services.Listening.ListeningTtsProviderPolicy.EnsureAllowedForEnvironment(
-        ttsProvider,
-        builder.Environment.IsProduction());
-    switch (ttsProvider)
-    {
-        case "stub":
-            builder.Services.AddSingleton<
-                OetLearner.Api.Services.Listening.IListeningTtsSynthesisProvider,
-                OetLearner.Api.Services.Listening.StubListeningTtsSynthesisProvider>();
-            break;
-        case "elevenlabs":
-            builder.Services.AddSingleton<
-                OetLearner.Api.Services.Listening.IListeningTtsSynthesisProvider,
-                OetLearner.Api.Services.Listening.ElevenLabsListeningTtsSynthesisProvider>();
-            break;
-        default:
-            throw new InvalidOperationException(
-                $"Listening:TtsProvider '{ttsProvider}' is not registered. Add the provider's "
-                + "DI registration above this switch or set the value to 'stub' (dev/CI) or 'elevenlabs'.");
-    }
-}
+// The provider is chosen per call by the admin tunable `listening.tts_provider` (Admin > Settings > All backend tunables),
+// so it can be switched live; both implementations are registered and the dispatcher picks one.
+builder.Services.AddSingleton<OetLearner.Api.Services.Listening.StubListeningTtsSynthesisProvider>();
+builder.Services.AddSingleton<OetLearner.Api.Services.Listening.ElevenLabsListeningTtsSynthesisProvider>();
+builder.Services.AddSingleton<
+    OetLearner.Api.Services.Listening.IListeningTtsSynthesisProvider,
+    OetLearner.Api.Services.Listening.ConfigurableListeningTtsSynthesisProvider>();
 builder.Services.AddScoped<
     OetLearner.Api.Services.Listening.IListeningTtsService,
     OetLearner.Api.Services.Listening.ListeningTtsService>();
@@ -1853,7 +1832,7 @@ builder.Services.AddHttpClient("PronunciationWhisperClient", c =>
 });
 builder.Services.AddHttpClient("GeminiNativeClient", c =>
 {
-    c.Timeout = TimeSpan.FromMinutes(5);
+    c.Timeout = TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.AiGeminiHttpTimeoutMinutes.Value);
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<OetLearner.Api.Services.Pronunciation.IPronunciationAsrProvider,
     OetLearner.Api.Services.Pronunciation.MockPronunciationAsrProvider>();
@@ -1936,7 +1915,7 @@ builder.Services.AddScoped<OetLearner.Api.Services.Rulebook.IAiUsageRecorder,
     OetLearner.Api.Services.Rulebook.AiUsageRecorder>();
 builder.Services.AddHttpClient("AiOpenAiCompatible", client =>
 {
-    client.Timeout = TimeSpan.FromMinutes(30);
+    client.Timeout = TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.AiHttpClientCeilingMinutes.Value);
     if (!string.IsNullOrWhiteSpace(aiProviderOptions.BaseUrl))
     {
         client.BaseAddress = new Uri(aiProviderOptions.BaseUrl.TrimEnd('/') + "/");
@@ -1970,7 +1949,7 @@ builder.Services.AddScoped<OetLearner.Api.Services.AiManagement.IAiCredentialVau
     OetLearner.Api.Services.AiManagement.AiCredentialVault>();
 builder.Services.AddScoped<OetLearner.Api.Services.AiManagement.IAiCredentialResolver,
     OetLearner.Api.Services.AiManagement.AiCredentialResolver>();
-builder.Services.AddHttpClient("AiRegistryClient", c => c.Timeout = TimeSpan.FromMinutes(30))
+builder.Services.AddHttpClient("AiRegistryClient", c => c.Timeout = TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.AiHttpClientCeilingMinutes.Value))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<OetLearner.Api.Services.Rulebook.IAiProviderRegistry,
     OetLearner.Api.Services.Rulebook.AiProviderRegistry>();
@@ -2030,8 +2009,6 @@ builder.Services.AddScoped<OetLearner.Api.Services.AiPipeline.IAiPipelineStore,
     OetLearner.Api.Services.AiPipeline.AiPipelineStore>();
 // Promotional-credit protection (owner directive 2026-10-09): demotes/drops the paid API grading hop
 // while the operator-entered credit grant runs low, with the AI-budget alert ladder on the balance.
-builder.Services.Configure<OetLearner.Api.Services.AiPipeline.AiPipelineCreditGuardOptions>(
-    builder.Configuration.GetSection(OetLearner.Api.Services.AiPipeline.AiPipelineCreditGuardOptions.SectionName));
 builder.Services.AddScoped<OetLearner.Api.Services.AiPipeline.IAiCreditGuard,
     OetLearner.Api.Services.AiPipeline.AiCreditGuard>();
 // Anthropic credit probe (owner directive 2026-10-15): a best-effort availability/exhaustion check with the
@@ -2057,8 +2034,6 @@ builder.Services.AddScoped<OetLearner.Api.Services.Speaking.ISpeakingDuplicateMa
     OetLearner.Api.Services.Speaking.SpeakingDuplicateMarker>();
 builder.Services.AddScoped<OetLearner.Api.Services.Reading.IVocabularyMergeReportService,
     OetLearner.Api.Services.Reading.VocabularyMergeReportService>();
-builder.Services.Configure<OetLearner.Api.Services.Ai.AiExecutionCoordinationOptions>(
-    builder.Configuration.GetSection(OetLearner.Api.Services.Ai.AiExecutionCoordinationOptions.SectionName));
 // Phase 4: admin connectivity probe. Bypasses gateway grounding +
 // quota on purpose — see AiProviderConnectionTester XML doc.
 builder.Services.AddHttpClient(nameof(OetLearner.Api.Services.Rulebook.AiProviderConnectionTester))
@@ -2696,14 +2671,13 @@ builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingSubmissionEva
     OetLearner.Api.Services.Writing.WritingSubmissionEvaluationPipeline>();
 // WAI-03: Max-first grade chain budgets + auto re-queue, and the deploy-restart
 // requeue (API slots and the ai-worker both grade, so both register it).
-builder.Services.Configure<OetLearner.Api.Services.Writing.WritingGradeChainOptions>(
-    builder.Configuration.GetSection(OetLearner.Api.Services.Writing.WritingGradeChainOptions.SectionName));
+// Budgets are admin tunables (area Writing), read live inside WritingGradeChainOptions; no configuration section is bound.
+builder.Services.AddOptions<OetLearner.Api.Services.Writing.WritingGradeChainOptions>();
 builder.Services.AddHostedService<OetLearner.Api.Services.Writing.WritingGradeShutdownRequeue>();
 // Secondary Writing reviewer (writing.grade.review, GPT-6.1 Sol on the writing-codex-sub route). Scoped like the
 // pipeline that takes it as an optional last constructor parameter; limits bind from Writing:Review with in-class
 // defaults. FeatureFlags writing_ai_reviewer / writing_ai_reviewer_shadow switch it (see WritingGradeReviewer).
-builder.Services.Configure<OetLearner.Api.Services.Writing.Review.WritingReviewOptions>(
-    builder.Configuration.GetSection(OetLearner.Api.Services.Writing.Review.WritingReviewOptions.SectionName));
+builder.Services.AddOptions<OetLearner.Api.Services.Writing.Review.WritingReviewOptions>();
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.Review.IWritingGradeReviewer,
     OetLearner.Api.Services.Writing.Review.WritingGradeReviewer>();
 // Durable reviewer performance rows for the dashboard and the daily report (owner directive 2026-10-15).
@@ -2721,22 +2695,9 @@ builder.Services.AddScoped<OetLearner.Api.Services.AiReporting.IAiCostReportServ
 builder.Services.AddScoped<OetLearner.Api.Services.AiReporting.IAiMonitoringService,
     OetLearner.Api.Services.AiReporting.AiMonitoringService>();
 builder.Services.AddHostedService<OetLearner.Api.Services.AiReporting.AiCostReportWorker>();
-// Shared secondary-reviewer capacity for Writing AND Speaking (Reviewer:Shared). One bounded FIFO gate + one
-// automatic API fallback, both static singletons so the Writing (DI) reviewer and the static Speaking reviewer use
-// the same limits. CODEX_REVIEWER_MAX_CONCURRENCY is honoured as a flat env override of MaxConcurrency.
-{
-    var sharedReviewer = OetLearner.Api.Services.Ai.Review.SharedReviewerOptions.Current;
-    builder.Configuration.GetSection(OetLearner.Api.Services.Ai.Review.SharedReviewerOptions.SectionName).Bind(sharedReviewer);
-    var envMaxConcurrency = builder.Configuration[OetLearner.Api.Services.Ai.Review.SharedReviewerOptions.MaxConcurrencyEnvVar];
-    if (int.TryParse(envMaxConcurrency, out var envConcurrency) && envConcurrency > 0)
-    {
-        sharedReviewer.MaxConcurrency = envConcurrency;
-    }
-
-    OetLearner.Api.Services.Ai.Review.CodexReviewerGate.Default.Configure(
-        sharedReviewer.MaxConcurrency,
-        sharedReviewer.MaxQueueWaitSeconds);
-}
+// Shared secondary-reviewer capacity for Writing AND Speaking: one bounded FIFO gate + one automatic API fallback, both
+// static singletons so the Writing (DI) reviewer and the static Speaking reviewer use the same limits. Every limit is an
+// admin tunable (ai.reviewer_*, Admin > Settings > All backend tunables) read live; nothing is configured at startup.
 // WAI-05: QA-only per-learner grade fault switch (FeatureFlags rows; off by default).
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.WritingQaFault>();
 // Writing AI subscription routing (owner directive 2026-09-29): quota gauge +
@@ -2973,6 +2934,27 @@ app.Use(async (context, next) =>
     context.Response.Headers["X-Frame-Options"] = "DENY";
     context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
     context.Response.Headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=()";
+    await next();
+});
+
+// Admin tunables that used to be startup-only (owner directive 2026-10-23). (1) Sponsor portal launch gate: disabled answers 404
+// before authentication, as when the routes were not mapped. (2) Request body ceiling: Kestrel's startup limit (Storage:MaxUploadBytes)
+// stays as the fallback; the admin value `storage.max_upload_mb` overrides it per request, so it applies without a restart.
+app.Use(async (context, next) =>
+{
+    if (!OetLearner.Api.Services.TunableConfig.Tunables.SecuritySponsorPortalEnabled.Value
+        && context.Request.Path.StartsWithSegments("/v1/sponsor"))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    var bodyLimit = context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+    if (bodyLimit is { IsReadOnly: false })
+    {
+        bodyLimit.MaxRequestBodySize = OetLearner.Api.Services.TunableConfig.Tunables.StorageMaxUploadMb.Value * 1024L * 1024L;
+    }
+
     await next();
 });
 
@@ -3562,10 +3544,9 @@ app.MapDocumentationCenterAdminEndpoints();
 app.MapMarketplaceEndpoints();
 
 // ── Sponsor Dashboard ──
-if (app.Configuration.GetValue<bool>("Features:SponsorPortalEnabled"))
-{
-    app.MapSponsorEndpoints();
-}
+// Always mapped; the launch gate is the admin tunable `security.sponsor_portal_enabled`, enforced by the early middleware above
+// (disabled = 404 before authentication, exactly like the old "route not mapped" behaviour), so it needs no restart.
+app.MapSponsorEndpoints();
 
 // ── Private Speaking Sessions ──
 app.MapPrivateSpeakingEndpoints();

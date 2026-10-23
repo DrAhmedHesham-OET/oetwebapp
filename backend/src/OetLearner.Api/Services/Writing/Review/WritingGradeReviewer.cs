@@ -8,6 +8,7 @@ using OetLearner.Api.Services.AiManagement;
 using OetLearner.Api.Services.Ai.TypeSafe;
 using OetLearner.Api.Services.Ai.Review;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing.Review;
 
@@ -320,9 +321,9 @@ public sealed class WritingGradeReviewer(
             UserInput = WritingReviewPrompt.Build(request, _policy, enhanced, issues),
             // The route is pinned here; WritingGradeChain.RunReviewAsync restates it per attempt.
             Provider = WritingSubscriptionProviders.Codex,
-            Model = WritingSubscriptionProviders.CodexModel,
-            Temperature = 0.1,
-            MaxTokens = 12000,
+            Model = Tunables.WritingReviewCodexModelFallback.Value,
+            Temperature = Tunables.WritingReviewTemperature.Value,
+            MaxTokens = Tunables.WritingReviewMaxTokens.Value,
             FeatureCode = AiFeatureCodes.WritingGradeReview,
             PromptTemplateId = enhanced ? WritingReviewPrompt.EnhancedTemplateId : WritingReviewPrompt.TemplateId,
             UserId = request.UserId,
@@ -376,9 +377,9 @@ public sealed class WritingGradeReviewer(
         var apiFirst = codexHops.Count > 0 && apiHop is not null && apiHop.Index < codexHops[0].Index;
         var codexModel = codexHops.Count > 0 && !string.IsNullOrWhiteSpace(codexHops[0].Model)
             ? codexHops[0].Model!
-            : WritingSubscriptionProviders.CodexModel;
+            : Tunables.WritingReviewCodexModelFallback.Value;
         var apiProvider = apiHop?.Provider ?? WritingSubscriptionProviders.ClaudeApi;
-        var apiModel = string.IsNullOrWhiteSpace(apiHop?.Model) ? WritingSubscriptionProviders.ClaudeModel : apiHop!.Model;
+        var apiModel = string.IsNullOrWhiteSpace(apiHop?.Model) ? Tunables.WritingReviewApiModelFallback.Value : apiHop!.Model;
         var (runResult, _) = await SharedReviewerRunner.RunAsync(
             shared,
             CodexReviewerGate.Default,

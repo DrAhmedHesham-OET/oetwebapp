@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -17,7 +18,8 @@ namespace OetLearner.Api.Services.Listening;
 // the durable attempt cap, and past any scheduled backoff — otherwise the same
 // attempt was re-selected every 20 s in BOTH API slots, for ever.
 //
-// Registered only when Listening:PartAAiScoring:Enabled is true (see Program.cs),
+// Always registered (AiCostBearingHostedServiceRegistration); the loop does nothing until the admin tunable
+// listening.parta_ai_scoring_enabled (Admin > Settings > All backend tunables, default off) is switched on,
 // so the AI marking is an explicit opt-in and never runs in tests/CI.
 // ═════════════════════════════════════════════════════════════════════════════
 
@@ -25,7 +27,7 @@ public sealed class ListeningPartAAiScoringWorker(
     IServiceProvider services,
     ILogger<ListeningPartAAiScoringWorker> logger) : BackgroundService
 {
-    private const int BatchAttempts = 10;
+    private static int BatchAttempts => Tunables.ListeningPartABatchAttempts.Value;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -34,7 +36,9 @@ public sealed class ListeningPartAAiScoringWorker(
         {
             try
             {
-                await RunOnceAsync(stoppingToken);
+                // Paid AI cost switch (admin tunable, default off): while off the loop touches neither the database nor a provider.
+                if (Tunables.ListeningPartAScoringEnabled.Value)
+                    await RunOnceAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -45,7 +49,7 @@ public sealed class ListeningPartAAiScoringWorker(
                 logger.LogError(ex, "Unhandled error in ListeningPartAAiScoringWorker loop.");
             }
 
-            await Task.Delay(TimeSpan.FromSeconds(20), stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await Task.Delay(TimeSpan.FromSeconds(Tunables.ListeningPartAPollSeconds.Value), stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
         logger.LogInformation("ListeningPartAAiScoringWorker stopping.");
     }

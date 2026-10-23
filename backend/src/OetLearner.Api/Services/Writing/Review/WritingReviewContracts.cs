@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing.Review;
 
@@ -224,8 +225,9 @@ public sealed record WritingReviewDecision(
     string RawJson);
 
 /// <summary>
-/// Policy numbers of the reviewer, bound from <c>Writing:Review</c> with these in-class defaults. The 400+ thresholds,
-/// the delta caps and the consistency corridor are owner-tunable; the numbers below are the owner's decisions
+/// Policy numbers of the reviewer. Every value is an admin tunable (Admin &gt; Settings &gt; All backend tunables, area Writing),
+/// read live on each use; the former <c>Writing:Review</c> configuration section is no longer read. The 400+ thresholds,
+/// the delta caps and the consistency corridor are owner-tunable; the built-in defaults are the owner's decisions
 /// (6 Oct 2026). There is NO hard 400 cap anywhere: failing the enhanced checks triggers corrective rounds and a
 /// bounded recalibration, never a clip.
 /// </summary>
@@ -234,38 +236,38 @@ public sealed class WritingReviewOptions
     public const string SectionName = "Writing:Review";
 
     /// <summary>Reported score at or above which enhanced verification runs.</summary>
-    public int EnhancedThreshold { get; set; } = OetScoring.WritingEnhancedVerificationScaled;
+    public int EnhancedThreshold => Tunables.WritingReviewEnhancedThreshold.Value;
 
     /// <summary>Largest move of one criterion score in one pass.</summary>
-    public int MaxCriterionDeltaPerPass { get; set; } = 2;
+    public int MaxCriterionDeltaPerPass => Tunables.WritingReviewMaxCriterionDelta.Value;
 
     /// <summary>Largest move of the /500 estimate in one pass.</summary>
-    public int MaxScaledDeltaPerPass { get; set; } = 60;
+    public int MaxScaledDeltaPerPass => Tunables.WritingReviewMaxScaledDelta.Value;
 
     /// <summary>The same, when the raw total moved by 3 or more.</summary>
-    public int MaxScaledDeltaWhenRawMoves { get; set; } = 100;
+    public int MaxScaledDeltaWhenRawMoves => Tunables.WritingReviewMaxScaledDeltaRawMoves.Value;
 
     /// <summary>The /500 score is holistic, not linear in the raw total: a REVIEWER-CHANGED score must sit between
     /// <c>ScaledPerRawPoint * raw + CorridorLowerOffset</c> and <c>ScaledPerRawPoint * raw + CorridorUpperOffset</c>
     /// (open above from <see cref="CorridorOpenFromRaw"/>). A score the reviewer did not touch is never rewritten.</summary>
-    public int ScaledPerRawPoint { get; set; } = 10;
+    public int ScaledPerRawPoint => Tunables.WritingReviewScaledPerRawPoint.Value;
 
-    public int CorridorLowerOffset { get; set; } = 20;
-    public int CorridorUpperOffset { get; set; } = 100;
-    public int CorridorOpenFromRaw { get; set; } = 36;
+    public int CorridorLowerOffset => Tunables.WritingReviewCorridorLowerOffset.Value;
+    public int CorridorUpperOffset => Tunables.WritingReviewCorridorUpperOffset.Value;
+    public int CorridorOpenFromRaw => Tunables.WritingReviewCorridorOpenFromRaw.Value;
 
     /// <summary>Enhanced (400+) checklist: Purpose at least this (0-3).</summary>
-    public int Enhanced400MinPurpose { get; set; } = 2;
+    public int Enhanced400MinPurpose => Tunables.WritingReviewEnhanced400MinPurpose.Value;
 
     /// <summary>Enhanced (400+) checklist: every other criterion at least this (0-7).</summary>
-    public int Enhanced400MinOther { get; set; } = 5;
+    public int Enhanced400MinOther => Tunables.WritingReviewEnhanced400MinOther.Value;
 
     /// <summary>Enhanced (400+) checklist: at most this many surviving scored minor findings.</summary>
-    public int Enhanced400MaxMinorFindings { get; set; } = 5;
+    public int Enhanced400MaxMinorFindings => Tunables.WritingReviewEnhanced400MaxMinorFindings.Value;
 
     /// <summary>Findings the reviewer may add (false negatives) in one pass.</summary>
-    public int MaxAddedFindings { get; set; } = 5;
+    public int MaxAddedFindings => Tunables.WritingReviewMaxAddedFindings.Value;
 
     /// <summary>Enhanced passes after which a still-failing 400+ is published as recalibrated and flagged rv_unresolved.</summary>
-    public int MaxEnhancedRounds { get; set; } = 2;
+    public int MaxEnhancedRounds => Tunables.WritingReviewMaxEnhancedRounds.Value;
 }

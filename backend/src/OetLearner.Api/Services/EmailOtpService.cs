@@ -25,18 +25,18 @@ public sealed class EmailOtpService(
     public const string PasswordResetPurpose = "reset_password";
     public const string DeviceTrustPurpose = "trust_device";
     internal const string FirebaseSmsSentinelCode = "external:firebase_sms";
-    private const int RetryAfterSeconds = 60;
+    private static int RetryAfterSeconds => OetLearner.Api.Services.TunableConfig.Tunables.SecurityOtpResendCooldownSeconds.Value;
     // H2 (security): cap wrong-code guesses per challenge. 6-digit codes in a
     // 10-minute lifetime + only IP rate limiting left OTP/reset codes brute
     // forceable. Hard-cap attempts; after the cap the challenge is invalidated
     // and the user must request a new code.
-    private const int MaxOtpAttempts = 5;
+    private static int MaxOtpAttempts => OetLearner.Api.Services.TunableConfig.Tunables.SecurityOtpMaxAttempts.Value;
 
     private readonly TimeSpan _otpLifetime = authTokenOptions.Value.OtpLifetime;
 
     // Server-side anti-flood: one OTP email per account per minute. Client
     // double-clicks and network retries can never beat this.
-    private static readonly TimeSpan ResendCooldown = TimeSpan.FromSeconds(60);
+    private static TimeSpan ResendCooldown => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SecurityOtpResendCooldownSeconds.Value);
     private static readonly SemaphoreSlim NonPostgresOtpIssuanceGate = new(1, 1);
 
     public async Task<OtpChallengeResponse> RequestEmailVerificationOtpAsync(

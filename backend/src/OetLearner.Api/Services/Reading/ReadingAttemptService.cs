@@ -8,6 +8,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Reading;
 
@@ -533,7 +534,7 @@ public sealed class ReadingAttemptService(
     /// <summary>Server-side cap on per-save elapsed milliseconds. Defeats
     /// runaway clocks or hostile clients claiming hours per autosave.
     /// 4 hours = 14_400_000 ms.</summary>
-    private const int MaxElapsedMsPerSave = 14_400_000;
+    private static int MaxElapsedMsPerSave => Tunables.ReadingAttemptMaxElapsedMsPerSave.Value;
 
     public async Task SaveAnswerAsync(
         string userId,
@@ -851,7 +852,7 @@ public sealed class ReadingAttemptService(
     /// Mirrors <c>ListeningSessionService.MaxAnnotationsBytes</c>. Generous but
     /// bounded so a hostile client cannot stuff arbitrary blobs onto the row.
     /// Oversized payloads are rejected with <c>reading_annotations_too_large</c>.</summary>
-    public const int MaxAnnotationsBytes = 64 * 1024;
+    public static int MaxAnnotationsBytes => Tunables.ReadingAnnotationsMaxKb.Value * 1024;
 
     public async Task SaveAnnotationsAsync(
         string userId,
@@ -1506,7 +1507,7 @@ public sealed class ReadingAttemptService(
             .ToListAsync(ct);
         var stale = candidates
             .Where(a => a.DeadlineAt <= now || a.LastActivityAt <= inactivityCutoff)
-            .Take(500)
+            .Take(Tunables.ReadingExpireSweepBatch.Value)
             .ToList();
         if (stale.Count == 0) return 0;
 

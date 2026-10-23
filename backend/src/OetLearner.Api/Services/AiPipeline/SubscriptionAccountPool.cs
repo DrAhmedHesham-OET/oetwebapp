@@ -162,8 +162,8 @@ public sealed class SubscriptionAccountPool : ISubscriptionAccountPool
     {
         _options = options;
         _logger = logger;
-        _switchPercent = NormalisePercent(options.Value.SwitchPercent);
-        _cooldownFloor = TimeSpan.FromMinutes(Math.Max(1, options.Value.CooldownFloorMinutes));
+        _switchPercent = NormalisePercent(OetLearner.Api.Services.TunableConfig.Tunables.AiPoolSwitchPercent.Value);
+        _cooldownFloor = TimeSpan.FromMinutes(Math.Max(1, OetLearner.Api.Services.TunableConfig.Tunables.AiPoolCooldownFloorMinutes.Value));
     }
 
     public IReadOnlyList<SubscriptionAccountStatus> Accounts
@@ -188,7 +188,7 @@ public sealed class SubscriptionAccountPool : ISubscriptionAccountPool
             lock (_stateGate)
             {
                 return new SubscriptionPoolPolicy(
-                    _switchPercent, _cooldownFloor, TimeSpan.FromSeconds(Math.Max(5, _options.Value.RefreshSeconds)));
+                    _switchPercent, _cooldownFloor, TimeSpan.FromSeconds(Math.Max(5, OetLearner.Api.Services.TunableConfig.Tunables.AiPoolRefreshSeconds.Value)));
             }
         }
     }
@@ -242,7 +242,7 @@ public sealed class SubscriptionAccountPool : ISubscriptionAccountPool
     private async Task RefreshIfStaleAsync(
         ISubscriptionAccountStateProvider state, CancellationToken ct, bool force = false)
     {
-        var ttl = TimeSpan.FromSeconds(Math.Max(5, _options.Value.RefreshSeconds));
+        var ttl = TimeSpan.FromSeconds(Math.Max(5, OetLearner.Api.Services.TunableConfig.Tunables.AiPoolRefreshSeconds.Value));
         var now = DateTimeOffset.UtcNow;
         lock (_stateGate)
         {
@@ -265,7 +265,7 @@ public sealed class SubscriptionAccountPool : ISubscriptionAccountPool
                 _switchPercent = NormalisePercent(sample.SwitchPercent);
                 _cooldownFloor = sample.CooldownFloor > TimeSpan.Zero
                     ? sample.CooldownFloor
-                    : TimeSpan.FromMinutes(Math.Max(1, _options.Value.CooldownFloorMinutes));
+                    : TimeSpan.FromMinutes(Math.Max(1, OetLearner.Api.Services.TunableConfig.Tunables.AiPoolCooldownFloorMinutes.Value));
 
                 foreach (var info in sample.Accounts)
                 {

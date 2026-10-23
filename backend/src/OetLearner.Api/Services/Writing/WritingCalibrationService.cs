@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -295,7 +296,7 @@ public sealed class WritingCalibrationService(
         {
             Prompt = prompt,
             UserInput = input,
-            Temperature = 0.1,
+            Temperature = Tunables.WritingCalibrationGradeTemperature.Value,
             FeatureCode = AiFeatureCodes.WritingGrade,
             PromptTemplateId = "writing.score.v1",
             UserId = adminId,

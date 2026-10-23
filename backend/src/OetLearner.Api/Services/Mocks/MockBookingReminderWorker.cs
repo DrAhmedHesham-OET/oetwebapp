@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Mocks;
 
@@ -37,10 +38,10 @@ public sealed class MockBookingReminderWorker(
     TimeProvider clock,
     ILogger<MockBookingReminderWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
+    private static TimeSpan Interval => TimeSpan.FromMinutes(Tunables.NotifyMockReminderTickMinutes.Value);
 
     /// <summary>Cap on bookings inspected per tick to keep query latency bounded.</summary>
-    private const int MaxBookingsPerTick = 500;
+    private static int MaxBookingsPerTick => Tunables.NotifyMockReminderMaxBookingsPerTick.Value;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

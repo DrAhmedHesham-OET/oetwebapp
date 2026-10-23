@@ -7,6 +7,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Domain.Billing;
 using OetLearner.Api.Services.Billing.Gateways;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Billing;
 
@@ -79,17 +80,11 @@ public sealed record PaymentRecoveryResult(
 /// Robustness: the loop never throws — every provider call and every DB write is
 /// individually guarded, and a mismatch is logged as a warning.
 ///
-/// Configuration keys (read from <see cref="IConfiguration"/>, under <c>Billing:</c>,
-/// matching how sibling Billing services read env/appsettings):
-///   • <c>Billing:Reconciliation:Enabled</c>            (bool,   default true)
-///   • <c>Billing:Reconciliation:SweepIntervalHours</c>  (int,    default 24)
-///   • <c>Billing:Reconciliation:PendingAgeMinutes</c>   (int,    default 60)
-///   • <c>Billing:Reconciliation:LookbackDays</c>        (int,    default 30)
-///   • <c>Billing:Reconciliation:BatchSize</c>           (int,    default 200)
+/// Settings are admin tunables (Admin &gt; Settings &gt; All backend tunables), keys <c>billing.reconciliation_*</c>:
+/// enabled (true), sweep interval (24 h), pending age (60 min), lookback (30 d), batch size (200).
 /// </summary>
 public sealed class BillingReconciliationWorker(
     IServiceScopeFactory scopeFactory,
-    IConfiguration configuration,
     TimeProvider clock,
     ILogger<BillingReconciliationWorker> logger) : BackgroundService
 {
@@ -113,42 +108,35 @@ public sealed class BillingReconciliationWorker(
         PaymentGatewayNames.CheckoutCom,
     };
 
-    private readonly bool _enabled =
-        configuration.GetValue("Billing:Reconciliation:Enabled", true);
+    // Admin tunables (Admin > Settings > All backend tunables), read at use time so a change applies live.
+    private static bool _enabled => Tunables.BillingReconciliationEnabled.Value;
 
-    private readonly TimeSpan _sweepInterval = TimeSpan.FromHours(
-        Math.Max(1, configuration.GetValue("Billing:Reconciliation:SweepIntervalHours", 24)));
+    private static TimeSpan _pendingAge => TimeSpan.FromMinutes(Tunables.BillingReconciliationPendingAgeMinutes.Value);
 
-    private readonly TimeSpan _pendingAge = TimeSpan.FromMinutes(
-        Math.Max(1, configuration.GetValue("Billing:Reconciliation:PendingAgeMinutes", 60)));
+    private static TimeSpan _lookback => TimeSpan.FromDays(Tunables.BillingReconciliationLookbackDays.Value);
 
-    private readonly TimeSpan _lookback = TimeSpan.FromDays(
-        Math.Max(1, configuration.GetValue("Billing:Reconciliation:LookbackDays", 30)));
-
-    private readonly int _batchSize =
-        Math.Max(1, configuration.GetValue("Billing:Reconciliation:BatchSize", 200));
+    private static int _batchSize => Tunables.BillingReconciliationBatchSize.Value;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!_enabled)
-        {
-            logger.LogInformation(
-                "BillingReconciliationWorker disabled via Billing:Reconciliation:Enabled=false; no sweeps scheduled.");
-            return;
-        }
-
         // Small startup jitter so blue/green replicas do not all sweep the same instant.
         try { await Task.Delay(TimeSpan.FromSeconds(Random.Shared.Next(5, 30)), stoppingToken); }
         catch (OperationCanceledException) { return; }
 
-        await RunOnceAsync(stoppingToken);
-
-        using var timer = new PeriodicTimer(_sweepInterval);
         try
         {
-            while (await timer.WaitForNextTickAsync(stoppingToken))
+            // The switch and the interval are read every round, so an admin change applies without a restart.
+            while (!stoppingToken.IsCancellationRequested)
             {
+                if (!_enabled)
+                {
+                    // Switched off: look again soon so turning it back on does not wait a whole interval.
+                    await Task.Delay(TimeSpan.FromMinutes(5), stoppingToken);
+                    continue;
+                }
+
                 await RunOnceAsync(stoppingToken);
+                await Task.Delay(TimeSpan.FromHours(Tunables.BillingReconciliationSweepHours.Value), stoppingToken);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

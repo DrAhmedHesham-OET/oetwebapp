@@ -4,6 +4,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Reading;
 
@@ -130,19 +131,19 @@ public sealed class ReadingReasoningService(
     ILogger<ReadingReasoningService> logger) : IReadingReasoningService
 {
     /// <summary>Generation attempts per question fingerprint before it stays flagged for an administrator.</summary>
-    public const int MaxAttempts = 3;
+    public static int MaxAttempts => Tunables.ReadingReasoningMaxAttempts.Value;
 
     /// <summary>A question held for a content reason is tried again no sooner than this.</summary>
-    private static readonly TimeSpan RetryAfter = TimeSpan.FromHours(6);
+    private static TimeSpan RetryAfter => TimeSpan.FromHours(Tunables.ReadingReasoningRetryHours.Value);
 
     /// <summary>An outage says nothing about the question, so it is tried again soon.</summary>
-    private static readonly TimeSpan TransientRetryAfter = TimeSpan.FromMinutes(20);
+    private static TimeSpan TransientRetryAfter => TimeSpan.FromMinutes(Tunables.ReadingReasoningTransientRetryMinutes.Value);
 
     /// <summary>Provider failures in a row after which a pass stops instead of failing every remaining question.</summary>
-    private const int MaxConsecutiveFailures = 8;
+    private static int MaxConsecutiveFailures => Tunables.ReadingReasoningMaxConsecutiveFailures.Value;
 
     /// <summary>Below this many words the extracted paper text cannot support quotations.</summary>
-    private const int MinimumSourceTokens = 120;
+    private static int MinimumSourceTokens => Tunables.ReadingReasoningMinSourceWords.Value;
 
     private const string SystemActor = "system:reading-reasoning";
 
@@ -440,9 +441,9 @@ public sealed class ReadingReasoningService(
                 UserInput = ReadingReasoningPrompts.BuildGenerationPrompt(brief, item.Source.Text, item.RetryHint),
                 Provider = options.ProviderFor(item.QuestionId),
                 Model = options.Model ?? string.Empty,
-                Temperature = 0.1,
+                Temperature = Tunables.ReadingReasoningTemperature.Value,
                 // Thinking tokens count against max_tokens, so extended thinking gets ample room.
-                MaxTokens = options.UsesThinking ? 32_000 : 3000,
+                MaxTokens = options.UsesThinking ? Tunables.ReadingReasoningThinkingMaxTokens.Value : Tunables.ReadingReasoningMaxTokens.Value,
                 EnableExtendedThinking = options.UsesThinking,
                 ThinkingEffort = options.ThinkingEffort,
                 FeatureCode = AiFeatureCodes.ReadingExplanation,
@@ -536,7 +537,7 @@ public sealed class ReadingReasoningService(
                 Provider = options.ProviderFor(brief.QuestionId),
                 Model = options.Model ?? string.Empty,
                 Temperature = 0,
-                MaxTokens = options.UsesThinking ? 8000 : 600,
+                MaxTokens = options.UsesThinking ? Tunables.ReadingReasoningSupportThinkingMaxTokens.Value : Tunables.ReadingReasoningSupportMaxTokens.Value,
                 EnableExtendedThinking = options.UsesThinking,
                 // A one-line blind choice needs less depth than writing the reasoning.
                 ThinkingEffort = options.UsesThinking ? "high" : null,

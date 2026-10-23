@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services;
 
@@ -171,7 +172,7 @@ public class WritingCoachService(
                 UserInput = text,
                 FeatureCode = AiFeatureCodes.WritingCoachSuggest,
                 UserId = userId,
-                Temperature = 0.3,
+                Temperature = Tunables.WritingCoachSuggestTemperature.Value,
             }, ct);
 
             var allowedAiRuleIds = new HashSet<string>(

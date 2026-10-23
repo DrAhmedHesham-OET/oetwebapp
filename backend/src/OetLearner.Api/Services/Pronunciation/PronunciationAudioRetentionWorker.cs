@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using OetLearner.Api.Data;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Pronunciation;
 
@@ -19,7 +20,6 @@ public sealed class PronunciationAudioRetentionWorker(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Run immediately at startup then every 6 hours. Cheap delete, safe to run often.
-        var interval = TimeSpan.FromHours(6);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -30,7 +30,7 @@ public sealed class PronunciationAudioRetentionWorker(
             {
                 logger.LogError(ex, "Pronunciation audio retention sweep failed");
             }
-            try { await Task.Delay(interval, stoppingToken); } catch (TaskCanceledException) { /* shutdown */ }
+            try { await Task.Delay(TimeSpan.FromHours(Tunables.WorkerPronunciationAudioSweepHours.Value), stoppingToken); } catch (TaskCanceledException) { /* shutdown */ }
         }
     }
 
@@ -46,7 +46,7 @@ public sealed class PronunciationAudioRetentionWorker(
             .ToListAsync(ct);
         var dueAttempts = candidates
             .Where(a => a.AudioReapAt <= now)
-            .Take(200)
+            .Take(Tunables.WorkerPronunciationAudioSweepBatch.Value)
             .ToList();
 
         int deleted = 0;

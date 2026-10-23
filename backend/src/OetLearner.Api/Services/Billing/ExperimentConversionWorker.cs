@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Billing;
 
@@ -14,7 +15,6 @@ public sealed class ExperimentConversionWorker : BackgroundService
 {
     private readonly IServiceProvider _services;
     private readonly ILogger<ExperimentConversionWorker> _logger;
-    private readonly TimeSpan _interval = TimeSpan.FromMinutes(10);
 
     public ExperimentConversionWorker(IServiceProvider services, ILogger<ExperimentConversionWorker> logger)
     {
@@ -36,7 +36,8 @@ public sealed class ExperimentConversionWorker : BackgroundService
 
                 // Find completed payments in the last 24h that have a matching
                 // un-converted experiment assignment for the same user.
-                var since = DateTimeOffset.UtcNow.AddHours(-24);
+                var since = DateTimeOffset.UtcNow.AddHours(-Tunables.BillingExperimentConversionLookbackHours.Value);
+                var batchSize = Tunables.BillingExperimentConversionBatchSize.Value;
                 var pending = await (
                     from p in db.PaymentTransactions
                     join a in db.PricingExperimentAssignments on p.LearnerUserId equals a.UserId
@@ -44,7 +45,7 @@ public sealed class ExperimentConversionWorker : BackgroundService
                         && p.CreatedAt >= since
                         && !a.Converted
                     select new { p.LearnerUserId, p.Amount, p.QuoteId, a.ExperimentId, p.Id }
-                ).Take(500).ToListAsync(stoppingToken);
+                ).Take(batchSize).ToListAsync(stoppingToken);
 
                 foreach (var hit in pending)
                 {
@@ -70,7 +71,7 @@ public sealed class ExperimentConversionWorker : BackgroundService
                 _logger.LogError(ex, "ExperimentConversionWorker iteration failed.");
             }
 
-            try { await Task.Delay(_interval, stoppingToken); } catch { }
+            try { await Task.Delay(TimeSpan.FromMinutes(Tunables.BillingExperimentConversionMinutes.Value), stoppingToken); } catch { }
         }
     }
 }

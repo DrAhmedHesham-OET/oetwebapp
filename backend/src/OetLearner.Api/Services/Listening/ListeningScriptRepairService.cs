@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -61,7 +62,7 @@ public sealed class ListeningScriptRepairService(
     ILogger<ListeningScriptRepairService> logger) : IListeningScriptRepairService
 {
     internal const string AttemptAction = "listening.script.repair_attempt";
-    internal const int MaxAutomaticAttempts = 3;
+    internal static int MaxAutomaticAttempts => Tunables.ListeningRepairMaxAttempts.Value;
 
     /// <summary>
     /// Behaviour of the PDF reader this service drives. The attempt limit counts attempts made with the current
@@ -71,7 +72,7 @@ public sealed class ListeningScriptRepairService(
     internal const int EngineRevision = 2;
 
     private const string ActorId = "system:listening-script-repair";
-    private static readonly TimeSpan MinimumGap = TimeSpan.FromHours(6);
+    private static TimeSpan MinimumGap => TimeSpan.FromHours(Tunables.ListeningRepairMinGapHours.Value);
 
     /// <summary>Some collections ship a stand-in page ("Sorry, this part is missing") where a script should be.</summary>
     private static readonly Regex MissingSourcePlaceholder = new(
@@ -333,7 +334,7 @@ public sealed class ListeningScriptRepairWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<ListeningScriptRepairWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(30);
+    private static TimeSpan Interval => TimeSpan.FromMinutes(Tunables.ListeningRepairCycleMinutes.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

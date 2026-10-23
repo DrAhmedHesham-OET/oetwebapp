@@ -33,8 +33,9 @@ public sealed class SpeakingAudioRetentionWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<SpeakingAudioRetentionWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan SweepInterval = TimeSpan.FromHours(6);
-    private const int BatchSize = 500;
+    // Admin-panel tunables (owner directive 2026-10-23), read on every loop iteration so a change applies live.
+    private static TimeSpan SweepInterval => TimeSpan.FromHours(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingAudioRetentionSweepHours.Value);
+    private static int BatchSize => OetLearner.Api.Services.TunableConfig.Tunables.SpeakingAudioRetentionBatch.Value;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

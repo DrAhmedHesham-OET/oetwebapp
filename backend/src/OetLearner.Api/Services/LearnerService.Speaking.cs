@@ -797,7 +797,7 @@ public partial class LearnerService
 
     private async Task<long> WriteAudioToStorageAsync(string storageKey, Stream source, CancellationToken cancellationToken)
     {
-        var maxBytes = storageSettings.MaxUploadBytes > 0 ? storageSettings.MaxUploadBytes : 25L * 1024 * 1024;
+        var maxBytes = OetLearner.Api.Services.TunableConfig.Tunables.StorageMaxUploadMb.Value * 1024L * 1024L;
         var buffer = new byte[81920];
         long totalBytes = 0;
 

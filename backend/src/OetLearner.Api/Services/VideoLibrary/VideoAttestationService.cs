@@ -56,7 +56,7 @@ public sealed class VideoAttestationService(
     IRuntimeSettingsProvider settingsProvider,
     ILogger<VideoAttestationService> logger) : IVideoAttestationService
 {
-    private static readonly TimeSpan ChallengeTtl = TimeSpan.FromSeconds(90);
+    private static TimeSpan ChallengeTtl => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SecurityVideoAttestationChallengeSeconds.Value);
     public const string WebPlatform = "web";
     public const string WebKeyId = "browser-session";
 

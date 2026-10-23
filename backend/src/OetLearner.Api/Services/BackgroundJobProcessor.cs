@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services;
 
@@ -20,7 +21,7 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
     /// <see cref="TryBeginClaimedJobAsync"/> keeps the unstarted tail from looking
     /// orphaned and refuses to run a job another process has already taken back.
     /// </summary>
-    internal const int JobClaimBatchSize = 20;
+    internal static int JobClaimBatchSize => Tunables.WorkerJobClaimBatchSize.Value;
     internal const int SqliteQueuedJobScanLimit = 200;
     internal static string PostgresClaimQueuedJobsSql => """
         WITH candidate AS (
@@ -75,22 +76,31 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
     private DateTimeOffset _lastStuckJobRecoveryAt = DateTimeOffset.MinValue;
     /// <summary>Jobs claimed by the most recent pass; 0 = idle tick.</summary>
     private int _lastClaimedJobCount;
-    private static readonly TimeSpan ReconciliationInterval = TimeSpan.FromHours(1);
+    private static TimeSpan ReconciliationInterval => TimeSpan.FromMinutes(Tunables.WorkerHourlyReconciliationMinutes.Value);
     /// <summary>How often to scan for jobs orphaned in Processing (e.g. by a
     /// container restart mid-job). Runs on the first tick after startup too,
     /// because a restart is exactly when orphans appear.</summary>
-    private static readonly TimeSpan StuckJobRecoveryInterval = TimeSpan.FromMinutes(5);
+    private static TimeSpan StuckJobRecoveryInterval => TimeSpan.FromMinutes(Tunables.WorkerStuckJobSweepMinutes.Value);
     /// <summary>A job legitimately stays in Processing only for the duration of
     /// one handler execution (seconds to a few minutes). Past this it is
     /// presumed dead. Kept well above the 10-minute /health/ready warning so
     /// blue/green overlap (the old container may still be finishing a job)
     /// never races the recovery sweep.</summary>
-    private static readonly TimeSpan StuckJobStaleThreshold = TimeSpan.FromMinutes(30);
+    private static TimeSpan StuckJobStaleThreshold
+    {
+        get
+        {
+            // Never below the per-job ceiling plus the claim-stamp refresh, so a running job can not look orphaned (30 min >= 26 min by default).
+            var floor = MaxJobExecutionTime + JobStartStampAfter + TimeSpan.FromMinutes(1);
+            var configured = TimeSpan.FromMinutes(Tunables.WorkerStuckJobStaleMinutes.Value);
+            return configured > floor ? configured : floor;
+        }
+    }
     /// <summary>Stuck jobs older than this are failed without spending retries
     /// or notifying learners: re-running a days-old evaluation or reminder is
     /// more confusing than helpful, and bulk-recovering an old backlog must
     /// not blast stale notifications at real users.</summary>
-    private static readonly TimeSpan StuckJobRetryMaxAge = TimeSpan.FromHours(24);
+    private static TimeSpan StuckJobRetryMaxAge => TimeSpan.FromHours(Tunables.WorkerStuckJobRetryMaxAgeHours.Value);
     /// <summary>
     /// Root-cause fix (Writing Rev8 release, 11-12 Sep 2026): the per-job
     /// try/catch below has no timeout of its own, and <see cref="StuckJobRecoveryAsync"/>
@@ -106,19 +116,19 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
     /// working past this window on the retry queued at the bottom of the
     /// loop's catch block, one pass call at a time.
     /// </summary>
-    private static readonly TimeSpan MaxJobExecutionTime = TimeSpan.FromMinutes(20);
-    private static readonly TimeSpan ExpertAutoAssignInterval = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan ExpertSlaCheckInterval = TimeSpan.FromSeconds(60);
-    private static readonly TimeSpan ReadinessRolloverInterval = TimeSpan.FromHours(24);
-    private static readonly TimeSpan SpeakingTranscriptionPollInterval = TimeSpan.FromSeconds(10);
+    private static TimeSpan MaxJobExecutionTime => TimeSpan.FromMinutes(Tunables.WorkerJobMaxExecutionMinutes.Value);
+    private static TimeSpan ExpertAutoAssignInterval => TimeSpan.FromSeconds(Tunables.WorkerExpertAutoAssignSeconds.Value);
+    private static TimeSpan ExpertSlaCheckInterval => TimeSpan.FromSeconds(Tunables.WorkerExpertSlaCheckSeconds.Value);
+    private static TimeSpan ReadinessRolloverInterval => TimeSpan.FromHours(Tunables.WorkerReadinessRolloverHours.Value);
+    private static TimeSpan SpeakingTranscriptionPollInterval => TimeSpan.FromSeconds(Tunables.WorkerSpeakingTranscriptionPollSeconds.Value);
     /// <summary>How often the transcription lane looks for rows orphaned in
     /// <c>__processing__</c> by a process that died mid-ASR.</summary>
-    private static readonly TimeSpan SpeakingTranscriptionRecoveryInterval = TimeSpan.FromSeconds(60);
+    private static TimeSpan SpeakingTranscriptionRecoveryInterval => TimeSpan.FromSeconds(Tunables.WorkerSpeakingTranscriptionRecoverySeconds.Value);
     /// <summary>Safety net for a freeze whose FreezeStart/FreezeEnd job never ran.
     /// The scheduled jobs are the primary path, so a minute of lateness here is
     /// harmless; the sweep itself used to run on every 2-6 s tick in all three
     /// processes.</summary>
-    internal static readonly TimeSpan FreezeReconcileInterval = TimeSpan.FromSeconds(60);
+    internal static TimeSpan FreezeReconcileInterval => TimeSpan.FromSeconds(Tunables.WorkerFreezeReconcileSeconds.Value);
     /// <summary>Once a claimed job's claim stamp is at least this old when it is about
     /// to start, <see cref="TryBeginClaimedJobAsync"/> checks that this process still
     /// owns it and refreshes the stamp of it and of the unstarted tail. A fast batch
@@ -126,17 +136,17 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
     /// Kept well under <see cref="StuckJobStaleThreshold"/> minus
     /// <see cref="MaxJobExecutionTime"/> (30 - 20 = 10 minutes) so a stamp can never age
     /// past the stuck-job sweep's threshold while a job runs.</summary>
-    internal static readonly TimeSpan JobStartStampAfter = TimeSpan.FromMinutes(5);
+    internal static TimeSpan JobStartStampAfter => TimeSpan.FromMinutes(Tunables.WorkerJobStartStampMinutes.Value);
     /// <summary>How often to poll <c>DunningAttempts</c> for rows ready to retry.</summary>
-    private static readonly TimeSpan BillingDunningRetryDispatchInterval = TimeSpan.FromMinutes(5);
+    private static TimeSpan BillingDunningRetryDispatchInterval => TimeSpan.FromMinutes(Tunables.WorkerDunningDispatchMinutes.Value);
     /// <summary>How often to enqueue the Private Speaking no-show sweep (T5).</summary>
-    private static readonly TimeSpan PrivateSpeakingNoShowSweepInterval = TimeSpan.FromMinutes(5);
+    private static TimeSpan PrivateSpeakingNoShowSweepInterval => TimeSpan.FromMinutes(Tunables.WorkerPrivateSpeakingNoShowMinutes.Value);
     /// <summary>How often to enqueue the Private Speaking reminder sweep. Must be
     /// well below the smallest 15-minute reminder offset so the 15-min reminder
     /// actually fires before the session starts.</summary>
-    private static readonly TimeSpan PrivateSpeakingReminderInterval = TimeSpan.FromMinutes(2);
+    private static TimeSpan PrivateSpeakingReminderInterval => TimeSpan.FromMinutes(Tunables.WorkerPrivateSpeakingReminderMinutes.Value);
     /// <summary>How often to enqueue the Private Speaking unpaid-reservation expiry sweep.</summary>
-    private static readonly TimeSpan PrivateSpeakingReservationExpiryInterval = TimeSpan.FromMinutes(2);
+    private static TimeSpan PrivateSpeakingReservationExpiryInterval => TimeSpan.FromMinutes(Tunables.WorkerPrivateSpeakingReservationExpiryMinutes.Value);
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
         => Task.WhenAll(
             RunJobLoopAsync(stoppingToken),
@@ -165,7 +175,9 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
                 // less frequently. Cuts steady-state DB chatter ~3x while a
                 // queued job still starts within 2 seconds of appearing.
                 var idle = _lastClaimedJobCount == 0;
-                await Task.Delay(idle ? TimeSpan.FromSeconds(6) : TimeSpan.FromSeconds(2), stoppingToken);
+                await Task.Delay(
+                    TimeSpan.FromSeconds(idle ? Tunables.WorkerJobIdlePollSeconds.Value : Tunables.WorkerJobBusyPollSeconds.Value),
+                    stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -290,11 +302,11 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
                 job.RetryCount += 1;
                 job.LastTransitionAt = DateTimeOffset.UtcNow;
 
-                const int maxRetries = 3;
+                var maxRetries = Tunables.WorkerJobMaxRetries.Value;
                 if (job.RetryCount < maxRetries)
                 {
                     // Re-queue with exponential backoff
-                    var delayMs = (int)Math.Pow(2, job.RetryCount) * 5000;
+                    var delayMs = (int)Math.Pow(2, job.RetryCount) * Tunables.WorkerJobRetryBackoffSeconds.Value * 1000;
                     job.State = AsyncState.Queued;
                     job.AvailableAt = DateTimeOffset.UtcNow.AddMilliseconds(delayMs);
                     job.StatusReasonCode = "retrying";
@@ -1102,7 +1114,7 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
             return;
         }
 
-        const int maxRetries = 3;
+        var maxRetries = Tunables.WorkerJobMaxRetries.Value;
         var requeued = 0;
         var failed = 0;
         foreach (var job in stuckJobs)
@@ -1119,7 +1131,7 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
             if (!tooOldToRetry && job.Retryable && job.RetryCount + 1 < maxRetries)
             {
                 job.RetryCount += 1;
-                var delayMs = (int)Math.Pow(2, job.RetryCount) * 5000;
+                var delayMs = (int)Math.Pow(2, job.RetryCount) * Tunables.WorkerJobRetryBackoffSeconds.Value * 1000;
                 job.State = AsyncState.Queued;
                 job.AvailableAt = now.AddMilliseconds(delayMs);
                 job.StatusReasonCode = "stale_processing_requeued";

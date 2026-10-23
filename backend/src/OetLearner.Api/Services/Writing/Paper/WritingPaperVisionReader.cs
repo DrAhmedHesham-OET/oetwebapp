@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing.Paper;
 
@@ -42,7 +43,8 @@ public sealed class WritingPaperVisionReader(
     /// <summary>Registry row of the owner's Gemini text route (same row the grading fallback uses).</summary>
     public const string Provider = "gemini-text";
 
-    private const string DefaultModel = "gemini-3.5-flash";
+    // Fallback only (the provider row's own default model wins); an admin tunable, key writing.paper_read_model.
+    private static string DefaultModel => Tunables.WritingPaperReadModelFallback.Value;
 
     private const string SystemPrompt =
         "You transcribe photographs of handwritten pages. Output ONLY the text exactly as written on the page.\n" +
@@ -131,7 +133,7 @@ public sealed class WritingPaperVisionReader(
                             SystemPrompt = SystemPrompt,
                             UserPrompt = "Transcribe this handwritten page.",
                             Temperature = 0,
-                            MaxTokens = 4000,
+                            MaxTokens = Tunables.WritingPaperReadMaxTokens.Value,
                             ApiKeyOverride = apiKey,
                             BaseUrlOverride = baseUrl,
                             Messages =

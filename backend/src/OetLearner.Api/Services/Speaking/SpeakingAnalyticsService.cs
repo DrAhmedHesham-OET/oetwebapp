@@ -19,7 +19,7 @@ public sealed class SpeakingAnalyticsService(
     LearnerDbContext db,
     IMemoryCache cache)
 {
-    private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
+    private static TimeSpan CacheTtl => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingAnalyticsCacheMinutes.Value);
     private const string CachePrefix = "speaking-analytics:";
 
     private static readonly string[] LinguisticCriteria =

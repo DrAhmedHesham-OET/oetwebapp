@@ -32,8 +32,9 @@ public interface ISpeakingAudioTranscoder
 /// </summary>
 public sealed class FfmpegSpeakingAudioTranscoder(IOptions<SpeakingAudioAssessmentOptions> options) : ISpeakingAudioTranscoder
 {
-    private static readonly TimeSpan DecodeTimeout = TimeSpan.FromSeconds(60);
-    private static readonly TimeSpan EncodeTimeout = TimeSpan.FromSeconds(90);
+    // Admin-panel tunables (owner directive 2026-10-23).
+    private static TimeSpan DecodeTimeout => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingAudioDecodeTimeoutSeconds.Value);
+    private static TimeSpan EncodeTimeout => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingAudioEncodeTimeoutSeconds.Value);
 
     public async Task<SpeakingAudioJoin> JoinToMp3Async(IReadOnlyList<SpeakingAudioClipInput> clips, CancellationToken ct)
     {

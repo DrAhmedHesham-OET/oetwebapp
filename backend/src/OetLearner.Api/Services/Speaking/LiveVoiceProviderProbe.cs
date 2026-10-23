@@ -74,11 +74,12 @@ public sealed record LiveVoiceHealthSnapshot(
 /// </summary>
 public sealed class LiveVoiceProviderProbeState(TimeProvider? clock = null)
 {
-    internal static readonly TimeSpan HardOpenDuration = TimeSpan.FromSeconds(600);
-    internal static readonly TimeSpan SoftOpenDuration = TimeSpan.FromSeconds(60);
-    internal static readonly TimeSpan SoftFailureWindow = TimeSpan.FromSeconds(60);
-    internal static readonly TimeSpan RateLimitDefault = TimeSpan.FromSeconds(30);
-    internal const int SoftFailureThreshold = 2;
+    // Admin-panel tunables (owner directive 2026-10-23), read at each use so a change applies within seconds.
+    internal static TimeSpan HardOpenDuration => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingBreakerHardOpenSeconds.Value);
+    internal static TimeSpan SoftOpenDuration => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingBreakerSoftOpenSeconds.Value);
+    internal static TimeSpan SoftFailureWindow => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingBreakerSoftWindowSeconds.Value);
+    internal static TimeSpan RateLimitDefault => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingBreakerRateLimitDefaultSeconds.Value);
+    internal static int SoftFailureThreshold => OetLearner.Api.Services.TunableConfig.Tunables.SpeakingBreakerSoftThreshold.Value;
 
     private readonly TimeProvider time = clock ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, LiveVoiceProviderProbeResult> results = new(StringComparer.Ordinal);
@@ -318,8 +319,8 @@ public sealed class LiveVoiceProviderProbe(
     LiveVoiceProviderProbeState state,
     ILogger<LiveVoiceProviderProbe> logger) : BackgroundService
 {
-    internal static readonly TimeSpan FastInterval = TimeSpan.FromSeconds(60);
-    internal static readonly TimeSpan SteadyInterval = TimeSpan.FromMinutes(5);
+    internal static TimeSpan FastInterval => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingProbeFastSeconds.Value);
+    internal static TimeSpan SteadyInterval => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingProbeSteadySeconds.Value);
 
     /// <summary>Registers the health state always and the probe loop only outside the ai-worker,
     /// which serves no learner routes and never starts a live voice session.</summary>

@@ -14,8 +14,9 @@ namespace OetLearner.Api.Services.Placement.Engine;
 /// </summary>
 public sealed class PlacementAlertWorker : BackgroundService
 {
-    private static readonly TimeSpan InitialDelay = TimeSpan.FromMinutes(3);
-    private static readonly TimeSpan PassInterval = TimeSpan.FromMinutes(5);
+    // Admin-panel tunables (owner directive 2026-10-23), read on every loop iteration so a change applies live.
+    private static TimeSpan InitialDelay => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementAlertInitialMinutes.Value);
+    private static TimeSpan PassInterval => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementAlertPassMinutes.Value);
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<PlacementAlertWorker> _logger;

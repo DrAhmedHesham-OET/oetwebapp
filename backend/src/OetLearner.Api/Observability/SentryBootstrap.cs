@@ -56,7 +56,8 @@ public static class SentryBootstrap
 
             // Traces + profiling: opt-in via config, defaults conservative so a fresh
             // DSN does not immediately eat the Sentry quota. 0.0 = off, 1.0 = every request.
-            options.TracesSampleRate = ParseSampleRate(builder.Configuration["Sentry:TracesSampleRate"], 0.0);
+            // Admin tunable `security.sentry_traces_sample_rate` (default 0 = off), read per transaction so it needs no restart.
+            options.TracesSampler = _ => OetLearner.Api.Services.TunableConfig.Tunables.SecuritySentryTracesSampleRate.Value;
             options.ProfilesSampleRate = ParseSampleRate(builder.Configuration["Sentry:ProfilesSampleRate"], 0.0);
 
             // Privacy pins - do NOT expose these via config.

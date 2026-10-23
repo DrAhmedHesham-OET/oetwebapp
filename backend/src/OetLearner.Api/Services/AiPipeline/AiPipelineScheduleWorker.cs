@@ -13,7 +13,6 @@ public sealed class AiPipelineScheduleWorker(IServiceScopeFactory scopes, ILogge
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
         do
         {
             try
@@ -27,12 +26,17 @@ public sealed class AiPipelineScheduleWorker(IServiceScopeFactory scopes, ILogge
                 logger.LogWarning("AI pipeline schedule check failed ({Type}); the next tick tries again.", ex.GetType().Name);
             }
         }
-        while (await WaitAsync(timer, stoppingToken));
+        while (await WaitAsync(stoppingToken));
     }
 
-    private static async Task<bool> WaitAsync(PeriodicTimer timer, CancellationToken ct)
+    // Read per iteration so an admin change to the interval applies on the next tick.
+    private static async Task<bool> WaitAsync(CancellationToken ct)
     {
-        try { return await timer.WaitForNextTickAsync(ct); }
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiScheduleCheckSeconds.Value), ct);
+            return true;
+        }
         catch (OperationCanceledException) { return false; }
     }
 }

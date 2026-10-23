@@ -38,6 +38,10 @@ public static class AiModelRateCard
         ["claude-fable-5"] = new(0.010m, 0.050m, 0.0125m, 0.00025m),
     };
 
+    /// <summary>The built-in prices, used as the admin tunables' defaults (the per-1k input and output price of each
+    /// model is editable in Admin &gt; Settings &gt; All backend tunables; cache prices stay as listed here).</summary>
+    internal static IReadOnlyDictionary<string, Rate> Defaults => Rates;
+
     public static bool TryGet(string? model, out Rate rate)
     {
         if (!string.IsNullOrWhiteSpace(model))
@@ -45,7 +49,7 @@ public static class AiModelRateCard
             var key = model.Trim();
             if (Rates.TryGetValue(key, out var found))
             {
-                rate = found;
+                rate = WithAdminPrices(key, found);
                 return true;
             }
 
@@ -58,7 +62,7 @@ public static class AiModelRateCard
                 && key[(dash + 1)..].All(char.IsDigit)
                 && Rates.TryGetValue(key[..dash], out found))
             {
-                rate = found;
+                rate = WithAdminPrices(key[..dash], found);
                 return true;
             }
         }
@@ -66,6 +70,12 @@ public static class AiModelRateCard
         rate = null!;
         return false;
     }
+
+    // The admin-edited input and output prices replace the built-in ones; an untouched tunable returns the built-in value.
+    private static Rate WithAdminPrices(string modelKey, Rate builtIn)
+        => OetLearner.Api.Services.TunableConfig.Tunables.AiRateCardPrices.TryGetValue(modelKey, out var prices)
+            ? builtIn with { InputPer1k = (decimal)prices.Input.Value, OutputPer1k = (decimal)prices.Output.Value }
+            : builtIn;
 }
 
 /// <summary>One (provider, model, feature) aggregate of <see cref="AiUsageRecord"/> rows.</summary>

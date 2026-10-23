@@ -80,11 +80,12 @@ public sealed class LiveVoiceService(
     private const string RestoredWaitForCandidate = "Wait for the candidate to speak next.";
     private const string RestoredAnswerLastLineFirst =
         "The candidate's last line above has NOT been answered yet. If it was a question or an invitation to speak, answer it first, in role, in one or two short sentences. If it was only a greeting, an introduction or a statement, reply in a few words at most and wait: do not start your story.";
-    private const int MaxConversationSoFarChars = 4000;
+    // Admin-panel tunables (owner directive 2026-10-23).
+    private static int MaxConversationSoFarChars => OetLearner.Api.Services.TunableConfig.Tunables.SpeakingLiveSummaryMaxChars.Value;
     private const string ProviderUnavailableMessage = "The realtime voice provider could not start this conversation. Please retry.";
-    private static readonly TimeSpan HangupTimeout = TimeSpan.FromSeconds(5);
-    // The longest a Gemini token is minted for (30 minutes); see GeminiTokenTimes.
-    private const int MaxGeminiTokenLifetimeSeconds = 1800;
+    private static TimeSpan HangupTimeout => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingLiveHangupTimeoutSeconds.Value);
+    // The longest a Gemini token is minted for (default 30 minutes); see GeminiTokenTimes.
+    private static int MaxGeminiTokenLifetimeSeconds => OetLearner.Api.Services.TunableConfig.Tunables.SpeakingLiveGeminiMaxTokenSeconds.Value;
     private readonly LiveVoiceOptions liveVoice = options.Value;
     private readonly SpeakingComplianceOptions compliance = complianceOptions.Value;
 

@@ -61,7 +61,7 @@ public sealed partial class AiRouteBenchmarkRunner(
 
     private const string BenchmarkToolCode = "benchmark_preview_study_plan";
 
-    private static readonly TimeSpan CaseTimeout = TimeSpan.FromSeconds(110);
+    private static TimeSpan CaseTimeout => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiBenchCaseTimeoutSeconds.Value);
 
     public async Task<AiRouteBenchmarkResult> RunAsync(string featureCode, string providerCode, string model, CancellationToken ct)
     {
@@ -163,7 +163,7 @@ public sealed partial class AiRouteBenchmarkRunner(
                     Model = model,
                     SystemPrompt = testCase.SystemPrompt,
                     UserPrompt = testCase.UserPrompt,
-                    Temperature = 0.2,
+                    Temperature = OetLearner.Api.Services.TunableConfig.Tunables.AiBenchTemperature.Value,
                     MaxTokens = 900,
                     ResponseFormatJson = testCase.ResponseFormatJson,
                     Tools = testCase.ToolName is null

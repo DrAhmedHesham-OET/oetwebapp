@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services;
 
@@ -30,9 +31,9 @@ public sealed record ContentStalenessAssessment(
 
 public sealed class ContentStalenessService(LearnerDbContext db, ILogger<ContentStalenessService> logger) : IContentStalenessService
 {
-    private const int StalenessThresholdDays = 180; // 6 months
-    private const int MajorRevisionThresholdDays = 365; // 1 year
-    private const int LowUsageThreshold = 5; // fewer than 5 uses in 90 days
+    private static int StalenessThresholdDays => Tunables.ContentStalenessDays.Value;
+    private static int MajorRevisionThresholdDays => Tunables.ContentMajorRevisionDays.Value;
+    private static int LowUsageThreshold => Tunables.ContentLowUsageCount.Value;
 
     public async Task<List<ContentStalenessAssessment>> ComputeAllAsync(CancellationToken ct)
     {

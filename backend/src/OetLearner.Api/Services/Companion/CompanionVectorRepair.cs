@@ -57,8 +57,8 @@ public sealed class CompanionVectorRepair(
     IEmbeddingService embeddings,
     ILogger<CompanionVectorRepair> logger) : ICompanionVectorRepair
 {
-    private const int BatchSize = 100;
-    private const int MaxInputChars = 8000;
+    private static int BatchSize => OetLearner.Api.Services.TunableConfig.Tunables.SamiVectorRepairBatchSize.Value;
+    private static int MaxInputChars => OetLearner.Api.Services.TunableConfig.Tunables.SamiVectorRepairMaxInputChars.Value;
 
     public async Task<CompanionVectorRepairResult> RepairAsync(int maxBatches, CancellationToken ct)
     {

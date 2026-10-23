@@ -508,7 +508,7 @@ internal static class AdminPeopleAccessEndpoints
         => httpContext.User.FindFirstValue(ClaimTypes.Name) ?? "Admin";
 
     private static bool SponsorPortalEnabled(IOptionsMonitor<FeatureFlagOptions> features)
-        => features.CurrentValue.SponsorPortalEnabled;
+        => OetLearner.Api.Services.TunableConfig.Tunables.SecuritySponsorPortalEnabled.Value;
 
     private static IResult SponsorPortalDisabled()
         => new ApiErrorResult(404, "SPONSOR_PORTAL_DISABLED", "Sponsor and enterprise management are held for a later launch gate.");

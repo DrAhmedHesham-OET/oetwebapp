@@ -133,7 +133,7 @@ public static class ExpertEndpoints
             IOptionsMonitor<FeatureFlagOptions> features,
             CancellationToken ct) =>
         {
-            if (!features.CurrentValue.ListeningExpertOverride)
+            if (!OetLearner.Api.Services.TunableConfig.Tunables.SecurityListeningExpertOverride.Value)
             {
                 return Results.NotFound();
             }

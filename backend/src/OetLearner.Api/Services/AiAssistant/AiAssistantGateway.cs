@@ -538,7 +538,7 @@ public sealed class AiAssistantGateway(
                 ChatSession = isClaudeSub,
                 SystemPrompt = candidateSystem,
                 UserPrompt = userPrompt,
-                Temperature = 0.7,
+                Temperature = OetLearner.Api.Services.TunableConfig.Tunables.AiAssistantTemperature.Value,
                 MaxTokens = 4096,
                 Messages = chatMessages,
                 Tools = candidateTools,

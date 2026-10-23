@@ -6,6 +6,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Ai.TypeSafe;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -211,7 +212,7 @@ public sealed class ListeningExplanationService(
                 Prompt = groundedPrompt,
                 UserInput = userMessage,
                 Model = string.Empty,
-                Temperature = 0.2,
+                Temperature = Tunables.ListeningExplanationTemperature.Value,
                 FeatureCode = AiFeatureCodes.ListeningExplanation,
                 PromptTemplateId = PromptTemplateId,
                 UserId = userId,
@@ -270,7 +271,7 @@ public sealed class ListeningExplanationService(
                 PromptTemplateId,
                 approvedRationale.Id,
                 question.Version.ToString(),
-                ttl: TimeSpan.FromDays(30),
+                ttl: TimeSpan.FromDays(Tunables.ListeningExplanationCacheDays.Value),
                 CancellationToken.None);
         }
 

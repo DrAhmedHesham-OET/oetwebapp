@@ -42,13 +42,13 @@ public sealed class DeviceAttestationOptions
     /// call returns an "unknown" verdict until an operator explicitly enables
     /// it, so shipping this code changes no runtime behaviour until configured.
     /// </summary>
-    public bool Enabled { get; set; }
+    public bool Enabled => OetLearner.Api.Services.TunableConfig.Tunables.SecurityDeviceAttestationEnabled.Value;
 
     /// <summary>Enable Play Integrity (Android) verification.</summary>
-    public bool AndroidEnabled { get; set; }
+    public bool AndroidEnabled => OetLearner.Api.Services.TunableConfig.Tunables.SecurityDeviceAttestationAndroid.Value;
 
     /// <summary>Enable App Attest (iOS) verification.</summary>
-    public bool IosEnabled { get; set; }
+    public bool IosEnabled => OetLearner.Api.Services.TunableConfig.Tunables.SecurityDeviceAttestationIos.Value;
 
     /// <summary>
     /// Numeric Google Cloud project number that owns the Play Integrity API
@@ -105,7 +105,7 @@ public sealed class DeviceAttestationOptions
     /// expected to consult the verdict. Default <c>false</c> — verification runs
     /// and is logged, but no flow is required to act on it yet.
     /// </summary>
-    public bool RequireForCriticalFlows { get; set; }
+    public bool RequireForCriticalFlows => OetLearner.Api.Services.TunableConfig.Tunables.SecurityDeviceAttestationRequireCritical.Value;
 
     /// <summary>
     /// When true, a NON-trusted verdict MAY be treated as blocking by a
@@ -114,7 +114,7 @@ public sealed class DeviceAttestationOptions
     /// request; it only lets a policy layer apply step-up/deny for the specific
     /// critical flow that opted in.
     /// </summary>
-    public bool TreatAsBlocking { get; set; }
+    public bool TreatAsBlocking => OetLearner.Api.Services.TunableConfig.Tunables.SecurityDeviceAttestationTreatAsBlocking.Value;
 
     /// <summary>
     /// When true, a provider error (network failure, 5xx, malformed response)
@@ -123,7 +123,7 @@ public sealed class DeviceAttestationOptions
     /// default for a pure risk signal. The standard's "deny on unknown" guidance
     /// targets access decisions, not advisory signals.
     /// </summary>
-    public bool FailClosedOnProviderError { get; set; }
+    public bool FailClosedOnProviderError => OetLearner.Api.Services.TunableConfig.Tunables.SecurityDeviceAttestationFailClosed.Value;
 
     /// <summary>Android path is fully configured and enabled.</summary>
     public bool AndroidConfigured =>

@@ -5,6 +5,7 @@ using OetLearner.Api.Configuration;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.RemoteJobs;
 
@@ -70,13 +71,13 @@ public sealed class RemoteJobShadowComparer(
     TimeProvider timeProvider,
     ILogger<RemoteJobShadowComparer> logger) : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(60);
+    private static TimeSpan Interval => TimeSpan.FromSeconds(Tunables.WorkerRemoteShadowSweepSeconds.Value);
 
     /// <summary>Most in-process re-extractions per purpose per pass: the ai-worker also grades and synthesises speech.</summary>
-    internal const int BatchSize = 3;
+    internal static int BatchSize => Tunables.WorkerRemoteShadowBatch.Value;
 
     /// <summary>Verify candidates scanned (and, when not sampled, marked) per pass.</summary>
-    internal const int ScanWindow = 50;
+    internal static int ScanWindow => Tunables.WorkerRemoteShadowScanWindow.Value;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

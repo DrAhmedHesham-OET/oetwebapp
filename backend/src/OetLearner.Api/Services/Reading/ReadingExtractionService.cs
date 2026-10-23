@@ -10,6 +10,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai.TypeSafe;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Reading;
 
@@ -472,8 +473,8 @@ public sealed class GroundedReadingExtractionAi(
                 Prompt = prompt,
                 UserInput = source.Message,
                 FeatureCode = AiFeatureCodes.AdminReadingDraft,
-                Temperature = 0.1,
-                MaxTokens = 8000,
+                Temperature = Tunables.ReadingExtractionTemperature.Value,
+                MaxTokens = Tunables.ReadingExtractionMaxTokens.Value,
             }, ct);
         }
         catch (Exception ex)

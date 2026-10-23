@@ -38,7 +38,7 @@ public sealed class RetentionActionDispatcher : IRetentionActionDispatcher
                 && s.RecommendedAction != null
                 && !s.ActionDispatched
                 && (s.RiskBand == "medium" || s.RiskBand == "high"))
-            .Take(500)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.BillingRetentionDispatchBatchSize.Value)
             .ToListAsync(ct);
 
         int dispatched = 0;
@@ -86,7 +86,6 @@ public sealed class RetentionDispatchWorker : BackgroundService
 {
     private readonly IServiceProvider _services;
     private readonly ILogger<RetentionDispatchWorker> _logger;
-    private readonly TimeSpan _interval = TimeSpan.FromHours(6);
 
     public RetentionDispatchWorker(IServiceProvider services, ILogger<RetentionDispatchWorker> logger)
     {
@@ -112,7 +111,7 @@ public sealed class RetentionDispatchWorker : BackgroundService
                 _logger.LogError(ex, "RetentionDispatchWorker iteration failed.");
             }
 
-            try { await Task.Delay(_interval, stoppingToken); } catch { }
+            try { await Task.Delay(TimeSpan.FromHours(OetLearner.Api.Services.TunableConfig.Tunables.BillingRetentionDispatchHours.Value), stoppingToken); } catch { }
         }
     }
 }

@@ -207,17 +207,18 @@ public sealed record SamiMonitorReport(
 /// <summary>The OpenCode Go plan Sami runs on (owner upgraded to Go Plus on 2026-10-17). Used by alerts and the monitor.</summary>
 public static class SamiOpenCodePlan
 {
-    public const string Name = "OpenCode Go Plus";
+    // Admin-editable (Admin > Settings > All backend tunables); the defaults are the Go Plus figures.
+    public static string Name => OetLearner.Api.Services.TunableConfig.Tunables.AiSamiPlanName.Value;
 
     /// <summary>Per-model monthly dollar limits of Go Plus; the 5-hour and weekly limits are 20% and 50% of it.</summary>
-    public static readonly (string Label, string Key, decimal MonthlyUsd)[] Models =
+    public static (string Label, string Key, decimal MonthlyUsd)[] Models =>
     [
-        ("DeepSeek V4.1 Flash", "deepseek-v4.1-flash", 160m),
-        ("GLM-5.3-Flash", "glm-5.3-flash", 180m),
+        ("DeepSeek V4.1 Flash", "deepseek-v4.1-flash", (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiSamiDeepseekMonthlyUsd.Value),
+        ("GLM-5.3-Flash", "glm-5.3-flash", (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiSamiGlmMonthlyUsd.Value),
     ];
 
-    public const decimal Rolling5hShare = 0.2m;
-    public const decimal WeeklyShare = 0.5m;
+    public static decimal Rolling5hShare => (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiSamiRolling5hShare.Value;
+    public static decimal WeeklyShare => (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiSamiWeeklyShare.Value;
 }
 
 /// <summary>Resolves the dashboard window names shared by every monitoring endpoint.</summary>

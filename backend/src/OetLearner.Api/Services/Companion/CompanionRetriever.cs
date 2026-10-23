@@ -66,8 +66,9 @@ public interface ICompanionRetriever
         ILogger<CompanionRetriever> logger,
         OetLearner.Api.Services.Ai.TypeSafe.IJevCompanionReranker? reranker = null) : ICompanionRetriever
 {
-    private const float VectorWeight = 0.7f;
-    private const float KeywordWeight = 0.3f;
+    // Admin tunables (area Sami, keys sami.retriever_*_weight; defaults 0.7 and 0.3).
+    private static float VectorWeight => (float)OetLearner.Api.Services.TunableConfig.Tunables.SamiRetrieverVectorWeight.Value;
+    private static float KeywordWeight => (float)OetLearner.Api.Services.TunableConfig.Tunables.SamiRetrieverKeywordWeight.Value;
 
     /// <summary>
     /// Maximum characters of any single source reproduced in one turn. The

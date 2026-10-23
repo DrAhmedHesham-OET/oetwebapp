@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -46,7 +47,7 @@ public sealed class WritingRewriteService(IAiGatewayService aiGateway) : IWritin
         {
             Prompt = prompt,
             UserInput = $"Rewrite preserving every clinical fact and the original recipient. Keep paragraph breaks.\n---\n{originalText}\n---",
-            Temperature = 0.7,
+            Temperature = Tunables.WritingRewriteTemperature.Value,
             FeatureCode = AiFeatureCodes.WritingRewriteV1,
             PromptTemplateId = "writing.rewrite.v1",
             UserId = userId,
@@ -95,7 +96,7 @@ public sealed class WritingParaphraseService(IAiGatewayService aiGateway) : IWri
         {
             Prompt = prompt,
             UserInput = $"Provide 3 alternatives for this sentence at 'clinical', 'professional', and 'formal' formality levels. Return JSON {{ \"alternatives\": [{{ \"level\": string, \"text\": string }}] }}.\n---\n{originalText}\n---",
-            Temperature = 0.7,
+            Temperature = Tunables.WritingParaphraseTemperature.Value,
             FeatureCode = AiFeatureCodes.WritingParaphraseV1,
             PromptTemplateId = "writing.paraphrase.v1",
             UserId = userId,
@@ -182,7 +183,7 @@ public sealed class WritingAskService(IAiGatewayService aiGateway) : IWritingAsk
         {
             Prompt = prompt,
             UserInput = userInput,
-            Temperature = 0.2,
+            Temperature = Tunables.WritingAskTemperature.Value,
             FeatureCode = AiFeatureCodes.WritingAskV1,
             PromptTemplateId = "writing.ask.v1",
             UserId = userId,
@@ -249,7 +250,7 @@ public sealed class WritingOutlineService(IAiGatewayService aiGateway, OetLearne
         {
             Prompt = prompt,
             UserInput = $"Build a structured outline for an OET letter from these case notes. Return JSON {{ \"opening\": string, \"body_paragraphs\": [{{ \"topic\": string, \"content_points\": [string] }}], \"closing\": string, \"suggested_length_words\": int }}.\nCase notes:\n---\n{caseNotes}\n---",
-            Temperature = 0.2,
+            Temperature = Tunables.WritingOutlineTemperature.Value,
             FeatureCode = AiFeatureCodes.WritingOutlineV1,
             PromptTemplateId = "writing.outline.v1",
             UserId = userId,
@@ -410,7 +411,7 @@ public sealed class WritingScenarioGeneratorService(IAiGatewayService aiGateway,
                 "Admin brief:",
                 request.Brief,
                 "Return JSON { title, letter_type, profession, sub_discipline?, topics, difficulty, case_notes_markdown, case_notes_structured: [{sentence, relevance}], suggested_recipient, suggested_purpose }."),
-            Temperature = 0.7,
+            Temperature = Tunables.WritingScenarioGenerateTemperature.Value,
             FeatureCode = AiFeatureCodes.WritingScenarioGenerateV1,
             PromptTemplateId = "writing.scenario.generate.v1",
             UserId = adminId,

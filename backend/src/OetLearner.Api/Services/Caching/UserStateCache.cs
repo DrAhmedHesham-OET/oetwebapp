@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Options;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Caching;
 
@@ -27,7 +28,8 @@ public sealed class UserStateCacheOptions
     /// <summary>Memory bound: past this the cache is swept, then cleared.</summary>
     public int MaxEntries { get; set; } = DefaultMaxEntries;
 
-    internal TimeSpan Ttl => TimeSpan.FromSeconds(Math.Clamp(TtlSeconds, MinTtlSeconds, MaxTtlSeconds));
+    // The lifetime is an admin tunable (Admin > Settings > All backend tunables); TtlSeconds above is only the historic default.
+    internal TimeSpan Ttl => TimeSpan.FromSeconds(Math.Clamp(Tunables.WorkerUserCacheTtlSeconds.Value, MinTtlSeconds, MaxTtlSeconds));
 }
 
 /// <summary>The kinds of per-user state cached (also the metric tag).</summary>
@@ -347,7 +349,7 @@ public sealed class UserStateCache
 
             // ponytail: a hard bound beats an LRU here. With a 15 s TTL a full clear only costs
             // one round of misses; upgrade to LRU if MaxEntries is ever reached in practice.
-            if (entries.Count > Math.Max(1, options.Value.MaxEntries))
+            if (entries.Count > Math.Max(1, Tunables.WorkerUserCacheMaxEntries.Value))
             {
                 entries.Clear();
             }

@@ -1,6 +1,11 @@
+using OetLearner.Api.Services.TunableConfig;
+
 namespace OetLearner.Api.Configuration;
 
 /// <summary>
+/// <see cref="AudioRetentionDays"/>, <see cref="ConsentText"/>, <see cref="ScoreDisclaimer"/> and
+/// <see cref="ScoreDisclaimerCopy"/> are admin-panel tunables (owner directive 2026-10-23): those properties read the
+/// tunable and ignore any bound configuration value.
 /// Wave 7 of docs/SPEAKING-MODULE-PLAN.md - configurable speaking
 /// compliance copy and audio retention. Defaults align with the wider
 /// platform: audio is treated as sensitive learner content with a long
@@ -22,7 +27,7 @@ public sealed class SpeakingComplianceOptions
     /// Used by the legacy <see cref="OetLearner.Api.Services.Speaking.SpeakingAudioRetentionWorker"/>
     /// sweep over <see cref="OetLearner.Api.Domain.Attempt.AudioObjectKey"/>.
     /// </summary>
-    public int AudioRetentionDays { get; set; } = 365;
+    public int AudioRetentionDays { get => Tunables.SpeakingAudioRetentionDays.Value; set { } }
 
     /// <summary>
     /// Phase 7: default retention applied to a <c>SpeakingRecording</c>
@@ -51,15 +56,7 @@ public sealed class SpeakingComplianceOptions
     /// Consent text shown immediately before recording starts. Surfaces
     /// in the device-check screen and on the speaking task page.
     /// </summary>
-    public string ConsentText { get; set; } =
-        "Your voice is processed during the session to provide AI-powered "
-        + "speaking practice and feedback. Recordings are kept for a limited "
-        + "period. A recording may be selected, with your identity hidden from "
-        + "the reviewer, as an example for quality assurance and calibration of "
-        + "our AI grader; selected recordings are kept for up to 365 days and "
-        + "may be listened to by qualified expert reviewers for that purpose "
-        + "only. You can delete a recording at any time, which also removes it "
-        + "from review.";
+    public string ConsentText { get => Tunables.SpeakingConsentText.Value; set { } }
 
     /// <summary>
     /// Phase 7: version code stored on every audio recording consent
@@ -80,17 +77,14 @@ public sealed class SpeakingComplianceOptions
     /// Banner shown on every speaking results page reminding learners
     /// the score is an estimate, not an official OET result.
     /// </summary>
-    public string ScoreDisclaimer { get; set; } =
-        "Estimated score, not an official OET result. Use this as a "
-        + "practice indicator only.";
+    public string ScoreDisclaimer { get => Tunables.SpeakingScoreDisclaimer.Value; set { } }
 
     /// <summary>
     /// Phase 7: shorter form of the disclaimer that appears inside the
     /// pre-recording consent banner. Phrased to satisfy plan section
     /// G.7 ("Practice estimate only…") verbatim.
     /// </summary>
-    public string ScoreDisclaimerCopy { get; set; } =
-        "Practice estimate only. This is not an official OET score or result.";
+    public string ScoreDisclaimerCopy { get => Tunables.SpeakingScoreDisclaimerCopy.Value; set { } }
 }
 
 /// <summary>

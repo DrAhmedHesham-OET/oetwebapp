@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -312,8 +313,8 @@ public sealed class WritingModelAnswerService(
                     {{report.OriginalLetterSnapshot}}
                     ---
                     """,
-                Temperature = 0.1,
-                MaxTokens = 1800,
+                Temperature = Tunables.WritingModelAnswerFeedbackTemperature.Value,
+                MaxTokens = Tunables.WritingModelAnswerFeedbackMaxTokens.Value,
                 FeatureCode = AiFeatureCodes.WritingGrade,
                 PromptTemplateId = "writing.model-answer.v1",
                 UserId = userId,

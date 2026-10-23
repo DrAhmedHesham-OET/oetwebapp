@@ -58,10 +58,9 @@ public static class AiCostBearingHostedServiceRegistration
     {
         if (enableCostBearing)
         {
-            if (configuration.GetValue<bool>("Listening:PartAAiScoring:Enabled"))
-            {
-                services.AddHostedService<ListeningPartAAiScoringWorker>();
-            }
+            // Registered always: the worker's loop reads the admin tunable listening.parta_ai_scoring_enabled
+            // (default off) each cycle, so an admin can switch the paid Part A advisory marking on or off live.
+            services.AddHostedService<ListeningPartAAiScoringWorker>();
 
             services.AddHostedService<ListeningTtsJobWorker>();
             services.AddHostedService<SpeakingExamAutoAdvanceWorker>();

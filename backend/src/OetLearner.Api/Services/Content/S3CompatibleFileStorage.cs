@@ -32,7 +32,7 @@ namespace OetLearner.Api.Services.Content;
 
 public sealed class S3CompatibleFileStorage : IFileStorage, IAsyncDisposable
 {
-    private const long MultipartPartSizeBytes = 8L * 1024 * 1024;
+    private static long MultipartPartSizeBytes => OetLearner.Api.Services.TunableConfig.Tunables.StorageS3MultipartPartMb.Value * 1024L * 1024L;
     private readonly IAmazonS3 _client;
     private readonly StorageOptions _options;
     private readonly bool _ownsClient;

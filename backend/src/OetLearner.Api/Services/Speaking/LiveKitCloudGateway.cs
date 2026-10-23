@@ -80,9 +80,9 @@ public sealed class LiveKitCloudGateway : ILiveKitGateway
         // disconnects before LiveKit auto-ends the room.
         var request = new CreateRoomRequest(
             Name: roomName,
-            EmptyTimeout: 1800,
-            DepartureTimeout: 30,
-            MaxParticipants: 8,
+            EmptyTimeout: OetLearner.Api.Services.TunableConfig.Tunables.StorageLiveKitRoomEmptyTimeoutSeconds.Value,
+            DepartureTimeout: OetLearner.Api.Services.TunableConfig.Tunables.StorageLiveKitRoomDepartureTimeoutSeconds.Value,
+            MaxParticipants: OetLearner.Api.Services.TunableConfig.Tunables.StorageLiveKitRoomMaxParticipants.Value,
             Metadata: JsonSerializer.Serialize(new
             {
                 source = "oet-speaking",

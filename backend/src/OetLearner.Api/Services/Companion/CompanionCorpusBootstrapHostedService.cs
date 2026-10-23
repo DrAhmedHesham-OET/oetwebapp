@@ -33,7 +33,7 @@ public sealed class CompanionCorpusBootstrapHostedService(
     /// Let migrations and the tool-catalog seeder finish first. This is a
     /// convenience bootstrap, not a race to be first.
     /// </summary>
-    private static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(20);
+    private static TimeSpan StartupDelay => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SamiCorpusBootstrapDelaySeconds.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

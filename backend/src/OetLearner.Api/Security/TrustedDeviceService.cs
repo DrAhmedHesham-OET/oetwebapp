@@ -96,8 +96,13 @@ public sealed class TrustedDeviceService(
     ISecurityEventLogger securityEventLogger,
     TimeProvider timeProvider) : ITrustedDeviceService
 {
+    /// <summary>Built-in fallback (and the value quoted in static candidate help text). The live default is
+    /// <see cref="EffectiveDefaultMaxDevices"/>, the admin tunable <c>security.default_max_devices</c>.</summary>
     public const int DefaultMaxDevices = 2;
     public const int MaxAllowedDevicesOverride = 5;
+
+    /// <summary>The default number of approved devices an account keeps, from the admin tunable.</summary>
+    public static int EffectiveDefaultMaxDevices => OetLearner.Api.Services.TunableConfig.Tunables.SecurityDefaultMaxDevices.Value;
 
     public async Task<DeviceResolutionResult> ResolveForSignInAsync(
         string authAccountId, string? deviceId, int changeWindowDays, int changeMaxPerWindow, CancellationToken ct)
@@ -301,7 +306,7 @@ public sealed class TrustedDeviceService(
 
         var replacementReason = selectedTrustedDeviceId.HasValue
             ? "device_replaced"
-            : maxDevices == DefaultMaxDevices
+            : maxDevices == EffectiveDefaultMaxDevices
                 ? "device_replaced"
                 : "device_limit_replaced";
 
@@ -590,7 +595,7 @@ public sealed class TrustedDeviceService(
     private static int ResolveEffectiveMaxDevices(int? overrideValue)
         => overrideValue is > 0 and <= MaxAllowedDevicesOverride
             ? overrideValue.Value
-            : DefaultMaxDevices;
+            : EffectiveDefaultMaxDevices;
 
     private static int ResolveRequestedMaxDevices(int maxDevices)
     {

@@ -1,3 +1,5 @@
+using OetLearner.Api.Services.TunableConfig;
+
 namespace OetLearner.Api.Services.Listening;
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -79,13 +81,13 @@ public static class ListeningPartAAiRetryPolicy
     /// the worker still runs in both API slots and two slots can read the same
     /// pre-increment <c>AiAttemptCount</c>. Cross-slot exactly-once is delivered
     /// by the W4 coordinator's database leasing (<c>SKIP LOCKED</c>).</summary>
-    public const int MaxAttempts = 3;
+    public static int MaxAttempts => Tunables.ListeningPartAMaxAttempts.Value;
 
     /// <summary>Cool-off applied when the platform Anthropic credential is not
     /// configured. Deliberately <b>not</b> terminal and it does not consume an
     /// attempt: nothing left the process, and an admin can still add or rotate
     /// the key. It only stops the 20 s re-selection spin.</summary>
-    public static readonly TimeSpan UnconfiguredProviderCooldown = TimeSpan.FromMinutes(15);
+    public static TimeSpan UnconfiguredProviderCooldown => TimeSpan.FromMinutes(Tunables.ListeningPartAUnconfiguredCooldownMinutes.Value);
 
     /// <summary>Cool-off applied when the W2 control plane will not lease this
     /// work — another slot already owns the same operation, a different payload
@@ -100,17 +102,17 @@ public static class ListeningPartAAiRetryPolicy
     /// bound a permanently unavailable control plane (or a duplicate that never
     /// resolves) re-queued the same answer every five minutes forever.
     /// </para></summary>
-    public static readonly TimeSpan OperationLeaseDeniedCooldown = TimeSpan.FromMinutes(5);
+    public static TimeSpan OperationLeaseDeniedCooldown => TimeSpan.FromMinutes(Tunables.ListeningPartALeaseDeniedCooldownMinutes.Value);
 
     /// <summary>Hard cap on consecutive control-plane lease denials before the
     /// answer is terminally parked. Deliberately small and deterministic — a
     /// denial costs nothing, so the only thing worth bounding is how long the
     /// worker keeps re-selecting a row nobody will ever let it run.</summary>
-    public const int MaxLeaseDeniedRounds = 3;
+    public static int MaxLeaseDeniedRounds => Tunables.ListeningPartAMaxLeaseDeniedRounds.Value;
 
-    private static readonly TimeSpan BaseDelay = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan MaxBackoff = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan MaxHonouredRetryAfter = TimeSpan.FromHours(6);
+    private static TimeSpan BaseDelay => TimeSpan.FromSeconds(Tunables.ListeningPartABackoffBaseSeconds.Value);
+    private static TimeSpan MaxBackoff => TimeSpan.FromMinutes(Tunables.ListeningPartABackoffMaxMinutes.Value);
+    private static TimeSpan MaxHonouredRetryAfter => TimeSpan.FromHours(Tunables.ListeningPartARetryAfterCapHours.Value);
 
     /// <summary>
     /// Map a provider HTTP status onto a terminal skip reason, or null when the

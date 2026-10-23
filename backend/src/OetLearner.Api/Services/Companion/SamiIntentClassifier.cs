@@ -50,10 +50,11 @@ public sealed class SamiIntentClassifier(
 {
     internal const string InputRoute = "sami-intent-classifier";
 
-    private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(8);
-    private static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(10);
-    private const int RateLimitPerWindow = 8;
-    private const int MaxMessageChars = 300;
+    // Admin tunables (Admin > Settings > All backend tunables, area Sami): sami.classifier_*.
+    private static TimeSpan CallTimeout => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SamiClassifierTimeoutSeconds.Value);
+    internal static TimeSpan RateWindow => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SamiClassifierRateWindowMinutes.Value);
+    internal static int RateLimitPerWindow => OetLearner.Api.Services.TunableConfig.Tunables.SamiClassifierRateLimit.Value;
+    private static int MaxMessageChars => OetLearner.Api.Services.TunableConfig.Tunables.SamiClassifierMaxMessageChars.Value;
 
     private static readonly ConcurrentDictionary<string, Queue<DateTimeOffset>> Recent = new(StringComparer.Ordinal);
 

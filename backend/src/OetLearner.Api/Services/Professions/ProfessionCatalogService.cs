@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Professions;
 
@@ -58,14 +59,14 @@ public static class LearnerReferenceDataCache
 {
     public const string ProfessionsKey = "learner-reference:professions:v1";
     public const string SubtestsKey = "learner-reference:subtests:v1";
-    public static readonly TimeSpan Ttl = TimeSpan.FromMinutes(5);
+    public static TimeSpan Ttl => TimeSpan.FromMinutes(Tunables.WorkerProfessionCacheMinutes.Value);
 }
 
 public sealed class ProfessionCatalogService(LearnerDbContext db, IMemoryCache cache)
     : IProfessionCatalogService
 {
     private const string CacheKey = "profession-catalog:all:v1";
-    private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
+    private static TimeSpan CacheTtl => TimeSpan.FromMinutes(Tunables.WorkerProfessionCacheMinutes.Value);
 
     public async Task<IReadOnlyList<ProfessionCatalogEntry>> GetAllAsync(CancellationToken ct)
     {

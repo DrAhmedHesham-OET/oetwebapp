@@ -29,21 +29,19 @@ public interface ICompanionPromptComposer
 /// </para>
 ///
 /// <para>
-/// The persona name is read from configuration (<c>Companion:PersonaName</c>,
+/// The persona name is an admin tunable (<c>sami.persona_name</c>,
 /// default <c>Sami</c>). The owner settled the final user-facing name (TV-030) —
-/// it is Sami — but the key stays so a rename never needs a code change again.
+/// it is Sami — but the setting stays so a rename never needs a code change again.
 /// </para>
 /// </summary>
 public sealed class CompanionPromptComposer(
-    IConfiguration configuration,
     ICompanionMemoryService? memory = null,
     IErrorDnaService? errorDna = null,
     ICompanionAvailabilityService? availability = null) : ICompanionPromptComposer
 {
     /// <summary>
-    /// Configuration key for the persona name. Set via <c>Companion__PersonaName</c>
-    /// or appsettings. Deliberately configuration rather than a database column:
-    /// the name is settled, so it does not need to be hot-swappable like a kill switch.
+    /// Legacy configuration key for the persona name. No longer read: the name is the admin tunable
+    /// <c>sami.persona_name</c> (Admin &gt; Settings &gt; All backend tunables).
     /// </summary>
     internal const string PersonaSettingKey = "Companion:PersonaName";
 
@@ -597,7 +595,7 @@ public sealed class CompanionPromptComposer(
 
     private string ResolvePersona()
     {
-        var configured = configuration[PersonaSettingKey];
+        var configured = OetLearner.Api.Services.TunableConfig.Tunables.SamiPersonaName.Value;
         return string.IsNullOrWhiteSpace(configured) ? DefaultPersona : configured.Trim();
     }
 

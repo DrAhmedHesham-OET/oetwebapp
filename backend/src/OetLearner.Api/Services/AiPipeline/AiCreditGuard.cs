@@ -70,22 +70,25 @@ public interface IAiCreditGuard
     Task<AiPipelinePlan> ApplyAsync(AiPipelinePlan plan, ILogger logger, CancellationToken ct);
 }
 
+/// <summary>
+/// The credit guard's numbers, all admin tunables (Admin &gt; Settings &gt; All backend tunables, area "AI core", keys
+/// <c>ai.credit_guard_*</c>; owner directive 2026-10-23). The values are read at the point of use, so a change applies
+/// live. The former <c>AiPipeline:CreditGuard</c> configuration section is no longer read.
+/// </summary>
 public sealed class AiPipelineCreditGuardOptions
 {
-    public const string SectionName = "AiPipeline:CreditGuard";
-
     /// <summary>Provider whose grant is guarded.</summary>
-    public string ProviderCode { get; set; } = "anthropic";
+    public string ProviderCode => OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardProviderCode.Value;
 
     /// <summary>Subscription hop the API hop is demoted behind (the Claude Max group's primary).</summary>
-    public string PromoteProviderCode { get; set; } = "writing-claude-sub";
+    public string PromoteProviderCode => OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardPromoteProviderCode.Value;
 
     /// <summary>Remaining USD at or below which the API hop is demoted behind Max. Default keeps the
     /// last ~$20 of promo credits unspent by grading (a ledger-estimate safety margin).</summary>
-    public decimal ReserveUsd { get; set; } = 20m;
+    public decimal ReserveUsd => (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardReserveUsd.Value;
 
     /// <summary>Remaining USD at or below which the API hop is left out of the plan entirely.</summary>
-    public decimal FloorUsd { get; set; } = 5m;
+    public decimal FloorUsd => (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardFloorUsd.Value;
 
     /// <summary>
     /// When true (default, owner directive 2026-10-15) and no active API-credit grant exists for the provider,
@@ -93,22 +96,27 @@ public sealed class AiPipelineCreditGuardOptions
     /// as free credit. Set false only when the provider is genuinely pay-as-you-go and the paid API should stay
     /// first with no grant recorded.
     /// </summary>
-    public bool GuardUnverifiedCredit { get; set; } = true;
+    public bool GuardUnverifiedCredit => OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardUnverifiedGuard.Value;
 
-    public int CacheSeconds { get; set; } = 60;
+    public int CacheSeconds => OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardCacheSeconds.Value;
 
     /// <summary>Alert ladder on the grant's consumption (percent). Same values as the AI-budget ladder.</summary>
-    public int[] AlertLadderPct { get; set; } = [50, 75, 90, 100];
+    public int[] AlertLadderPct => OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardAlertLadderPct.Value
+        .Select(s => int.TryParse(s, out var pct) && pct is > 0 and <= 1000 ? pct : 0)
+        .Where(pct => pct > 0)
+        .ToArray();
 }
 
 public sealed class AiCreditGuard(
     LearnerDbContext db,
-    IOptions<AiPipelineCreditGuardOptions> options,
     TimeProvider clock,
     ILogger<AiCreditGuard> logger,
     OetLearner.Api.Services.NotificationService? notifications = null) : IAiCreditGuard
 {
     public const string AlertScope = "ai_credit_grant";
+
+    // Admin tunables read at the point of use (see AiPipelineCreditGuardOptions).
+    private static readonly AiPipelineCreditGuardOptions Options = new();
 
     private static readonly object CacheGate = new();
     private static AiCreditGuardState? Cached;
@@ -121,7 +129,7 @@ public sealed class AiCreditGuard(
 
     public async Task<AiCreditGuardState> GetStateAsync(CancellationToken ct)
     {
-        var ttl = TimeSpan.FromSeconds(Math.Max(5, options.Value.CacheSeconds));
+        var ttl = TimeSpan.FromSeconds(Math.Max(5, Options.CacheSeconds));
         lock (CacheGate)
         {
             if (Cached is { } hit && clock.GetUtcNow() - CachedAt < ttl) return hit;
@@ -145,7 +153,7 @@ public sealed class AiCreditGuard(
     private async Task<AiCreditGuardState> ComputeStateAsync(CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var o = options.Value;
+        var o = Options;
         // Only API credits drive the guard: Cloud Session Credits are a separate balance and must never make the
         // paid API look funded (owner directive 2026-10-15).
         var grant = await db.AiCreditGrants.AsNoTracking()
@@ -185,7 +193,7 @@ public sealed class AiCreditGuard(
         {
             if (grant.GrantUsd <= 0m) return;
             var pct = decimal.Round(spent / grant.GrantUsd * 100m, 2, MidpointRounding.AwayFromZero);
-            foreach (var threshold in options.Value.AlertLadderPct)
+            foreach (var threshold in Options.AlertLadderPct)
             {
                 if (pct < threshold) continue;
                 var inserted = await InsertAlertIfNewAsync(grant.Id, threshold, ct);
@@ -255,7 +263,7 @@ public sealed class AiCreditGuard(
         var state = await GetStateAsync(ct);
         if (state.Mode == AiCreditGuardMode.None) return plan;
 
-        var o = options.Value;
+        var o = Options;
         // The permanent order (owner directive 2026-10-15) is the paid Anthropic API FIRST, then the Claude Max pool,
         // then Gemini — so this guard ACTS on the grading stages by design: it demotes the API hop behind Max and
         // finally drops it once the monthly credit runs low, so an exhausted credit can never cause unexpected paid

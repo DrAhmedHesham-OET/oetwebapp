@@ -128,7 +128,9 @@ public sealed class CoreAiProviderSeeder(
             var anthropic = await db.AiProviders.FirstOrDefaultAsync(p => p.Code == "anthropic", cancellationToken);
             if (anthropic is not null)
             {
-                if (anthropic.AllowedModelsCsv != AnthropicAllowedModelsCsv)
+                // Admin wins (owner directive 2026-10-23): the catalog is seeded only while blank, so an edit made on
+                // Admin > AI Providers is never overwritten at boot.
+                if (string.IsNullOrWhiteSpace(anthropic.AllowedModelsCsv))
                 {
                     anthropic.AllowedModelsCsv = AnthropicAllowedModelsCsv;
                     inserted++;

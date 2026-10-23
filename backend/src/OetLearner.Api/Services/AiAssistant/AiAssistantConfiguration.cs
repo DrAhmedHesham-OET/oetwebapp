@@ -7,11 +7,13 @@ namespace OetLearner.Api.Services.AiAssistant;
 /// </summary>
 public static class AiAssistantConfiguration
 {
-    public static readonly Dictionary<string, RoleConfig> RoleDefaults = new()
+    // The default model per role is admin-editable (Admin > Settings > All backend tunables). The token and iteration
+    // figures are not read anywhere and are not exposed (owner directive 2026-10-12: no token or iteration limit fields).
+    public static Dictionary<string, RoleConfig> RoleDefaults => new()
     {
-        ["admin"] = new("glm-5", 4096, 10, true),
-        ["expert"] = new("glm-5", 2048, 5, false),
-        ["learner"] = new("glm-5", 1024, 3, false),
+        ["admin"] = new(OetLearner.Api.Services.TunableConfig.Tunables.AiAssistantAdminDefaultModel.Value, 4096, 10, true),
+        ["expert"] = new(OetLearner.Api.Services.TunableConfig.Tunables.AiAssistantExpertDefaultModel.Value, 2048, 5, false),
+        ["learner"] = new(OetLearner.Api.Services.TunableConfig.Tunables.AiAssistantLearnerDefaultModel.Value, 1024, 3, false),
     };
 
     /// <summary>

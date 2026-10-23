@@ -27,7 +27,7 @@ namespace OetLearner.Api.Services.Placement.Engine;
 public sealed partial class PlacementProductiveService
 {
     private const int MaxCasAttempts = 10;
-    private const int MaxDraftChars = 20000;
+    private static int MaxDraftChars => OetLearner.Api.Services.TunableConfig.Tunables.PlacementMaxDraftChars.Value;
     private const int SpeakingCompleteCap = 8;
     private const int WritingCompleteCap = 4;
     private const int MaxPreviousReports = 20;
@@ -36,26 +36,26 @@ public sealed partial class PlacementProductiveService
     /// hung). It is longer than the provider call's own timeout (5 minutes) plus a wait at the
     /// 3-call provider gate, so a rating that is merely queued is never started a second time
     /// (a second call would be billed twice).</summary>
-    private static readonly TimeSpan InFlightStaleAfter = TimeSpan.FromMinutes(12);
+    private static TimeSpan InFlightStaleAfter => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementInFlightStaleMinutes.Value);
 
     /// <summary>How long a submitted task may wait for its automated rating before the sweep
     /// gives up and queues it for a person, so a response is never "being assessed" forever.</summary>
-    public static readonly TimeSpan MaxAssessingAge = TimeSpan.FromMinutes(30);
+    public static TimeSpan MaxAssessingAge => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementMaxAssessingMinutes.Value);
 
     /// <summary>A submitted task with no rating after this long (and nothing in flight here) is restarted
     /// by the sweep, so a lost background task is recovered even when the candidate never returns. It is
     /// longer than the provider call's own 5-minute timeout, so a rating still running in ANOTHER
     /// process (a blue/green overlap) has already ended and is never started a second time.</summary>
-    private static readonly TimeSpan SweepRestartAfter = TimeSpan.FromMinutes(12);
+    private static TimeSpan SweepRestartAfter => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementSweepRestartMinutes.Value);
 
     /// <summary>Owner order 2026-10-23: after a TEMPORARY provider error (a timeout, a busy or unreachable provider ...) the
     /// task is not sent to a person; the rating sweep retries it automatically every 15 minutes, for as long as it takes.</summary>
-    public static readonly TimeSpan RatingRetryInterval = TimeSpan.FromMinutes(15);
+    public static TimeSpan RatingRetryInterval => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementRatingRetryMinutes.Value);
 
     /// <summary>Owner order 2026-10-23: "keep retrying until the task is achieved". The window is ten years, i.e. a held task is
     /// never sent to a person because retries ran out; only a result that is not a provider problem (an unreadable or empty
     /// recording, the model's own verdict) ever reaches a person.</summary>
-    public static readonly TimeSpan RatingRetryWindow = TimeSpan.FromDays(3650);
+    public static TimeSpan RatingRetryWindow => TimeSpan.FromDays(OetLearner.Api.Services.TunableConfig.Tunables.PlacementRatingRetryWindowDays.Value);
 
     /// <summary>"sessionId:taskId" → when a background rating for it started.
     /// Process-wide on purpose: it stops the status poll from starting a second

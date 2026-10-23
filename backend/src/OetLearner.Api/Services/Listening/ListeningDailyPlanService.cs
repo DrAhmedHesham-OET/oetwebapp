@@ -61,7 +61,7 @@ public sealed class ListeningDailyPlanService(
     IListeningSkillScoringService skillScoring,
     IListeningPracticeSelectionService practiceSelection) : IListeningDailyPlanService
 {
-    private const int MaxTasksPerDay = 4;
+    private static int MaxTasksPerDay => OetLearner.Api.Services.TunableConfig.Tunables.EngagementListeningDailyPlanMaxTasks.Value;
 
     // ── Estimated minutes per item type (§10) ────────────────────────────────
     private static int MinutesFor(string itemType) => itemType switch

@@ -9,6 +9,7 @@ using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Ai.TypeSafe;
 using OetLearner.Api.Services.AiTools;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -487,7 +488,7 @@ public sealed class ListeningPartBCExtractionService(
                     Model = model,
                     SystemPrompt = SystemPrompt,
                     UserPrompt = userText,
-                    MaxTokens = 8000,
+                    MaxTokens = Tunables.ListeningExtractionMaxTokens.Value,
                     ApiKeyOverride = apiKey,
                     BaseUrlOverride = baseUrl,
                     Tools =
@@ -602,7 +603,7 @@ public sealed class ListeningPartBCExtractionService(
                     Model = model,
                     SystemPrompt = SystemPrompt,
                     UserPrompt = userText,
-                    MaxTokens = 8000,
+                    MaxTokens = Tunables.ListeningExtractionMaxTokens.Value,
                     ApiKeyOverride = apiKey,
                     BaseUrlOverride = baseUrl,
                     ResponseFormatJson = "json_object",

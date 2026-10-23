@@ -232,7 +232,7 @@ internal static class AdminConversationEndpoints
                 var effectiveProductionAuthorized = row.RealtimeSttRealProviderProductionAuthorized ?? baseConversationOptions.Value.RealtimeSttRealProviderProductionAuthorized;
                 var effectiveRealtimeEnabled = row.RealtimeSttEnabled ?? baseConversationOptions.Value.RealtimeSttEnabled;
                 var effectiveRealtimeProvider = NormalizeRealtimeAsrProvider(row.RealtimeAsrProvider ?? baseConversationOptions.Value.RealtimeAsrProvider);
-                var allowProductionMocks = configuration.GetValue<bool>(ProductionProviderSafetyValidator.AllowMockProvidersKey);
+                var allowProductionMocks = OetLearner.Api.Services.TunableConfig.Tunables.AiMockAllowProductionProviders.Value;
                 if (environment.IsProduction() && !allowProductionMocks && effectiveRealtimeEnabled && effectiveRealtimeProvider == "mock")
                 {
                     throw ApiException.Validation(

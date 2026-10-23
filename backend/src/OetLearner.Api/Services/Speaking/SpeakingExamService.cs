@@ -50,11 +50,11 @@ public sealed class SpeakingExamService(
     SpeakingLiveAdmissionService? admission = null,
     ILiveVoiceProviderSessionCloser? providerSessionCloser = null)
 {
-    private const int DefaultPrepSeconds = 180;
+    private static int DefaultPrepSeconds => OetLearner.Api.Services.TunableConfig.Tunables.SpeakingExamDefaultPrepSeconds.Value;
 
     /// <summary>Idle exams stuck in intro/prep past this window are expired by
     /// the sweeper so they cannot linger forever.</summary>
-    public static readonly TimeSpan IdleExpiry = TimeSpan.FromHours(2);
+    public static TimeSpan IdleExpiry => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingExamIdleExpiryMinutes.Value);
 
     // ─────────────────────────────────────────────────────────────────
     // Create

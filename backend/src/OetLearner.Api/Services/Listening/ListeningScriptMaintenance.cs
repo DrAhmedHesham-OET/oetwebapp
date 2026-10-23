@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -273,7 +274,7 @@ public sealed class ListeningScriptMaintenanceWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<ListeningScriptMaintenanceWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
+    private static TimeSpan Interval => TimeSpan.FromMinutes(Tunables.ListeningMaintenanceCycleMinutes.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

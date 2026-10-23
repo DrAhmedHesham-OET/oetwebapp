@@ -44,8 +44,8 @@ public partial class ExpertService(LearnerDbContext db, ILogger<ExpertService> l
     private const int MaxVoiceNoteWrittenNotesLength = 4000;
     private const int MaxVoiceNoteDurationSeconds = 3600;
 
-    private const int SlaHoursStandardForSubmit = 48;
-    private const int SlaHoursExpressForSubmit = 12;
+    private static int SlaHoursStandardForSubmit => OetLearner.Api.Services.TunableConfig.Tunables.ExpertSlaSubmitStandardHours.Value;
+    private static int SlaHoursExpressForSubmit => OetLearner.Api.Services.TunableConfig.Tunables.ExpertSlaSubmitExpressHours.Value;
 
     private async Task<ExpertUser> EnsureExpertAsync(string reviewerId, CancellationToken ct)
     {
@@ -466,7 +466,9 @@ public partial class ExpertService(LearnerDbContext db, ILogger<ExpertService> l
     }
 
     private static DateTimeOffset CalculateSlaDueAt(ReviewRequest reviewRequest)
-        => reviewRequest.CreatedAt.AddHours(string.Equals(reviewRequest.TurnaroundOption, "express", StringComparison.OrdinalIgnoreCase) ? 24 : 48);
+        => reviewRequest.CreatedAt.AddHours(string.Equals(reviewRequest.TurnaroundOption, "express", StringComparison.OrdinalIgnoreCase)
+            ? OetLearner.Api.Services.TunableConfig.Tunables.ExpertSlaQueueExpressHours.Value
+            : OetLearner.Api.Services.TunableConfig.Tunables.ExpertSlaQueueStandardHours.Value);
 
     private static bool IsOverdue(ReviewRequest reviewRequest, DateTimeOffset now)
         => reviewRequest.State != ReviewRequestState.Completed && CalculateSlaDueAt(reviewRequest) <= now;

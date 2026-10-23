@@ -24,6 +24,9 @@ public static class AdminEndpoints
         // ── Runtime infrastructure settings (Email/Stripe/Sentry/Backup/OAuth/Push) ──
         admin.MapAdminRuntimeSettings();
 
+        // ── Every other backend tunable (Admin > Settings > All backend tunables) ──
+        admin.MapAdminTunables();
+
         // ── Dashboard (any admin) ──────────────────────────────
         admin.MapGet("/dashboard", async (AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetDashboardSummaryAsync(ct)));

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.AiReporting;
 
@@ -16,7 +17,7 @@ public sealed class AiCostReportWorker(
     TimeProvider clock,
     ILogger<AiCostReportWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan Tick = TimeSpan.FromMinutes(1);
+    private static TimeSpan Tick => TimeSpan.FromSeconds(Tunables.WorkerAiCostReportTickSeconds.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -58,7 +59,7 @@ public sealed class AiCostReportWorker(
         var doneSomething = false;
 
         // Retry any failed recipient deliveries from recent scheduled runs first.
-        var retryCutoff = now.AddDays(-3);
+        var retryCutoff = now.AddDays(-Tunables.WorkerAiCostReportRetryDays.Value);
         var failedRuns = await db.AiCostReportRuns.AsNoTracking()
             .Where(r => r.Trigger == AiCostReportTriggers.Scheduled && r.GeneratedAt >= retryCutoff)
             .OrderByDescending(r => r.GeneratedAt)
@@ -75,7 +76,7 @@ public sealed class AiCostReportWorker(
             var failedRecipients = attempts
                 .GroupBy(d => d.Recipient, StringComparer.OrdinalIgnoreCase)
                 .Where(g => g.All(d => d.Status != AiCostReportDeliveryStatuses.Sent)
-                            && g.Max(d => d.AttemptedAt) <= now.AddMinutes(-15))
+                            && g.Max(d => d.AttemptedAt) <= now.AddMinutes(-Tunables.WorkerAiCostReportRetryGapMinutes.Value))
                 .Select(g => g.Key)
                 .ToList();
 

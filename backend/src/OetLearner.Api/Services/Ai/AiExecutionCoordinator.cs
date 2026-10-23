@@ -80,19 +80,17 @@ public sealed class AiExecutionCoordinator(
     IAiFeaturePolicyRegistry? featurePolicyRegistry = null,
     IAiPricingResolver? pricingResolver = null,
     Microsoft.Extensions.Hosting.IHostEnvironment? hostEnvironment = null,
-    ILogger<AiExecutionCoordinator>? logger = null,
-    IOptions<AiExecutionCoordinationOptions>? coordinationOptions = null) : IAiExecutionCoordinator
+    ILogger<AiExecutionCoordinator>? logger = null) : IAiExecutionCoordinator
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(100);
     private const int MaxPollAttempts = 40; // ~4s bounded wait — see class remarks.
 
-    private readonly TimeSpan _replayWindow = AiOperationReplayPolicy.Clamp(
-        coordinationOptions?.Value is { } o
-            ? TimeSpan.FromSeconds(Math.Max(0, o.ReplayWindowSeconds))
-            : AiOperationReplayPolicy.DefaultReplayWindow);
+    // Admin tunables ai.replay_window_seconds / ai.max_replay_rounds, read per call so a change applies live.
+    private TimeSpan _replayWindow => AiOperationReplayPolicy.Clamp(
+        TimeSpan.FromSeconds(Math.Max(0, OetLearner.Api.Services.TunableConfig.Tunables.AiReplayWindowSeconds.Value)));
 
-    private readonly int _maxReplayRounds = AiOperationReplayPolicy.ClampRounds(
-        coordinationOptions?.Value?.MaxReplayRounds ?? AiOperationReplayPolicy.DefaultMaxReplayRounds);
+    private int _maxReplayRounds => AiOperationReplayPolicy.ClampRounds(
+        OetLearner.Api.Services.TunableConfig.Tunables.AiMaxReplayRounds.Value);
 
     public async Task<AiOperationExecutionResult> ExecuteAsync(AiOperationRequest request, CancellationToken ct)
     {
@@ -116,7 +114,8 @@ public sealed class AiExecutionCoordinator(
         AiOperation? lastExisting = null;
         var lastIdempotencyKey = string.Empty;
 
-        for (var round = 0; round < _maxReplayRounds; round++)
+        var maxReplayRounds = _maxReplayRounds;
+        for (var round = 0; round < maxReplayRounds; round++)
         {
             var idempotencyKey = AiIdempotencyKeyBuilder.Build(
                 feature: featureCode,
@@ -225,7 +224,7 @@ public sealed class AiExecutionCoordinator(
         // looping — the caller still gets "the work exists, here it is".
         logger?.LogWarning(
             "AI operation replay for feature {FeatureCode} resource {ResourceId} exhausted {Rounds} rounds; no provider call was made.",
-            featureCode, request.ResourceId, _maxReplayRounds);
+            featureCode, request.ResourceId, maxReplayRounds);
 
         return lastExisting is null
             ? throw new AiOperationInFlightException(lastIdempotencyKey)

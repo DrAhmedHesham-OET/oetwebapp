@@ -6,6 +6,7 @@ using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -158,7 +159,7 @@ public sealed class WritingCanonEngine(
             {
                 Prompt = prompt,
                 UserInput = userInput,
-                Temperature = 0.2,
+                Temperature = Tunables.WritingCanonDetectTemperature.Value,
                 FeatureCode = AiFeatureCodes.WritingCanonDetectV1,
                 PromptTemplateId = "writing.canon.detect.v1",
                 UserId = request.UserId,

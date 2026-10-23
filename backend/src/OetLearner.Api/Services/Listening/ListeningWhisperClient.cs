@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Conversation;
 using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -53,7 +54,7 @@ public sealed class ListeningWhisperClient(
         }
 
         if (apiKey is null || baseUrl is null) return null;
-        return new WhisperCredentials(baseUrl, apiKey, model ?? "whisper-1");
+        return new WhisperCredentials(baseUrl, apiKey, model ?? Tunables.ListeningWhisperDefaultModel.Value);
     }
 
     public async Task<string> ReadAsync(WhisperCredentials credentials, byte[] audio, MediaAsset media, CancellationToken ct)

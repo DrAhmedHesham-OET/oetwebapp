@@ -1,4 +1,5 @@
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Ai;
 
@@ -38,12 +39,14 @@ public static class AiBudgetClasses
     // Owner decision 2026-09-26: max-reasoning Sonnet 5 grading costs about
     // $0.65-0.85 per Speaking role-play, so the old $3.50/$5 day caps allowed
     // only ~6 grades a day platform-wide. Raised to $30/day and $400/month.
-    public const decimal ScoringDailyLimitUsd = 30.00m;
-    public const decimal ScoringMonthlyLimitUsd = 400.00m;
-    public const decimal InteractiveDailyLimitUsd = 1.00m;
-    public const decimal InteractiveMonthlyLimitUsd = 10.00m;
-    public const decimal PlatformDailyCapUsd = 30.00m;
-    public const decimal PlatformMonthlyCapUsd = 50.00m;
+    // Admin tunables (Admin > Settings > All backend tunables, area "AI core"); the defaults are the owner-approved numbers
+    // above. These only matter while the admin-owned spend switch (AiGlobalPolicy.EnforceSpendCaps) is on; spend is booked either way.
+    public static decimal ScoringDailyLimitUsd => (decimal)Tunables.AiScoringDailyLimitUsd.Value;
+    public static decimal ScoringMonthlyLimitUsd => (decimal)Tunables.AiScoringMonthlyLimitUsd.Value;
+    public static decimal InteractiveDailyLimitUsd => (decimal)Tunables.AiInteractiveDailyLimitUsd.Value;
+    public static decimal InteractiveMonthlyLimitUsd => (decimal)Tunables.AiInteractiveMonthlyLimitUsd.Value;
+    public static decimal PlatformDailyCapUsd => (decimal)Tunables.AiPlatformDailyCapUsd.Value;
+    public static decimal PlatformMonthlyCapUsd => (decimal)Tunables.AiPlatformMonthlyCapUsd.Value;
 
     /// <summary>
     /// AdminBatch calls are exempt from the global day reserve and every

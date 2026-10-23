@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Caching;
 
@@ -19,7 +20,7 @@ public sealed class UserStateCacheSwitchWorker(
     ILogger<UserStateCacheSwitchWorker> logger) : BackgroundService
 {
     internal static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(5);
-    internal static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(30);
+    internal static TimeSpan PollInterval => TimeSpan.FromSeconds(Tunables.WorkerUserCacheSwitchPollSeconds.Value);
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

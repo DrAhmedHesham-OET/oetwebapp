@@ -43,7 +43,7 @@ public sealed class ClaudeSidecarModelProbe(
 {
     // The sidecar serialises every request on its own lane, so a probe can wait behind a running grade.
     // Below the ~120 s edge read limit, so the admin sees our own answer rather than a gateway timeout.
-    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(100);
+    private static TimeSpan ProbeTimeout => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiProbeSidecarModelSeconds.Value);
 
     private const int MaxModelChars = 128;
 

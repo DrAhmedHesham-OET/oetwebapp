@@ -301,8 +301,8 @@ Rules:
             {
                 Prompt = prompt,
                 UserInput = input,
-                Temperature = 0.1,
-                MaxTokens = 6000,
+                Temperature = OetLearner.Api.Services.TunableConfig.Tunables.SpeakingGradeTemperature.Value,
+                MaxTokens = OetLearner.Api.Services.TunableConfig.Tunables.SpeakingV11CardGradeMaxTokens.Value,
                 FeatureCode = AiFeatureCodes.SpeakingGrade,
                 // Free sample (server-derived from the bound use, never the request).
                 FreeSampleGrant = await FreeSamples.FreeSampleService.IsFreeSpeakingSessionAsync(db, session, ct)
@@ -947,8 +947,8 @@ Rules:
             {
                 Prompt = prompt,
                 UserInput = input,
-                Temperature = 0.1,
-                MaxTokens = 8000,
+                Temperature = OetLearner.Api.Services.TunableConfig.Tunables.SpeakingGradeTemperature.Value,
+                MaxTokens = OetLearner.Api.Services.TunableConfig.Tunables.SpeakingV11CombinedGradeMaxTokens.Value,
                 FeatureCode = AiFeatureCodes.SpeakingGrade,
                 FreeSampleGrant = freeSampleGrant,
                 UserId = exam.UserId,

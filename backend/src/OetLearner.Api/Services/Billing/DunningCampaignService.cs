@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Billing;
 
@@ -18,33 +19,68 @@ public interface IDunningCampaignService
 
 public sealed class DunningCampaignService : IDunningCampaignService, IDunningService
 {
-    /// <summary>Days from campaign start when each step fires.</summary>
-    public static readonly (int Day, string Code)[] Schedule = new[]
+    // The eight step codes are fixed behaviour; only the DAY each fires on is an admin tunable.
+    private static readonly string[] ScheduleCodes =
     {
-        (0, "day0_email"),
-        (1, "day1_retry"),
-        (3, "day3_retry_email"),
-        (5, "day5_sms_banner"),
-        (7, "day7_retry_whatsapp"),
-        (10, "day10_pause"),
-        (14, "day14_winback_coupon"),
-        (21, "day21_cancel"),
+        "day0_email", "day1_retry", "day3_retry_email", "day5_sms_banner",
+        "day7_retry_whatsapp", "day10_pause", "day14_winback_coupon", "day21_cancel",
     };
+
+    private static readonly int[] DefaultScheduleDays = { 0, 1, 3, 5, 7, 10, 14, 21 };
+
+    private static readonly int[] DefaultRetryDelayHours = { 24, 72, 168 };
+
+    /// <summary>
+    /// A comma list as whole numbers that never go down (strictly up when <paramref name="strictlyAscending"/>),
+    /// or null when it is malformed, so the caller falls back to the built-in list.
+    /// </summary>
+    private static int[]? ParseOrderedNumbers(IReadOnlyList<string> raw, int minCount, int maxCount, int minValue, bool strictlyAscending)
+    {
+        if (raw.Count < minCount || raw.Count > maxCount) return null;
+        var parsed = new int[raw.Count];
+        for (var i = 0; i < raw.Count; i++)
+        {
+            if (!int.TryParse(raw[i], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n)
+                || n < minValue
+                || (i > 0 && (strictlyAscending ? n <= parsed[i - 1] : n < parsed[i - 1])))
+            {
+                return null;
+            }
+
+            parsed[i] = n;
+        }
+
+        return parsed;
+    }
+
+    /// <summary>Days from campaign start when each step fires (admin tunable <c>billing.dunning_schedule_days</c>).</summary>
+    public static (int Day, string Code)[] Schedule
+    {
+        get
+        {
+            var days = ParseOrderedNumbers(Tunables.BillingDunningScheduleDays.Value, ScheduleCodes.Length, ScheduleCodes.Length, 0, strictlyAscending: false)
+                ?? DefaultScheduleDays;
+            return ScheduleCodes.Select((code, i) => (days[i], code)).ToArray();
+        }
+    }
 
     /// <summary>
     /// Wave A5 smart-retry cadence: attempt 1 at T+24h, attempt 2 at T+72h,
-    /// attempt 3 at T+168h (7 days). After attempt 3 the dunning ladder
+    /// attempt 3 at T+168h (7 days). After the last attempt the dunning ladder
     /// gives up and cancels the subscription with
-    /// <c>reason="dunning_exhausted"</c>.
+    /// <c>reason="dunning_exhausted"</c>. Admin tunable <c>billing.dunning_retry_delay_hours</c>.
     /// </summary>
-    public static readonly TimeSpan[] SmartRetryDelays =
+    public static TimeSpan[] SmartRetryDelays
     {
-        TimeSpan.FromHours(24),
-        TimeSpan.FromHours(72),
-        TimeSpan.FromHours(168),
-    };
+        get
+        {
+            var hours = ParseOrderedNumbers(Tunables.BillingDunningRetryDelayHours.Value, 1, 10, 1, strictlyAscending: true)
+                ?? DefaultRetryDelayHours;
+            return hours.Select(h => TimeSpan.FromHours(h)).ToArray();
+        }
+    }
 
-    public const int SmartRetryMaxAttempts = 3;
+    public static int SmartRetryMaxAttempts => SmartRetryDelays.Length;
 
     private readonly LearnerDbContext _db;
     private readonly IStripeService? _stripe;
@@ -113,19 +149,20 @@ public sealed class DunningCampaignService : IDunningCampaignService, IDunningSe
         var elapsedDays = (int)Math.Floor((DateTimeOffset.UtcNow - campaign.StartedAt).TotalDays);
         var completed = new HashSet<string>(campaign.StepsCompletedCsv.Split(',', StringSplitOptions.RemoveEmptyEntries));
 
-        foreach (var (day, code) in Schedule)
+        var schedule = Schedule;
+        foreach (var (day, code) in schedule)
         {
             if (elapsedDays >= day && completed.Add(code))
             {
                 campaign.AttemptCount += code.Contains("retry") ? 1 : 0;
 
-                // Day 5 starts grace banner — extend GracePeriodUntil by 7 days on the subscription.
+                // Day 5 starts grace banner — extend GracePeriodUntil by the grace days (default 7) on the subscription.
                 if (code == "day5_sms_banner")
                 {
                     var sub = await _db.Subscriptions.FirstOrDefaultAsync(s => s.Id == campaign.SubscriptionId, ct);
                     if (sub is not null)
                     {
-                        sub.GracePeriodUntil = DateTimeOffset.UtcNow.AddDays(7);
+                        sub.GracePeriodUntil = DateTimeOffset.UtcNow.AddDays(Tunables.BillingDunningGraceDays.Value);
                     }
                 }
             }
@@ -135,8 +172,8 @@ public sealed class DunningCampaignService : IDunningCampaignService, IDunningSe
         campaign.UpdatedAt = DateTimeOffset.UtcNow;
 
         // Determine next attempt timing — the soonest pending step in the schedule.
-        var nextStep = Schedule.FirstOrDefault(s => !completed.Contains(s.Code));
-        campaign.NextAttemptAt = campaign.StartedAt.AddDays(nextStep == default ? 21 : nextStep.Day);
+        var nextStep = schedule.FirstOrDefault(s => !completed.Contains(s.Code));
+        campaign.NextAttemptAt = campaign.StartedAt.AddDays(nextStep == default ? schedule[^1].Day : nextStep.Day);
 
         // Terminal transitions.
         if (completed.Contains("day21_cancel"))
@@ -264,7 +301,8 @@ public sealed class DunningCampaignService : IDunningCampaignService, IDunningSe
             .FirstOrDefaultAsync(ct) ?? 0;
         nextAttempt += 1;
 
-        if (nextAttempt > SmartRetryMaxAttempts)
+        var retryDelays = SmartRetryDelays;
+        if (nextAttempt > retryDelays.Length)
         {
             _logger?.LogInformation(
                 "Dunning ladder for invoice {InvoiceId} already exhausted (next attempt={Next}); ignoring.",
@@ -273,7 +311,7 @@ public sealed class DunningCampaignService : IDunningCampaignService, IDunningSe
         }
 
         var now = _clock.GetUtcNow();
-        var delay = SmartRetryDelays[nextAttempt - 1];
+        var delay = retryDelays[nextAttempt - 1];
         var attempt = new DunningAttempt
         {
             Id = Guid.NewGuid().ToString("N"),
@@ -370,13 +408,14 @@ public sealed class DunningCampaignService : IDunningCampaignService, IDunningSe
             }
         }
 
-        var isFinal = attempt.AttemptNumber >= SmartRetryMaxAttempts;
+        var retryDelays = SmartRetryDelays;
+        var isFinal = attempt.AttemptNumber >= retryDelays.Length;
         if (!isFinal)
         {
             // Schedule the next attempt automatically — the scheduler picks
             // it up when ScheduledAt passes.
             var nextNumber = attempt.AttemptNumber + 1;
-            var nextDelay = SmartRetryDelays[nextNumber - 1] - SmartRetryDelays[attempt.AttemptNumber - 1];
+            var nextDelay = retryDelays[nextNumber - 1] - retryDelays[attempt.AttemptNumber - 1];
             _db.DunningAttempts.Add(new DunningAttempt
             {
                 Id = Guid.NewGuid().ToString("N"),
@@ -441,7 +480,6 @@ public sealed class DunningWorker : BackgroundService
 {
     private readonly IServiceProvider _services;
     private readonly ILogger<DunningWorker> _logger;
-    private readonly TimeSpan _pollInterval = TimeSpan.FromMinutes(15);
 
     public DunningWorker(IServiceProvider services, ILogger<DunningWorker> logger)
     {
@@ -539,7 +577,7 @@ public sealed class DunningWorker : BackgroundService
                 _logger.LogError(ex, "DunningWorker iteration failed.");
             }
 
-            await Task.Delay(_pollInterval, stoppingToken);
+            await Task.Delay(TimeSpan.FromMinutes(Tunables.BillingDunningPollMinutes.Value), stoppingToken);
         }
     }
 }

@@ -5,6 +5,7 @@ using OetLearner.Api.Services;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.AiTools;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -85,7 +86,7 @@ public sealed partial class ListeningPartAAiScoringService
             Model = provider.Model,
             SystemPrompt = SystemPrompt,
             UserPrompt = userText,
-            MaxTokens = 4000,
+            MaxTokens = Tunables.ListeningPartAScoringMaxTokens.Value,
             ApiKeyOverride = provider.ApiKey,
             BaseUrlOverride = string.IsNullOrWhiteSpace(provider.BaseUrl) ? null : provider.BaseUrl,
             Tools =
@@ -315,7 +316,7 @@ public sealed partial class ListeningPartAAiScoringService
             Model = model,
             SystemPrompt = SystemPrompt,
             UserPrompt = userText,
-            MaxTokens = 4000,
+            MaxTokens = Tunables.ListeningPartAScoringMaxTokens.Value,
             ApiKeyOverride = apiKey,
             BaseUrlOverride = baseUrl,
             ResponseFormatJson = "json_object",

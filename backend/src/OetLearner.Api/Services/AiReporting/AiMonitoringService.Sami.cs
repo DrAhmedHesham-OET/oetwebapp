@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiAssistant;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.AiReporting;
 
@@ -17,7 +18,7 @@ public sealed partial class AiMonitoringService
         int LatencyMs, int PromptTokens, int CompletionTokens, decimal CostUsd, bool IsTrial = false);
 
     /// <summary>A failed primary call counts as a failover when the fallback answers the same candidate within this window.</summary>
-    private static readonly TimeSpan FailoverWindow = TimeSpan.FromMinutes(2);
+    private static TimeSpan FailoverWindow => TimeSpan.FromMinutes(Tunables.AiMonitorSamiFailoverMinutes.Value);
 
     // Exact comparison of the full model tag ("opencode|deepseek-v4.1-flash|effort=high"): the same model at another
     // effort, or on another provider, is a different route and must never be counted as the configured one.
@@ -105,10 +106,11 @@ public sealed partial class AiMonitoringService
         var allowances = await SamiAllowanceAsync(end, ct);
 
         var alerts = new List<MonitoringAlert>();
-        if (requests >= 10 && (requests - successes) * 10 >= requests)
+        if (requests >= Tunables.AiMonitorMinSamples.Value
+            && (requests - successes) * 100.0 >= requests * Tunables.AiMonitorSamiFailWarnPct.Value)
         {
             alerts.Add(new MonitoringAlert("sami_failed_requests",
-                (requests - successes) * 4 >= requests ? "critical" : "warning", "Sami failed requests",
+                (requests - successes) * 100.0 >= requests * Tunables.AiMonitorSamiFailCriticalPct.Value ? "critical" : "warning", "Sami failed requests",
                 $"{requests - successes} of {requests} Sami model calls failed in {window}.", SamiRoute));
         }
 
@@ -118,15 +120,16 @@ public sealed partial class AiMonitoringService
                 $"{throttled} Sami call(s) were throttled or hit a quota in {window}; check the OpenCode console allowance.", SamiRoute));
         }
 
-        if (fallbackPct is >= 25.0 && primaryRequests >= 20)
+        if (fallbackPct is { } fallbackShare && fallbackShare >= Tunables.AiMonitorSamiFallbackWarnPct.Value
+            && primaryRequests >= Tunables.AiMonitorSamiFallbackMinCalls.Value)
         {
             alerts.Add(new MonitoringAlert("sami_fallback_rate", "warning", "Sami is leaning on its fallback",
                 $"{activations} of {primaryRequests} primary Sami calls in {window} failed and were answered by the fallback model ({fallbackPct:0.#}%).", SamiRoute));
         }
 
-        foreach (var a in allowances.Where(a => a.Ratio >= 0.75))
+        foreach (var a in allowances.Where(a => a.Ratio >= Tunables.AiMonitorAllowanceWarnPct.Value / 100.0))
         {
-            alerts.Add(new MonitoringAlert($"sami_allowance:{a.ModelKey}", a.Ratio >= 0.9 ? "critical" : "warning",
+            alerts.Add(new MonitoringAlert($"sami_allowance:{a.ModelKey}", a.Ratio >= Tunables.AiMonitorAllowanceCriticalPct.Value / 100.0 ? "critical" : "warning",
                 $"Sami allowance near its limit: {a.Label}",
                 $"About {a.Ratio * 100:0}% of the {SamiOpenCodePlan.Name} limit used (estimate from recorded cost; the OpenCode console is the truth).", SamiRoute));
         }

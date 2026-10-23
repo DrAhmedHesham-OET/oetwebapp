@@ -53,12 +53,12 @@ public sealed partial class AuthService(
     // challenge lifetime. Stored in the in-process memory cache; on multi-node
     // deployments this partitions per node which is still a strict tightening
     // over the previous unbounded behaviour.
-    private const int MaxMfaAttempts = 5;
+    private static int MaxMfaAttempts => OetLearner.Api.Services.TunableConfig.Tunables.SecurityMfaMaxAttempts.Value;
     // Authenticator step-up (Owner Agent Console unlock/step-up, hardened re-enrolment):
     // DB-backed failure window, replay-guard look-back, and the RFC 6238 step size the
     // AuthenticatorTotp verifier uses.
-    private static readonly TimeSpan StepUpFailureWindow = TimeSpan.FromMinutes(15);
-    private static readonly TimeSpan StepUpReplayLookback = TimeSpan.FromMinutes(10);
+    private static TimeSpan StepUpFailureWindow => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SecurityStepUpFailureWindowMinutes.Value);
+    private static TimeSpan StepUpReplayLookback => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SecurityStepUpReplayLookbackMinutes.Value);
     private const int TotpTimeStepSeconds = 30;
     // Serializes "read last accepted time-step → verify → record" so two concurrent
     // requests carrying the same code cannot both pass the replay guard. Step-up is
@@ -371,10 +371,11 @@ public sealed partial class AuthService(
             // to a 60-minute cap. The counter is NOT reset by the lockout
             // window — it only resets on a successful sign-in — so repeated
             // failures grow the penalty.
-            if (account.FailedSignInCount >= 5)
+            var lockoutThreshold = OetLearner.Api.Services.TunableConfig.Tunables.SecuritySignInLockoutThreshold.Value;
+            if (account.FailedSignInCount >= lockoutThreshold)
             {
-                var over = account.FailedSignInCount - 5;
-                var minutes = Math.Min(60, Math.Pow(2, Math.Min(over, 16)));
+                var over = account.FailedSignInCount - lockoutThreshold;
+                var minutes = Math.Min(OetLearner.Api.Services.TunableConfig.Tunables.SecuritySignInLockoutMaxMinutes.Value, Math.Pow(2, Math.Min(over, 16)));
                 account.LockoutUntil = nowForLockout.AddMinutes(minutes);
             }
             account.UpdatedAt = nowForLockout;
@@ -672,7 +673,7 @@ public sealed partial class AuthService(
     private const string DeviceBindingCookieName = "oet_device_binding";
     private const string ClientPlatformHeader = "X-OET-Client-Platform";
     private const string RefreshCookiePath = "/";
-    private static readonly TimeSpan DeviceBindingCookieLifetime = TimeSpan.FromDays(365);
+    private static TimeSpan DeviceBindingCookieLifetime => TimeSpan.FromDays(OetLearner.Api.Services.TunableConfig.Tunables.SecurityDeviceBindingCookieDays.Value);
 
     private async Task<        AuthenticatedSessionSubject> ResolveSubjectAsync(
         ApplicationUserAccount account,

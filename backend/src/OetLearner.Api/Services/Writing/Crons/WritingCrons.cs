@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing.Crons;
 
@@ -18,11 +19,11 @@ public sealed class WritingDailyPlanCron(
     protected override async Task RunOnceAsync(CancellationToken ct)
     {
         var now = Clock.GetUtcNow();
-        if (now.Hour != 2) return;
+        if (now.Hour != Tunables.WritingDailyPlanHourUtc.Value) return;
         using var scope = ScopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
         var planner = scope.ServiceProvider.GetRequiredService<IWritingDailyPlanServiceV2>();
-        var cutoff = now.AddDays(-7);
+        var cutoff = now.AddDays(-Tunables.WritingDailyPlanActiveDays.Value);
         var activeUserIds = await db.LearnerWritingProfiles.AsNoTracking()
             .Where(p => p.UpdatedAt >= cutoff)
             .Select(p => p.UserId)
@@ -47,11 +48,11 @@ public sealed class WritingReadinessCron(
     protected override async Task RunOnceAsync(CancellationToken ct)
     {
         var now = Clock.GetUtcNow();
-        if (now.Hour != 3) return;
+        if (now.Hour != Tunables.WritingReadinessHourUtc.Value) return;
         using var scope = ScopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
         var service = scope.ServiceProvider.GetRequiredService<IWritingReadinessService>();
-        var cutoff = now.AddDays(-30);
+        var cutoff = now.AddDays(-Tunables.WritingReadinessLookbackDays.Value);
         var userIds = await db.WritingSubmissions.AsNoTracking()
             .Where(s => s.SubmittedAt >= cutoff)
             .Select(s => s.UserId)
@@ -75,7 +76,7 @@ public sealed class WritingBatchGradingCron(
     IRuntimeSettingsProvider settingsProvider,
     ILogger<WritingBatchGradingCron> logger) : WritingCronBase(scopeFactory, clock, settingsProvider, logger)
 {
-    protected override TimeSpan Interval => TimeSpan.FromMinutes(1);
+    protected override TimeSpan Interval => TimeSpan.FromSeconds(Tunables.WritingGradingSweepSeconds.Value);
 
     protected override async Task RunOnceAsync(CancellationToken ct)
     {
@@ -131,11 +132,11 @@ public sealed class WritingAnalyticsAggregationCron(
     protected override async Task RunOnceAsync(CancellationToken ct)
     {
         var now = Clock.GetUtcNow();
-        if (now.Hour != 4) return;
+        if (now.Hour != Tunables.WritingAnalyticsHourUtc.Value) return;
         using var scope = ScopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
         var analytics = scope.ServiceProvider.GetRequiredService<IWritingAnalyticsServiceV2>();
-        var cutoff = now.AddDays(-30);
+        var cutoff = now.AddDays(-Tunables.WritingAnalyticsLookbackDays.Value);
         var userIds = await db.WritingSubmissions.AsNoTracking()
             .Where(s => s.SubmittedAt >= cutoff)
             .Select(s => s.UserId)
@@ -158,7 +159,7 @@ public sealed class WritingTutorQueueAlertCron(
     IRuntimeSettingsProvider settingsProvider,
     ILogger<WritingTutorQueueAlertCron> logger) : WritingCronBase(scopeFactory, clock, settingsProvider, logger)
 {
-    protected override TimeSpan Interval => TimeSpan.FromHours(1);
+    protected override TimeSpan Interval => TimeSpan.FromMinutes(Tunables.WritingTutorQueueAlertMinutes.Value);
 
     protected override async Task RunOnceAsync(CancellationToken ct)
     {
@@ -187,7 +188,7 @@ public sealed class WritingDraftCleanupCron(
     protected override async Task RunOnceAsync(CancellationToken ct)
     {
         var now = Clock.GetUtcNow();
-        if (now.Hour != 4 || now.Minute > 35) return;
+        if (now.Hour != Tunables.WritingDraftCleanupHourUtc.Value || now.Minute > 35) return;
         using var scope = ScopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
         var deleted = await PurgeExpiredAsync(db, now, ct);
@@ -199,8 +200,8 @@ public sealed class WritingDraftCleanupCron(
 
     internal static async Task<int> PurgeExpiredAsync(LearnerDbContext db, DateTimeOffset now, CancellationToken ct)
     {
-        var shortCutoff = now.AddDays(-30);
-        var longCutoff = now.AddDays(-180);
+        var shortCutoff = now.AddDays(-Tunables.WritingDraftKeepShortDays.Value);
+        var longCutoff = now.AddDays(-Tunables.WritingDraftKeepLongDays.Value);
         var expired = await db.WritingDraftsV2
             .Where(d => d.LastSavedAt < longCutoff
                 || (d.LastSavedAt < shortCutoff
@@ -221,13 +222,13 @@ public sealed class WritingContentAuditCron(
     IRuntimeSettingsProvider settingsProvider,
     ILogger<WritingContentAuditCron> logger) : WritingCronBase(scopeFactory, clock, settingsProvider, logger)
 {
-    protected override TimeSpan Interval => TimeSpan.FromHours(1);
+    protected override TimeSpan Interval => TimeSpan.FromMinutes(Tunables.WritingContentAuditMinutes.Value);
 
     protected override async Task RunOnceAsync(CancellationToken ct)
     {
         using var scope = ScopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
-        var since = Clock.GetUtcNow().AddHours(-1);
+        var since = Clock.GetUtcNow().AddMinutes(-Tunables.WritingContentAuditMinutes.Value);
         var scenarioCount = await db.WritingScenarios.AsNoTracking().CountAsync(s => s.CreatedAt >= since, ct);
         var canonCount = await db.WritingCanonRules.AsNoTracking().CountAsync(r => r.UpdatedAt >= since, ct);
         if (scenarioCount + canonCount > 0)

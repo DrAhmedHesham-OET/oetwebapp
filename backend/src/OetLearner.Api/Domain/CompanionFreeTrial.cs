@@ -22,8 +22,9 @@ namespace OetLearner.Api.Domain;
 /// </summary>
 public class CompanionFreeTrial
 {
-    /// <summary>The introductory allowance: 10 learner messages, once, for life.</summary>
-    public const int DefaultLimit = 10;
+    /// <summary>The introductory allowance: 10 learner messages, once, for life. Admin tunable
+    /// <c>sami.free_trial_messages</c>; a learner's own row keeps the limit it was created with.</summary>
+    public static int DefaultLimit => OetLearner.Api.Services.TunableConfig.Tunables.SamiFreeTrialMessages.Value;
 
     [Key]
     [MaxLength(64)]

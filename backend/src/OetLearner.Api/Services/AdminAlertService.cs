@@ -23,13 +23,14 @@ public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitor
             alerts.Add(new AdminAlertItemResponse("sla_overdue", "warning", "Active Reviews", $"{overdueReviews} reviews in progress", "/admin/review-ops", now));
 
         // Stuck reviews (queued > 48h)
-        var stuckThreshold = now.AddHours(-48);
+        var stuckHours = OetLearner.Api.Services.TunableConfig.Tunables.NotifyAlertStuckReviewHours.Value;
+        var stuckThreshold = now.AddHours(-stuckHours);
         var stuckReviews = await db.ReviewRequests
             .AsNoTracking()
             .Where(rr => rr.State == ReviewRequestState.Queued && rr.CreatedAt < stuckThreshold)
             .CountAsync(ct);
         if (stuckReviews > 0)
-            alerts.Add(new AdminAlertItemResponse("stuck_reviews", "warning", "Stuck Reviews", $"{stuckReviews} reviews queued >48 hours", "/admin/review-ops", now));
+            alerts.Add(new AdminAlertItemResponse("stuck_reviews", "warning", "Stuck Reviews", $"{stuckReviews} reviews queued >{stuckHours} hours", "/admin/review-ops", now));
 
         // Pending escalation count
         var pendingEscalations = await db.Set<ReviewEscalation>()
@@ -52,7 +53,7 @@ public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitor
             .AsNoTracking()
             .Where(c => c.Status == ContentStatus.EditorReview || c.Status == ContentStatus.PublisherApproval)
             .CountAsync(ct);
-        if (pendingPublish >= 5)
+        if (pendingPublish >= OetLearner.Api.Services.TunableConfig.Tunables.NotifyAlertPublishBacklogWarn.Value)
             alerts.Add(new AdminAlertItemResponse("publish_backlog", "warning", "Publish Backlog", $"{pendingPublish} items awaiting review/publish", "/admin/content/publish-requests", now));
         else if (pendingPublish > 0)
             alerts.Add(new AdminAlertItemResponse("publish_backlog", "info", "Publish Backlog", $"{pendingPublish} items awaiting review/publish", "/admin/content/publish-requests", now));
@@ -74,12 +75,13 @@ public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitor
             alerts.Add(new AdminAlertItemResponse("refresh_reuse_detected", "critical", "Refresh Token Reuse", $"{reuseCount} refresh-token reuse event(s) in the last 24h — possible session theft", "/admin/security", now));
 
         // Device churn: change attempts blocked by the cooldown, last 7 days
-        var last7d = now.AddDays(-7);
+        var deviceChurnDays = OetLearner.Api.Services.TunableConfig.Tunables.NotifyAlertDeviceChurnDays.Value;
+        var last7d = now.AddDays(-deviceChurnDays);
         var deviceCooldownBlocks = await db.SecurityEvents.AsNoTracking()
             .Where(e => e.Kind == SecurityEventKinds.DeviceChangeBlockedCooldown && e.OccurredAt >= last7d)
             .CountAsync(ct);
         if (deviceCooldownBlocks > 0)
-            alerts.Add(new AdminAlertItemResponse("device_change_cooldown", "warning", "Device Change Cooldown Hits", $"{deviceCooldownBlocks} device-change attempt(s) blocked by cooldown in the last 7 days", "/admin/security", now));
+            alerts.Add(new AdminAlertItemResponse("device_change_cooldown", "warning", "Device Change Cooldown Hits", $"{deviceCooldownBlocks} device-change attempt(s) blocked by cooldown in the last {deviceChurnDays} days", "/admin/security", now));
 
         // Capture/tamper signals from video playback in the last 24h
         var captureEventsCount = await db.VideoProtectionEvents.AsNoTracking()
@@ -104,7 +106,7 @@ public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitor
         // concurrent), so even a heavy binge-watcher rarely starts more than
         // a couple dozen distinct/renewed-after-expiry sessions in one day —
         // 40 is comfortably above that range.
-        const int massPlaybackThreshold = 40;
+        var massPlaybackThreshold = OetLearner.Api.Services.TunableConfig.Tunables.NotifyAlertMassPlaybackSessions.Value;
         var massPlaybackAccounts = await db.SecurityEvents.AsNoTracking()
             .Where(e => e.Kind == SecurityEventKinds.PlaybackSessionStarted && e.OccurredAt >= last24h && e.AuthAccountId != null)
             .GroupBy(e => e.AuthAccountId)
@@ -207,9 +209,10 @@ public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitor
         var hourCalls = await sami.CountAsync(r => r.CreatedAt >= hourAgo && r.Outcome != AiCallOutcome.Cancelled, ct);
         var hourFailed = await sami.CountAsync(r => r.CreatedAt >= hourAgo
             && r.Outcome != AiCallOutcome.Cancelled && r.Outcome != AiCallOutcome.Success, ct);
-        if (hourCalls >= 10 && hourFailed * 10 >= hourCalls)
+        if (hourCalls >= OetLearner.Api.Services.TunableConfig.Tunables.AiMonitorMinSamples.Value
+            && hourFailed * 100.0 >= hourCalls * OetLearner.Api.Services.TunableConfig.Tunables.AiMonitorSamiFailWarnPct.Value)
             alerts.Add(new AdminAlertItemResponse("sami_failed_requests",
-                hourFailed * 4 >= hourCalls ? "critical" : "warning", "Sami Failed Requests",
+                hourFailed * 100.0 >= hourCalls * OetLearner.Api.Services.TunableConfig.Tunables.AiMonitorSamiFailCriticalPct.Value ? "critical" : "warning", "Sami Failed Requests",
                 $"{hourFailed} of {hourCalls} Sami model calls failed in the last hour", route, now));
 
         var throttled = await sami.CountAsync(r => r.CreatedAt >= dayAgo
@@ -219,7 +222,8 @@ public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitor
                 $"{throttled} Sami call(s) were throttled or hit a quota in the last 24h — check the OpenCode console allowance and balance", route, now));
 
         var priorHourly = await sami.CountAsync(r => r.CreatedAt >= dayAgo && r.CreatedAt < hourAgo, ct) / 23.0;
-        if (hourCalls >= 300 && hourCalls > 3 * priorHourly)
+        if (hourCalls >= OetLearner.Api.Services.TunableConfig.Tunables.AiMonitorSamiSpikeMinCalls.Value
+            && hourCalls > OetLearner.Api.Services.TunableConfig.Tunables.AiMonitorSamiSpikeMultiple.Value * priorHourly)
             alerts.Add(new AdminAlertItemResponse("sami_usage_spike", "warning", "Sami Usage Spike",
                 $"{hourCalls} Sami calls in the last hour against about {priorHourly:0} per hour over the previous 24h", route, now));
 
@@ -227,7 +231,8 @@ public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitor
         foreach (var line in await monitoring.SamiAllowanceAsync(now, ct))
         {
             alerts.Add(new AdminAlertItemResponse("sami_opencode_allowance",
-                line.Ratio >= 0.9 ? "critical" : line.Ratio >= 0.75 ? "warning" : "info",
+                line.Ratio >= OetLearner.Api.Services.TunableConfig.Tunables.AiMonitorAllowanceCriticalPct.Value / 100.0 ? "critical"
+                    : line.Ratio >= OetLearner.Api.Services.TunableConfig.Tunables.AiMonitorAllowanceWarnPct.Value / 100.0 ? "warning" : "info",
                 $"Sami allowance (estimate): {line.Label}",
                 $"Used ${line.Used5hUsd:0.00} of ${line.Limit5hUsd:0} (5h), ${line.Used7dUsd:0.00} of ${line.Limit7dUsd:0} (7d), ${line.Used30dUsd:0.00} of ${line.Limit30dUsd:0} (30d) on the {SamiOpenCodePlan.Name} plan. Estimated from recorded cost; the OpenCode console is the truth.",
                 route, now));

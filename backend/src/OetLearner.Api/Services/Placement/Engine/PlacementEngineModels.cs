@@ -426,9 +426,10 @@ public static class PlacementLimits
     /// <summary>The server accepts a submission up to 3 s past the deadline.</summary>
     public const long GraceWindowMs = 3000;
 
-    public const int MaxRecordingBytes = 20 * 1024 * 1024;
+    // Admin-panel tunables (owner directive 2026-10-23), read at each check.
+    public static int MaxRecordingBytes => OetLearner.Api.Services.TunableConfig.Tunables.PlacementMaxRecordingMb.Value * 1024 * 1024;
 
-    public const int MaxInlineAudioBytes = 14 * 1024 * 1024;
+    public static int MaxInlineAudioBytes => OetLearner.Api.Services.TunableConfig.Tunables.PlacementMaxInlineAudioMb.Value * 1024 * 1024;
 
     public const int RetentionDays = 90;
 

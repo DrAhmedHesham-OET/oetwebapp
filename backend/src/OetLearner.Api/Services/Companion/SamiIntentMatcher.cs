@@ -38,17 +38,18 @@ public interface ISamiIntentMatcher
 /// </summary>
 public sealed class SamiIntentMatcher(ISamiMappingOverrides? mappings = null) : ISamiIntentMatcher
 {
-    /// <summary>Score at or above which a clear winner may be answered deterministically.</summary>
-    public const double ConfidentScore = 0.78;
+    // Admin tunables (area Sami, keys sami.matcher_*); the defaults are the original constants.
+    /// <summary>Score at or above which a clear winner may be answered deterministically (default 0.78).</summary>
+    public static double ConfidentScore => OetLearner.Api.Services.TunableConfig.Tunables.SamiMatcherConfidentScore.Value;
 
-    /// <summary>Minimum lead over the nearest rival that would give a different answer.</summary>
-    public const double ConfidentMargin = 0.08;
+    /// <summary>Minimum lead over the nearest rival that would give a different answer (default 0.08).</summary>
+    public static double ConfidentMargin => OetLearner.Api.Services.TunableConfig.Tunables.SamiMatcherConfidentMargin.Value;
 
-    /// <summary>Score at or above which the candidate is offered to the model as a hint.</summary>
-    public const double HintScore = 0.50;
+    /// <summary>Score at or above which the candidate is offered to the model as a hint (default 0.50).</summary>
+    public static double HintScore => OetLearner.Api.Services.TunableConfig.Tunables.SamiMatcherHintScore.Value;
 
-    private const double CandidateFloor = 0.35;
-    private const int MaxCandidates = 3;
+    private static double CandidateFloor => OetLearner.Api.Services.TunableConfig.Tunables.SamiMatcherCandidateFloor.Value;
+    private static int MaxCandidates => OetLearner.Api.Services.TunableConfig.Tunables.SamiMatcherMaxCandidates.Value;
 
     // One extended index is kept; it is rebuilt only when the admin overrides change.
     private static readonly Lazy<SamiIntentIndex> CatalogIndex = new(() => SamiIntentIndex.Build(SamiIntentCatalog.All, null));

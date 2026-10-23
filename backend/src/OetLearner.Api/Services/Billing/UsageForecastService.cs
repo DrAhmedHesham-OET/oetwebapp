@@ -194,7 +194,6 @@ public sealed class UsageForecastWorker : BackgroundService
 {
     private readonly IServiceProvider _services;
     private readonly ILogger<UsageForecastWorker> _logger;
-    private readonly TimeSpan _interval = TimeSpan.FromHours(12);
 
     public UsageForecastWorker(IServiceProvider services, ILogger<UsageForecastWorker> logger)
     {
@@ -220,7 +219,7 @@ public sealed class UsageForecastWorker : BackgroundService
                 _logger.LogError(ex, "UsageForecastWorker iteration failed.");
             }
 
-            try { await Task.Delay(_interval, stoppingToken); } catch { }
+            try { await Task.Delay(TimeSpan.FromHours(OetLearner.Api.Services.TunableConfig.Tunables.BillingUsageForecastHours.Value), stoppingToken); } catch { }
         }
     }
 }

@@ -40,8 +40,8 @@ public sealed class SamiRouteManifestClient(
     PlatformLinkService links,
     ILogger<SamiRouteManifestClient> logger) : ISamiRouteManifest
 {
-    private static readonly TimeSpan SuccessTtl = TimeSpan.FromMinutes(15);
-    private static readonly TimeSpan FailureTtl = TimeSpan.FromMinutes(2);
+    private static TimeSpan SuccessTtl => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SamiRouteManifestCacheMinutes.Value);
+    private static TimeSpan FailureTtl => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SamiRouteManifestFailureCacheMinutes.Value);
 
     // A real build has well over this many learner pages; a smaller manifest is
     // treated as unusable rather than as "everything is missing".

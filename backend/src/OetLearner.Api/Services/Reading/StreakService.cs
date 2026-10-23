@@ -33,7 +33,7 @@ public sealed record StreakStatusDto(
 public sealed class StreakService(LearnerDbContext db, ILearnerStreakService streaks) : IStreakService
 {
     /// <summary>Minimum questions per day to count as a streak day.</summary>
-    private const int StreakThreshold = 8;
+    private static int StreakThreshold => OetLearner.Api.Services.TunableConfig.Tunables.EngagementReadingStreakMinQuestions.Value;
 
     // ── RecordActivityAsync ───────────────────────────────────────────────────
 

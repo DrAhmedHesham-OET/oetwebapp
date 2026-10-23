@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.RemoteJobs;
 
@@ -16,9 +17,9 @@ public interface IPrimaryHeadroom
 /// </summary>
 public static partial class PrimaryHeadroomEvaluator
 {
-    public const double CpuPressureLimit = 25;
-    public const double MemoryPressureLimit = 5;
-    public const double MemoryUsageLimit = 0.75;
+    public static double CpuPressureLimit => Tunables.WorkerRemoteHeadroomCpuPressure.Value;
+    public static double MemoryPressureLimit => Tunables.WorkerRemoteHeadroomMemoryPressure.Value;
+    public static double MemoryUsageLimit => Tunables.WorkerRemoteHeadroomMemoryUsage.Value;
 
     [GeneratedRegex(@"^some\s+avg10=(?<v>[0-9]+(\.[0-9]+)?)", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex SomeAvg10();

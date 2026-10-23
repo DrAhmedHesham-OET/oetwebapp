@@ -20,7 +20,12 @@ provider/account list, limit, budget, interval, exclusion list, threshold and ro
 
 - **Env/config and code constants are only the built-in default** and the safe fallback when the stored value cannot be read.
   The admin value always wins; a blank admin value returns to the default. Unreadable settings never switch a feature off.
-- **Where it lives:** an admin runtime setting (`RuntimeSettingsRow` column + hand-authored migration + snapshot + the
+- **Default path (since 2026-10-23): declare a tunable.** Add one line in `Services/TunableConfig/Tunables.<Area>.cs`
+  (`Tunables.Int/Decimal/Bool/Text/Choice/Csv`: key, area, label, hint, built-in default, valid range) and read
+  `Tunables.Foo.Value` at the point of use. It appears on Admin > Settings > All backend tunables with edit, reset, range
+  checks and an audit trail, needs no migration and no new UI, and applies within 20 s in every process. Use a runtime
+  setting or a dedicated admin page only when the value needs a richer editor (secrets, tables, ordered lists):
+  an admin runtime setting (`RuntimeSettingsRow` column + hand-authored migration + snapshot + the
   `IRuntimeSettingsProvider` record + `AdminRuntimeSettingsEndpoints` Apply/Contracts/Response + `app/admin/settings`
   types/fields/defaults; template: the Claude Max retry settings, `20270219090000`/`20270220090000`) or the matching
   existing admin page (AI Pipelines, AI Providers, feature routes, policies). Every field has a plain label, a hint with the

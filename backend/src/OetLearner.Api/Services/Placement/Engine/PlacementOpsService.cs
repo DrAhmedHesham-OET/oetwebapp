@@ -169,17 +169,18 @@ public sealed class PlacementOpsService(
     ILogger<PlacementOpsService> logger)
 {
     // Launch alert thresholds (closure specification, section 18.3).
-    private const double ErrorRateAlertPercent = 2.0;
-    private const int ErrorRateMinRequests = 10;
-    private const double MediaRateAlertPercent = 5.0;
-    private const int MediaRateMinUnits = 20;
-    private const int RejectedUploadClusterCount = 3;
-    private const int NotReadyRepeatCount = 3;
-    private const double CostSpikeFactor = 2.0;
-    private const int CostSpikeMinAttempts = 5;
-    private static readonly TimeSpan PendingWindow = TimeSpan.FromDays(3);
-    private static readonly TimeSpan PendingWarningAge = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan PendingCriticalAge = PlacementProductiveService.MaxAssessingAge;
+    // Admin-panel tunables (owner directive 2026-10-23).
+    private static double ErrorRateAlertPercent => OetLearner.Api.Services.TunableConfig.Tunables.PlacementErrorRateAlertPercent.Value;
+    private static int ErrorRateMinRequests => OetLearner.Api.Services.TunableConfig.Tunables.PlacementErrorRateMinRequests.Value;
+    private static double MediaRateAlertPercent => OetLearner.Api.Services.TunableConfig.Tunables.PlacementMediaRateAlertPercent.Value;
+    private static int MediaRateMinUnits => OetLearner.Api.Services.TunableConfig.Tunables.PlacementMediaRateMinUnits.Value;
+    private static int RejectedUploadClusterCount => OetLearner.Api.Services.TunableConfig.Tunables.PlacementRejectedUploadCluster.Value;
+    private static int NotReadyRepeatCount => OetLearner.Api.Services.TunableConfig.Tunables.PlacementNotReadyRepeat.Value;
+    private static double CostSpikeFactor => OetLearner.Api.Services.TunableConfig.Tunables.PlacementCostSpikeFactor.Value;
+    private static int CostSpikeMinAttempts => OetLearner.Api.Services.TunableConfig.Tunables.PlacementCostSpikeMinAttempts.Value;
+    private static TimeSpan PendingWindow => TimeSpan.FromDays(OetLearner.Api.Services.TunableConfig.Tunables.PlacementPendingWindowDays.Value);
+    private static TimeSpan PendingWarningAge => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementPendingWarningMinutes.Value);
+    private static TimeSpan PendingCriticalAge => PlacementProductiveService.MaxAssessingAge;
 
     private const string AdminRoute = "/admin/placement";
 
@@ -192,9 +193,7 @@ public sealed class PlacementOpsService(
 
         var (ready, _) = assessment.GetReadiness();
         var problems = bank.ReadinessProblems();
-        var gateSetting = Environment.GetEnvironmentVariable("ASSESSMENT_READINESS_GATE");
-        var gateDisabled = string.Equals(gateSetting, "false", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(gateSetting, "off", StringComparison.OrdinalIgnoreCase);
+        var gateDisabled = !OetLearner.Api.Services.TunableConfig.Tunables.PlacementReadinessGateEnabled.Value;
 
         PlacementRatingAvailability availability;
         try
@@ -705,7 +704,7 @@ public sealed class PlacementOpsService(
         if (truth.Enabled && truth.ReadinessGateDisabled)
         {
             alerts.Add(new PlacementOpsAlert("placement_gate_disabled", "warning", "Readiness gate is bypassed",
-                "ASSESSMENT_READINESS_GATE is off, so attempts can start on an unverified item bank. Turn it back on."));
+                "The item-bank readiness gate is off (Admin > Settings > All backend tunables > Placement), so attempts can start on an unverified item bank. Turn it back on."));
         }
 
         // (b) More than 2 percent of placement requests failed over 10 minutes.

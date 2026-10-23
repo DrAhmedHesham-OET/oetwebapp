@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Billing;
 
@@ -8,16 +9,13 @@ public sealed class SubscriptionExpiryWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<SubscriptionExpiryWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan SweepInterval = TimeSpan.FromDays(1);
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await SweepAsync(stoppingToken);
-
-        using var timer = new PeriodicTimer(SweepInterval);
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        // The interval is an admin tunable (billing.expiry_sweep_hours, default 24) read each round.
+        while (!stoppingToken.IsCancellationRequested)
         {
             await SweepAsync(stoppingToken);
+            await Task.Delay(TimeSpan.FromHours(Tunables.BillingExpirySweepHours.Value), stoppingToken);
         }
     }
 

@@ -150,7 +150,7 @@ public static class SpeakingGradeReviewer
     /// <summary>The reviewer request for one route: Claude's grade plus the review instructions, pinned per attempt.</summary>
     private static AiGatewayRequest ReviewRequest(AiGatewayRequest primaryRequest) => primaryRequest with
     {
-        MaxTokens = 8000,
+        MaxTokens = OetLearner.Api.Services.TunableConfig.Tunables.SpeakingReviewMaxTokens.Value,
         FeatureCode = AiFeatureCodes.SpeakingGradeReview,
         PromptTemplateId = TemplateId,
         // Reviews a grade the learner already holds: no credit movement, no plan-feature gate.

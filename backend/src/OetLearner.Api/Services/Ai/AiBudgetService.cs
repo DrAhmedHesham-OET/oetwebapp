@@ -178,7 +178,8 @@ public sealed class AiBudgetService(
     /// after the call, so the ceiling is never under-enforced for more than the
     /// handful of calls genuinely in flight at once.
     /// </summary>
-    public const decimal DefaultReservationEstimateUsd = 0.10m;
+    // Admin tunable ai.default_reservation_estimate_usd (default 0.10).
+    public static decimal DefaultReservationEstimateUsd => (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiDefaultReservationEstimateUsd.Value;
 
     public async Task<AiBudgetReservation> ReserveAsync(string scope, decimal estimatedUsd, CancellationToken ct)
     {

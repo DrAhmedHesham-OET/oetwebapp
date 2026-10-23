@@ -20,7 +20,8 @@ public partial class LearnerService
     /// <summary>Default quote validity window. The DB <c>BillingQuote.ExpiresAt</c>
     /// remains the source of truth; this is a fallback for legacy callers
     /// constructing quotes without an explicit expiry.</summary>
-    public static readonly TimeSpan BillingQuoteDefaultLifetime = TimeSpan.FromMinutes(15);
+    public static TimeSpan BillingQuoteDefaultLifetime =>
+        TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.BillingQuoteLifetimeMinutes.Value);
 
     /// <summary>Hard ceiling on quote validity to prevent indefinite snapshots.</summary>
     public static readonly TimeSpan BillingQuoteMaxLifetime = TimeSpan.FromHours(24);

@@ -37,10 +37,7 @@ public static class AntigravityGatewayRouteDefaults
     /// gateway Gemini key and the encrypted backend service token are both
     /// configured and a smoke test is ready.
     /// </summary>
-    public static bool RoutesEnabled => string.Equals(
-        Environment.GetEnvironmentVariable("ANTIGRAVITY_GATEWAY_ROUTES_ENABLED"),
-        "true",
-        StringComparison.OrdinalIgnoreCase);
+    public static bool RoutesEnabled => OetLearner.Api.Services.TunableConfig.Tunables.AiAntigravityRoutesEnabled.Value;
 
     public static readonly IReadOnlyList<(string FeatureCode, string Agent)> Routes = new[]
     {

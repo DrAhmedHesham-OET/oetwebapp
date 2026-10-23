@@ -20,9 +20,10 @@ namespace OetLearner.Api.Services.Placement.Engine;
 public sealed class PlacementAudioStudioService
 {
     private const int SampleRate = 24_000;
-    private const int GapMs = 350;
-    private const int MaxSegments = 24;
-    private const int MaxSegmentChars = 700;
+    // Admin-panel tunables (owner directive 2026-10-23).
+    private static int GapMs => OetLearner.Api.Services.TunableConfig.Tunables.PlacementStudioGapMs.Value;
+    private static int MaxSegments => OetLearner.Api.Services.TunableConfig.Tunables.PlacementStudioMaxSegments.Value;
+    private static int MaxSegmentChars => OetLearner.Api.Services.TunableConfig.Tunables.PlacementStudioMaxSegmentChars.Value;
 
     private static readonly Regex SpeakerTurn = new(
         @"(?<![A-Za-z0-9])(?<spk>[A-D]):\s*(?<text>.*?)(?=(?<![A-Za-z0-9])[A-D]:\s|\z)",
@@ -417,7 +418,7 @@ public sealed class PlacementAudioStudioService
     }
 
     /// <summary>Recordings per bulk request: a request must finish well inside the gateway timeout.</summary>
-    public const int MaxBulkBatch = 3;
+    public static int MaxBulkBatch => OetLearner.Api.Services.TunableConfig.Tunables.PlacementStudioMaxBulkBatch.Value;
 
     /// <summary>One step of "make every missing clip" (the owner's one-click path): for the recordings that have no
     /// playable audio (a pack recording or Speaking prompt ships none), make a clip in the given accent and voices

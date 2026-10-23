@@ -85,7 +85,7 @@ public sealed class AiProviderConnectionTester(
     TimeProvider clock,
     ILogger<AiProviderConnectionTester> logger) : IAiProviderConnectionTester
 {
-    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(15);
+    private static TimeSpan ProbeTimeout => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiProbeConnectionTestSeconds.Value);
 
     /// <summary>Budget for a full end-to-end model test. Real browser-backed
     /// pipelines (UBAG facade → worker → browser session → model) legitimately
@@ -93,7 +93,7 @@ public sealed class AiProviderConnectionTester(
     /// the facade itself waits up to 240s per call. The 300s API budget stays
     /// above the browser's 270s request budget and below a truly hung client,
     /// so a browser-job completion is never reported as "Request timed out".</summary>
-    private static readonly TimeSpan ModelProbeTimeout = TimeSpan.FromSeconds(300);
+    private static TimeSpan ModelProbeTimeout => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiProbeModelTestSeconds.Value);
 
     public async Task<AiProviderTestResult> TestProviderAsync(string providerCode, CancellationToken ct, bool deep = false)
     {
@@ -609,13 +609,11 @@ public sealed class AiProviderConnectionTester(
     {
         if (string.IsNullOrWhiteSpace(host))
             return false;
-        var configured = Environment.GetEnvironmentVariable("OET_INTERNAL_AI_HOSTS");
-        if (string.IsNullOrWhiteSpace(configured))
+        var configured = OetLearner.Api.Services.TunableConfig.Tunables.AiProbeInternalHosts.Value;
+        if (configured.Count == 0)
             return false;
         var candidate = host.Trim().TrimEnd('.');
-        return configured
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Any(h => h.Equals(candidate, StringComparison.OrdinalIgnoreCase));
+        return configured.Any(h => h.Equals(candidate, StringComparison.OrdinalIgnoreCase));
     }
 
     internal static string? GetUnsafeBaseUrlReason(string? baseUrl)

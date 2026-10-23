@@ -12,36 +12,35 @@ namespace OetLearner.Api.Services.Companion;
 
 /// <summary>
 /// The numbers that decide what the hybrid matcher may do with a similarity.
-/// They are constants on purpose: a threshold that changes without a deploy is a
-/// threshold nobody can reason about. The admin <c>calibrate</c> report measures
-/// precision and coverage at each of them against the owner's own wordings, so
-/// they are changed from evidence, not from taste.
+/// They are admin tunables (Admin &gt; Settings &gt; All backend tunables, area Sami, keys <c>sami.semantic_*</c>).
+/// The admin <c>calibrate</c> report measures precision and coverage at each of them against the owner's
+/// own wordings, so they should be changed from that evidence, not from taste.
 /// </summary>
 public static class SamiSemanticThresholds
 {
-    /// <summary>Best similarity at or above which an embedding match may be answered deterministically.</summary>
-    public const double AcceptScore = 0.72;
+    /// <summary>Best similarity at or above which an embedding match may be answered deterministically (default 0.72).</summary>
+    public static double AcceptScore => OetLearner.Api.Services.TunableConfig.Tunables.SamiSemanticAcceptScore.Value;
 
-    /// <summary>Required lead over the nearest rival that would give a different answer.</summary>
-    public const double AcceptMargin = 0.06;
+    /// <summary>Required lead over the nearest rival that would give a different answer (default 0.06).</summary>
+    public static double AcceptMargin => OetLearner.Api.Services.TunableConfig.Tunables.SamiSemanticAcceptMargin.Value;
 
-    /// <summary>Below this the embedding result is noise; nothing is offered to the model.</summary>
-    public const double ModelBandFloor = 0.50;
+    /// <summary>Below this the embedding result is noise; nothing is offered to the model (default 0.50).</summary>
+    public static double ModelBandFloor => OetLearner.Api.Services.TunableConfig.Tunables.SamiSemanticModelBandFloor.Value;
 
-    /// <summary>The model classifier's own confidence must reach this for its choice to be used.</summary>
-    public const double ModelAcceptConfidence = 0.75;
+    /// <summary>The model classifier's own confidence must reach this for its choice to be used (default 0.75).</summary>
+    public static double ModelAcceptConfidence => OetLearner.Api.Services.TunableConfig.Tunables.SamiSemanticModelAcceptConfidence.Value;
 
-    /// <summary>Candidates the model classifier chooses between.</summary>
-    public const int ModelCandidates = 6;
+    /// <summary>Candidates the model classifier chooses between (default 6).</summary>
+    public static int ModelCandidates => OetLearner.Api.Services.TunableConfig.Tunables.SamiSemanticModelCandidates.Value;
 
-    /// <summary>A wording that has resolved this many learner turns, unreported, is promoted to the registry.</summary>
-    public const int PromoteHits = 3;
+    /// <summary>A wording that has resolved this many learner turns, unreported, is promoted to the registry (default 3).</summary>
+    public static int PromoteHits => OetLearner.Api.Services.TunableConfig.Tunables.SamiPromoteHits.Value;
 
-    /// <summary>Minimum first-resolution similarity / confidence for a wording to be promoted.</summary>
-    public const double PromoteScore = 0.78;
+    /// <summary>Minimum first-resolution similarity / confidence for a wording to be promoted (default 0.78).</summary>
+    public static double PromoteScore => OetLearner.Api.Services.TunableConfig.Tunables.SamiPromoteScore.Value;
 
-    /// <summary>Distinct learners who must have been resolved by a wording before it is promoted.</summary>
-    public const int PromoteDistinctUsers = 2;
+    /// <summary>Distinct learners who must have been resolved by a wording before it is promoted (default 2).</summary>
+    public static int PromoteDistinctUsers => OetLearner.Api.Services.TunableConfig.Tunables.SamiPromoteDistinctUsers.Value;
 }
 
 /// <summary>One intent's best-matching stored wording for a query.</summary>
@@ -151,9 +150,10 @@ public sealed class SamiSemanticIndex(
 
     private sealed record QueryVector(float[] Vector, DateTimeOffset At);
 
-    private static readonly TimeSpan SnapshotTtl = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan FailureTtl = TimeSpan.FromSeconds(45);
-    private static readonly TimeSpan QueryCacheTtl = TimeSpan.FromMinutes(30);
+    // Cache lifetimes are admin tunables (area Sami, keys sami.semantic_*_ttl_*).
+    private static TimeSpan SnapshotTtl => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SamiSemanticSnapshotTtlMinutes.Value);
+    private static TimeSpan FailureTtl => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SamiSemanticFailureTtlSeconds.Value);
+    private static TimeSpan QueryCacheTtl => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SamiSemanticQueryCacheMinutes.Value);
     private const int QueryCacheLimit = 512;
     private const int MaxQueryChars = 300;
     private const int EmbedChunk = 100;

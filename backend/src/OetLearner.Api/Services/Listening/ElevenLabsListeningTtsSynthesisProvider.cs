@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using OetLearner.Api.Services.Conversation;
 using OetLearner.Api.Services.Conversation.Tts;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -30,7 +31,7 @@ public sealed class ElevenLabsListeningTtsSynthesisProvider(
             throw new InvalidOperationException("ElevenLabs is not configured for listening synthesis (missing API key).");
 
         var voice = options.ElevenLabsDefaultVoiceId;
-        var model = string.IsNullOrWhiteSpace(options.ElevenLabsModel) ? "eleven_multilingual_v2" : options.ElevenLabsModel;
+        var model = string.IsNullOrWhiteSpace(options.ElevenLabsModel) ? Tunables.ListeningElevenLabsFallbackModel.Value : options.ElevenLabsModel;
         var baseUrl = ElevenLabsApiEndpoint.NormalizeBaseUrl(options.ElevenLabsTtsBaseUrl);
         var url = $"{baseUrl}/text-to-speech/{Uri.EscapeDataString(voice)}?output_format=pcm_16000";
 

@@ -14,9 +14,11 @@ public sealed class AiOperationWorker(
     IAiLeasedOperationHandler handler,
     ILogger<AiOperationWorker> logger) : BackgroundService
 {
-    public const int ClaimBatchSize = 10;
-    public static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(30);
-    public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
+    // Admin tunables (area "AI core"): ai.operation_claim_batch_size, ai.operation_lease_minutes, ai.operation_poll_seconds.
+    // Read every tick, so a change applies live.
+    public static int ClaimBatchSize => OetLearner.Api.Services.TunableConfig.Tunables.AiOperationClaimBatchSize.Value;
+    public static TimeSpan LeaseDuration => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.AiOperationLeaseMinutes.Value);
+    public static TimeSpan PollInterval => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiOperationPollSeconds.Value);
 
     internal static string CreateLeaseOwner()
         => $"{Environment.MachineName}:{Environment.ProcessId}:{Guid.NewGuid():N}";

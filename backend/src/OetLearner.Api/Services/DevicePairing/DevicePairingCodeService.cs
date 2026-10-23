@@ -55,8 +55,8 @@ public sealed class InMemoryDevicePairingCodeService : IDevicePairingCodeService
     private const string CodeAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
     private const int CodeLength = 6;
     private const int HandoffTokenBytes = 32;
-    private static readonly TimeSpan CodeTtl = TimeSpan.FromSeconds(90);
-    private static readonly TimeSpan HandoffTokenTtl = TimeSpan.FromSeconds(60);
+    private static TimeSpan CodeTtl => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SecurityDevicePairingCodeSeconds.Value);
+    private static TimeSpan HandoffTokenTtl => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SecurityDevicePairingHandoffSeconds.Value);
 
     private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, HandoffEntry> _handoffs = new(StringComparer.Ordinal);

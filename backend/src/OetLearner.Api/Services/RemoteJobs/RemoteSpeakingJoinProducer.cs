@@ -6,6 +6,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Speaking;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.RemoteJobs;
 
@@ -412,15 +413,15 @@ public sealed class RemoteSpeakingJoinSweeper(
     TimeProvider timeProvider,
     ILogger<RemoteSpeakingJoinSweeper> logger) : BackgroundService
 {
-    internal static readonly TimeSpan Interval = TimeSpan.FromSeconds(20);
+    internal static TimeSpan Interval => TimeSpan.FromSeconds(Tunables.WorkerRemoteSpeakingJoinSweepSeconds.Value);
 
     /// <summary>A grade operation older than this is no longer waiting for anything worth precomputing.</summary>
-    internal static readonly TimeSpan MaxOperationAge = TimeSpan.FromHours(2);
+    internal static TimeSpan MaxOperationAge => TimeSpan.FromHours(Tunables.WorkerRemoteSpeakingJoinMaxAgeHours.Value);
 
-    private const int PerPass = 25;
+    private static int PerPass => Tunables.WorkerRemoteSpeakingJoinPerPass.Value;
 
     /// <summary>How many waiting grades one pass looks at before sessions that were already handled are filtered out.</summary>
-    private const int CandidateWindow = 100;
+    private static int CandidateWindow => Tunables.WorkerRemoteSpeakingJoinCandidateWindow.Value;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

@@ -76,7 +76,7 @@ public static class SpeakingGradeChain
     }
 
     /// <summary>Whole-chain ceiling for an owner-configured order: keeps every hop plus the reviewer inside the operation lease.</summary>
-    internal static readonly TimeSpan ConfiguredChainCeiling = TimeSpan.FromSeconds(1500);
+    internal static TimeSpan ConfiguredChainCeiling => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingGradeChainCeilingSeconds.Value);
 
     /// <summary>
     /// Owner directive 2026-10-09: runs the owner-SAVED order (AI Pipeline Control Center) when a store is available,
@@ -125,9 +125,9 @@ public static class SpeakingGradeChain
         foreach (var hop in plan.Hops)
         {
             var remaining = ConfiguredChainCeiling - (DateTimeOffset.UtcNow - started);
-            if (remaining < TimeSpan.FromSeconds(20))
+            if (remaining < TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingGradeChainMinRemainingSeconds.Value))
                 break;
-            var window = TimeSpan.FromSeconds(Math.Clamp(hop.BudgetSeconds, 10, SpeakingGradingOptions.MaxPinnedTimeoutSeconds));
+            var window = TimeSpan.FromSeconds(Math.Clamp(hop.BudgetSeconds, 10, Math.Max(10, OetLearner.Api.Services.TunableConfig.Tunables.SpeakingGradeHopMaxSeconds.Value)));
             using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
             budget.CancelAfter(window < remaining ? window : remaining);
             try

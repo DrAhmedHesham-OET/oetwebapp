@@ -4,6 +4,7 @@ using System.Text.Json;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.RemoteJobs;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Content;
 
@@ -149,7 +150,7 @@ public sealed class ContentTextExtractionService(
 
     /// <summary>After this many failed automatic attempts the asset is left
     /// alone until a forced extraction (<c>force: true</c>) succeeds.</summary>
-    internal const int MaxAutomaticAttempts = 5;
+    internal static int MaxAutomaticAttempts => Tunables.ContentExtractMaxAttempts.Value;
 
     /// <summary>How often the final write re-merges onto a row a concurrent writer
     /// changed in the milliseconds between the re-read and the save.</summary>
@@ -164,10 +165,10 @@ public sealed class ContentTextExtractionService(
     /// <summary>Back-off after the Nth consecutive failed attempt.</summary>
     internal static TimeSpan RetryDelay(int attempts) => attempts switch
     {
-        <= 1 => TimeSpan.FromMinutes(15),
-        2 => TimeSpan.FromHours(1),
-        3 => TimeSpan.FromHours(6),
-        _ => TimeSpan.FromHours(24),
+        <= 1 => TimeSpan.FromMinutes(Tunables.ContentExtractRetryFirstMinutes.Value),
+        2 => TimeSpan.FromMinutes(Tunables.ContentExtractRetrySecondMinutes.Value),
+        3 => TimeSpan.FromMinutes(Tunables.ContentExtractRetryThirdMinutes.Value),
+        _ => TimeSpan.FromMinutes(Tunables.ContentExtractRetryLaterMinutes.Value),
     };
 
     internal sealed class ExtractionFailure
@@ -490,9 +491,9 @@ public sealed class ContentTextExtractionWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<ContentTextExtractionWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
+    private static TimeSpan Interval => TimeSpan.FromMinutes(Tunables.ContentExtractCycleMinutes.Value);
 
-    internal const int BatchSize = 20;
+    internal static int BatchSize => Tunables.ContentExtractBatchSize.Value;
 
     /// <summary>Last paper id of the previous full batch; empty = start from
     /// the beginning. Per process: the worker is a single sequential loop.</summary>

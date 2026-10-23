@@ -12,10 +12,11 @@ namespace OetLearner.Api.Services.Placement.Engine;
 public sealed class PlacementExposureWorker : BackgroundService
 {
     /// <summary>Attempts started in this many days count towards exposure.</summary>
-    public const int WindowDays = 60;
+    public static int WindowDays => OetLearner.Api.Services.TunableConfig.Tunables.PlacementExposureWindowDays.Value;
 
-    private static readonly TimeSpan InitialDelay = TimeSpan.FromSeconds(45);
-    private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(15);
+    // Admin-panel tunables (owner directive 2026-10-23), read on every loop iteration so a change applies live.
+    private static TimeSpan InitialDelay => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.PlacementExposureInitialSeconds.Value);
+    private static TimeSpan RefreshInterval => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementExposureRefreshMinutes.Value);
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly PlacementSeedBankProvider _banks;

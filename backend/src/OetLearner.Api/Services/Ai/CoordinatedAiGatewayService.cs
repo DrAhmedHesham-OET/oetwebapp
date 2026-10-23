@@ -5,36 +5,11 @@ using OetLearner.Api.Services.Rulebook;
 
 namespace OetLearner.Api.Services.Ai;
 
-/// <summary>
-/// Kill switch for the W2 coordinated-gateway path. Fail-safe and
-/// DEFAULT-ENABLED: absent configuration means coordination is ON, which is
-/// the behaviour this release ships. Setting <c>Ai:Coordination:Enabled</c> to
-/// false degrades to the pre-W2 direct-core path — the operations escape hatch
-/// if the control plane misbehaves in production — and the core gateway still
-/// records one usage row per physical provider turn either way.
-/// </summary>
-public sealed class AiExecutionCoordinationOptions
-{
-    public const string SectionName = "Ai:Coordination";
-
-    public bool Enabled { get; set; } = true;
-
-    /// <summary>
-    /// How long a COMPLETED operation keeps absorbing identical requests as
-    /// duplicates. Inside the window a replay returns the existing operation
-    /// and never calls a provider (the double-submit / retry-storm guard);
-    /// outside it, the same canonical action is treated as legitimate new work
-    /// and gets a fresh operation via the replay discriminator. Bounded by
-    /// <see cref="AiOperationReplayPolicy.MaxReplayWindow"/> so a mis-set value
-    /// cannot recreate the permanent-lockout defect.
-    /// </summary>
-    public int ReplayWindowSeconds { get; set; } = (int)AiOperationReplayPolicy.DefaultReplayWindow.TotalSeconds;
-
-    /// <summary>Maximum replay-discriminator bumps attempted before the caller
-    /// is told the truth about the last predecessor. Bounded by
-    /// <see cref="AiOperationReplayPolicy.MaxReplayRoundsCeiling"/>.</summary>
-    public int MaxReplayRounds { get; set; } = AiOperationReplayPolicy.DefaultMaxReplayRounds;
-}
+// The coordination kill switch, replay window and replay rounds are admin tunables (Tunables.AiCoordinationEnabled,
+// AiReplayWindowSeconds, AiMaxReplayRounds; owner directive 2026-10-23). Coordination is DEFAULT-ENABLED; switching it
+// off degrades to the pre-W2 direct-core path (the operations escape hatch if the control plane misbehaves), and the
+// core gateway still records one usage row per physical provider turn either way. The replay window is how long a
+// COMPLETED operation keeps absorbing identical requests as duplicates (bounded by AiOperationReplayPolicy.MaxReplayWindow).
 
 /// <summary>
 /// W2 of the AI cost/reliability remediation (incident INC-2026-CLAUDE-01) —
@@ -72,11 +47,11 @@ public sealed class AiExecutionCoordinationOptions
 public sealed class CoordinatedAiGatewayService(
     IAiGatewayCoreExecutor core,
     IAiExecutionCoordinator coordinator,
-    IOptions<AiExecutionCoordinationOptions>? options = null,
     ILogger<CoordinatedAiGatewayService>? logger = null,
     IOptions<OetLearner.Api.Services.AiTools.AiToolOptions>? toolOptions = null) : IAiGatewayService
 {
-    private readonly bool _enabled = options?.Value?.Enabled ?? true;
+    // Admin tunable ai.coordination_enabled, read per call so a switch applies live.
+    private static bool Enabled => OetLearner.Api.Services.TunableConfig.Tunables.AiCoordinationEnabled.Value;
 
     /// <summary>
     /// Truthful upper bound on the number of PHYSICAL provider turns one
@@ -100,7 +75,7 @@ public sealed class CoordinatedAiGatewayService(
 
         // Recursion fence + kill switch. Both land on the identical core call,
         // which still writes one usage row per physical provider turn.
-        if (!_enabled || !string.IsNullOrWhiteSpace(request.OperationId))
+        if (!Enabled || !string.IsNullOrWhiteSpace(request.OperationId))
         {
             return await core.CompleteAsync(request, ct);
         }

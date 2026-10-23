@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using OetLearner.Api.Configuration;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Content;
 
@@ -330,8 +331,8 @@ public sealed class ChunkedUploadService(
             => _opts.MaxPdfBytes,
         // Video Library asset slots: captions are small VTT text files,
         // thumbnails small images, attachments PDF-sized documents.
-        "VideoCaption" => 2L * 1024 * 1024,
-        "VideoThumbnail" => 5L * 1024 * 1024,
+        "VideoCaption" => Tunables.ContentVideoCaptionMaxMb.Value * 1024L * 1024L,
+        "VideoThumbnail" => Tunables.ContentVideoThumbnailMaxMb.Value * 1024L * 1024L,
         "VideoAttachment" => _opts.MaxPdfBytes,
         _ => _opts.MaxPdfBytes,
     };

@@ -38,7 +38,7 @@ public sealed class TutorReviewQueueService(
     /// Calibrated to the plan default of 15 minutes; can be overridden in
     /// tests via the optional constructor parameter wired up through DI
     /// in <c>Program.cs</c>.</summary>
-    public const int IdleClaimTtlMinutes = 15;
+    public static int IdleClaimTtlMinutes => OetLearner.Api.Services.TunableConfig.Tunables.SpeakingTutorClaimTtlMinutes.Value;
 
     /// <summary>Lists finished sessions that have not yet been claimed
     /// AND have no final tutor assessment. Optional

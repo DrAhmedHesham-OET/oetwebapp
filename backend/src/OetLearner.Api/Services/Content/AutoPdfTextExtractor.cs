@@ -7,6 +7,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Rulebook;
 using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Content;
 
@@ -72,7 +73,7 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
     /// whole document, so one text page (or a footer on every scan) hid every
     /// scanned page from recognition.
     /// </summary>
-    private const int MinPageChars = 20;
+    private static int MinPageChars => Tunables.ContentPdfMinPageChars.Value;
 
     /// <summary>
     /// The text layer a scanning app stamps on every page ("Scanned by CamScanner") is not the page's text: the page
@@ -584,10 +585,10 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
             var opLocation = locValues.FirstOrDefault();
             if (string.IsNullOrWhiteSpace(opLocation)) return null;
 
-            // Poll: cap at ~60s (30 * 2s) to avoid hanging an admin extraction.
-            for (int i = 0; i < 30; i++)
+            // Poll: cap at ~60s by default (30 x 2 s; both admin tunables) to avoid hanging an admin extraction.
+            for (int i = 0, maxPolls = Tunables.ContentAzurePollMaxAttempts.Value; i < maxPolls; i++)
             {
-                await Task.Delay(TimeSpan.FromSeconds(2), ct);
+                await Task.Delay(TimeSpan.FromSeconds(Tunables.ContentAzurePollIntervalSeconds.Value), ct);
                 using var pollReq = new HttpRequestMessage(HttpMethod.Get, opLocation);
                 pollReq.Headers.Add("Ocp-Apim-Subscription-Key", options.AzureApiKey);
                 using var pollResp = await client.SendAsync(pollReq, ct);

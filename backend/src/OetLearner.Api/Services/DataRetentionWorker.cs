@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services;
 
@@ -106,10 +107,12 @@ public sealed class DataRetentionWorker(
                 .ExecuteDeleteAsync(ct);
         }
 
+        // Inbox windows are admin tunables (Admin > Settings > All backend tunables); 0 disables the step.
         var inboxItems = 0;
-        if (settings.NotificationInboxItems > TimeSpan.Zero)
+        var inboxRetention = TimeSpan.FromDays(Tunables.NotifyInboxRetentionDays.Value);
+        if (inboxRetention > TimeSpan.Zero)
         {
-            var cutoff = now - settings.NotificationInboxItems;
+            var cutoff = now - inboxRetention;
             inboxItems = await db.NotificationInboxItems
                 .Where(i => i.CreatedAt < cutoff)
                 .OrderBy(i => i.CreatedAt)
@@ -118,9 +121,10 @@ public sealed class DataRetentionWorker(
         }
 
         var staleUnread = 0;
-        if (settings.NotificationInboxStaleUnread > TimeSpan.Zero)
+        var staleUnreadAge = TimeSpan.FromDays(Tunables.NotifyInboxStaleUnreadDays.Value);
+        if (staleUnreadAge > TimeSpan.Zero)
         {
-            var cutoff = now - settings.NotificationInboxStaleUnread;
+            var cutoff = now - staleUnreadAge;
             var stale = await db.NotificationInboxItems
                 .Where(i => !i.IsRead && i.CreatedAt < cutoff)
                 .OrderBy(i => i.CreatedAt)

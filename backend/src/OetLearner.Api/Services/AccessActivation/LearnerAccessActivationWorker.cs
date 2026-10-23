@@ -1,3 +1,5 @@
+using OetLearner.Api.Services.TunableConfig;
+
 namespace OetLearner.Api.Services.AccessActivation;
 
 /// <summary>
@@ -10,7 +12,7 @@ public sealed class LearnerAccessActivationWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<LearnerAccessActivationWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
+    private static TimeSpan Interval => TimeSpan.FromSeconds(Tunables.WorkerAccessActivationPollSeconds.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

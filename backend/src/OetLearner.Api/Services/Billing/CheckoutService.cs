@@ -196,7 +196,7 @@ public sealed class CheckoutService : ICheckoutService
                 Currency = cart.Currency.ToUpperInvariant(),
                 CreatedAt = now,
                 UpdatedAt = now,
-                ExpiresAt = now.AddHours(24)
+                ExpiresAt = now.AddHours(OetLearner.Api.Services.TunableConfig.Tunables.BillingCheckoutSessionHours.Value)
             };
 
             // Session id and hosted URL are written by the same SaveChanges call.
@@ -281,7 +281,7 @@ public sealed class CheckoutService : ICheckoutService
             Currency = currency,
             CreatedAt = now,
             UpdatedAt = now,
-            ExpiresAt = now.AddHours(3),
+            ExpiresAt = now.AddHours(OetLearner.Api.Services.TunableConfig.Tunables.BillingPayPalSessionHours.Value),
         };
 
         _db.CheckoutSessions.Add(checkoutSession);

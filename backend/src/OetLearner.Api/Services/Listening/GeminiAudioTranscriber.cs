@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -94,17 +95,17 @@ public sealed class GeminiAudioTranscriber(
     /// <summary>The registry row of the owner's Gemini route (the same row the Writing grading fallback uses).</summary>
     public const string Provider = "gemini-text";
 
-    private const string DefaultModel = "gemini-3.5-flash";
+    private static string DefaultModel => Tunables.ListeningGeminiDefaultModel.Value;
 
     // The row's own BaseUrl is the OpenAI-compatible endpoint; audio needs the native one.
     private const string NativeBaseUrl = "https://generativelanguage.googleapis.com/v1beta";
 
     // Generous on purpose: a thinking model spends part of this budget before it writes a word, and a transcript that is
     // cut short is worse than one that cost a few extra tokens. The longest section is about 1,300 spoken words.
-    private const int MaxOutputTokens = 32_768;
+    private static int MaxOutputTokens => Tunables.ListeningGeminiMaxOutputTokens.Value;
 
     /// <summary>Calls from this process start at least this far apart (a per-minute quota is the usual limit on a small plan).</summary>
-    internal static readonly TimeSpan MinimumSpacing = TimeSpan.FromSeconds(13);
+    internal static TimeSpan MinimumSpacing => TimeSpan.FromSeconds(Tunables.ListeningGeminiMinSpacingSeconds.Value);
 
     private static readonly SemaphoreSlim Turn = new(1, 1);
     private static DateTimeOffset lastCallStartedAt = DateTimeOffset.MinValue;
@@ -210,7 +211,9 @@ public sealed class GeminiAudioTranscriber(
     // call costs nothing, the owner can move the key's project to a paid plan at any moment (the marks were made under the
     // old plan), and the daily quota resets at a fixed hour, so a long wait would leave a funded or reset account unused.
     private static void MarkExhausted(string model, double? retrySeconds)
-        => MarkUnavailable(model, TimeSpan.FromSeconds(Math.Clamp(retrySeconds ?? 20 * 60d, 10 * 60d, 20 * 60d)));
+        => MarkUnavailable(model, TimeSpan.FromSeconds(Math.Clamp(retrySeconds ?? SpentModelRetrySeconds, Math.Min(10 * 60d, SpentModelRetrySeconds), SpentModelRetrySeconds)));
+
+    private static double SpentModelRetrySeconds => Tunables.ListeningGeminiSpentModelRetryMinutes.Value * 60d;
 
     private static string keyStamp = string.Empty;
 
@@ -235,7 +238,7 @@ public sealed class GeminiAudioTranscriber(
     }
 
     /// <summary>A model that is overloaded (5xx) is left alone for a few minutes and another is used meanwhile.</summary>
-    private static void MarkCooling(string model) => MarkUnavailable(model, TimeSpan.FromMinutes(3));
+    private static void MarkCooling(string model) => MarkUnavailable(model, TimeSpan.FromMinutes(Tunables.ListeningGeminiCoolingMinutes.Value));
 
     private static void MarkUnavailable(string model, TimeSpan wait)
     {
@@ -251,7 +254,7 @@ public sealed class GeminiAudioTranscriber(
     {
         lock (ModelGate)
         {
-            if (DateTimeOffset.UtcNow - discoveredAt < TimeSpan.FromMinutes(30)) return discoveredModels;
+            if (DateTimeOffset.UtcNow - discoveredAt < TimeSpan.FromMinutes(Tunables.ListeningGeminiDiscoveryCacheMinutes.Value)) return discoveredModels;
         }
 
         var apiKey = await registry.GetPlatformKeyAsync(Provider, ct);
@@ -402,7 +405,7 @@ public sealed class GeminiAudioTranscriber(
             else if (status == 404)
             {
                 // "No longer available to new users" and the like: that model will not answer today (or ever).
-                MarkUnavailable(model, TimeSpan.FromHours(24));
+                MarkUnavailable(model, TimeSpan.FromHours(Tunables.ListeningGeminiUnavailableHours.Value));
             }
 
             throw new GeminiAudioTranscriptionException(code, $"Gemini returned {status}: {ReadErrorMessage(responseBody)}", retryable)

@@ -129,8 +129,15 @@ public static class AssistantModelCatalog
 
     public const string LearnerClaudeModel = "claude-haiku-5-5";
     /// <summary>Owner-approved learner choices; staff catalog additions do not widen this list.</summary>
-    public static IReadOnlyList<string> LearnerModels { get; } =
-        new[] { LearnerDefaultModel, LearnerClaudeModel }.Concat(UbagModels).ToArray();
+    // The extra ids are admin-editable (Admin > Settings > All backend tunables); the UBAG ids stay the startup snapshot,
+    // exactly as before, so a live UBAG sync can never widen what a candidate may pick.
+    private static readonly string[] LearnerUbagSnapshot = UbagModels.ToArray();
+
+    public static IReadOnlyList<string> LearnerModels =>
+        new[] { LearnerDefaultModel }
+            .Concat(OetLearner.Api.Services.TunableConfig.Tunables.AiAssistantLearnerExtraModels.Value)
+            .Concat(LearnerUbagSnapshot)
+            .ToArray();
 
     /// <summary>
     /// The only non-Claude models the staff Sami selector offers (owner decision 8, 11 Oct 2026:

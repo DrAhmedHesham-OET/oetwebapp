@@ -305,16 +305,19 @@ internal sealed record CompanionAudioAttachment(string MimeType, byte[] Data);
 /// record, or provider call.</summary>
 internal static class AiAssistantAttachmentGuard
 {
-    internal const int MaxImagesPerTurn = 3;
-    internal const int MaxImageBytes = 5 * 1024 * 1024;
-    internal const int MaxDocumentChars = 60_000;
+    // Admin-editable (Admin > Settings > All backend tunables); defaults are the original 3 / 5 MB / 60,000 / 20 MB.
+    internal static int MaxImagesPerTurn => OetLearner.Api.Services.TunableConfig.Tunables.AiAssistantMaxImagesPerTurn.Value;
+    internal static int MaxImageMb => OetLearner.Api.Services.TunableConfig.Tunables.AiAssistantMaxImageMb.Value;
+    internal static int MaxImageBytes => MaxImageMb * 1024 * 1024;
+    internal static int MaxDocumentChars => OetLearner.Api.Services.TunableConfig.Tunables.AiAssistantMaxDocumentChars.Value;
 
     private static readonly HashSet<string> AllowedImageMimes = new(StringComparer.OrdinalIgnoreCase)
     {
         "image/jpeg", "image/png", "image/gif", "image/webp",
     };
 
-    internal const int MaxAudioBytes = 20 * 1024 * 1024;
+    internal static int MaxAudioMb => OetLearner.Api.Services.TunableConfig.Tunables.AiAssistantMaxAudioMb.Value;
+    internal static int MaxAudioBytes => MaxAudioMb * 1024 * 1024;
 
     private static readonly HashSet<string> AllowedAudioMimes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -374,7 +377,7 @@ internal static class AiAssistantAttachmentGuard
 
         if (bytes.Length == 0 || bytes.Length > MaxAudioBytes)
         {
-            error = "The recording must be non-empty and at most 20 MB.";
+            error = $"The recording must be non-empty and at most {MaxAudioMb} MB.";
             return null;
         }
 
@@ -433,7 +436,7 @@ internal static class AiAssistantAttachmentGuard
             }
             if (bytes.Length == 0 || bytes.Length > MaxImageBytes)
             {
-                error = "Each image must be non-empty and at most 5 MB.";
+                error = $"Each image must be non-empty and at most {MaxImageMb} MB.";
                 return null;
             }
             output.Add(new AiProviderImageAttachment { MimeType = mime, Data = bytes });
@@ -455,7 +458,7 @@ internal static class AiAssistantAttachmentGuard
         }
         if (parts[2].Length > MaxDocumentChars)
         {
-            error = "Document text is too large (max ~60 KB of text).";
+            error = $"Document text is too large (max ~{MaxDocumentChars / 1000} KB of text).";
             return null;
         }
         return new AiProviderDocumentAttachment
