@@ -354,7 +354,7 @@ public static class ReadingReasoningPrompts
         ["eight"] = "8", ["nine"] = "9", ["ten"] = "10", ["eleven"] = "11", ["twelve"] = "12", ["twenty"] = "20",
     };
 
-    private static readonly Regex Parenthetical = new(@"([^)]*)", RegexOptions.Compiled);
+    private static readonly Regex Parenthetical = new(@"\([^)]*\)", RegexOptions.Compiled);
 
     private static string StemToken(string token)
     {
