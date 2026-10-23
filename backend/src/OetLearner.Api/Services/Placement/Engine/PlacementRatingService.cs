@@ -10,7 +10,6 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Rulebook;
 using OetLearner.Api.Services.Seeding;
-using OetLearner.Api.Services.Settings;
 using OetLearner.Api.Services.Speaking;
 
 namespace OetLearner.Api.Services.Placement.Engine;
@@ -58,7 +57,6 @@ public sealed class PlacementRatingService(
     IDirectAiCallRecorder recorder,
     TimeProvider clock,
     IDataProtectionProvider stateProtection,
-    IRuntimeSettingsProvider runtimeSettings,
     ILogger<PlacementRatingService> logger) : IPlacementRatingService
 {
     /// <summary>Owner order 2026-10-23: every placement AI call runs on the OpenCode subscription. The registry row that
@@ -325,7 +323,7 @@ public sealed class PlacementRatingService(
 
         // 5-6. MiMo listens, DeepSeek V4.1 Flash rates (both on the OpenCode subscription). A temporary provider problem
         // comes back as a retryable placeholder: the task is held and retried every 15 minutes until it is rated.
-        return await RateSpeakingViaOpenCodeAsync(request, route, metrics, row, apiKey, baseUrl, joined.Mp3, audio, ct);
+        return await RateSpeakingViaOpenCodeAsync(request, route, metrics, row, apiKey, baseUrl, joined.Mp3, audio, ct, allowFallback);
     }
 
     /// <summary>The Speaking chain on OpenCode: MiMo V2.6 Flash (backup MiMo V2.5) listens to the mp3 and writes a structured
@@ -340,7 +338,8 @@ public sealed class PlacementRatingService(
         string? baseUrl,
         byte[] mp3,
         byte[] audio,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool allowFallback)
     {
         var model = RatingModel;
         var userId = NormalizeUserId(request.CandidateUid);
@@ -348,9 +347,13 @@ public sealed class PlacementRatingService(
         var audioHash = Convert.ToHexString(SHA256.HashData(audio));
 
         // 5. Listen: MiMo writes a structured report of what it hears (it never rates); the backup model is tried in the same run.
+        // An admin live check of the primary route (allowFallback: false) proves the configured listener itself, not the backup.
         ProviderOutcome heard = null!;
         var hop = 0;
-        foreach (var listenerModel in new[] { ListenerModel, ListenerBackupModel })
+        var listenerModels = allowFallback
+            ? new[] { ListenerModel, ListenerBackupModel }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            : new[] { ListenerModel };
+        foreach (var listenerModel in listenerModels)
         {
             hop++;
             heard = await InvokeWithQuickRetryAsync(
@@ -475,7 +478,8 @@ public sealed class PlacementRatingService(
                     outcome.Text, outcome.ServedModel, PlacementTraits.Speaking,
                     request.SessionId, request.TaskId, PlacementModules.Speaking, route,
                     SpeakingPromptVersion, raterModel, partialMetrics, SpeakingUnavailableRationale),
-            ct);
+            ct,
+            allowFallback);
     }
 
     /// <summary>Rates one prepared text prompt: DeepSeek V4.1 Flash first; when it fails (no answer, or an answer that is not a
@@ -487,26 +491,19 @@ public sealed class PlacementRatingService(
     private async Task<PlacementProductiveRating> RateTextWithSecondRaterAsync(
         Func<string, string, string, ProviderCall> buildCall,
         Func<ProviderOutcome, string, PlacementProductiveRating> finish,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool allowFallback = true)
     {
         var raters = new List<(string Model, string Effort, string Tag)> { (RatingModel, RatingEffort, string.Empty) };
-        try
+        var secondRaterModel = OetLearner.Api.Services.TunableConfig.Tunables.PlacementSecondRaterModel.Value.Trim();
+        if (allowFallback
+            && OetLearner.Api.Services.TunableConfig.Tunables.PlacementSecondRaterEnabled.Value
+            && !string.IsNullOrWhiteSpace(secondRaterModel)
+            && !string.Equals(secondRaterModel, RatingModel, StringComparison.OrdinalIgnoreCase))
         {
-            var second = (await runtimeSettings.GetAsync(ct)).Placement;
-            if (second.SecondRaterEnabled && !string.Equals(second.SecondRaterModel, RatingModel, StringComparison.OrdinalIgnoreCase))
-            {
-                raters.Add((second.SecondRaterModel, second.SecondRaterEffort, "-g"));
-            }
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            // Unreadable settings never switch the second rater off (the built-in default is on).
-            logger.LogWarning(ex, "Placement second-rater settings could not be read; using the built-in second rater.");
-            raters.Add((PlacementSettings.DefaultSecondRaterModel, PlacementSettings.DefaultSecondRaterEffort, "-g"));
+            raters.Add((secondRaterModel,
+                OetLearner.Api.Services.TunableConfig.Tunables.PlacementSecondRaterEffort.Value,
+                "-g"));
         }
 
         PlacementProductiveRating? first = null;
@@ -630,7 +627,9 @@ public sealed class PlacementRatingService(
         var row = await registry.FindByCodeAsync(WritingProviderCode, ct);
         var key = row is { IsActive: true } ? await registry.GetPlatformKeyAsync(WritingProviderCode, ct) : null;
 
-        // The OpenCode row is the only provider: it must be active with a key and a safe address. No browser job, no model call.
+        // The OpenCode row is the only provider: it must be active with a key and a safe address, and the key must
+        // answer a real GET /models call (owner checklist: the check itself makes one small real call, never a
+        // schedule and never a paid completion).
         var models = new PlacementRatingLiveCheckStep { Name = "facade_models" };
         var timer = Stopwatch.StartNew();
         if (row is null || !row.IsActive)
@@ -647,8 +646,11 @@ public sealed class PlacementRatingService(
         }
         else
         {
-            models.Passed = true;
-            models.Detail = $"OpenCode is active with a key. {RatingModel} (max reasoning) rates Writing and Speaking; {ListenerModel} (backup {ListenerBackupModel}) listens.";
+            var probe = await ProbeOpenCodeModelsAsync(row, key!, ct);
+            models.Passed = probe.Ok;
+            models.Detail = probe.Ok
+                ? probe.Detail + $" {RatingModel} ({RatingEffort} reasoning) rates Writing and Speaking; {ListenerModel} ({ListenerEffort} reasoning, backup {ListenerBackupModel}) listens."
+                : probe.Detail;
         }
         models.Seconds = Math.Round(timer.Elapsed.TotalSeconds, 1);
         result.Steps.Add(models);
@@ -732,8 +734,47 @@ public sealed class PlacementRatingService(
                 : await LiveCheckSpeakingAudioFallbackAsync(sampleAudio, sampleMime, ct));
         }
 
-        result.Ok = result.Steps.All(s => s.Skipped || s.Passed) && result.Steps.Any(s => s.Passed && s.Name != "facade_models");
+        result.Ok = result.Steps.All(s => s.Skipped || s.Passed) && result.Steps.Any(s => s.Passed);
         return result;
+    }
+
+    /// <summary>One real, free call on the admin "Check OpenCode" click: <c>GET /models</c> proves the stored key is
+    /// accepted and the gateway is reachable, before any paid completion is spent. No key, URL or body is logged.</summary>
+    private async Task<(bool Ok, string Detail, int Count)> ProbeOpenCodeModelsAsync(AiProvider row, string key, CancellationToken ct)
+    {
+        try
+        {
+            var baseUrl = string.IsNullOrWhiteSpace(row.BaseUrl)
+                ? OpenCodeProviderDefaults.ZenBaseUrl
+                : row.BaseUrl.Trim().TrimEnd('/');
+            using var request = new HttpRequestMessage(HttpMethod.Get, baseUrl + "/models");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            using var response = await httpClientFactory.CreateClient().SendAsync(request, timeout.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                return (false, $"OpenCode answered GET /models with HTTP {(int)response.StatusCode}.", 0);
+            }
+            var body = await response.Content.ReadAsStringAsync(timeout.Token);
+            using var doc = JsonDocument.Parse(body);
+            var count = doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("data", out var data)
+                && data.ValueKind == JsonValueKind.Array
+                    ? data.GetArrayLength()
+                    : 0;
+            return count > 0
+                ? (true, $"OpenCode answered GET /models with {count} model(s).", count)
+                : (false, "OpenCode answered GET /models with an empty model list.", 0);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return (false, "OpenCode did not answer GET /models within 10 seconds.", 0);
+        }
+        catch (Exception ex)
+        {
+            return (false, $"OpenCode GET /models failed ({ex.GetType().Name}).", 0);
+        }
     }
 
     private static PlacementWritingRatingRequest LiveCheckWritingRequest(string taskId) => new()
@@ -755,11 +796,26 @@ public sealed class PlacementRatingService(
         var timer = Stopwatch.StartNew();
         try
         {
-            var settings = (await runtimeSettings.GetAsync(ct)).Placement;
+            var secondRaterEnabled = OetLearner.Api.Services.TunableConfig.Tunables.PlacementSecondRaterEnabled.Value;
+            var secondRaterModel = OetLearner.Api.Services.TunableConfig.Tunables.PlacementSecondRaterModel.Value.Trim();
+            var secondRaterEffort = OetLearner.Api.Services.TunableConfig.Tunables.PlacementSecondRaterEffort.Value;
             var row = await registry.FindByCodeAsync(WritingProviderCode, ct);
             var key = row is { IsActive: true } ? await registry.GetPlatformKeyAsync(WritingProviderCode, ct) : null;
             var baseUrl = row is null || string.IsNullOrWhiteSpace(row.BaseUrl) ? null : row.BaseUrl.Trim().TrimEnd('/');
-            if (row is null || !row.IsActive || string.IsNullOrWhiteSpace(key)
+            if (!secondRaterEnabled)
+            {
+                step.Skipped = true;
+                step.Detail = "Skipped: the second rater is switched off (Admin > Settings > All backend tunables > Placement > Second rater when the rater fails).";
+            }
+            else if (string.IsNullOrWhiteSpace(secondRaterModel)
+                || string.Equals(secondRaterModel, RatingModel, StringComparison.OrdinalIgnoreCase))
+            {
+                step.Skipped = true;
+                step.Detail = string.IsNullOrWhiteSpace(secondRaterModel)
+                    ? "Skipped: no second-rater model is set (Admin > Settings > All backend tunables > Placement)."
+                    : $"Skipped: the second rater is set to the same model as the rater ({RatingModel}), so it adds no independent proof.";
+            }
+            else if (row is null || !row.IsActive || string.IsNullOrWhiteSpace(key)
                 || (baseUrl is not null && AiProviderConnectionTester.GetUnsafeBaseUrlReason(baseUrl) is not null))
             {
                 step.Skipped = true;
@@ -778,7 +834,7 @@ public sealed class PlacementRatingService(
                         FeatureCode = AiFeatureCodes.PlacementWritingRate,
                         TraceName = "placement.rate.check",
                         ProviderCode = WritingProviderCode,
-                        Model = settings.SecondRaterModel,
+                        Model = secondRaterModel,
                         PromptVersion = WritingPromptVersion,
                         SystemPrompt = BuildSystemPrompt(WritingSystemPromptTemplate, lowerBand, upperBand),
                         UserPrompt = userPrompt,
@@ -792,13 +848,13 @@ public sealed class PlacementRatingService(
                         PricePerPromptK = row.PricePer1kPromptTokens,
                         PricePerCompletionK = row.PricePer1kCompletionTokens,
                         Deadline = FallbackDeadline,
-                        ThinkingEffort = settings.SecondRaterEffort,
+                        ThinkingEffort = secondRaterEffort,
                     },
                     ct);
                 var rating = outcome.Text is null
-                    ? PendingFromFailure(request.SessionId, request.TaskId, PlacementModules.Writing, route, WritingPromptVersion, outcome, WritingUnavailableRationale, settings.SecondRaterModel)
-                    : RatingFromModelText(outcome.Text, outcome.ServedModel, PlacementTraits.Writing, request.SessionId, request.TaskId, PlacementModules.Writing, route, WritingPromptVersion, settings.SecondRaterModel, false, WritingUnavailableRationale);
-                DescribeLiveCheckRating(step, rating, $"Writing second rater ({settings.SecondRaterModel}, {settings.SecondRaterEffort})");
+                    ? PendingFromFailure(request.SessionId, request.TaskId, PlacementModules.Writing, route, WritingPromptVersion, outcome, WritingUnavailableRationale, secondRaterModel)
+                    : RatingFromModelText(outcome.Text, outcome.ServedModel, PlacementTraits.Writing, request.SessionId, request.TaskId, PlacementModules.Writing, route, WritingPromptVersion, secondRaterModel, false, WritingUnavailableRationale);
+                DescribeLiveCheckRating(step, rating, $"Writing second rater ({secondRaterModel}, {secondRaterEffort})");
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -1283,7 +1339,7 @@ public sealed class PlacementRatingService(
 
         // 2. DeepSeek V4.1 Flash at max reasoning on the OpenCode subscription, GLM-5.3 Flash as the second rater if it fails.
         // Null only when the OpenCode row is not active with a key; the task then waits for the retry.
-        var rated = await RateWritingViaOpenCodeAsync(request, route, systemPrompt, userPrompt, requestHash, userId, resourceId, ct);
+        var rated = await RateWritingViaOpenCodeAsync(request, route, systemPrompt, userPrompt, requestHash, userId, resourceId, ct, allowFallback);
         return rated ?? PendingReview(
             request.SessionId, request.TaskId, PlacementModules.Writing, route,
             WritingPromptVersion, NotConfiguredReason, WritingNotConfiguredRationale, model, retryable: true);
@@ -1300,7 +1356,8 @@ public sealed class PlacementRatingService(
         string requestHash,
         string? userId,
         string resourceId,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool allowFallback)
     {
         var row = await registry.FindByCodeAsync(WritingFallbackProviderCode, ct);
         if (row is null || !row.IsActive)
@@ -1347,7 +1404,8 @@ public sealed class PlacementRatingService(
                     outcome.Text, outcome.ServedModel, PlacementTraits.Writing,
                     request.SessionId, request.TaskId, PlacementModules.Writing, route,
                     WritingPromptVersion, raterModel, false, WritingUnavailableRationale),
-            ct);
+            ct,
+            allowFallback);
     }
 
     // ── Effort comparison (owner order 2026-10-23: high vs extra high vs max, DeepSeek V4.1 Flash and MiMo V2.6 Flash) ──

@@ -3,6 +3,7 @@ import { CheckCircle2, Loader2, Mic, Play, RotateCcw, Square } from 'lucide-reac
 import {
   fetchPlacementSpeakingTasks,
   isPlacementAttemptLimitError,
+  placementErrorCode,
   reportPlacementEvent,
   reportPlacementSpeakingUnavailable,
   resolvePlacementAudioUrl,
@@ -446,6 +447,16 @@ function SpeakingTask({
       replacePlayback(null);
       onSubmitted(result.status);
     } catch (err) {
+      // The server already holds this submission (the earlier response was lost on the way back):
+      // carry on to assessment instead of offering a submit that can never succeed.
+      if (placementErrorCode(err) === 'placement_stale_submission') {
+        writeSavedAttempt(sessionId, task.taskId, null);
+        pendingBlobRef.current = null;
+        savedBlobRef.current = null;
+        replacePlayback(null);
+        onSubmitted('assessing');
+        return;
+      }
       setPhase('recorded');
       setError(readErrorMessage(err, 'Could not submit your response — your recording is saved. Please try again.'));
     }

@@ -384,7 +384,10 @@ public sealed class PlacementAssessmentService
         var cutoff = _clock.GetUtcNow().AddDays(-14);
         foreach (var s in recent)
         {
-            var finished = s.ResultReport != null && s.ResultReport.ProfileType == "full";
+            // A full result that is still being assessed stays resumable, so "Show results so far" (or opening a
+            // being-assessed result from history) then reloading returns the candidate to the live report instead
+            // of the goal step. A settled full result is finished.
+            var finished = s.ResultReport != null && s.ResultReport.ProfileType == "full" && !s.ResultReport.Processing;
             if (finished) continue;
             if (DateTimeOffset.TryParse(s.CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var created) && created < cutoff)
             {
@@ -1092,6 +1095,37 @@ public sealed class PlacementAssessmentService
         session.StateVersion += 1;
         await _store.SaveAsync(session, loaded.Version, ct);
         return started;
+    }
+
+    /// <summary>Records one start of the current unit's audio, so the replay allowance survives a reload. The
+    /// client sends the unit key it is playing; a report for a unit that is no longer current is ignored (it
+    /// never consumes the next unit's allowance).</summary>
+    public async Task<PlacementDeliveryUnit> RecordUnitPlayAsync(
+        string sessionId, string moduleName, string? unitKey, CancellationToken ct)
+    {
+        var loaded = await LoadAsync(sessionId, ct);
+        var session = loaded.Session;
+        var mod = session.ObjectiveState(moduleName)
+            ?? throw PlacementEngineException.Invalid("Invalid objective module");
+        var noUnit = PlacementEngineException.NotFound($"No unit is currently delivered for {moduleName}");
+        if (mod.Status == "complete") throw noUnit;
+        var unit = mod.CurrentDeliveryUnit;
+        if (unit == null || unit.ModuleComplete) throw noUnit;
+
+        var currentKey = string.Join('|', unit.Items.Select(i => i.ItemId));
+        if (!string.IsNullOrEmpty(unitKey) && !string.Equals(unitKey, currentKey, StringComparison.Ordinal))
+        {
+            return unit.Clone();
+        }
+
+        var maxPlays = unit.MaxPlays ?? 2;
+        if (unit.PlaysUsed >= maxPlays) return unit.Clone();
+
+        unit.PlaysUsed += 1;
+        var played = unit.Clone();
+        session.StateVersion += 1;
+        await _store.SaveAsync(session, loaded.Version, ct);
+        return played;
     }
 
     /// <summary>Record the current unit as a technical exclusion (D-030): nothing is

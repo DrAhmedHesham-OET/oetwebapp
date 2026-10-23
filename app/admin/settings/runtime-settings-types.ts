@@ -188,17 +188,14 @@ export interface SpeakingFeaturesSettings {
  * Free General English placement test rollout. `betaOnly` defaults to OFF at the
  * server, so enabling the test without Beta only opens it to every learner.
  * `retentionDays` is the effective value on GET (7-730, built-in 90); blank on save
- * clears the override. `betaEmails` is a comma or semicolon separated allowlist.
+ * clears the override. `betaEmails` is a comma, semicolon or line-break separated allowlist.
+ * The second rater lives on Admin > Settings > All backend tunables > Placement.
  */
 export interface PlacementSettings {
   placementEnabled: boolean | null;
   betaOnly: boolean | null;
   betaEmails: string | null;
   retentionDays: number | null;
-  /** Second text rater when DeepSeek fails (GLM-5.3 Flash on OpenCode). Effective value on GET; blank on save clears the override. */
-  secondRaterEnabled: boolean | null;
-  secondRaterModel: string | null;
-  secondRaterEffort: string | null;
 }
 
 export interface CheckoutComSettings {

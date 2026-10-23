@@ -537,12 +537,6 @@ public sealed class RuntimeSettingsPlacementUpdate
     /// <summary>Days placement recordings (and abandoned attempts) are kept, 7 to 730; null/empty
     /// clears the override (the built-in 90 applies).</summary>
     public JsonElement? RetentionDays { get; set; }
-    /// <summary>Second text rater (GLM-5.3 Flash) when DeepSeek fails; null clears the override (on).</summary>
-    public JsonElement? SecondRaterEnabled { get; set; }
-    /// <summary>OpenCode model id of the second rater; empty string clears it (glm-5.3-flash applies).</summary>
-    public string? SecondRaterModel { get; set; }
-    /// <summary>low, high or max; empty string clears it (max applies).</summary>
-    public string? SecondRaterEffort { get; set; }
 }
 
 // ── Wave 4 wire contracts ─────────────────────────────────────────

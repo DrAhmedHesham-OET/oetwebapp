@@ -8,12 +8,15 @@ import { getListeningAudio } from './placement-preflight';
 export function UnitAudio({
   audioUrl,
   maxPlays,
+  initialPlays = 0,
   onPlaybackStart,
   onPlay,
   onFailure,
 }: {
   audioUrl: string;
   maxPlays: number;
+  /** Plays already recorded server-side for this unit (a reload must not reset the allowance). */
+  initialPlays?: number;
   onPlaybackStart: () => void;
   onPlay: (plays: number) => void;
   onFailure: (reason: PlacementTechnicalReason) => void;
@@ -21,9 +24,9 @@ export function UnitAudio({
   const apiPath = useMemo(() => resolvePlacementAudioUrl(audioUrl), [audioUrl]);
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [phase, setPhase] = useState<'loading' | 'blocked' | 'playing' | 'ended'>('loading');
-  const [plays, setPlays] = useState(0);
+  const [plays, setPlays] = useState(initialPlays);
   const [progress, setProgress] = useState(0);
-  const playsRef = useRef(0);
+  const playsRef = useRef(initialPlays);
   const startedRef = useRef(false);
   const failedRef = useRef(false);
   const readyTimeoutRef = useRef<number | null>(null);
@@ -88,6 +91,12 @@ export function UnitAudio({
         fail('audio_zero_duration');
         return;
       }
+      // The allowance was already spent before a reload: show the questions and the honest
+      // "no plays left" line instead of silently playing the clip a third time.
+      if (playsRef.current >= maxPlays) {
+        setPhase('ended');
+        return;
+      }
       tryPlay();
     };
     const onPlaying = () => {
@@ -130,7 +139,7 @@ export function UnitAudio({
       element.removeEventListener('error', onError);
       element.pause();
     };
-  }, [fail, objectUrl, tryPlay]);
+  }, [fail, maxPlays, objectUrl, tryPlay]);
 
   const replaysLeft = Math.max(0, maxPlays - plays);
 

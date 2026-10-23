@@ -11,6 +11,9 @@ public static partial class Tunables
 
     private static readonly string[] PlacementEfforts = ["low", "medium", "high", "xhigh", "max"];
 
+    // The second rater (GLM) exposes the same three efforts its live check has always accepted.
+    private static readonly string[] PlacementSecondRaterEfforts = ["low", "high", "max"];
+
     // ── AI raters (PL-01) ─────────────────────────────────────────────────────
 
     public static readonly Tunable<string> PlacementRatingModel = Text(
@@ -37,6 +40,21 @@ public static partial class Tunables
         "placement.listener_effort", AreaPlacement, "Listener reasoning effort",
         "Reasoning effort requested from the listener models.",
         "max", PlacementEfforts);
+
+    public static readonly Tunable<bool> PlacementSecondRaterEnabled = Bool(
+        "placement.second_rater_enabled", AreaPlacement, "Second rater when the rater fails",
+        "On: when the rater model cannot return a readable rating, the second rater rates the identical prompt before the response is held for the automatic retry. It never hears audio.",
+        true);
+
+    public static readonly Tunable<string> PlacementSecondRaterModel = Text(
+        "placement.second_rater_model", AreaPlacement, "Second rater model",
+        "Model on the OpenCode subscription that rates the same text when the rater model fails (default GLM-5.3 Flash). Text only; it never hears audio.",
+        "glm-5.3-flash");
+
+    public static readonly Tunable<string> PlacementSecondRaterEffort = Choice(
+        "placement.second_rater_effort", AreaPlacement, "Second rater reasoning effort",
+        "Reasoning effort requested from the second rater model. Use only an effort the live check showed the model accepts.",
+        "max", PlacementSecondRaterEfforts);
 
     public static readonly Tunable<string> PlacementAudioFallbackModel = Text(
         "placement.audio_fallback_model", AreaPlacement, "Audio proof model",

@@ -96,6 +96,30 @@ function textOrDash(value: string): string {
   return value ? value : NO_VALUE;
 }
 
+const MODEL_LABEL: Record<string, string> = {
+  'deepseek-v4.1-flash': 'DeepSeek V4.1 Flash',
+  'glm-5.3-flash': 'GLM-5.3 Flash',
+  'mimo-v2.6-flash': 'MiMo V2.6 Flash',
+  'mimo-v2.5': 'MiMo V2.5',
+  pending_review: 'Queued for review',
+  human: 'Human reviewer',
+};
+
+/** The model id the AI usage log stores, shown as the name an operator knows. */
+function modelLabel(value: string | null): string {
+  if (!value) return NO_VALUE;
+  return MODEL_LABEL[value] ?? value;
+}
+
+/** The stored result status in plain words (never an internal token like "processing"). */
+function resultSavedLabel(value: string | null): string {
+  if (!value) return 'Not yet';
+  if (value === 'completed') return 'Completed';
+  if (value === 'partial') return 'Partial';
+  if (value === 'processing') return 'Being assessed';
+  return value;
+}
+
 function Stat({ label, value, tone = 'default', hint }: { label: string; value: ReactNode; tone?: Tone; hint?: string }) {
   return (
     <div className="min-w-0 rounded-lg border border-border px-3 py-2">
@@ -486,6 +510,7 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
                 <thead>
                   <tr className="border-b border-border text-left text-xs text-muted">
                     <th scope="col" className="py-1.5 pr-3 font-medium">Route</th>
+                    <th scope="col" className="px-2 py-1.5 text-right font-medium">Calls (24 h)</th>
                     <th scope="col" className="px-2 py-1.5 text-right font-medium">Calls (30 d)</th>
                     <th scope="col" className="px-2 py-1.5 text-right font-medium">Success (30 d)</th>
                     <th scope="col" className="px-2 py-1.5 text-right font-medium">Success (24 h)</th>
@@ -498,6 +523,7 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
                   {tracking.routes.map((route) => (
                     <tr key={route.route} className="border-b border-border last:border-0">
                       <th scope="row" className="py-1.5 pr-3 text-left font-medium text-navy">{route.label}</th>
+                      <td className="px-2 py-1.5 text-right tabular-nums text-muted">{formatInt(route.calls24h)}</td>
                       <td className="px-2 py-1.5 text-right tabular-nums text-muted">{formatInt(route.calls30d)}</td>
                       <td className="px-2 py-1.5 text-right tabular-nums text-muted">{formatPercent(route.successRate30dPercent)}</td>
                       <td className="px-2 py-1.5 text-right tabular-nums text-muted">{formatPercent(route.successRate24hPercent)}</td>
@@ -520,6 +546,7 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
                     <tr className="border-b border-border text-left text-xs text-muted">
                       <th scope="col" className="py-1.5 pr-3 font-medium">Attempt · task</th>
                       <th scope="col" className="px-2 py-1.5 font-medium">Status</th>
+                      <th scope="col" className="px-2 py-1.5 font-medium">Listener</th>
                       <th scope="col" className="px-2 py-1.5 font-medium">Rated by</th>
                       <th scope="col" className="px-2 py-1.5 font-medium">Fallback used</th>
                       <th scope="col" className="px-2 py-1.5 font-medium">Failed calls</th>
@@ -553,20 +580,24 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
                         <td className="px-2 py-1.5 font-medium text-navy">
                           {trace.outcome === 'rated' ? 'Rated' : trace.outcome === 'sent_to_person' ? 'Sent to a person' : trace.outcome === 'waiting' ? 'Waiting for retry' : 'Pending'}
                         </td>
-                        <td className="px-2 py-1.5 text-muted">{trace.ratedBy ?? NO_VALUE}</td>
+                        <td className="px-2 py-1.5 text-muted">{modelLabel(trace.listenerModel)}</td>
+                        <td className="px-2 py-1.5 text-muted">{modelLabel(trace.ratedBy)}</td>
                         <td className={`px-2 py-1.5 ${trace.fallbackUsed ? 'font-medium text-warning-strong' : 'text-muted'}`}>{trace.fallbackUsed ? 'Yes' : 'No'}</td>
                         <td className={`px-2 py-1.5 tabular-nums ${trace.failedCalls > 0 ? 'font-medium text-warning-strong' : 'text-muted'}`}>{trace.failedCalls}</td>
                         <td className="px-2 py-1.5 tabular-nums text-muted">{formatDuration(trace.assessmentSeconds)}</td>
-                        <td className="py-1.5 pl-2 text-muted">{trace.resultSaved ?? 'Not yet'}</td>
+                        <td className="py-1.5 pl-2 text-muted">{resultSavedLabel(trace.resultSaved)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
               <p className="text-xs text-muted">
-                The listener is the first call of a Speaking task (MiMo V2.6 Flash, backup MiMo V2.5); the rater is DeepSeek V4.1 Flash;
-                the second rater (GLM-5.3 Flash) appears only when DeepSeek failed. The result is saved automatically when the last Speaking
-                or Writing rating lands (the candidate is notified); until then it reads &quot;Not yet&quot;.
+                The <strong>Listener</strong> column is the model that heard a Speaking recording (the rater never hears audio);{' '}
+                <strong>Rated by</strong> is the model that made the stored rating, and the second rater appears only when the rater failed.{' '}
+                <strong>Fallback used</strong> covers both the listener backup and the second rater. The result is saved automatically when
+                the last Speaking or Writing rating lands (the candidate is notified); until then <strong>Result saved</strong> reads
+                &quot;Not yet&quot;. &quot;Partial&quot; means at least one skill is not measured; &quot;Being assessed&quot; means the stored
+                result is still processing.
               </p>
             </div>
           ) : null}
@@ -613,7 +644,7 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
 }
 
 const CHECK_STAGES: Array<{ stage: PlacementLiveCheckStage; label: string; hint: string }> = [
-  { stage: 'models', label: 'Check OpenCode', hint: 'Confirms the OpenCode row is active with a key. No model call.' },
+  { stage: 'models', label: 'Check OpenCode', hint: 'Confirms the OpenCode row is active with a key, then makes one real GET /models call. Free; no completion and no tokens.' },
   { stage: 'writing', label: 'Check Writing rating', hint: 'One real Writing rating by DeepSeek V4.1 Flash at max reasoning on OpenCode (about 10 seconds).' },
   { stage: 'speaking', label: 'Check Speaking rating', hint: 'One real Speaking rating: MiMo listens to the sample clip, DeepSeek V4.1 Flash rates the report (about 20 seconds).' },
   { stage: 'second-rater', label: 'Check second rater', hint: 'One real Writing rating by the second rater (GLM-5.3 Flash by default) on its own, so it is proven before DeepSeek ever fails.' },

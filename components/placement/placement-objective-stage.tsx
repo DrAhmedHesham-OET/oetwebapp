@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, RotateCcw } from 'lucide-react';
 import {
+  placementErrorCode,
+  recordPlacementUnitPlay,
   reportPlacementEvent,
   reportPlacementUnitTechnical,
   startPlacementModule,
@@ -155,12 +157,16 @@ export function ObjectiveStage({
         finish();
         return;
       }
-      playsRef.current = 0;
+      // A reloaded unit keeps the plays the server already counted. When the allowance is spent,
+      // the questions are usable straight away (the server clock was started before the reload)
+      // and the audio component does not autoplay.
+      const spentPlays = (next.plays_used ?? 0) >= (next.max_plays ?? 2);
+      playsRef.current = next.plays_used ?? 0;
       shownAtRef.current = Date.now();
       currentKeyRef.current = unitKeyOf(next);
       setSelected({});
-      setDeadlineAt(null);
-      setPlaybackStarted(false);
+      setDeadlineAt(spentPlays ? next.deadline_at : null);
+      setPlaybackStarted(spentPlays);
       setAudioAttempt(0);
       setTimeoutSubmitFailed(false);
       setUnit(next);
@@ -245,6 +251,21 @@ export function ObjectiveStage({
         present(result.next);
       } catch (err) {
         settledKeyRef.current = null;
+        // The server already holds this answer (the earlier response was lost on the way back):
+        // move to the unit the engine has already delivered instead of asking the candidate to
+        // submit an answer the server has moved past.
+        if (placementErrorCode(err) === 'placement_stale_submission') {
+          try {
+            const next = await startPlacementModule(sessionId, module);
+            const total = answered + unit.items.length;
+            setAnswered(total);
+            callbacksRef.current.onProgress(total);
+            present(next);
+            return;
+          } catch {
+            // Fall through to the plain error: the next unit can be fetched by reloading.
+          }
+        }
         // A failed automatic submit waits for the candidate's Retry; it never loops.
         if (isTimeout) setTimeoutSubmitFailed(true);
         setError(readErrorMessage(err, 'Could not save your answers — check your connection and try again.'));
@@ -358,9 +379,13 @@ export function ObjectiveStage({
           key={`${unitKey}#${audioAttempt}`}
           audioUrl={unit.audio_url ?? ''}
           maxPlays={unit.max_plays ?? 2}
+          initialPlays={unit.plays_used ?? 0}
           onPlaybackStart={() => void startClock(unit)}
           onPlay={(plays) => {
             playsRef.current = plays;
+            // Persist the start so a reload cannot hand out a fresh allowance. Best effort:
+            // playback and the submit never wait for it.
+            void recordPlacementUnitPlay(sessionId, module, unitKey).catch(() => undefined);
           }}
           onFailure={handleTechnical}
         />

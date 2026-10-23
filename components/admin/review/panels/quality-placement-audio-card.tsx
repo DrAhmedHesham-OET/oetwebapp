@@ -544,7 +544,15 @@ function BulkPanel({
             {Math.max(0, progress.total - progress.remaining)} of {progress.total} done
           </span>
         ) : null}
-        {finished ? <span className="text-xs text-success-strong">Finished. Every recording now has audio.</span> : null}
+        {finished && progress ? (
+          progress.remaining > 0 ? (
+            <span className="text-xs text-warning-strong">
+              {progress.remaining} recording{progress.remaining === 1 ? '' : 's'} still without audio. Run it again to continue.
+            </span>
+          ) : (
+            <span className="text-xs text-success-strong">Finished. Every recording now has audio.</span>
+          )
+        ) : null}
       </div>
       {error ? (
         <p role="alert" className="text-xs text-danger-strong">
@@ -588,6 +596,7 @@ export function PlacementAudioCard() {
   const waitingForAudio = assets.filter((asset) => !asset.playable).length;
   const withApproved = assets.filter((asset) => asset.variants.some((variant) => variant.status === 'approved')).length;
   const toReview = assets.reduce((sum, asset) => sum + asset.variants.filter((variant) => variant.status === 'pending').length, 0);
+  const rejected = assets.reduce((sum, asset) => sum + asset.variants.filter((variant) => variant.status === 'rejected').length, 0);
 
   return (
     <Card>
@@ -630,6 +639,7 @@ export function PlacementAudioCard() {
               <span>
                 {withApproved} of {assets.length} recordings have an approved accent clip · {toReview} clip
                 {toReview === 1 ? '' : 's'} waiting for review
+                {rejected > 0 ? ` · ${rejected} rejected` : ''}
               </span>
               {overview.accents.map((entry) => (
                 <Badge key={entry.accent} variant="success">
@@ -638,6 +648,11 @@ export function PlacementAudioCard() {
               ))}
               {overview.accents.length === 0 ? <Badge variant="warning">No accents approved yet</Badge> : null}
             </div>
+            <p className="text-xs text-muted">
+              Every recording is playable. &quot;Shipped voice only&quot; means the original recording is served; an approved
+              clip is an optional alternate accent. &quot;Waiting for audio&quot; is the only state that is not served, and the
+              bulk run above clears it.
+            </p>
             <ul className="space-y-2">
               {assets.map((asset) => (
                 <AssetRow

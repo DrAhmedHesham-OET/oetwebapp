@@ -220,12 +220,13 @@ public class RuntimeSettingsRow
     /// <summary>Days a placement session's recordings (and an abandoned session) are kept before
     /// the retention sweep removes them. Null = the built-in default (90).</summary>
     public int? PlacementRetentionDays { get; set; }
-    /// <summary>Whether a second text rater (GLM-5.3 Flash on OpenCode) rates a Writing response or a Speaking
-    /// listening report when DeepSeek fails. Null = the built-in default (on).</summary>
+    /// <summary>Legacy location of the second-rater settings. The live values are the Placement tunables
+    /// <c>placement.second_rater_enabled/model/effort</c> (Admin &gt; Settings &gt; All backend tunables); the
+    /// conversion migration copied any value stored here. The columns stay so no deploy drops a production value.</summary>
     public bool? PlacementSecondRaterEnabled { get; set; }
-    /// <summary>OpenCode model id of the second rater. Null = the built-in default (glm-5.3-flash).</summary>
+    /// <summary>Legacy: see <see cref="PlacementSecondRaterEnabled"/>.</summary>
     [MaxLength(64)] public string? PlacementSecondRaterModel { get; set; }
-    /// <summary>Reasoning effort of the second rater (low, high or max). Null = the built-in default (max).</summary>
+    /// <summary>Legacy: see <see cref="PlacementSecondRaterEnabled"/>.</summary>
     [MaxLength(16)] public string? PlacementSecondRaterEffort { get; set; }
 
     // ── Checkout.com (premium MENA + global cards) ─────────────────

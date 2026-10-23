@@ -105,6 +105,8 @@ export interface PlacementDeliveryUnit {
   /** Listening only. */
   audio_duration_sec?: number | null;
   max_plays?: number | null;
+  /** Listening only: how many times this unit's audio has already been started (survives a reload). */
+  plays_used?: number | null;
 }
 
 export type PlacementTechnicalReason =
@@ -648,6 +650,29 @@ export async function startPlacementUnit(
   } catch {
     // Older engine without the start route: the build-time deadline (which
     // already carries a load allowance) stays authoritative.
+    return null;
+  }
+}
+
+/**
+ * Records one audio start on the current unit so the replay allowance does
+ * not reset when the page reloads. Best effort: a failed report never blocks
+ * playback or the submit, and an answer from a unit the engine has already
+ * moved past is ignored server-side.
+ */
+export async function recordPlacementUnitPlay(
+  sessionId: string,
+  module: PlacementModule,
+  unitKey: string,
+): Promise<number | null> {
+  try {
+    const unit = await apiRequest<{ plays_used?: number | null }>(
+      `/v1/placement/session/${encodeURIComponent(sessionId)}/module/${encodeURIComponent(module)}/unit/play`,
+      { method: 'POST', body: JSON.stringify({ unit_key: unitKey }) },
+      { maxRetries: 0 },
+    );
+    return typeof unit?.plays_used === 'number' ? unit.plays_used : null;
+  } catch {
     return null;
   }
 }

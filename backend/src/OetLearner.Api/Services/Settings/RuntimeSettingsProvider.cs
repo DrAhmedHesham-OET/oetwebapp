@@ -1118,16 +1118,13 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
         var retentionDays = retention is >= PlacementSettings.MinRetentionDays and <= PlacementSettings.MaxRetentionDays
             ? retention.Value
             : PlacementSettings.DefaultRetentionDays;
+        // The second rater is a Placement tunable (Admin > Settings > All backend tunables); the legacy
+        // RuntimeSettings columns are kept only so the conversion never drops a value on deploy.
         return new PlacementSettings(
             PlacementEnabled: enabled,
             BetaOnly: betaOnly,
             BetaEmails: betaEmails,
-            RetentionDays: retentionDays,
-            SecondRaterEnabled: r.PlacementSecondRaterEnabled ?? true,
-            SecondRaterModel: string.IsNullOrWhiteSpace(r.PlacementSecondRaterModel) ? PlacementSettings.DefaultSecondRaterModel : r.PlacementSecondRaterModel.Trim(),
-            SecondRaterEffort: PlacementSettings.SecondRaterEfforts.Contains(r.PlacementSecondRaterEffort ?? string.Empty, StringComparer.Ordinal)
-                ? r.PlacementSecondRaterEffort!
-                : PlacementSettings.DefaultSecondRaterEffort);
+            RetentionDays: retentionDays);
     }
 
     private static int? ParseInt(string? s)

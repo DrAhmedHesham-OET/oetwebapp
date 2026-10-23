@@ -31,9 +31,14 @@ public sealed class PlacementSelfCheckReport
 /// </summary>
 public static class PlacementEngineSelfCheck
 {
-    public static PlacementSelfCheckReport Run(PlacementSeedBank bank)
+    /// <param name="bank">The loaded item bank.</param>
+    /// <param name="approvedAudioAssets">Assets with an approved generated clip. A pack stimulus whose own
+    /// shipped audio is absent is still playable when one of these exists, so it is not reported as waiting.</param>
+    public static PlacementSelfCheckReport Run(
+        PlacementSeedBank bank, IReadOnlySet<string>? approvedAudioAssets = null)
     {
         var report = new PlacementSelfCheckReport { RulesetVersion = bank.RulesetVersion };
+        var approved = approvedAudioAssets ?? new HashSet<string>(StringComparer.Ordinal);
 
         void Check(string name, Func<(bool Ok, string Detail)> body)
         {
@@ -98,7 +103,8 @@ public static class PlacementEngineSelfCheck
                 .Where(s => s.PackId == null && bank.ExcludedStimuli.Contains(s.StimulusId))
                 .Select(s => s.StimulusId)
                 .ToList();
-            var waiting = bank.LsnStimuli.Count(s => s.PackId != null && bank.ExcludedStimuli.Contains(s.StimulusId));
+            var waiting = bank.LsnStimuli.Count(s =>
+                s.PackId != null && bank.ExcludedStimuli.Contains(s.StimulusId) && !approved.Contains(s.StimulusId));
             var pilot = bank.LsnStimuli.Count(s => s.PackId == null);
             var note = waiting > 0 ? $"; {waiting} pack stimuli wait for audio" : string.Empty;
             return (gone.Count == 0, gone.Count == 0 ? $"{pilot} pilot stimuli playable{note}" : "excluded: " + string.Join(", ", gone));

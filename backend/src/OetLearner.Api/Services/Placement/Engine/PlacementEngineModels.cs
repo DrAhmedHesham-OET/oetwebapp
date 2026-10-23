@@ -491,6 +491,9 @@ public sealed class PlacementDeliveryUnit
     [JsonPropertyName("started_at")] public string? StartedAt { get; set; }
     [JsonPropertyName("audio_duration_sec")] public double? AudioDurationSec { get; set; }
     [JsonPropertyName("max_plays")] public int? MaxPlays { get; set; }
+    /// <summary>How many times this unit's audio has already been started. Persisted on the current unit so a
+    /// reload cannot hand the candidate a fresh replay allowance.</summary>
+    [JsonPropertyName("plays_used")] public int PlaysUsed { get; set; }
 
     public PlacementDeliveryUnit Clone()
     {

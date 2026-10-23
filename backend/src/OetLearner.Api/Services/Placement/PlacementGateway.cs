@@ -149,6 +149,14 @@ public sealed class PlacementGateway(
             return Doc(await assessment.StartUnitAsync(sessionId, module, ct));
         });
 
+    /// <summary>Record one audio start on the current unit, so the replay allowance survives a reload.</summary>
+    public Task<JsonDocument> RecordUnitPlayAsync(string uid, string sessionId, string module, string? unitKey, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            return Doc(await assessment.RecordUnitPlayAsync(sessionId, module, unitKey, ct));
+        });
+
     /// <summary>Exclude the current unit from scoring after a media failure and serve a replacement.</summary>
     public Task<JsonDocument> ReportUnitTechnicalAsync(string uid, string sessionId, string module, string reason, CancellationToken ct) =>
         RunAsync(async () =>
@@ -410,7 +418,16 @@ public sealed class PlacementGateway(
 
     /// <summary>On-demand admin self-check: golden cases through the pure engine rules and
     /// integrity checks of the shipped bank. Writes nothing, calls no AI provider.</summary>
-    public JsonDocument RunSelfCheck() => Doc(PlacementEngineSelfCheck.Run(banks.Bank));
+    public JsonDocument RunSelfCheck()
+    {
+        // A pack stimulus with no shipped recording is playable once a generated clip is approved; the
+        // self-check must not report it as still waiting for audio.
+        var approved = audioCatalog.Snapshot()
+            .Where(v => string.Equals(v.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal))
+            .Select(v => v.AssetId)
+            .ToHashSet(StringComparer.Ordinal);
+        return Doc(PlacementEngineSelfCheck.Run(banks.Bank, approved));
+    }
 
     /// <summary>On-demand admin live check of the rating chain (owner order 2026-10-21). The Speaking stage rates one
     /// approved Speaking-prompt clip (a real human-sounding English recording from the audio studio) so the whole

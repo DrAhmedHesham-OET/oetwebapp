@@ -186,6 +186,13 @@ public static class PlacementEndpoints
             HttpContext http, PlacementGateway gateway, string sessionId, string module, CancellationToken ct) =>
             Results.Ok((await gateway.StartUnitAsync(http.UserId(), sessionId, module, ct)).RootElement));
 
+        // Records one audio start on the current unit (best effort), so a reload cannot
+        // reset the replay allowance. A report for a unit that has already moved on is ignored.
+        placement.MapPost("/session/{sessionId}/module/{module}/unit/play", async (
+            HttpContext http, PlacementGateway gateway, string sessionId, string module,
+            [FromBody] PlacementUnitPlayRequest? request, CancellationToken ct) =>
+            Results.Ok((await gateway.RecordUnitPlayAsync(http.UserId(), sessionId, module, request?.UnitKey, ct)).RootElement));
+
         // A unit whose media could not be delivered is excluded from scoring
         // (never counted as wrong) and the engine serves a replacement.
         placement.MapPost("/session/{sessionId}/module/{module}/unit/technical", async (
@@ -974,6 +981,9 @@ public sealed record PlacementAudioStateRequest(string? Status, bool? Listened);
 public sealed record PlacementAudioBulkSet(string? Accent, List<string>? VoiceIds);
 /// <summary>Admin request for one step of "make every missing clip". Approve needs AcceptWithoutListening.</summary>
 public sealed record PlacementAudioBulkRequest(List<PlacementAudioBulkSet>? Sets, bool? Approve, bool? AcceptWithoutListening, int? BatchSize);
+/// <summary>One audio start reported by the candidate's player. The unit key is the item set it is playing, so a
+/// report that arrives after the engine moved on never consumes the next unit's allowance.</summary>
+public sealed record PlacementUnitPlayRequest(string? UnitKey);
 public sealed record PlacementUnitTechnicalRequest(string? Reason)
 {
     /// <summary>Mirrors the engine's accepted reasons; anything else is

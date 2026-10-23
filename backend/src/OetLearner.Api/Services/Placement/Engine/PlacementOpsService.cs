@@ -100,6 +100,7 @@ public sealed record PlacementOpsAttemptTrace(
     string TaskRef,
     string? SubmittedAt,
     string Outcome,
+    string? ListenerModel,
     string? RatedBy,
     double? AssessmentSeconds,
     int FailedCalls,
@@ -228,7 +229,9 @@ public sealed class PlacementOpsService(
 
         var betaEmailCount = string.IsNullOrWhiteSpace(placement.BetaEmails)
             ? 0
-            : placement.BetaEmails.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length;
+            : placement.BetaEmails
+                .Split(new[] { ',', ';', ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Length;
 
         var truth = new PlacementOpsTruth(
             Enabled: placement.PlacementEnabled,
@@ -349,22 +352,28 @@ public sealed class PlacementOpsService(
 
                     if (!hasLive)
                     {
-                        // An abandoned attempt older than the rating sweep's window is history, not a
-                        // queue: counting it would raise a stuck-assessment alert for ever.
-                        if (known && now - submittedAt > PendingWindow) continue;
+                        // Held for the automatic retry (a temporary provider error): waiting on purpose. It stays
+                        // in the pending count and the retry alert for as long as it is held, however old it is.
+                        var retryAt = meta?.NextRatingAttemptAt;
+                        var heldForRetry = !string.IsNullOrEmpty(retryAt);
+
+                        // An abandoned attempt older than the rating sweep's window is history, not a queue:
+                        // counting it would raise a stuck-assessment alert for ever. A held task is never
+                        // abandoned, so the look-back never hides it.
+                        if (!heldForRetry && known && now - submittedAt > PendingWindow) continue;
 
                         pending++;
 
-                        // Held for the 15-minute automatic retry (a temporary provider error): waiting on
-                        // purpose, so it never counts toward the "assessments are not finishing" age.
-                        if (meta is not null && !string.IsNullOrEmpty(meta.NextRatingAttemptAt))
+                        // Waiting on purpose, so it never counts toward the "assessments are not finishing" age.
+                        if (heldForRetry)
                         {
                             waitingForRetry++;
-                            if (TryParse(meta.NextRatingAttemptAt, out var nextAt) && (nextRetry is null || nextAt < nextRetry))
+                            if (TryParse(retryAt, out var nextAt) && (nextRetry is null || nextAt < nextRetry))
                             {
                                 nextRetry = nextAt;
                             }
-                            var why = string.IsNullOrWhiteSpace(meta.LastRatingError) ? "unknown" : meta.LastRatingError!;
+                            var lastError = meta?.LastRatingError;
+                            var why = string.IsNullOrWhiteSpace(lastError) ? "unknown" : lastError!;
                             retryReasons[why] = retryReasons.TryGetValue(why, out var seen) ? seen + 1 : 1;
                             continue;
                         }
@@ -791,6 +800,11 @@ public sealed class PlacementOpsService(
                             ? Math.Round((ratedAt - submittedAt).TotalSeconds)
                             : null;
 
+                        var listenerModel = calls
+                            .Where(c => c.Step.StartsWith("Listener", StringComparison.Ordinal) && c.Succeeded)
+                            .Select(c => c.Model)
+                            .FirstOrDefault(m => !string.IsNullOrWhiteSpace(m));
+
                         traces.Add(new PlacementOpsAttemptTrace(
                             session.SessionId.Length > 8 ? session.SessionId[..8] : session.SessionId,
                             session.CreatedAt,
@@ -798,6 +812,7 @@ public sealed class PlacementOpsService(
                             taskId,
                             meta?.SubmittedAt,
                             outcome,
+                            listenerModel,
                             live is null ? null : live.Rater == "ai" ? (live.Model ?? "ai") : live.Rater,
                             seconds,
                             calls.Count(c => !c.Succeeded),

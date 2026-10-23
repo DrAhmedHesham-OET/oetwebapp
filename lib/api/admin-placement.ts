@@ -1011,6 +1011,8 @@ export interface PlacementOpsAttemptTrace {
   submittedAt: string | null;
   /** 'rated' | 'sent_to_person' | 'waiting' | 'pending'. */
   outcome: string;
+  /** The listener model that heard this Speaking recording (null for Writing, or before the call). */
+  listenerModel: string | null;
   /** The model that made the stored rating, or 'human' / 'pending_review'. */
   ratedBy: string | null;
   assessmentSeconds: number | null;
@@ -1215,6 +1217,7 @@ function toOpsTracking(row: ApiRecord): PlacementOpsTracking {
       taskRef: toText(trace.taskRef),
       submittedAt: toNullableString(trace.submittedAt),
       outcome: toText(trace.outcome),
+      listenerModel: toNullableString(trace.listenerModel),
       ratedBy: toNullableString(trace.ratedBy),
       assessmentSeconds: toNumberOrNull(trace.assessmentSeconds),
       failedCalls: toNumberOrNull(trace.failedCalls) ?? 0,

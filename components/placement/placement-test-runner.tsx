@@ -178,10 +178,12 @@ async function resolveResume(): Promise<ResumeOutcome> {
       writeStoredPlacementSession(active.session_id);
       return { kind: 'resume', state: active };
     }
-    // The server has no open attempt: it wins over a local key left behind.
+    // The server has no open attempt: it wins over a local key left behind. A key that pointed at an
+    // attempt the server no longer offers is reported as such (never silently treated as a new candidate).
     if (stored) {
       reportPlacementEvent({ type: 'resume_server_wins', sessionId: stored, code: 'no_active_session' });
       writeStoredPlacementSession(null);
+      return { kind: 'unavailable', reason: 'expired' };
     }
     return { kind: 'none' };
   } catch (error) {

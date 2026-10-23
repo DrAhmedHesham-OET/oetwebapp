@@ -301,14 +301,8 @@ public static partial class AdminRuntimeSettingsEndpoints
         if (TrySetPlain(d.BetaEmails, v => row.PlacementBetaEmails = v, "placement.betaEmails", changed)) { }
         if (TrySetNullableInt(d.RetentionDays, v => row.PlacementRetentionDays = v, "placement.retentionDays", changed,
                 min: PlacementSettings.MinRetentionDays, max: PlacementSettings.MaxRetentionDays)) { }
-        if (TrySetNullableBool(d.SecondRaterEnabled, v => row.PlacementSecondRaterEnabled = v, "placement.secondRaterEnabled", changed)) { }
-        if (d.SecondRaterModel is { Length: > 0 } model
-            && (model.Length > 64 || !System.Text.RegularExpressions.Regex.IsMatch(model.Trim(), @"^[A-Za-z0-9][A-Za-z0-9._\-]*$")))
-            throw new RuntimeSettingsValidationException("placement.secondRaterModel must be a model id such as glm-5.3-flash (letters, digits, dot, dash).");
-        if (TrySetPlain(d.SecondRaterModel?.Trim(), v => row.PlacementSecondRaterModel = v, "placement.secondRaterModel", changed)) { }
-        if (d.SecondRaterEffort is { Length: > 0 } effort && !PlacementSettings.SecondRaterEfforts.Contains(effort.Trim(), StringComparer.Ordinal))
-            throw new RuntimeSettingsValidationException("placement.secondRaterEffort must be low, high or max.");
-        if (TrySetPlain(d.SecondRaterEffort?.Trim(), v => row.PlacementSecondRaterEffort = v, "placement.secondRaterEffort", changed)) { }
+        // The second rater is a Placement tunable, so it is edited on Admin > Settings > All backend tunables
+        // (a value still present in the legacy columns is copied there by the conversion migration).
     }
 
     private static void ApplyCheckoutCom(RuntimeSettingsRow row, RuntimeSettingsCheckoutComUpdate? d,
