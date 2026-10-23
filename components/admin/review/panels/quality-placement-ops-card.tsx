@@ -565,8 +565,8 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
               </div>
               <p className="text-xs text-muted">
                 The listener is the first call of a Speaking task (MiMo V2.6 Flash, backup MiMo V2.5); the rater is DeepSeek V4.1 Flash;
-                the second rater (GLM-5.3 Flash) appears only when DeepSeek failed. The saved result appears once the candidate has opened
-                the finished result.
+                the second rater (GLM-5.3 Flash) appears only when DeepSeek failed. The result is saved automatically when the last Speaking
+                or Writing rating lands (the candidate is notified); until then it reads &quot;Not yet&quot;.
               </p>
             </div>
           ) : null}
