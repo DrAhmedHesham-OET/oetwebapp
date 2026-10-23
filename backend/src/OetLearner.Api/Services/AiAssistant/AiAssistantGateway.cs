@@ -334,7 +334,7 @@ public sealed class AiAssistantGateway(
             // "pages not shown" list), so this is only a ceiling. It was 12,000 characters, which cut
             // a PDF to its first few pages without telling the model, who then answered as though it
             // had read the lot.
-            const int MaxFoldedDocumentChars = 64_000;
+            var MaxFoldedDocumentChars = OetLearner.Api.Services.TunableConfig.Tunables.AiLeftAssistantFoldedDocumentMaxChars.Value;
             var excerpt = documentAttachment.Text.Length > MaxFoldedDocumentChars
                 ? documentAttachment.Text[..MaxFoldedDocumentChars] + "\n…[truncated]"
                 : documentAttachment.Text;

@@ -284,7 +284,7 @@ public sealed class WritingTaskModelAnswerService(
     internal static int MaxCompletionTokens => Tunables.WritingModelAnswerMaxTokens.Value;
     // Addendum Rev8 §14: repair only the failed rules, then re-run ALL
     // validators. One generation + up to three targeted repairs.
-    private const int MaxGenerationAttempts = 4;
+    private static int MaxGenerationAttempts => Tunables.WritingLeftModelAnswerMaxAttempts.Value;
 
     private static readonly JsonSerializerOptions ReportJson = new(JsonSerializerDefaults.Web);
 
@@ -366,7 +366,8 @@ public sealed class WritingTaskModelAnswerService(
             string? resolvedModel = null;
             string? rulebookVersion = null;
             var repairs = 0;
-            for (var attempt = 0; attempt < MaxGenerationAttempts; attempt++)
+            var maxAttempts = MaxGenerationAttempts; // read once so an admin change cannot land mid-loop
+            for (var attempt = 0; attempt < maxAttempts; attempt++)
             {
                 var userInput = attempt == 0 || letter is null || report is null
                     ? BuildGenerationInput(scenario, profession, taskSnapshot, caseNotesText)
@@ -378,7 +379,7 @@ public sealed class WritingTaskModelAnswerService(
                 var parsed = Parse(result.Completion);
                 if (parsed is null || string.IsNullOrWhiteSpace(parsed.ModelAnswerText))
                 {
-                    if (letter is null && attempt == MaxGenerationAttempts - 1)
+                    if (letter is null && attempt == maxAttempts - 1)
                     {
                         return Hold(row, "model_answer_unreadable");
                     }
@@ -1116,7 +1117,7 @@ public sealed class WritingTaskModelAnswerService(
     /// <see cref="OetLearner.Api.Services.Ai.AiOperationReplayPolicy.MaxReplayRoundsCeiling"/>,
     /// the system's own documented hard ceiling for this exact kind of bounded
     /// discriminator walk, rather than inventing a separate number.</summary>
-    private const int MaxDuplicateCompletedRetries = 10;
+    private static int MaxDuplicateCompletedRetries => Tunables.WritingLeftModelAnswerDuplicateRetries.Value;
 
     /// <summary>Rounds of rejoining a genuinely in-flight predecessor's own
     /// bounded ~4s wait (see <see cref="AiExecutionCoordinator.ResolveExistingAsync"/>)
@@ -1124,7 +1125,7 @@ public sealed class WritingTaskModelAnswerService(
     /// version-bump escape hatch. ~90 rounds x ~4s ≈ 6 minutes, comfortably
     /// past this feature's observed ~5-minute real generation time (13 Sep
     /// 2026 live evidence) so the SAME winner has time to actually finish.</summary>
-    private const int MaxInFlightWaitRounds = 90;
+    private static int MaxInFlightWaitRounds => Tunables.WritingLeftModelAnswerInFlightWaitRounds.Value;
 
     /// <summary>
     /// Root-cause fix (13 Sep 2026): <see cref="WritingTaskModelAnswer"/>

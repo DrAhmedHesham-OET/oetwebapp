@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using System.Text;
 
 namespace OetLearner.Api.Services.Speaking;
@@ -13,12 +14,12 @@ namespace OetLearner.Api.Services.Speaking;
 /// </summary>
 public static class SpeakingSimulationV11AudioSignalAnalyzer
 {
-    private const int MaxFramesToAnalyze = 1_000_000;
-    private const double ClippingSampleThreshold = 0.999;
-    private const double ClippingRatioThreshold = 0.01;
-    private const double NearSilenceRmsThreshold = 0.003;
-    private const double HighEnergyNoiseRmsThreshold = 0.65;
-    private const double HighEnergyNoiseZeroCrossingThreshold = 0.20;
+    private static int MaxFramesToAnalyze => Tunables.SpeakingLeftSignalMaxFrames.Value;
+    private static double ClippingSampleThreshold => Tunables.SpeakingLeftSignalClippingSample.Value;
+    private static double ClippingRatioThreshold => Tunables.SpeakingLeftSignalClippingRatio.Value;
+    private static double NearSilenceRmsThreshold => Tunables.SpeakingLeftSignalNearSilenceRms.Value;
+    private static double HighEnergyNoiseRmsThreshold => Tunables.SpeakingLeftSignalNoiseRms.Value;
+    private static double HighEnergyNoiseZeroCrossingThreshold => Tunables.SpeakingLeftSignalNoiseZeroCrossing.Value;
 
     public static SpeakingSimulationV11AudioSignalAnalysis Analyze(
         Stream stream,
@@ -97,7 +98,9 @@ public static class SpeakingSimulationV11AudioSignalAnalyzer
                 format.SampleRateHz, format.Channels);
         }
 
-        var stride = Math.Max(1L, (completeFrames + MaxFramesToAnalyze - 1) / MaxFramesToAnalyze);
+        var maxFrames = MaxFramesToAnalyze;
+        var clippingSample = ClippingSampleThreshold; // read once: the loop below runs per sample
+        var stride = Math.Max(1L, (completeFrames + maxFrames - 1) / maxFrames);
         var analyzedFrames = 0L;
         var sampleCount = 0L;
         var clippedSamples = 0L;
@@ -129,7 +132,7 @@ public static class SpeakingSimulationV11AudioSignalAnalyzer
                 sumSquares += value * value;
                 peak = Math.Max(peak, absolute);
 
-                if (absolute >= ClippingSampleThreshold)
+                if (absolute >= clippingSample)
                 {
                     clippedSamples++;
                     frameClipped = true;

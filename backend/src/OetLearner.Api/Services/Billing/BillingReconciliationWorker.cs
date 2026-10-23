@@ -131,7 +131,7 @@ public sealed class BillingReconciliationWorker(
                 if (!_enabled)
                 {
                     // Switched off: look again soon so turning it back on does not wait a whole interval.
-                    await Task.Delay(TimeSpan.FromMinutes(5), stoppingToken);
+                    await Task.Delay(TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftBillingReconOffRecheckMinutes.Value), stoppingToken);
                     continue;
                 }
 

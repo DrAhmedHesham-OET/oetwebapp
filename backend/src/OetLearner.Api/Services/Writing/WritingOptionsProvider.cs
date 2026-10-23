@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using OetLearner.Api.Data;
@@ -23,7 +24,7 @@ public sealed class WritingOptionsProvider(
 {
     private const string CacheKey = "writing-options:global";
     private const string SingletonId = "global";
-    private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(30);
+    private static TimeSpan CacheTtl => TimeSpan.FromSeconds(Tunables.WritingLeftOptionsCacheSeconds.Value);
 
     public async Task<WritingOptions> GetAsync(CancellationToken ct)
     {

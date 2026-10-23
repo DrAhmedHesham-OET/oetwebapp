@@ -51,8 +51,8 @@ public sealed class ReviewerPerformanceService(
     /// A change counts as "significant" at this size. Writing is on the 0-500 OET scaled score; Speaking is
     /// reported as the mean criterion band, so half a band is the comparable unit.
     /// </summary>
-    private const decimal WritingSignificantDelta = 25m;
-    private const decimal SpeakingSignificantDelta = 0.5m;
+    private static decimal WritingSignificantDelta => (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiLeftReviewerWritingSignificantDelta.Value;
+    private static decimal SpeakingSignificantDelta => (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiLeftReviewerSpeakingSignificantDelta.Value;
 
     public async Task<IReadOnlyList<ReviewerPerformance>> BuildAsync(
         DateTimeOffset? start, DateTimeOffset? end, CancellationToken ct)
@@ -67,7 +67,7 @@ public sealed class ReviewerPerformanceService(
             if (end is { } e) query = query.Where(r => r.CompletedAt < e);
 
             // Bounded like the rest of the dashboard: reviewer rows are small, but never unbounded.
-            var rows = await query.OrderByDescending(r => r.CompletedAt).Take(50_000).ToListAsync(ct);
+            var rows = await query.OrderByDescending(r => r.CompletedAt).Take(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftReviewerRowCap.Value).ToListAsync(ct);
 
             var fallbackSpend = await ApiFallbackSpendAsync(db, start, end, ct);
 

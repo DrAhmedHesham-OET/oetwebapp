@@ -45,7 +45,7 @@ public interface IWritingModerationService
 
 public sealed class WritingModerationService : IWritingModerationService
 {
-    public const int DefaultVarianceThreshold = 3;
+    public static int DefaultVarianceThreshold => OetLearner.Api.Services.TunableConfig.Tunables.WritingLeftModerationVarianceThreshold.Value;
 
     private readonly LearnerDbContext _db;
     private readonly ILogger<WritingModerationService> _logger;

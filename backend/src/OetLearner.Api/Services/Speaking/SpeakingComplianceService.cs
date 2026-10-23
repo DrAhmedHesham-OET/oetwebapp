@@ -7,6 +7,7 @@ using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.Settings;
 
 namespace OetLearner.Api.Services.Speaking;
 
@@ -28,7 +29,8 @@ public sealed class SpeakingComplianceService(
     IOptions<SpeakingComplianceOptions> options,
     ILogger<SpeakingComplianceService> logger,
     TimeProvider clock,
-    IRemoteSpeakingJoin? remoteJoin = null)
+    IRemoteSpeakingJoin? remoteJoin = null,
+    IRuntimeSettingsProvider? runtimeSettings = null)
 {
     private readonly SpeakingComplianceOptions _options = options.Value;
 
@@ -496,9 +498,11 @@ public sealed class SpeakingComplianceService(
     /// <see cref="SpeakingComplianceOptions"/> live.</summary>
     public TimeSpan DefaultRetentionFor(bool tutorReviewed)
     {
+        // The admin runtime setting (Speaking compliance) wins; the bound option is only the fallback.
+        var admin = runtimeSettings?.CurrentSnapshot?.Effective.SpeakingCompliance;
         var days = tutorReviewed
-            ? _options.RetentionDaysWhenTutorReviewed
-            : _options.RetentionDaysDefault;
+            ? admin?.RetentionDaysWhenTutorReviewed ?? _options.RetentionDaysWhenTutorReviewed
+            : admin?.RetentionDaysDefault ?? _options.RetentionDaysDefault;
 
         return TimeSpan.FromDays(Math.Max(1, days));
     }

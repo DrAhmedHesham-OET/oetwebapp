@@ -24,7 +24,7 @@ public sealed class ExperimentConversionWorker : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        try { await Task.Delay(TimeSpan.FromSeconds(90), stoppingToken); } catch { }
+        try { await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftExperimentStartDelaySeconds.Value), stoppingToken); } catch { }
 
         while (!stoppingToken.IsCancellationRequested)
         {

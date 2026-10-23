@@ -45,7 +45,7 @@ public sealed class PartitionMaintenanceWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        try { await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken); }
+        try { await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftPartitionStartDelaySeconds.Value), stoppingToken); }
         catch (TaskCanceledException) { return; }
 
         while (!stoppingToken.IsCancellationRequested)

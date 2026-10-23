@@ -61,7 +61,7 @@ public sealed class SafetyGuard : ISafetyGuard
 
     // Rate limiting: per-user mutation timestamps
     private static readonly ConcurrentDictionary<string, Queue<DateTimeOffset>> RateLimitState = new();
-    private const int MaxMutationsPerMinute = 10;
+    private static int MaxMutationsPerMinute => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolMaxMutationsPerMinute.Value;
 
     // Deployment lock flag (can be set externally)
     private static volatile bool _isDeploymentActive;

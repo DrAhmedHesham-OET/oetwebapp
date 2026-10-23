@@ -73,7 +73,7 @@ public sealed class WebSearchTool : IAiToolExecutor
     }
     """;
 
-    private const int DefaultMaxResults = 5;
+    private static int DefaultMaxResults => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolWebDefaultResults.Value;
 
     private readonly IWebSearchProvider _provider;
     private readonly ILogger<WebSearchTool> _logger;

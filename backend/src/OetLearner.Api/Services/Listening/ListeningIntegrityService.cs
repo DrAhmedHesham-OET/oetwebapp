@@ -656,7 +656,7 @@ public sealed class ListeningAuthoredVariantRemarkWorker(
     {
         try
         {
-            await Task.Delay(TimeSpan.FromMinutes(4), stoppingToken);
+            await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftListeningRemarkStartDelaySeconds.Value), stoppingToken);
             // Read after the start-up delay so the admin value (loaded within seconds of start) is the one that applies.
             if (!Tunables.ListeningAuthoredVariantRemarkEnabled.Value) return;
             await RunOnceAsync(stoppingToken);

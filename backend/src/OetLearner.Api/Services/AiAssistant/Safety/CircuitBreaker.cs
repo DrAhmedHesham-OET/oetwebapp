@@ -11,9 +11,9 @@ namespace OetLearner.Api.Services.AiAssistant.Safety;
 /// </summary>
 public sealed class CircuitBreaker : ICircuitBreaker
 {
-    private const int FailureThreshold = 5;
-    private const int SuccessProbesRequired = 3;
-    private static readonly TimeSpan HalfOpenDelay = TimeSpan.FromSeconds(60);
+    private static int FailureThreshold => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolBreakerFailures.Value;
+    private static int SuccessProbesRequired => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolBreakerProbes.Value;
+    private static TimeSpan HalfOpenDelay => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolBreakerHalfOpenSeconds.Value);
 
     private readonly ConcurrentDictionary<string, CircuitState> _states = new();
 

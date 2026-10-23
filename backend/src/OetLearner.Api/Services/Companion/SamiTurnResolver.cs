@@ -105,14 +105,14 @@ public sealed class SamiTurnResolver(
     /// <summary>The verified support address (the same constant the web app uses).</summary>
     internal const string SupportEmail = "support@oetwithdrhesham.co.uk";
 
-    private const int MaxDeterministicWords = 30;
-    private const int MaxLoggedWords = 25;
+    private static int MaxDeterministicWords => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftResolverMaxDeterministicWords.Value;
+    private static int MaxLoggedWords => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftResolverMaxLoggedWords.Value;
 
     /// <summary>
     /// A navigation or account question is short. Longer messages never reach the embedding or
     /// model stages: they are coaching or multi-part requests the model answers itself.
     /// </summary>
-    private const int MaxHybridWords = 18;
+    private static int MaxHybridWords => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftResolverMaxHybridWords.Value;
 
     /// <summary>
     /// Every answer key a deterministic intent may use. The self-check fails when a

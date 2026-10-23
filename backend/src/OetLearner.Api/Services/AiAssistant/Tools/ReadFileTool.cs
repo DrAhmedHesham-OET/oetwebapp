@@ -29,7 +29,7 @@ public sealed class ReadFileTool : IAiToolExecutor
 
     private static readonly string[] AllowedPrefixes = RepoRootResolver.AllowedPrefixes;
     private static readonly string[] BlockedSegments = RepoRootResolver.BlockedSegments;
-    private const int MaxLines = 500;
+    private static int MaxLines => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolReadMaxLines.Value;
 
     private readonly IConfiguration _configuration;
     private readonly ILogger<ReadFileTool> _logger;

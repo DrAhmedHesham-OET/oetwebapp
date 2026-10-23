@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
@@ -185,7 +186,7 @@ public sealed class WritingLearnerPathwayService(LearnerDbContext db, TimeProvid
             query = query.Where(r => string.Equals(r.Severity, severity.Trim(), StringComparison.OrdinalIgnoreCase));
         }
 
-        var since = clock.GetUtcNow().AddDays(-30);
+        var since = clock.GetUtcNow().AddDays(-Tunables.WritingLeftRecentLookbackDays.Value);
         // Project to an anonymous shape inside the SQL query (Npgsql can
         // translate that) then materialise into the record DTO on the client.
         // Constructing a positional record in the Select projection is not
@@ -364,7 +365,7 @@ public sealed class WritingLearnerPathwayService(LearnerDbContext db, TimeProvid
         var avg = scores.Count == 0 ? 0 : (int)Math.Round(scores.Average());
         var recentPassCount = scores.Take(3).Count(s => OetScoring.GradeWriting(s, profile.TargetCountry).Passed == true);
         var violations = await db.WritingRuleViolations.AsNoTracking()
-            .CountAsync(v => v.UserId == userId && v.GeneratedAt >= clock.GetUtcNow().AddDays(-21), ct);
+            .CountAsync(v => v.UserId == userId && v.GeneratedAt >= clock.GetUtcNow().AddDays(-Tunables.WritingLeftPathwayViolationDays.Value), ct);
         var readiness = Math.Clamp((int)Math.Round(avg / 5.0) - Math.Min(20, violations), 0, 100);
         // Mastery is gated on the country-aware Writing pass mark, not a fixed
         // scaled-400 readiness floor: a C+ country (e.g. US, pass 300/500)
@@ -396,7 +397,7 @@ public sealed class WritingLearnerPathwayService(LearnerDbContext db, TimeProvid
 
     private async Task<WeaknessSignal?> GetTopWeaknessAsync(string userId, CancellationToken ct)
     {
-        var since = clock.GetUtcNow().AddDays(-30);
+        var since = clock.GetUtcNow().AddDays(-Tunables.WritingLeftRecentLookbackDays.Value);
         var row = await db.WritingRuleViolations.AsNoTracking()
             .Where(v => v.UserId == userId && v.GeneratedAt >= since)
             .GroupBy(v => v.RuleId)

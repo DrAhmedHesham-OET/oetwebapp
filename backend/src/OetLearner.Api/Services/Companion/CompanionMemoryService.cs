@@ -132,7 +132,7 @@ public sealed class CompanionMemoryService(LearnerDbContext db, TimeProvider clo
                         && (m.Layer == CompanionMemoryLayers.Learning || m.Layer == CompanionMemoryLayers.Journey)
                         && m.ConfirmedAt != null)
             .OrderByDescending(m => m.RecordedAt)
-            .Take(24)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftMemoryPromptEntries.Value)
             .ToListAsync(ct);
         if (entries.Count == 0) return string.Empty;
 

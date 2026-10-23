@@ -42,7 +42,7 @@ public interface IWritingPdfService
 public sealed class WritingPdfService : IWritingPdfService
 {
     private const string WatermarkHmacConfigKey = "Watermark:HmacSecret";
-    private const int RateLimitPerDay = 10;
+    private static int RateLimitPerDay => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftWritingPdfDailyLimit.Value;
 
     private readonly LearnerDbContext _db;
     private readonly IConfiguration _config;

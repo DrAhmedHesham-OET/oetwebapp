@@ -131,7 +131,7 @@ public sealed class TypeSafeJudgmentClient(
     private const string EndpointPath = "v1/systemone";
     private const int RetryableStatusTooManyRequests = 429;
     private const int RetryableStatusOverloaded = 529;
-    private static readonly TimeSpan BaseBackoff = TimeSpan.FromMilliseconds(500);
+    private static TimeSpan BaseBackoff => TimeSpan.FromMilliseconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevBaseBackoffMs.Value);
     private const int MaxLoggedErrorBodyChars = 300;
 
     // ── Consecutive-failure circuit breaker (Phase-2 hardening) ─────────────

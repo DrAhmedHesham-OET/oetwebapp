@@ -22,7 +22,7 @@ public sealed class UsageForecastService : IUsageForecastService
     private readonly ILogger<UsageForecastService> _logger;
 
     // EMA smoothing factor (higher = more weight to recent days).
-    private const decimal EmaAlpha = 0.30m;
+    private static decimal EmaAlpha => (decimal)OetLearner.Api.Services.TunableConfig.Tunables.BillingLeftUsageForecastEmaAlpha.Value;
 
     public UsageForecastService(LearnerDbContext db, ILogger<UsageForecastService> logger)
     {
@@ -36,7 +36,7 @@ public sealed class UsageForecastService : IUsageForecastService
 
         var now = DateTimeOffset.UtcNow;
         var snapshotDate = DateOnly.FromDateTime(now.UtcDateTime);
-        var thirtyDaysAgo = now.AddDays(-30);
+        var thirtyDaysAgo = now.AddDays(-OetLearner.Api.Services.TunableConfig.Tunables.BillingLeftUsageForecastLookbackDays.Value);
 
         // Per-day call counts for the last 30 days. Materialize first; the
         // EF Core InMemory provider does not support GroupBy → typed-record
@@ -165,7 +165,7 @@ public sealed class UsageForecastService : IUsageForecastService
 
     public async Task<int> RollupAllUsersAsync(CancellationToken ct)
     {
-        var thirtyDaysAgo = DateTimeOffset.UtcNow.AddDays(-30);
+        var thirtyDaysAgo = DateTimeOffset.UtcNow.AddDays(-OetLearner.Api.Services.TunableConfig.Tunables.BillingLeftUsageForecastLookbackDays.Value);
         var activeUserIds = await _db.AiUsageRecords
             .Where(r => r.CreatedAt >= thirtyDaysAgo && r.UserId != null)
             .Select(r => r.UserId!)
@@ -203,7 +203,7 @@ public sealed class UsageForecastWorker : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        try { await Task.Delay(TimeSpan.FromSeconds(45), stoppingToken); } catch { }
+        try { await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftUsageForecastStartDelaySeconds.Value), stoppingToken); } catch { }
 
         while (!stoppingToken.IsCancellationRequested)
         {

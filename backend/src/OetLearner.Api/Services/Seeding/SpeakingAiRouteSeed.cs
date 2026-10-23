@@ -83,7 +83,7 @@ public sealed class SpeakingAiRouteSeedHostedService(
         // Brief delay so any concurrent migration pass completes first.
         try
         {
-            await Task.Delay(5000, ct);
+            await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftSeedStartupDelaySeconds.Value), ct);
         }
         catch (TaskCanceledException)
         {

@@ -314,13 +314,13 @@ public partial class LearnerService
         // LETTER / CARD counts (the field names are the storefront contract): writing_items /
         // speaking_items are already activity counts; every other source is a CREDIT count and is
         // converted, never shown raw as "letters".
-        static int ToActivities(int creditCount) => creditCount / AiGradingCreditCost.CreditsPerWritingOrSpeakingActivity;
+        static int ToActivities(int creditCount, string? subtest = null) => creditCount / AiGradingCreditCost.CreditsPerActivity(subtest);
         var writingCredits = extras.WritingItems
             ?? (extras.WritingCredits is { } writingOnly ? ToActivities(writingOnly) : x.LettersGranted);
         var speakingCredits = extras.SpeakingItems
-            ?? (extras.SpeakingCredits is { } speakingOnly ? ToActivities(speakingOnly) : x.SessionsGranted);
+            ?? (extras.SpeakingCredits is { } speakingOnly ? ToActivities(speakingOnly, "speaking") : x.SessionsGranted);
         if (group == "writing" && writingCredits == 0) writingCredits = ToActivities(credits);
-        if (group == "speaking" && speakingCredits == 0) speakingCredits = ToActivities(credits);
+        if (group == "speaking" && speakingCredits == 0) speakingCredits = ToActivities(credits, "speaking");
         // `credits` falls back to the Flexible pool for display, so the Shared line is derived apart
         // from it: Flexible credits must never be advertised as the universal Shared pool.
         var sharedCredits = extras.SharedCredits ?? (extras.FlexibleCredits is null ? x.GrantCredits : 0);

@@ -560,7 +560,7 @@ public sealed partial class PrivateSpeakingService
         var sessionTime = booking.SessionStartUtc.ToString("yyyy-MM-dd HH:mm 'UTC'");
         var cancellationMessage = fullRefund
             ? "Your private speaking session has been cancelled and a full refund/credit has been issued."
-            : "Your private speaking session has been cancelled. As this was 24 hours or less before the start time, a full refund is not available under the cancellation policy.";
+            : $"Your private speaking session has been cancelled. As this was {SpeakingBookingPolicy.CancellationWindowHours} hours or less before the start time, a full refund is not available under the cancellation policy.";
 
         await notificationService.CreateForLearnerAsync(
             NotificationEventKey.LearnerPrivateSpeakingCancelled,

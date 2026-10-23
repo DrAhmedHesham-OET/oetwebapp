@@ -29,7 +29,7 @@ public sealed record JevDevelopmentAdvisory(
 
 public static class JevWorkflowAdvisor
 {
-    private const int MaxDevelopmentInputChars = 20_000;
+    private static int MaxDevelopmentInputChars => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevDevelopmentMaxInputChars.Value;
     private static readonly IReadOnlyDictionary<string, string?> DevelopmentCriteria = new Dictionary<string, string?>
     {
         ["implement"] = "Add or change application behavior or configuration.",

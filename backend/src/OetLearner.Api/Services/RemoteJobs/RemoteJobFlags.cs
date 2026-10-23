@@ -48,10 +48,10 @@ public sealed class RemoteJobFlags(
     TimeProvider timeProvider,
     ILogger<RemoteJobFlags> logger) : IRemoteJobFlags
 {
-    internal static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(5);
+    internal static TimeSpan CacheTtl => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftRemoteFlagsCacheSeconds.Value);
 
     /// <summary>A snapshot older than this is not served when the database is unreachable (fail closed).</summary>
-    private static readonly TimeSpan MaxStale = TimeSpan.FromSeconds(60);
+    private static TimeSpan MaxStale => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftRemoteFlagsMaxStaleSeconds.Value);
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile RemoteFlagSnapshot _snapshot = RemoteFlagSnapshot.AllOff;

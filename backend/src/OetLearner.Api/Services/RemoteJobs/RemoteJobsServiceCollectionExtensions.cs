@@ -99,7 +99,7 @@ public sealed class RemoteJobFlagSeeder(
     {
         try
         {
-            await Task.Delay(TimeSpan.FromSeconds(25), stoppingToken);
+            await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftRemoteBootStartDelaySeconds.Value), stoppingToken);
             await using var scope = scopeFactory.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
             if (!db.Database.IsNpgsql()) return;

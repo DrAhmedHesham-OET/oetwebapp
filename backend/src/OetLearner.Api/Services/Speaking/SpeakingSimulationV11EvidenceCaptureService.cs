@@ -7,6 +7,7 @@ using OetLearner.Api.Configuration;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Speaking;
 
@@ -20,7 +21,7 @@ public sealed class SpeakingSimulationV11EvidenceCaptureService(
     ILogger<SpeakingSimulationV11EvidenceCaptureService> logger,
     IOptions<LiveVoiceOptions>? liveVoiceOptions = null)
 {
-    private const double MinimumAsrConfidence = 0.60;
+    private static double MinimumAsrConfidence => Tunables.SpeakingLeftEvidenceMinAsrConfidence.Value;
     private static readonly Regex FillerRegex = new(
         @"\b(?:um|uh|er|erm|you know)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -219,7 +220,7 @@ public sealed class SpeakingSimulationV11EvidenceCaptureService(
                     && previous.StartMs < source.EndMs;
                 var gapPause = previous is not null
                     && string.Equals(previous.Speaker, source.Speaker, StringComparison.OrdinalIgnoreCase)
-                    && source.StartMs - previous.EndMs >= 1000;
+                    && source.StartMs - previous.EndMs >= Tunables.SpeakingLeftEvidencePauseGapMs.Value;
                 var isCandidate = string.Equals(source.Speaker, "candidate", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(source.Speaker, "learner", StringComparison.OrdinalIgnoreCase);
                 var durationMs = Math.Max(0, source.EndMs - source.StartMs);
@@ -241,7 +242,7 @@ public sealed class SpeakingSimulationV11EvidenceCaptureService(
                         AsrProvider = transcript.Provider,
                         IsInterrupted = isCandidate && source.Interrupted,
                         IsOverlap = isOverlap,
-                        IsMonologue = isCandidate && durationMs >= 30_000,
+                        IsMonologue = isCandidate && durationMs >= Tunables.SpeakingLeftEvidenceMonologueMs.Value,
                         FillerCount = FillerRegex.Matches(source.Text).Count,
                         PauseCount = gapPause ? 1 : 0,
                         FalseStartCount = CountFalseStarts(source.Text),
@@ -378,7 +379,7 @@ public sealed class SpeakingSimulationV11EvidenceCaptureService(
         var card = await db.RolePlayCards
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == session.RolePlayCardId, ct);
-        var prepSeconds = card?.PrepTimeSeconds is > 0 ? card.PrepTimeSeconds : 180;
+        var prepSeconds = card?.PrepTimeSeconds is > 0 ? card.PrepTimeSeconds : Tunables.SpeakingExamDefaultPrepSeconds.Value;
         // The same capped time the live voice guards and the sweeper enforce.
         var rolePlaySeconds = SpeakingRolePlayLimits.EffectiveSeconds(card?.RolePlayTimeSeconds ?? 0, liveVoiceOptions?.Value);
         var prepDeadline = session.PrepStartedAt?.AddSeconds(prepSeconds);

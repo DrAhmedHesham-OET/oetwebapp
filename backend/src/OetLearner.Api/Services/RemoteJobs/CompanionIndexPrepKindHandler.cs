@@ -162,7 +162,7 @@ public static partial class CompanionIndexPrepValidator
 
             foreach (var chunk in r.Chunks)
             {
-                if (chunk.Text.Length is < 1 or > CompanionChunker.MaxChunkChars) return RemoteResultValidation.Invalid("A chunk text length is out of range.");
+                if (chunk.Text.Length < 1 || chunk.Text.Length > CompanionChunker.MaxChunkChars) return RemoteResultValidation.Invalid("A chunk text length is out of range.");
                 if (!HeadingPattern().IsMatch(chunk.Heading)) return RemoteResultValidation.Invalid("A chunk heading is invalid.");
                 if (chunk.PageNumber < 1 || chunk.PageNumber > Math.Max(1, r.PageCount)) return RemoteResultValidation.Invalid("A chunk page number is out of range.");
             }

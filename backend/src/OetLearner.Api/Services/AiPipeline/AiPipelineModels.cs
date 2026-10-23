@@ -55,7 +55,7 @@ public static class AiPipelineEffort
 {
     /// <summary>The proven-working depth (owner directive 2026-10-10) and the fallback the Claude Max
     /// sidecar uses when the configured effort answers nothing.</summary>
-    public const string Default = "high";
+    public static string Default => OetLearner.Api.Services.TunableConfig.Tunables.AiGradingEffortFallback.Value;
 
     public static readonly IReadOnlyList<string> Allowed = ["low", "medium", "high", "xhigh", "max"];
 

@@ -61,7 +61,7 @@ public interface IPracticeSelectionService
 
 public sealed class PracticeSelectionService(LearnerDbContext db) : IPracticeSelectionService
 {
-    private const int SeenRecentlyDays = 14;
+    private static int SeenRecentlyDays => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftReadingSeenRecentlyDays.Value;
 
     // ═══════════════════════════════════════════════════════════════════════
     // SelectQuestionsForDrillAsync  — spec §8.2 adaptive algorithm

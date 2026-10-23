@@ -169,7 +169,8 @@ public sealed class CompanionSupportKnowledgeIndexer(
         // Writing and Speaking packages are SOLD as letters/cards but GRANTED as credits (master catalogue
         // §1): Writing Starter is 3 letters, which the ledger grants as 3 x CreditsPerWritingOrSpeakingActivity.
         const int writingStarterLetters = 3;
-        var perActivity = AiGradingCreditCost.CreditsPerWritingOrSpeakingActivity;
+        var perActivity = AiGradingCreditCost.CreditsPerWritingActivity;
+        var perSpeaking = AiGradingCreditCost.CreditsPerSpeakingActivity;
         static string CreditsText(int count) => $"{count} credit{(count == 1 ? string.Empty : "s")}";
 
         var credits = new StringBuilder();
@@ -179,13 +180,13 @@ public sealed class CompanionSupportKnowledgeIndexer(
             "from the answer key; each paper uses one credit from the Reading, Listening or " +
             "Shared balance when it is started, and the marking itself carries no extra charge. The current costs are:");
         credits.AppendLine($"- One Writing letter assessment: {CreditsText(perActivity)}.");
-        credits.AppendLine($"- One Speaking role-play card assessment: {CreditsText(perActivity)}.");
+        credits.AppendLine($"- One Speaking role-play card assessment: {CreditsText(perSpeaking)}.");
         credits.AppendLine(
-            $"- A full two-card Speaking exam: {CreditsText(AiGradingCreditCost.SpeakingExam * perActivity)} " +
-            $"({AiGradingCreditCost.SpeakingExam} cards at {CreditsText(perActivity)} each), because each card is charged " +
+            $"- A full two-card Speaking exam: {CreditsText(AiGradingCreditCost.SpeakingExam * perSpeaking)} " +
+            $"({AiGradingCreditCost.SpeakingExam} cards at {CreditsText(perSpeaking)} each), because each card is charged " +
             "as it is revealed.");
-        credits.AppendLine($"- One Reading paper: {CreditsText(AiGradingCreditCost.ReadingExam)}.");
-        credits.AppendLine($"- One Listening paper: {CreditsText(AiGradingCreditCost.ListeningExam)}.");
+        credits.AppendLine($"- One Reading paper: {CreditsText(AiGradingCreditCost.SharedCreditsPerReadingExam)}.");
+        credits.AppendLine($"- One Listening paper: {CreditsText(AiGradingCreditCost.SharedCreditsPerListeningExam)}.");
         credits.AppendLine(
             "Letters and cards are not the same unit as credits. Writing and Speaking packages are sold as a number of " +
             $"letters or cards but granted as credits at {perActivity} per letter or card: the Writing Starter package is " +

@@ -138,22 +138,23 @@ public static class WritingPriorityQueueSelfCheck
             () =>
             {
                 var submitted = now.AddHours(-2);
-                var hold = WritingGradeTimings.ResultReleaseWindow == TimeSpan.FromMinutes(15);
+                var window = WritingGradeTimings.ResultReleaseWindow;
+                var hold = true;
                 var details = new List<string>();
                 var ok = hold;
                 foreach (var lane in new[] { WritingGradePriority.PriorityLane, WritingGradePriority.NormalLane })
                 {
                     // Describe has no lane input at all: priority can never shorten the window.
                     var early = WritingResultRelease.Describe(
-                        WritingSubmissionStatuses.Graded, submitted, unrestricted: false, now: submitted.AddMinutes(14).AddSeconds(59));
+                        WritingSubmissionStatuses.Graded, submitted, unrestricted: false, now: submitted + window - TimeSpan.FromSeconds(1));
                     var due = WritingResultRelease.Describe(
-                        WritingSubmissionStatuses.Graded, submitted, unrestricted: false, now: submitted.AddMinutes(15));
+                        WritingSubmissionStatuses.Graded, submitted, unrestricted: false, now: submitted + window);
                     var laneOk = early.State == WritingResultRelease.Held && due.State == WritingResultRelease.Released;
                     ok &= laneOk;
-                    details.Add($"{lane}: +14:59 {early.State}, +15:00 {due.State}");
+                    details.Add($"{lane}: 1 s before the window {early.State}, at the window {due.State}");
                 }
 
-                return (ok, (hold ? "window 15 min; " : "window is NOT 15 min; ") + string.Join("; ", details));
+                return (ok, $"window {window.TotalMinutes:0.##} min (admin setting); " + string.Join("; ", details));
             });
 
         results.Add(await GateCaseAsync(ct));

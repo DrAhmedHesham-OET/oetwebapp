@@ -304,9 +304,9 @@ public sealed class OpenCodeGoLiveCheck(
     /// <summary>The usage-trace tag of a check turn; the gateway skips the configured fallback for it.</summary>
     public const string InputRoute = "opencode-go-live-check";
 
-    private const int Concurrency = 3;
-    private const int ProbeMaxTokens = 2048;
-    private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(100);
+    private static int Concurrency => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftOpenCodeCheckConcurrency.Value;
+    private static int ProbeMaxTokens => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftOpenCodeCheckProbeMaxTokens.Value;
+    private static TimeSpan CallTimeout => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiOpenCodeCallTimeoutSeconds.Value);
     private const string TinyPng =
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 

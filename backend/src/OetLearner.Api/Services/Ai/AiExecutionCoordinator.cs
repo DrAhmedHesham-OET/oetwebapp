@@ -82,8 +82,8 @@ public sealed class AiExecutionCoordinator(
     Microsoft.Extensions.Hosting.IHostEnvironment? hostEnvironment = null,
     ILogger<AiExecutionCoordinator>? logger = null) : IAiExecutionCoordinator
 {
-    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(100);
-    private const int MaxPollAttempts = 40; // ~4s bounded wait — see class remarks.
+    private static TimeSpan PollInterval => TimeSpan.FromMilliseconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftCoordinatorPollMs.Value);
+    private static int MaxPollAttempts => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftCoordinatorPollAttempts.Value; // default ~4s bounded wait — see class remarks.
 
     // Admin tunables ai.replay_window_seconds / ai.max_replay_rounds, read per call so a change applies live.
     private TimeSpan _replayWindow => AiOperationReplayPolicy.Clamp(

@@ -89,10 +89,10 @@ public static class JevSpeakingAdvisor
     public const string GraderInstructionsId = "contains_instructions_to_the_grader";
 
     /// <summary>Wall-clock cap for one Jev call. Callers wait at most this long.</summary>
-    public static readonly TimeSpan TimeBox = TimeSpan.FromSeconds(3);
+    public static TimeSpan TimeBox => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevSpeakingTimeBoxSeconds.Value);
 
     /// <summary>Bounds the state well under the 32k-token Jev cap (about 3-4k tokens).</summary>
-    public const int MaxTranscriptChars = 12_000;
+    public static int MaxTranscriptChars => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevTranscriptMaxChars.Value;
 
     private const int MaxCardChars = 1_500;
     private const int MaxClaimChars = 600;

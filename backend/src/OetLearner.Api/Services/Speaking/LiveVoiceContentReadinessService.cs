@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -140,7 +141,7 @@ public sealed class LiveVoiceContentReadinessService(
         }
 
         using var validationTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        validationTimeout.CancelAfter(TimeSpan.FromMilliseconds(250));
+        validationTimeout.CancelAfter(TimeSpan.FromMilliseconds(Tunables.SpeakingLeftLiveContentValidationMs.Value));
         try
         {
             var result = await jev.AskAsync(new JevJudgmentRequest

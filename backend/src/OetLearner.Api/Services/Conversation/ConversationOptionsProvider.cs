@@ -39,7 +39,7 @@ public sealed class ConversationOptionsProvider(
     IDataProtectionProvider dp) : IConversationOptionsProvider
 {
     private const string CacheKey = "conversation:effective-options:v1";
-    private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(30);
+    private static TimeSpan CacheTtl => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftConversationOptionsCacheSeconds.Value);
     private readonly IDataProtector _protector = dp.CreateProtector("ConversationOptions.Secret.v1");
     private readonly ConcurrentDictionary<long, Lazy<Task<ConversationOptions>>> _loads = new();
     private ConversationOptions _current = Clone(baseOptions.Value);

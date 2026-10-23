@@ -39,7 +39,7 @@ public sealed class SpeakingModerationService(
     /// absolute delta between the two human markers' projected scaled scores is
     /// within this band the case auto-finalizes on the per-criterion average;
     /// otherwise it escalates to senior moderation.</summary>
-    public const int DefaultVarianceThreshold = 30;
+    public static int DefaultVarianceThreshold => OetLearner.Api.Services.TunableConfig.Tunables.SpeakingLeftModerationVarianceThreshold.Value;
 
     private static readonly string[] AllowedReasons = ["tutor_request", "wide_divergence", "dispute"];
 

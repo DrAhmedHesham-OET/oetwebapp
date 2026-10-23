@@ -29,13 +29,13 @@ public static class CompanionChunker
     /// Longest page kept whole. Beyond this the page is split, because a single chunk larger
     /// than the retriever's per-source verbatim cap can only ever be returned truncated.
     /// </summary>
-    public const int MaxChunkChars = 1100;
+    public static int MaxChunkChars => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftChunkMaxChars.Value;
 
     /// <summary>
     /// Pages shorter than this are merged forward. A PDF of mostly slide titles otherwise
     /// produces hundreds of two-word chunks that match everything weakly.
     /// </summary>
-    public const int MinChunkChars = 200;
+    public static int MinChunkChars => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftChunkMinChars.Value;
 
     /// <summary>
     /// One chunk per page, merging pages too short to stand alone and splitting pages too long

@@ -116,7 +116,9 @@ public sealed class CookieBackedAuthCsrfGuard(
         AddConfiguredOrigin(origins, platform.PublicWebBaseUrl);
         AddConfiguredOrigin(origins, platform.PublicApiBaseUrl);
 
-        var configuredCors = configuration["Cors:AllowedOriginsCsv"];
+        // Admin tunable security.cors_allowed_origins wins when set; blank keeps the deployment value.
+        var corsFromAdmin = OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftCorsAllowedOrigins.Value;
+        var configuredCors = string.IsNullOrWhiteSpace(corsFromAdmin) ? configuration["Cors:AllowedOriginsCsv"] : corsFromAdmin;
         if (!string.IsNullOrWhiteSpace(configuredCors))
         {
             foreach (var rawOrigin in configuredCors.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))

@@ -625,7 +625,7 @@ public sealed class AiCostBreakdownService(
         var mints = await db.SpeakingPatientTurns.AsNoTracking()
             .Where(t => t.Role == LiveVoiceService.LiveVoiceSessionRole && t.CreatedAt >= since && (windowEnd == null || t.CreatedAt < windowEnd))
             .OrderBy(t => t.CreatedAt)
-            .Take(20000)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftLiveSessionRowCap.Value)
             .Select(t => new { t.SessionId, t.Text, t.CreatedAt })
             .ToListAsync(ct);
         var lastTurns = await db.SpeakingPatientTurns.AsNoTracking()
@@ -637,7 +637,7 @@ public sealed class AiCostBreakdownService(
         var usageRows = await db.SpeakingPatientTurns.AsNoTracking()
             .Where(t => t.Role == LiveVoiceService.LiveVoiceUsageRole && t.CreatedAt >= since && (windowEnd == null || t.CreatedAt < windowEnd))
             .OrderBy(t => t.CreatedAt)
-            .Take(20000)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftLiveSessionRowCap.Value)
             .Select(t => new { t.SessionId, t.Text, t.ResponseJson })
             .ToListAsync(ct);
 
@@ -1045,7 +1045,7 @@ public sealed class AiCostBreakdownService(
                     m => m.SessionId,
                     s => s.Id,
                     (m, s) => new { m.SessionId, s.UserId, m.CreatedAt })
-                .Take(20000)
+                .Take(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftLiveSessionRowCap.Value)
                 .ToListAsync(ct);
             var ownerBySession = owners
                 .GroupBy(o => o.SessionId, StringComparer.Ordinal)

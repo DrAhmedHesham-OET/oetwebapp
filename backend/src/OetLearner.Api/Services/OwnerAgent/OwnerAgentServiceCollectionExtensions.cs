@@ -71,7 +71,7 @@ public static class OwnerAgentServiceCollectionExtensions
                 ?? "unknown";
             return RateLimitPartition.GetFixedWindowLimiter($"owner-agent-hub-{key}", _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 600,
+                PermitLimit = OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftOwnerHubPerMin.Value, // admin tunable security.rl_owner_hub_per_min, read per new window
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
             });

@@ -39,7 +39,7 @@ public sealed class JevCompanionReranker(
     /// <summary>Hard cap on reranked candidates per call: every candidate is
     /// one parallel question over shared state, so this bounds context and
     /// tokens. Candidates beyond the cap keep their hybrid ordering.</summary>
-    public const int MaxCandidatesPerCall = 16;
+    public static int MaxCandidatesPerCall => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevRerankMaxCandidates.Value;
 
     /// <summary>Per-candidate text truncation — the judgment is "does this
     /// chunk bear on the query", which the head of the chunk answers.</summary>

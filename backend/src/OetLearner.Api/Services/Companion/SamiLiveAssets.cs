@@ -103,9 +103,9 @@ public sealed record SamiLiveAssetInfo(
 /// <summary>In-memory asset store of this process (a restart empties it; assets are cheap to regenerate).</summary>
 public sealed class SamiLiveAssetStore
 {
-    private const int MaxAssets = 60;
-    private const long MaxTotalBytes = 160L * 1024 * 1024;
-    private const int MaxAssetBytes = 20 * 1024 * 1024;
+    private static int MaxAssets => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftLiveAssetsMaxCount.Value;
+    private static long MaxTotalBytes => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftLiveAssetsMaxTotalMb.Value * 1024L * 1024L;
+    private static int MaxAssetBytes => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftLiveAssetsMaxAssetMb.Value * 1024 * 1024;
 
     private readonly object gate = new();
     private readonly List<SamiLiveAsset> items = new();

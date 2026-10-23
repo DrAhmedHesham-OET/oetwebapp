@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
@@ -310,7 +311,7 @@ public sealed class SpeakingCanonicalAssessmentService(
             await MarkOperationAsync(
                 ticket.OperationId,
                 expired ? AiOperationState.FailedTerminal : AiOperationState.RetryScheduled,
-                expired ? null : clock.GetUtcNow().AddMinutes(1),
+                expired ? null : clock.GetUtcNow().AddMinutes(Tunables.SpeakingLeftTranscriptRetryMinutes.Value),
                 ct);
             throw;
         }
@@ -399,7 +400,7 @@ public sealed class SpeakingCanonicalAssessmentService(
             await MarkOperationAsync(
                 ticket.OperationId,
                 expired ? AiOperationState.FailedTerminal : AiOperationState.RetryScheduled,
-                expired ? null : clock.GetUtcNow().AddMinutes(1),
+                expired ? null : clock.GetUtcNow().AddMinutes(Tunables.SpeakingLeftTranscriptRetryMinutes.Value),
                 ct);
             throw;
         }

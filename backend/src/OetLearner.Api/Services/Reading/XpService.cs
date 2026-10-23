@@ -42,10 +42,10 @@ public interface IXpService
 // ── XP amount constants (spec §14.2) ─────────────────────────────────────────
 public static class XpAmounts
 {
-    public const int PerQuestionAnswered  = 10;
-    public const int PerCorrectAnswer     = 25;
-    public const int PerLessonCompleted   = 100;
-    public const int PerMockCompleted     = 250;
+    public static int PerQuestionAnswered => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftReadingXpPerQuestion.Value;
+    public static int PerCorrectAnswer => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftReadingXpPerCorrect.Value;
+    public static int PerLessonCompleted => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftReadingXpPerLesson.Value;
+    public static int PerMockCompleted => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftReadingXpPerMock.Value;
 }
 
 public sealed class XpService(LearnerDbContext db) : IXpService

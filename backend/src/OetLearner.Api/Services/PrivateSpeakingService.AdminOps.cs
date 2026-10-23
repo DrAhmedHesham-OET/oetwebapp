@@ -315,7 +315,7 @@ public sealed partial class PrivateSpeakingService
 
         var now = timeProvider.GetUtcNow();
         if (!SpeakingBookingPolicy.FullRefundEligible(booking.SessionStartUtc, now))
-            return (false, "A full refund is available only when cancellation is made more than 24 hours before the scheduled start time.");
+            return (false, $"A full refund is available only when cancellation is made more than {SpeakingBookingPolicy.CancellationWindowHours} hours before the scheduled start time.");
         if (amountMinorUnits.HasValue && amountMinorUnits.Value != booking.PriceMinorUnits)
             return (false, "Only a full refund is permitted by the Speaking booking policy.");
 

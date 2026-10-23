@@ -936,7 +936,7 @@ public sealed class ManualPaymentService : IManualPaymentService
 internal static class ManualPaymentProof
 {
     /// <summary>Upper bound on proof file size — mirrors the media upload cap.</summary>
-    internal const long MaxProofBytes = 10L * 1024 * 1024;
+    internal static long MaxProofBytes => OetLearner.Api.Services.TunableConfig.Tunables.BillingLeftManualProofMaxMb.Value * 1024L * 1024L;
 
     /// <summary>Detect the content type of a proof file from its leading bytes.
     /// Returns <c>application/octet-stream</c> when the header matches no allowed

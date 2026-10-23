@@ -1,3 +1,5 @@
+using OetLearner.Api.Services.TunableConfig;
+
 namespace OetLearner.Api.Services.Writing;
 
 /// <summary>
@@ -17,7 +19,7 @@ public static class WritingGradeTimings
     /// (<see cref="WritingGradeChainOptions.ReviewLeaseMarginSeconds"/>), so a slow primary can starve
     /// the review into a hold, but a live review can never be reclaimed from under itself.
     /// </summary>
-    public static readonly TimeSpan StaleClaimLease = TimeSpan.FromMinutes(25);
+    public static TimeSpan StaleClaimLease => TimeSpan.FromMinutes(Tunables.WritingLeftStaleClaimLeaseMinutes.Value);
 
     /// <summary>
     /// Deliberate result-release window (owner handoff, 6 Oct 2026): a normal candidate's
@@ -26,5 +28,5 @@ public static class WritingGradeTimings
     /// already-persisted <c>SubmittedAt</c>, so refresh, app close and device restart can never
     /// reset it. See <see cref="WritingResultRelease"/>.
     /// </summary>
-    public static readonly TimeSpan ResultReleaseWindow = TimeSpan.FromMinutes(15);
+    public static TimeSpan ResultReleaseWindow => TimeSpan.FromMinutes(Tunables.WritingLeftResultReleaseWindowMinutes.Value);
 }

@@ -490,7 +490,7 @@ public sealed class AiPipelineOverviewService(
         var rows = await q
             .Where(t => t.CreatedAt >= effectiveStart)
             .OrderByDescending(t => t.CreatedAt)
-            .Take(20000)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftLiveSessionRowCap.Value)
             .Select(t => new { t.SessionId, t.Text })
             .ToListAsync(ct);
 

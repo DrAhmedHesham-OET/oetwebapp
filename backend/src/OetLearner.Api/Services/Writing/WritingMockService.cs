@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OetLearner.Api.Contracts;
@@ -51,8 +52,8 @@ public sealed class WritingMockService(
     IWritingAttemptEventService? attemptEvents = null,
     IServiceScopeFactory? scopeFactory = null) : IWritingMockService
 {
-    private const int ReadingPhaseSeconds = 5 * 60;
-    private const int WritingPhaseSeconds = 40 * 60;
+    private static int ReadingPhaseSeconds => Tunables.WritingLeftMockReadingSeconds.Value;
+    private static int WritingPhaseSeconds => Tunables.WritingLeftMockWritingSeconds.Value;
     // ModelUsed of a grade a tutor authored from scratch (WritingTutorReviewService.ApplyTutorGradeAsync).
     private const string HumanTutorModel = "human_tutor";
 

@@ -28,7 +28,7 @@ public sealed class SearchCodebaseTool : IAiToolExecutor
 
     private static readonly string[] AllowedPrefixes = RepoRootResolver.AllowedPrefixes;
     private static readonly string[] BlockedSegments = RepoRootResolver.BlockedSegments;
-    private const int DefaultMaxResults = 20;
+    private static int DefaultMaxResults => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolSearchDefaultResults.Value;
     private const int AbsoluteMaxResults = 50;
     private const int ContextLines = 2;
 

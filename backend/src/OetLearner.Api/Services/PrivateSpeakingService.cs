@@ -16,6 +16,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Entitlements;
 using OetLearner.Api.Services.Speaking;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services;
 
@@ -35,12 +36,13 @@ public sealed partial class PrivateSpeakingService(
     // supplies the registered gateway. null is treated as "available".
     ILiveKitGateway? liveKitGateway = null)
 {
-    private const double CalibrationRedDriftThreshold100 = 40.0;
+    private static double CalibrationRedDriftThreshold100 => Tunables.SpeakingLeftTutorCalibrationRedDrift.Value;
     private const string CalibrationOverrideAction = "tutor_calibration_override";
-    private const int PdfCancellationWindowHours = 24;
-    private const string PdfReminderOffsetsHoursJson = "[24, 1, 0.25]";
-    private const string PdfReminderOffsetsMinutesJson = "[1440, 60, 15]";
-    private const string PdfCancellationPolicyText = "You may cancel your Speaking session with a full refund if the cancellation is made more than 24 hours before the scheduled start time. If you cancel 24 hours or less before the session, a full refund is not available.";
+    // The PDF values are the DEFAULTS of the admin tunables (speaking.booking_*); the admin value wins.
+    private static int PdfCancellationWindowHours => SpeakingBookingPolicy.CancellationWindowHours;
+    private static string PdfReminderOffsetsHoursJson => SpeakingBookingPolicy.ReminderOffsetsHoursJson();
+    private static string PdfReminderOffsetsMinutesJson => SpeakingBookingPolicy.ReminderOffsetsMinutesJson();
+    private static string PdfCancellationPolicyText => SpeakingBookingPolicy.CancellationPolicyText();
     private const string PdfBookingPolicyText = "You may reschedule your Speaking session any time before it starts, subject to an alternative slot currently available in the tutor calendar.";
 
     // ── Live tutor room availability (B9) ───────────────────────────────
@@ -280,10 +282,10 @@ public sealed partial class PrivateSpeakingService(
     /// <summary>Grace period (minutes) after a session's scheduled end before the
     /// sweep is allowed to flag a non-attending booking as a no-show. Gives late
     /// joiners and webhook-delivery lag room before the booking is forfeited.</summary>
-    private const int NoShowGraceMinutes = 15;
+    private static int NoShowGraceMinutes => Tunables.SpeakingLeftBookingNoShowGraceMinutes.Value;
 
     /// <summary>Maximum bookings processed per sweep pass, to bound DB/notification work.</summary>
-    private const int NoShowSweepBatchCap = 500;
+    private static int NoShowSweepBatchCap => Tunables.SpeakingLeftBookingNoShowSweepBatch.Value;
 
     // ── Private Helpers ─────────────────────────────────────────────────
 

@@ -271,7 +271,7 @@ public sealed class CompanionContextResolver(
     /// any real sitting, short enough that an abandoned row does not lock the
     /// companion out forever.
     /// </summary>
-    private static readonly TimeSpan MaxLiveAttemptAge = TimeSpan.FromHours(8);
+    private static TimeSpan MaxLiveAttemptAge => TimeSpan.FromHours(OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftLiveAttemptMaxAgeHours.Value);
 
     /// <summary>False for a blank or unrecognised profession: the placeholder Medicine is then never used as the
     /// learner's profession (<see cref="CompanionTurnContext.ProfessionConfirmed"/>).</summary>
@@ -305,8 +305,8 @@ public sealed class CompanionContextResolver(
 
     /// <summary>F-095 bounds. A selection longer than this is truncated, not refused:
     /// the learner selected it and the companion can still explain the part shown.</summary>
-    internal const int MaxSelectionChars = 2000;
-    internal const int MaxSelectionAnchorChars = 200;
+    internal static int MaxSelectionChars => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftContextMaxSelectionChars.Value;
+    internal static int MaxSelectionAnchorChars => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftContextMaxAnchorChars.Value;
 
     private static string? ClampSelection(string? value, int max)
     {

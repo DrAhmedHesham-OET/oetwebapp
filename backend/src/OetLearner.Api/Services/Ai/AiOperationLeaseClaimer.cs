@@ -35,7 +35,7 @@ public sealed record AiLeasedOperation(string Id, AiOperationState State, string
 
 public sealed class AiOperationLeaseClaimer : IAiOperationLeaseClaimer
 {
-    internal const int DefaultBatchSize = 10;
+    internal static int DefaultBatchSize => OetLearner.Api.Services.TunableConfig.Tunables.AiOperationClaimBatchSize.Value;
 
     internal static string PostgresClaimSql => """
         WITH candidate AS (

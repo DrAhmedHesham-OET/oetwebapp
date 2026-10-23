@@ -41,7 +41,7 @@ public static class AiControlPlaneProblemMapper
     /// <summary>Advertised backoff for a call that lost the race to a still
     /// in-flight twin. Matches the coordinator's bounded ~4s wait: by the time
     /// the client comes back, the winner has almost always finished.</summary>
-    public const int InFlightRetryAfterSeconds = 5;
+    public static int InFlightRetryAfterSeconds => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftInFlightRetryAfterSeconds.Value;
 
     /// <summary>Returns null when <paramref name="exception"/> is not an AI
     /// control-plane exception, so the caller falls through to its existing

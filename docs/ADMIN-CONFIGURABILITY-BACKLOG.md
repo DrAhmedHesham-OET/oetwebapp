@@ -15,7 +15,27 @@ config/env read and delete its line from the baseline in the same commit. Mark a
 Already done: Claude Max retry (switch, model, effort, accounts, token budget, exclusions) and Reading reasoning batch (switch,
 accounts, model, effort, parallelism, pass size, minutes per pass): Admin > Settings > AI Gateway.
 
-## Owner decisions needed before moving to admin (do not convert silently)
+## Status (23 Oct 2026): converted
+
+Mechanism: `Services/TunableConfig/Tunables.*.cs` (one registry, table `AdminTunables`, page Admin > Settings > All backend tunables, live in about 20 s,
+startup-bound values load through `TunableBootstrap.Preload` and say 'restart needed'). About 1,120 tunables are declared; every audited area below is DONE
+except the 'Left in code on purpose' list. Owner decisions taken 23 Oct 2026: token request-parameter fields stay (everything configurable); the previously held
+items (WR-09 release window, WR-10 unrestricted accounts, CS-05 extraction budget, SP-10 evidence/calibration gates, SP-11 booking policy) are now tunables;
+AI credit prices: the admin AiCreditCosts table wins (in-code numbers are only the default for a missing/disabled/zero row); AI-26 seeder no longer overwrites
+the admin's Anthropic model list.
+
+Left in code on purpose (not tunables): secrets, tokens, keys, connection strings, file paths, internal service URLs (WritingAi sidecar URLs, OwnerAgent BaseUrl),
+infrastructure (OET_RUN_MODE, DOTNET_*, TESSDATA_PREFIX, CODEBASE_INDEX_ROOT), ids (DeviceAttestation project/package/team/bundle), seed-only env (ZAI__*),
+OetScoring pass marks and scoring formulas, rulebook/clinical rules, the 180-day access ceiling, exam structure constants, security invariants (SSRF logic,
+token signing, anti-extraction detectors), provider-required request parameters inside diagnostics, the Mistral OCR model pin (owner rule), and
+the two fixed 2026 owner-schedule dates (retired seeds). The remaining entries in scripts/admin/admin-configurable-baseline.json are exactly these plus
+sections already backed by RuntimeSettings, and four startup values that keep the deployment value as their built-in default (CORS origins, proxy,
+Swagger, Sentry release/profiles).
+
+Known follow-ups: AiAssistant circuit-breaker/backup-retention Runtime Settings fields are not read by the code (separate tunables exist; decide whether to remove the old fields);
+`speaking.exam_full` credit price is informational (the ledger charges per card); `AiFeatureRouteResolver` documentation defaults read the Codex model at type init.
+
+## Owner decisions (resolved 23 Oct 2026: all now tunables or admin-table driven, see Status above)
 
 WR-09 15-minute Writing result-release window; WR-10 five unrestricted Writing accounts ("immutable on purpose");
 CS-05 Sami anti-extraction budget; SP-10 Speaking evidence/calibration gates (scoring-class?); SP-11 PDF-mandated booking policy;

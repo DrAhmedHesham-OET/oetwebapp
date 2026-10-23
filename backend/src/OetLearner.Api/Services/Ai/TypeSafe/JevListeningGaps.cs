@@ -72,11 +72,11 @@ public static class JevListeningGaps
     public const string VerdictIncorrect = "incorrect";
 
     /// <summary>Wall-clock cap for the one Jev call.</summary>
-    public static readonly TimeSpan TimeBox = TimeSpan.FromSeconds(3);
+    public static TimeSpan TimeBox => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevListeningGapTimeBoxSeconds.Value);
 
     /// <summary>Part A is at most 24 gaps; more than this is unexpected, so the
     /// advisory declines and the existing path runs.</summary>
-    public const int MaxGapsPerCall = 30;
+    public static int MaxGapsPerCall => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevListeningMaxGaps.Value;
 
     private const int MaxAnswerChars = 200;
     private const int MaxRationaleChars = 500;

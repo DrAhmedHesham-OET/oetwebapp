@@ -241,13 +241,13 @@ public sealed record AiPackageCreditSnapshot(
         WritingUnlimited || FundableWritingOrSpeakingActivities(WritingOnlyCredits, FlexibleCredits, SharedCredits) >= 1;
 
     public bool HasSpeakingActivity =>
-        SpeakingUnlimited || FundableWritingOrSpeakingActivities(SpeakingOnlyCredits, FlexibleCredits, SharedCredits) >= 1;
+        SpeakingUnlimited || FundableWritingOrSpeakingActivities(SpeakingOnlyCredits, FlexibleCredits, SharedCredits, "speaking") >= 1;
 
     public int AvailableWritingActivities =>
         WritingUnlimited ? int.MaxValue : FundableWritingOrSpeakingActivities(WritingOnlyCredits, FlexibleCredits, SharedCredits);
 
     public int AvailableSpeakingActivities =>
-        SpeakingUnlimited ? int.MaxValue : FundableWritingOrSpeakingActivities(SpeakingOnlyCredits, FlexibleCredits, SharedCredits);
+        SpeakingUnlimited ? int.MaxValue : FundableWritingOrSpeakingActivities(SpeakingOnlyCredits, FlexibleCredits, SharedCredits, "speaking");
 
     /// <summary>
     /// Complete Writing/Speaking activities fundable from raw ACCOUNT-level pool
@@ -258,9 +258,9 @@ public sealed record AiPackageCreditSnapshot(
     /// whole activities of its own — Shared never pairs with a dedicated/Flexible
     /// remainder, and a stranded dedicated/Flexible credit never blocks Shared.
     /// </summary>
-    public static int FundableWritingOrSpeakingActivities(int dedicated, int flexible, int shared)
+    public static int FundableWritingOrSpeakingActivities(int dedicated, int flexible, int shared, string? subtest = null)
     {
-        var units = AiGradingCreditCost.CreditsPerWritingOrSpeakingActivity;
+        var units = AiGradingCreditCost.CreditsPerActivity(subtest);
         return Math.Max(0, dedicated + flexible) / units + Math.Max(0, shared) / units;
     }
 
@@ -269,8 +269,8 @@ public sealed record AiPackageCreditSnapshot(
     /// fund; the remainder must come from Shared (see
     /// <see cref="FundableWritingOrSpeakingActivities"/>).
     /// </summary>
-    public static int PoolFundedWritingOrSpeakingActivities(int dedicated, int flexible, int activities)
-        => Math.Min(activities, Math.Max(0, dedicated + flexible) / AiGradingCreditCost.CreditsPerWritingOrSpeakingActivity);
+    public static int PoolFundedWritingOrSpeakingActivities(int dedicated, int flexible, int activities, string? subtest = null)
+        => Math.Min(activities, Math.Max(0, dedicated + flexible) / AiGradingCreditCost.CreditsPerActivity(subtest));
 }
 
 /// <summary>

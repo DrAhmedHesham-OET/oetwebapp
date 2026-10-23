@@ -4,6 +4,7 @@ using OetLearner.Api.Configuration;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.Settings;
 
 namespace OetLearner.Api.Services.Speaking;
 
@@ -24,7 +25,8 @@ public sealed class SpeakingSessionRecordingService(
     IOptions<SpeakingComplianceOptions> complianceOptions,
     ILogger<SpeakingSessionRecordingService> logger,
     IOptions<StorageOptions>? storageOptions = null,
-    IOptions<LiveVoiceOptions>? liveVoiceOptions = null)
+    IOptions<LiveVoiceOptions>? liveVoiceOptions = null,
+    IRuntimeSettingsProvider? runtimeSettings = null)
 {
     private static readonly Dictionary<string, string> ExtensionByMime = new(StringComparer.Ordinal)
     {
@@ -131,7 +133,10 @@ public sealed class SpeakingSessionRecordingService(
         }
 
         var now = DateTimeOffset.UtcNow;
-        var retentionDays = Math.Max(1, complianceOptions.Value.RetentionDaysDefault);
+        // The admin runtime setting (Speaking compliance) wins; the bound option is only the fallback.
+        var retentionDays = Math.Max(1, runtimeSettings is null
+            ? complianceOptions.Value.RetentionDaysDefault
+            : (await runtimeSettings.GetAsync(ct)).SpeakingCompliance.RetentionDaysDefault);
         // The declared length is client-supplied and nothing decodes the audio here, so it is only
         // trusted up to the longest a role-play plus its flush window can be.
         var longestPossible = SpeakingRolePlayLimits.CeilingSeconds(voiceOptions)

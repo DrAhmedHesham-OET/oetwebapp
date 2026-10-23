@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -31,7 +32,7 @@ public static class LiveVoicePatientIdentityResolver
     /// <summary>45 and over: the older voice of the pair.</summary>
     public const string Older = "older";
 
-    private const int OlderFromAge = 45;
+    private static int OlderFromAge => Tunables.SpeakingLeftPatientOlderFromAge.Value;
     private static readonly string[] MaleNames = ["James", "Jack"];
     private static readonly string[] FemaleNames = ["Anne", "Sarah"];
 

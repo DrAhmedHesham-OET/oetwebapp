@@ -74,10 +74,10 @@ public interface ICompanionRetriever
     /// Maximum characters of any single source reproduced in one turn. The
     /// companion teaches the rule; it does not reprint the rulebook.
     /// </summary>
-    private const int MaxVerbatimCharsPerSource = 1200;
+    private static int MaxVerbatimCharsPerSource => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftVerbatimCharsPerTurn.Value;
 
     /// <summary>Maximum chunks drawn from one source in a single turn.</summary>
-    private const int MaxChunksPerSource = 3;
+    private static int MaxChunksPerSource => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftVerbatimChunksPerTurn.Value;
 
     public async Task<CompanionRetrievalResult> RetrieveAsync(
         string query,

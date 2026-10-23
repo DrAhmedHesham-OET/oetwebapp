@@ -45,7 +45,7 @@ public sealed class AuthDataRetentionWorker(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Wait a minute after startup so we don't collide with migrations / warm-up.
-        try { await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken); }
+        try { await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftAuthRetentionStartDelaySeconds.Value), stoppingToken); }
         catch (TaskCanceledException) { return; }
 
         while (!stoppingToken.IsCancellationRequested)

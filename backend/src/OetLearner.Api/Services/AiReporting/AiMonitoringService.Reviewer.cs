@@ -36,7 +36,7 @@ public sealed partial class AiMonitoringService
             .Where(r => ReviewerCodes.Contains(r.FeatureCode) && r.CreatedAt >= start && r.CreatedAt < end
                 && r.Outcome != AiCallOutcome.Cancelled && r.ProviderId != null)
             .OrderByDescending(r => r.CreatedAt)
-            .Take(50_000)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftReviewerRowCap.Value)
             .Select(r => new ReviewRow(
                 r.CreatedAt, r.FeatureCode, r.ProviderId!, r.PromptTokens, r.CompletionTokens,
                 (r.CacheWriteTokens ?? 0) + (r.CacheReadTokens ?? 0), r.Outcome, r.RetryCount, r.AttemptNumber))
@@ -88,7 +88,7 @@ public sealed partial class AiMonitoringService
         var abnormal = rows
             .Where(IsAbnormal)
             .OrderByDescending(r => r.Total)
-            .Take(10)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftMonitorAbnormalShown.Value)
             .Select(r => new ReviewerAbnormalReview(r.At, r.ProviderId, r.FeatureCode, r.PromptTokens + (long)r.CacheTokens, r.CompletionTokens))
             .ToList();
 
@@ -110,7 +110,7 @@ public sealed partial class AiMonitoringService
                 .Where(r => ReviewerCodes.Contains(r.FeatureCode) && r.CreatedAt >= baselineStart && r.CreatedAt < start
                     && r.Outcome == AiCallOutcome.Success)
                 .Select(r => new { r.FeatureCode, Total = (long)r.PromptTokens + r.CompletionTokens + (r.CacheWriteTokens ?? 0) + (r.CacheReadTokens ?? 0) })
-                .Take(50_000)
+                .Take(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftReviewerRowCap.Value)
                 .ToListAsync(ct);
             foreach (var type in ReviewerCodes)
             {

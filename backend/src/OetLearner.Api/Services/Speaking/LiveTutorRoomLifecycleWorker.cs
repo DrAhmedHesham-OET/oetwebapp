@@ -57,7 +57,7 @@ public sealed class LiveTutorRoomLifecycleWorker(
                 && b.SessionStartUtc >= now - ProvisionLookback
                 && b.SessionStartUtc <= now + ProvisionLookahead)
             .OrderBy(b => b.SessionStartUtc)
-            .Take(250)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftTutorRoomBatch.Value)
             .ToListAsync(ct);
 
         var provisioned = 0;

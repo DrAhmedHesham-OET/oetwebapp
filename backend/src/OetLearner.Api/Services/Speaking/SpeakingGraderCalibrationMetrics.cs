@@ -1,3 +1,5 @@
+using OetLearner.Api.Services.TunableConfig;
+
 namespace OetLearner.Api.Services.Speaking;
 
 /// <summary>An expert's mark of one performance: the ground truth the AI grader is compared with.</summary>
@@ -129,24 +131,24 @@ public static class SpeakingGraderCalibrationMetrics
     /// SpeakingGraderCalibrationMetricsTests pins every value.</summary>
     public static class Thresholds
     {
-        public const double LinguisticMae = 0.75;
-        public const double LinguisticBias = 0.5;
-        public const double LinguisticAdjacent = 0.90;
-        public const double ClinicalMae = 0.5;
-        public const double ClinicalBias = 0.35;
-        public const double ClinicalExact = 0.60;
-        public const double AudioIntelligibilityMae = 0.75;
-        public const double ScaledMae = 30;
-        public const double ScaledBias = 15;
-        public const double ScaledWithin40 = 0.80;
-        public const double GradeExact = 0.70;
-        public const double GradeAdjacent = 0.95;
-        public const double PassAgreement = 0.85;
-        public const double FalsePass = 0.10;
-        public const double CriterionRepeat = 0.80;
-        public const double ScaledWithin20 = 0.90;
-        public const double PassStable = 0.95;
-        public const int MinimumRepeats = 2;
+        public static double LinguisticMae => Tunables.SpeakingLeftCalLinguisticMae.Value;
+        public static double LinguisticBias => Tunables.SpeakingLeftCalLinguisticBias.Value;
+        public static double LinguisticAdjacent => Tunables.SpeakingLeftCalLinguisticAdjacent.Value;
+        public static double ClinicalMae => Tunables.SpeakingLeftCalClinicalMae.Value;
+        public static double ClinicalBias => Tunables.SpeakingLeftCalClinicalBias.Value;
+        public static double ClinicalExact => Tunables.SpeakingLeftCalClinicalExact.Value;
+        public static double AudioIntelligibilityMae => Tunables.SpeakingLeftCalAudioIntelligibilityMae.Value;
+        public static double ScaledMae => Tunables.SpeakingLeftCalScaledMae.Value;
+        public static double ScaledBias => Tunables.SpeakingLeftCalScaledBias.Value;
+        public static double ScaledWithin40 => Tunables.SpeakingLeftCalScaledWithin40.Value;
+        public static double GradeExact => Tunables.SpeakingLeftCalGradeExact.Value;
+        public static double GradeAdjacent => Tunables.SpeakingLeftCalGradeAdjacent.Value;
+        public static double PassAgreement => Tunables.SpeakingLeftCalPassAgreement.Value;
+        public static double FalsePass => Tunables.SpeakingLeftCalFalsePass.Value;
+        public static double CriterionRepeat => Tunables.SpeakingLeftCalCriterionRepeat.Value;
+        public static double ScaledWithin20 => Tunables.SpeakingLeftCalScaledWithin20.Value;
+        public static double PassStable => Tunables.SpeakingLeftCalPassStable.Value;
+        public static int MinimumRepeats => Tunables.SpeakingLeftCalMinimumRepeats.Value;
     }
 
     private static readonly string[] GradeLetters = ["A", "B", "C+", "C", "D", "E"];

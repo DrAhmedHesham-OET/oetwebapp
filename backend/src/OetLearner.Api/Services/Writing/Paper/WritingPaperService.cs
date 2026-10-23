@@ -8,6 +8,7 @@ using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.FreeSamples;
 using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing.Paper;
 
@@ -94,8 +95,8 @@ public sealed class WritingPaperService(
             CreditsPerAssessment: CreditsPerAssessment,
             RemainingAssessments: entitlement.Allowed ? entitlement.Remaining : 0,
             Unlimited: unlimited,
-            ReadingSeconds: 300,
-            WritingSeconds: 2400,
+            ReadingSeconds: Tunables.WritingLeftPaperDefaultReadingSeconds.Value,
+            WritingSeconds: Tunables.WritingLeftPaperDefaultWritingSeconds.Value,
             UploadSeconds: settings.UploadSeconds,
             MaxPages: settings.MaxPages,
             MaxTotalBytes: settings.MaxTotalBytes,
@@ -158,8 +159,8 @@ public sealed class WritingPaperService(
             ExamMode = "paper",
             Status = WritingPaperStatuses.InProgress,
             ReadingStartedAt = now,
-            ReadingSeconds = scenario.ReadingTimeSeconds > 0 ? scenario.ReadingTimeSeconds : 300,
-            WritingSeconds = scenario.WritingTimeSeconds > 0 ? scenario.WritingTimeSeconds : 2400,
+            ReadingSeconds = scenario.ReadingTimeSeconds > 0 ? scenario.ReadingTimeSeconds : Tunables.WritingLeftPaperDefaultReadingSeconds.Value,
+            WritingSeconds = scenario.WritingTimeSeconds > 0 ? scenario.WritingTimeSeconds : Tunables.WritingLeftPaperDefaultWritingSeconds.Value,
             UploadSeconds = settings.UploadSeconds,
             CreatedAt = now,
             UpdatedAt = now,
@@ -988,10 +989,10 @@ public sealed class WritingPaperService(
         {
             var longEdge = Math.Max(w, h);
             var shortEdge = Math.Min(w, h);
-            if (longEdge < 800 || shortEdge < 500) return ("retake", RetakeMessage);
-            if (longEdge < 1200) return ("warn", "This photo is small. Move closer so every handwritten line is clear.");
+            if (longEdge < Tunables.WritingLeftPaperPhotoRetakeLongEdge.Value || shortEdge < Tunables.WritingLeftPaperPhotoRetakeShortEdge.Value) return ("retake", RetakeMessage);
+            if (longEdge < Tunables.WritingLeftPaperPhotoWarnLongEdge.Value) return ("warn", "This photo is small. Move closer so every handwritten line is clear.");
         }
-        if (bytes < 10 * 1024) return ("retake", "This page looks empty or too small. Please photograph the full handwritten page.");
+        if (bytes < Tunables.WritingLeftPaperPhotoMinKb.Value * 1024) return ("retake", "This page looks empty or too small. Please photograph the full handwritten page.");
         if (string.Equals(clientQuality, "warn", StringComparison.OrdinalIgnoreCase))
         {
             return ("warn", "Use good lighting. Make sure the full page and every handwritten line are visible.");

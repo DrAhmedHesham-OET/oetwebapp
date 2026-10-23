@@ -254,7 +254,7 @@ public sealed class ListeningExplanationService(
                     HeldPromptVersion,
                     approvedRationale.Id,
                     question.Version.ToString(),
-                    ttl: AiOperationReplayPolicy.DefaultReplayWindow,
+                    ttl: TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningExplanationHeldSeconds.Value),
                     CancellationToken.None);
             }
 

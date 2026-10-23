@@ -34,7 +34,7 @@ public sealed partial class AiMonitoringService
                     || (r.FeatureCode.StartsWith("companion.") && r.ProviderId == OpenCodeProvider))
                 && r.CreatedAt >= start && r.CreatedAt < end && r.Outcome != AiCallOutcome.Cancelled)
             .OrderByDescending(r => r.CreatedAt)
-            .Take(100_000)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftMonitorUsageRowCap.Value)
             .Select(r => new SamiRow(
                 r.UserId, r.CreatedAt, r.ProviderId, r.Model, r.Outcome, r.ErrorCode, r.LatencyMs, r.PromptTokens,
                 r.CompletionTokens, r.CalculatedCostUsd ?? r.CostEstimateUsd,

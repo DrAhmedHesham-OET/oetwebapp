@@ -75,7 +75,7 @@ public sealed class SamiWordingCache(
 {
     private static TimeSpan MemoryTtl => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SamiWordingCacheMinutes.Value);
     private static int MemoryLimit => OetLearner.Api.Services.TunableConfig.Tunables.SamiWordingCacheEntries.Value;
-    private const int MaxWordingChars = 300;
+    private static int MaxWordingChars => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftWordingMaxChars.Value;
 
     private sealed record Hot(SamiCachedWording? Value, DateTimeOffset At);
 

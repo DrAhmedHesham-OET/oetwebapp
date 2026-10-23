@@ -178,7 +178,8 @@ public sealed class GitTool : IAiToolExecutor
                         return new AiToolExecutionResult(AiToolOutcome.RbacDenied, null,
                             "invalid_file_argument", $"File path '{file}' cannot start with '-'.");
                     }
-                    await RunGitRawAsync($"add -- \"{file.Replace("\"", "\\\"")}\"", ct);
+                    var quotedFile = file.Replace("\"", "\\\"");
+                    await RunGitRawAsync($"add -- \"{quotedFile}\"", ct);
                 }
             }
         }
@@ -208,7 +209,7 @@ public sealed class GitTool : IAiToolExecutor
         var (exitCode, stdout, stderr) = await RunGitRawAsync(gitArgs, ct);
 
         // Truncate for safety
-        const int maxLen = 8000;
+        var maxLen = OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolGitOutputMaxChars.Value;
         if (stdout.Length > maxLen) stdout = stdout[..maxLen] + "\n... [truncated]";
         if (stderr.Length > maxLen) stderr = stderr[..maxLen] + "\n... [truncated]";
 

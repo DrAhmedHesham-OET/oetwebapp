@@ -37,7 +37,7 @@ public sealed class CompanionProgressNotificationService(
     NotificationService notifications,
     TimeProvider clock) : ICompanionProgressNotificationService
 {
-    private const int MaxLearnersPerPass = 300;
+    private static int MaxLearnersPerPass => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftProgressNotifyMaxLearners.Value;
 
     public async Task<int> DispatchAsync(CancellationToken ct)
     {

@@ -64,7 +64,7 @@ public sealed class ReadingVocabularyService(
     ILogger<ReadingVocabularyService>? logger = null)
     : IReadingVocabularyService
 {
-    private const int DailyReviewCap = 30;
+    private static int DailyReviewCap => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftReadingVocabDailyReviewCap.Value;
     private static readonly ConcurrentDictionary<string, Task<VocabularyWord>> Inflight
         = new(StringComparer.Ordinal);
 

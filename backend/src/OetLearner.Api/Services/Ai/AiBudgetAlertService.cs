@@ -20,7 +20,19 @@ public sealed class AiBudgetAlertService(
     IServiceScopeFactory scopeFactory,
     ILogger<AiBudgetAlertService> logger) : IAiBudgetAlertService
 {
-    public static readonly int[] Ladder = [50, 75, 90, 100];
+    public static int[] Ladder
+    {
+        get
+        {
+            var parsed = OetLearner.Api.Services.TunableConfig.Tunables.AiLeftBudgetAlertLadderPct.Value
+                .Select(s => int.TryParse(s, out var pct) && pct is > 0 and <= 1000 ? pct : 0)
+                .Where(pct => pct > 0)
+                .Distinct()
+                .OrderBy(pct => pct)
+                .ToArray();
+            return parsed.Length > 0 ? parsed : new[] { 50, 75, 90, 100 };
+        }
+    }
 
     public async Task EvaluateAfterCommitAsync(
         string scope,

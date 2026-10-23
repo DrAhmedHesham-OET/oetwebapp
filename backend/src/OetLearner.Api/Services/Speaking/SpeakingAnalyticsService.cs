@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -39,7 +40,7 @@ public sealed class SpeakingAnalyticsService(
         var key = $"{CachePrefix}learner:{userId}";
         if (cache.TryGetValue(key, out object? cached) && cached is not null) return cached;
 
-        var since = DateTimeOffset.UtcNow.AddDays(-30);
+        var since = DateTimeOffset.UtcNow.AddDays(-Tunables.SpeakingLeftAnalyticsMonthDays.Value);
 
         // Pull learner sessions + their AI assessments + transcripts.
         var sessions = await db.SpeakingSessions
@@ -202,8 +203,8 @@ public sealed class SpeakingAnalyticsService(
             q = q.Where(s => profUserIds.Contains(s.UserId));
         }
 
-        var since7d = DateTimeOffset.UtcNow.AddDays(-7);
-        var since30d = DateTimeOffset.UtcNow.AddDays(-30);
+        var since7d = DateTimeOffset.UtcNow.AddDays(-Tunables.SpeakingLeftAnalyticsWeekDays.Value);
+        var since30d = DateTimeOffset.UtcNow.AddDays(-Tunables.SpeakingLeftAnalyticsMonthDays.Value);
 
         var sessions = await q.Where(s => s.CreatedAt >= since30d).ToListAsync(ct);
         var sessionIds = sessions.Select(s => s.Id).ToList();

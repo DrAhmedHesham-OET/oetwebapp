@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using OetLearner.Api.Services.Settings;
 
 namespace OetLearner.Api.Services.Writing.Crons;
@@ -39,7 +40,7 @@ public abstract class WritingCronBase(
             var cronsEnabled = (await settingsProvider.GetAsync(stoppingToken)).Writing.CronsEnabled;
             if (!cronsEnabled)
             {
-                try { await Task.Delay(TimeSpan.FromMinutes(5), stoppingToken); }
+                try { await Task.Delay(TimeSpan.FromMinutes(Tunables.WritingLeftCronIdleCheckMinutes.Value), stoppingToken); }
                 catch (OperationCanceledException) { return; }
                 continue;
             }

@@ -71,7 +71,7 @@ public sealed class BackupService : IBackupService
     public async Task<List<FileBackupInfo>> ListBackupsAsync(string? userId, int take, CancellationToken ct)
     {
         // Auto-cleanup: remove backups older than 30 days
-        var cutoff = DateTimeOffset.UtcNow.AddDays(-30);
+        var cutoff = DateTimeOffset.UtcNow.AddDays(-OetLearner.Api.Services.TunableConfig.Tunables.AiLeftBackupCleanupDays.Value);
         var expired = await _db.Set<AiFileBackup>()
             .Where(b => b.CreatedAt < cutoff)
             .ToListAsync(ct);

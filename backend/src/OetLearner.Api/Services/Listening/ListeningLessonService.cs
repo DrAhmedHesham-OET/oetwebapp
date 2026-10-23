@@ -91,7 +91,7 @@ public sealed record LessonProgressUpdate(
 public sealed class ListeningLessonService(LearnerDbContext db) : IListeningLessonService
 {
     /// <summary>Minimum quiz score (out of 5) to count the lesson as completed.</summary>
-    private const int QuizPassThreshold = 4;
+    private static int QuizPassThreshold => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningLessonQuizPassScore.Value;
 
     // ── ListAsync ────────────────────────────────────────────────────────────
 

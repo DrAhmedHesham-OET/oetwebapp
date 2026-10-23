@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
@@ -29,8 +30,8 @@ public sealed class WritingAttemptEventService(
     LearnerDbContext db,
     ILogger<WritingAttemptEventService> logger) : IWritingAttemptEventService
 {
-    private const int MaxBatch = 50;
-    private const int MaxPayloadChars = 4096;
+    private static int MaxBatch => Tunables.WritingLeftAttemptEventMaxBatch.Value;
+    private static int MaxPayloadChars => Tunables.WritingLeftAttemptEventMaxPayloadChars.Value;
 
     private static readonly HashSet<string> AllowedEventTypes = new(StringComparer.Ordinal)
     {

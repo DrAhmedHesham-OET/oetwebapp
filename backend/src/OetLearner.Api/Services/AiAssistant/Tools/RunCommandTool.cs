@@ -29,7 +29,7 @@ public sealed class RunCommandTool : IAiToolExecutor
     """;
 
     private const int MaxTimeoutSeconds = 120;
-    private const int DefaultTimeoutSeconds = 60;
+    private static int DefaultTimeoutSeconds => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolCommandDefaultTimeoutSeconds.Value;
 
     /// <summary>
     /// Allowlist of commands. Only exact matches (or prefix matches for parameterized commands) are allowed.
@@ -115,7 +115,7 @@ public sealed class RunCommandTool : IAiToolExecutor
             await _circuitBreaker.RecordSuccessAsync(Code, ct);
 
             // Truncate output to avoid massive payloads
-            const int maxOutputLen = 8000;
+            var maxOutputLen = OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolCommandOutputMaxChars.Value;
             if (stdout.Length > maxOutputLen) stdout = stdout[..maxOutputLen] + "\n... [truncated]";
             if (stderr.Length > maxOutputLen) stderr = stderr[..maxOutputLen] + "\n... [truncated]";
 
@@ -165,10 +165,11 @@ public sealed class RunCommandTool : IAiToolExecutor
         string command, string? workingDirectory, int timeoutSeconds, CancellationToken ct)
     {
         var isWindows = OperatingSystem.IsWindows();
+        var escapedCommand = command.Replace("\"", "\\\"");
         var psi = new ProcessStartInfo
         {
             FileName = isWindows ? "cmd.exe" : "/bin/sh",
-            Arguments = isWindows ? $"/c {command}" : $"-c \"{command.Replace("\"", "\\\"")}\"",
+            Arguments = isWindows ? $"/c {command}" : $"-c \"{escapedCommand}\"",
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,

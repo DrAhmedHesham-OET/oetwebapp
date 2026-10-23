@@ -233,7 +233,7 @@ public sealed class FxRateRefreshWorker : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        try { await Task.Delay(TimeSpan.FromSeconds(60), stoppingToken); } catch { }
+        try { await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftFxStartDelaySeconds.Value), stoppingToken); } catch { }
 
         while (!stoppingToken.IsCancellationRequested)
         {

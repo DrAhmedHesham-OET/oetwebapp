@@ -14,7 +14,7 @@ public sealed class WritingDailyPlanCron(
     IRuntimeSettingsProvider settingsProvider,
     ILogger<WritingDailyPlanCron> logger) : WritingCronBase(scopeFactory, clock, settingsProvider, logger)
 {
-    protected override TimeSpan Interval => TimeSpan.FromHours(1);
+    protected override TimeSpan Interval => TimeSpan.FromMinutes(Tunables.WritingLeftCronIntervalMinutes.Value);
 
     protected override async Task RunOnceAsync(CancellationToken ct)
     {
@@ -43,7 +43,7 @@ public sealed class WritingReadinessCron(
     IRuntimeSettingsProvider settingsProvider,
     ILogger<WritingReadinessCron> logger) : WritingCronBase(scopeFactory, clock, settingsProvider, logger)
 {
-    protected override TimeSpan Interval => TimeSpan.FromHours(1);
+    protected override TimeSpan Interval => TimeSpan.FromMinutes(Tunables.WritingLeftCronIntervalMinutes.Value);
 
     protected override async Task RunOnceAsync(CancellationToken ct)
     {
@@ -127,7 +127,7 @@ public sealed class WritingAnalyticsAggregationCron(
     IRuntimeSettingsProvider settingsProvider,
     ILogger<WritingAnalyticsAggregationCron> logger) : WritingCronBase(scopeFactory, clock, settingsProvider, logger)
 {
-    protected override TimeSpan Interval => TimeSpan.FromHours(1);
+    protected override TimeSpan Interval => TimeSpan.FromMinutes(Tunables.WritingLeftCronIntervalMinutes.Value);
 
     protected override async Task RunOnceAsync(CancellationToken ct)
     {
@@ -183,7 +183,7 @@ public sealed class WritingDraftCleanupCron(
     IRuntimeSettingsProvider settingsProvider,
     ILogger<WritingDraftCleanupCron> logger) : WritingCronBase(scopeFactory, clock, settingsProvider, logger)
 {
-    protected override TimeSpan Interval => TimeSpan.FromHours(1);
+    protected override TimeSpan Interval => TimeSpan.FromMinutes(Tunables.WritingLeftCronIntervalMinutes.Value);
 
     protected override async Task RunOnceAsync(CancellationToken ct)
     {

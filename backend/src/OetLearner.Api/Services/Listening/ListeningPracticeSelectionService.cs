@@ -70,7 +70,7 @@ public interface IListeningPracticeSelectionService
 public sealed class ListeningPracticeSelectionService(LearnerDbContext db)
     : IListeningPracticeSelectionService
 {
-    private const int SeenRecentlyDays = 14;
+    private static int SeenRecentlyDays => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningSeenRecentlyDays.Value;
     private const decimal DefaultSkillScore = 5m;
 
     // Canonical accent code mapping — pathway side uses {british,australian,us,

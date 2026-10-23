@@ -28,8 +28,8 @@ public sealed class QueryDatabaseTool : IAiToolExecutor
     }
     """;
 
-    private const int MaxRows = 100;
-    private const int TimeoutSeconds = 15;
+    private static int MaxRows => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolQueryMaxRows.Value;
+    private static int TimeoutSeconds => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolQueryTimeoutSeconds.Value;
 
     /// <summary>
     /// SQL keywords that indicate mutation/DDL. These are blocked unconditionally.

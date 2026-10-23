@@ -77,10 +77,10 @@ public sealed class CodexAccessTokenStore(
     internal const string MetaFlagPrefix = "codex_token_meta.";
 
     /// <summary>The state turns "expiring" this many days before the token runs out.</summary>
-    public const int ExpiringSoonDays = 14;
+    public static int ExpiringSoonDays => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftCodexTokenExpiringSoonDays.Value;
 
-    private static readonly TimeSpan FallbackWriteGap = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan ServedWriteGap = TimeSpan.FromMinutes(5);
+    private static TimeSpan FallbackWriteGap => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftCodexTokenFallbackWriteGapMinutes.Value);
+    private static TimeSpan ServedWriteGap => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftCodexTokenServedWriteGapMinutes.Value);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly IDataProtector _protector = dataProtection.CreateProtector(ProtectorPurpose);

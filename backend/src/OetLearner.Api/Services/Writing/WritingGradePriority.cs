@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Entitlements;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -52,7 +53,7 @@ public static class WritingGradePriority
 
     /// <summary>The recovery sweep orders at most this many of the oldest due rows (a backlog beyond it is far outside
     /// the platform's real volume; those rows are still served oldest first once the older ones drain).</summary>
-    public const int SweepWindow = 500;
+    public static int SweepWindow => Tunables.WritingLeftPrioritySweepWindow.Value;
 
     private static readonly IReadOnlySet<string> NoOwners = new HashSet<string>(StringComparer.Ordinal);
 

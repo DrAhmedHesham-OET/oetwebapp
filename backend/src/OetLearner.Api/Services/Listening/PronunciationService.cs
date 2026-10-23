@@ -112,7 +112,7 @@ public sealed class PronunciationService(
     ILogger<PronunciationService>? logger = null)
     : IPronunciationService
 {
-    private const int MaxReviewCap = 100;
+    private static int MaxReviewCap => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningPronunciationReviewCap.Value;
 
     // ── AddCardAsync ────────────────────────────────────────────────────────
 

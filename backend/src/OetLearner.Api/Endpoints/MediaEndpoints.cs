@@ -10,7 +10,7 @@ namespace OetLearner.Api.Endpoints;
 
 public static class MediaEndpoints
 {
-    private const long MaxMediaUploadBytes = 10L * 1024 * 1024; // 10 MB
+    private static long MaxMediaUploadBytes => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftMediaUploadMaxMb.Value * 1024L * 1024L;
 
     public static IEndpointRouteBuilder MapMediaEndpoints(this IEndpointRouteBuilder app)
     {

@@ -330,7 +330,7 @@ public sealed class AiPipelineStore(
 
     // A change that cannot be applied yet (for example its provider row is not seeded for a few seconds after a deploy)
     // is retried for this long before it is recorded as failed.
-    private static readonly TimeSpan ScheduleRetryWindow = TimeSpan.FromMinutes(15);
+    private static TimeSpan ScheduleRetryWindow => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftScheduleRetryWindowMinutes.Value);
 
     private async Task SeedOwnerSchedulesAsync(CancellationToken ct)
     {
@@ -494,7 +494,7 @@ public sealed class AiPipelineStore(
         {
             var rows = await db.AiPipelineScheduledChanges.AsNoTracking()
                 .OrderByDescending(c => c.EffectiveAt)
-                .Take(100)
+                .Take(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftScheduleListMax.Value)
                 .ToListAsync(ct);
             return rows.Select(ToScheduleInfo).ToList();
         }
@@ -519,7 +519,7 @@ public sealed class AiPipelineStore(
             throw new AiPipelineException(404, "ai_pipeline_stage_unknown", "Unknown pipeline stage.");
 
         var now = DateTimeOffset.UtcNow;
-        if (request.EffectiveAt <= now.AddMinutes(1))
+        if (request.EffectiveAt <= now.AddMinutes(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftScheduleMinLeadMinutes.Value))
             throw new AiPipelineException(400, "ai_pipeline_schedule_past", "Choose a time in the future. To change the order now, use Save order.");
         if (request.EffectiveAt > now.AddYears(1))
             throw new AiPipelineException(400, "ai_pipeline_schedule_far", "A scheduled change can be at most one year ahead.");

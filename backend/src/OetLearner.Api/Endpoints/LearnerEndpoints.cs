@@ -40,6 +40,7 @@ public static class LearnerEndpoints
         var participantV1 = app.MapGroup("/v1").RequireAuthorization("RulebookReader");
         participantV1.MapGet("/speaking/compliance", async (
             Microsoft.Extensions.Options.IOptions<OetLearner.Api.Configuration.SpeakingComplianceOptions> opts,
+            OetLearner.Api.Services.Settings.IRuntimeSettingsProvider runtimeSettings,
             LearnerDbContext db,
             CancellationToken ct) =>
         {
@@ -58,7 +59,7 @@ public static class LearnerEndpoints
                 .FirstOrDefaultAsync(ct);
             var v11RetentionDays = approvedV11RetentionDays is > 0
                 ? (int)Math.Min((decimal)int.MaxValue, approvedV11RetentionDays.Value)
-                : Math.Max(1, o.RetentionDaysDefault);
+                : Math.Max(1, (await runtimeSettings.GetAsync(ct)).SpeakingCompliance.RetentionDaysDefault);
 
             return Results.Ok(new
             {

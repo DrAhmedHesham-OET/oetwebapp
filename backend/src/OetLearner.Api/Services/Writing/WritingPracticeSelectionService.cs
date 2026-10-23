@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
@@ -54,7 +55,7 @@ public sealed class WritingPracticeSelectionService(LearnerDbContext db, TimePro
             .Select(s => new { s.Id, s.LetterType, s.Difficulty })
             .ToListAsync(ct);
 
-        var since = clock.GetUtcNow().AddDays(-7);
+        var since = clock.GetUtcNow().AddDays(-Tunables.WritingLeftPracticeRecentDays.Value);
         var recentSubmissions = await db.WritingSubmissions.AsNoTracking()
             .Where(s => s.UserId == userId && s.SubmittedAt >= since)
             .Select(s => s.ScenarioId)

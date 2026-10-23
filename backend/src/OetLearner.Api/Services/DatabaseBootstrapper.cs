@@ -920,7 +920,8 @@ public static class DatabaseBootstrapper
                 "RescheduleFreeWindowHours" = 24,
                 "RescheduleSameDayPenaltyPercent" = 0,
                 "CancellationPolicyText" = 'You may cancel your Speaking session with a full refund if the cancellation is made more than 24 hours before the scheduled start time. If you cancel 24 hours or less before the session, a full refund is not available.',
-                "BookingPolicyText" = 'You may reschedule your Speaking session any time before it starts, subject to an alternative slot currently available in the tutor calendar.';
+                "BookingPolicyText" = 'You may reschedule your Speaking session any time before it starts, subject to an alternative slot currently available in the tutor calendar.'
+            WHERE "RescheduleFreeWindowHours" = 0;
             """,
             cancellationToken);
 
@@ -928,7 +929,8 @@ public static class DatabaseBootstrapper
             """
             UPDATE "PrivateSpeakingConfigs"
             SET "CancellationWindowHours" = 24,
-                "CancellationPolicyText" = 'You may cancel your Speaking session with a full refund if the cancellation is made more than 24 hours before the scheduled start time. If you cancel 24 hours or less before the session, a full refund is not available.';
+                "CancellationPolicyText" = 'You may cancel your Speaking session with a full refund if the cancellation is made more than 24 hours before the scheduled start time. If you cancel 24 hours or less before the session, a full refund is not available.'
+            WHERE "CancellationWindowHours" = 0 OR COALESCE("CancellationPolicyText", '') = '';
             """,
             cancellationToken);
 
@@ -936,7 +938,8 @@ public static class DatabaseBootstrapper
             """
             UPDATE "PrivateSpeakingConfigs"
             SET "RescheduleSameDayPenaltyPercent" = 0,
-                "BookingPolicyText" = 'You may reschedule your Speaking session any time before it starts, subject to an alternative slot currently available in the tutor calendar.';
+                "BookingPolicyText" = 'You may reschedule your Speaking session any time before it starts, subject to an alternative slot currently available in the tutor calendar.'
+            WHERE COALESCE("BookingPolicyText", '') = '';
             """,
             cancellationToken);
     }

@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
@@ -32,7 +33,7 @@ public sealed class SpeakingReviewVoiceNoteService
         _fileStorage = fileStorage;
     }
 
-    private const int MaxDurationSeconds = 3600;
+    private static int MaxDurationSeconds => Tunables.SpeakingLeftReviewVoiceNoteMaxSeconds.Value;
     private const int MaxWrittenNotesLength = 4000;
     private const int MaxRubricJsonLength = 8000;
 
@@ -66,7 +67,7 @@ public sealed class SpeakingReviewVoiceNoteService
                 "Media asset id is required.",
                 [new ApiFieldError("mediaAssetId", "required", "Upload the voice note before attaching it.")]);
         }
-        if (durationSeconds is < 0 or > MaxDurationSeconds)
+        if (durationSeconds < 0 || durationSeconds > MaxDurationSeconds)
         {
             throw ApiException.Validation(
                 "invalid_voice_note_duration",

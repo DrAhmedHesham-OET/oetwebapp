@@ -153,8 +153,8 @@ public static class AdminSpeakingContentEndpoints
             {
                 return Results.BadRequest(new { code = "speaking_import_file_required" });
             }
-            // Bound the upload (PDFs only; 25 MB ceiling matches admin imports).
-            if (file.Length > 25 * 1024 * 1024)
+            // Bound the upload (PDFs only; the ceiling is an admin tunable (default 25 MB)).
+            if (file.Length > OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftSpeakingImportMaxMb.Value * 1024L * 1024L)
             {
                 return Results.BadRequest(new { code = "speaking_import_file_too_large" });
             }

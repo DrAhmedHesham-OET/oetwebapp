@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -28,7 +29,7 @@ public sealed class SpeakingDrillService(
     IAiGatewayService aiGateway,
     IFileStorage fileStorage)
 {
-    private const int DrillRecordingMaxBytes = 5 * 1024 * 1024; // 5 MB cap on short drill audio
+    private static int DrillRecordingMaxBytes => Tunables.SpeakingLeftDrillRecordingMaxMb.Value * 1024 * 1024;
     private const string DrillRecordingPrefix = "speaking-drills";
 
     /// <summary>List drills available to a learner. Filters by kind /

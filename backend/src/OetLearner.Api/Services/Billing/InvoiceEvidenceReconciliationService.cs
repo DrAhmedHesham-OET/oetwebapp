@@ -18,7 +18,7 @@ namespace OetLearner.Api.Services.Billing;
 public static class InvoiceEvidenceReconciliationService
 {
     /// <summary>Bounded per-boot batch size so one run never becomes a long-running migration.</summary>
-    private const int BatchSize = 500;
+    private static int BatchSize => OetLearner.Api.Services.TunableConfig.Tunables.BillingLeftInvoiceEvidenceBatch.Value;
 
     /// <summary>
     /// Reconciles up to <see cref="BatchSize"/> un-reconciled invoices. For each row, finds

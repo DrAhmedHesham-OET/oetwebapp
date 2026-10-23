@@ -164,7 +164,7 @@ public sealed class ReadingExplanationService(
                     HeldPromptVersion,
                     rationaleId,
                     question.Id,
-                    ttl: AiOperationReplayPolicy.DefaultReplayWindow,
+                    ttl: TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftReadingExplanationHeldSeconds.Value),
                     CancellationToken.None);
             }
 

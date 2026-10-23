@@ -27,7 +27,7 @@ public sealed class DataRetentionWorker(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Small delay at startup so migrations finish before we hit tables.
-        try { await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken); }
+        try { await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftDataRetentionStartDelaySeconds.Value), stoppingToken); }
         catch (TaskCanceledException) { return; }
 
         while (!stoppingToken.IsCancellationRequested)

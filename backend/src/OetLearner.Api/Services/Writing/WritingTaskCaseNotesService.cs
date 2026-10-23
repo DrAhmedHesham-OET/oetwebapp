@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
@@ -57,7 +58,7 @@ public sealed class WritingTaskCaseNotesService(
     ILogger<WritingTaskCaseNotesService>? logger = null) : IWritingTaskCaseNotesService
 {
     /// <summary>Upper bound on sentences stored per extraction (table hygiene).</summary>
-    private const int MaxSentencesPerExtraction = 500;
+    private static int MaxSentencesPerExtraction => Tunables.WritingLeftMaxSentencesPerExtraction.Value;
     public async Task<IReadOnlyList<WritingScenarioStructuredSentenceDto>?> ReplaceAsync(
         Guid scenarioId,
         IReadOnlyList<WritingScenarioStructuredSentenceDto> sentences,

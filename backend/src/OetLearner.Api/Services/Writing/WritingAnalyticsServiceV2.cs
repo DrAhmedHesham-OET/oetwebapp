@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
@@ -257,7 +258,7 @@ public sealed class WritingAnalyticsServiceV2(LearnerDbContext db, TimeProvider 
 
     private async Task<(string? Criterion, string? Label)> GetTopWeaknessAsync(string userId, CancellationToken ct)
     {
-        var since = clock.GetUtcNow().AddDays(-30);
+        var since = clock.GetUtcNow().AddDays(-Tunables.WritingLeftRecentLookbackDays.Value);
         var released = await ReleasedSubmissionsAsync(userId, ct);
         var grades = await db.WritingGrades.AsNoTracking()
             .Join(released, g => g.SubmissionId, s => s.Id, (g, s) => new { g, s })

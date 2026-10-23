@@ -54,7 +54,7 @@ public sealed record RemoteAuthSnapshot(RemoteCredential Credential, RemoteWorke
 /// </summary>
 public sealed class RemoteAuthCache(TimeProvider timeProvider)
 {
-    internal static readonly TimeSpan Ttl = TimeSpan.FromSeconds(5);
+    internal static TimeSpan Ttl => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftRemoteAuthCacheSeconds.Value);
 
     private readonly ConcurrentDictionary<string, RemoteAuthSnapshot> _entries = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, long> _lastUsedWrite = new(StringComparer.Ordinal);

@@ -460,7 +460,7 @@ public sealed class AiCostReportService(
     {
         var alerts = new List<string>();
 
-        foreach (var provider in providers.Where(p => p.Calls >= 10 && p.Failures * 100.0 / p.Calls >= 20.0))
+        foreach (var provider in providers.Where(p => p.Calls >= OetLearner.Api.Services.TunableConfig.Tunables.AiLeftReportFailingProviderMinCalls.Value && p.Failures * 100.0 / p.Calls >= OetLearner.Api.Services.TunableConfig.Tunables.AiLeftReportFailingProviderPct.Value))
         {
             alerts.Add($"High failure rate on {provider.ProviderId}: {provider.Failures}/{provider.Calls} calls failed ({provider.Failures * 100.0 / provider.Calls:0.#}%).");
         }
@@ -470,9 +470,9 @@ public sealed class AiCostReportService(
         {
             alerts.Add("No API credit allocation is recorded, so the paid Anthropic API credit cannot be verified. The runtime guard demotes the paid API behind Claude Max until a grant is entered.");
         }
-        else if (api.RemainingUsd is { } remaining && remaining <= 20m)
+        else if (api.RemainingUsd is { } remaining && remaining <= (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardReserveUsd.Value)
         {
-            alerts.Add($"Anthropic API credit is low: ${remaining:0.00} remaining of ${api.AllocatedUsd:0.00}. The guard demotes the paid API behind Claude Max at or below $20 and drops it at or below $5.");
+            alerts.Add($"Anthropic API credit is low: ${remaining:0.00} remaining of ${api.AllocatedUsd:0.00}. The guard demotes the paid API behind Claude Max at or below ${OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardReserveUsd.Value:0.##} and drops it at or below ${OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardFloorUsd.Value:0.##}.");
         }
 
         if (api?.NextRenewalOrExpiryAt is { } expiry && expiry <= DateTimeOffset.UtcNow)

@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Contracts;
@@ -186,7 +187,7 @@ public sealed class WritingTutorReviewService(
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(a => a.TutorId, tutorId)
                     .SetProperty(a => a.ClaimedAt, now)
-                    .SetProperty(a => a.DueAt, now.AddHours(24))
+                    .SetProperty(a => a.DueAt, now.AddHours(Tunables.WritingLeftTutorReviewDueHours.Value))
                     .SetProperty(a => a.Status, "claimed"), ct);
             if (updated == 0)
             {
@@ -195,7 +196,7 @@ public sealed class WritingTutorReviewService(
         }
         assignment.TutorId = tutorId;
         assignment.ClaimedAt = now;
-        assignment.DueAt = now.AddHours(24);
+        assignment.DueAt = now.AddHours(Tunables.WritingLeftTutorReviewDueHours.Value);
         assignment.Status = "claimed";
         var review = await db.WritingTutorReviews.FirstOrDefaultAsync(r => r.SubmissionId == submissionId && r.TutorId == tutorId, ct);
         if (review is null)
@@ -508,7 +509,7 @@ public sealed class WritingTutorReviewService(
                 SubmissionId = submission.Id,
                 TutorId = string.Empty,
                 ClaimedAt = now,
-                DueAt = now.AddHours(24),
+                DueAt = now.AddHours(Tunables.WritingLeftTutorReviewDueHours.Value),
                 Status = "pending",
             };
             db.WritingTutorReviewAssignments.Add(assignment);
@@ -533,7 +534,7 @@ public sealed class WritingTutorReviewService(
             SubmissionId = submission.Id,
             TutorId = string.Empty,
             ClaimedAt = now,
-            DueAt = now.AddHours(24),
+            DueAt = now.AddHours(Tunables.WritingLeftTutorReviewDueHours.Value),
             Status = "pending",
         });
         await db.SaveChangesAsync(ct);

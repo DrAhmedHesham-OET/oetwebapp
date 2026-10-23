@@ -6,6 +6,7 @@ using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.Settings;
 using OetLearner.Api.Services.Conversation;
 
 namespace OetLearner.Api.Services.Speaking;
@@ -21,7 +22,8 @@ public sealed class SpeakingSimulationV11AudioCaptureService(
     IFileStorage storage,
     IConversationOptionsProvider conversationOptions,
     IOptions<SpeakingComplianceOptions> complianceOptions,
-    ILogger<SpeakingSimulationV11AudioCaptureService> logger)
+    ILogger<SpeakingSimulationV11AudioCaptureService> logger,
+    IRuntimeSettingsProvider? runtimeSettings = null)
 {
     public async Task<SpeakingSimulationV11AudioCaptureResult> CaptureTurnAsync(
         SpeakingSession session,
@@ -108,7 +110,9 @@ public sealed class SpeakingSimulationV11AudioCaptureService(
             : null;
         var retentionDays = Math.Max(
             1,
-            approvedRetentionDays ?? complianceOptions.Value.RetentionDaysDefault);
+            approvedRetentionDays ?? (runtimeSettings is null
+                ? complianceOptions.Value.RetentionDaysDefault
+                : (await runtimeSettings.GetAsync(ct)).SpeakingCompliance.RetentionDaysDefault));
 
         try
         {

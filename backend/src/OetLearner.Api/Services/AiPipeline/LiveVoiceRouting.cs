@@ -40,9 +40,10 @@ public sealed class LiveVoiceRoutingRefresher(IServiceScopeFactory scopes, ILogg
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftLiveVoiceRefreshSeconds.Value));
         do
         {
+            timer.Period = TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftLiveVoiceRefreshSeconds.Value);
             try
             {
                 using var scope = scopes.CreateScope();

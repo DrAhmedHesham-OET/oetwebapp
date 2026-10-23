@@ -101,7 +101,7 @@ public sealed class WritingRubricUnreadableException(string message) : Exception
 /// </summary>
 public static class WritingGradeChain
 {
-    internal static readonly TimeSpan MinimumAttemptBudget = TimeSpan.FromSeconds(20);
+    internal static TimeSpan MinimumAttemptBudget => TimeSpan.FromSeconds(Tunables.WritingLeftGradeMinimumAttemptSeconds.Value);
 
     /// <summary>
     /// Disjoint from the legacy versions (null, 2-10, 1001-1010, 2001-2010); 16 apart so the

@@ -51,13 +51,13 @@ public static class JevConversationCrosscheck
     public const string GrammarCode = "grammar_expression";
 
     /// <summary>Wall-clock cap for the call.</summary>
-    public static readonly TimeSpan TimeBox = TimeSpan.FromSeconds(3);
+    public static TimeSpan TimeBox => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevConversationTimeBoxSeconds.Value);
 
     /// <summary>Learner turns whose ASR confidence is below this are asked about.</summary>
-    public const double LowAsrConfidence = 0.80;
+    public static double LowAsrConfidence => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevLowAsrConfidence.Value;
 
-    public const int MaxFlaggedTurns = 6;
-    public const int MaxTranscriptChars = 12_000;
+    public static int MaxFlaggedTurns => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevMaxFlaggedTurns.Value;
+    public static int MaxTranscriptChars => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevTranscriptMaxChars.Value;
     private const int MaxTurnChars = 600;
 
     public static bool Enabled(TypeSafeOptions? options) =>

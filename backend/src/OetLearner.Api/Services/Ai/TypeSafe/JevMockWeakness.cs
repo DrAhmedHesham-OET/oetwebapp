@@ -48,13 +48,13 @@ public sealed record JevWeaknessAdvisory(
 /// </summary>
 public static class JevMockWeakness
 {
-    public const int MaxTags = 3;
+    public static int MaxTags => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevMockWeaknessMaxTags.Value;
 
     /// <summary>A candidate must reach this position on the 0..3 evidence scale
     /// (between "slight" and "clear") to be reported.</summary>
-    public const double MinReportableScore = 1.5;
+    public static double MinReportableScore => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevMockWeaknessMinScore.Value;
 
-    public static readonly TimeSpan TimeBox = TimeSpan.FromSeconds(3);
+    public static TimeSpan TimeBox => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevMockWeaknessTimeBoxSeconds.Value);
 
     private static readonly HashSet<string> AutoMarkedSkills = new(StringComparer.Ordinal) { "listening", "reading" };
 

@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -443,7 +444,7 @@ public sealed class WritingTaskAuthoringService(LearnerDbContext db, ILogger<Wri
     // ----- bulk workflow actions (parity with ContentPaperService.BulkAsync) -----
 
     private static readonly string[] SupportedBulkActions = ["publish", "archive", "delete", "force-delete"];
-    private const int BulkErrorCap = 100;
+    private static int BulkErrorCap => Tunables.WritingLeftBulkErrorCap.Value;
 
     private enum BulkItemOutcome { Succeeded, Skipped }
 

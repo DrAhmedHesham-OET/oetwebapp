@@ -58,7 +58,7 @@ public sealed class CompanionVocabularyIndexer(
     /// 1200-character per-source verbatim cap once definitions are included,
     /// rather than being truncated mid-term.
     /// </summary>
-    private const int TermsPerChunk = 12;
+    private static int TermsPerChunk => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftVocabularyTermsPerChunk.Value;
 
     public async Task<CompanionIndexResult> IndexAsync(bool embed, CancellationToken ct)
     {

@@ -74,9 +74,9 @@ public sealed class RetentionActionDispatcher : IRetentionActionDispatcher
 
     private static (string EventCode, string? CouponCode) MapAction(string action) => action switch
     {
-        "send_winback_coupon" => ("retention_winback_coupon", "WINBACK25"),
-        "trial_extension_offer" => ("retention_trial_extension", "TRIALPLUS7"),
-        "expedite_dunning_winback" => ("retention_dunning_winback", "COMEBACK25"),
+        "send_winback_coupon" => ("retention_winback_coupon", OetLearner.Api.Services.TunableConfig.Tunables.BillingLeftRetentionCouponWinback.Value),
+        "trial_extension_offer" => ("retention_trial_extension", OetLearner.Api.Services.TunableConfig.Tunables.BillingLeftRetentionCouponTrialExtension.Value),
+        "expedite_dunning_winback" => ("retention_dunning_winback", OetLearner.Api.Services.TunableConfig.Tunables.BillingLeftRetentionCouponDunningWinback.Value),
         "schedule_check_in_email" => ("retention_check_in", null),
         _ => ("retention_generic", null),
     };
@@ -95,7 +95,7 @@ public sealed class RetentionDispatchWorker : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        try { await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken); } catch { }
+        try { await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftRetentionDispatchStartDelaySeconds.Value), stoppingToken); } catch { }
 
         while (!stoppingToken.IsCancellationRequested)
         {

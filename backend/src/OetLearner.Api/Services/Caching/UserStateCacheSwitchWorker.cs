@@ -19,9 +19,9 @@ public sealed class UserStateCacheSwitchWorker(
     UserStateCache cache,
     ILogger<UserStateCacheSwitchWorker> logger) : BackgroundService
 {
-    internal static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(5);
+    internal static TimeSpan StartupDelay => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftUserCacheStartDelaySeconds.Value);
     internal static TimeSpan PollInterval => TimeSpan.FromSeconds(Tunables.WorkerUserCacheSwitchPollSeconds.Value);
-    private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(5);
+    private static TimeSpan ReadTimeout => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftUserCacheReadTimeoutSeconds.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

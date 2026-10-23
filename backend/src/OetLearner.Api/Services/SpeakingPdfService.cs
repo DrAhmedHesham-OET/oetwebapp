@@ -27,7 +27,7 @@ public interface ISpeakingPdfService
 public sealed class SpeakingPdfService : ISpeakingPdfService
 {
     private const string WatermarkHmacConfigKey = "Watermark:HmacSecret";
-    private const int RateLimitPerDay = 10;
+    private static int RateLimitPerDay => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftSpeakingPdfDailyLimit.Value;
 
     private readonly LearnerDbContext _db;
     private readonly IConfiguration _config;

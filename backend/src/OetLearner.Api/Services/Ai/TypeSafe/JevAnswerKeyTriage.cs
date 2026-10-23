@@ -41,16 +41,16 @@ public static class JevAnswerKeyTriage
     public const string Unclear = "unclear";
 
     /// <summary>Wall-clock cap for the one Jev call; the admin queue waits at most this long.</summary>
-    public static readonly TimeSpan TimeBox = TimeSpan.FromSeconds(5);
+    public static TimeSpan TimeBox => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevAnswerKeyTimeBoxSeconds.Value);
 
     /// <summary>Reports judged per call (bounds the state well under the Jev context cap).</summary>
-    public const int MaxReportsPerCall = 6;
+    public static int MaxReportsPerCall => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevAnswerKeyMaxReports.Value;
 
     /// <summary>Evidence longer than this is dropped rather than truncated: never judge against a partial source.</summary>
-    public const int MaxEvidenceChars = 8_000;
+    public static int MaxEvidenceChars => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevAnswerKeyMaxEvidenceChars.Value;
 
     /// <summary>Code-owned: the equivalence probability needed (with a confident dispute cause) to prioritise a report.</summary>
-    public const double PrioritiseEquivalenceThreshold = 0.75;
+    public static double PrioritiseEquivalenceThreshold => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevAnswerKeyPrioritiseThreshold.Value;
 
     private const int MaxFieldChars = 1_000;
     private const int MaxOptionsChars = 1_500;
@@ -105,7 +105,7 @@ public static class JevAnswerKeyTriage
                 official_answer = Clip(row.OfficialAnswer, MaxFieldChars),
                 accepted_variants = row.AcceptedVariants.Take(20).Select(v => Clip(v, 200)).ToArray(),
                 learner_answer = Clip(row.LearnerAnswer, MaxFieldChars),
-                evidence = row.Evidence is { Length: > 0 and <= MaxEvidenceChars } ? row.Evidence : null,
+                evidence = row.Evidence is { Length: > 0 } && row.Evidence.Length <= MaxEvidenceChars ? row.Evidence : null,
                 authoring_explanation = Clip(row.Explanation, MaxFieldChars),
             });
 
@@ -179,7 +179,7 @@ public static class JevAnswerKeyTriage
     // ── Evidence helpers (public so the report service and tests share one definition) ──
 
     public static bool HasEvidence(AnswerKeyTriageInput input) =>
-        input.Evidence is { Length: > 0 and <= MaxEvidenceChars } || !string.IsNullOrWhiteSpace(input.Explanation);
+        input.Evidence is { Length: > 0 } && input.Evidence.Length <= MaxEvidenceChars || !string.IsNullOrWhiteSpace(input.Explanation);
 
     /// <summary>Plain text from sanitised passage HTML: tags removed, entities decoded, whitespace collapsed.</summary>
     public static string PlainText(string? html)

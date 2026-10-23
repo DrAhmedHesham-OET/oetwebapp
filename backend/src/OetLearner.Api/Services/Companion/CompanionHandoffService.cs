@@ -32,7 +32,7 @@ public sealed class CompanionHandoffService(
     /// platform default pending an owner-confirmed SLA, not a promise to the
     /// learner; the UI states the date, never a guarantee.
     /// </summary>
-    public const int SupportCaseWindowDays = 14;
+    public static int SupportCaseWindowDays => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftSupportCaseWindowDays.Value;
 
     private const string SupportCaseActorId = "companion";
     private const string SupportCaseActorName = "Sami (companion)";

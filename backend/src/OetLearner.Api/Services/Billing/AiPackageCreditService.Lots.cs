@@ -249,7 +249,7 @@ public sealed partial class AiPackageCreditService
         // same account-level rule the debit applies, so gates and debits can
         // never disagree.
         var pools = WritingOrSpeakingPools(account, subtest);
-        return AiPackageCreditSnapshot.FundableWritingOrSpeakingActivities(pools.Dedicated, pools.Flexible, pools.Shared) >= quantity;
+        return AiPackageCreditSnapshot.FundableWritingOrSpeakingActivities(pools.Dedicated, pools.Flexible, pools.Shared, subtest) >= quantity;
     }
 
     private SpendResult SpendWritingOrSpeaking(AiPackageCreditAccount account, string subtest, int quantity)
@@ -260,16 +260,16 @@ public sealed partial class AiPackageCreditService
         // activity, so 1 + 1 is a letter), then Shared for whole activities.
         // Every pool is fungible ACROSS lots: a Shared activity may be funded
         // by one credit from each of two lots (Full Course gifts are odd).
-        var unitsPerActivity = AiGradingCreditCost.CreditsPerWritingOrSpeakingActivity;
+        var unitsPerActivity = AiGradingCreditCost.CreditsPerActivity(subtest);
         var lots = LiveLots(account);
         var pools = WritingOrSpeakingPools(account, subtest);
-        if (AiPackageCreditSnapshot.FundableWritingOrSpeakingActivities(pools.Dedicated, pools.Flexible, pools.Shared) < quantity)
+        if (AiPackageCreditSnapshot.FundableWritingOrSpeakingActivities(pools.Dedicated, pools.Flexible, pools.Shared, subtest) < quantity)
         {
             // Refuse BEFORE touching any lot: the caller sees CreditsUsed != cost.
             return new SpendResult(0, 0, 0, 0, SerializeAllocations([]), string.Empty, "none", 0);
         }
 
-        var poolActivities = AiPackageCreditSnapshot.PoolFundedWritingOrSpeakingActivities(pools.Dedicated, pools.Flexible, quantity);
+        var poolActivities = AiPackageCreditSnapshot.PoolFundedWritingOrSpeakingActivities(pools.Dedicated, pools.Flexible, quantity, subtest);
         var remainingUnits = poolActivities * unitsPerActivity;
         var remainingSharedUnits = (quantity - poolActivities) * unitsPerActivity;
         var writing = 0;
@@ -394,8 +394,8 @@ public sealed partial class AiPackageCreditService
     private static int RemainingAfterSpend(AiPackageCreditAccount account, string subtest)
         // Complete activities still fundable — same simulation as the gates.
         => subtest == "writing"
-            ? AiPackageCreditSnapshot.FundableWritingOrSpeakingActivities(account.WritingOnlyCredits, account.FlexibleCredits, account.SharedCredits)
-            : AiPackageCreditSnapshot.FundableWritingOrSpeakingActivities(account.SpeakingOnlyCredits, account.FlexibleCredits, account.SharedCredits);
+            ? AiPackageCreditSnapshot.FundableWritingOrSpeakingActivities(account.WritingOnlyCredits, account.FlexibleCredits, account.SharedCredits, "writing")
+            : AiPackageCreditSnapshot.FundableWritingOrSpeakingActivities(account.SpeakingOnlyCredits, account.FlexibleCredits, account.SharedCredits, "speaking");
 
     private List<LotAllocation> SpendDedicatedObjective(AiPackageCreditAccount account, string subtest, int quantity)
     {

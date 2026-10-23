@@ -73,6 +73,8 @@ public sealed class AiCreditCostService(LearnerDbContext db, TimeProvider clock)
         row.UpdatedByAdminId = adminId;
         row.UpdatedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
+        // BL-06: the admin table wins, so this process prices grading from the new value at once (others within ~20 s).
+        AiGradingCreditCost.ApplyAdminTable(await GetAllAsync(ct));
         return row;
     }
 

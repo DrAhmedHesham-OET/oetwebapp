@@ -62,8 +62,8 @@ public sealed class ChurnPredictionService : IChurnPredictionService
 
         var thirtyDaysAgo = now.AddDays(-Tunables.BillingChurnFailedPaymentWindowDays.Value);
         var sixtyDaysAgo = now.AddDays(-Tunables.BillingChurnRefundWindowDays.Value);
-        var sevenDaysAgo = now.AddDays(-7);
-        var fourteenDaysAgo = now.AddDays(-14);
+        var sevenDaysAgo = now.AddDays(-OetLearner.Api.Services.TunableConfig.Tunables.BillingLeftChurnAiDeclineRecentDays.Value);
+        var fourteenDaysAgo = now.AddDays(-2 * OetLearner.Api.Services.TunableConfig.Tunables.BillingLeftChurnAiDeclineRecentDays.Value);
 
         var failedPayments = await _db.PaymentTransactions
             .Where(p => p.LearnerUserId == userId && p.Status == "failed" && p.CreatedAt >= thirtyDaysAgo)
@@ -257,7 +257,7 @@ public sealed class ChurnPredictionWorker : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Stagger start by 30s so it doesn't compete with metrics rollup.
-        try { await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken); } catch { }
+        try { await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftChurnStartDelaySeconds.Value), stoppingToken); } catch { }
 
         while (!stoppingToken.IsCancellationRequested)
         {

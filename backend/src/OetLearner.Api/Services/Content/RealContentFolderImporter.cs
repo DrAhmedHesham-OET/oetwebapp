@@ -31,7 +31,7 @@ public sealed class RealContentFolderImporter
     private static long MaxEntryBytes => Tunables.ContentImportMaxEntryMb.Value * 1024L * 1024L;
     private static long MaxTextEntryBytes => Tunables.ContentImportMaxTextEntryMb.Value * 1024L * 1024L;
     private static long MaxUncompressedBytes => Tunables.ContentImportMaxUncompressedMb.Value * 1024L * 1024L;
-    private const int MaxEntryCount = 2_000;
+    private static int MaxEntryCount => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftImportMaxEntries.Value;
     private readonly LearnerDbContext _db;
     private readonly IFileStorage _storage;
     private readonly IUploadContentValidator _validator;

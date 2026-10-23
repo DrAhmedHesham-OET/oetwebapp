@@ -102,10 +102,11 @@ public sealed class MistralOcrClient(
                 "v1/ocr", new StringContent(json, Encoding.UTF8, "application/json"), ct);
             body = await response.Content.ReadAsStringAsync(ct);
             var code = (int)response.StatusCode;
-            if (response.IsSuccessStatusCode || attempt >= 2 || code is not (429 or 502 or 503 or 504)) break;
-            var wait = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(1.5 * (attempt + 1));
+            if (response.IsSuccessStatusCode || attempt >= OetLearner.Api.Services.TunableConfig.Tunables.AiLeftOcrMaxRetries.Value || code is not (429 or 502 or 503 or 504)) break;
+            var wait = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftOcrRetryBackoffSeconds.Value * (attempt + 1));
             response.Dispose();
-            await Task.Delay(wait > TimeSpan.FromSeconds(4) ? TimeSpan.FromSeconds(4) : wait, ct);
+            var waitCap = TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftOcrRetryCapSeconds.Value);
+            await Task.Delay(wait > waitCap ? waitCap : wait, ct);
         }
 
         using var finalResponse = response;

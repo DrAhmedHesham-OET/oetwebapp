@@ -32,7 +32,7 @@ public sealed class ListeningV2BackfillService : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Defer slightly so the rest of startup completes before we touch DB.
-        try { await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken); }
+        try { await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftListeningBackfillStartDelaySeconds.Value), stoppingToken); }
         catch (OperationCanceledException) { return; }
 
         try

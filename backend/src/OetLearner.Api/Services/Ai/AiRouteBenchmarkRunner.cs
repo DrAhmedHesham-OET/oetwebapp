@@ -164,7 +164,7 @@ public sealed partial class AiRouteBenchmarkRunner(
                     SystemPrompt = testCase.SystemPrompt,
                     UserPrompt = testCase.UserPrompt,
                     Temperature = OetLearner.Api.Services.TunableConfig.Tunables.AiBenchTemperature.Value,
-                    MaxTokens = 900,
+                    MaxTokens = OetLearner.Api.Services.TunableConfig.Tunables.AiLeftBenchMaxTokens.Value,
                     ResponseFormatJson = testCase.ResponseFormatJson,
                     Tools = testCase.ToolName is null
                         ? null

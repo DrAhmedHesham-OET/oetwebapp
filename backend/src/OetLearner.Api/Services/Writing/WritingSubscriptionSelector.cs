@@ -1,3 +1,5 @@
+using OetLearner.Api.Services.TunableConfig;
+
 namespace OetLearner.Api.Services.Writing;
 
 /// <summary>
@@ -30,9 +32,10 @@ public static class WritingSubscriptionProviders
     public const string ClaudeApi = "anthropic";
     // Level 3 — Codex subscription (sidecar over the codex CLI).
     public const string Codex = "writing-codex-sub";
-    public const string ClaudeModel = "claude-opus-5-5";
+    // Admin tunables (writing.claude_max_model / writing.codex_model); the defaults are the values the code always used.
+    public static string ClaudeModel => Tunables.WritingLeftClaudeMaxModel.Value;
     // Owner decision 2 Oct 2026: GPT-6.1 Sol High (no silent fallback to gpt-6-sol).
-    public const string CodexModel = "gpt-6.1-sol";
+    public static string CodexModel => Tunables.WritingLeftCodexModel.Value;
 
     // The admin "provider mode" and warn/failover percentages are display-only since
     // MAX-ALWAYS-ON: routing never reads them.
@@ -48,7 +51,7 @@ public sealed class WritingSubscriptionSelector : IWritingSubscriptionSelector
 {
     public const string MaxAlwaysFirst = "max_always_first";
 
-    private static readonly WritingSubscriptionDecision Max = new(
+    private static WritingSubscriptionDecision Max => new(
         WritingSubscriptionProviders.Claude,
         WritingSubscriptionProviders.ClaudeModel,
         MaxAlwaysFirst,

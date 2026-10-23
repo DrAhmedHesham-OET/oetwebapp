@@ -291,11 +291,11 @@ public sealed class AssistantComparisonRunner(
     /// </summary>
     internal const string TagPrefix = "cmp:";
 
-    private const int MaxRetainedRuns = 20;
+    private static int MaxRetainedRuns => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftComparisonRetainedRuns.Value;
     // Long enough to read a 7-day plan; the panel scrolls it.
-    private const int MaxExcerptChars = 6000;
+    private static int MaxExcerptChars => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftComparisonExcerptChars.Value;
     // Browser-backed routes (UBAG) can be slow; a timeout here is reported as such, never as a score.
-    private static readonly TimeSpan PerCallTimeout = TimeSpan.FromSeconds(120);
+    private static TimeSpan PerCallTimeout => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftComparisonCallTimeoutSeconds.Value);
 
     private readonly ConcurrentDictionary<string, ComparisonRun> runs = new(StringComparer.Ordinal);
 

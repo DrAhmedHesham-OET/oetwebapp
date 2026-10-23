@@ -66,7 +66,7 @@ public sealed class ListeningWhisperSectionReader(
 
     private const string Provider = "whisper-asr";
     private const string PromptLabel = "lst-whisper-piece.v1";
-    private const decimal WhisperUsdPerMinute = 0.006m;
+    private static decimal WhisperUsdPerMinute => (decimal)OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningWhisperUsdPerMinute.Value;
 
     /// <summary>About how much sound one call carries: Whisper's own window, so no piece is conditioned on an earlier one.</summary>
     internal const double PieceSeconds = 30;

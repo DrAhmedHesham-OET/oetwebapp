@@ -157,7 +157,7 @@ public sealed class ReadingAuthoredVariantRemarkWorker(
     {
         try
         {
-            await Task.Delay(TimeSpan.FromMinutes(6), stoppingToken);
+            await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftReadingRemarkStartDelaySeconds.Value), stoppingToken);
             // Read after the start-up delay so the admin value (loaded within seconds of start) is the one that applies.
             if (!Tunables.ReadingAuthoredVariantRemarkEnabled.Value) return;
             using var scope = scopeFactory.CreateScope();

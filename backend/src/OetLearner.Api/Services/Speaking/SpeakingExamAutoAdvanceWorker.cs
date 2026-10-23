@@ -165,7 +165,7 @@ public sealed class SpeakingExamAutoAdvanceWorker(
                 && e.State != SpeakingExamState.Cancelled
                 && e.State != SpeakingExamState.Expired)
             .OrderBy(e => e.UpdatedAt)
-            .Take(500)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftExamAutoAdvanceBatch.Value)
             .ToListAsync(ct);
 
         if (active.Count == 0) return 0;

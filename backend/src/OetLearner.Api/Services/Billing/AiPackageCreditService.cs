@@ -492,7 +492,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
             // stranded credit), refuse BEFORE persisting anything so the candidate
             // is never partially charged. No SaveChanges has run yet, so the
             // tracked lot mutations are discarded with the transaction.
-            var expectedUnits = activities * AiGradingCreditCost.CreditsPerWritingOrSpeakingActivity;
+            var expectedUnits = activities * AiGradingCreditCost.CreditsPerActivity(normalized);
             if (spend.CreditsUsed != expectedUnits)
             {
                 return new(false, "no_ai_package_credits", NoCreditsMessage, null);
@@ -633,12 +633,12 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
                     balanceSource = "listening";
                     feedback = FormatUsedRemaining("Listening Credit", 1, account.ListeningTestsRemaining ?? 0);
                 }
-                else if (account.SharedCredits >= AiGradingCreditCost.ListeningExam)
+                else if (account.SharedCredits >= AiGradingCreditCost.SharedCreditsPerListeningExam)
                 {
-                    allocations.AddRange(SpendSharedFromLots(account, AiGradingCreditCost.ListeningExam));
-                    sharedDelta = -AiGradingCreditCost.ListeningExam;
+                    allocations.AddRange(SpendSharedFromLots(account, AiGradingCreditCost.SharedCreditsPerListeningExam));
+                    sharedDelta = -AiGradingCreditCost.SharedCreditsPerListeningExam;
                     balanceSource = "shared";
-                    feedback = FormatSharedUsed(normalized, 1, account.SharedCredits);
+                    feedback = FormatSharedUsed(normalized, -sharedDelta, account.SharedCredits);
                 }
                 else
                 {
@@ -659,12 +659,12 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
                     balanceSource = "reading";
                     feedback = FormatUsedRemaining("Reading Credit", 1, account.ReadingTestsRemaining ?? 0);
                 }
-                else if (account.SharedCredits >= AiGradingCreditCost.ReadingExam)
+                else if (account.SharedCredits >= AiGradingCreditCost.SharedCreditsPerReadingExam)
                 {
-                    allocations.AddRange(SpendSharedFromLots(account, AiGradingCreditCost.ReadingExam));
-                    sharedDelta = -AiGradingCreditCost.ReadingExam;
+                    allocations.AddRange(SpendSharedFromLots(account, AiGradingCreditCost.SharedCreditsPerReadingExam));
+                    sharedDelta = -AiGradingCreditCost.SharedCreditsPerReadingExam;
                     balanceSource = "shared";
-                    feedback = FormatSharedUsed(normalized, 1, account.SharedCredits);
+                    feedback = FormatSharedUsed(normalized, -sharedDelta, account.SharedCredits);
                 }
                 else
                 {
@@ -729,11 +729,11 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
         if (normalized == "listening")
             return HasLiveRealUnlimited(account, "listening")
                 || (account.ListeningTestsRemaining ?? 0) > 0
-                || account.SharedCredits >= AiGradingCreditCost.ListeningExam;
+                || account.SharedCredits >= AiGradingCreditCost.SharedCreditsPerListeningExam;
 
         return HasLiveRealUnlimited(account, "reading")
             || (account.ReadingTestsRemaining ?? 0) > 0
-            || account.SharedCredits >= AiGradingCreditCost.ReadingExam;
+            || account.SharedCredits >= AiGradingCreditCost.SharedCreditsPerReadingExam;
     }
 
     public async Task<AiPackageDebitResult> DeductMockAsync(string userId, string referenceId, CancellationToken ct)

@@ -60,7 +60,7 @@ public sealed class PronunciationCredentialResolver(
     IMemoryCache cache) : IPronunciationCredentialResolver
 {
     private const string CacheKey = "pronunciation:registry-snapshot:v1";
-    private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(30);
+    private static TimeSpan CacheTtl => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftPronunciationCredentialCacheSeconds.Value);
     private static readonly string[] KnownCodes = ["azure-phoneme", "whisper-asr", "gemini-pronunciation-audio"];
 
     public async Task<PronunciationCredentials?> ResolveAsync(string providerCode, CancellationToken ct)

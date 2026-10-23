@@ -24,7 +24,7 @@ public sealed class UbagModelSyncHostedService : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Initial delay to let the app and UBAG come up.
-        try { await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken); } catch (OperationCanceledException) { return; }
+        try { await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftUbagSyncStartDelaySeconds.Value), stoppingToken); } catch (OperationCanceledException) { return; }
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -35,7 +35,7 @@ public sealed class UbagModelSyncHostedService : BackgroundService
             {
                 _logger.LogWarning(ex, "UBAG model sync failed; will retry.");
             }
-            try { await Task.Delay(TimeSpan.FromSeconds(60), stoppingToken); } catch (OperationCanceledException) { return; }
+            try { await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftUbagSyncIntervalSeconds.Value), stoppingToken); } catch (OperationCanceledException) { return; }
         }
     }
 

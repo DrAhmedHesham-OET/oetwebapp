@@ -45,17 +45,23 @@ var authTokenOptions = builder.Configuration.GetSection(AuthTokenOptions.Section
 var brevoOptions = builder.Configuration.GetSection(BrevoOptions.SectionName).Get<BrevoOptions>() ?? new BrevoOptions();
 var smtpOptions = builder.Configuration.GetSection(SmtpOptions.SectionName).Get<SmtpOptions>() ?? new SmtpOptions();
 var bootstrapOptions = builder.Configuration.GetSection("Bootstrap").Get<BootstrapOptions>() ?? new BootstrapOptions();
+// Admin tunables (Admin > Settings > All backend tunables, area "Security and startup") replace the deployment value only when set; "inherit" keeps it.
+bootstrapOptions.AutoMigrate = OetLearner.Api.Services.TunableConfig.Tunables.TriState(OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftBootstrapAutoMigrate) ?? bootstrapOptions.AutoMigrate;
+bootstrapOptions.SeedDemoData = OetLearner.Api.Services.TunableConfig.Tunables.TriState(OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftBootstrapSeedDemoData) ?? bootstrapOptions.SeedDemoData;
+bootstrapOptions.SkipSchemaChanges = OetLearner.Api.Services.TunableConfig.Tunables.TriState(OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftBootstrapSkipSchemaChanges) ?? bootstrapOptions.SkipSchemaChanges;
 var storageOptions = builder.Configuration.GetSection("Storage").Get<StorageOptions>() ?? new StorageOptions();
 var platformOptions = builder.Configuration.GetSection("Platform").Get<PlatformOptions>() ?? new PlatformOptions();
 var billingOptions = builder.Configuration.GetSection("Billing").Get<BillingOptions>() ?? new BillingOptions();
 var externalAuthOptions = builder.Configuration.GetSection(ExternalAuthOptions.SectionName).Get<ExternalAuthOptions>() ?? new ExternalAuthOptions();
 var aiProviderOptions = builder.Configuration.GetSection(AiProviderOptions.SectionName).Get<AiProviderOptions>() ?? new AiProviderOptions();
 var useDevelopmentAuth = authOptions.UseDevelopmentAuth && builder.Environment.IsDevelopment();
-var enableSwagger = builder.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Features:EnableSwagger");
-var trustForwardHeaders = builder.Configuration.GetValue<bool?>("Proxy:TrustForwardHeaders") ?? !builder.Environment.IsDevelopment();
-var enforceHttps = builder.Configuration.GetValue<bool?>("Proxy:EnforceHttps") ?? !builder.Environment.IsDevelopment();
+var enableSwagger = builder.Environment.IsDevelopment() || (OetLearner.Api.Services.TunableConfig.Tunables.TriState(OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftEnableSwagger) ?? builder.Configuration.GetValue<bool>("Features:EnableSwagger"));
+var trustForwardHeaders = OetLearner.Api.Services.TunableConfig.Tunables.TriState(OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftTrustForwardHeaders) ?? builder.Configuration.GetValue<bool?>("Proxy:TrustForwardHeaders") ?? !builder.Environment.IsDevelopment();
+var enforceHttps = OetLearner.Api.Services.TunableConfig.Tunables.TriState(OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftEnforceHttps) ?? builder.Configuration.GetValue<bool?>("Proxy:EnforceHttps") ?? !builder.Environment.IsDevelopment();
 var externalAuthEnabled = externalAuthOptions.Google.Enabled || externalAuthOptions.Facebook.Enabled || externalAuthOptions.LinkedIn.Enabled;
-var corsOrigins = (builder.Configuration["Cors:AllowedOriginsCsv"]
+var corsFromAdmin = OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftCorsAllowedOrigins.Value;
+var corsOrigins = ((string.IsNullOrWhiteSpace(corsFromAdmin) ? null : corsFromAdmin)
+                   ?? builder.Configuration["Cors:AllowedOriginsCsv"]
                    ?? (builder.Environment.IsDevelopment()
                        ? "http://localhost:3000,https://localhost:3000,http://127.0.0.1:3000,https://127.0.0.1:3000,http://localhost:3001,https://localhost:3001,http://127.0.0.1:3001,https://127.0.0.1:3001,http://localhost:3002,https://localhost:3002,http://127.0.0.1:3002,https://127.0.0.1:3002,http://localhost:3007,https://localhost:3007,http://127.0.0.1:3007,https://127.0.0.1:3007"
                        : string.Empty))
@@ -301,6 +307,11 @@ builder.Services.AddScoped<AuthService>();
 // owner/unlock authorization handler, unlock + step-up tickets, hash-chained audit,
 // sidecar typed HttpClient. No hosted services.
 builder.Services.AddOwnerAgentConsole(builder.Configuration);
+// Admin tunable: the console can only be switched OFF from the admin page (never on); inherit keeps OwnerAgent:Enabled.
+builder.Services.PostConfigure<OwnerAgentOptions>(o =>
+{
+    if (string.Equals(OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftOwnerConsoleSwitch.Value, "off", StringComparison.OrdinalIgnoreCase)) o.Enabled = false;
+});
 // HIBP breach-check client. User-Agent is required by the HIBP API; anything
 // identifying your app is acceptable. Timeout is short because breach-check
 // failure is fail-open (we do not want HIBP hiccups to block sign-ups).
@@ -341,8 +352,11 @@ if (corsOrigins.Length > 0)
 // via "Proxy:KnownNetworks" (CIDR strings) so this can be adjusted without code changes
 // if the deploy topology changes; defaults cover loopback + the docker bridge subnets
 // used by the blue/green stack on the same host.
-var knownNetworksConfig = builder.Configuration.GetSection("Proxy:KnownNetworks").Get<string[]>()
-    ?? new[] { "127.0.0.1/8", "::1/128", "172.16.0.0/12", "10.0.0.0/8" };
+var knownNetworksAdmin = OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftProxyKnownNetworks.Value.Where(c => System.Net.IPNetwork.TryParse(c, out _)).ToArray();
+var knownNetworksConfig = knownNetworksAdmin.Length > 0
+    ? knownNetworksAdmin
+    : builder.Configuration.GetSection("Proxy:KnownNetworks").Get<string[]>()
+      ?? new[] { "127.0.0.1/8", "::1/128", "172.16.0.0/12", "10.0.0.0/8" };
 // ForwardLimit caps how many right-hand hops may be popped, and is the only
 // thing stopping a caller-supplied left-hand entry from being adopted — the
 // KnownIPNetworks check cannot help there, because a forged public IP is never
@@ -352,7 +366,8 @@ var knownNetworksConfig = builder.Configuration.GetSection("Proxy:KnownNetworks"
 // the Next.js proxy forwards headers with fetch() and appends nothing), while
 // staging has no nginx router and so has one hop fewer. Configurable via
 // "Proxy:ForwardLimit" so the topology can change without a code edit.
-var forwardLimitConfig = builder.Configuration.GetValue<int?>("Proxy:ForwardLimit") ?? 2;
+var forwardLimitAdmin = OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftProxyForwardLimit.Value;
+var forwardLimitConfig = forwardLimitAdmin > 0 ? forwardLimitAdmin : builder.Configuration.GetValue<int?>("Proxy:ForwardLimit") ?? 2;
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
@@ -745,7 +760,7 @@ void ConfigureJwtBearer(JwtBearerOptions options)
         // short-lived (~15m) and the fleet is NTP-synced, so tighten to 60s
         // to reduce the window in which a revoked/expired token is still
         // accepted.
-        ClockSkew = TimeSpan.FromSeconds(60),
+        ClockSkew = TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftJwtClockSkewSeconds.Value),
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(authTokenOptions.AccessTokenSigningKey!))
     };
 
@@ -2139,6 +2154,12 @@ builder.Services.AddScoped<OetLearner.Api.Services.Content.IContentTextExtractio
 // on Code.
 builder.Services.Configure<Oet2026CatalogSeedOptions>(
     builder.Configuration.GetSection(Oet2026CatalogSeedOptions.SectionName));
+// Admin tunables (area "Security and startup"): "inherit" keeps the deployment value, on/off replaces it.
+builder.Services.PostConfigure<Oet2026CatalogSeedOptions>(o =>
+{
+    o.Enabled = OetLearner.Api.Services.TunableConfig.Tunables.TriState(OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftSeedOet2026Catalog) ?? o.Enabled;
+    o.CreateContentPackages = OetLearner.Api.Services.TunableConfig.Tunables.TriState(OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftSeedOet2026ContentPackages) ?? o.CreateContentPackages;
+});
 // Register as singleton + hosted service so the admin reseed endpoint can
 // resolve the same instance.
 builder.Services.AddSingleton<OetLearner.Api.Services.Billing.Oet2026CatalogSeeder>();
@@ -2232,6 +2253,10 @@ builder.Services.Configure<OetLearner.Api.Services.Listening.ListeningSampleSeed
     builder.Configuration.GetSection(OetLearner.Api.Services.Listening.ListeningSampleSeederOptions.SectionName));
 builder.Services.Configure<OetLearner.Api.Services.Listening.ListeningStarterContentSeederOptions>(
     builder.Configuration.GetSection(OetLearner.Api.Services.Listening.ListeningStarterContentSeederOptions.SectionName));
+builder.Services.PostConfigure<OetLearner.Api.Services.Listening.ListeningSampleSeederOptions>(o =>
+    o.Enabled = OetLearner.Api.Services.TunableConfig.Tunables.TriState(OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftSeedListeningSamples) ?? o.Enabled);
+builder.Services.PostConfigure<OetLearner.Api.Services.Listening.ListeningStarterContentSeederOptions>(o =>
+    o.Enabled = OetLearner.Api.Services.TunableConfig.Tunables.TriState(OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftSeedListeningStarter) ?? o.Enabled);
 builder.Services.AddScoped<
     OetLearner.Api.Services.Listening.IListeningStarterContentSeeder,
     OetLearner.Api.Services.Listening.ListeningStarterContentSeeder>();
@@ -2245,6 +2270,8 @@ builder.Services.AddScoped<
 // Idempotent (slug-keyed); non-fatal on failure.
 builder.Services.Configure<OetLearner.Api.Services.Seeding.MockSampleSeederOptions>(
     builder.Configuration.GetSection(OetLearner.Api.Services.Seeding.MockSampleSeederOptions.SectionName));
+builder.Services.PostConfigure<OetLearner.Api.Services.Seeding.MockSampleSeederOptions>(o =>
+    o.Enabled = OetLearner.Api.Services.TunableConfig.Tunables.TriState(OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftSeedMockSamples) ?? o.Enabled);
 builder.Services.AddScoped<OetLearner.Api.Services.Seeding.MockSampleSeeder>();
 builder.Services.AddHostedService<OetLearner.Api.Services.Reading.ReadingAttemptExpireWorker>();
 builder.Services.AddHostedService<OetLearner.Api.Services.Listening.ListeningAttemptExpireWorker>();
@@ -2394,6 +2421,7 @@ builder.Services.AddScoped<OetLearner.Api.Services.Planner.INextBestActionServic
     OetLearner.Api.Services.Planner.NextBestActionService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IAiCreditCostService,
     OetLearner.Api.Services.Billing.AiCreditCostService>();
+builder.Services.AddHostedService<OetLearner.Api.Services.Billing.AiGradingCreditCostRefreshWorker>();
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionHandoffService,
     OetLearner.Api.Services.Companion.CompanionHandoffService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionOpsService,

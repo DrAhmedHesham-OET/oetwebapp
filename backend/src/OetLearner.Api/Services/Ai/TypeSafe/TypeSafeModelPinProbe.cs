@@ -26,7 +26,7 @@ public sealed class TypeSafeModelPinProbe(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Enabled is an admin tunable loaded from the database a moment after startup, so wait for the first load.
-        try { await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken); }
+        try { await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevPinProbeDelaySeconds.Value), stoppingToken); }
         catch (OperationCanceledException) { return; }
 
         var opts = options.Value;

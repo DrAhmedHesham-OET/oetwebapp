@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -56,7 +57,7 @@ public sealed class LiveVoicePreviewService(
     public const string SampleText =
         "Good morning, doctor. I have had this pain in my chest for about two days now, and it is worse when I climb the stairs.";
 
-    public const int MaxSeconds = 20;
+    public static int MaxSeconds => Tunables.SpeakingLeftPreviewMaxSeconds.Value;
 
     private static readonly (string Key, string Gender, string AgeBand)[] CellDefinitions =
     [

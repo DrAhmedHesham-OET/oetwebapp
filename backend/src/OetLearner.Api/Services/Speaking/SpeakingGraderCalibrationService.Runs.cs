@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Speaking;
 
@@ -17,13 +18,13 @@ public sealed partial class SpeakingGraderCalibrationService
     /// <summary>Resource type of the durable operation that runs one calibration grade.</summary>
     public const string GradeResourceType = "speaking_calibration_grade";
 
-    private const int MaxAttemptsPerGrade = 3;
-    private const int MaxRepeats = 5;
-    private static readonly TimeSpan QueuedGradeTimeout = TimeSpan.FromMinutes(60);
+    private static int MaxAttemptsPerGrade => Tunables.SpeakingLeftCalMaxAttemptsPerGrade.Value;
+    private static int MaxRepeats => Tunables.SpeakingLeftCalMaxRepeats.Value;
+    private static TimeSpan QueuedGradeTimeout => TimeSpan.FromMinutes(Tunables.SpeakingLeftCalQueuedGradeTimeoutMinutes.Value);
     /// <summary>A learner operation due within this window is about to need capacity, so the harness yields to it.</summary>
-    private static readonly TimeSpan LearnerDueWindow = TimeSpan.FromMinutes(10);
+    private static TimeSpan LearnerDueWindow => TimeSpan.FromMinutes(Tunables.SpeakingLeftCalLearnerDueWindowMinutes.Value);
     /// <summary>A queued or retrying learner operation untouched for this long is stranded, not waiting for capacity.</summary>
-    private static readonly TimeSpan LearnerStaleAfter = TimeSpan.FromHours(2);
+    private static TimeSpan LearnerStaleAfter => TimeSpan.FromMinutes(Tunables.SpeakingLeftCalLearnerStaleMinutes.Value);
     private static readonly JsonSerializerOptions ReportJson = new(JsonSerializerDefaults.Web);
 
     public async Task<SpeakingGraderCalibrationRunView> CreateRunAsync(
@@ -96,7 +97,7 @@ public sealed partial class SpeakingGraderCalibrationService
         {
             Id = $"spgr_{Guid.NewGuid():N}",
             Repeats = Math.Clamp(request.Repeats ?? SpeakingGraderCalibrationMetrics.Thresholds.MinimumRepeats,
-                SpeakingGraderCalibrationMetrics.Thresholds.MinimumRepeats, MaxRepeats),
+                SpeakingGraderCalibrationMetrics.Thresholds.MinimumRepeats, Math.Max(SpeakingGraderCalibrationMetrics.Thresholds.MinimumRepeats, MaxRepeats)),
             UseAudio = request.UseAudio ?? true,
             Scope = scope,
             Pilot = request.Pilot ?? false,

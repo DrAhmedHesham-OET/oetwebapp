@@ -46,16 +46,16 @@ public static class JevExtractionVerify
     public const string Unclear = "unclear";
 
     /// <summary>Wall-clock cap for all Jev calls of one draft (chunks run in parallel under it).</summary>
-    public static readonly TimeSpan TimeBox = TimeSpan.FromSeconds(5);
+    public static TimeSpan TimeBox => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevExtractionTimeBoxSeconds.Value);
 
     /// <summary>Items per call; every call re-pays the key text, so keep chunks few but bounded.</summary>
-    public const int MaxItemsPerCall = 14;
+    public static int MaxItemsPerCall => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevExtractionItemsPerCall.Value;
 
     /// <summary>A longer key is skipped rather than truncated: never judge support against a partial key.</summary>
-    public const int MaxKeyChars = 16_000;
+    public static int MaxKeyChars => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevExtractionMaxKeyChars.Value;
 
     /// <summary>Code-owned OCR-corruption probability at which an item is flagged.</summary>
-    public const double OcrFlagThreshold = 0.75;
+    public static double OcrFlagThreshold => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevExtractionOcrFlagThreshold.Value;
 
     private const int MaxItemChars = 1_500;
     private const int MaxRefsPerFlag = 12;

@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
@@ -68,7 +69,7 @@ public sealed class WritingAnswerLeakAuditService(
     IWritingCaseNotePdfService pdfs,
     IWritingContentAuditService audit) : IWritingAnswerLeakAuditService
 {
-    private const int Parallelism = 4;
+    private static int Parallelism => Tunables.WritingLeftAnswerAuditParallelism.Value;
 
     public async Task<WritingAnswerLeakAuditReport> RunAsync(string? status, CancellationToken ct)
     {

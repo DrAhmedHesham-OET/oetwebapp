@@ -1056,7 +1056,7 @@ public sealed class WritingSubmissionEvaluationPipeline(
             SubmissionId = submissionId,
             TutorId = string.Empty,
             ClaimedAt = now,
-            DueAt = now.AddHours(24),
+            DueAt = now.AddHours(Tunables.WritingLeftTutorReviewDueHours.Value),
             Status = "pending",
             ReviewReason = MergeJevReviewReasons(null, reasons),
         });
@@ -1289,7 +1289,7 @@ public sealed class WritingSubmissionEvaluationPipeline(
         // starting a review that would only push the result past the window.
         if (mode == WritingReviewMode.Enforce
             && submission.AutoRetryCount > 0
-            && submission.SubmittedAt + WritingGradeTimings.ResultReleaseWindow - clock.GetUtcNow() < TimeSpan.FromMinutes(5))
+            && submission.SubmittedAt + WritingGradeTimings.ResultReleaseWindow - clock.GetUtcNow() < TimeSpan.FromMinutes(Tunables.WritingLeftReviewMinWindowLeftMinutes.Value))
         {
             return CompleteWithoutReview(submission, request);
         }
@@ -1406,7 +1406,7 @@ public sealed class WritingSubmissionEvaluationPipeline(
         // Another hold must leave room for its back-off plus one more review attempt inside the release window.
         var steps = _chainOptions.BackoffMinutes;
         var backoff = steps is { Length: > 0 } ? steps[Math.Min(submission.AutoRetryCount, steps.Length - 1)] : 2;
-        return now + TimeSpan.FromMinutes(Math.Max(1, backoff) + 4) >= submission.SubmittedAt + WritingGradeTimings.ResultReleaseWindow;
+        return now + TimeSpan.FromMinutes(Math.Max(1, backoff) + Tunables.WritingLeftReviewHoldMarginMinutes.Value) >= submission.SubmittedAt + WritingGradeTimings.ResultReleaseWindow;
     }
 
     /// <summary>

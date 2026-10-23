@@ -39,7 +39,7 @@ public sealed class VocabularyAudioWorker(
     // Reconciliation sweep — restart-safe self-healing. Runs ONLY on the leader
     // so the full-corpus scan happens on one replica, not every blue/green one.
     private static TimeSpan SweepInterval => TimeSpan.FromMinutes(Tunables.WorkerVocabAudioSweepMinutes.Value);
-    private static readonly TimeSpan InitialSweepDelay = TimeSpan.FromSeconds(30);
+    private static TimeSpan InitialSweepDelay => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftVocabAudioStartDelaySeconds.Value);
     private static int SweepEnqueueCap => Tunables.WorkerVocabAudioSweepCap.Value;
 
     private readonly SemaphoreSlim _slots = new(MaxConcurrency, MaxConcurrency);
@@ -526,7 +526,7 @@ public sealed class VocabularyAudioWorker(
             {
                 try
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+                    await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftVocabAudioRateLimitRequeueSeconds.Value), ct).ConfigureAwait(false);
                     await queue.EnqueueAsync(job, ct).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { }
@@ -606,7 +606,7 @@ public sealed class VocabularyAudioWorker(
         {
             var terms = await BuildRecallResumeQuery(db, batch)
                 .OrderBy(term => term.Id)
-                .Take(10_000)
+                .Take(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftVocabAudioResumeBatch.Value)
                 .Select(term => new { term.Id, term.Term })
                 .ToListAsync(ct)
                 .ConfigureAwait(false);

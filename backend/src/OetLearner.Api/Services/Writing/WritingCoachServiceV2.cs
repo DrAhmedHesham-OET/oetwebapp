@@ -134,7 +134,7 @@ public sealed class WritingCoachServiceV2(
             {
                 // Same shape as an LLM call that returned no hints. Only the pacing key is touched: no hint is
                 // persisted, counted, costed or cached as if an LLM had produced it.
-                cache.Set(rateKey, now, TimeSpan.FromMinutes(5));
+                cache.Set(rateKey, now, TimeSpan.FromMinutes(Tunables.WritingLeftCoachPacingCacheMinutes.Value));
                 return new WritingCoachResponse(request.SessionId, Array.Empty<WritingCoachHint>(),
                     Throttled: false, DailyCapReached: false,
                     HintsRemainingInSession: Math.Max(0, opts.CoachMaxHintsPerSession - sessionCount),
@@ -177,8 +177,8 @@ public sealed class WritingCoachServiceV2(
         await PersistSessionAsync(request, hints, ct);
 
         var costForThisCall = EstimateCallCost(result.Usage);
-        cache.Set(rateKey, now, TimeSpan.FromMinutes(5));
-        cache.Set(sessionKey, sessionCount + hints.Count, TimeSpan.FromHours(6));
+        cache.Set(rateKey, now, TimeSpan.FromMinutes(Tunables.WritingLeftCoachPacingCacheMinutes.Value));
+        cache.Set(sessionKey, sessionCount + hints.Count, TimeSpan.FromHours(Tunables.WritingLeftCoachSessionCacheHours.Value));
         cache.Set(dailyCostKey, dailyCost + costForThisCall, EndOfDay(now));
 
         return new WritingCoachResponse(request.SessionId, hints,
@@ -368,7 +368,7 @@ public sealed class WritingCoachServiceV2(
             return new WritingCoachGuidedResponse(false, Array.Empty<WritingCoachGuidedStep>());
         }
 
-        cache.Set(rateKey, now, TimeSpan.FromMinutes(5));
+        cache.Set(rateKey, now, TimeSpan.FromMinutes(Tunables.WritingLeftCoachPacingCacheMinutes.Value));
         cache.Set(dailyCostKey, dailyCost + EstimateCallCost(result.Usage), EndOfDay(now));
         return new WritingCoachGuidedResponse(true, ParseGuidedSteps(result.Completion));
     }
@@ -416,7 +416,7 @@ public sealed class WritingCoachServiceV2(
             return new WritingCoachCompareResponse(false, "both", Array.Empty<string>());
         }
 
-        cache.Set(rateKey, now, TimeSpan.FromMinutes(5));
+        cache.Set(rateKey, now, TimeSpan.FromMinutes(Tunables.WritingLeftCoachPacingCacheMinutes.Value));
         cache.Set(dailyCostKey, dailyCost + EstimateCallCost(result.Usage), EndOfDay(now));
         return ParseCompare(result.Completion);
     }

@@ -43,7 +43,7 @@ public sealed class ListeningSessionService
     /// within this window may start without re-running it. Independent of the
     /// per-attempt <c>TechReadinessTtlMs</c>, which expires the recorded audio
     /// sound-check snapshot.</summary>
-    public const int AudioCheckTtlMs = 24 * 60 * 60 * 1000; // 24 hours
+    public static int AudioCheckTtlMs => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningAudioCheckValidHours.Value * 60 * 60 * 1000; // default 24 hours
 
     private readonly LearnerDbContext _db;
     private readonly ListeningModePolicyResolver _modes;

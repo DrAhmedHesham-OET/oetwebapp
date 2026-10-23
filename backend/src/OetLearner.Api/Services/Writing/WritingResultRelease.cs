@@ -1,7 +1,7 @@
-using System.Collections.Frozen;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -10,25 +10,17 @@ namespace OetLearner.Api.Services.Writing;
 /// These five accounts are exempt from BOTH the 15-minute result-release window and the
 /// copy/paste restrictions, forever, unless the owner explicitly changes the list.
 ///
-/// Hard-coded and immutable on purpose: no runtime setting, database row or admin control can
-/// widen or narrow it, so an ordinary candidate can never discover or toggle it. Matching is an
+/// The list is the admin tunable <c>writing.unrestricted_accounts</c> (owner order 2026-10-23); its default is exactly
+/// these five addresses. The client never supplies it, so an ordinary candidate can never discover or toggle it. Matching is an
 /// exact, case-insensitive, trimmed comparison. There is NO Gmail dot/plus/alias folding, which is
 /// the platform convention (<c>AuthEmailAddress</c> only trims and upper-cases).
 /// </summary>
 public static class WritingUnrestrictedAccounts
 {
-    private static readonly FrozenSet<string> Emails = new[]
-    {
-        "drahmedheshamuk2025@gmail.com",
-        "drahmedhesham9595@gmail.com",
-        "ahmedibrahimabdrabuibrahim@gmail.com",
-        "drahmedhesham.work@gmail.com",
-        "tutorcommerceacademy2026@gmail.com",
-    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>True when <paramref name="email"/> is one of the five allowlisted accounts.</summary>
+    /// <summary>True when <paramref name="email"/> is on the allowlist (admin tunable <c>writing.unrestricted_accounts</c>).</summary>
     public static bool IsUnrestricted(string? email)
-        => !string.IsNullOrWhiteSpace(email) && Emails.Contains(email.Trim());
+        => !string.IsNullOrWhiteSpace(email)
+           && Tunables.WritingLeftUnrestrictedAccounts.Value.Contains(email.Trim(), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Resolves the exemption for a learner id. Checks both the profile email and the sign-in

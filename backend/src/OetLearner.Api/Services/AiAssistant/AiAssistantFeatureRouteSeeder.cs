@@ -15,7 +15,7 @@ public sealed class AiAssistantFeatureRouteSeeder(
     public async Task StartAsync(CancellationToken ct)
     {
         // Wait briefly for DB to be ready
-        await Task.Delay(5000, ct);
+        await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftSeedStartupDelaySeconds.Value), ct);
 
         await SeedAsync(ct);
     }

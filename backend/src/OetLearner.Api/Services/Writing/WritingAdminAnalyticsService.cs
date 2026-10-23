@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
@@ -141,10 +142,10 @@ public sealed class WritingAdminAnalyticsService : IWritingAdminAnalyticsService
     private static readonly HashSet<string> MissingVerdicts =
         new(StringComparer.OrdinalIgnoreCase) { "missing", "inaccurate" };
 
-    private const int TopN = 10;
+    private static int TopN => Tunables.WritingLeftAdminAnalyticsTopN.Value;
     // Word count below which an attempt is treated as abandoned (proxy — there is
     // no dedicated abandoned status on WritingSubmission; see report notes).
-    private const int AbandonmentWordThreshold = 20;
+    private static int AbandonmentWordThreshold => Tunables.WritingLeftAdminAnalyticsAbandonWords.Value;
 
     public async Task<WritingAdminAnalyticsDto> GetOverviewAsync(
         string? profession,

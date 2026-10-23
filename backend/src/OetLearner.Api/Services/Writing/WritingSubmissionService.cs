@@ -77,7 +77,7 @@ public sealed class WritingSubmissionService(
     /// orphaned (worker died mid-grade) and becomes resumable via retry-grade.
     /// The one shared lease, so retry-grade, the recovery cron and the lists agree.
     /// </summary>
-    internal static readonly TimeSpan StuckClaimLease = WritingGradeTimings.StaleClaimLease;
+    internal static TimeSpan StuckClaimLease => WritingGradeTimings.StaleClaimLease;
     public Task<WritingSubmissionResponse> CreateSubmissionAsync(string userId, WritingSubmissionCreateRequest request, CancellationToken ct)
         => CreateCoreAsync(userId, request, checkTerminalLock: true, ct);
 

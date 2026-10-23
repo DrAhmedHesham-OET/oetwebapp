@@ -51,7 +51,7 @@ public sealed class LiveKitRecordingReadinessWorker(
                 && recording.MediaAsset != null
                 && recording.MediaAsset.Status == MediaAssetStatus.Processing)
             .OrderBy(recording => recording.CreatedAt)
-            .Take(10)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftLiveKitReadinessBatch.Value)
             .ToListAsync(ct);
 
         var ready = 0;

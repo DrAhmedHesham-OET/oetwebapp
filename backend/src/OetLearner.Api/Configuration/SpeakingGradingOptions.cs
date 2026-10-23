@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using OetLearner.Api.Services.Writing;
 
 namespace OetLearner.Api.Configuration;
@@ -41,5 +42,5 @@ public sealed class SpeakingGradingOptions
     /// sidecar's own 300 s CLI timeout so a slow but valid grade is not discarded. 0 or less = no cap;
     /// values above <see cref="MaxPinnedTimeoutSeconds"/> are clamped to it.
     /// </summary>
-    public int PinnedTimeoutSeconds { get; set; } = 900;
+    public int PinnedTimeoutSeconds { get => Tunables.SpeakingLeftPinnedTimeoutSeconds.Value; set { } }
 }

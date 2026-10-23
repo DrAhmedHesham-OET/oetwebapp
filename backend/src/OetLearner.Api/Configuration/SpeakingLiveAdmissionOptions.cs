@@ -27,7 +27,7 @@ public sealed class SpeakingLiveAdmissionOptions
     /// <summary>Concurrent live AI Speaking sessions when no admin setting exists (owner target: 100). A value
     /// below 1 is a misconfiguration and falls back to 100 (never to 1, which would throttle everyone); a value
     /// above 10000 is capped. To switch the gate off use <see cref="Enabled"/> or the admin kill switch.</summary>
-    public int DefaultMaxConcurrent { get; set; } = 100;
+    public int DefaultMaxConcurrent { get => Tunables.SpeakingLeftAdmissionDefaultMaxConcurrent.Value; set { } }
 
     /// <summary>A waiter that has not polled for this long has left the line (clamped 15..600 s). The
     /// learner page polls every <see cref="PollAfterSeconds"/> while visible and every 20 s while hidden.</summary>

@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Contracts;
@@ -58,7 +59,7 @@ public sealed class SpeakingContentImportService(
 {
     /// <summary>Below this many extracted characters we treat the PDF as a
     /// scanned/image-only page that produced no usable text.</summary>
-    private const int ScannedTextThreshold = 60;
+    private static int ScannedTextThreshold => Tunables.SpeakingLeftImportScannedTextChars.Value;
 
     public async Task<SpeakingContentImportResult> ImportAsync(
         IAiGatewayService gateway,

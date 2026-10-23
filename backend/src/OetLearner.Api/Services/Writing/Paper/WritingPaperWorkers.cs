@@ -103,7 +103,7 @@ public sealed class WritingPaperRetentionWorker(
     {
         try
         {
-            await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken);
+            await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftWritingPaperStartDelaySeconds.Value), stoppingToken);
         }
         catch (OperationCanceledException)
         {

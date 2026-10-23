@@ -32,7 +32,7 @@ public static class AiAssistantProviderComparisonEndpoints
     private const int MaxModels = 4;
     private const int MaxCustomPrompts = 3;
     private const int MaxCustomPromptChars = 6000;
-    private const int MaxAudioBytes = 15 * 1024 * 1024;
+    private static int MaxAudioBytes => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftComparisonMaxAudioMb.Value * 1024 * 1024;
 
     public static IEndpointRouteBuilder MapAiAssistantProviderComparisonEndpoints(this IEndpointRouteBuilder app)
     {

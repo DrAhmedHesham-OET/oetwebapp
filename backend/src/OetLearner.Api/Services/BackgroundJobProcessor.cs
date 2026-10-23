@@ -1091,7 +1091,7 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
             stuckJobs = await db.BackgroundJobs
                 .Where(x => x.State == AsyncState.Processing && x.LastTransitionAt < staleBefore)
                 .OrderBy(x => x.LastTransitionAt)
-                .Take(200)
+                .Take(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftStuckJobSweepBatch.Value)
                 .ToListAsync(cancellationToken);
         }
         catch (InvalidOperationException) when (db.Database.IsSqlite())
@@ -1105,7 +1105,7 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
             stuckJobs = candidates
                 .Where(x => x.LastTransitionAt < staleBefore)
                 .OrderBy(x => x.LastTransitionAt)
-                .Take(200)
+                .Take(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftStuckJobSweepBatch.Value)
                 .ToList();
         }
 

@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
@@ -176,7 +177,7 @@ public sealed class WritingReadinessService(
 
     private async Task<decimal> CalculateCanonCleanRateAsync(string userId, CancellationToken ct)
     {
-        var since = clock.GetUtcNow().AddDays(-30);
+        var since = clock.GetUtcNow().AddDays(-Tunables.WritingLeftRecentLookbackDays.Value);
         var recent = await (await WritingResultRelease.ReleasedSubmissionsAsync(db, userId, clock.GetUtcNow(), ct))
             .Where(s => s.SubmittedAt >= since)
             .OrderByDescending(s => s.SubmittedAt)
@@ -208,7 +209,7 @@ public sealed class WritingReadinessService(
 
     private async Task<int> CalculateTypeConsistencyAsync(string userId, CancellationToken ct)
     {
-        var since = clock.GetUtcNow().AddDays(-30);
+        var since = clock.GetUtcNow().AddDays(-Tunables.WritingLeftRecentLookbackDays.Value);
         var released = await WritingResultRelease.ReleasedSubmissionsAsync(db, userId, clock.GetUtcNow(), ct);
         var grades = await db.WritingGrades.AsNoTracking()
             .Join(released, g => g.SubmissionId, s => s.Id, (g, s) => new { g, s })

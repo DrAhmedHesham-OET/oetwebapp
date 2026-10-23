@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
@@ -29,7 +30,7 @@ public sealed class WritingMarkingVoiceNoteService
         _fileStorage = fileStorage;
     }
 
-    private const int MaxDurationSeconds = 600; // 10 minutes — generous for an overall note.
+    private static int MaxDurationSeconds => Tunables.WritingLeftMarkingVoiceNoteMaxSeconds.Value;
 
     /// <summary>
     /// Attach (or replace) the single overall voice note for a submission. The caller MUST
@@ -53,7 +54,7 @@ public sealed class WritingMarkingVoiceNoteService
                 "Media asset id is required.",
                 [new ApiFieldError("mediaAssetId", "required", "Upload the voice note before attaching it.")]);
         }
-        if (durationSeconds is < 0 or > MaxDurationSeconds)
+        if (durationSeconds < 0 || durationSeconds > MaxDurationSeconds)
         {
             throw ApiException.Validation(
                 "invalid_voice_note_duration",

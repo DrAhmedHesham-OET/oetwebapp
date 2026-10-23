@@ -49,13 +49,13 @@ public sealed class CompanionExtractionBudget(IMemoryCache cache) : ICompanionEx
     /// tens of thousands of characters a full rulebook contains.
     /// </para>
     /// </summary>
-    public const int WindowChars = 4 * 1200;
+    public static int WindowChars => OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftExtractionWindowChars.Value;
 
     /// <summary>
     /// Sliding window. Long enough to cover a study session, short enough that
     /// the cap is not a permanent lockout for a legitimate returning learner.
     /// </summary>
-    public static readonly TimeSpan Window = TimeSpan.FromHours(6);
+    public static TimeSpan Window => TimeSpan.FromHours(OetLearner.Api.Services.TunableConfig.Tunables.SamiLeftExtractionWindowHours.Value);
 
     // ponytail: per-instance IMemoryCache, so the window is per API instance.
     // Behind a load balancer a determined learner gets N windows for N

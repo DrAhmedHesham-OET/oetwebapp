@@ -53,7 +53,7 @@ public sealed record LessonProgressUpdate(
 
 public sealed class LessonService(LearnerDbContext db) : ILessonService
 {
-    private const int PassThreshold = 4; // QuizScore >= 4 out of 5
+    private static int PassThreshold => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftReadingLessonQuizPassScore.Value; // QuizScore >= N out of 5
 
     // ── GetLessonAsync ────────────────────────────────────────────────────────
 

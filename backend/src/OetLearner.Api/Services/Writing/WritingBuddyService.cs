@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
@@ -68,8 +69,8 @@ public sealed class WritingBuddyService(
     TimeProvider clock,
     ILogger<WritingBuddyService> logger) : IWritingBuddyService
 {
-    private const int MessageMaxLength = 500;
-    private const int MessagesPerDayPerSender = 10;
+    private static int MessageMaxLength => Tunables.WritingLeftBuddyMessageMaxLength.Value;
+    private static int MessagesPerDayPerSender => Tunables.WritingLeftBuddyMessagesPerDay.Value;
     private const int DefaultMessageFetch = 50;
 
     // ────────────────────────────────────────────────────────────────────

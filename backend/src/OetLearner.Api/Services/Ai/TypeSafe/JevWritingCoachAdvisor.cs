@@ -38,13 +38,13 @@ public static class JevWritingCoachAdvisor
     public const string QuestionId = "coach_need";
 
     /// <summary>Wall-clock cap for one Jev call. A coach hint is latency-sensitive; callers wait at most this long.</summary>
-    public static readonly TimeSpan TimeBox = TimeSpan.FromSeconds(3);
+    public static TimeSpan TimeBox => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevWritingCoachTimeBoxSeconds.Value);
 
     /// <summary>Drafts shorter than this are never asked about: a near-empty draft always needs coaching.</summary>
-    public const int MinDraftChars = 40;
+    public static int MinDraftChars => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevWritingCoachMinDraftChars.Value;
 
     /// <summary>Bounds the state well under the Jev token cap (about 1.5-2k tokens).</summary>
-    public const int MaxDraftChars = 6_000;
+    public static int MaxDraftChars => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevWritingCoachMaxDraftChars.Value;
 
     private const int MaxContextChars = 600;
 

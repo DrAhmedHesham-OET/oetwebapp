@@ -149,7 +149,8 @@ public sealed class OcrService(
                     // Mistral OCR is priced per page. $0.001/page is the
                     // conservative estimate used to meter the W3 budget until
                     // AiModelPrices carries an OCR row.
-                    var costUsd = Math.Max(0.001m, result.PagesProcessed * 0.001m);
+                    var ocrPageUsd = (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiLeftOcrCostPerPageUsd.Value;
+                    var costUsd = Math.Max(ocrPageUsd, result.PagesProcessed * ocrPageUsd);
                     var usageId = await recorder.RecordSuccessAsync(
                         context,
                         providerId: MistralOcrClient.ProviderCode,

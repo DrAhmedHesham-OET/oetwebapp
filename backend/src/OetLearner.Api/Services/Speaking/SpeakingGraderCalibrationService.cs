@@ -4,6 +4,7 @@ using OetLearner.Api.Configuration;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Speaking;
 
@@ -36,17 +37,17 @@ public sealed partial class SpeakingGraderCalibrationService(
 
     // Coverage a calibration report needs before it means anything. Approved by the owner 2026-10-05:
     // keep them strict and never relax them to make the grader pass (pinned by SpeakingGraderCalibrationMetricsTests).
-    public const int RequiredLabelled = 30;
-    public const int RequiredPerGrade = 3;
-    public const int RequiredNearPassLine = 10;
-    public const double RequiredAudioShare = 0.8;
+    public static int RequiredLabelled => Tunables.SpeakingLeftCalRequiredLabelled.Value;
+    public static int RequiredPerGrade => Tunables.SpeakingLeftCalRequiredPerGrade.Value;
+    public static int RequiredNearPassLine => Tunables.SpeakingLeftCalRequiredNearPassLine.Value;
+    public static double RequiredAudioShare => Tunables.SpeakingLeftCalRequiredAudioShare.Value;
     private const int NearPassLow = 320;
     private const int NearPassHigh = 380;
     private const int PassLine = 350;
 
     /// <summary>The 320-380 block must straddle the pass line: this many marked performances on each side
     /// (320-340 below it, 350-380 at or above it). Ten scores all on one side say nothing about pass/fail.</summary>
-    public const int RequiredEachSideOfPassLine = 4;
+    public static int RequiredEachSideOfPassLine => Tunables.SpeakingLeftCalRequiredEachSide.Value;
 
     private static readonly string[] Grades = ["A", "B", "C+", "C", "D", "E"];
 

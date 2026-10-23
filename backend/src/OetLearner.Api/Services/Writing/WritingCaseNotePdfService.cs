@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.TunableConfig;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Caching.Memory;
 using OetLearner.Api.Services.Content;
@@ -46,8 +47,8 @@ public sealed class WritingCaseNotePdfService(
     IMemoryCache cache,
     ILogger<WritingCaseNotePdfService> logger) : IWritingCaseNotePdfService
 {
-    private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan CacheFailureFor = TimeSpan.FromSeconds(20);
+    private static TimeSpan CacheFor => TimeSpan.FromMinutes(Tunables.WritingLeftCaseNotePdfCacheMinutes.Value);
+    private static TimeSpan CacheFailureFor => TimeSpan.FromSeconds(Tunables.WritingLeftCaseNotePdfFailureCacheSeconds.Value);
 
     public async Task<WritingCaseNotePdfScan> GetScanAsync(
         string mediaAssetId, string storagePath, IFileStorage storage, CancellationToken ct)

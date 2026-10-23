@@ -82,13 +82,13 @@ public sealed class AssistantDocumentService(
     IPdfTextExtractor extractor,
     ILogger<AssistantDocumentService> logger) : IAssistantDocumentService
 {
-    internal const int MaxPdfBytes = 20 * 1024 * 1024;
-    internal const int MaxPages = 400;
-    internal const int MaxCharsPerPage = 20_000;
-    internal const int MaxTotalChars = 1_500_000;
+    internal static int MaxPdfBytes => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftAssistantMaxPdfMb.Value * 1024 * 1024;
+    internal static int MaxPages => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftAssistantMaxPdfPages.Value;
+    internal static int MaxCharsPerPage => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftAssistantMaxCharsPerPage.Value;
+    internal static int MaxTotalChars => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftAssistantMaxTotalChars.Value;
     // Equal to AssistantDocumentContext.MaxDocumentsPerTurn on purpose: a document the model is
     // never shown must not be accepted, or the learner is told a file is attached that Sami cannot read.
-    internal const int MaxDocumentsPerThread = 3;
+    internal static int MaxDocumentsPerThread => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftAssistantMaxDocuments.Value;
 
     // camelCase so the descriptor the browser reads and the payload TryParse reads agree.
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -404,12 +404,12 @@ internal sealed record StoredAssistantDocument(
 internal static class AssistantDocumentContext
 {
     /// <summary>Characters of document text per turn across all documents (~9k tokens).</summary>
-    internal const int CharBudget = 36_000;
-    internal const int MaxDocumentsPerTurn = 3;
-    private const int MaxPageChars = 6_000;
+    internal static int CharBudget => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftAssistantDocumentCharBudget.Value;
+    internal static int MaxDocumentsPerTurn => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftAssistantMaxDocuments.Value;
+    private static int MaxPageChars => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftAssistantMaxPageChars.Value;
     private const int OutlineLineChars = 90;
-    private const int MaxOutlinePages = 150;
-    private const int MaxForcedPages = 12;
+    private static int MaxOutlinePages => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftAssistantMaxOutlinePages.Value;
+    private static int MaxForcedPages => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftAssistantMaxForcedPages.Value;
 
     private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
     {

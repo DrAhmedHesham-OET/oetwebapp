@@ -144,7 +144,7 @@ public Task<AiToolExecutionResult> ExecuteAsync(JsonElement args, AiToolContext 
         }
     }
 
-    private const int MaxEntries = 200;
+    private static int MaxEntries => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolListMaxEntries.Value;
 
     private static void CollectEntries(
         string dirPath, string repoRoot, List<object> entries, bool recursive, int maxDepth, int currentDepth, out bool truncated)

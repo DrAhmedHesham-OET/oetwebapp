@@ -89,19 +89,19 @@ public sealed class ListeningPathwayGenerator : IListeningPathwayGenerator
             KeyValuePair.Create("L8", "Accent adaptation"),
         });
 
-    private const decimal WeakSkillThreshold = 6m;
+    private static decimal WeakSkillThreshold => (decimal)OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningPathwayWeakSkill.Value;
     // Spec also names a StrongSkillThreshold of 8m (scores >= 8 = "strong"), but
     // no downstream phase consumes that bucket today, so the constant lives in
     // the spec comment until a future stage (e.g. predictive band model) needs it.
-    private const decimal WeakAccentThreshold = 65m;
-    private const decimal AccentVarianceThreshold = 30m;
+    private static decimal WeakAccentThreshold => (decimal)OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningPathwayWeakAccent.Value;
+    private static decimal AccentVarianceThreshold => (decimal)OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningPathwayAccentVariance.Value;
 
-    private const int MinWeeksToExam = 4;
-    private const int MaxWeeksToExam = 16;
-    private const int DefaultWeeksWithoutExam = 12;
-    private const int MaxFoundationWeeks = 2;
-    private const int MaxMasteryWeeks = 4;
-    private const int MinDailyMinutes = 20;
+    private static int MinWeeksToExam => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningPathwayMinWeeks.Value;
+    private static int MaxWeeksToExam => Math.Max(MinWeeksToExam, OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningPathwayMaxWeeks.Value);
+    private static int DefaultWeeksWithoutExam => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningPathwayDefaultWeeks.Value;
+    private static int MaxFoundationWeeks => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningPathwayMaxFoundationWeeks.Value;
+    private static int MaxMasteryWeeks => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningPathwayMaxMasteryWeeks.Value;
+    private static int MinDailyMinutes => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningPathwayMinDailyMinutes.Value;
 
     /// <summary>Returns the human-readable display label for an L1..L8 code,
     /// or the code itself if unknown. Used by API layer / tests.</summary>

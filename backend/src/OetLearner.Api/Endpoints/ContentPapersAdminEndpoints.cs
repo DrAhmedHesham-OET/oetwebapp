@@ -24,7 +24,7 @@ namespace OetLearner.Api.Endpoints;
 public static class ContentPapersAdminEndpoints
 {
     private const long BulkZipRequestLimitBytes = 1024L * 1024 * 1024;
-    private const int ExportRowLimit = 2000;
+    private static int ExportRowLimit => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftExportRowLimit.Value;
 
     /// <summary>RFC 4180 cell: quote always, doubling any embedded quotes.</summary>
     private static string CsvCell(string? value)

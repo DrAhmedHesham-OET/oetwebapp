@@ -207,7 +207,7 @@ public sealed class AiBudgetService(
                 logger.LogWarning(ex,
                     "Transient AI budget store failure for scope {Scope} (attempt {Attempt}); retrying.",
                     scope, attempt);
-                await Task.Delay(25 * attempt, ct);
+                await Task.Delay(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftBudgetRetryDelayMs.Value * attempt, ct);
             }
             catch (Exception ex)
             {

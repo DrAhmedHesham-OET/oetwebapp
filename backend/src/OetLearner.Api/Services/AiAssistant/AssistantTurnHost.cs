@@ -146,7 +146,7 @@ public sealed class AssistantTurnHost(
         {
             // Bounded: a group send awaits every member connection, and a frozen background tab's
             // long-poll can otherwise hold the whole stream for as long as its client timeout.
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftAssistantSendTimeoutSeconds.Value));
             await clients.SendCoreAsync(method, args, timeout.Token);
         }
         catch (Exception ex)

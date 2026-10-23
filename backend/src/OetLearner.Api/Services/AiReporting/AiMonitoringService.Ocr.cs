@@ -36,7 +36,7 @@ public sealed partial class AiMonitoringService
             .Where(r => OcrCodes.Contains(r.FeatureCode) && r.CreatedAt >= start && r.CreatedAt < end
                 && r.Outcome != AiCallOutcome.Cancelled)
             .OrderByDescending(r => r.CreatedAt)
-            .Take(100_000)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftMonitorUsageRowCap.Value)
             .Select(r => new OcrRow(
                 r.FeatureCode, r.ProviderId, r.Model, r.Outcome, r.ErrorCode, r.LatencyMs, r.RetryCount,
                 r.AttemptNumber, r.CalculatedCostUsd ?? r.CostEstimateUsd))
@@ -45,7 +45,7 @@ public sealed partial class AiMonitoringService
         var attempts = await db.WritingPaperAttempts.AsNoTracking()
             .Where(a => a.UploadCompletedAt != null && a.UploadCompletedAt >= start && a.UploadCompletedAt < end)
             .OrderByDescending(a => a.UploadCompletedAt)
-            .Take(20_000)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftMonitorOcrAttemptRowCap.Value)
             .Select(a => new OcrAttemptRow(a.Id, a.Status, a.VerificationState, a.OcrFlagsJson))
             .ToListAsync(ct);
         var retakes = await db.WritingPaperPages.AsNoTracking()
@@ -84,7 +84,7 @@ public sealed partial class AiMonitoringService
             .GroupBy(r => (Role: OcrRole(r.FeatureCode), Provider: r.ProviderId ?? "unknown", Code: r.ErrorCode ?? r.Outcome.ToString()))
             .Select(g => new OcrErrorLine(g.Key.Role, g.Key.Provider, g.Key.Code, g.LongCount()))
             .OrderByDescending(e => e.Count)
-            .Take(25)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftMonitorTopErrorsShown.Value)
             .ToList();
 
         var passed = attempts.Count(a => a.VerificationState == WritingPaperVerification.Passed);
@@ -226,7 +226,7 @@ public sealed partial class AiMonitoringService
             .Where(a => a.Status == WritingPaperStatuses.Held && a.UpdatedAt <= cutoff)
             .OrderBy(a => a.UpdatedAt)
             .Select(a => a.UpdatedAt)
-            .Take(1000)
+            .Take(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftMonitorHeldRowCap.Value)
             .ToListAsync(ct);
         if (waiting.Count == 0) return [];
 

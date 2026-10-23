@@ -160,7 +160,7 @@ public sealed class AntigravityGatewaySeedHostedService(
     {
         try
         {
-            await Task.Delay(5000, ct);
+            await Task.Delay(TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.WorkerLeftSeedStartupDelaySeconds.Value), ct);
         }
         catch (TaskCanceledException)
         {
