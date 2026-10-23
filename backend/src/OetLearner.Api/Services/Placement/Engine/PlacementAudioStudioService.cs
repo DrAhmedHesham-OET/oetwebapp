@@ -62,7 +62,7 @@ public sealed class PlacementAudioStudioService
 
     /// <summary>Every recording that can have variants: the Listening stimuli and the Speaking prompts that
     /// are heard (they have a script; a pilot prompt has a shipped recording, a pack prompt has none until a
-    /// clip is approved).</summary>
+    /// person listens to a clip and approves it).</summary>
     private List<AudioAsset> Assets()
     {
         var bank = _banks.Bank;
@@ -105,6 +105,9 @@ public sealed class PlacementAudioStudioService
         duration_sec = v.DurationSec,
         size_bytes = v.SizeBytes,
         status = v.Status,
+        // True only for a clip a person listened to and approved. A retired bulk approval stays listed
+        // (status approved) but does not serve, so the admin can listen to it and approve it properly.
+        listened = PlacementAudioCatalog.ServesCandidates(v),
         created_at = v.CreatedAt,
         created_by = v.CreatedBy,
         reviewed_at = v.ReviewedAt,
@@ -128,7 +131,8 @@ public sealed class PlacementAudioStudioService
                 original_duration_sec = a.OriginalDurationSec,
                 pack_id = a.PackId,
                 shipped_audio = a.ShippedAudio,
-                // Served to candidates: it has a healthy shipped recording or an approved accent clip.
+                // Served to candidates: it has a healthy shipped recording or a clip a person listened to
+                // and approved. An approval made without listening does not count.
                 playable = a.ShippedAudio || _catalog.HasApproved(a.AssetId),
                 variants = variants
                     .Where(v => string.Equals(v.AssetId, a.AssetId, StringComparison.Ordinal))
@@ -139,7 +143,7 @@ public sealed class PlacementAudioStudioService
             .ToList();
 
         var accents = variants
-            .Where(v => string.Equals(v.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal))
+            .Where(v => PlacementAudioCatalog.ServesCandidates(v))
             .GroupBy(v => v.Accent, StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(g => g.Count())
             .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
@@ -421,14 +425,13 @@ public sealed class PlacementAudioStudioService
     public static int MaxBulkBatch => OetLearner.Api.Services.TunableConfig.Tunables.PlacementStudioMaxBulkBatch.Value;
 
     /// <summary>One step of "make every missing clip" (the owner's one-click path): for the recordings that have no
-    /// playable audio (a pack recording or Speaking prompt ships none), make a clip in the given accent and voices
-    /// and, when asked, approve it. Several voice sets are used round-robin so one run gives accent variety. The
-    /// caller repeats the call until nothing remains, so a run can be resumed and each request stays short.
-    /// Approving without listening to each clip needs the admin's explicit acknowledgement; the endpoint audits it.</summary>
+    /// playable audio (a pack recording or Speaking prompt ships none), make a clip in the given accent and
+    /// voices. Several voice sets are used round-robin so one run gives accent variety. The caller repeats the
+    /// call until nothing remains, so a run can be resumed and each request stays short. Making is all this does:
+    /// every clip then waits for a person to listen to it and approve it (owner directive 2026-10-24 - a clip
+    /// nobody listened to is never approved, and never serves).</summary>
     public async Task<object> GenerateBatchAsync(
         IReadOnlyList<(string? Accent, IReadOnlyList<string>? VoiceIds)> sets,
-        bool approve,
-        bool acceptWithoutListening,
         int batchSize,
         PlacementActor actor,
         CancellationToken ct)
@@ -438,12 +441,6 @@ public sealed class PlacementAudioStudioService
             throw ApiException.Validation("placement_audio_bulk_sets_invalid", "Give one to three voice sets (an accent and a voice for each speaker).");
         }
         var cleanSets = sets.Select(s => (Accent: NormalizeAccent(s.Accent), Voices: NormalizeVoices(s.VoiceIds))).ToList();
-        if (approve && !acceptWithoutListening)
-        {
-            throw ApiException.Validation(
-                "placement_audio_bulk_ack_required",
-                "Approving every clip at once needs your confirmation that you accept clips you have not each listened to.");
-        }
 
         var options = await RequireOptionsAsync(ct);
         var variants = _catalog.Snapshot();
@@ -456,36 +453,15 @@ public sealed class PlacementAudioStudioService
                 && string.Equals(v.Status, PlacementAudioStatus.Pending, StringComparison.Ordinal))
             .OrderByDescending(v => v.CreatedAt, StringComparer.Ordinal)
             .FirstOrDefault();
-        // Making clips only: a recording that already has a pending clip is waiting for review, not for another clip.
-        var work = approve ? targets : targets.Where(a => NewestPending(a.AssetId) == null).ToList();
+        // A recording that already has a pending clip is waiting for review, not for another clip.
+        var work = targets.Where(a => NewestPending(a.AssetId) == null).ToList();
 
         var processed = new List<string>();
         foreach (var asset in work.Take(Math.Clamp(batchSize, 1, MaxBulkBatch)))
         {
             ct.ThrowIfCancellationRequested();
-            var variant = approve ? NewestPending(asset.AssetId) : null;
-            if (variant == null)
-            {
-                var set = cleanSets[targets.IndexOf(asset) % cleanSets.Count];
-                variant = await MakeVariantAsync(
-                    asset, set.Accent, set.Voices, approve ? "Bulk run, approved without listening" : "Bulk run", options, actor, ct);
-            }
-            if (approve)
-            {
-                var variantId = variant.VariantId;
-                await _catalog.MutateAsync(list =>
-                {
-                    var found = list.First(v => string.Equals(v.VariantId, variantId, StringComparison.Ordinal));
-                    found.Status = PlacementAudioStatus.Approved;
-                    found.ReviewedAt = Now();
-                    found.ReviewedBy = actor.Name ?? actor.Id;
-                    if (string.IsNullOrEmpty(found.Label))
-                    {
-                        found.Label = "Approved in bulk without listening";
-                    }
-                    return 0;
-                }, ct);
-            }
+            var set = cleanSets[targets.IndexOf(asset) % cleanSets.Count];
+            await MakeVariantAsync(asset, set.Accent, set.Voices, "Bulk run", options, actor, ct);
             processed.Add(asset.AssetId);
         }
 
@@ -494,12 +470,11 @@ public sealed class PlacementAudioStudioService
             processed,
             remaining = work.Count - processed.Count,
             total = targets.Count,
-            approved = approve,
         };
     }
 
     /// <summary>Approve, reject or return to pending. Approval needs the reviewer to confirm that they
-    /// listened to the whole clip.</summary>
+    /// listened to the whole clip; only that approval serves a candidate (owner directive 2026-10-24).</summary>
     public async Task<PlacementAudioVariant> SetStatusAsync(
         string variantId,
         string status,
@@ -521,6 +496,9 @@ public sealed class PlacementAudioStudioService
             var variant = list.FirstOrDefault(v => string.Equals(v.VariantId, variantId, StringComparison.Ordinal))
                 ?? throw ApiException.NotFound("placement_audio_variant_not_found", "That variant does not exist.");
             variant.Status = status;
+            // The confirmation is the approval. Returning a clip to pending (or rejecting it) clears it, so a
+            // later approval needs the reviewer's confirmation again.
+            variant.Listened = string.Equals(status, PlacementAudioStatus.Approved, StringComparison.Ordinal);
             variant.ReviewedAt = Now();
             variant.ReviewedBy = actor.Name ?? actor.Id;
             return variant;

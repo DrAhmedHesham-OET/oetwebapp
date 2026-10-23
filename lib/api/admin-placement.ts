@@ -676,6 +676,9 @@ export interface PlacementAudioVariant {
   sizeBytes: number;
   /** 'pending' | 'approved' | 'rejected'. */
   status: string;
+  /** True only when a person listened to the whole clip and approved it. An approval made without
+   *  listening never serves a candidate. */
+  listened: boolean;
   createdAt: string;
   createdBy: string | null;
   reviewedAt: string | null;
@@ -696,7 +699,7 @@ export interface PlacementAudioAsset {
   packId: string | null;
   /** True when a healthy shipped recording exists. A pack recording has none until a clip is approved. */
   shippedAudio: boolean;
-  /** Served to candidates: a healthy shipped recording or an approved accent clip exists. */
+  /** Served to candidates: a healthy shipped recording, or a clip a person listened to and approved. */
   playable: boolean;
   variants: PlacementAudioVariant[];
 }
@@ -712,7 +715,7 @@ export interface PlacementAudioOverview {
   /** True once the voice provider (ElevenLabs) has its key. */
   configured: boolean;
   assets: PlacementAudioAsset[];
-  /** Accents with at least one approved variant. */
+  /** Accents with at least one clip a person listened to and approved. */
   accents: PlacementAudioAccent[];
 }
 
@@ -736,6 +739,7 @@ function toAudioVariant(row: ApiRecord): PlacementAudioVariant {
     durationSec: toCount(row.duration_sec),
     sizeBytes: toCount(row.size_bytes),
     status: String(row.status ?? 'pending'),
+    listened: row.listened === true,
     createdAt: String(row.created_at ?? ''),
     createdBy: toNullableString(row.created_by),
     reviewedAt: toNullableString(row.reviewed_at),
@@ -837,17 +841,15 @@ export interface BulkPlacementAudioStep {
   remaining: number;
   /** Recordings without playable audio when the run began this step. */
   total: number;
-  approved: boolean;
 }
 
 /**
- * One step of "make every missing clip": makes (and, when asked, approves) a clip for the next few recordings that
- * have no playable audio. Call repeatedly until `remaining` is 0. Approving needs `acceptWithoutListening`.
+ * One step of "make every missing clip": makes a clip for the next few recordings that have no playable audio.
+ * It never approves - each clip waits for a person to listen to it and approve it below. Call repeatedly until
+ * `remaining` is 0.
  */
 export async function bulkPlacementAudioStep(input: {
   sets: BulkPlacementAudioSet[];
-  approve: boolean;
-  acceptWithoutListening: boolean;
 }): Promise<BulkPlacementAudioStep> {
   const row = await apiRequest<ApiRecord>(
     '/v1/admin/placement/audio/bulk',
@@ -855,8 +857,6 @@ export async function bulkPlacementAudioStep(input: {
       method: 'POST',
       body: JSON.stringify({
         sets: input.sets,
-        approve: input.approve,
-        acceptWithoutListening: input.acceptWithoutListening,
         batchSize: 2,
       }),
     },

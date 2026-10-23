@@ -313,7 +313,7 @@ public sealed class PlacementGateway(
     }
 
     /// <summary>The audio behind a /audio/{fileName} request: a shipped recording on disk
-    /// (<c>LSN-B1-S1.mp3</c>) or an APPROVED accent variant of one (<c>LSN-B1-S1~3f2a9c01d4be.wav</c>). A variant
+    /// (<c>LSN-B1-S1.mp3</c>) or a clip a person listened to and approved (<c>LSN-B1-S1~3f2a9c01d4be.wav</c>). A variant
     /// that does not exist, belongs to another recording or is not approved is a 404, never another clip.</summary>
     public async Task<PlacementAudioFile> OpenAudioAsync(string fileName, CancellationToken ct)
     {
@@ -420,19 +420,20 @@ public sealed class PlacementGateway(
     /// integrity checks of the shipped bank. Writes nothing, calls no AI provider.</summary>
     public JsonDocument RunSelfCheck()
     {
-        // A pack stimulus with no shipped recording is playable once a generated clip is approved; the
-        // self-check must not report it as still waiting for audio.
+        // A pack stimulus with no shipped recording is playable once a clip a person listened to and approved
+        // exists; the self-check must not report it as still waiting for audio on the strength of an approval
+        // nobody listened to.
         var approved = audioCatalog.Snapshot()
-            .Where(v => string.Equals(v.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal))
+            .Where(PlacementAudioCatalog.ServesCandidates)
             .Select(v => v.AssetId)
             .ToHashSet(StringComparer.Ordinal);
         return Doc(PlacementEngineSelfCheck.Run(banks.Bank, approved));
     }
 
     /// <summary>On-demand admin live check of the rating chain (owner order 2026-10-21). The Speaking stage rates one
-    /// approved Speaking-prompt clip (a real human-sounding English recording from the audio studio) so the whole
-    /// listen-then-rate path is exercised; with no approved clip it reports the stage as skipped. Writes nothing
-    /// but the usual AI usage rows; never runs on a schedule.</summary>
+    /// Speaking-prompt clip a person listened to and approved (a real human-sounding English recording from the audio
+    /// studio) so the whole listen-then-rate path is exercised; with no such clip it reports the stage as skipped.
+    /// Writes nothing but the usual AI usage rows; never runs on a schedule.</summary>
     public async Task<PlacementRatingLiveCheck> RunRatingLiveCheckAsync(string stage, CancellationToken ct)
     {
         byte[]? clip = null;
@@ -440,7 +441,7 @@ public sealed class PlacementGateway(
         if (stage is "speaking" or "audio" or "opencode-audio" or "opencode-audio-formats" or "compare-listening" or "all")
         {
             var variant = audioCatalog.Snapshot().FirstOrDefault(v =>
-                string.Equals(v.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal)
+                PlacementAudioCatalog.ServesCandidates(v)
                 && v.AssetId.StartsWith("SPK-", StringComparison.Ordinal));
             if (variant is not null && await audioCatalog.ReadAsync(variant.VariantId, variant.AssetId, approvedOnly: true, ct) is { } file)
             {

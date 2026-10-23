@@ -10,9 +10,9 @@ namespace OetLearner.Api.Services.Placement.Engine;
 // The shipped Listening and Speaking-prompt recordings are machine-voiced in one voice. A VARIANT is
 // another recording of the SAME script (same words, same questions) in a different, legitimate accent.
 // Variants are made on the admin page (Admin > Placement > Listening audio and accents), listened to by a
-// person and approved there; only APPROVED variants are ever served. An attempt hears one approved variant
-// of each asset, chosen by a stable hash of the attempt and the asset, so a reload plays the same clip.
-// An asset with no approved variant keeps its shipped recording. Scoring is unchanged: it grades
+// person and approved there; only a clip a person listened to AND approved is ever served. An attempt hears
+// one such clip of each asset, chosen by a stable hash of the attempt and the asset, so a reload plays the
+// same clip. An asset with no approved clip keeps its shipped recording. Scoring is unchanged: it grades
 // intelligibility and communication, never an accent.
 //
 // Variants live in the platform file storage (never in git, never in the database): the audio under
@@ -46,6 +46,11 @@ public sealed class PlacementAudioVariant
     [JsonPropertyName("size_bytes")] public long SizeBytes { get; set; }
     /// <summary>pending | approved | rejected.</summary>
     [JsonPropertyName("status")] public string Status { get; set; } = PlacementAudioStatus.Pending;
+    /// <summary>True only when a person ticked "I listened to the whole clip" and approved it. An approval
+    /// recorded without that confirmation (the retired bulk-approve run) never serves a candidate. Null on an
+    /// index written before the field existed; <see cref="PlacementAudioCatalog.ServesCandidates"/> reads a
+    /// legacy approval as listened only when its label does not say it was approved without listening.</summary>
+    [JsonPropertyName("listened")] public bool? Listened { get; set; }
     [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = string.Empty;
     [JsonPropertyName("created_by")] public string? CreatedBy { get; set; }
     [JsonPropertyName("reviewed_at")] public string? ReviewedAt { get; set; }
@@ -86,14 +91,33 @@ public sealed class PlacementAudioCatalog
     public PlacementAudioVariant? Find(string variantId) =>
         _variants.FirstOrDefault(v => string.Equals(v.VariantId, variantId, StringComparison.Ordinal));
 
-    /// <summary>True when the asset has at least one approved variant. An asset whose shipped recording is
-    /// missing or unhealthy (a pack stimulus that has no audio yet) is served once a clip is approved.</summary>
+    /// <summary>True when the asset has at least one clip a person listened to and approved. An asset whose
+    /// shipped recording is missing or unhealthy (a pack stimulus that has no audio yet) is served once such a
+    /// clip is approved.</summary>
     public bool HasApproved(string assetId) =>
-        _variants.Any(v => string.Equals(v.AssetId, assetId, StringComparison.Ordinal)
-            && string.Equals(v.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal));
+        _variants.Any(v => string.Equals(v.AssetId, assetId, StringComparison.Ordinal) && ServesCandidates(v));
 
-    /// <summary>The recording an attempt hears: one APPROVED variant chosen by a stable hash of the attempt and
-    /// the asset, else the shipped recording. Pure: the same inputs always give the same clip.</summary>
+    /// <summary>True when this clip may be played to a candidate: approved by a person who listened to it.
+    /// An approval the retired bulk run made without listening never serves, even though the row is kept
+    /// (and still shows in the admin list) so the mistake stays visible and auditable.</summary>
+    public static bool ServesCandidates(PlacementAudioVariant variant)
+    {
+        if (!string.Equals(variant.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        if (variant.Listened is bool listened)
+        {
+            return listened;
+        }
+        // Index rows written before `listened` existed: the bulk run labelled its approvals, so anything else
+        // was a per-clip approval that already required the reviewer's confirmation.
+        return variant.Label?.Contains("without listening", StringComparison.OrdinalIgnoreCase) != true;
+    }
+
+    /// <summary>The recording an attempt hears: one clip a person listened to and approved, chosen by a stable
+    /// hash of the attempt and the asset, else the shipped recording. Pure: the same inputs always give the same
+    /// clip.</summary>
     public static PlacementAudioChoice Choose(
         IReadOnlyList<PlacementAudioVariant> variants,
         string assetId,
@@ -101,8 +125,7 @@ public sealed class PlacementAudioCatalog
         double? originalDurationSec)
     {
         var approved = variants
-            .Where(v => string.Equals(v.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal)
-                && string.Equals(v.AssetId, assetId, StringComparison.Ordinal))
+            .Where(v => string.Equals(v.AssetId, assetId, StringComparison.Ordinal) && ServesCandidates(v))
             .OrderBy(v => v.VariantId, StringComparer.Ordinal)
             .ToList();
         if (approved.Count == 0)
@@ -184,8 +207,8 @@ public sealed class PlacementAudioCatalog
         }
     }
 
-    /// <summary>The bytes of a variant, or null when it does not exist, belongs to another asset, is not
-    /// approved (when <paramref name="approvedOnly"/>) or its file is gone.</summary>
+    /// <summary>The bytes of a variant, or null when it does not exist, belongs to another asset, does not
+    /// serve candidates (when <paramref name="approvedOnly"/>) or its file is gone.</summary>
     public async Task<(byte[] Bytes, string ContentType)?> ReadAsync(
         string variantId,
         string? assetId,
@@ -201,7 +224,7 @@ public sealed class PlacementAudioCatalog
         {
             return null;
         }
-        if (approvedOnly && !string.Equals(variant.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal))
+        if (approvedOnly && !ServesCandidates(variant))
         {
             return null;
         }

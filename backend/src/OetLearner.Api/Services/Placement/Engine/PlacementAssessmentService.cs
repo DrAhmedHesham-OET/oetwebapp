@@ -474,8 +474,8 @@ public sealed class PlacementAssessmentService
         {
             if (s.Band != band) continue;
             if (!session.AllowsPack(s.PackId)) continue;
-            // A stimulus whose shipped recording is missing or unhealthy is held back, unless an approved
-            // accent clip of it exists: that clip is what would be played.
+            // A stimulus whose shipped recording is missing or unhealthy is held back, unless a clip a person
+            // listened to and approved exists: that clip is what would be played.
             if (bank.ExcludedStimuli.Contains(s.Id) && (audio == null || !audio.HasApproved(s.Id))) continue;
             if (s.Items.Any(id => used.Contains(id))) continue;
             var seen = s.Items.Any(id => session.PriorSeenItemIds.Contains(id)) ? 1 : 0;
@@ -648,7 +648,7 @@ public sealed class PlacementAssessmentService
                 double? audioDuration = null;
                 if (isLsn && stimulusId != null)
                 {
-                    // The recording this attempt hears: an approved accent variant, else the shipped one.
+                    // The recording this attempt hears: a clip a person listened to and approved, else the shipped one.
                     var choice = _audio.ChooseFor(stimulusId, session.SessionId, ListeningAudioDuration(bank, stimulusId));
                     audioUrl = "/api/media/audio/" + choice.FileName;
                     audioDuration = choice.DurationSec;
@@ -744,7 +744,7 @@ public sealed class PlacementAssessmentService
                     if (it != null) items.Add(Payload(it, PlacementModules.Listening, session.SessionId));
                 }
 
-                // The recording this attempt hears: an approved accent variant, else the shipped one.
+                // The recording this attempt hears: a clip a person listened to and approved, else the shipped one.
                 var choice = _audio.ChooseFor(stim.StimulusId, session.SessionId, ListeningAudioDuration(bank, stim.StimulusId));
                 var audioDuration = choice.DurationSec;
                 var budget = PlacementUnitTiming.ObjectiveBudgetSec(PlacementModules.Listening, band, items.Count, audioDuration) * mult;

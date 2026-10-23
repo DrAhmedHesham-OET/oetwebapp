@@ -191,21 +191,30 @@ public static class PlacementEngineSelfCheck
             var ok = fresh == PlacementForms.Default && (hasAlternate ? retest != PlacementForms.Default : retest == PlacementForms.Default);
             return (ok, $"first attempt set {fresh}, retest set {retest}, alternate set {(hasAlternate ? "present" : "none")}");
         });
-        Check("audio variants: an asset without an approved clip keeps its shipped recording; an approved clip is served stably", () =>
+        Check("audio variants: a clip a person listened to and approved is served stably; an approval made without listening never is", () =>
         {
             var variants = new List<PlacementAudioVariant>
             {
-                new() { VariantId = "aaaaaaaaaaaa", AssetId = "LSN-X", Accent = "British", Extension = "wav", DurationSec = 10, Status = PlacementAudioStatus.Approved },
+                new() { VariantId = "aaaaaaaaaaaa", AssetId = "LSN-X", Accent = "British", Extension = "wav", DurationSec = 10, Status = PlacementAudioStatus.Approved, Listened = true },
                 new() { VariantId = "bbbbbbbbbbbb", AssetId = "LSN-X", Accent = "Indian", Extension = "wav", DurationSec = 12, Status = PlacementAudioStatus.Pending },
                 new() { VariantId = "cccccccccccc", AssetId = "LSN-X", Accent = "Irish", Extension = "wav", DurationSec = 11, Status = PlacementAudioStatus.Rejected },
+                new() { VariantId = "dddddddddddd", AssetId = "LSN-UNLISTENED", Accent = "British", Extension = "wav", DurationSec = 8, Status = PlacementAudioStatus.Approved, Listened = false },
+                new() { VariantId = "eeeeeeeeeeee", AssetId = "LSN-LEGACY", Accent = "British", Extension = "wav", DurationSec = 8, Status = PlacementAudioStatus.Approved, Label = "Bulk run, approved without listening" },
             };
             var shipped = PlacementAudioCatalog.Choose(variants, "LSN-OTHER", "ses_a", 9.5);
             var served = PlacementAudioCatalog.Choose(variants, "LSN-X", "ses_a", 9.5);
             var again = PlacementAudioCatalog.Choose(variants, "LSN-X", "ses_a", 9.5);
+            var unlistened = PlacementAudioCatalog.Choose(variants, "LSN-UNLISTENED", "ses_a", 9.5);
+            var legacy = PlacementAudioCatalog.Choose(variants, "LSN-LEGACY", "ses_a", 9.5);
             var ok = shipped.FileName == "LSN-OTHER.mp3" && shipped.VariantId == null && shipped.DurationSec == 9.5
                 && served.VariantId == "aaaaaaaaaaaa" && served.FileName == "LSN-X~aaaaaaaaaaaa.wav" && served.DurationSec == 10
-                && again.FileName == served.FileName;
-            return (ok, $"shipped={shipped.FileName}, approved={served.FileName}");
+                && again.FileName == served.FileName
+                && unlistened.VariantId == null && unlistened.FileName == "LSN-UNLISTENED.mp3"
+                && legacy.VariantId == null && legacy.FileName == "LSN-LEGACY.mp3"
+                && PlacementAudioCatalog.ServesCandidates(variants[0])
+                && !PlacementAudioCatalog.ServesCandidates(variants[3])
+                && !PlacementAudioCatalog.ServesCandidates(variants[4]);
+            return (ok, $"shipped={shipped.FileName}, approved={served.FileName}, unlistened={unlistened.FileName}, legacy={legacy.FileName}");
         });
         Check("audio variants: a conversation is split into turns by speaker and wrapped as a WAV", () =>
         {

@@ -912,6 +912,17 @@ public static class PlacementReportEnricher
         try
         {
             subskills = BuildSubskills(session, findItem);
+            // A productive skill whose response is queued for a person has no verified trait profile yet:
+            // its preliminary indicators never become strengths, priorities or action-plan evidence.
+            var queuedForReview = report.Skills
+                .Where(s => s.Status != "measured"
+                    && s.Notes.Contains(PlacementLimits.QueuedForReviewNote, StringComparer.Ordinal))
+                .Select(s => s.Skill)
+                .ToHashSet(StringComparer.Ordinal);
+            if (queuedForReview.Count > 0)
+            {
+                subskills = subskills.Where(g => !queuedForReview.Contains(g.Skill)).ToList();
+            }
             guidance = BuildGoalGuidance(session.TargetGoal, session.TargetDetail);
 
             // Strengths and priorities from the measured skills.
@@ -1008,7 +1019,10 @@ public static class PlacementReportEnricher
                 });
             }
 
-            var missing = report.Skills.Where(s => s.Status is "insufficient_evidence" or "not_measured").ToList();
+            // Only genuinely missing evidence asks for a retake; a skill queued for a person fills itself in.
+            var missing = report.Skills
+                .Where(s => (s.Status is "insufficient_evidence" or "not_measured") && !queuedForReview.Contains(s.Skill))
+                .ToList();
             if (missing.Count > 0)
             {
                 plan.Add(new PlacementActionStep

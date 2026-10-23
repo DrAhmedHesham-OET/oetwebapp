@@ -1148,10 +1148,11 @@ public sealed partial class PlacementProductiveService
             speakerConfigurations[label] = speakerConfigurations.TryGetValue(label, out var seenSpeakers) ? seenSpeakers + 1 : 1;
         }
         // Accent-varied recordings are made, listened to and approved on Admin > Placement > Listening audio and
-        // accents; only APPROVED clips are ever played. The shipped recordings are one machine voice.
+        // accents; only a clip a person listened to AND approved is ever played. The shipped recordings are one
+        // machine voice.
         var audioVariants = _audioCatalog.Snapshot();
         var approvedVariants = audioVariants
-            .Where(v => string.Equals(v.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal))
+            .Where(PlacementAudioCatalog.ServesCandidates)
             .ToList();
         var accentCoverage = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in approvedVariants

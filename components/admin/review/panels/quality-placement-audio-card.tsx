@@ -103,6 +103,10 @@ function VariantRow({ variant, onChanged }: { variant: PlacementAudioVariant; on
   const [listened, setListened] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Only a clip a person listened to and approved serves candidates. An older approval recorded without
+  // listening (the retired bulk-approve run) stays visible here and must be reviewed again.
+  const trusted = variant.status === 'approved' && variant.listened;
+  const approvedWithoutListening = variant.status === 'approved' && !variant.listened;
 
   const change = async (status: 'pending' | 'approved' | 'rejected') => {
     setBusy(true);
@@ -121,14 +125,16 @@ function VariantRow({ variant, onChanged }: { variant: PlacementAudioVariant; on
     <li className="space-y-2 rounded-lg border border-border p-3">
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-sm font-medium text-navy">{variant.accent}</p>
-        <Badge variant={STATUS_VARIANT[variant.status] ?? 'warning'}>{titleCase(variant.status)}</Badge>
+        <Badge variant={approvedWithoutListening ? 'warning' : STATUS_VARIANT[variant.status] ?? 'warning'}>
+          {approvedWithoutListening ? 'Approved without listening - not served' : titleCase(variant.status)}
+        </Badge>
         <span className="text-xs text-muted">
           {variant.durationSec.toFixed(1)} s{variant.label ? ` · ${variant.label}` : ''}
           {variant.reviewedBy ? ` · reviewed by ${variant.reviewedBy}` : ''}
         </span>
       </div>
       <VariantPlayer variantId={variant.variantId} />
-      {variant.status !== 'approved' ? (
+      {!trusted ? (
         <label className="flex items-start gap-2 text-xs text-navy">
           <input
             type="checkbox"
@@ -140,7 +146,7 @@ function VariantRow({ variant, onChanged }: { variant: PlacementAudioVariant; on
         </label>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        {variant.status !== 'approved' ? (
+        {!trusted ? (
           <Button size="xs" disabled={busy || !listened} onClick={() => void change('approved')}>
             Approve for candidates
           </Button>
@@ -309,7 +315,8 @@ function AssetRow({
   onChanged: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const approved = asset.variants.filter((variant) => variant.status === 'approved').length;
+  const approved = asset.variants.filter((variant) => variant.status === 'approved' && variant.listened).length;
+  const notListened = asset.variants.filter((variant) => variant.status === 'approved' && !variant.listened).length;
   const pending = asset.variants.filter((variant) => variant.status === 'pending').length;
 
   return (
@@ -329,10 +336,11 @@ function AssetRow({
         ) : asset.shippedAudio ? (
           <Badge variant="slate">Shipped voice only</Badge>
         ) : null}
+        {notListened > 0 ? <Badge variant="warning">{notListened} approved without listening</Badge> : null}
         {pending > 0 ? <Badge variant="warning">{pending} to review</Badge> : null}
         {!asset.playable ? (
           <Badge variant="warning">
-            {asset.packId ? 'Waiting for audio: not served until a clip is approved' : 'Shipped audio unavailable'}
+            {asset.packId ? 'Waiting for a listened, approved clip: not served' : 'Shipped audio unavailable'}
           </Badge>
         ) : null}
         {asset.packId ? <span className="text-xs text-muted">pack {asset.packId}</span> : null}
@@ -452,8 +460,9 @@ function BulkSetFields({
 
 /**
  * The one-click path: make a clip for every recording that has no playable audio (the pack Listening recordings and
- * Speaking prompts) and, when ticked, approve them all. Several voice sets are used in turn, so one run also gives
- * accent variety. The page repeats a short request until nothing is left, so a run can be stopped and resumed.
+ * Speaking prompts). Several voice sets are used in turn, so one run also gives accent variety. The page repeats a
+ * short request until nothing is left, so a run can be stopped and resumed. Every clip it makes waits for a person
+ * to listen to it and approve it; the run never approves (owner directive 2026-10-24).
  */
 function BulkPanel({
   waiting,
@@ -472,8 +481,6 @@ function BulkPanel({
 }) {
   const [first, setFirst] = useState<BulkSet>(emptyBulkSet);
   const [second, setSecond] = useState<BulkSet>(emptyBulkSet);
-  const [approve, setApprove] = useState(true);
-  const [accept, setAccept] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ remaining: number; total: number } | null>(null);
@@ -483,7 +490,7 @@ function BulkPanel({
     onNeedVoices();
   }, [onNeedVoices]);
 
-  const ready = configured && bulkSetComplete(first) && (!approve || accept);
+  const ready = configured && bulkSetComplete(first);
 
   const run = async () => {
     setBusy(true);
@@ -495,7 +502,7 @@ function BulkPanel({
     }));
     try {
       for (let step = 0; step < 80; step += 1) {
-        const result = await bulkPlacementAudioStep({ sets, approve, acceptWithoutListening: accept });
+        const result = await bulkPlacementAudioStep({ sets });
         setProgress({ remaining: result.remaining, total: result.total });
         if (result.remaining <= 0 || result.processed.length === 0) break;
       }
@@ -512,12 +519,12 @@ function BulkPanel({
     <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-sm font-medium text-navy">Make every missing clip in one run</p>
-        <Badge variant="warning">{waiting} recording{waiting === 1 ? '' : 's'} without audio</Badge>
+        <Badge variant="warning">{waiting} recording{waiting === 1 ? '' : 's'} without a listened, approved clip</Badge>
       </div>
       <p className="text-xs text-muted">
         Recordings that ship no audio (the alternate Listening recordings and Speaking prompts) stay out of candidates&apos; tests
-        until they have an approved clip. This makes a clip for each in the voices below (a second voice set is used in
-        turn for accent variety) and can approve them all at once.
+        until they have a clip a person listened to and approved. This makes a clip for each in the voices below (a
+        second voice set is used in turn for accent variety). It never approves: listen to each clip and approve it below.
       </p>
       {!configured ? (
         <InlineAlert variant="warning">Add the ElevenLabs API key under Admin &gt; Voice design first.</InlineAlert>
@@ -525,32 +532,24 @@ function BulkPanel({
       {voicesError ? <p className="text-xs text-danger-strong">{voicesError}</p> : null}
       <BulkSetFields title="Voice set 1 (required)" value={first} onChange={setFirst} voices={voices} listId="bulk-set-1" />
       <BulkSetFields title="Voice set 2 (optional, for a second accent)" value={second} onChange={setSecond} voices={voices} listId="bulk-set-2" />
-      <label className="flex items-start gap-2 text-xs text-navy">
-        <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={approve} onChange={(event) => setApprove(event.target.checked)} />
-        <span>Approve every clip for candidates as it is made (otherwise they wait for review one by one below).</span>
-      </label>
-      {approve ? (
-        <label className="flex items-start gap-2 text-xs text-navy">
-          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={accept} onChange={(event) => setAccept(event.target.checked)} />
-          <span>I accept approving these clips without listening to each one. This is recorded against my name.</span>
-        </label>
-      ) : null}
       <div className="flex flex-wrap items-center gap-3">
         <Button size="sm" disabled={busy || !ready} onClick={() => void run()}>
-          {busy ? 'Working… keep this page open' : approve ? 'Make and approve every clip' : 'Make every clip'}
+          {busy ? 'Working… keep this page open' : 'Make every clip'}
         </Button>
         {progress ? (
           <span className="text-xs text-muted">
-            {Math.max(0, progress.total - progress.remaining)} of {progress.total} done
+            {Math.max(0, progress.total - progress.remaining)} of {progress.total} made
           </span>
         ) : null}
         {finished && progress ? (
           progress.remaining > 0 ? (
             <span className="text-xs text-warning-strong">
-              {progress.remaining} recording{progress.remaining === 1 ? '' : 's'} still without audio. Run it again to continue.
+              {progress.remaining} recording{progress.remaining === 1 ? '' : 's'} still without a clip. Run it again to continue.
             </span>
           ) : (
-            <span className="text-xs text-success-strong">Finished. Every recording now has audio.</span>
+            <span className="text-xs text-success-strong">
+              Finished. Every recording has a clip; each one waits below for you to listen to it and approve it.
+            </span>
           )
         ) : null}
       </div>
@@ -594,9 +593,19 @@ export function PlacementAudioCard() {
 
   const assets = overview?.assets ?? [];
   const waitingForAudio = assets.filter((asset) => !asset.playable).length;
-  const withApproved = assets.filter((asset) => asset.variants.some((variant) => variant.status === 'approved')).length;
-  const toReview = assets.reduce((sum, asset) => sum + asset.variants.filter((variant) => variant.status === 'pending').length, 0);
+  const withApproved = assets.filter((asset) =>
+    asset.variants.some((variant) => variant.status === 'approved' && variant.listened),
+  ).length;
+  // A clip approved without listening is still waiting for a person, exactly like a pending one.
+  const toReview = assets.reduce(
+    (sum, asset) =>
+      sum +
+      asset.variants.filter((variant) => variant.status === 'pending' || (variant.status === 'approved' && !variant.listened)).length,
+    0,
+  );
   const rejected = assets.reduce((sum, asset) => sum + asset.variants.filter((variant) => variant.status === 'rejected').length, 0);
+  const waitingAssets = assets.filter((asset) => !asset.playable);
+  const waitingListening = assets.filter((asset) => asset.playable && asset.variants.some((v) => v.status === 'approved' && !v.listened));
 
   return (
     <Card>
@@ -637,8 +646,8 @@ export function PlacementAudioCard() {
             ) : null}
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
               <span>
-                {withApproved} of {assets.length} recordings have an approved accent clip · {toReview} clip
-                {toReview === 1 ? '' : 's'} waiting for review
+                {withApproved} of {assets.length} recordings have a listened, approved clip · {toReview} clip
+                {toReview === 1 ? '' : 's'} waiting for a person
                 {rejected > 0 ? ` · ${rejected} rejected` : ''}
               </span>
               {overview.accents.map((entry) => (
@@ -648,10 +657,35 @@ export function PlacementAudioCard() {
               ))}
               {overview.accents.length === 0 ? <Badge variant="warning">No accents approved yet</Badge> : null}
             </div>
+            {waitingAssets.length > 0 ? (
+              <div className="space-y-1 rounded-lg border border-warning/40 bg-warning/5 p-3">
+                <p className="text-xs font-semibold text-navy">
+                  {waitingAssets.length} recording{waitingAssets.length === 1 ? '' : 's'} cannot be served yet: no clip a
+                  person listened to and approved. These stay out of candidates&apos; tests.
+                </p>
+                <ul className="flex flex-wrap gap-1.5">
+                  {waitingAssets.map((asset) => (
+                    <li key={asset.assetId}>
+                      <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] text-navy">
+                        {asset.assetId}
+                      </span>
+                      {asset.packId ? <span className="ms-1 text-[11px] text-muted">({asset.packId})</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {waitingListening.length > 0 ? (
+              <p className="text-xs text-warning-strong">
+                {waitingListening.length} recording{waitingListening.length === 1 ? '' : 's'} keeps the shipped voice because
+                its only clip was approved without listening. It is served from the shipped recording; listen to the clip and
+                approve it properly to offer the accent.
+              </p>
+            ) : null}
             <p className="text-xs text-muted">
-              Every recording is playable. &quot;Shipped voice only&quot; means the original recording is served; an approved
-              clip is an optional alternate accent. &quot;Waiting for audio&quot; is the only state that is not served, and the
-              bulk run above clears it.
+              A recording is served when it has a healthy shipped recording, or a clip a person listened to and approved.
+              The shipped recordings are always served; an approved accent clip is an optional alternate accent.
+              &quot;Waiting&quot; is the only state that is not served.
             </p>
             <ul className="space-y-2">
               {assets.map((asset) => (

@@ -37,7 +37,16 @@ function skillChipText(key: string, skill: PlacementHistorySkill | undefined): s
   const level = skillLevel(skill);
   if (level) return `${label} ${level}`;
   if (skill?.status === 'processing') return `${label}: being assessed`;
+  // Same wording as the result page: queued for a person is a wait, never "not measured".
+  if (skill?.reviewQueued) return `${label}: queued for human review`;
   return `${label}: Not measured`;
+}
+
+/** Skills in this attempt whose response is queued for a person, in display order. */
+function skillsAwaitingReview(row: PlacementHistoryItem): PlacementHistorySkill[] {
+  return PRIMARY_SKILLS.map((key) => row.skills.find((skill) => skill.skill === key)).filter(
+    (skill): skill is PlacementHistorySkill => Boolean(skill?.reviewQueued),
+  );
 }
 
 /** One line per skill: "Reading up from A2 to B1", "Writing unchanged", "Speaking: first measurement". */
@@ -74,6 +83,11 @@ function describeHeadlineChange(value: string | null): string | null {
 
 function statusLine(row: PlacementHistoryItem): string {
   if (row.processing) return 'Responses are still being assessed';
+  const awaiting = skillsAwaitingReview(row);
+  if (awaiting.length > 0) {
+    const names = awaiting.map((skill) => SKILL_LABELS[skill.skill] ?? skill.skill).join(' and ');
+    return `${names} ${awaiting.length === 1 ? 'is' : 'are'} queued for human review`;
+  }
   return row.status === 'completed' ? 'All four skills measured' : 'Partial profile';
 }
 
@@ -90,6 +104,7 @@ function methodVersion(row: PlacementHistoryItem): string {
 function HistoryRow({ row }: { row: PlacementHistoryItem }) {
   const headline = headlineText(row.headlineKind, row.headlineBand, row.headlineRange);
   const change = row.changeSincePrevious;
+  const awaiting = skillsAwaitingReview(row);
   // Up/down is shown only when the server says the two attempts can be compared.
   // A server that predates the flag sends nothing, which keeps today's behaviour.
   const notComparable = change !== null && change.comparable === false;
@@ -111,6 +126,7 @@ function HistoryRow({ row }: { row: PlacementHistoryItem }) {
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {row.processing ? <Badge variant="warning">Being assessed</Badge> : null}
+          {!row.processing && awaiting.length > 0 ? <Badge variant="warning">Awaiting human review</Badge> : null}
           {row.confidence ? <Badge variant="muted">Confidence: {confidenceLabel(row.confidence)}</Badge> : null}
           {row.targetGoal ? <Badge variant="outline">Goal: {row.targetGoal}</Badge> : null}
         </div>

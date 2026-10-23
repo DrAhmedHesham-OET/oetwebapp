@@ -326,8 +326,9 @@ public sealed partial class PlacementProductiveService
 
     /// <summary>Choose the Speaking set for a new attempt: the set whose tasks this candidate has met least in
     /// their recent earlier attempts (so a retest is asked different questions), the pilot set first. A set is
-    /// offered only when every recording it needs exists, because a pack ships none: its heard prompts need an
-    /// approved clip. An attempt that predates sets and already has tasks keeps the set those tasks belong to.</summary>
+    /// offered only when every recording it needs exists, because a pack ships none: its heard prompts need a
+    /// clip a person listened to and approved. An attempt that predates sets and already has tasks keeps the set
+    /// those tasks belong to.</summary>
     internal static string ChooseSpeakingForm(
         PlacementSeedBank bank,
         PlacementSessionState session,
@@ -415,9 +416,9 @@ public sealed partial class PlacementProductiveService
         };
     }
 
-    /// <summary>The prompt recording this attempt hears for a task: an approved accent variant of it, else the
-    /// shipped recording; null when the task has none. A task from a content pack ships no recording: it is
-    /// heard only through an approved clip, and its own length sets the time budget.</summary>
+    /// <summary>The prompt recording this attempt hears for a task: a clip a person listened to and approved,
+    /// else the shipped recording; null when the task has none. A task from a content pack ships no recording: it
+    /// is heard only through such a clip, and its own length sets the time budget.</summary>
     private PlacementTaskAudio? PromptAudioForAttempt(PlacementSeedBank bank, string taskId, string sessionId)
     {
         var shipped = PromptAudioFor(bank, taskId);

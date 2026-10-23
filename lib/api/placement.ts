@@ -332,8 +332,10 @@ export interface PlacementHistorySkill {
   skill: string;
   status: string;
   band: string | null;
-  /** Display text such as "B1–B2"; null when the skill has a single band. */
+  /** Display text such as "B1-B2"; null when the skill has a single band. */
   range: string | null;
+  /** True when this skill's response is queued for a human reviewer: not measured yet, not a gap. */
+  reviewQueued?: boolean;
 }
 
 export type PlacementChangeKind = 'up' | 'down' | 'same' | 'new' | 'unknown';
@@ -749,6 +751,7 @@ function readHistorySkills(value: unknown): PlacementHistorySkill[] {
       status: String(skill.status ?? ''),
       band: asString(skill.band),
       range: rangeText(skill.range),
+      reviewQueued: skill.reviewQueued === true,
     };
   });
 }

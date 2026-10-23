@@ -209,7 +209,10 @@ public static class PlacementEndpoints
         // ── Results ──────────────────────────────────────────────────────
         placement.MapGet("/session/{sessionId}/result/receptive", async (
             HttpContext http, PlacementGateway gateway, string sessionId, CancellationToken ct) =>
-            Results.Ok((await gateway.GetReceptiveResultAsync(http.UserId(), sessionId, ct)).RootElement));
+        {
+            var report = await gateway.GetReceptiveResultAsync(http.UserId(), sessionId, ct);
+            return Results.Content(PlacementCandidateView.Sanitise(report.RootElement.GetRawText()), "application/json");
+        });
 
         placement.MapGet("/session/{sessionId}/result/status", async (
             HttpContext http, PlacementGateway gateway, string sessionId, CancellationToken ct) =>
@@ -224,8 +227,10 @@ public static class PlacementEndpoints
         {
             var learnerId = http.UserId();
             var report = await gateway.GetFullResultAsync(learnerId, sessionId, ct);
+            // The stored copy keeps every rating (staff review); the candidate's copy withholds the
+            // indicators of a response still queued for a person.
             await UpsertPlacementResultAsync(db, learnerId, sessionId, report.RootElement, ct);
-            return Results.Ok(report.RootElement);
+            return Results.Content(PlacementCandidateView.Sanitise(report.RootElement.GetRawText()), "application/json");
         });
 
         // ── Learner's result history (account-linked, survives engine
@@ -255,7 +260,7 @@ public static class PlacementEndpoints
                 .SingleOrDefaultAsync(r => r.Id == resultId && r.LearnerUserId == learnerId, ct);
             return row is null
                 ? new ApiErrorResult(404, "placement_result_not_found", "Placement result not found.")
-                : Results.Content(row.ResultJson, "application/json");
+                : Results.Content(PlacementCandidateView.Sanitise(row.ResultJson), "application/json");
         });
 
         // ── Shipped audio: Listening stimuli, Speaking prompts, sound check ─
@@ -546,8 +551,8 @@ public static class PlacementEndpoints
 
         // ── Listening audio and accents ─────────────────────────────────
         // Another recording of the same script in a different, legitimate accent: made here with synthetic
-        // voices, listened to by a person and approved here. Only approved clips are ever played to a
-        // candidate. Runs on an admin click only.
+        // voices, listened to by a person and approved here. Only a clip a person listened to AND approved is
+        // ever played to a candidate (owner directive 2026-10-24). Runs on an admin click only.
         adminPlacement.MapGet("/audio", async (PlacementAudioStudioService studio, CancellationToken ct) =>
             Results.Ok(await studio.ListAsync(ct)))
             .WithAdminRead("AdminReviewOps");
@@ -584,14 +589,14 @@ public static class PlacementEndpoints
                 new PlacementActor(http.UserId(), http.AdminName()),
                 ct);
             AddPlacementAuditEvent(db, http, "PlacementAudioVariantReviewed", "PlacementAudio", variantId, clock.GetUtcNow(),
-                new { variantId, assetId = variant.AssetId, status = variant.Status, accent = variant.Accent });
+                new { variantId, assetId = variant.AssetId, status = variant.Status, accent = variant.Accent, listened });
             await db.SaveChangesAsync(ct);
             return Results.Ok(variant);
         }).WithAdminWrite("AdminReviewOps");
 
         // One step of "make every missing clip": the recordings with no playable audio get a clip in the given
-        // accents and voices and, when the admin confirms, are approved at once. The page repeats this call
-        // until nothing remains. Admin click only; audited.
+        // accents and voices. It never approves: each clip waits for a person to listen to it and approve it
+        // (owner directive 2026-10-24). The page repeats this call until nothing remains. Admin click only; audited.
         adminPlacement.MapPost("/audio/bulk", async Task<IResult> (
             HttpContext http, LearnerDbContext db, TimeProvider clock, PlacementAudioStudioService studio,
             [FromBody] PlacementAudioBulkRequest request, CancellationToken ct) =>
@@ -599,16 +604,13 @@ public static class PlacementEndpoints
             var sets = (request.Sets ?? new List<PlacementAudioBulkSet>())
                 .Select(set => ((string?)set.Accent, (IReadOnlyList<string>?)set.VoiceIds))
                 .ToList();
-            var approve = request.Approve ?? false;
             var result = await studio.GenerateBatchAsync(
                 sets,
-                approve,
-                request.AcceptWithoutListening ?? false,
                 request.BatchSize ?? 2,
                 new PlacementActor(http.UserId(), http.AdminName()),
                 ct);
-            AddPlacementAuditEvent(db, http, approve ? "PlacementAudioBulkApproved" : "PlacementAudioBulkMade", "PlacementAudio", "bulk",
-                clock.GetUtcNow(), new { approve, voiceSets = sets.Count, acceptedWithoutListening = approve });
+            AddPlacementAuditEvent(db, http, "PlacementAudioBulkMade", "PlacementAudio", "bulk",
+                clock.GetUtcNow(), new { voiceSets = sets.Count });
             await db.SaveChangesAsync(ct);
             return Results.Ok(result);
         }).WithAdminWrite("AdminReviewOps").RequireRateLimiting("PerUserWrite");
@@ -979,8 +981,8 @@ public sealed record PlacementAudioGenerateRequest(string? Accent, List<string>?
 public sealed record PlacementAudioStateRequest(string? Status, bool? Listened);
 /// <summary>One voice set of a bulk run: an accent and one voice per speaker.</summary>
 public sealed record PlacementAudioBulkSet(string? Accent, List<string>? VoiceIds);
-/// <summary>Admin request for one step of "make every missing clip". Approve needs AcceptWithoutListening.</summary>
-public sealed record PlacementAudioBulkRequest(List<PlacementAudioBulkSet>? Sets, bool? Approve, bool? AcceptWithoutListening, int? BatchSize);
+/// <summary>Admin request for one step of "make every missing clip". It only makes clips; a person approves each one.</summary>
+public sealed record PlacementAudioBulkRequest(List<PlacementAudioBulkSet>? Sets, int? BatchSize);
 /// <summary>One audio start reported by the candidate's player. The unit key is the item set it is playing, so a
 /// report that arrives after the engine moved on never consumes the next unit's allowance.</summary>
 public sealed record PlacementUnitPlayRequest(string? UnitKey);

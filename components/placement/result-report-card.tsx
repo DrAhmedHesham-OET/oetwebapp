@@ -48,16 +48,43 @@ export function ResultReportCard({
   const isPartial = skills.length < PRIMARY_SKILLS.length || skills.some((skill) => skill.status !== 'measured');
   const reasons = report.confidenceReasons ?? report.confidence_reasons ?? [];
   const retestAdvice = report.retestAdvice ?? report.retest_advice;
-  const strengths = report.strengths ?? [];
-  const priorities = report.priorities ?? [];
-  const actionPlan = report.actionPlan ?? [];
+  // A productive skill queued for a person has no verified trait profile yet. Its preliminary indicators
+  // (and the advice drawn from them) are withheld until the review is done - an unverified trait is never
+  // presented as a result (owner directive 2026-10-24). The skill tile still says it is queued.
+  const underReview = skills.filter(isUnderReview);
+  const underReviewKeys = new Set(underReview.map((skill) => skill.skill));
+  const underReviewLabels = underReview.map((skill) => SKILL_LABELS[skill.skill] ?? skill.skill);
+  const verifiedSubskills = (report.subskills ?? []).filter((group) => !underReviewKeys.has(group.skill));
+  const strengths = (report.strengths ?? []).filter((line) => !mentionsUnderReview(line, underReviewLabels));
+  const priorities = (report.priorities ?? []).filter((line) => !mentionsUnderReview(line, underReviewLabels));
+  // Skills that are genuinely missing evidence, as opposed to waiting on a person.
+  const missingSkills = skills.filter(
+    (skill) => skill.status !== 'measured' && skill.status !== 'processing' && !isUnderReview(skill),
+  );
+  const actionPlan = (report.actionPlan ?? [])
+    .filter((step) => {
+      if (underReview.length === 0) return true;
+      // "Complete the missing evidence" asks for a retake; it must not be shown while the only gap is a
+      // review that will fill itself in.
+      return step.title.trim().toLowerCase() !== 'complete the missing evidence' || missingSkills.length > 0;
+    })
+    .map((step) => {
+      if (underReview.length === 0 || step.title.trim().toLowerCase() !== 'complete the missing evidence') return step;
+      // The stored detail lists every non-measured skill, including one now queued for review.
+      return {
+        ...step,
+        detail: `Retake the parts that show no level yet (${missingSkills
+          .map((skill) => SKILL_LABELS[skill.skill] ?? skill.skill)
+          .join(', ')}) so your profile covers all four skills.`,
+      };
+    });
   const rawProfileType = report.profileType ?? report.profile_type;
   // A "full" report whose skill is still queued for a person is not full yet:
   // the badge above already says "Partial profile", so a "Full diagnostic profile"
   // line would contradict it. The foundation label stays because it explains the gap.
   const profileLabel =
     rawProfileType === 'full' && isPartial ? null : profileTypeLabel(rawProfileType);
-  const evidence = skillEvidence(report.subskills ?? []);
+  const evidence = skillEvidence(verifiedSubskills);
   const level = headingLevel ?? (embedded ? 3 : 2);
   const HeadingTag = `h${level}` as const;
   const SubHeading = `h${level + 1}` as SubHeadingTag;
@@ -103,7 +130,11 @@ export function ResultReportCard({
         ))}
       </section>
 
-      <SkillDetails groups={report.subskills ?? []} headingTag={SubHeading} />
+      <SkillDetails
+        groups={verifiedSubskills}
+        hiddenLabels={underReviewLabels}
+        headingTag={SubHeading}
+      />
 
       {strengths.length > 0 || priorities.length > 0 ? (
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -290,6 +321,12 @@ function isUnderReview(skill: PlacementSkillResult): boolean {
   );
 }
 
+/** True when a strength/priority line was drawn from a skill still queued for review. */
+function mentionsUnderReview(line: string, labels: string[]): boolean {
+  const text = line.trim().toLowerCase();
+  return labels.some((label) => text.startsWith(`${label.toLowerCase()}:`));
+}
+
 function actionSkillLabel(skill: string): string | null {
   if (skill === 'LS') return 'Grammar & Vocabulary';
   return SKILL_LABELS[skill] ?? null;
@@ -412,11 +449,20 @@ function SubskillRow({ item }: { item: PlacementSubskillItem }) {
   );
 }
 
-function SkillDetails({ groups, headingTag: Heading }: { groups: PlacementSubskillGroup[]; headingTag: SubHeadingTag }) {
+function SkillDetails({
+  groups,
+  hiddenLabels,
+  headingTag: Heading,
+}: {
+  groups: PlacementSubskillGroup[];
+  /** Skills whose indicators are withheld while they wait for a person. */
+  hiddenLabels: string[];
+  headingTag: SubHeadingTag;
+}) {
   const ordered = PRIMARY_SKILLS.map((key) => groups.find((group) => group.skill === key)).filter(
     (group): group is PlacementSubskillGroup => Boolean(group && group.items.length > 0),
   );
-  if (ordered.length === 0) return null;
+  if (ordered.length === 0 && hiddenLabels.length === 0) return null;
 
   return (
     <section className="space-y-2" aria-label="Skill details">
@@ -424,18 +470,26 @@ function SkillDetails({ groups, headingTag: Heading }: { groups: PlacementSubski
       <p className="text-xs text-muted">
         Each indicator shows how this attempt went on one area. It is guidance for your study, not a separate score.
       </p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {ordered.map((group) => (
-          <div key={group.skill} className="space-y-2 rounded-xl border border-border bg-background-light p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted">{SKILL_LABELS[group.skill] ?? group.skill}</p>
-            <ul className="space-y-2.5">
-              {group.items.map((item) => (
-                <SubskillRow key={item.key} item={item} />
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
+      {hiddenLabels.length > 0 ? (
+        <p className="text-xs text-muted">
+          {hiddenLabels.join(' and ')} indicators appear once the human review is complete. They are not shown while the
+          response is queued, because they are not verified yet.
+        </p>
+      ) : null}
+      {ordered.length > 0 ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {ordered.map((group) => (
+            <div key={group.skill} className="space-y-2 rounded-xl border border-border bg-background-light p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted">{SKILL_LABELS[group.skill] ?? group.skill}</p>
+              <ul className="space-y-2.5">
+                {group.items.map((item) => (
+                  <SubskillRow key={item.key} item={item} />
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </section>
   );
 }
