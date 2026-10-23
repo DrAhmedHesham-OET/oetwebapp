@@ -104,24 +104,39 @@ public static class SpeakingGradeReviewer
                     Exception? lastHop = null;
                     foreach (var hop in codexHops)
                     {
-                        try
+                        for (var attempt = 1; ; attempt++)
                         {
-                            return await AttemptAsync(
-                                gateway,
-                                template,
-                                primary,
-                                hop.Provider,
-                                string.IsNullOrWhiteSpace(hop.Model) ? codexModel : hop.Model,
-                                token);
-                        }
-                        catch (Exception ex) when (SpeakingGradeChain.IsFailoverable(ex, token))
-                        {
-                            // One account out of quota (or down): the next Codex account runs inside this
-                            // same phase, then the runner's API fallback takes over.
-                            lastHop = ex;
-                            logger.LogWarning(
-                                "Speaking reviewer hop {Provider} failed ({ErrorType}); trying the next Codex account.",
-                                hop.Provider, ex.GetType().Name);
+                            try
+                            {
+                                return await AttemptAsync(
+                                    gateway,
+                                    template,
+                                    primary,
+                                    hop.Provider,
+                                    string.IsNullOrWhiteSpace(hop.Model) ? codexModel : hop.Model,
+                                    token);
+                            }
+                            catch (Exception ex) when (SpeakingGradeChain.IsFailoverable(ex, token))
+                            {
+                                lastHop = ex;
+                                // A sidecar's start-up blip (502 / network, e.g. Codex's ChatGPT apps service) usually clears on
+                                // the next call (23 Oct 2026); an expired login or spent quota does not, so those move on at once.
+                                if (attempt == 1 && ex is AiProviderHttpException
+                                    {
+                                        ErrorClass: AiProviderErrorClass.Network or AiProviderErrorClass.ServerError or AiProviderErrorClass.Overloaded,
+                                    })
+                                {
+                                    logger.LogWarning("Speaking reviewer hop {Provider} failed transiently; retrying it once.", hop.Provider);
+                                    continue;
+                                }
+
+                                // One account out of quota (or down): the next Codex account runs inside this
+                                // same phase, then the runner's API fallback takes over.
+                                logger.LogWarning(
+                                    "Speaking reviewer hop {Provider} failed ({ErrorType}); trying the next Codex account.",
+                                    hop.Provider, ex.GetType().Name);
+                                break;
+                            }
                         }
                     }
 
