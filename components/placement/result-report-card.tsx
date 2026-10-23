@@ -51,7 +51,12 @@ export function ResultReportCard({
   const strengths = report.strengths ?? [];
   const priorities = report.priorities ?? [];
   const actionPlan = report.actionPlan ?? [];
-  const profileLabel = profileTypeLabel(report.profileType ?? report.profile_type);
+  const rawProfileType = report.profileType ?? report.profile_type;
+  // A "full" report whose skill is still queued for a person is not full yet:
+  // the badge above already says "Partial profile", so a "Full diagnostic profile"
+  // line would contradict it. The foundation label stays because it explains the gap.
+  const profileLabel =
+    rawProfileType === 'full' && isPartial ? null : profileTypeLabel(rawProfileType);
   const evidence = skillEvidence(report.subskills ?? []);
   const level = headingLevel ?? (embedded ? 3 : 2);
   const HeadingTag = `h${level}` as const;

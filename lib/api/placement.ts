@@ -359,6 +359,8 @@ export interface PlacementHistoryChange {
 export interface PlacementHistoryItem {
   id: string;
   sessionId: string;
+  /** The assessment method that produced this attempt (for example "2.1.0-beta"). */
+  methodVersion?: string | null;
   rulesetVersion: string;
   /** 'completed' | 'partial' | 'processing'. */
   status: string;

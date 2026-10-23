@@ -84,14 +84,6 @@ export async function getHeaders(path: string, extra?: HeadersInit, options?: { 
     headers.set('Content-Type', 'application/json');
   }
 
-  // Attach CSRF token (double-submit cookie pattern) for mutation requests
-  if (typeof document !== 'undefined') {
-    const csrfMatch = document.cookie.match(/(?:^|;\s*)oet_csrf=([^;]+)/);
-    if (csrfMatch) {
-      headers.set('x-csrf-token', csrfMatch[1]);
-    }
-  }
-
   // Identify the app shell (desktop/mobile) so the backend can enforce the
   // forced-update gate. Only shells send these headers — a plain web browser
   // never does, so the website is structurally exempt from the 426 gate.
@@ -120,6 +112,17 @@ export async function getHeaders(path: string, extra?: HeadersInit, options?: { 
   } catch (err) {
     if (process.env.NODE_ENV === 'development') {
       console.debug('[API] Failed to retrieve auth token:', err);
+    }
+  }
+
+  // Attach CSRF token (double-submit cookie pattern) for mutation requests.
+  // This must run AFTER the token refresh: a refresh rotates the oet_csrf cookie,
+  // and reading it first sent the stale token, which the server rejected with
+  // "Forbidden: missing or invalid CSRF token" on the next POST/PUT.
+  if (typeof document !== 'undefined') {
+    const csrfMatch = document.cookie.match(/(?:^|;\s*)oet_csrf=([^;]+)/);
+    if (csrfMatch) {
+      headers.set('x-csrf-token', csrfMatch[1]);
     }
   }
 

@@ -78,6 +78,9 @@ function statusLine(row: PlacementHistoryItem): string {
 }
 
 function methodVersion(row: PlacementHistoryItem): string {
+  // The attempt's real method version. Older servers did not send it; those keep
+  // the wording/ruleset pair they did send rather than showing "not recorded".
+  if (row.methodVersion && row.methodVersion !== 'unknown') return row.methodVersion;
   const parts = [row.wordingVersion, row.rulesetVersion].filter(
     (part, index, all): part is string => Boolean(part) && part !== 'unknown' && all.indexOf(part) === index,
   );
