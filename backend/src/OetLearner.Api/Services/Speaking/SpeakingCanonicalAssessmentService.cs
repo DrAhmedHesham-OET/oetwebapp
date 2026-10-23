@@ -178,8 +178,16 @@ public sealed class SpeakingCanonicalAssessmentService(
     public async Task ExecuteQueuedAsync(string operationId, CancellationToken ct)
     {
         var row = await db.AiOperations.FirstOrDefaultAsync(o => o.Id == operationId, ct);
-        if (row is null || string.IsNullOrWhiteSpace(row.ResourceId)) return;
+        if (row is null) return;
         if (row.State is AiOperationState.Completed or AiOperationState.ProviderSucceeded) return;
+        if (string.IsNullOrWhiteSpace(row.ResourceId))
+        {
+            // A credit hold's anchor row (AiCreditReservationService.EnsureSpeakingOperationAsync): the grade runs as its own
+            // operation, so there is nothing to run. Close it; left leased, the worker re-claimed it every lease period for ever,
+            // ahead of real grades (23 Oct 2026: 142 such rows, which also kept the calibration harness yielding).
+            await MarkOperationAsync(row.Id, AiOperationState.Completed, nextAttemptAt: null, ct);
+            return;
+        }
 
         try
         {
