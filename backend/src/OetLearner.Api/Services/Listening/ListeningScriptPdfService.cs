@@ -39,6 +39,19 @@ public sealed record ListeningScriptPdfFile(
 /// <summary>One PDF of the admin transcript export (file name inside the ZIP, and its bytes).</summary>
 public sealed record ListeningScriptExportFile(string FileName, byte[] Content);
 
+/// <summary>
+/// One planned PDF of the export. <see cref="Fingerprint"/> is a hash of the stored text and the file name it is made from, so it
+/// changes exactly when the PDF would; <see cref="Render"/> makes the bytes only when called.
+/// </summary>
+/// <param name="Part"><c>complete</c> | <c>A</c> | <c>B</c> | <c>C</c>.</param>
+public sealed record ListeningScriptExportItem(
+    int Atlas,
+    string Exam,
+    string Part,
+    string FileName,
+    string Fingerprint,
+    Func<byte[]> Render);
+
 public interface IListeningScriptPdfService
 {
     /// <summary>Renders the per-part PDFs of every Atlas paper whose verified script changed since they were last rendered.</summary>
@@ -49,6 +62,12 @@ public interface IListeningScriptPdfService
     /// from their stored verified script. Throws <see cref="InvalidOperationException"/> naming every Atlas number that has no verified script.
     /// </summary>
     Task<IReadOnlyList<ListeningScriptExportFile>> ExportAsync(int fromAtlas, int toAtlas, CancellationToken ct);
+
+    /// <summary>
+    /// The same files as <see cref="ExportAsync"/>, planned but not rendered. With <paramref name="failOnMissing"/> a missing script throws
+    /// as there; without it the Atlas numbers that have no verified script are simply absent from the result.
+    /// </summary>
+    Task<IReadOnlyList<ListeningScriptExportItem>> PlanExportAsync(int fromAtlas, int toAtlas, bool failOnMissing, CancellationToken ct);
 }
 
 public sealed class ListeningScriptPdfService(
@@ -165,9 +184,14 @@ public sealed class ListeningScriptPdfService(
         return rendered;
     }
 
-    public async Task<IReadOnlyList<ListeningScriptExportFile>> ExportAsync(int fromAtlas, int toAtlas, CancellationToken ct)
+    public async Task<IReadOnlyList<ListeningScriptExportFile>> ExportAsync(int fromAtlas, int toAtlas, CancellationToken ct) =>
+        (await PlanExportAsync(fromAtlas, toAtlas, failOnMissing: true, ct))
+            .Select(item => new ListeningScriptExportFile(item.FileName, item.Render()))
+            .ToList();
+
+    public async Task<IReadOnlyList<ListeningScriptExportItem>> PlanExportAsync(int fromAtlas, int toAtlas, bool failOnMissing, CancellationToken ct)
     {
-        // Same paper, asset and parse logic as RenderPendingAsync, restricted to the requested numbers. Pure read + render.
+        // Same paper, asset and parse logic as RenderPendingAsync, restricted to the requested numbers. Pure read.
         var papers = await db.ContentPapers.AsNoTracking()
             .Where(p => p.SubtestCode == "listening" && p.Status != ContentStatus.Archived && p.Title.Contains("Atlas"))
             .Select(p => new { p.Id, p.Title, p.ExtractedTextJson })
@@ -177,7 +201,7 @@ public sealed class ListeningScriptPdfService(
             .Select(a => new { a.PaperId, a.Id })
             .ToListAsync(ct);
 
-        var files = new List<ListeningScriptExportFile>();
+        var files = new List<ListeningScriptExportItem>();
         var missing = new List<int>();
         for (var atlas = fromAtlas; atlas <= toAtlas; atlas++)
         {
@@ -204,19 +228,26 @@ public sealed class ListeningScriptPdfService(
             var testName = ExportTestName(atlas);
             const string subtitle = "OET Listening · Practice test transcript";
             var ordered = document.Sections.OrderBy(s => s.Part, StringComparer.Ordinal).ThenBy(s => s.Code, StringComparer.Ordinal).ToList();
-            files.Add(new ListeningScriptExportFile($"{testName}.pdf", Render($"{testName} — Complete Transcript", subtitle, ordered)));
+            var number = atlas.ToString(CultureInfo.InvariantCulture);
+            var completeName = $"{testName}.pdf";
+            files.Add(new ListeningScriptExportItem(
+                atlas, testName, "complete", completeName,
+                Fingerprint(paper.Id, number, $"export|{completeName}", ordered),
+                () => Render($"{testName} — Complete Transcript", subtitle, ordered)));
             foreach (var group in ordered.GroupBy(s => s.Part, StringComparer.Ordinal))
             {
                 var sections = group.ToList();
                 var name = $"{testName} — Part {group.Key} Transcript";
                 var codes = PartCodes(group.Key, sections);
-                files.Add(new ListeningScriptExportFile(
-                    $"{testName} - Part {group.Key}.pdf",
-                    Render(codes is null ? name : $"{name} ({codes})", subtitle, sections)));
+                var partName = $"{testName} - Part {group.Key}.pdf";
+                files.Add(new ListeningScriptExportItem(
+                    atlas, testName, group.Key, partName,
+                    Fingerprint(paper.Id, number, $"export|{partName}", sections),
+                    () => Render(codes is null ? name : $"{name} ({codes})", subtitle, sections)));
             }
         }
 
-        if (missing.Count > 0)
+        if (missing.Count > 0 && failOnMissing)
         {
             throw new InvalidOperationException(
                 $"No verified stored transcript for Atlas {string.Join(", ", missing)}. Nothing was exported; fix or re-read those scripts first.");
@@ -225,10 +256,14 @@ public sealed class ListeningScriptPdfService(
         return files;
     }
 
-    /// <summary>Atlas 11 → "E2 Listening Test I" … Atlas 15 → "V"; Atlas 8–10 keep their Atlas number so a name is never invented.</summary>
-    private static string ExportTestName(int atlas)
+    /// <summary>
+    /// Atlas 10 → "Jahshan Practice Test 5" and Atlas 11 → "E2 Listening Test I" … Atlas 15 → "V" (the owner's mapping, 23 Oct 2026);
+    /// Atlas 8 and 9 keep their Atlas number so a name is never invented.
+    /// </summary>
+    internal static string ExportTestName(int atlas)
     {
-        if (atlas <= 10) return $"E2 Listening Test (Atlas {atlas})";
+        if (atlas == 10) return "Jahshan Practice Test 5";
+        if (atlas < 10) return $"E2 Listening Test (Atlas {atlas})";
         var n = atlas - 10;
         var roman = new StringBuilder();
         foreach (var (value, symbol) in new[] { (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I") })

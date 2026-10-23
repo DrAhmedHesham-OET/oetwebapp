@@ -137,6 +137,45 @@ export interface ListeningScriptRepairReport {
   items: ListeningScriptRepairItem[];
 }
 
+export interface ListeningScriptTailSection {
+  code: string;
+  transcriptWords: number;
+  transcriptEnd: string;
+  recogniserSeconds: number | null;
+  recogniserFinalPiece: string | null;
+  recogniserWordsAfterTranscriptEnd: number | null;
+  recogniserWordsAfter: string | null;
+  verdict: 'recording_ends_with_script' | 'recording_continues_after_script' | 'script_end_not_found_in_reading' | 'no_independent_reading_kept' | string;
+}
+
+export interface ListeningScriptTailReport {
+  atlas: number;
+  paper: string | null;
+  sections: ListeningScriptTailSection[];
+  note: string;
+}
+
+export interface ListeningScriptMaterialItem {
+  atlas: number;
+  exam: string;
+  part: string;
+  title: string;
+  action: string;
+  fileId: string | null;
+  note: string | null;
+}
+
+export interface ListeningScriptMaterialsReport {
+  applied: boolean;
+  folderPath: string;
+  folderId: string | null;
+  folderStatus: string | null;
+  folderAudience: string | null;
+  professionsReached: string[];
+  items: ListeningScriptMaterialItem[];
+  problems: string[];
+}
+
 const base = '/v1/admin/listening/integrity';
 
 // These run real work on the server (grading every authored answer, re-marking attempts, re-reading PDFs with OCR).
@@ -166,6 +205,18 @@ export const runListeningRemark = (limit?: number): Promise<ListeningRemarkRunRe
 /** ZIP of the stored, verified transcripts of Atlas 11-15 (E2 Listening Test I-V) as PDFs. No AI is called. */
 export const downloadListeningTranscriptsZip = (from = 11, to = 15): Promise<Blob> =>
   apiBlobRequest(`${base}/script-export?from=${from}&to=${to}`, undefined, { timeoutMs: LONG_RUNNING.timeoutMs });
+
+/** Does the recording continue after the last words of a stored script? Reads kept readings only; nothing is sent anywhere. */
+export const getListeningScriptTail = (atlas = 15): Promise<ListeningScriptTailReport> =>
+  apiRequest<ListeningScriptTailReport>(`${base}/script-tail?atlas=${atlas}`, undefined, LONG_RUNNING);
+
+/** Jahshan script downloads under Materials: what an update would change (nothing is written). */
+export const previewListeningScriptMaterials = (): Promise<ListeningScriptMaterialsReport> =>
+  apiRequest<ListeningScriptMaterialsReport>(`${base}/materials-sync`, undefined, LONG_RUNNING);
+
+/** Update the Jahshan script downloads under Materials now (the maintenance worker does the same on its own). */
+export const runListeningScriptMaterialsSync = (): Promise<ListeningScriptMaterialsReport> =>
+  apiRequest<ListeningScriptMaterialsReport>(`${base}/materials-sync`, { method: 'POST' }, LONG_RUNNING);
 
 export const runListeningScriptRepair = (force = false, limit = 3): Promise<ListeningScriptRepairReport> =>
   apiRequest<ListeningScriptRepairReport>(

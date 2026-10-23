@@ -1367,6 +1367,10 @@ builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningScriptTra
 // ... and the maintenance that keeps them right: audited exact corrections, the per-part script PDFs, the integrity snapshot.
 builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningScriptMaintenanceService, OetLearner.Api.Services.Listening.ListeningScriptMaintenanceService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningScriptPdfService, OetLearner.Api.Services.Listening.ListeningScriptPdfService>();
+// ... the Jahshan script downloads under Materials (Atlas 10-15, one shared set for every profession) and the read-only check
+// of whether a recording continues after the last words of its stored script.
+builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningScriptMaterialsService, OetLearner.Api.Services.Listening.ListeningScriptMaterialsService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningScriptTailCheck, OetLearner.Api.Services.Listening.ListeningScriptTailCheck>();
 // ... and the measured check of every supplied script against its own audio (the platform's Whisper recogniser as the second reader).
 builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningWhisperClient, OetLearner.Api.Services.Listening.ListeningWhisperClient>();
 builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningWhisperSectionReader, OetLearner.Api.Services.Listening.ListeningWhisperSectionReader>();

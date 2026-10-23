@@ -13,6 +13,9 @@ namespace OetLearner.Api.Endpoints;
 ///   POST /v1/admin/listening/integrity/remark              — re-mark those attempts (needs { "confirm": true })
 ///   POST /v1/admin/listening/integrity/script-repair       — re-read unreadable script PDFs now (OCR for scans)
 ///   GET  /v1/admin/listening/integrity/script-export       — ZIP of the stored verified transcripts as PDFs (?from=11&amp;to=15; read + render only)
+///   GET  /v1/admin/listening/integrity/script-tail         — does the recording continue after a stored script's last words? (?atlas=15; reads kept readings only)
+///   GET  /v1/admin/listening/integrity/materials-sync      — what the Jahshan script downloads under Materials would change (writes nothing)
+///   POST /v1/admin/listening/integrity/materials-sync      — update them now (same work the maintenance worker does)
 ///
 /// All routes require <c>AdminContentWrite</c> (the report carries answer keys). None runs on a schedule or in CI;
 /// none calls a generation model.
@@ -107,6 +110,24 @@ public static class ListeningIntegrityAdminEndpoints
 
             return Results.File(zipStream.ToArray(), "application/zip", "E2-Listening-Transcripts.zip");
         });
+
+        group.MapGet("/script-tail", async (
+            IListeningScriptTailCheck check,
+            CancellationToken ct,
+            int atlas = 15) =>
+            atlas is < 1 or > 99
+                ? Results.BadRequest(new { code = "invalid_atlas", message = "atlas must be between 1 and 99." })
+                : Results.Ok(await check.CheckAsync(atlas, ct)));
+
+        group.MapGet("/materials-sync", async (
+            IListeningScriptMaterialsService service,
+            CancellationToken ct) =>
+            Results.Ok(await service.SyncAsync(apply: false, ct)));
+
+        group.MapPost("/materials-sync", async (
+            IListeningScriptMaterialsService service,
+            CancellationToken ct) =>
+            Results.Ok(await service.SyncAsync(apply: true, ct)));
 
         return app;
     }

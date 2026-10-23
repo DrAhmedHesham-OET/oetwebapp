@@ -229,6 +229,11 @@ public static partial class Tunables
         "How often the maintenance worker checks for script corrections, per-part script PDFs and the integrity snapshot.",
         15, 1, 1440, "minutes");
 
+    public static readonly Tunable<bool> ListeningScriptMaterialsSyncEnabled = Bool(
+        "listening.script_materials_sync_enabled", AreaListening, "Keep the Jahshan script downloads current",
+        "Keeps Materials > Listening > Jahshan > Jahshan Script in step with the verified scripts of Atlas 10-15: when a script changes, its complete and Part A/B/C PDFs are replaced (never deleted). Audited. The update button on Admin > Content > Listening does the same on demand.",
+        true);
+
     // ---- LS-09 authored-variant re-mark ----
     public static readonly Tunable<bool> ListeningAuthoredVariantRemarkEnabled = Bool(
         "listening.authored_variant_remark_enabled", AreaListening, "Re-mark attempts for authored alternatives",

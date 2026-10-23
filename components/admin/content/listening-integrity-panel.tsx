@@ -8,17 +8,40 @@ import {
   downloadListeningTranscriptsZip,
   getListeningIntegrityReport,
   getListeningRemarkPreview,
+  getListeningScriptTail,
+  previewListeningScriptMaterials,
   runListeningGradingSelfCheck,
   runListeningRemark,
+  runListeningScriptMaterialsSync,
   runListeningScriptRepair,
   type ListeningGradingSelfCheckReport,
   type ListeningIntegrityReport,
   type ListeningRemarkPreview,
   type ListeningRemarkRunReport,
+  type ListeningScriptMaterialsReport,
   type ListeningScriptRepairReport,
+  type ListeningScriptTailReport,
 } from '@/lib/api/listening-integrity';
 
-type Busy = 'report' | 'selfcheck' | 'preview' | 'remark' | 'repair' | 'export' | null;
+type Busy = 'report' | 'selfcheck' | 'preview' | 'remark' | 'repair' | 'export' | 'tail' | 'matpreview' | 'matsync' | null;
+
+const TAIL_VERDICT: Record<string, string> = {
+  recording_ends_with_script: 'The kept reading of the recording ends where the script ends.',
+  recording_continues_after_script: 'The kept reading hears more after the script ends: listen to the last seconds before adding anything.',
+  script_end_not_found_in_reading: 'The last words of the script were not found in the kept reading: listen to the last seconds.',
+  no_independent_reading_kept: 'No independent reading of this section is kept.',
+};
+
+const MATERIAL_ACTION: Record<string, string> = {
+  up_to_date: 'already current',
+  added: 'added',
+  updated: 'updated',
+  replaced_legacy: 'replaced the old file',
+  would_added: 'will be added',
+  would_updated: 'will be updated',
+  would_replaced_legacy: 'will replace the old file',
+  skipped_archived_by_admin: 'left archived (archived by an administrator)',
+};
 
 const BLOCKER_LABEL: Record<string, string> = {
   script_asset_missing: 'No Audio Script PDF attached',
@@ -53,6 +76,8 @@ export function ListeningIntegrityPanel({ canWrite }: { canWrite: boolean }) {
   const [preview, setPreview] = useState<ListeningRemarkPreview | null>(null);
   const [remark, setRemark] = useState<ListeningRemarkRunReport | null>(null);
   const [repair, setRepair] = useState<ListeningScriptRepairReport | null>(null);
+  const [tail, setTail] = useState<ListeningScriptTailReport | null>(null);
+  const [materials, setMaterials] = useState<ListeningScriptMaterialsReport | null>(null);
 
   async function run<T>(kind: Exclude<Busy, null>, action: () => Promise<T>, store: (value: T) => void) {
     setBusy(kind);
@@ -120,6 +145,36 @@ export function ListeningIntegrityPanel({ canWrite }: { canWrite: boolean }) {
                   {busy === 'export' ? 'Preparing ZIP…' : 'Download E2 transcripts (ZIP)'}
                 </Button>
               ) : null}
+              {canWrite ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy !== null}
+                  onClick={() => void run('tail', () => getListeningScriptTail(15), setTail)}
+                >
+                  {busy === 'tail' ? 'Checking…' : 'Check where Atlas 15 recordings end'}
+                </Button>
+              ) : null}
+              {canWrite ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy !== null}
+                  onClick={() => void run('matpreview', previewListeningScriptMaterials, setMaterials)}
+                >
+                  {busy === 'matpreview' ? 'Looking…' : 'Preview Jahshan script downloads'}
+                </Button>
+              ) : null}
+              {canWrite ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy !== null}
+                  onClick={() => void run('matsync', runListeningScriptMaterialsSync, setMaterials)}
+                >
+                  {busy === 'matsync' ? 'Updating…' : 'Update Jahshan script downloads now'}
+                </Button>
+              ) : null}
               {canWrite && preview && preview.affectedAttempts > 0 ? (
                 <Button
                   size="sm"
@@ -145,7 +200,73 @@ export function ListeningIntegrityPanel({ canWrite }: { canWrite: boolean }) {
               </p>
             ) : null}
 
+            {canWrite ? (
+              <p className="text-xs">
+                Materials &gt; Listening &gt; Jahshan &gt; Jahshan Script follows the verified scripts of Atlas 10-15 on its own (a complete script
+                and Part A/B/C scripts per exam, one shared set for every profession). The buttons above show or run that update; the old file of
+                an exam is replaced, never deleted.
+              </p>
+            ) : null}
+
             {error ? <p className="rounded-admin border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-3 py-2 text-[var(--admin-danger)]">{error}</p> : null}
+
+            {tail ? (
+              <div className="space-y-2">
+                <p className="text-admin-fg-strong">{tail.paper ?? `Atlas ${tail.atlas}`}</p>
+                <p className="text-xs">{tail.note}</p>
+                <ul className="space-y-2">
+                  {tail.sections.map((section) => (
+                    <li key={section.code} className="rounded-admin border border-admin-border/60 p-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="default">{section.code}</Badge>
+                        <Badge variant={section.verdict === 'recording_ends_with_script' ? 'success' : 'warning'}>
+                          {TAIL_VERDICT[section.verdict] ?? section.verdict}
+                        </Badge>
+                      </div>
+                      <p className="mt-1">Script ends: &quot;…{section.transcriptEnd}&quot;</p>
+                      {section.recogniserFinalPiece ? (
+                        <p>
+                          Kept reading of the final ~30 seconds{section.recogniserSeconds ? ` (${section.recogniserSeconds}s read in all)` : ''}: &quot;
+                          {section.recogniserFinalPiece}&quot;
+                        </p>
+                      ) : null}
+                      {section.recogniserWordsAfter ? (
+                        <p className="text-[var(--admin-warning)]">
+                          Heard after the script ends ({section.recogniserWordsAfterTranscriptEnd} words): &quot;{section.recogniserWordsAfter}&quot;
+                        </p>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {materials ? (
+              <div className="space-y-2">
+                <p>
+                  {materials.applied ? 'Updated' : 'Preview of'} <strong className="text-admin-fg-strong">{materials.folderPath}</strong>
+                  {materials.folderId ? ` · folder ${materials.folderStatus ?? ''} · audience ${materials.folderAudience ?? ''}` : ''}
+                </p>
+                {materials.professionsReached.length > 0 ? (
+                  <p className="text-xs">Seen by: {materials.professionsReached.join(', ')}.</p>
+                ) : null}
+                {materials.problems.length > 0 ? (
+                  <ul className="list-disc space-y-1 pl-4 text-[var(--admin-danger)]">
+                    {materials.problems.map((problem) => (
+                      <li key={problem}>{problem}</li>
+                    ))}
+                  </ul>
+                ) : null}
+                <ul className="list-disc space-y-1 pl-4">
+                  {materials.items.map((item) => (
+                    <li key={`${item.atlas}-${item.part}`}>
+                      {item.title} · {MATERIAL_ACTION[item.action] ?? item.action}
+                      {item.note ? ` · ${item.note}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
 
             {report ? (
               <div className="space-y-3">

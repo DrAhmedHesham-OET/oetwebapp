@@ -25,12 +25,14 @@ namespace OetLearner.Api.Services.Listening;
 // ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>One proven defect in a supplied script, with the exact edit that removes it.</summary>
+/// <param name="ReplaceAll">False: the pattern must match exactly once. True: every match is replaced (a misspelt name), and at least one is required.</param>
 internal sealed record ListeningScriptCorrection(
     string Id,
     string TitlePattern,
     string FindPattern,
     string Replacement,
-    string Reason);
+    string Reason,
+    bool ReplaceAll = false);
 
 public sealed record ListeningScriptCorrectionItem(
     string PaperId,
@@ -95,6 +97,13 @@ public sealed class ListeningScriptMaintenanceService(
             @"(?m)^#[ \t]*Practice Test 3[ \t]*\r?\n",
             string.Empty,
             "Removes the stray page title scanned from the printed book."),
+        new(
+            "atlas15-patient-name-gleeson",
+            @"^Atlas\b.*\bSample Test 15\s*$",
+            @"\bSarah\s+Gleason\b",
+            "Sarah Gleeson",
+            "Part A Extract 1: the patient is Sarah Gleeson in the original question material (owner, 23 Oct 2026); the transcription heard \"Gleason\" (two occurrences).",
+            ReplaceAll: true),
     ];
 
     public async Task<IReadOnlyList<ListeningScriptCorrectionItem>> ApplyCorrectionsAsync(CancellationToken ct)
@@ -137,9 +146,11 @@ public sealed class ListeningScriptMaintenanceService(
                 var count = find.Matches(text).Count;
                 var after = text;
                 string outcome;
-                if (count == 1)
+                if (count == 1 || (correction.ReplaceAll && count > 1))
                 {
-                    after = find.Replace(text, correction.Replacement, 1);
+                    after = correction.ReplaceAll
+                        ? find.Replace(text, correction.Replacement)
+                        : find.Replace(text, correction.Replacement, 1);
                     try
                     {
                         // 0 means nothing was written (the paper is gone): leave the correction open, not closed as applied.
@@ -183,6 +194,7 @@ public sealed class ListeningScriptMaintenanceService(
                     Details = JsonSerializer.Serialize(new
                     {
                         item,
+                        Matches = count,
                         correction.Reason,
                         BeforeSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))),
                         AfterSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(after))),
@@ -294,6 +306,7 @@ public sealed class ListeningScriptMaintenanceWorker(
     {
         IReadOnlyList<ListeningScriptCorrectionItem> corrections = Array.Empty<ListeningScriptCorrectionItem>();
         IReadOnlyList<ListeningScriptPdfFile> files = Array.Empty<ListeningScriptPdfFile>();
+        var materials = 0;
         var snapshot = false;
 
         // Each step has its own scope and its own failure handling: a step that throws must not stop the ones after it.
@@ -319,6 +332,23 @@ public sealed class ListeningScriptMaintenanceWorker(
             logger.LogError(ex, "Listening script PDFs failed.");
         }
 
+        // The Jahshan script downloads under Materials follow the verified scripts (after a correction above has changed one).
+        if (Tunables.ListeningScriptMaterialsSyncEnabled.Value)
+        {
+            try
+            {
+                using var scope = scopeFactory.CreateScope();
+                var sync = scope.ServiceProvider.GetRequiredService<IListeningScriptMaterialsService>();
+                var report = await sync.SyncAsync(apply: true, ct);
+                materials = report.Items.Count(item => item.Action is "added" or "updated" or "replaced_legacy");
+                foreach (var problem in report.Problems) logger.LogWarning("Listening script materials: {Problem}", problem);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Listening script materials sync failed.");
+            }
+        }
+
         try
         {
             using var scope = scopeFactory.CreateScope();
@@ -331,13 +361,14 @@ public sealed class ListeningScriptMaintenanceWorker(
             logger.LogError(ex, "Listening integrity snapshot failed.");
         }
 
-        if (corrections.Count > 0 || files.Count > 0 || snapshot)
+        if (corrections.Count > 0 || files.Count > 0 || materials > 0 || snapshot)
         {
             logger.LogInformation(
-                "{Event} corrections={Corrections} pdfs={Pdfs} snapshot={Snapshot}",
+                "{Event} corrections={Corrections} pdfs={Pdfs} materials={Materials} snapshot={Snapshot}",
                 "listening.script.maintenance_tick",
                 corrections.Count,
                 files.Count,
+                materials,
                 snapshot);
         }
     }
