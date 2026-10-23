@@ -33,7 +33,7 @@ public sealed class ReadingReasoningWorker(
                 if (await AdminEnabledAsync(stoppingToken))
                 {
                     var report = await RunOnceAsync(stoppingToken);
-                    if (report.Generated > 0 || report.Superseded > 0 || report.SourceReextractions > 0) delay = BusyDelay;
+                    if (report.Generated > 0 || report.Superseded > 0 || report.SourceReextractions > 0 || report.Revalidated > 0) delay = BusyDelay;
                     // A pass that produced nothing but provider failures (a spent subscription window, a refused model) waits
                     // longer before trying again instead of failing a handful of questions every two minutes.
                     if (report.Failed > 0 && report.Validated == 0) delay = FailureDelay;
@@ -92,10 +92,10 @@ public sealed class ReadingReasoningWorker(
                 Model: gateway.ReadingReasoningModel,
                 ThinkingEffort: gateway.ReadingReasoningEffort),
             ct);
-        if (report.Generated > 0 || report.Superseded > 0 || report.SourceReextractions > 0)
+        if (report.Generated > 0 || report.Superseded > 0 || report.SourceReextractions > 0 || report.Revalidated > 0)
         {
             logger.LogInformation(
-                "{Event} papers={Papers} considered={Considered} generated={Generated} validated={Validated} flagged={Flagged} failed={Failed} superseded={Superseded} reextractions={Reextractions} budgetExhausted={BudgetExhausted}",
+                "{Event} papers={Papers} considered={Considered} generated={Generated} validated={Validated} flagged={Flagged} failed={Failed} superseded={Superseded} reextractions={Reextractions} revalidated={Revalidated} budgetExhausted={BudgetExhausted}",
                 "reading.reasoning.tick",
                 report.PapersChecked,
                 report.QuestionsConsidered,
@@ -105,6 +105,7 @@ public sealed class ReadingReasoningWorker(
                 report.Failed,
                 report.Superseded,
                 report.SourceReextractions,
+                report.Revalidated,
                 report.BudgetExhausted);
         }
 

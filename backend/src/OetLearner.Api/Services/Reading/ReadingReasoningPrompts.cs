@@ -326,8 +326,57 @@ public static class ReadingReasoningPrompts
             if (compact.Length >= 2 && evidenceCompact.Contains(compact, StringComparison.Ordinal)) return true;
         }
 
+        // The printed key and the paper's text often differ only in form: "1-2 weeks" / "1 to 2 weeks", "Three years (of age)" /
+        // "three years of age", "illnesses" / "illness", "evaluate other causes" / "evaluate for other causes", "a / b" alternatives.
+        // Every content word of one alternative must still be a word of the quotation (same stem); a paraphrase or a different
+        // number stays held.
+        var evidenceWords = ReadingReasoningText.Tokenise(evidenceNormalised).Select(StemToken).ToList();
+        foreach (var answer in answers)
+        {
+            foreach (var alternative in AnswerAlternatives(answer))
+            {
+                var needed = ContentWords(alternative);
+                if (needed.Count > 0 && needed.All(word => evidenceWords.Any(seen => SameWord(word, seen)))) return true;
+            }
+        }
+
         return false;
     }
+
+    private static readonly HashSet<string> AnswerStopWords = new(StringComparer.Ordinal)
+    {
+        "a", "an", "the", "of", "for", "to", "in", "on", "at", "and", "or", "is", "are", "be", "with", "by", "as", "that", "this", "it", "if", "they", "them", "their",
+    };
+
+    private static readonly Dictionary<string, string> NumberWords = new(StringComparer.Ordinal)
+    {
+        ["zero"] = "0", ["one"] = "1", ["two"] = "2", ["three"] = "3", ["four"] = "4", ["five"] = "5", ["six"] = "6", ["seven"] = "7",
+        ["eight"] = "8", ["nine"] = "9", ["ten"] = "10", ["eleven"] = "11", ["twelve"] = "12", ["twenty"] = "20",
+    };
+
+    private static readonly Regex Parenthetical = new(@"([^)]*)", RegexOptions.Compiled);
+
+    private static string StemToken(string token)
+    {
+        if (NumberWords.TryGetValue(token, out var digit)) return digit;
+        return token.Length > 3 && token.EndsWith('s') ? token[..^1] : token;
+    }
+
+    /// <summary>"a ; b" and "a / b" are alternatives; words in brackets are optional, so the bracket-free form is the one required.</summary>
+    private static IEnumerable<string> AnswerAlternatives(string answer)
+        => answer.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .SelectMany(part => part.Split(" / ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Select(part => Parenthetical.Replace(part, " ").Replace("(", " ").Replace(")", " "));
+
+    private static List<string> ContentWords(string text)
+        => ReadingReasoningText.Tokenise(ReadingReasoningText.Normalise(text))
+            .Where(word => !AnswerStopWords.Contains(word) && (word.Length > 1 || char.IsDigit(word[0])))
+            .Select(StemToken)
+            .ToList();
+
+    /// <summary>The same word: equal, or sharing the first five letters (illness / illnesses, tolerate / tolerance).</summary>
+    private static bool SameWord(string a, string b)
+        => a == b || (a.Length >= 5 && b.Length >= 5 && string.CompareOrdinal(a, 0, b, 0, 5) == 0);
 
     private static string Compact(string text) => Regex.Replace(text, @"[\s\-]+", string.Empty);
 

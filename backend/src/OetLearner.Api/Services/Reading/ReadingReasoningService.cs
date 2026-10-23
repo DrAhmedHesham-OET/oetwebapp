@@ -59,7 +59,8 @@ public sealed record ReadingReasoningRunReport(
     int Superseded,
     int SourceReextractions,
     bool BudgetExhausted,
-    bool Paused = false);
+    bool Paused = false,
+    int Revalidated = 0);
 
 public sealed record ReadingReasoningReasonCount(string Reason, int Count);
 
@@ -181,6 +182,7 @@ public sealed class ReadingReasoningService(
         public int Failed;
         public int Superseded;
         public int Reextractions;
+        public int Revalidated;
         public int ConsecutiveFailures;
     }
 
@@ -280,7 +282,8 @@ public sealed class ReadingReasoningService(
             counters.Superseded,
             counters.Reextractions,
             budgetExhausted,
-            paused);
+            paused,
+            counters.Revalidated);
     }
 
     private static readonly TimeSpan UsageGateInterval = TimeSpan.FromMinutes(3);
@@ -450,6 +453,37 @@ public sealed class ReadingReasoningService(
                     counters.Flagged++;
                     changed = true;
                     continue;
+                }
+
+                // A draft held by a check can pass the checks as they are now (a rule was widened, the paper text was read again):
+                // re-check the stored text, with no model call, before spending a new generation on it.
+                if (current is { Status: ReadingReasoningStatus.NeedsReview } held
+                    && !brief.IsMultipleChoice
+                    && held.StatusReason is "answer_not_in_evidence" or "quote_not_in_source" or "evidence_garbled" or "too_thin"
+                        or "too_long" or "forbidden_wording" or "reference_missing" or "reference_mismatch"
+                    && !string.IsNullOrWhiteSpace(held.SourceEvidence)
+                    && !string.IsNullOrWhiteSpace(held.WhyCorrect))
+                {
+                    var stored = new ReadingReasoningDraft(held.SourceReference, held.SourceEvidence, held.Meaning, held.WhyCorrect, held.WhyNotOthers);
+                    var recheck = ReadingReasoningPrompts.Validate(brief, stored, source!.Normalised, source.Tokens);
+                    if (recheck.Ok)
+                    {
+                        held.Status = ReadingReasoningStatus.Validated;
+                        held.StatusReason = null;
+                        held.StatusDetail = null;
+                        held.QuoteMatch = recheck.QuoteMode;
+                        held.SourceAssetId = source.AssetId;
+                        held.SourceVersion = source.Version;
+                        held.AnswerKeyVersion = ReadingReasoningText.AnswerKeyVersion(question);
+                        held.PromptVersion = ReadingReasoningPrompts.PromptVersion;
+                        held.ValidatedAt = now;
+                        held.UpdatedAt = now;
+                        foreach (var previous in mine.Where(r => r.Id != held.Id && r.Status == ReadingReasoningStatus.Validated))
+                            Supersede(previous, "newer_version", now);
+                        counters.Revalidated++;
+                        changed = true;
+                        continue;
+                    }
                 }
 
                 if (current is { Status: ReadingReasoningStatus.NeedsReview })
