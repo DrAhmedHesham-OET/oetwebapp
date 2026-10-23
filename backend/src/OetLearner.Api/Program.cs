@@ -45,10 +45,6 @@ var authTokenOptions = builder.Configuration.GetSection(AuthTokenOptions.Section
 var brevoOptions = builder.Configuration.GetSection(BrevoOptions.SectionName).Get<BrevoOptions>() ?? new BrevoOptions();
 var smtpOptions = builder.Configuration.GetSection(SmtpOptions.SectionName).Get<SmtpOptions>() ?? new SmtpOptions();
 var bootstrapOptions = builder.Configuration.GetSection("Bootstrap").Get<BootstrapOptions>() ?? new BootstrapOptions();
-// Admin tunables (Admin > Settings > All backend tunables, area "Security and startup") replace the deployment value only when set; "inherit" keeps it.
-bootstrapOptions.AutoMigrate = OetLearner.Api.Services.TunableConfig.Tunables.TriState(OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftBootstrapAutoMigrate) ?? bootstrapOptions.AutoMigrate;
-bootstrapOptions.SeedDemoData = OetLearner.Api.Services.TunableConfig.Tunables.TriState(OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftBootstrapSeedDemoData) ?? bootstrapOptions.SeedDemoData;
-bootstrapOptions.SkipSchemaChanges = OetLearner.Api.Services.TunableConfig.Tunables.TriState(OetLearner.Api.Services.TunableConfig.Tunables.SecurityLeftBootstrapSkipSchemaChanges) ?? bootstrapOptions.SkipSchemaChanges;
 var storageOptions = builder.Configuration.GetSection("Storage").Get<StorageOptions>() ?? new StorageOptions();
 var platformOptions = builder.Configuration.GetSection("Platform").Get<PlatformOptions>() ?? new PlatformOptions();
 var billingOptions = builder.Configuration.GetSection("Billing").Get<BillingOptions>() ?? new BillingOptions();

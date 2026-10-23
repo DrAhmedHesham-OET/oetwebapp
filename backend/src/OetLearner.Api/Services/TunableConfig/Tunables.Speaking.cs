@@ -56,27 +56,27 @@ public static partial class Tunables
     public static readonly Tunable<string> SpeakingAudioModel = Text(
         "speaking.audio_model", AreaSpeaking, "Audio assessment model",
         "Model requested from the audio-chat provider row for the acoustic half of Speaking grading. Leave empty to use that provider row's own default model.",
-        string.Empty);
+        string.Empty, configKey: "Speaking:AudioAssessment:Model");
 
     public static readonly Tunable<int> SpeakingAudioTimeoutSeconds = Int(
         "speaking.audio_timeout_seconds", AreaSpeaking, "Audio call time limit",
         "Wall-clock budget for the whole audio call. Grading never waits longer than this for audio.",
-        120, 10, 600, "seconds");
+        120, 10, 600, "seconds", configKey: "Speaking:AudioAssessment:TimeoutSeconds");
 
     public static readonly Tunable<int> SpeakingAudioMaxSeconds = Int(
         "speaking.audio_max_seconds", AreaSpeaking, "Longest audio sent",
         "Longest joined audio sent to the model; a longer join is cut (an OET role-play is five minutes).",
-        360, 30, 1800, "seconds");
+        360, 30, 1800, "seconds", configKey: "Speaking:AudioAssessment:MaxAudioSeconds");
 
     public static readonly Tunable<int> SpeakingAudioGapMs = Int(
         "speaking.audio_gap_ms", AreaSpeaking, "Silence between clips",
         "Silence inserted between two candidate clips so the model hears them as separate turns.",
-        600, 0, 5000, "milliseconds");
+        600, 0, 5000, "milliseconds", configKey: "Speaking:AudioAssessment:GapMilliseconds");
 
     public static readonly Tunable<double> SpeakingAudioMinCoverage = Decimal(
         "speaking.audio_min_coverage", AreaSpeaking, "Minimum audio coverage",
         "Smallest share (0 to 1) of the candidate's speech time the joined clips must cover for the audio to count as Intelligibility evidence. Below it the grade stays transcript-limited.",
-        0.5, 0, 1);
+        0.5, 0, 1, configKey: "Speaking:AudioAssessment:MinimumCoverage");
 
     public static readonly Tunable<double> SpeakingAudioPartialCoverageBelow = Decimal(
         "speaking.audio_partial_coverage_below", AreaSpeaking, "Low-confidence coverage line",
@@ -118,57 +118,57 @@ public static partial class Tunables
     public static readonly Tunable<string> SpeakingLiveOpenAiModel = Text(
         "speaking.live_openai_model", AreaSpeaking, "OpenAI live voice model",
         "Model id for OpenAI live voice sessions. The Live API accepts only 'gpt-live-1' today; an unsupported id makes the provider unavailable and failover carries the run.",
-        "gpt-live-1");
+        "gpt-live-1", configKey: "LiveVoice:OpenAiModel");
 
     public static readonly Tunable<string> SpeakingLiveGeminiModel = Text(
         "speaking.live_gemini_model", AreaSpeaking, "Gemini live voice model",
         "Model id for Gemini live voice sessions (with the models/ prefix).",
-        "models/gemini-3.8-live");
+        "models/gemini-3.8-live", configKey: "LiveVoice:GeminiModel");
 
     public static readonly Tunable<string> SpeakingLiveOpenAiVoiceFemaleYounger = Text(
         "speaking.live_openai_voice_female_younger", AreaSpeaking, "OpenAI patient voice: woman under 45",
         "OpenAI voice name the AI patient speaks with for a woman under 45 (default quartz, Australian). Any voice in OpenAI's published catalogue works; fixed when a session is created.",
-        "quartz");
+        "quartz", configKey: "LiveVoice:OpenAiVoiceFemaleYounger");
 
     public static readonly Tunable<string> SpeakingLiveOpenAiVoiceFemaleOlder = Text(
         "speaking.live_openai_voice_female_older", AreaSpeaking, "OpenAI patient voice: woman 45 and over",
         "OpenAI voice name for a woman aged 45 or over (default willow, Irish).",
-        "willow");
+        "willow", configKey: "LiveVoice:OpenAiVoiceFemaleOlder");
 
     public static readonly Tunable<string> SpeakingLiveOpenAiVoiceMaleYounger = Text(
         "speaking.live_openai_voice_male_younger", AreaSpeaking, "OpenAI patient voice: man under 45",
         "OpenAI voice name for a man under 45 (default ripple, Australian).",
-        "ripple");
+        "ripple", configKey: "LiveVoice:OpenAiVoiceMaleYounger");
 
     public static readonly Tunable<string> SpeakingLiveOpenAiVoiceMaleOlder = Text(
         "speaking.live_openai_voice_male_older", AreaSpeaking, "OpenAI patient voice: man 45 and over",
         "OpenAI voice name for a man aged 45 or over (default vesper, British).",
-        "vesper");
+        "vesper", configKey: "LiveVoice:OpenAiVoiceMaleOlder");
 
     public static readonly Tunable<string> SpeakingLiveGeminiVoiceFemaleYounger = Text(
         "speaking.live_gemini_voice_female_younger", AreaSpeaking, "Gemini patient voice: woman under 45",
         "Gemini voice name the AI patient speaks with for a woman under 45 (default Leda).",
-        "Leda");
+        "Leda", configKey: "LiveVoice:GeminiVoiceFemaleYounger");
 
     public static readonly Tunable<string> SpeakingLiveGeminiVoiceFemaleOlder = Text(
         "speaking.live_gemini_voice_female_older", AreaSpeaking, "Gemini patient voice: woman 45 and over",
         "Gemini voice name for a woman aged 45 or over (default Kore).",
-        "Kore");
+        "Kore", configKey: "LiveVoice:GeminiVoiceFemaleOlder");
 
     public static readonly Tunable<string> SpeakingLiveGeminiVoiceMaleYounger = Text(
         "speaking.live_gemini_voice_male_younger", AreaSpeaking, "Gemini patient voice: man under 45",
         "Gemini voice name for a man under 45 (default Orus).",
-        "Orus");
+        "Orus", configKey: "LiveVoice:GeminiVoiceMaleYounger");
 
     public static readonly Tunable<string> SpeakingLiveGeminiVoiceMaleOlder = Text(
         "speaking.live_gemini_voice_male_older", AreaSpeaking, "Gemini patient voice: man 45 and over",
         "Gemini voice name for a man aged 45 or over (default Charon).",
-        "Charon");
+        "Charon", configKey: "LiveVoice:GeminiVoiceMaleOlder");
 
     public static readonly Tunable<int> SpeakingLiveGeminiNewSessionSeconds = Int(
         "speaking.live_gemini_new_session_seconds", AreaSpeaking, "Gemini token window to start a session",
         "How long a freshly minted Gemini live token may be used to open its first connection.",
-        60, 15, 120, "seconds");
+        60, 15, 120, "seconds", configKey: "LiveVoice:GeminiNewSessionLifetimeSeconds");
 
     public static readonly Tunable<int> SpeakingLiveGeminiMaxTokenSeconds = Int(
         "speaking.live_gemini_max_token_seconds", AreaSpeaking, "Gemini token longest life",
@@ -178,32 +178,32 @@ public static partial class Tunables
     public static readonly Tunable<int> SpeakingLiveProviderTimeoutSeconds = Int(
         "speaking.live_provider_timeout_seconds", AreaSpeaking, "Live voice session-creation timeout",
         "Time limit for one provider session-creation call. A slow provider must give way to the next one quickly; keep it below the browser's own 22-second create-call timeout.",
-        10, 2, 20, "seconds");
+        10, 2, 20, "seconds", configKey: "LiveVoice:ProviderRequestTimeoutSeconds");
 
     public static readonly Tunable<int> SpeakingLiveMaxRoleplaySeconds = Int(
         "speaking.live_max_roleplay_seconds", AreaSpeaking, "Longest live role-play",
         "Server-side ceiling on one live role-play. A card's own role-play time above this is capped to it.",
-        600, 180, 1800, "seconds");
+        600, 180, 1800, "seconds", configKey: "LiveVoice:MaxRoleplaySeconds");
 
     public static readonly Tunable<int> SpeakingLiveHardStopGraceSeconds = Int(
         "speaking.live_hard_stop_grace_seconds", AreaSpeaking, "Role-play hard-stop grace",
         "Slack after the role-play deadline before the server force-ends the session and closes the provider sessions.",
-        30, 0, 120, "seconds");
+        30, 0, 120, "seconds", configKey: "LiveVoice:HardStopGraceSeconds");
 
     public static readonly Tunable<int> SpeakingLiveTranscriptFlushSeconds = Int(
         "speaking.live_transcript_flush_seconds", AreaSpeaking, "Late transcript window",
         "How long after a role-play ended a late turn, transcript or recording is still accepted, until grading freezes the transcript.",
-        900, 60, 3600, "seconds");
+        900, 60, 3600, "seconds", configKey: "LiveVoice:TranscriptFlushGraceSeconds");
 
     public static readonly Tunable<int> SpeakingLiveMaxProviderSessions = Int(
         "speaking.live_max_provider_sessions", AreaSpeaking, "Provider sessions per role-play",
         "How many provider sessions one role-play may open: retries, reloads and failover all count.",
-        3, 1, 10, "sessions");
+        3, 1, 10, "sessions", configKey: "LiveVoice:MaxProviderSessionsPerRolePlay");
 
     public static readonly Tunable<int> SpeakingLiveRetentionDays = Int(
         "speaking.live_retention_days", AreaSpeaking, "Live voice transcript retention",
         "Days that provider transcript and connection audit metadata of live voice sessions are kept.",
-        30, 1, 3650, "days");
+        30, 1, 3650, "days", configKey: "LiveVoice:RetentionDays");
 
     public static readonly Tunable<int> SpeakingLiveHangupTimeoutSeconds = Int(
         "speaking.live_hangup_timeout_seconds", AreaSpeaking, "Provider hang-up timeout",
@@ -255,54 +255,54 @@ public static partial class Tunables
     public static readonly Tunable<int> SpeakingAdmissionWaiterHeartbeatSeconds = Int(
         "speaking.admission_waiter_heartbeat_seconds", AreaSpeaking, "Queue: waiter heartbeat",
         "A waiter that has not polled for this long has left the line.",
-        90, 15, 600, "seconds");
+        90, 15, 600, "seconds", configKey: "Speaking:LiveAdmission:WaiterHeartbeatSeconds");
 
     public static readonly Tunable<int> SpeakingAdmissionMaxWaitSeconds = Int(
         "speaking.admission_max_wait_seconds", AreaSpeaking, "Queue: longest wait kept",
         "Safety bound on how long a place in the line is kept for a learner who keeps polling.",
-        7200, 60, 14400, "seconds");
+        7200, 60, 14400, "seconds", configKey: "Speaking:LiveAdmission:MaxWaitSeconds");
 
     public static readonly Tunable<int> SpeakingAdmissionMaxQueueLength = Int(
         "speaking.admission_max_queue_length", AreaSpeaking, "Queue: longest line",
         "Largest line of waiting learners; beyond it (or beyond what can be served within the longest wait) a new waiter is refused with a retryable error.",
-        1000, 1, 100000, "learners");
+        1000, 1, 100000, "learners", configKey: "Speaking:LiveAdmission:MaxQueueLength");
 
     public static readonly Tunable<int> SpeakingAdmissionClaimWindowSeconds = Int(
         "speaking.admission_claim_window_seconds", AreaSpeaking, "Queue: claim window",
         "How long a freshly admitted session counts as holding a slot before its subject has started.",
-        120, 30, 900, "seconds");
+        120, 30, 900, "seconds", configKey: "Speaking:LiveAdmission:ClaimWindowSeconds");
 
     public static readonly Tunable<int> SpeakingAdmissionExamTtlMinutes = Int(
         "speaking.admission_exam_ttl_minutes", AreaSpeaking, "Queue: admitted exam safety limit",
         "Safety limit after which an admitted AI exam stops holding a slot (nominal length is 16 minutes).",
-        45, 10, 240, "minutes");
+        45, 10, 240, "minutes", configKey: "Speaking:LiveAdmission:ExamAdmittedTtlMinutes");
 
     public static readonly Tunable<int> SpeakingAdmissionPracticeTtlMinutes = Int(
         "speaking.admission_practice_ttl_minutes", AreaSpeaking, "Queue: admitted practice safety limit",
         "Safety limit after which an admitted AI practice card stops holding a slot.",
-        20, 10, 240, "minutes");
+        20, 10, 240, "minutes", configKey: "Speaking:LiveAdmission:PracticeAdmittedTtlMinutes");
 
     public static readonly Tunable<int> SpeakingAdmissionAverageSessionSeconds = Int(
         "speaking.admission_average_session_seconds", AreaSpeaking, "Queue: average session length",
         "Average time a slot is held, used only to estimate a waiter's remaining wait.",
-        900, 60, 3600, "seconds");
+        900, 60, 3600, "seconds", configKey: "Speaking:LiveAdmission:AverageSessionSeconds");
 
     public static readonly Tunable<int> SpeakingAdmissionPollSeconds = Int(
         "speaking.admission_poll_seconds", AreaSpeaking, "Queue: learner retry interval",
         "Seconds the learner page waits between admission retries.",
-        4, 2, 30, "seconds");
+        4, 2, 30, "seconds", configKey: "Speaking:LiveAdmission:PollAfterSeconds");
 
     public static readonly Tunable<int> SpeakingAdmissionRetentionDays = Int(
         "speaking.admission_retention_days", AreaSpeaking, "Queue: ended admission retention",
         "Days an ended admission row is kept before the sweeper purges it.",
-        7, 1, 90, "days");
+        7, 1, 90, "days", configKey: "Speaking:LiveAdmission:RetentionDays");
 
     // ── Compliance leftovers (SP-06) ──────────────────────────────────────────
 
     public static readonly Tunable<int> SpeakingAudioRetentionDays = Int(
         "speaking.audio_retention_days", AreaSpeaking, "Legacy attempt audio retention",
         "How long uploaded learner Speaking audio on the legacy attempt record is kept before the sweep deletes it.",
-        365, 1, 3650, "days");
+        365, 1, 3650, "days", configKey: "Speaking:Compliance:AudioRetentionDays");
 
     public static readonly Tunable<int> SpeakingCalibrationAudioRetentionDays = Int(
         "speaking.calibration_audio_retention_days", AreaSpeaking, "Calibration recording retention",
@@ -319,18 +319,18 @@ public static partial class Tunables
         + "our AI grader; selected recordings are kept for up to 365 days and "
         + "may be listened to by qualified expert reviewers for that purpose "
         + "only. You can delete a recording at any time, which also removes it "
-        + "from review.");
+        + "from review.", configKey: "Speaking:Compliance:ConsentText");
 
     public static readonly Tunable<string> SpeakingScoreDisclaimer = Text(
         "speaking.score_disclaimer", AreaSpeaking, "Score disclaimer banner",
         "Banner shown on Speaking results reminding learners the score is an estimate.",
         "Estimated score, not an official OET result. Use this as a "
-        + "practice indicator only.");
+        + "practice indicator only.", configKey: "Speaking:Compliance:ScoreDisclaimer");
 
     public static readonly Tunable<string> SpeakingScoreDisclaimerCopy = Text(
         "speaking.score_disclaimer_copy", AreaSpeaking, "Short score disclaimer",
         "Shorter disclaimer shown inside the pre-recording consent banner.",
-        "Practice estimate only. This is not an official OET score or result.");
+        "Practice estimate only. This is not an official OET score or result.", configKey: "Speaking:Compliance:ScoreDisclaimerCopy");
 
     // ── Workers and pipeline timing (SP-08, SP-09) ────────────────────────────
 

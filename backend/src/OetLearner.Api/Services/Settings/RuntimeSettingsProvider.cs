@@ -803,12 +803,12 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
             MaxIterations: PositiveOrDefault(r.AiAssistantMaxIterations, env.MaxIterations, 25),
             MaxContextMessages: PositiveOrDefault(r.AiAssistantMaxContextMessages, env.MaxContextMessages, 50),
             BackupRetentionDays: PositiveOrDefault(r.AiAssistantBackupRetentionDays, env.BackupRetentionDays, 30),
-            MaxWriteFileSizeBytes: PositiveLongOrDefault(r.AiAssistantMaxWriteFileSizeBytes, env.MaxWriteFileSizeBytes, 1_048_576),
-            CommandTimeoutSeconds: PositiveOrDefault(r.AiAssistantCommandTimeoutSeconds, env.CommandTimeoutSeconds, 300),
-            CircuitBreakerMaxFailures: PositiveOrDefault(r.AiAssistantCircuitBreakerMaxFailures, env.CircuitBreakerMaxFailures, 3),
+            MaxWriteFileSizeBytes: PositiveLongOrDefault(r.AiAssistantMaxWriteFileSizeBytes, env.MaxWriteFileSizeBytes, 102_400),
+            CommandTimeoutSeconds: PositiveOrDefault(r.AiAssistantCommandTimeoutSeconds, env.CommandTimeoutSeconds, 60),
+            CircuitBreakerMaxFailures: PositiveOrDefault(r.AiAssistantCircuitBreakerMaxFailures, env.CircuitBreakerMaxFailures, 5),
             CircuitBreakerFailureWindowSeconds: PositiveOrDefault(r.AiAssistantCircuitBreakerFailureWindowSeconds, env.CircuitBreakerFailureWindowSeconds, 60),
             CircuitBreakerMaxWrites: PositiveOrDefault(r.AiAssistantCircuitBreakerMaxWrites, env.CircuitBreakerMaxWrites, 10),
-            CircuitBreakerWriteWindowSeconds: PositiveOrDefault(r.AiAssistantCircuitBreakerWriteWindowSeconds, env.CircuitBreakerWriteWindowSeconds, 300),
+            CircuitBreakerWriteWindowSeconds: PositiveOrDefault(r.AiAssistantCircuitBreakerWriteWindowSeconds, env.CircuitBreakerWriteWindowSeconds, 60),
             EmbeddingModel: Coalesce(r.AiAssistantEmbeddingModel, env.EmbeddingModel, "text-embedding-3-small")!,
             MaxChunkTokens: PositiveOrDefault(r.AiAssistantMaxChunkTokens, env.MaxChunkTokens, 512));
 

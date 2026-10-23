@@ -293,5 +293,5 @@ public static partial class Tunables
     public static readonly Tunable<string> SamiPersonaName = Text(
         "sami.persona_name", AreaSami, "Companion persona name",
         "The name the AI Learning Companion uses for itself in prompts and learner-facing text. The owner settled it as Sami; leave blank to reset to Sami.",
-        "Sami");
+        "Sami", configKey: "Companion:PersonaName");
 }

@@ -9,7 +9,7 @@ public static partial class Tunables
     public static readonly Tunable<bool> ListeningPartAScoringEnabled = Bool(
         "listening.parta_ai_scoring_enabled", AreaListening, "Part A AI advisory marking",
         "Paid AI cost switch. When on, the worker reviews submitted Part A short answers with an AI provider (advisory only; the deterministic mark is never changed). When off the worker does nothing and costs nothing. Takes effect within about a minute.",
-        false);
+        false, configKey: "Listening:PartAAiScoring:Enabled");
 
     // ---- LS-02 Part A worker and retry policy (live) ----
     public static readonly Tunable<int> ListeningPartAPollSeconds = Int(
@@ -73,12 +73,12 @@ public static partial class Tunables
     public static readonly Tunable<bool> ListeningTranscribeEnabled = Bool(
         "listening.transcribe_enabled", AreaListening, "Transcribe missing scripts from audio",
         "When on, a paper whose Audio Script was never supplied gets one transcribed from its own audio (paid Gemini plus a Whisper cross-read). Checked each cycle.",
-        true);
+        true, configKey: "Listening:ScriptTranscription:Enabled");
 
     public static readonly Tunable<int> ListeningTranscribeMaxParallelPapers = Int(
         "listening.transcribe_max_parallel_papers", AreaListening, "Transcription: papers at once",
         "Papers transcribed in parallel in one cycle (1 to 6).",
-        2, 1, 6, "papers");
+        2, 1, 6, "papers", configKey: "Listening:ScriptTranscription:MaxParallelPapers");
 
     public static readonly Tunable<int> ListeningTranscribeCycleMinutes = Int(
         "listening.transcribe_cycle_minutes", AreaListening, "Transcription cycle",
@@ -165,12 +165,12 @@ public static partial class Tunables
     public static readonly Tunable<bool> ListeningAuditEnabled = Bool(
         "listening.audit_enabled", AreaListening, "Script-against-audio audit",
         "When on, supplied scripts are measured against their own audio with the Whisper recogniser (paid reads, never repeated). Checked each cycle.",
-        true);
+        true, configKey: "Listening:ScriptAudit:Enabled");
 
     public static readonly Tunable<int> ListeningAuditMaxParallelPapers = Int(
         "listening.audit_max_parallel_papers", AreaListening, "Audit: papers at once",
         "Papers audited in parallel in one cycle (1 to 4).",
-        2, 1, 4, "papers");
+        2, 1, 4, "papers", configKey: "Listening:ScriptAudit:MaxParallelPapers");
 
     public static readonly Tunable<int> ListeningAuditCycleMinutes = Int(
         "listening.audit_cycle_minutes", AreaListening, "Audit cycle",
@@ -233,7 +233,7 @@ public static partial class Tunables
     public static readonly Tunable<bool> ListeningAuthoredVariantRemarkEnabled = Bool(
         "listening.authored_variant_remark_enabled", AreaListening, "Re-mark attempts for authored alternatives",
         "Once after each start, re-marks submitted Listening attempts that lost credit for an authored accepted answer. Audited and idempotent.",
-        true);
+        true, configKey: "Listening:AuthoredVariantRemark:Enabled");
 
     // ---- LS-10 audio transcriber model ids ----
     public static readonly Tunable<string> ListeningGeminiDefaultModel = Text(
@@ -311,7 +311,7 @@ public static partial class Tunables
     public static readonly Tunable<string> ListeningTtsProvider = Choice(
         "listening.tts_provider", AreaListening, "Listening TTS provider",
         "Which engine synthesises Listening section audio: elevenlabs (real audio, needs the ElevenLabs key in Speaking settings) or stub (silence, dev only; refused in production). Applies to the next synthesis.",
-        "elevenlabs", ["elevenlabs", "stub"]);
+        "elevenlabs", ["elevenlabs", "stub"], configKey: "Listening:TtsProvider");
 
     // ---- LS-15 TTS pacing and voice fallback ----
     public static readonly Tunable<string> ListeningElevenLabsFallbackModel = Text(

@@ -200,32 +200,32 @@ public static partial class Tunables
     public static readonly Tunable<bool> SecurityDeviceAttestationEnabled = Bool(
         "security.device_attestation_enabled", AreaSecurity, "Device attestation: master switch",
         "Turns server-side Play Integrity / App Attest verification on. Off means every verdict is 'unknown'. A risk signal only, never an access gate.",
-        false);
+        false, configKey: "DeviceAttestation:Enabled");
 
     public static readonly Tunable<bool> SecurityDeviceAttestationAndroid = Bool(
         "security.device_attestation_android", AreaSecurity, "Device attestation: Android (Play Integrity)",
         "Verify Android Play Integrity tokens. Also needs the master switch and the Google project settings.",
-        false);
+        false, configKey: "DeviceAttestation:AndroidEnabled");
 
     public static readonly Tunable<bool> SecurityDeviceAttestationIos = Bool(
         "security.device_attestation_ios", AreaSecurity, "Device attestation: iOS (App Attest)",
         "Verify iOS App Attest assertions. Also needs the master switch and the Apple team settings.",
-        false);
+        false, configKey: "DeviceAttestation:IosEnabled");
 
     public static readonly Tunable<bool> SecurityDeviceAttestationRequireCritical = Bool(
         "security.device_attestation_require_critical", AreaSecurity, "Device attestation: critical flows consult the verdict",
         "When on, critical flows (exam submission, device trust) are expected to consult the integrity verdict.",
-        false);
+        false, configKey: "DeviceAttestation:RequireForCriticalFlows");
 
     public static readonly Tunable<bool> SecurityDeviceAttestationTreatAsBlocking = Bool(
         "security.device_attestation_treat_as_blocking", AreaSecurity, "Device attestation: untrusted verdict may block",
         "Lets a downstream risk policy treat a non-trusted verdict as blocking. It never changes sign-in or authorization.",
-        false);
+        false, configKey: "DeviceAttestation:TreatAsBlocking");
 
     public static readonly Tunable<bool> SecurityDeviceAttestationFailClosed = Bool(
         "security.device_attestation_fail_closed", AreaSecurity, "Device attestation: provider error counts as blocking",
         "When on, a Google/Apple outage yields a blocking 'unknown' verdict instead of an advisory one. Off is the safe default.",
-        false);
+        false, configKey: "DeviceAttestation:FailClosedOnProviderError");
 
     // ── Sign-in risk, trusted devices, IP intelligence (SEC-07, SEC-08, SEC-15) ───────────────────────────────────────
 
@@ -259,19 +259,19 @@ public static partial class Tunables
     public static readonly Tunable<bool> SecuritySponsorPortalEnabled = Bool(
         "security.sponsor_portal_enabled", AreaSecurity, "Sponsor portal and admin sponsor pages",
         "Launch gate for the sponsor portal routes and the admin sponsor/enterprise pages. Off answers 'not found'.",
-        false);
+        false, configKey: "Features:SponsorPortalEnabled");
 
     public static readonly Tunable<bool> SecurityListeningExpertOverride = Bool(
         "security.listening_expert_override", AreaSecurity, "Expert Listening score override",
         "Kill-switch for the expert Listening score-override endpoint. Listening is auto-graded; off answers 'not found'.",
-        false);
+        false, configKey: "Features:ListeningExpertOverride");
 
     // ── Owner Agent Console, video playback, Sentry (SEC-10, SEC-13, SEC-14) ──────────────────────────────────────────
 
     public static readonly Tunable<int> SecurityOwnerAgentUnlockMinutes = Int(
         "security.owner_agent_unlock_minutes", AreaSecurity, "Owner console unlock lifetime",
         "Fixed lifetime of one Owner Agent Console unlock (password + authenticator code), counted from the unlock and never extended.",
-        60, 5, 480, "minutes");
+        60, 5, 480, "minutes", configKey: "OwnerAgent:UnlockMinutes");
 
     public static readonly Tunable<int> SecurityVideoMaxConcurrentVideos = Int(
         "security.video_max_concurrent_videos", AreaSecurity, "Video: different videos playing at once",
@@ -291,5 +291,5 @@ public static partial class Tunables
     public static readonly Tunable<double> SecuritySentryTracesSampleRate = Decimal(
         "security.sentry_traces_sample_rate", AreaSecurity, "Sentry: trace sampling (API)",
         "Fraction of API requests sent to Sentry as performance traces. 0 is off, 1 is every request. Only applies when a Sentry DSN is set.",
-        0.0, 0.0, 1.0, "fraction");
+        0.0, 0.0, 1.0, "fraction", configKey: "Sentry:TracesSampleRate");
 }

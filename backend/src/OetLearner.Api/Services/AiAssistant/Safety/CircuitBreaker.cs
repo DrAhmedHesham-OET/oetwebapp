@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using OetLearner.Api.Services.Settings;
 
 namespace OetLearner.Api.Services.AiAssistant.Safety;
 
@@ -11,7 +12,12 @@ namespace OetLearner.Api.Services.AiAssistant.Safety;
 /// </summary>
 public sealed class CircuitBreaker : ICircuitBreaker
 {
-    private static int FailureThreshold => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolBreakerFailures.Value;
+    private readonly IRuntimeSettingsProvider _settings;
+
+    public CircuitBreaker(IRuntimeSettingsProvider settings) => _settings = settings;
+
+    // Admin > Settings > AI Assistant; 5 is the pre-wiring behaviour if no snapshot is loaded yet.
+    private int FailureThreshold => _settings.CurrentSnapshot?.Effective.AiAssistant.CircuitBreakerMaxFailures ?? 5;
     private static int SuccessProbesRequired => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolBreakerProbes.Value;
     private static TimeSpan HalfOpenDelay => TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolBreakerHalfOpenSeconds.Value);
 

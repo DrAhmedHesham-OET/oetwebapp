@@ -82,7 +82,7 @@ public static partial class Tunables
     public static readonly Tunable<bool> ReadingAuthoredVariantRemarkEnabled = Bool(
         "reading.authored_variant_remark_enabled", AreaReading, "Re-mark attempts for authored alternatives",
         "Once after each start, re-marks submitted Reading attempts that lost a mark for an answer equal to an authored accepted answer. Audited, idempotent, skips hand-overridden scores.",
-        true);
+        true, configKey: "Reading:AuthoredVariantRemark:Enabled");
 
     // ---- RD-05 extraction call ----
     public static readonly Tunable<double> ReadingExtractionTemperature = Decimal(

@@ -28,6 +28,7 @@ interface TunableItem {
   choices: string[] | null;
   restartRequired: boolean;
   defaultValue: string;
+  deploymentValue: string | null;
   storedValue: string | null;
   effectiveValue: string;
   updatedBy: string | null;
@@ -121,6 +122,7 @@ function TunableRow({ item, onSaved, onError }: { item: TunableItem; onSaved: (n
         <p className="mt-1 text-xs leading-5 text-admin-fg-muted">{item.hint}</p>
         <p className="mt-1 text-xs text-admin-fg-muted">
           Default <span className="font-mono">{item.defaultValue || '(empty)'}</span>
+          {item.deploymentValue !== null ? <> · deployment value <span className="font-mono">{item.deploymentValue}</span> (used until you set one)</> : null}
           {range ? ` · ${range}` : ''} · <span className="font-mono">{item.key}</span>
           {item.updatedBy ? ` · set by ${item.updatedBy}` : ''}
         </p>

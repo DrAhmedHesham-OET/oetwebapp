@@ -27,7 +27,9 @@ public sealed record TunableDefinition(
     double? Max = null,
     string? Unit = null,
     IReadOnlyList<string>? Choices = null,
-    bool RestartRequired = false)
+    bool RestartRequired = false,
+    string? ConfigKey = null,
+    double ConfigScale = 1)
 {
     public const int MaxTextLength = 4000;
 
@@ -85,7 +87,10 @@ public sealed class Tunable<T>
         get
         {
             var raw = Tunables.Store?.TryGet(Definition.Key);
-            return raw is not null && Definition.Validate(raw) is null ? _parse(raw) : _default;
+            if (raw is not null && Definition.Validate(raw) is null) return _parse(raw);
+            // The deployment value (appsettings / environment) the setting used to be read from stays the built-in default until an admin sets one.
+            if (Definition.ConfigKey is not null && Tunables.ConfigFallback(Definition) is { } deployment) return _parse(deployment);
+            return _default;
         }
     }
 }
@@ -196,6 +201,53 @@ public static partial class Tunables
 
     internal static void Attach(ITunableStore store) => Store = store;
 
+    private static IConfiguration? _configuration;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> ConfigCache = new(StringComparer.Ordinal);
+
+    internal static void AttachConfiguration(IConfiguration configuration)
+    {
+        _configuration = configuration;
+        ConfigCache.Clear();
+    }
+
+    /// <summary>
+    /// The valid deployment-configuration value (appsettings or environment) of a tunable that replaced a configuration read,
+    /// converted to the tunable's unit, or null when none is set or it is not valid for the tunable.
+    /// </summary>
+    public static string? ConfigFallback(TunableDefinition definition)
+    {
+        if (definition.ConfigKey is null || _configuration is null) return null;
+        return ConfigCache.GetOrAdd(definition.Key, _ =>
+        {
+            // Several deployment keys may be listed separated by '|' (first valid one wins), e.g. an environment override and an appsettings key.
+            foreach (var key in definition.ConfigKey.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                var raw = _configuration[key];
+                if (string.IsNullOrWhiteSpace(raw)) continue;
+                raw = raw.Trim();
+                if (definition.Kind == TunableKind.Bool)
+                {
+                    // Deployment files spell booleans in many ways.
+                    var lowered = raw.ToLowerInvariant();
+                    if (lowered is "off" or "no" or "0") raw = "false";
+                    else if (lowered is "on" or "yes" or "1") raw = "true";
+                }
+                else if (definition.Kind is TunableKind.Int or TunableKind.Decimal && definition.ConfigScale != 1
+                    && double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var scaled))
+                {
+                    var converted = scaled / definition.ConfigScale;
+                    raw = definition.Kind == TunableKind.Int
+                        ? Math.Round(converted).ToString(CultureInfo.InvariantCulture)
+                        : Inv(converted);
+                }
+
+                if (definition.Validate(raw) is null) return raw;
+            }
+
+            return null;
+        });
+    }
+
     /// <summary>Runs every area's field initialisers so the registry is complete.</summary>
     internal static void EnsureDeclared() => RuntimeHelpers.RunClassConstructor(typeof(Tunables).TypeHandle);
 
@@ -207,27 +259,27 @@ public static partial class Tunables
 
     private static string Inv(double value) => value.ToString(CultureInfo.InvariantCulture);
 
-    public static Tunable<int> Int(string key, string area, string label, string hint, int @default, int min, int max, string? unit = null, bool restartRequired = false)
-        => new(Register(new(key, area, label, hint, TunableKind.Int, @default.ToString(CultureInfo.InvariantCulture), min, max, unit, null, restartRequired)),
+    public static Tunable<int> Int(string key, string area, string label, string hint, int @default, int min, int max, string? unit = null, bool restartRequired = false, string? configKey = null, double configScale = 1)
+        => new(Register(new(key, area, label, hint, TunableKind.Int, @default.ToString(CultureInfo.InvariantCulture), min, max, unit, null, restartRequired, configKey, configScale)),
             raw => int.Parse(raw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture));
 
-    public static Tunable<double> Decimal(string key, string area, string label, string hint, double @default, double min, double max, string? unit = null, bool restartRequired = false)
-        => new(Register(new(key, area, label, hint, TunableKind.Decimal, Inv(@default), min, max, unit, null, restartRequired)),
+    public static Tunable<double> Decimal(string key, string area, string label, string hint, double @default, double min, double max, string? unit = null, bool restartRequired = false, string? configKey = null, double configScale = 1)
+        => new(Register(new(key, area, label, hint, TunableKind.Decimal, Inv(@default), min, max, unit, null, restartRequired, configKey, configScale)),
             raw => double.Parse(raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture));
 
-    public static Tunable<bool> Bool(string key, string area, string label, string hint, bool @default, bool restartRequired = false)
-        => new(Register(new(key, area, label, hint, TunableKind.Bool, @default ? "true" : "false", null, null, null, null, restartRequired)),
+    public static Tunable<bool> Bool(string key, string area, string label, string hint, bool @default, bool restartRequired = false, string? configKey = null)
+        => new(Register(new(key, area, label, hint, TunableKind.Bool, @default ? "true" : "false", null, null, null, null, restartRequired, configKey)),
             raw => bool.Parse(raw.Trim()));
 
-    public static Tunable<string> Text(string key, string area, string label, string hint, string @default, bool restartRequired = false)
-        => new(Register(new(key, area, label, hint, TunableKind.Text, @default, null, null, null, null, restartRequired)), raw => raw);
+    public static Tunable<string> Text(string key, string area, string label, string hint, string @default, bool restartRequired = false, string? configKey = null)
+        => new(Register(new(key, area, label, hint, TunableKind.Text, @default, null, null, null, null, restartRequired, configKey)), raw => raw);
 
-    public static Tunable<string> Choice(string key, string area, string label, string hint, string @default, IReadOnlyList<string> choices, bool restartRequired = false)
-        => new(Register(new(key, area, label, hint, TunableKind.Choice, @default, null, null, null, choices, restartRequired)), raw => raw.Trim());
+    public static Tunable<string> Choice(string key, string area, string label, string hint, string @default, IReadOnlyList<string> choices, bool restartRequired = false, string? configKey = null)
+        => new(Register(new(key, area, label, hint, TunableKind.Choice, @default, null, null, null, choices, restartRequired, configKey)), raw => raw.Trim());
 
     /// <summary>A comma-separated list (provider codes, feature fragments, hosts ...), read as trimmed non-empty items.</summary>
-    public static Tunable<IReadOnlyList<string>> Csv(string key, string area, string label, string hint, string @default, bool restartRequired = false)
-        => new(Register(new(key, area, label, hint, TunableKind.Csv, @default, null, null, null, null, restartRequired)),
+    public static Tunable<IReadOnlyList<string>> Csv(string key, string area, string label, string hint, string @default, bool restartRequired = false, string? configKey = null)
+        => new(Register(new(key, area, label, hint, TunableKind.Csv, @default, null, null, null, null, restartRequired, configKey)),
             raw => raw.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
 }
 
@@ -244,6 +296,7 @@ public static class TunableBootstrap
 
     public static void Preload(IConfiguration configuration, bool isDevelopment)
     {
+        Tunables.AttachConfiguration(configuration);
         try
         {
             var connectionString = OetLearner.Api.Data.DatabaseConfiguration.ResolveConnectionString(configuration, isDevelopment);

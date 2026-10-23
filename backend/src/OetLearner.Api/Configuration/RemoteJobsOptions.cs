@@ -126,7 +126,8 @@ public sealed class RemoteJobsOptions
             TokenTtlDays = Math.Clamp(Tunables.WorkerRemoteTokenTtlDays.Value, 1, 365),
             FleetTokenTtlDays = Math.Clamp(Tunables.WorkerRemoteFleetTokenTtlDays.Value, 1, 365),
             TokenRotationGraceSeconds = Math.Clamp(Tunables.WorkerRemoteTokenRotationGraceSeconds.Value, 0, 86400),
-            FleetAllowedCidrs = Tunables.WorkerRemoteFleetAllowedCidrs.Value.ToArray(),
+            // An admin value wins; with none set, the deployment list (RemoteJobs__FleetAllowedCidrs__N) stays in force so the fleet network restriction is never dropped.
+            FleetAllowedCidrs = Tunables.WorkerRemoteFleetAllowedCidrs.Value.Count > 0 ? Tunables.WorkerRemoteFleetAllowedCidrs.Value.ToArray() : FleetAllowedCidrs,
             VerifySampleRate = double.IsNaN(sampleRate) ? 0d : Math.Clamp(sampleRate, 0d, 1d),
             Kinds = WithEnginePins(Kinds ?? new Dictionary<string, RemoteKindOptions>(StringComparer.Ordinal)),
         };

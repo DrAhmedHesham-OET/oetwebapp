@@ -30,16 +30,16 @@ public sealed class AiAssistantOptions
     public int BackupRetentionDays { get; set; } = 30;
 
     /// <summary>Maximum file size (bytes) that can be written in a single operation.</summary>
-    public long MaxWriteFileSizeBytes { get; set; } = 1_048_576; // 1 MB
+    public long MaxWriteFileSizeBytes { get; set; } = 102_400; // 100 KB (what WriteFileTool enforced before it read this field)
 
     /// <summary>Command execution timeout in seconds.</summary>
-    public int CommandTimeoutSeconds { get; set; } = 300; // 5 minutes
+    public int CommandTimeoutSeconds { get; set; } = 60; // RunCommandTool's long-standing default (capped at 120 by the tool)
 
     /// <summary>Allowed root paths for file operations (default: /opt/oetwebapp).</summary>
     public string[] AllowedRoots { get; set; } = ["/opt/oetwebapp"];
 
     /// <summary>Circuit breaker: max failures within FailureWindowSeconds before pause.</summary>
-    public int CircuitBreakerMaxFailures { get; set; } = 3;
+    public int CircuitBreakerMaxFailures { get; set; } = 5;
 
     /// <summary>Circuit breaker: failure counting window in seconds.</summary>
     public int CircuitBreakerFailureWindowSeconds { get; set; } = 60;
@@ -48,7 +48,7 @@ public sealed class AiAssistantOptions
     public int CircuitBreakerMaxWrites { get; set; } = 10;
 
     /// <summary>Circuit breaker: write counting window in seconds.</summary>
-    public int CircuitBreakerWriteWindowSeconds { get; set; } = 300;
+    public int CircuitBreakerWriteWindowSeconds { get; set; } = 60;
 
     /// <summary>Glob patterns to exclude from codebase indexing.</summary>
     public string[] IndexExcludePatterns { get; set; } =

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiTools;
+using OetLearner.Api.Services.Settings;
 
 namespace OetLearner.Api.Services.AiAssistant.Safety;
 
@@ -61,7 +62,6 @@ public sealed class SafetyGuard : ISafetyGuard
 
     // Rate limiting: per-user mutation timestamps
     private static readonly ConcurrentDictionary<string, Queue<DateTimeOffset>> RateLimitState = new();
-    private static int MaxMutationsPerMinute => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolMaxMutationsPerMinute.Value;
 
     // Deployment lock flag (can be set externally)
     private static volatile bool _isDeploymentActive;
@@ -76,9 +76,11 @@ public sealed class SafetyGuard : ISafetyGuard
 
     private readonly ISecretScanner _secretScanner;
     private readonly ILogger<SafetyGuard> _logger;
+    private readonly IRuntimeSettingsProvider _settings;
 
-    public SafetyGuard(ISecretScanner secretScanner, ILogger<SafetyGuard> logger)
+    public SafetyGuard(ISecretScanner secretScanner, ILogger<SafetyGuard> logger, IRuntimeSettingsProvider settings)
     {
+        _settings = settings;
         _secretScanner = secretScanner;
         _logger = logger;
     }
@@ -119,7 +121,11 @@ public sealed class SafetyGuard : ISafetyGuard
         // 3. Rate limiting
         var rateLimitKey = $"{ctx.UserId}:mutations";
         var now = DateTimeOffset.UtcNow;
-        var window = now.AddMinutes(-1);
+        // Admin > Settings > AI Assistant (max writes per window); 10 per 60 s is the pre-wiring behaviour.
+        var ai = _settings.CurrentSnapshot?.Effective.AiAssistant;
+        var maxMutations = ai?.CircuitBreakerMaxWrites ?? 10;
+        var windowSeconds = ai?.CircuitBreakerWriteWindowSeconds ?? 60;
+        var window = now.AddSeconds(-windowSeconds);
 
         var queue = RateLimitState.GetOrAdd(rateLimitKey, _ => new Queue<DateTimeOffset>());
         lock (queue)
@@ -128,11 +134,11 @@ public sealed class SafetyGuard : ISafetyGuard
             while (queue.Count > 0 && queue.Peek() < window)
                 queue.Dequeue();
 
-            if (queue.Count >= MaxMutationsPerMinute)
+            if (queue.Count >= maxMutations)
             {
                 _logger.LogWarning("SafetyGuard: Rate limit exceeded for user {UserId}", ctx.UserId);
                 return Task.FromResult(new SafetyCheckResult(false,
-                    $"Rate limit exceeded: max {MaxMutationsPerMinute} mutations per minute.", SafetyRiskLevel.Medium));
+                    $"Rate limit exceeded: max {maxMutations} mutations per {(windowSeconds == 60 ? "minute" : $"{windowSeconds} seconds")}.", SafetyRiskLevel.Medium));
             }
 
             queue.Enqueue(now);

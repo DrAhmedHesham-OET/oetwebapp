@@ -111,7 +111,8 @@ public static class AdminTunablesEndpoints
             restartRequired = d.RestartRequired,
             defaultValue = d.Default,
             storedValue = stored,
-            effectiveValue = valid ? stored : d.Default,
+            deploymentValue = Tunables.ConfigFallback(d),
+            effectiveValue = valid ? stored : Tunables.ConfigFallback(d) ?? d.Default,
             updatedBy,
             updatedAt,
         };

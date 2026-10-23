@@ -117,7 +117,11 @@ public sealed class ConfigurableListeningTtsSynthesisProvider(
 
     public Task<byte[]> SynthesizeAsync(string text, string? speakerHint, CancellationToken ct)
     {
-        var provider = ListeningTtsProviderPolicy.Normalize(Tunables.ListeningTtsProvider.Value);
+        // Before the tunables, an unset Listening:TtsProvider meant stub in Development; keep that when neither an admin value nor a deployment value is set.
+        var definition = Tunables.ListeningTtsProvider.Definition;
+        var explicitlySet = (Tunables.Store?.TryGet(definition.Key) is { } stored && definition.Validate(stored) is null)
+            || Tunables.ConfigFallback(definition) is not null;
+        var provider = ListeningTtsProviderPolicy.Normalize(!explicitlySet && environment.IsDevelopment() ? "stub" : Tunables.ListeningTtsProvider.Value);
         ListeningTtsProviderPolicy.EnsureAllowedForEnvironment(provider, environment.IsProduction());
         return provider switch
         {

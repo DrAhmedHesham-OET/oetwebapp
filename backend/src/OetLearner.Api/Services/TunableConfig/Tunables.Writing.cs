@@ -15,27 +15,27 @@ public static partial class Tunables
     public static readonly Tunable<int> WritingGradeL1AttemptSeconds = Int(
         "writing.grade_l1_attempt_seconds", AreaWriting, "Grade attempt time: Claude Max route",
         "Time one grading attempt may take on the Claude Max subscription route before it is cancelled and the run moves on (legacy fixed plan).",
-        420, 20, 1500, "seconds");
+        420, 20, 1500, "seconds", configKey: "Writing:GradeChain:L1AttemptSeconds");
 
     public static readonly Tunable<int> WritingGradeL2AttemptSeconds = Int(
         "writing.grade_l2_attempt_seconds", AreaWriting, "Grade attempt time: paid API route",
         "Time the single grading attempt may take on the paid Anthropic API route (legacy fixed plan).",
-        150, 20, 1500, "seconds");
+        150, 20, 1500, "seconds", configKey: "Writing:GradeChain:L2AttemptSeconds");
 
     public static readonly Tunable<int> WritingGradeL3AttemptSeconds = Int(
         "writing.grade_l3_attempt_seconds", AreaWriting, "Grade attempt time: Codex route",
         "Time one grading attempt may take on the Codex subscription route (legacy fixed plan).",
-        420, 20, 1500, "seconds");
+        420, 20, 1500, "seconds", configKey: "Writing:GradeChain:L3AttemptSeconds");
 
     public static readonly Tunable<int> WritingGradeChainDeadlineSeconds = Int(
         "writing.grade_chain_deadline_seconds", AreaWriting, "Grade run deadline",
         "Total time one grading run (all routes together) may take before it gives up. Keep it below the 25-minute stale-claim lease (1500 seconds).",
-        1200, 60, 1440, "seconds");
+        1200, 60, 1440, "seconds", configKey: "Writing:GradeChain:ChainDeadlineSeconds");
 
     public static readonly Tunable<int> WritingGradeMaxAutoRetries = Int(
         "writing.grade_max_auto_retries", AreaWriting, "Automatic grade re-queues",
         "How many times a letter is automatically re-queued after a retryable grading failure before it shows as failed. 0 = never re-queue.",
-        4, 0, 20, "times");
+        4, 0, 20, "times", configKey: "Writing:GradeChain:MaxAutoRetries");
 
     public static readonly Tunable<IReadOnlyList<string>> WritingGradeBackoffMinutes = Csv(
         "writing.grade_backoff_minutes", AreaWriting, "Grade re-queue waits",
@@ -45,37 +45,37 @@ public static partial class Tunables
     public static readonly Tunable<int> WritingReviewAttempts = Int(
         "writing.review_attempts", AreaWriting, "Reviewer attempts per pass",
         "Attempts per secondary-review pass on a Codex account (a quota or sign-in refusal skips the second attempt).",
-        2, 1, 5, "attempts");
+        2, 1, 5, "attempts", configKey: "Writing:GradeChain:ReviewAttempts");
 
     public static readonly Tunable<int> WritingReviewAttemptSeconds = Int(
         "writing.review_attempt_seconds", AreaWriting, "Reviewer attempt time",
         "Time one reviewer attempt may take when the saved reviewer step does not set its own budget.",
-        240, 20, 1500, "seconds");
+        240, 20, 1500, "seconds", configKey: "Writing:GradeChain:ReviewAttemptSeconds");
 
     public static readonly Tunable<int> WritingReviewDeadlineSeconds = Int(
         "writing.review_deadline_seconds", AreaWriting, "Reviewer pass deadline",
         "Ceiling for ONE secondary-review pass. The time left in the claim lease can only lower it.",
-        600, 30, 1500, "seconds");
+        600, 30, 1500, "seconds", configKey: "Writing:GradeChain:ReviewDeadlineSeconds");
 
     public static readonly Tunable<int> WritingReviewLeaseMarginSeconds = Int(
         "writing.review_lease_margin_seconds", AreaWriting, "Reviewer lease margin",
         "Safety margin kept clear of the 25-minute stale-claim lease so the recovery sweep never reclaims a live review.",
-        90, 0, 600, "seconds");
+        90, 0, 600, "seconds", configKey: "Writing:GradeChain:ReviewLeaseMarginSeconds");
 
     public static readonly Tunable<int> WritingReviewMaxHolds = Int(
         "writing.review_max_holds", AreaWriting, "Reviewer outage holds",
         "How many times a reviewer outage may re-queue (hold) a letter. After that the letter completes on its primary result, flagged for a tutor. 0 = the first failed review already falls back.",
-        2, 0, 10, "times");
+        2, 0, 10, "times", configKey: "Writing:GradeChain:ReviewMaxHolds");
 
     public static readonly Tunable<int> WritingReviewGiveUpMinutes = Int(
         "writing.review_give_up_minutes", AreaWriting, "Reviewer give-up time",
         "Minutes after submission past which a failed review no longer holds the letter (the 15-minute release window is near).",
-        9, 1, 14, "minutes");
+        9, 1, 14, "minutes", configKey: "Writing:GradeChain:ReviewGiveUpMinutes");
 
     public static readonly Tunable<int> WritingPriorityAgingMinutes = Int(
         "writing.priority_aging_minutes", AreaWriting, "Priority lane aging",
         "While a priority-lane letter waits, a standard letter due for at least this long is served in the same class (oldest first). 0 = strict priority. It never makes a letter due earlier.",
-        10, 0, 120, "minutes");
+        10, 0, 120, "minutes", configKey: "Writing:GradeChain:PriorityAgingMinutes");
 
     public static readonly Tunable<int> WritingDuplicateSubmitWindowMinutes = Int(
         "writing.duplicate_submit_window_minutes", AreaWriting, "Duplicate submission window",
@@ -87,67 +87,67 @@ public static partial class Tunables
     public static readonly Tunable<int> WritingReviewEnhancedThreshold = Int(
         "writing.review_enhanced_threshold", AreaWriting, "Enhanced verification score",
         "Reported /500 score at or above which the reviewer's enhanced (high-score) verification runs.",
-        OetScoring.WritingEnhancedVerificationScaled, 100, 500, "/500");
+        OetScoring.WritingEnhancedVerificationScaled, 100, 500, "/500", configKey: "Writing:Review:EnhancedThreshold");
 
     public static readonly Tunable<int> WritingReviewMaxCriterionDelta = Int(
         "writing.review_max_criterion_delta", AreaWriting, "Reviewer criterion move cap",
         "Largest move of one criterion score the reviewer may make in one pass.",
-        2, 0, 7, "points");
+        2, 0, 7, "points", configKey: "Writing:Review:MaxCriterionDeltaPerPass");
 
     public static readonly Tunable<int> WritingReviewMaxScaledDelta = Int(
         "writing.review_max_scaled_delta", AreaWriting, "Reviewer /500 move cap",
         "Largest move of the /500 estimate in one reviewer pass.",
-        60, 0, 500, "/500 points");
+        60, 0, 500, "/500 points", configKey: "Writing:Review:MaxScaledDeltaPerPass");
 
     public static readonly Tunable<int> WritingReviewMaxScaledDeltaRawMoves = Int(
         "writing.review_max_scaled_delta_raw_moves", AreaWriting, "Reviewer /500 move cap when raw moves",
         "The same cap when the raw total moved by 3 or more.",
-        100, 0, 500, "/500 points");
+        100, 0, 500, "/500 points", configKey: "Writing:Review:MaxScaledDeltaWhenRawMoves");
 
     public static readonly Tunable<int> WritingReviewScaledPerRawPoint = Int(
         "writing.review_scaled_per_raw_point", AreaWriting, "Corridor slope",
         "Reviewer consistency corridor: /500 points per raw-total point.",
-        10, 1, 50, "/500 points");
+        10, 1, 50, "/500 points", configKey: "Writing:Review:ScaledPerRawPoint");
 
     public static readonly Tunable<int> WritingReviewCorridorLowerOffset = Int(
         "writing.review_corridor_lower_offset", AreaWriting, "Corridor lower offset",
         "A reviewer-changed /500 score must be at least slope x raw + this offset.",
-        20, 0, 300, "/500 points");
+        20, 0, 300, "/500 points", configKey: "Writing:Review:CorridorLowerOffset");
 
     public static readonly Tunable<int> WritingReviewCorridorUpperOffset = Int(
         "writing.review_corridor_upper_offset", AreaWriting, "Corridor upper offset",
         "A reviewer-changed /500 score must be at most slope x raw + this offset.",
-        100, 0, 500, "/500 points");
+        100, 0, 500, "/500 points", configKey: "Writing:Review:CorridorUpperOffset");
 
     public static readonly Tunable<int> WritingReviewCorridorOpenFromRaw = Int(
         "writing.review_corridor_open_from_raw", AreaWriting, "Corridor open from raw",
         "From this raw total upwards the corridor is open above.",
-        36, 0, 38, "raw points");
+        36, 0, 38, "raw points", configKey: "Writing:Review:CorridorOpenFromRaw");
 
     public static readonly Tunable<int> WritingReviewEnhanced400MinPurpose = Int(
         "writing.review_enhanced_min_purpose", AreaWriting, "Enhanced check: minimum Purpose",
         "Enhanced (400+) checklist: Purpose must score at least this (0-3).",
-        2, 0, 3, "points");
+        2, 0, 3, "points", configKey: "Writing:Review:Enhanced400MinPurpose");
 
     public static readonly Tunable<int> WritingReviewEnhanced400MinOther = Int(
         "writing.review_enhanced_min_other", AreaWriting, "Enhanced check: minimum other criteria",
         "Enhanced (400+) checklist: every other criterion must score at least this (0-7).",
-        5, 0, 7, "points");
+        5, 0, 7, "points", configKey: "Writing:Review:Enhanced400MinOther");
 
     public static readonly Tunable<int> WritingReviewEnhanced400MaxMinorFindings = Int(
         "writing.review_enhanced_max_minor", AreaWriting, "Enhanced check: minor findings",
         "Enhanced (400+) checklist: at most this many surviving scored minor findings.",
-        5, 0, 50, "findings");
+        5, 0, 50, "findings", configKey: "Writing:Review:Enhanced400MaxMinorFindings");
 
     public static readonly Tunable<int> WritingReviewMaxAddedFindings = Int(
         "writing.review_max_added_findings", AreaWriting, "Reviewer added findings",
         "Findings the reviewer may add (false negatives of the primary grade) in one pass.",
-        5, 0, 20, "findings");
+        5, 0, 20, "findings", configKey: "Writing:Review:MaxAddedFindings");
 
     public static readonly Tunable<int> WritingReviewMaxEnhancedRounds = Int(
         "writing.review_max_enhanced_rounds", AreaWriting, "Enhanced rounds",
         "Enhanced passes after which a still-failing 400+ is published as recalibrated and flagged for a tutor.",
-        2, 0, 5, "rounds");
+        2, 0, 5, "rounds", configKey: "Writing:Review:MaxEnhancedRounds");
 
     // ---- WR-03: the reviewer call -------------------------------------------------------------------------------------------
 
@@ -405,7 +405,7 @@ public static partial class Tunables
     public static readonly Tunable<double> WritingClaudeWeeklyTokenEstimate = Decimal(
         "writing.claude_weekly_token_estimate", AreaWriting, "Claude Max weekly token estimate",
         "Denominator of the legacy Claude Max weekly gauge when the sidecar reports none. Display only: it never limits, routes or blocks anything. 0 = unknown.",
-        0, 0, 1_000_000_000_000, "tokens");
+        0, 0, 1_000_000_000_000, "tokens", configKey: "WritingAi:ClaudeWeeklyTokenCap");
 
     public static readonly Tunable<int> WritingQuotaPollMinutes = Int(
         "writing.quota_poll_minutes", AreaWriting, "Subscription gauge refresh",

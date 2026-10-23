@@ -32,6 +32,11 @@ provider/account list, limit, budget, interval, exclusion list, threshold and ro
   default and the valid range, server-side validation and an audit trail. A new admin page needs its `lib/admin/registry.tsx` entry.
 - **Same commit, always:** a change that adds backend behaviour ships its admin controls in that same commit. Do not add a
   knob "for later", and do not read a new `IConfiguration` key or hard-code a number an owner could want to change.
+- **Never silently drop a production value (owner directive 2026-10-23):** when a tunable replaces a configuration/environment key that production or appsettings
+  already sets, declare it with `configKey:` (and `configScale:` for a unit change; several keys separated by `|`): the deployment value stays the default until
+  an admin sets one, and the admin page shows it as "deployment value". Check docker-compose.production.yml and the .env examples for every key you convert.
+  **Deployment-safety switches are never tunables:** database migrations (Bootstrap:AutoMigrate), schema skipping and demo-data seeding follow the deployment only; no
+  admin control may disable migrations or enable demo data. Use judgment, not reflex: a setting that could brick a deploy or expose data is not an admin knob.
 - **What is not a knob:** secrets stay in the encrypted credential stores (still managed from the admin UI), and a hard owner
   rule that forbids a value (for example no AI token quotas) is enforced by code and has no field. Everything else gets one.
 - Existing code-only knobs are backlog (`docs/ADMIN-CONFIGURABILITY-BACKLOG.md`, converted in waves): convert them when you

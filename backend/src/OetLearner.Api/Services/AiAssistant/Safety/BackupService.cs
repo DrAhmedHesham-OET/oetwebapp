@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
+using OetLearner.Api.Services.Settings;
 
 namespace OetLearner.Api.Services.AiAssistant.Safety;
 
@@ -13,10 +14,12 @@ public sealed class BackupService : IBackupService
 {
     private readonly LearnerDbContext _db;
     private readonly ILogger<BackupService> _logger;
+    private readonly IRuntimeSettingsProvider _settings;
 
-    public BackupService(LearnerDbContext db, ILogger<BackupService> logger)
+    public BackupService(LearnerDbContext db, ILogger<BackupService> logger, IRuntimeSettingsProvider settings)
     {
         _db = db;
+        _settings = settings;
         _logger = logger;
     }
 
@@ -70,8 +73,9 @@ public sealed class BackupService : IBackupService
 
     public async Task<List<FileBackupInfo>> ListBackupsAsync(string? userId, int take, CancellationToken ct)
     {
-        // Auto-cleanup: remove backups older than 30 days
-        var cutoff = DateTimeOffset.UtcNow.AddDays(-OetLearner.Api.Services.TunableConfig.Tunables.AiLeftBackupCleanupDays.Value);
+        // Auto-cleanup: remove backups older than the retention (Admin > Settings > AI Assistant, default 30 days)
+        var retentionDays = (await _settings.GetAsync(ct)).AiAssistant.BackupRetentionDays;
+        var cutoff = DateTimeOffset.UtcNow.AddDays(-retentionDays);
         var expired = await _db.Set<AiFileBackup>()
             .Where(b => b.CreatedAt < cutoff)
             .ToListAsync(ct);

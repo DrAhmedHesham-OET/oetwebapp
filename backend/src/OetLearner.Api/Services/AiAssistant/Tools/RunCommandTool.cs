@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiAssistant.Safety;
 using OetLearner.Api.Services.AiTools;
+using OetLearner.Api.Services.Settings;
 
 namespace OetLearner.Api.Services.AiAssistant.Tools;
 
@@ -29,7 +30,8 @@ public sealed class RunCommandTool : IAiToolExecutor
     """;
 
     private const int MaxTimeoutSeconds = 120;
-    private static int DefaultTimeoutSeconds => OetLearner.Api.Services.TunableConfig.Tunables.AiLeftToolCommandDefaultTimeoutSeconds.Value;
+    // Admin > Settings > AI Assistant (command timeout); 60 s is the pre-wiring default. The 120 s cap still applies.
+    private int DefaultTimeoutSeconds => _settings.CurrentSnapshot?.Effective.AiAssistant.CommandTimeoutSeconds ?? 60;
 
     /// <summary>
     /// Allowlist of commands. Only exact matches (or prefix matches for parameterized commands) are allowed.
@@ -50,12 +52,15 @@ public sealed class RunCommandTool : IAiToolExecutor
     private readonly ISafetyGuard _safetyGuard;
     private readonly ICircuitBreaker _circuitBreaker;
     private readonly ILogger<RunCommandTool> _logger;
+    private readonly IRuntimeSettingsProvider _settings;
 
     public RunCommandTool(
         ISafetyGuard safetyGuard,
         ICircuitBreaker circuitBreaker,
-        ILogger<RunCommandTool> logger)
+        ILogger<RunCommandTool> logger,
+        IRuntimeSettingsProvider settings)
     {
+        _settings = settings;
         _safetyGuard = safetyGuard;
         _circuitBreaker = circuitBreaker;
         _logger = logger;

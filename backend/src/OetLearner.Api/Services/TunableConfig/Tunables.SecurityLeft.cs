@@ -79,21 +79,6 @@ public static partial class Tunables
 
     // ── OT-05 bootstrap and seed flags (read while the host starts) ───────────────────────────────────────────────
 
-    public static readonly Tunable<string> SecurityLeftBootstrapAutoMigrate = Choice(
-        "security.bootstrap_auto_migrate", AreaSecurityLeft, "Apply database migrations at start",
-        "inherit keeps the deployment value (Bootstrap:AutoMigrate). On applies pending database migrations while the API starts; off leaves them to the deploy pipeline (a start-up that finds pending migrations is then refused). Change only on purpose; applies after the next restart.",
-        "inherit", TriStateChoices, restartRequired: true);
-
-    public static readonly Tunable<string> SecurityLeftBootstrapSeedDemoData = Choice(
-        "security.bootstrap_seed_demo_data", AreaSecurityLeft, "Seed demo data at start",
-        "inherit keeps the deployment value (Bootstrap:SeedDemoData). Applies after the next restart.",
-        "inherit", TriStateChoices, restartRequired: true);
-
-    public static readonly Tunable<string> SecurityLeftBootstrapSkipSchemaChanges = Choice(
-        "security.bootstrap_skip_schema_changes", AreaSecurityLeft, "Skip schema changes at start",
-        "inherit keeps the deployment value (Bootstrap:SkipSchemaChanges). On skips create, migrate and reference-data seeding: use only when pointing a process at a database that must not be mutated. Applies after the next restart.",
-        "inherit", TriStateChoices, restartRequired: true);
-
     public static readonly Tunable<string> SecurityLeftSeedOet2026Catalog = Choice(
         "security.seed_oet2026_catalog", AreaSecurityLeft, "Seed the OET 2026 catalog at start",
         "inherit keeps the deployment value (Content:Oet2026Catalog:Enabled, off by default). On upserts the OET 2026 plans, add-ons and packages from the shipped manifest at start. Applies after the next restart.",

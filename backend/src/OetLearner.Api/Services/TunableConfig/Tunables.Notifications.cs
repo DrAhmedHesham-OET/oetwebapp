@@ -112,5 +112,5 @@ public static partial class Tunables
     // ── EN-06 notification proof harness ───────────────────────────────────────────────────────
     public static readonly Tunable<bool> NotifyProofHarnessEnabled = Bool(
         "notify.proof_harness_enabled", AreaNotifications, "Notification proof harness",
-        "Lets an admin trigger real test notifications to a chosen address for delivery proof. Leave off unless proving delivery; development builds always allow it.", false);
+        "Lets an admin trigger real test notifications to a chosen address for delivery proof. Leave off unless proving delivery; development builds always allow it.", false, configKey: "NotificationProofHarness:Enabled");
 }

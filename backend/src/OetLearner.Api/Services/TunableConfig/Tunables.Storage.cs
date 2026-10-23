@@ -8,7 +8,7 @@ public static partial class Tunables
     public static readonly Tunable<int> StorageMaxUploadMb = Int(
         "storage.max_upload_mb", AreaStorage, "Largest request body",
         "Biggest single upload request the API accepts (the production default is 1 GB). Applied per request from the admin value, so no restart is needed; chunked content uploads use their own per-file limits.",
-        1024, 1, 4096, "MB");
+        1024, 1, 4096, "MB", configKey: "Storage:MaxUploadBytes", configScale: 1048576);
 
     public static readonly Tunable<IReadOnlyList<string>> StorageAllowedAudioContentTypes = Csv(
         "storage.allowed_audio_content_types", AreaStorage, "Accepted learner audio types",

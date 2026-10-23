@@ -17,7 +17,7 @@ public static partial class Tunables
     public static readonly Tunable<bool> AiStreamEnabled = Bool(
         "ai.stream.enabled", AreaAiMore, "Live streaming of provider answers",
         "Master switch for streaming chat completions from providers that were probed as streaming (OpenCode, Z.AI and other OpenAI-style rows). Off = every answer is requested in one piece, which long reasoning turns can time out on.",
-        true);
+        true, configKey: "AiOpenAiCompatible:OpenCodeStreaming");
 
     public static readonly Tunable<int> AiStreamDeadlineMinutes = Int(
         "ai.stream.deadline_minutes", AreaAiMore, "Streaming deadline",
@@ -29,7 +29,7 @@ public static partial class Tunables
     public static readonly Tunable<IReadOnlyList<string>> AiProbeInternalHosts = Csv(
         "ai.probe.internal_hosts", AreaAiMore, "Internal AI hosts allowed over plain HTTP",
         "Exact host names (comma separated, for example oet-agent-gateway) that may serve AI provider traffic over plain HTTP on the private network. Exact match only: no suffixes, no IP addresses. Empty = none. Allow-listing a host also makes any existing provider row that points at it callable.",
-        "");
+        "", configKey: "OET_INTERNAL_AI_HOSTS");
 
     public static readonly Tunable<int> AiProbeConnectionTestSeconds = Int(
         "ai.probe.connection_test_seconds", AreaAiMore, "Provider connection test timeout",
@@ -59,24 +59,24 @@ public static partial class Tunables
     public static readonly Tunable<int> AiProbeCreditCacheMinutes = Int(
         "ai.probe.credit_cache_minutes", AreaAiMore, "Anthropic credit probe cache",
         "How long the last Anthropic credit-availability answer is reused before a new tiny probe call is made.",
-        360, 1, 10080, "minutes");
+        360, 1, 10080, "minutes", configKey: "AiPipeline:CreditProbe:CacheMinutes");
 
     // ── AI-19 subscription-account pool ─────────────────────────────────────
 
     public static readonly Tunable<double> AiPoolSwitchPercent = Decimal(
         "ai.pool.switch_percent", AreaAiMore, "Subscription switch threshold (built-in)",
         "Quota use of an account's 5-hour or weekly window at which work moves to another account of the same class. The audited override on the AI Pipelines page wins when it is set.",
-        95, 50, 100, "%");
+        95, 50, 100, "%", configKey: "SubscriptionPool:SwitchPercent");
 
     public static readonly Tunable<int> AiPoolCooldownFloorMinutes = Int(
         "ai.pool.cooldown_floor_minutes", AreaAiMore, "Subscription cooldown floor",
         "Minimum time an account stays parked after a quota or auth failure when the sidecar gives no reset time.",
-        5, 1, 1440, "minutes");
+        5, 1, 1440, "minutes", configKey: "SubscriptionPool:CooldownFloorMinutes");
 
     public static readonly Tunable<int> AiPoolRefreshSeconds = Int(
         "ai.pool.refresh_seconds", AreaAiMore, "Subscription usage refresh",
         "How often the pool re-reads each account's usage from its sidecar.",
-        45, 5, 3600, "seconds");
+        45, 5, 3600, "seconds", configKey: "SubscriptionPool:RefreshSeconds");
 
     public static readonly Tunable<int> AiPoolProbeSeconds = Int(
         "ai.pool.probe_seconds", AreaAiMore, "Subscription usage probe timeout",
@@ -289,214 +289,214 @@ public static partial class Tunables
     public static readonly Tunable<bool> AiTypeSafeEnabled = Bool(
         "ai.typesafe.enabled", AreaAiTypeSafe, "Jev master switch",
         "Master kill-switch for every Jev judgment call. Off by default: turn on only after calibration. Each surface below also has its own switch.",
-        false);
+        false, configKey: "TypeSafe:Enabled");
 
     public static readonly Tunable<string> AiTypeSafeModel = Text(
         "ai.typesafe.model", AreaAiTypeSafe, "Jev pinned model",
         "Pinned Jev model id (never the moving jev-latest alias): thresholds are tuned against a fixed version. Change deliberately and re-run the calibration.",
-        "jev-1.13.0");
+        "jev-1.13.0", configKey: "TypeSafe:Model");
 
     public static readonly Tunable<int> AiTypeSafeTimeoutSeconds = Int(
         "ai.typesafe.timeout_seconds", AreaAiTypeSafe, "Jev per-attempt timeout",
         "Time one Jev call may take. Jev calls guard and route work, so a slow answer is worthless.",
-        10, 1, 120, "seconds");
+        10, 1, 120, "seconds", configKey: "TypeSafe:TimeoutSeconds");
 
     public static readonly Tunable<int> AiTypeSafeMaxRetries = Int(
         "ai.typesafe.max_retries", AreaAiTypeSafe, "Jev retries",
         "Extra attempts after the first, on rate-limit or overload answers only.",
-        2, 0, 10, "retries");
+        2, 0, 10, "retries", configKey: "TypeSafe:MaxRetries");
 
     public static readonly Tunable<double> AiTypeSafeCostPerInputTokenUsd = Decimal(
         "ai.typesafe.cost_per_input_token_usd", AreaAiTypeSafe, "Jev price per input token",
         "USD per input token (output is free). Only meters the budget hold on usage rows.",
-        0.000000042, 0, 0.001, "USD per token");
+        0.000000042, 0, 0.001, "USD per token", configKey: "TypeSafe:CostPerInputTokenUsd");
 
     public static readonly Tunable<bool> AiTypeSafeWritingGuardEnabled = Bool(
         "ai.typesafe.writing_guard_enabled", AreaAiTypeSafe, "Jev: Writing submission guard",
         "Pre-grade guard (injection, rule evasion, abuse, gibberish). Flags or blocks; never auto-passes anything.",
-        false);
+        false, configKey: "TypeSafe:WritingGuardEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeWritingGuardEnforced = Bool(
         "ai.typesafe.writing_guard_enforced", AreaAiTypeSafe, "Jev: Writing guard skips the paid grade",
         "Off (default): a guard Block is only recorded and flagged to a tutor, and the letter is still graded. On restores the old behaviour of skipping the paid grade; owner approval required.",
-        false);
+        false, configKey: "TypeSafe:WritingGuardEnforced");
 
     public static readonly Tunable<bool> AiTypeSafeWritingRouteEnabled = Bool(
         "ai.typesafe.writing_route_enabled", AreaAiTypeSafe, "Jev: Writing request routing",
         "Confidence-gated routing of Writing requests to the right task and feature code.",
-        false);
+        false, configKey: "TypeSafe:WritingRouteEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeWritingVerifyEnabled = Bool(
         "ai.typesafe.writing_verify_enabled", AreaAiTypeSafe, "Jev: Writing citation verify",
         "Checks each AI finding against the letter; contradicted or low-confidence findings flag the grade for tutor review.",
-        false);
+        false, configKey: "TypeSafe:WritingVerifyEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeWritingCriteriaEnabled = Bool(
         "ai.typesafe.writing_criteria_enabled", AreaAiTypeSafe, "Jev: Writing criteria advisory",
         "Advisory per-criterion Jev scores stored beside the grade. Display only; no scoring path reads them.",
-        false);
+        false, configKey: "TypeSafe:WritingCriteriaEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeWritingOutcomeEnabled = Bool(
         "ai.typesafe.writing_outcome_enabled", AreaAiTypeSafe, "Jev: Writing pass/fail cross-check",
         "Advisory pass/fail cross-check beside the grader's verdict; a flip only flags tutor review.",
-        false);
+        false, configKey: "TypeSafe:WritingOutcomeEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeWritingFindingsEnabled = Bool(
         "ai.typesafe.writing_findings_enabled", AreaAiTypeSafe, "Jev: Writing finding classification",
         "Classifies each AI finding by criterion and whether the candidate used a valid alternative.",
-        false);
+        false, configKey: "TypeSafe:WritingFindingsEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeWritingCoachNeedEnabled = Bool(
         "ai.typesafe.writing_coach_need_enabled", AreaAiTypeSafe, "Jev: Writing helper need-routing",
         "Decides whether the Writing coach call is needed at all.",
-        false);
+        false, configKey: "TypeSafe:WritingCoachNeedEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeWritingModelReviewEnabled = Bool(
         "ai.typesafe.writing_model_review_enabled", AreaAiTypeSafe, "Jev: Writing Model Answer review",
         "Jev replacement for the paid Model Answer semantic validator (owner-approved 2026-10-03).",
-        false);
+        false, configKey: "TypeSafe:WritingModelReviewEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeCompanionRerankEnabled = Bool(
         "ai.typesafe.companion_rerank_enabled", AreaAiTypeSafe, "Jev: Sami retrieval rerank",
         "Reorders Sami's evidence by relevance. Ordering only; never a filter of record.",
-        false);
+        false, configKey: "TypeSafe:CompanionRerankEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeConversationAdvisoryEnabled = Bool(
         "ai.typesafe.conversation_advisory_enabled", AreaAiTypeSafe, "Jev: AI-patient turn advisory",
         "Advisory judgment of each AI-patient turn. Informational only.",
-        false);
+        false, configKey: "TypeSafe:ConversationAdvisoryEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeConversationCrosscheckEnabled = Bool(
         "ai.typesafe.conversation_crosscheck_enabled", AreaAiTypeSafe, "Jev: conversation evaluation cross-check",
         "Cross-checks the conversation evaluation. Advisory.",
-        false);
+        false, configKey: "TypeSafe:ConversationCrosscheckEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeSpeakingReadinessEnabled = Bool(
         "ai.typesafe.speaking_readiness_enabled", AreaAiTypeSafe, "Jev: Speaking readiness",
         "Pre-grade readiness flags. Negative flag only; never skips the grade.",
-        false);
+        false, configKey: "TypeSafe:SpeakingReadinessEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeSpeakingCrosscheckEnabled = Bool(
         "ai.typesafe.speaking_crosscheck_enabled", AreaAiTypeSafe, "Jev: Speaking cross-check",
         "Post-grade criterion cross-check. Never changes a number.",
-        false);
+        false, configKey: "TypeSafe:SpeakingCrosscheckEnabled");
 
     public static readonly Tunable<bool> AiTypeSafePronunciationWordsEnabled = Bool(
         "ai.typesafe.pronunciation_words_enabled", AreaAiTypeSafe, "Jev: pronunciation word check",
         "Word-level pronunciation judgment.",
-        false);
+        false, configKey: "TypeSafe:PronunciationWordsEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeListeningGapVerdictEnabled = Bool(
         "ai.typesafe.listening_gap_verdict_enabled", AreaAiTypeSafe, "Jev: Listening Part A gap verdict",
         "Advisory verdict per Part A gap.",
-        false);
+        false, configKey: "TypeSafe:ListeningGapVerdictEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeMockWeaknessEnabled = Bool(
         "ai.typesafe.mock_weakness_enabled", AreaAiTypeSafe, "Jev: mock weakness ranking",
         "Ranks the weaknesses shown in a mock report.",
-        false);
+        false, configKey: "TypeSafe:MockWeaknessEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeAnswerKeyTriageEnabled = Bool(
         "ai.typesafe.answer_key_triage_enabled", AreaAiTypeSafe, "Jev: answer-key dispute triage",
         "Triages answer-key disputes for the admin queue.",
-        false);
+        false, configKey: "TypeSafe:AnswerKeyTriageEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeExtractionVerifyEnabled = Bool(
         "ai.typesafe.extraction_verify_enabled", AreaAiTypeSafe, "Jev: extraction verification",
         "Verifies admin extraction drafts.",
-        false);
+        false, configKey: "TypeSafe:ExtractionVerifyEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeResponseVerifyEnabled = Bool(
         "ai.typesafe.response_verify_enabled", AreaAiTypeSafe, "Jev: Reading / Listening explanation review",
         "Reviews generated explanations before they are kept.",
-        false);
+        false, configKey: "TypeSafe:ResponseVerifyEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeDevelopmentTriageEnabled = Bool(
         "ai.typesafe.development_triage_enabled", AreaAiTypeSafe, "Jev: owner console triage",
         "Triages owner messages in the agent console.",
-        false);
+        false, configKey: "TypeSafe:DevelopmentTriageEnabled");
 
     public static readonly Tunable<double> AiTypeSafeOutcomeConfidenceThreshold = Decimal(
         "ai.typesafe.outcome_confidence_threshold", AreaAiTypeSafe, "Jev threshold: outcome confidence",
         "A pass/fail answer must be at least this confident either way before a flip counts.",
-        0.70, 0, 1);
+        0.70, 0, 1, configKey: "TypeSafe:OutcomeConfidenceThreshold");
 
     public static readonly Tunable<double> AiTypeSafeCrosscheckDivergenceThreshold = Decimal(
         "ai.typesafe.crosscheck_divergence_threshold", AreaAiTypeSafe, "Jev threshold: cross-check divergence",
         "Distance (0 to 1 of the criterion scale) between the grader and Jev that counts as divergence.",
-        0.34, 0, 1);
+        0.34, 0, 1, configKey: "TypeSafe:CrosscheckDivergenceThreshold");
 
     public static readonly Tunable<double> AiTypeSafeCrosscheckConfidenceThreshold = Decimal(
         "ai.typesafe.crosscheck_confidence_threshold", AreaAiTypeSafe, "Jev threshold: cross-check confidence",
         "Minimum Jev confidence for a score or choice to be used at all; lower is treated as no signal.",
-        0.60, 0, 1);
+        0.60, 0, 1, configKey: "TypeSafe:CrosscheckConfidenceThreshold");
 
     public static readonly Tunable<double> AiTypeSafeReadinessFlagThreshold = Decimal(
         "ai.typesafe.readiness_flag_threshold", AreaAiTypeSafe, "Jev threshold: Speaking readiness flag",
         "Any readiness signal at or above this flags the submission for tutor attention.",
-        0.80, 0, 1);
+        0.80, 0, 1, configKey: "TypeSafe:ReadinessFlagThreshold");
 
     public static readonly Tunable<double> AiTypeSafeCoachSkipConfidenceThreshold = Decimal(
         "ai.typesafe.coach_skip_confidence_threshold", AreaAiTypeSafe, "Jev threshold: skip the coach call",
         "A nothing-needed answer must reach this confidence before the coach call may be skipped.",
-        0.85, 0, 1);
+        0.85, 0, 1, configKey: "TypeSafe:CoachSkipConfidenceThreshold");
 
     public static readonly Tunable<double> AiTypeSafeResponseConfidenceThreshold = Decimal(
         "ai.typesafe.response_confidence_threshold", AreaAiTypeSafe, "Jev threshold: explanation review",
         "Confidence needed for an explanation-review verdict to count.",
-        0.80, 0, 1);
+        0.80, 0, 1, configKey: "TypeSafe:ResponseConfidenceThreshold");
 
     public static readonly Tunable<double> AiTypeSafeDevelopmentConfidenceThreshold = Decimal(
         "ai.typesafe.development_confidence_threshold", AreaAiTypeSafe, "Jev threshold: owner console triage",
         "Confidence needed for a triage verdict to count.",
-        0.80, 0, 1);
+        0.80, 0, 1, configKey: "TypeSafe:DevelopmentConfidenceThreshold");
 
     public static readonly Tunable<double> AiTypeSafeGuardBlockThreshold = Decimal(
         "ai.typesafe.guard_block_threshold", AreaAiTypeSafe, "Jev threshold: guard block",
         "Any single guard signal at or above this blocks the submission from the paid grade (flagged to a human).",
-        0.80, 0, 1);
+        0.80, 0, 1, configKey: "TypeSafe:GuardBlockThreshold");
 
     public static readonly Tunable<double> AiTypeSafeGuardReviewThreshold = Decimal(
         "ai.typesafe.guard_review_threshold", AreaAiTypeSafe, "Jev threshold: guard review",
         "At or above this (below the block threshold) the submission proceeds but is logged for calibration.",
-        0.50, 0, 1);
+        0.50, 0, 1, configKey: "TypeSafe:GuardReviewThreshold");
 
     public static readonly Tunable<double> AiTypeSafeRouteConfidenceThreshold = Decimal(
         "ai.typesafe.route_confidence_threshold", AreaAiTypeSafe, "Jev threshold: routing confidence",
         "The router must reach this confidence before it may override the caller's explicit request.",
-        0.70, 0, 1);
+        0.70, 0, 1, configKey: "TypeSafe:RouteConfidenceThreshold");
 
     public static readonly Tunable<double> AiTypeSafeVerifyConfidenceThreshold = Decimal(
         "ai.typesafe.verify_confidence_threshold", AreaAiTypeSafe, "Jev threshold: citation verify",
         "A supported verdict below this confidence counts as unproven and flags the grade for tutor review.",
-        0.60, 0, 1);
+        0.60, 0, 1, configKey: "TypeSafe:VerifyConfidenceThreshold");
 
     public static readonly Tunable<int> AiTypeSafeVerifyMaxFindingsPerCall = Int(
         "ai.typesafe.verify_max_findings_per_call", AreaAiTypeSafe, "Jev: findings verified per call",
         "Most findings verified in one call; the rest are left unverified rather than verified blind.",
-        12, 1, 100, "findings");
+        12, 1, 100, "findings", configKey: "TypeSafe:VerifyMaxFindingsPerCall");
 
     public static readonly Tunable<int> AiTypeSafeBreakerFailureThreshold = Int(
         "ai.typesafe.breaker_failure_threshold", AreaAiTypeSafe, "Jev circuit breaker: failures",
         "Consecutive failed sends before Jev calls short-circuit platform-wide. Callers carry on without the judgment.",
-        5, 1, 100, "failures");
+        5, 1, 100, "failures", configKey: "TypeSafe:BreakerFailureThreshold");
 
     public static readonly Tunable<int> AiTypeSafeBreakerCooldownSeconds = Int(
         "ai.typesafe.breaker_cooldown_seconds", AreaAiTypeSafe, "Jev circuit breaker: cooldown",
         "How long Jev calls stay short-circuited after the breaker trips.",
-        30, 1, 3600, "seconds");
+        30, 1, 3600, "seconds", configKey: "TypeSafe:BreakerCooldownSeconds");
 
     // ── AI-27 / AI-28 deployment flags (default OFF) ────────────────────────
 
     public static readonly Tunable<bool> AiMockAllowProductionProviders = Bool(
         "ai.mock.allow_production_providers", AreaAiMore, "Allow mock providers in production (emergency only)",
         "Lets the realtime speech-to-text checks accept the mock provider in production. Off by default and only for an approved emergency. The startup safety check still reads the deployment setting Features:AllowProductionMockProviders.",
-        false);
+        false, configKey: "Features:AllowProductionMockProviders");
 
     public static readonly Tunable<bool> AiAntigravityRoutesEnabled = Bool(
         "ai.antigravity.routes_enabled", AreaAiMore, "Antigravity gateway route takeover",
         "Rollout gate that lets the seeder point features at the Antigravity agent gateway. Keep off until the gateway key, the service token and a smoke test are ready. Read when the gateway routes are seeded, so it applies after the next restart.",
-        false, restartRequired: true);
+        false, restartRequired: true, configKey: "ANTIGRAVITY_GATEWAY_ROUTES_ENABLED");
 
     // ── AI-29 / AI-30 assistant ─────────────────────────────────────────────
 

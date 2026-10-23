@@ -3,6 +3,7 @@ using System.Text.Json;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiAssistant.Safety;
 using OetLearner.Api.Services.AiTools;
+using OetLearner.Api.Services.Settings;
 
 namespace OetLearner.Api.Services.AiAssistant.Tools;
 
@@ -19,7 +20,7 @@ public sealed class WriteFileTool : IAiToolExecutor
       "type":"object",
       "properties":{
         "path":{"type":"string","minLength":1,"maxLength":500,"description":"Relative file path within the project"},
-        "content":{"type":"string","minLength":1,"maxLength":102400,"description":"File content to write"},
+        "content":{"type":"string","minLength":1,"description":"File content to write"},
         "createBackup":{"type":"boolean","description":"Whether to create a backup before writing (default true)"}
       },
       "required":["path","content"],
@@ -27,7 +28,8 @@ public sealed class WriteFileTool : IAiToolExecutor
     }
     """;
 
-    private const int MaxFileSizeBytes = 102_400; // 100KB
+    // Admin > Settings > AI Assistant (max write size); 100 KB is the pre-wiring default.
+    private long MaxFileSizeBytes => _settings.CurrentSnapshot?.Effective.AiAssistant.MaxWriteFileSizeBytes ?? 102_400;
 
     private static readonly HashSet<string> BlockedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -39,14 +41,17 @@ public sealed class WriteFileTool : IAiToolExecutor
     private readonly ICircuitBreaker _circuitBreaker;
     private readonly IConfiguration _configuration;
     private readonly ILogger<WriteFileTool> _logger;
+    private readonly IRuntimeSettingsProvider _settings;
 
     public WriteFileTool(
         ISafetyGuard safetyGuard,
         IBackupService backupService,
         ICircuitBreaker circuitBreaker,
         IConfiguration configuration,
-        ILogger<WriteFileTool> logger)
+        ILogger<WriteFileTool> logger,
+        IRuntimeSettingsProvider settings)
     {
+        _settings = settings;
         _safetyGuard = safetyGuard;
         _backupService = backupService;
         _circuitBreaker = circuitBreaker;
@@ -96,10 +101,11 @@ public sealed class WriteFileTool : IAiToolExecutor
         var createBackup = !args.TryGetProperty("createBackup", out var backupFlag) || backupFlag.GetBoolean();
 
         // File size check
-        if (Encoding.UTF8.GetByteCount(content) > MaxFileSizeBytes)
+        var maxFileSizeBytes = MaxFileSizeBytes;
+        if (Encoding.UTF8.GetByteCount(content) > maxFileSizeBytes)
         {
             return new AiToolExecutionResult(AiToolOutcome.ArgsInvalid, null,
-                "content_too_large", $"Content exceeds maximum size of {MaxFileSizeBytes / 1024}KB.");
+                "content_too_large", $"Content exceeds maximum size of {maxFileSizeBytes / 1024}KB.");
         }
 
         // Block dangerous extensions

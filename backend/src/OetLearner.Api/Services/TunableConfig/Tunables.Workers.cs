@@ -244,11 +244,11 @@ public static partial class Tunables
     public static readonly Tunable<int> WorkerUserCacheTtlSeconds = Int(
         "worker.user_cache_ttl_seconds", AreaWorkers, "Per-user state cache lifetime",
         "How long the per-user liveness, entitlement and freeze cache is reused. It is also the longest a change made by another process can stay hidden. Shorter is safer, longer is faster.",
-        15, 1, 30, "seconds");
+        15, 1, 30, "seconds", configKey: "Performance:UserStateCache:TtlSeconds");
 
     public static readonly Tunable<int> WorkerUserCacheMaxEntries = Int(
         "worker.user_cache_max_entries", AreaWorkers, "Per-user state cache size",
-        "Past this many entries the cache is swept, then cleared. A memory bound only.", 50000, 1000, 5000000, "entries");
+        "Past this many entries the cache is swept, then cleared. A memory bound only.", 50000, 1000, 5000000, "entries", configKey: "Performance:UserStateCache:MaxEntries");
 
     public static readonly Tunable<int> WorkerUserCacheSwitchPollSeconds = Int(
         "worker.user_cache_switch_poll_seconds", AreaWorkers, "Cache kill-switch poll",
@@ -282,107 +282,107 @@ public static partial class Tunables
     // ── WK-06 remote worker jobs (RemoteJobs:*; master and per-kind switches stay feature flags) ─
     public static readonly Tunable<int> WorkerRemoteLeaseSeconds = Int(
         "worker.remote_lease_seconds", AreaWorkers, "Remote job lease",
-        "How long a helper holds a job before it must report back or lose it.", 120, 30, 900, "seconds");
+        "How long a helper holds a job before it must report back or lose it.", 120, 30, 900, "seconds", configKey: "RemoteJobs:LeaseSeconds");
 
     public static readonly Tunable<int> WorkerRemoteHeartbeatEverySeconds = Int(
         "worker.remote_heartbeat_every_seconds", AreaWorkers, "Remote job heartbeat",
-        "How often a helper must renew a job lease while it works.", 20, 5, 300, "seconds");
+        "How often a helper must renew a job lease while it works.", 20, 5, 300, "seconds", configKey: "RemoteJobs:HeartbeatEverySeconds");
 
     public static readonly Tunable<int> WorkerRemoteNodeHeartbeatSeconds = Int(
         "worker.remote_node_heartbeat_seconds", AreaWorkers, "Helper heartbeat",
-        "How often an idle helper reports it is alive.", 15, 5, 300, "seconds");
+        "How often an idle helper reports it is alive.", 15, 5, 300, "seconds", configKey: "RemoteJobs:NodeHeartbeatSeconds");
 
     public static readonly Tunable<int> WorkerRemoteNodeStaleAfterSeconds = Int(
         "worker.remote_node_stale_after_seconds", AreaWorkers, "Helper stale after",
-        "A helper silent for this long is shown stale and receives no new jobs.", 45, 15, 3600, "seconds");
+        "A helper silent for this long is shown stale and receives no new jobs.", 45, 15, 3600, "seconds", configKey: "RemoteJobs:NodeStaleAfterSeconds");
 
     public static readonly Tunable<int> WorkerRemoteNodeOfflineAfterSeconds = Int(
         "worker.remote_node_offline_after_seconds", AreaWorkers, "Helper offline after",
-        "A helper silent for this long is shown offline.", 600, 60, 86400, "seconds");
+        "A helper silent for this long is shown offline.", 600, 60, 86400, "seconds", configKey: "RemoteJobs:NodeOfflineAfterSeconds");
 
     public static readonly Tunable<int> WorkerRemoteMaxAttempts = Int(
         "worker.remote_max_attempts", AreaWorkers, "Remote job attempts",
-        "How many times a remote job is tried before it is quarantined and done on the primary instead.", 3, 1, 10, "attempts");
+        "How many times a remote job is tried before it is quarantined and done on the primary instead.", 3, 1, 10, "attempts", configKey: "RemoteJobs:MaxAttempts");
 
     public static readonly Tunable<int> WorkerRemoteReleaseLimit = Int(
         "worker.remote_release_limit", AreaWorkers, "Remote job voluntary releases",
-        "How many times a helper may hand a job back without it counting as a failure.", 5, 0, 50, "releases");
+        "How many times a helper may hand a job back without it counting as a failure.", 5, 0, 50, "releases", configKey: "RemoteJobs:ReleaseLimit");
 
     public static readonly Tunable<int> WorkerRemoteBackoffBaseSeconds = Int(
         "worker.remote_backoff_base_seconds", AreaWorkers, "Remote retry delay base",
-        "First wait before a failed remote job is offered again (it doubles each attempt).", 5, 1, 600, "seconds");
+        "First wait before a failed remote job is offered again (it doubles each attempt).", 5, 1, 600, "seconds", configKey: "RemoteJobs:BackoffBaseSeconds");
 
     public static readonly Tunable<int> WorkerRemoteBackoffMaxSeconds = Int(
         "worker.remote_backoff_max_seconds", AreaWorkers, "Remote retry delay cap",
-        "Longest wait before a failed remote job is offered again.", 300, 1, 3600, "seconds");
+        "Longest wait before a failed remote job is offered again.", 300, 1, 3600, "seconds", configKey: "RemoteJobs:BackoffMaxSeconds");
 
     public static readonly Tunable<int> WorkerRemoteBackoffJitterPercent = Int(
         "worker.remote_backoff_jitter_percent", AreaWorkers, "Remote retry jitter",
-        "Random spread added to each retry delay so retries do not arrive together.", 20, 0, 100, "%");
+        "Random spread added to each retry delay so retries do not arrive together.", 20, 0, 100, "%", configKey: "RemoteJobs:BackoffJitterPercent");
 
     public static readonly Tunable<int> WorkerRemoteReaperIntervalSeconds = Int(
         "worker.remote_reaper_interval_seconds", AreaWorkers, "Remote job reaper interval",
-        "How often expired leases, stale checks and old outputs are cleaned up.", 15, 5, 600, "seconds");
+        "How often expired leases, stale checks and old outputs are cleaned up.", 15, 5, 600, "seconds", configKey: "RemoteJobs:ReaperIntervalSeconds");
 
     public static readonly Tunable<int> WorkerRemoteReaperBatch = Int(
         "worker.remote_reaper_batch", AreaWorkers, "Remote job reaper batch",
-        "Most expired jobs handled per reaper pass.", 100, 1, 1000, "jobs");
+        "Most expired jobs handled per reaper pass.", 100, 1, 1000, "jobs", configKey: "RemoteJobs:ReaperBatch");
 
     public static readonly Tunable<int> WorkerRemoteFallbackAfterMinutes = Int(
         "worker.remote_fallback_after_minutes", AreaWorkers, "Primary fallback after",
-        "A job no healthy helper picked up for this long is allowed to run on the primary.", 10, 1, 1440, "minutes");
+        "A job no healthy helper picked up for this long is allowed to run on the primary.", 10, 1, 1440, "minutes", configKey: "RemoteJobs:FallbackAfterMinutes");
 
     public static readonly Tunable<int> WorkerRemoteFallbackHardAfterMinutes = Int(
         "worker.remote_fallback_hard_after_minutes", AreaWorkers, "Primary fallback (hard) after",
-        "After this long the primary does the work whatever its load, so nothing waits forever for a helper.", 60, 1, 10080, "minutes");
+        "After this long the primary does the work whatever its load, so nothing waits forever for a helper.", 60, 1, 10080, "minutes", configKey: "RemoteJobs:FallbackHardAfterMinutes");
 
     public static readonly Tunable<int> WorkerRemoteJobRetentionDays = Int(
         "worker.remote_job_retention_days", AreaWorkers, "Remote job history kept",
-        "Finished remote job rows are deleted after this many days.", 30, 1, 3650, "days");
+        "Finished remote job rows are deleted after this many days.", 30, 1, 3650, "days", configKey: "RemoteJobs:JobRetentionDays");
 
     public static readonly Tunable<int> WorkerRemoteDeferredResultRetentionDays = Int(
         "worker.remote_deferred_result_retention_days", AreaWorkers, "Deferred result retention",
-        "Helper results kept for later use are cleared after this many days.", 7, 1, 365, "days");
+        "Helper results kept for later use are cleared after this many days.", 7, 1, 365, "days", configKey: "RemoteJobs:DeferredResultRetentionDays");
 
     public static readonly Tunable<int> WorkerRemoteSpeakingJoinTtlHours = Int(
         "worker.remote_speaking_join_ttl_hours", AreaWorkers, "Prepared Speaking audio kept",
-        "A prepared Speaking audio join that no grade used is deleted after this many hours (learner audio).", 24, 1, 168, "hours");
+        "A prepared Speaking audio join that no grade used is deleted after this many hours (learner audio).", 24, 1, 168, "hours", configKey: "RemoteJobs:SpeakingJoinOutputTtlHours");
 
     public static readonly Tunable<int> WorkerRemoteAudioExtractTtlHours = Int(
         "worker.remote_audio_extract_ttl_hours", AreaWorkers, "Extracted class audio kept",
-        "Audio chunks extracted from a Live Class recording are deleted after this many hours if the transcription stage did not remove them.", 48, 1, 720, "hours");
+        "Audio chunks extracted from a Live Class recording are deleted after this many hours if the transcription stage did not remove them.", 48, 1, 720, "hours", configKey: "RemoteJobs:AudioExtractOutputTtlHours");
 
     public static readonly Tunable<int> WorkerRemoteLiveClassChunkBudgetMinutes = Int(
         "worker.remote_live_class_chunk_budget_minutes", AreaWorkers, "Live Class transcribe run budget",
-        "Minutes one Live Class transcription run works before it queues a continuation. Keep it a few minutes so other jobs are not delayed.", 4, 1, 15, "minutes");
+        "Minutes one Live Class transcription run works before it queues a continuation. Keep it a few minutes so other jobs are not delayed.", 4, 1, 15, "minutes", configKey: "RemoteJobs:LiveClassChunkRunBudgetMinutes");
 
     public static readonly Tunable<int> WorkerRemoteIntegrityStrikeLimit = Int(
         "worker.remote_integrity_strike_limit", AreaWorkers, "Helper integrity strikes",
-        "A helper that returns this many bad results within the strike window is suspended.", 3, 1, 100, "strikes");
+        "A helper that returns this many bad results within the strike window is suspended.", 3, 1, 100, "strikes", configKey: "RemoteJobs:IntegrityStrikeLimit");
 
     public static readonly Tunable<int> WorkerRemoteStrikeWindowMinutes = Int(
         "worker.remote_strike_window_minutes", AreaWorkers, "Helper strike window",
-        "The period over which integrity strikes are counted.", 60, 1, 1440, "minutes");
+        "The period over which integrity strikes are counted.", 60, 1, 1440, "minutes", configKey: "RemoteJobs:StrikeWindowMinutes");
 
     public static readonly Tunable<bool> WorkerRemoteFairShareGate = Bool(
         "worker.remote_fair_share_gate", AreaWorkers, "Fair-share job placement",
-        "Spread jobs fairly across helpers. Turn on once two or more helpers are active.", false);
+        "Spread jobs fairly across helpers. Turn on once two or more helpers are active.", false, configKey: "RemoteJobs:FairShareGate");
 
     public static readonly Tunable<int> WorkerRemoteClaimRatePerMinute = Int(
         "worker.remote_claim_rate_per_minute", AreaWorkers, "Helper claim rate limit",
-        "Most job requests one helper may make per minute.", 60, 1, 6000, "requests");
+        "Most job requests one helper may make per minute.", 60, 1, 6000, "requests", configKey: "RemoteJobs:ClaimRatePerMinute");
 
     public static readonly Tunable<int> WorkerRemoteTokenTtlDays = Int(
         "worker.remote_token_ttl_days", AreaWorkers, "Helper token lifetime",
-        "How long a helper credential stays valid before it must be rotated.", 30, 1, 365, "days");
+        "How long a helper credential stays valid before it must be rotated.", 30, 1, 365, "days", configKey: "RemoteJobs:TokenTtlDays");
 
     public static readonly Tunable<int> WorkerRemoteFleetTokenTtlDays = Int(
         "worker.remote_fleet_token_ttl_days", AreaWorkers, "Fleet manager token lifetime",
-        "How long a fleet manager credential stays valid before it must be rotated.", 90, 1, 365, "days");
+        "How long a fleet manager credential stays valid before it must be rotated.", 90, 1, 365, "days", configKey: "RemoteJobs:FleetTokenTtlDays");
 
     public static readonly Tunable<int> WorkerRemoteTokenRotationGraceSeconds = Int(
         "worker.remote_token_rotation_grace_seconds", AreaWorkers, "Token rotation grace",
-        "After a credential is rotated the old one keeps working for this long.", 3600, 0, 86400, "seconds");
+        "After a credential is rotated the old one keeps working for this long.", 3600, 0, 86400, "seconds", configKey: "RemoteJobs:TokenRotationGraceSeconds");
 
     public static readonly Tunable<IReadOnlyList<string>> WorkerRemoteFleetAllowedCidrs = Csv(
         "worker.remote_fleet_allowed_cidrs", AreaWorkers, "Fleet service allowed networks",
@@ -391,7 +391,7 @@ public static partial class Tunables
 
     public static readonly Tunable<double> WorkerRemoteVerifySampleRate = Decimal(
         "worker.remote_verify_sample_rate", AreaWorkers, "Helper result re-check rate",
-        "Fraction (0 to 1) of applied helper results re-checked on the primary. 0 turns re-checking off, 0.05 checks one in twenty.", 0, 0, 1, "fraction");
+        "Fraction (0 to 1) of applied helper results re-checked on the primary. 0 turns re-checking off, 0.05 checks one in twenty.", 0, 0, 1, "fraction", configKey: "RemoteJobs:VerifySampleRate");
 
     public static readonly Tunable<string> WorkerRemoteEnginePdfExtract = Text(
         "worker.remote_engine_pdf_extract", AreaWorkers, "Pinned engine: PDF text",

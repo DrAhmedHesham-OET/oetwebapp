@@ -13,17 +13,17 @@ public static partial class Tunables
     public static readonly Tunable<bool> AiCoordinationEnabled = Bool(
         "ai.coordination_enabled", AreaAiCore, "Coordinated AI gateway",
         "Opens a durable operation around every AI call (duplicate protection, replay window). Switching it off falls back to the direct gateway path; usage is still recorded per provider call.",
-        true);
+        true, configKey: "Ai:Coordination:Enabled");
 
     public static readonly Tunable<int> AiReplayWindowSeconds = Int(
         "ai.replay_window_seconds", AreaAiCore, "Duplicate-request window",
         "How long a COMPLETED AI operation keeps absorbing identical requests as duplicates (double-submit guard). After it, the same action counts as new work.",
-        300, 0, 86400, "seconds");
+        300, 0, 86400, "seconds", configKey: "Ai:Coordination:ReplayWindowSeconds");
 
     public static readonly Tunable<int> AiMaxReplayRounds = Int(
         "ai.max_replay_rounds", AreaAiCore, "Replay attempts per request",
         "How many replay slots one AI request may walk before it is told the work already exists. Applies to the coordinated gateway and to direct AI calls.",
-        5, 1, 10, "rounds");
+        5, 1, 10, "rounds", configKey: "Ai:Coordination:MaxReplayRounds");
 
     // ── AI-02 base spend ceilings (enforced only while the admin spend switch is on; spend is always booked) ───────────
     public static readonly Tunable<double> AiScoringDailyLimitUsd = Decimal(
@@ -162,7 +162,7 @@ public static partial class Tunables
     public static readonly Tunable<int> AiOpenCodeMaxInFlight = Int(
         "ai.opencode_max_in_flight", AreaAiCore, "OpenCode lane capacity",
         "Maximum simultaneous OpenCode gateway calls in this process. Applies live. One max-effort Sami turn holds a slot across several sequential gateway calls.",
-        8, 1, 32, "calls");
+        8, 1, 32, "calls", configKey: "AiOpenAiCompatible:OpenCodeMaxInFlight");
 
     public static readonly Tunable<int> AiOpenCodeLaneWaitSeconds = Int(
         "ai.opencode_lane_wait_seconds", AreaAiCore, "OpenCode lane queue time",
@@ -193,83 +193,83 @@ public static partial class Tunables
     public static readonly Tunable<int> AiReviewerMaxConcurrency = Int(
         "ai.reviewer_max_concurrency", AreaAiCore, "Reviewer concurrency",
         "Maximum simultaneous Codex reviewer jobs across Writing and Speaking in one process. Applies live. Each Codex account is also one serial sidecar lane.",
-        3, 1, 16, "jobs");
+        3, 1, 16, "jobs", configKey: "CODEX_REVIEWER_MAX_CONCURRENCY|Reviewer:Shared:MaxConcurrency");
 
     public static readonly Tunable<int> AiReviewerQueueWaitSeconds = Int(
         "ai.reviewer_queue_wait_seconds", AreaAiCore, "Reviewer queue wait",
         "How long a review waits for a Codex slot before the API fallback takes it.",
-        45, 1, 600, "seconds");
+        45, 1, 600, "seconds", configKey: "Reviewer:Shared:MaxQueueWaitSeconds");
 
     public static readonly Tunable<int> AiReviewerCodexAttempts = Int(
         "ai.reviewer_codex_attempts", AreaAiCore, "Codex review attempts",
         "Attempts on the Codex route per review pass before the API fallback.",
-        2, 1, 5, "attempts");
+        2, 1, 5, "attempts", configKey: "Reviewer:Shared:CodexAttempts");
 
     public static readonly Tunable<int> AiReviewerCodexAttemptSeconds = Int(
         "ai.reviewer_codex_attempt_seconds", AreaAiCore, "Codex attempt budget",
         "Wall-clock budget of one Codex review attempt.",
-        300, 30, 1800, "seconds");
+        300, 30, 1800, "seconds", configKey: "Reviewer:Shared:CodexAttemptSeconds");
 
     public static readonly Tunable<int> AiReviewerCodexBudgetSeconds = Int(
         "ai.reviewer_codex_budget_seconds", AreaAiCore, "Codex phase budget",
         "Total budget of the Codex phase for one review (queue wait excluded). Keep queue wait + Codex phase + API fallback inside the Speaking inline ceiling and the Writing claim lease.",
-        480, 60, 3600, "seconds");
+        480, 60, 3600, "seconds", configKey: "Reviewer:Shared:CodexBudgetSeconds");
 
     public static readonly Tunable<int> AiReviewerCodexRetryDelaySeconds = Int(
         "ai.reviewer_codex_retry_delay_seconds", AreaAiCore, "Codex retry delay",
         "Seconds to wait between transient Codex retries.",
-        10, 0, 300, "seconds");
+        10, 0, 300, "seconds", configKey: "Reviewer:Shared:CodexRetryDelaySeconds");
 
     public static readonly Tunable<int> AiReviewerApiAttempts = Int(
         "ai.reviewer_api_attempts", AreaAiCore, "API fallback attempts",
         "Attempts on the fallback provider once Codex has used its policy.",
-        1, 1, 5, "attempts");
+        1, 1, 5, "attempts", configKey: "Reviewer:Shared:ApiAttempts");
 
     public static readonly Tunable<int> AiReviewerApiAttemptSeconds = Int(
         "ai.reviewer_api_attempt_seconds", AreaAiCore, "API fallback attempt budget",
         "Wall-clock budget of one API fallback attempt.",
-        240, 30, 1800, "seconds");
+        240, 30, 1800, "seconds", configKey: "Reviewer:Shared:ApiAttemptSeconds");
 
     public static readonly Tunable<string> AiReviewerApiFallbackProvider = Text(
         "ai.reviewer_api_fallback_provider", AreaAiCore, "API fallback provider",
         "Provider row (code) the reviewer falls back to after Codex. Must be an active AI provider.",
-        "anthropic");
+        "anthropic", configKey: "Reviewer:Shared:ApiFallbackProvider");
 
     public static readonly Tunable<string> AiReviewerApiFallbackModel = Text(
         "ai.reviewer_api_fallback_model", AreaAiCore, "API fallback model",
         "Model the reviewer uses on the API fallback route.",
-        "claude-opus-5-5");
+        "claude-opus-5-5", configKey: "Reviewer:Shared:ApiFallbackModel");
 
     // ── AI-17 API credit guard ───────────────────────────────────────────────────────────────────────────────────────
     public static readonly Tunable<string> AiCreditGuardProviderCode = Text(
         "ai.credit_guard_provider_code", AreaAiCore, "Guarded API provider",
         "Provider row (code) whose operator-entered API-credit grant the credit guard watches.",
-        "anthropic");
+        "anthropic", configKey: "AiPipeline:CreditGuard:ProviderCode");
 
     public static readonly Tunable<string> AiCreditGuardPromoteProviderCode = Text(
         "ai.credit_guard_promote_provider_code", AreaAiCore, "Provider the API hop is demoted behind",
         "Subscription hop (provider code) the guarded API hop is moved behind when credit runs low.",
-        "writing-claude-sub");
+        "writing-claude-sub", configKey: "AiPipeline:CreditGuard:PromoteProviderCode");
 
     public static readonly Tunable<double> AiCreditGuardReserveUsd = Decimal(
         "ai.credit_guard_reserve_usd", AreaAiCore, "Credit reserve",
         "Remaining API credit at or below which the paid API hop is demoted behind Claude Max for grading runs.",
-        20.00, 0, 1000000, "USD");
+        20.00, 0, 1000000, "USD", configKey: "AiPipeline:CreditGuard:ReserveUsd");
 
     public static readonly Tunable<double> AiCreditGuardFloorUsd = Decimal(
         "ai.credit_guard_floor_usd", AreaAiCore, "Credit floor",
         "Remaining API credit at or below which the paid API hop is left out of grading runs entirely.",
-        5.00, 0, 1000000, "USD");
+        5.00, 0, 1000000, "USD", configKey: "AiPipeline:CreditGuard:FloorUsd");
 
     public static readonly Tunable<bool> AiCreditGuardUnverifiedGuard = Bool(
         "ai.credit_guard_unverified_guard", AreaAiCore, "Guard unverified credit",
         "With no active API-credit grant on record, demote the paid API hop behind Claude Max instead of assuming the API is free.",
-        true);
+        true, configKey: "AiPipeline:CreditGuard:GuardUnverifiedCredit");
 
     public static readonly Tunable<int> AiCreditGuardCacheSeconds = Int(
         "ai.credit_guard_cache_seconds", AreaAiCore, "Credit balance cache",
         "How long the computed credit-guard balance is reused before it is recomputed from the ledger.",
-        60, 5, 3600, "seconds");
+        60, 5, 3600, "seconds", configKey: "AiPipeline:CreditGuard:CacheSeconds");
 
     public static readonly Tunable<IReadOnlyList<string>> AiCreditGuardAlertLadderPct = Csv(
         "ai.credit_guard_alert_ladder_pct", AreaAiCore, "Credit alert ladder",

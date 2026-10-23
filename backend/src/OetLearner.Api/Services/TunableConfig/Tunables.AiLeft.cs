@@ -379,11 +379,6 @@ public static partial class Tunables
         "Most lines the file read tool returns in one call.",
         500, 10, 20000, "lines");
 
-    public static readonly Tunable<int> AiLeftToolCommandDefaultTimeoutSeconds = Int(
-        "ai.tools.command_default_timeout_seconds", AreaAiLeft, "Admin assistant: command timeout",
-        "Time an allow-listed command may take when the assistant does not ask for a timeout (the tool still caps any request at 120 seconds).",
-        60, 1, 120, "seconds");
-
     public static readonly Tunable<int> AiLeftToolCommandOutputMaxChars = Int(
         "ai.tools.command_output_max_chars", AreaAiLeft, "Admin assistant: command output size",
         "Characters of command output returned to the assistant; the rest is marked truncated.",
@@ -409,11 +404,6 @@ public static partial class Tunables
         "Results a web search returns when the assistant does not ask for a number (the tool still caps any request at 10).",
         5, 1, 10, "results");
 
-    public static readonly Tunable<int> AiLeftToolBreakerFailures = Int(
-        "ai.tools.breaker_failures", AreaAiLeft, "Assistant tool breaker: failures",
-        "Consecutive failures of one assistant tool before its circuit opens. Note: the older Runtime Settings circuit-breaker fields are not read by this breaker.",
-        5, 1, 100, "failures");
-
     public static readonly Tunable<int> AiLeftToolBreakerProbes = Int(
         "ai.tools.breaker_probes", AreaAiLeft, "Assistant tool breaker: probes to close",
         "Successful probe calls needed to close an open assistant tool circuit.",
@@ -423,16 +413,6 @@ public static partial class Tunables
         "ai.tools.breaker_half_open_seconds", AreaAiLeft, "Assistant tool breaker: open time",
         "How long an assistant tool circuit stays open before one probe call is allowed.",
         60, 5, 3600, "seconds");
-
-    public static readonly Tunable<int> AiLeftToolMaxMutationsPerMinute = Int(
-        "ai.tools.max_mutations_per_minute", AreaAiLeft, "Admin assistant: writes per minute",
-        "Most file writes or other changes one admin may make through the assistant per minute.",
-        10, 1, 1000, "per minute");
-
-    public static readonly Tunable<int> AiLeftBackupCleanupDays = Int(
-        "ai.tools.backup_cleanup_days", AreaAiLeft, "Assistant file backups kept",
-        "File backups older than this are removed when backups are listed. Note: the Runtime Settings backup-retention field is not read by this clean-up.",
-        30, 1, 3650, "days");
 
     public static readonly Tunable<int> AiLeftReportFailingProviderMinCalls = Int(
         "ai.report.failing_provider_min_calls", AreaAiLeft, "Cost report: failure alert minimum calls",

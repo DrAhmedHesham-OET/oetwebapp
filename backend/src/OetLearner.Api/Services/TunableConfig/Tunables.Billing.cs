@@ -9,27 +9,27 @@ public static partial class Tunables
     public static readonly Tunable<bool> BillingReconciliationEnabled = Bool(
         "billing.reconciliation_enabled", AreaBilling, "Payment reconciliation sweep",
         "Runs the scheduled check that finds payments settled at the provider but not granted locally (and the reverse), and repairs them. Turning it off stops the sweep; on-demand admin recovery still works.",
-        true);
+        true, configKey: "Billing:Reconciliation:Enabled");
 
     public static readonly Tunable<int> BillingReconciliationSweepHours = Int(
         "billing.reconciliation_sweep_hours", AreaBilling, "Reconciliation sweep interval",
         "How often the reconciliation sweep runs.",
-        24, 1, 168, "hours");
+        24, 1, 168, "hours", configKey: "Billing:Reconciliation:SweepIntervalHours");
 
     public static readonly Tunable<int> BillingReconciliationPendingAgeMinutes = Int(
         "billing.reconciliation_pending_age_minutes", AreaBilling, "Reconciliation pending age",
         "A payment still pending after this long is checked against the provider.",
-        60, 1, 10080, "minutes");
+        60, 1, 10080, "minutes", configKey: "Billing:Reconciliation:PendingAgeMinutes");
 
     public static readonly Tunable<int> BillingReconciliationLookbackDays = Int(
         "billing.reconciliation_lookback_days", AreaBilling, "Reconciliation lookback",
         "How far back completed payments are re-checked for provider evidence.",
-        30, 1, 365, "days");
+        30, 1, 365, "days", configKey: "Billing:Reconciliation:LookbackDays");
 
     public static readonly Tunable<int> BillingReconciliationBatchSize = Int(
         "billing.reconciliation_batch_size", AreaBilling, "Reconciliation batch size",
         "Most rows each reconciliation direction examines in one sweep.",
-        200, 1, 5000, "rows");
+        200, 1, 5000, "rows", configKey: "Billing:Reconciliation:BatchSize");
 
     // ── BL-02 Dunning ───────────────────────────────────────────────────────────
     public static readonly Tunable<IReadOnlyList<string>> BillingDunningScheduleDays = Csv(

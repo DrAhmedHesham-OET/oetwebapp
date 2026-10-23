@@ -259,10 +259,10 @@ public static partial class Tunables
     public static readonly Tunable<int> SpeakingLeftAdmissionDefaultMaxConcurrent = Int(
         "speaking.admission_default_max_concurrent", AreaSpeakingLeft, "Live AI sessions cap (fallback)",
         "Concurrent live AI Speaking sessions allowed when no cap has been saved on the live admission settings. The saved admission setting, when present, still wins.",
-        100, 1, 10_000, "sessions");
+        100, 1, 10_000, "sessions", configKey: "Speaking:LiveAdmission:DefaultMaxConcurrent");
 
     public static readonly Tunable<int> SpeakingLeftPinnedTimeoutSeconds = Int(
         "speaking.pinned_timeout_seconds", AreaSpeakingLeft, "Pinned grading route time",
         "Wall-clock budget for the whole first (pinned) Speaking grading call before it is cancelled and grading falls back to the next route. 0 means no cap beyond the chain ceiling.",
-        900, 0, 1500, "seconds");
+        900, 0, 1500, "seconds", configKey: "Speaking:Grading:PinnedTimeoutSeconds");
 }

@@ -184,7 +184,7 @@ public static partial class Tunables
     public static readonly Tunable<bool> PlacementReadinessGateEnabled = Bool(
         "placement.readiness_gate_enabled", AreaPlacement, "Item-bank readiness gate",
         "On: new attempts start only when the item bank is the approved, checksum-verified bank with every band deliverable. Turning it off lets attempts start on an unverified bank (rollback path only).",
-        true);
+        true, configKey: "ASSESSMENT_READINESS_GATE");
 
     // ── Limits (PL-06) ────────────────────────────────────────────────────────
 
