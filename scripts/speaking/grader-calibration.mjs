@@ -466,6 +466,20 @@ if (flag('require-codex')) {
   console.log(`require-codex: ${code} answered a real call (${t.json.latencyMs} ms); the independent reviewer is available.`);
 }
 
+// The saved Speaking grading and review plans this run grades under (version, routes, effort), so a report names the
+// configuration its grades came from, not only the prompt and model each grade records.
+{
+  const plan = await request('GET', `${API_BASE}/v1/admin/ai/pipelines`);
+  const lines = (plan.json?.stages ?? [])
+    .filter((x) => x.stageKey === 'speaking.grade' || x.stageKey === 'speaking.grade.review')
+    .map((x) => `${x.stageKey} plan v${x.version} (${x.source}${x.lastChange ? `, last change v${x.lastChange.version} ${x.lastChange.kind} ${x.lastChange.at}` : ''}): `
+      + (x.hops ?? []).map((h) => `${h.provider}/${h.model ?? '-'} ${h.status}`).join(' > ')
+      + (x.effortNote ? ` | ${x.effortNote}` : ''));
+  const text = lines.length ? lines.join('\n') : `pipeline plans unavailable (HTTP ${plan.status})`;
+  console.log(text);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Speaking pipeline configuration at run start\n\n\`\`\`\n${text}\n\`\`\`\n`);
+}
+
 let runId = runIdArg;
 if (!runId) {
   const created = await api('POST', '/runs', { repeats, useAudio, scope, pilot, ...(sampleIds.length ? { sampleIds } : {}) });
