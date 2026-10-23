@@ -204,6 +204,9 @@ public sealed class ReadingReasoningService(
         if (!string.IsNullOrWhiteSpace(options.PaperId)) papersQuery = papersQuery.Where(p => p.Id == options.PaperId);
         var papers = await papersQuery.OrderBy(p => p.Title).Select(p => new PaperRef(p.Id, p.Title)).ToListAsync(ct);
 
+        // Held drafts that pass the checks as they are now need no provider, so this runs even when the pass cannot generate.
+        await RecheckHeldDraftsAsync(papers, counters, ct);
+
         // Owner rule 23 Oct 2026: this batch runs on the Claude Max pool only. With no provider named the gateway would take the
         // feature's default route, the paid Anthropic API, so a pass never starts without one.
         if (options.Providers is not { Count: > 0 })
@@ -294,6 +297,135 @@ public sealed class ReadingReasoningService(
     }
 
     private static readonly TimeSpan UsageGateInterval = TimeSpan.FromMinutes(3);
+
+    private static PartSource BuildSource(string assetId, string text)
+    {
+        var normalised = ReadingReasoningText.Normalise(text);
+        return new PartSource(
+            assetId,
+            ReadingReasoningText.CollapseForPrompt(text),
+            normalised,
+            ReadingReasoningText.Tokenise(normalised),
+            ReadingReasoningText.SourceVersion(text));
+    }
+
+    private static readonly IReadOnlyList<string> RecheckableReasons =
+    [
+        "answer_not_in_evidence", "quote_not_in_source", "evidence_garbled", "too_thin", "too_long",
+        "forbidden_wording", "reference_missing", "reference_mismatch",
+    ];
+
+    /// <summary>A held non-multiple-choice draft with its text stored: only the deterministic checks stopped it, so they can be run again.</summary>
+    private static bool IsRecheckable(ReadingQuestionReasoning held, ReadingReasoningBrief brief)
+        => held.Status == ReadingReasoningStatus.NeedsReview
+           && !brief.IsMultipleChoice
+           && held.StatusReason is not null
+           && RecheckableReasons.Contains(held.StatusReason)
+           && !string.IsNullOrWhiteSpace(held.SourceEvidence)
+           && !string.IsNullOrWhiteSpace(held.WhyCorrect);
+
+    /// <summary>Runs the checks again on the stored draft; when it now passes the row becomes validated (no model call, no new attempt).</summary>
+    private static bool TryRevalidate(
+        ReadingQuestionReasoning held,
+        ReadingReasoningBrief brief,
+        ReadingQuestion question,
+        PartSource source,
+        IEnumerable<ReadingQuestionReasoning> sameQuestion,
+        DateTimeOffset now)
+    {
+        var stored = new ReadingReasoningDraft(held.SourceReference, held.SourceEvidence, held.Meaning, held.WhyCorrect, held.WhyNotOthers);
+        var recheck = ReadingReasoningPrompts.Validate(brief, stored, source.Normalised, source.Tokens);
+        if (!recheck.Ok) return false;
+
+        held.Status = ReadingReasoningStatus.Validated;
+        held.StatusReason = null;
+        held.StatusDetail = null;
+        held.QuoteMatch = recheck.QuoteMode;
+        held.SourceAssetId = source.AssetId;
+        held.SourceVersion = source.Version;
+        held.AnswerKeyVersion = ReadingReasoningText.AnswerKeyVersion(question);
+        held.PromptVersion = ReadingReasoningPrompts.PromptVersion;
+        held.ValidatedAt = now;
+        held.UpdatedAt = now;
+        foreach (var previous in sameQuestion.Where(r => r.Id != held.Id && r.Status == ReadingReasoningStatus.Validated))
+            Supersede(previous, "newer_version", now);
+        return true;
+    }
+
+    /// <summary>
+    /// Re-checks every held draft of the library against the checks as they are now, before any generation: a pass spends its
+    /// budget on the first papers, so a widened rule must not wait for the loop to reach the last paper. Costs no provider call.
+    /// </summary>
+    private async Task RecheckHeldDraftsAsync(IReadOnlyList<PaperRef> papers, Counters counters, CancellationToken ct)
+    {
+        foreach (var paper in papers)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var held = await db.ReadingQuestionReasonings
+                    .Where(r => r.PaperId == paper.Id
+                        && r.Status == ReadingReasoningStatus.NeedsReview
+                        && r.StatusReason != null
+                        && RecheckableReasons.Contains(r.StatusReason))
+                    .ToListAsync(ct);
+                if (held.Count == 0) continue;
+
+                var questionIds = held.Select(r => r.ReadingQuestionId).ToList();
+                var questions = await db.ReadingQuestions.AsNoTracking()
+                    .Include(q => q.Part)
+                    .Where(q => questionIds.Contains(q.Id))
+                    .ToListAsync(ct);
+                var assets = await db.ContentPaperAssets.AsNoTracking()
+                    .Where(a => a.PaperId == paper.Id && a.Role == PaperAssetRole.QuestionPaper && a.IsPrimary)
+                    .Select(a => new { a.Id, a.Part })
+                    .ToListAsync(ct);
+                var blob = await db.ContentPapers.AsNoTracking()
+                    .Where(p => p.Id == paper.Id)
+                    .Select(p => p.ExtractedTextJson)
+                    .SingleOrDefaultAsync(ct) ?? "{}";
+
+                var sources = new Dictionary<string, PartSource?>(StringComparer.Ordinal);
+                var now = DateTimeOffset.UtcNow;
+                var any = false;
+                foreach (var row in held)
+                {
+                    var question = questions.FirstOrDefault(q => q.Id == row.ReadingQuestionId);
+                    if (question?.Part is null) continue;
+                    var code = question.Part.PartCode.ToString();
+                    if (row.QuestionFingerprint != ReadingReasoningText.QuestionFingerprint(question, code)) continue;
+                    var brief = ReadingReasoningBrief.From(question, code);
+                    if (!IsRecheckable(row, brief)) continue;
+
+                    if (!sources.TryGetValue(code, out var source))
+                    {
+                        var asset = assets.FirstOrDefault(a => a.Part == code);
+                        source = asset is null ? null : BuildSource(asset.Id, ReadAssetText(blob, asset.Id));
+                        sources[code] = source;
+                    }
+
+                    if (source is null || source.Tokens.Length < MinimumSourceTokens) continue;
+                    var sameQuestion = await db.ReadingQuestionReasonings
+                        .Where(r => r.ReadingQuestionId == row.ReadingQuestionId && r.Id != row.Id && r.Status == ReadingReasoningStatus.Validated)
+                        .ToListAsync(ct);
+                    if (!TryRevalidate(row, brief, question, source, sameQuestion, now)) continue;
+                    counters.Revalidated++;
+                    any = true;
+                }
+
+                if (any) await db.SaveChangesAsync(ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "{Event} paper={PaperId}", "reading.reasoning.recheck_failed", paper.Id);
+                db.ChangeTracker.Clear();
+            }
+        }
+    }
 
     /// <summary>
     /// The configured subscription accounts this backfill may use now. An account is skipped when an admin drained it, a real
@@ -393,13 +525,7 @@ public sealed class ReadingReasoningService(
                 if (reread is not null && Tokens(reread) > existingTokens) text = reread;
             }
 
-            var normalised = ReadingReasoningText.Normalise(text);
-            sources[code] = new PartSource(
-                asset.Id,
-                ReadingReasoningText.CollapseForPrompt(text),
-                normalised,
-                ReadingReasoningText.Tokenise(normalised),
-                ReadingReasoningText.SourceVersion(text));
+            sources[code] = BuildSource(asset.Id, text);
         }
 
         var rows = await db.ReadingQuestionReasonings.Where(r => r.PaperId == paper.Id).ToListAsync(ct);
@@ -451,6 +577,17 @@ public sealed class ReadingReasoningService(
                     }
                     else if (sourceUsable && current.ReviewedByUserId is null && current.SourceVersion != source!.Version)
                     {
+                        // The paper text changed. Text whose quotation is still in the paper (a read that only added passages) stays
+                        // valid and just follows the new version: writing it again would spend the Max pool for the same answer.
+                        if (ReadingReasoningText.CheckQuote(current.SourceEvidence, source.Normalised, source.Tokens).Ok)
+                        {
+                            current.SourceAssetId = source.AssetId;
+                            current.SourceVersion = source.Version;
+                            current.UpdatedAt = now;
+                            changed = true;
+                            continue;
+                        }
+
                         Supersede(current, "source_changed", now);
                         counters.Superseded++;
                         changed = true;
@@ -478,35 +615,15 @@ public sealed class ReadingReasoningService(
                     continue;
                 }
 
-                // A draft held by a check can pass the checks as they are now (a rule was widened, the paper text was read again):
-                // re-check the stored text, with no model call, before spending a new generation on it.
+                // A draft held by a check can pass the checks as they are now (the paper text was read again): re-check the stored
+                // text, with no model call, before spending a new generation on it.
                 if (current is { Status: ReadingReasoningStatus.NeedsReview } held
-                    && !brief.IsMultipleChoice
-                    && held.StatusReason is "answer_not_in_evidence" or "quote_not_in_source" or "evidence_garbled" or "too_thin"
-                        or "too_long" or "forbidden_wording" or "reference_missing" or "reference_mismatch"
-                    && !string.IsNullOrWhiteSpace(held.SourceEvidence)
-                    && !string.IsNullOrWhiteSpace(held.WhyCorrect))
+                    && IsRecheckable(held, brief)
+                    && TryRevalidate(held, brief, question, source!, mine, now))
                 {
-                    var stored = new ReadingReasoningDraft(held.SourceReference, held.SourceEvidence, held.Meaning, held.WhyCorrect, held.WhyNotOthers);
-                    var recheck = ReadingReasoningPrompts.Validate(brief, stored, source!.Normalised, source.Tokens);
-                    if (recheck.Ok)
-                    {
-                        held.Status = ReadingReasoningStatus.Validated;
-                        held.StatusReason = null;
-                        held.StatusDetail = null;
-                        held.QuoteMatch = recheck.QuoteMode;
-                        held.SourceAssetId = source.AssetId;
-                        held.SourceVersion = source.Version;
-                        held.AnswerKeyVersion = ReadingReasoningText.AnswerKeyVersion(question);
-                        held.PromptVersion = ReadingReasoningPrompts.PromptVersion;
-                        held.ValidatedAt = now;
-                        held.UpdatedAt = now;
-                        foreach (var previous in mine.Where(r => r.Id != held.Id && r.Status == ReadingReasoningStatus.Validated))
-                            Supersede(previous, "newer_version", now);
-                        counters.Revalidated++;
-                        changed = true;
-                        continue;
-                    }
+                    counters.Revalidated++;
+                    changed = true;
+                    continue;
                 }
 
                 if (current is { Status: ReadingReasoningStatus.NeedsReview })
