@@ -157,6 +157,13 @@ public sealed class ReadingReasoningService(
 
     private const string SystemActor = "system:reading-reasoning";
 
+    private const string GenerateResourceType = "reading.reasoning";
+
+    private const string SupportResourceType = "reading.reasoning-check";
+
+    /// <summary>A new value for every call (seconds since 1970 fit an int until 2038), so a retry never resolves to a finished operation.</summary>
+    private static int FreshOperationVersion() => (int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() % int.MaxValue);
+
     private sealed record PaperRef(string Id, string Title);
 
     private sealed record PartSource(string AssetId, string Text, string Normalised, string[] Tokens, string Version);
@@ -573,6 +580,11 @@ public sealed class ReadingReasoningService(
                 ThinkingEffort = options.ThinkingEffort,
                 FeatureCode = AiFeatureCodes.ReadingExplanation,
                 PromptTemplateId = ReadingReasoningPrompts.GenerateTemplateId,
+                // Each try is its own operation. Without a resource slot, a retry of the same question with the same prompt hashed
+                // to the operation that had already failed terminally, and the control plane refused to run it again for good.
+                ResourceType = GenerateResourceType,
+                ResourceId = item.QuestionId,
+                ResourceVersion = FreshOperationVersion(),
             }, ct);
             model = string.IsNullOrWhiteSpace(result.ResolvedModel) ? null : result.ResolvedModel;
             var rawDraft = ReadingReasoningPrompts.ParseDraft(result.Completion);
@@ -668,6 +680,9 @@ public sealed class ReadingReasoningService(
                 ThinkingEffort = options.UsesThinking ? "high" : null,
                 FeatureCode = AiFeatureCodes.ReadingExplanation,
                 PromptTemplateId = ReadingReasoningPrompts.SupportTemplateId,
+                ResourceType = SupportResourceType,
+                ResourceId = brief.QuestionId,
+                ResourceVersion = FreshOperationVersion(),
             }, ct);
             var (option, lowConfidence) = ReadingReasoningPrompts.ParseSupportReply(result.Completion);
             if (option is null)
