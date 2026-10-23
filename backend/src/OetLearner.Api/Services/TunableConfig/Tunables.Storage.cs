@@ -13,7 +13,7 @@ public static partial class Tunables
     public static readonly Tunable<IReadOnlyList<string>> StorageAllowedAudioContentTypes = Csv(
         "storage.allowed_audio_content_types", AreaStorage, "Accepted learner audio types",
         "Comma-separated MIME types accepted for learner audio recordings. Removing a type blocks uploads of that format.",
-        "audio/webm,audio/ogg,audio/mpeg,audio/mp4,audio/wav,application/octet-stream");
+        "audio/webm,audio/ogg,audio/mpeg,audio/mp4,audio/wav,application/octet-stream", configKey: "Storage:AllowedAudioContentTypes");
 
     public static readonly Tunable<IReadOnlyList<string>> StorageAllowedMediaContentTypes = Csv(
         "storage.allowed_media_content_types", AreaStorage, "Accepted media types",

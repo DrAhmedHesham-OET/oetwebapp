@@ -364,10 +364,9 @@ export const AI_ASSISTANT_FIELDS: FieldDef<AiAssistantSettings>[] = [
   { key: 'backupRetentionDays', label: 'Backup Retention (days)', type: 'number', hint: 'Default 30.' },
   { key: 'maxWriteFileSizeBytes', label: 'Max Write File Size (bytes)', type: 'number', hint: 'Default 1048576 (1 MB).' },
   { key: 'commandTimeoutSeconds', label: 'Command Timeout (seconds)', type: 'number', hint: 'Default 300.' },
-  { key: 'circuitBreakerMaxFailures', label: 'Circuit Breaker: Max Failures', type: 'number', hint: 'Failures in the window before requests pause. Default 3.' },
-  { key: 'circuitBreakerFailureWindowSeconds', label: 'Circuit Breaker: Failure Window (seconds)', type: 'number', hint: 'Default 60.' },
+  { key: 'circuitBreakerMaxFailures', label: 'Circuit Breaker: Max Failures', type: 'number', hint: 'Consecutive failures before the assistant pauses requests. Default 5.' },
   { key: 'circuitBreakerMaxWrites', label: 'Circuit Breaker: Max Writes', type: 'number', hint: 'Writes in the window before requests pause. Default 10.' },
-  { key: 'circuitBreakerWriteWindowSeconds', label: 'Circuit Breaker: Write Window (seconds)', type: 'number', hint: 'Default 300.' },
+  { key: 'circuitBreakerWriteWindowSeconds', label: 'Circuit Breaker: Write Window (seconds)', type: 'number', hint: 'Window for the max-writes limit. Default 60.' },
   { key: 'embeddingModel', label: 'Embedding Model', type: 'text', hint: 'For codebase indexing. Default text-embedding-3-small.' },
   { key: 'maxChunkTokens', label: 'Max Chunk Tokens', type: 'number', hint: 'Tree-sitter chunk size. Default 512.' },
 ];

@@ -274,5 +274,5 @@ public static partial class Tunables
     public static readonly Tunable<IReadOnlyList<string>> AiCreditGuardAlertLadderPct = Csv(
         "ai.credit_guard_alert_ladder_pct", AreaAiCore, "Credit alert ladder",
         "Comma-separated percentages of the credit grant spent at which an admin alert fires.",
-        "50,75,90,100");
+        "50,75,90,100", configKey: "AiPipeline:CreditGuard:AlertLadderPct");
 }

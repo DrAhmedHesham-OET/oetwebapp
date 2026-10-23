@@ -223,6 +223,13 @@ public static partial class Tunables
             foreach (var key in definition.ConfigKey.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             {
                 var raw = _configuration[key];
+                if (string.IsNullOrWhiteSpace(raw) && definition.Kind == TunableKind.Csv)
+                {
+                    // A list written as an indexed array (Section__0, Section__1 ...) in appsettings or the environment.
+                    var items = _configuration.GetSection(key).GetChildren().Select(c => c.Value).Where(v => !string.IsNullOrWhiteSpace(v)).ToArray();
+                    if (items.Length > 0) raw = string.Join(',', items);
+                }
+
                 if (string.IsNullOrWhiteSpace(raw)) continue;
                 raw = raw.Trim();
                 if (definition.Kind == TunableKind.Bool)

@@ -40,7 +40,7 @@ public static partial class Tunables
     public static readonly Tunable<IReadOnlyList<string>> WritingGradeBackoffMinutes = Csv(
         "writing.grade_backoff_minutes", AreaWriting, "Grade re-queue waits",
         "Whole minutes to wait before automatic re-queue number 1, 2, 3 ... as a comma-separated list. The last value repeats. Example: 2,5,15,30.",
-        "2,5,15,30");
+        "2,5,15,30", configKey: "Writing:GradeChain:BackoffMinutes");
 
     public static readonly Tunable<int> WritingReviewAttempts = Int(
         "writing.review_attempts", AreaWriting, "Reviewer attempts per pass",

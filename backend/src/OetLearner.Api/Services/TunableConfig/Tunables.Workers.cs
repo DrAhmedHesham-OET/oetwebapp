@@ -387,7 +387,7 @@ public static partial class Tunables
     public static readonly Tunable<IReadOnlyList<string>> WorkerRemoteFleetAllowedCidrs = Csv(
         "worker.remote_fleet_allowed_cidrs", AreaWorkers, "Fleet service allowed networks",
         "Comma-separated CIDR ranges allowed to call the fleet service. Empty means no restriction. A wrong entry locks the fleet manager out of the API.",
-        "");
+        "", configKey: "RemoteJobs:FleetAllowedCidrs");
 
     public static readonly Tunable<double> WorkerRemoteVerifySampleRate = Decimal(
         "worker.remote_verify_sample_rate", AreaWorkers, "Helper result re-check rate",

@@ -32,8 +32,7 @@ the two fixed 2026 owner-schedule dates (retired seeds). The remaining entries i
 sections already backed by RuntimeSettings, and four startup values that keep the deployment value as their built-in default (CORS origins, proxy,
 Swagger, Sentry release/profiles).
 
-Known follow-ups: AiAssistant circuit-breaker/backup-retention Runtime Settings fields are not read by the code (separate tunables exist; decide whether to remove the old fields);
-`speaking.exam_full` credit price is informational (the ledger charges per card); `AiFeatureRouteResolver` documentation defaults read the Codex model at type init.
+Closed 23 Oct 2026 (final pass): list-valued deployment settings (fleet CIDRs, audio types, Writing backoff, credit-alert ladder) fall back to their indexed arrays; the AI assistant's circuit-breaker, backup-retention, write-size and command-timeout Runtime Settings fields are read by the code (the dead failure-window field was removed from the admin page); the Speaking exam credit price stays informational (the ledger charges per card, owner decision).
 
 ## Owner decisions (resolved 23 Oct 2026: all now tunables or admin-table driven, see Status above)
 
