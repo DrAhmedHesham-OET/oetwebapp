@@ -1,5 +1,5 @@
 import { fetchMocksHome } from './learner-home';
-import { ApiError, apiRequest, asArray, asRecord, getHeaders, isApiError, resolveApiUrl, toNullableString, type ApiRecord } from './client';
+import { ApiError, apiRequest, asArray, getHeaders, isApiError, resolveApiUrl, type ApiRecord } from './client';
 import { fetchWithTimeout } from '../network/fetch-with-timeout';
 import { titleCase, toSubTest } from './task-mappers';
 import { mapMockBooking, normalizeMockDeliveryMode } from './mock-bookings';
