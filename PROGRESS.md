@@ -392,3 +392,13 @@ Older still: `git log -- PROGRESS.md`.
 - 2026-10-16 follow-up 3: applied the A/B/C/D classification to the Allied rulebook (7 D retired, 16 lowered to info, R15.7 scoped; 429 rules). Live readiness run: four professions PASS, Modified Allied Health FAILS on missing content (0 Writing tasks/pack/cards). Validator self-check 45/45. Not tested - owner QA.
 
 - 2026-10-16 follow-up 4: Modified Allied Health treated as an umbrella: umbrella plans accept every allied profession at checkout/quote/admin grant (`AlliedUmbrellaPolicy`), Private Speaking has a track per allied profession, readiness reports an inventory row per allied profession. Not tested - owner QA.
+
+### 2026-10-24 - Reading closure: PASS/FAIL for the owner's 24 Oct reply
+- Report: `docs/READING-PASS-FAIL-2026-10-24.md` (snapshot 2026-10-23 22:28 UTC). 2,993 of 3,310 questions validated (90.4 %), 317 held, down from 2,951/359.
+- The 213 missing-passage questions split: 7 part-files really need a replacement PDF (85 questions: Anna Hartford 2 Part A, Atlas 16/17/18 Parts B and C); 57 parts (128 questions) only need a page-level gap closed and no new file.
+- 66 key conflicts listed with the approved answer, the second reading's choice and the quotation, plus `docs/reading-reports/reading-key-conflicts-2026-10-24.csv` for the tutor. No key changed.
+- Three checker defects fixed (`forbidden_wording` matched the paper's own "extraction"/"garbled"; `evidence_garbled` counted "(e.g." and "SP-B"; `quote_not_in_source` refused a bullet list's one-word heading) plus contraction folding for "isn't"/"is not". Production: 11 held drafts validated in one batch four minutes after the deploy with no model call.
+- Found and escalated (owner approval needed): 26 Nova questions store a truncated sentence instead of the answer key, so a correct short answer is marked wrong ("incomplete").
+- Item 5: no paid API path exists for Reading background work (calls are pinned, so the platform-key Max retry cannot fire). The 75 % usage pause was inert because the sidecar reports no cap; two admin-owned Claude Max token estimates (5-hour, weekly; default 0 = off) now give it real numbers.
+- Item 4: four real production attempts with the QA account (Atlas 10): A_ONLY 20, B_ONLY 6, C_ONLY 16, FULL 42 with a real scaled score; part-specific PDFs, scoped highlights and reasoning panels all verified; historical attempts re-checked. Mobile rendering not verified (no device/viewport here).
+- Release `32f5794db`: Build images 40030863317, Deploy production 40031529172, LIVE_SHA_OK, 534 s. Not tested - owner QA.
