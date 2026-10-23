@@ -134,28 +134,34 @@ export function ResultReportCard({
         <section className="space-y-2">
           <SubHeading className="text-sm font-semibold text-navy">Your action plan</SubHeading>
           <ol className="space-y-2">
-            {actionPlan.map((step, index) => (
-              <li key={`${step.title}-${index}`} className="flex gap-3 rounded-xl border border-border bg-background-light p-3">
-                <span
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white"
-                  aria-hidden
-                >
-                  {index + 1}
-                </span>
-                <div className="min-w-0 space-y-0.5">
-                  <p className="text-sm font-semibold text-navy">
-                    <span className="sr-only">Step {index + 1}: </span>
-                    {step.title}
-                    {actionSkillLabel(step.skill) ? (
-                      <span className="ms-2 rounded-full border border-border bg-surface px-2 py-0.5 text-xs font-normal text-muted">
-                        {actionSkillLabel(step.skill)}
-                      </span>
-                    ) : null}
-                  </p>
-                  {step.detail ? <p className="text-xs text-muted">{step.detail}</p> : null}
-                </div>
-              </li>
-            ))}
+            {actionPlan.map((step, index) => {
+              const skillPill = actionSkillLabel(step.skill);
+              // A step whose title already names the skill ("Strengthen your Listening") would read as
+              // "Listening Listening" with the pill beside it; show the pill only when it adds the skill.
+              const showSkillPill = Boolean(skillPill) && !step.title.toLowerCase().includes(skillPill!.toLowerCase());
+              return (
+                <li key={`${step.title}-${index}`} className="flex gap-3 rounded-xl border border-border bg-background-light p-3">
+                  <span
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white"
+                    aria-hidden
+                  >
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-sm font-semibold text-navy">
+                      <span className="sr-only">Step {index + 1}: </span>
+                      {step.title}
+                      {showSkillPill ? (
+                        <span className="ms-2 rounded-full border border-border bg-surface px-2 py-0.5 text-xs font-normal text-muted">
+                          {skillPill}
+                        </span>
+                      ) : null}
+                    </p>
+                    {step.detail ? <p className="text-xs text-muted">{step.detail}</p> : null}
+                  </div>
+                </li>
+              );
+            })}
           </ol>
         </section>
       ) : null}

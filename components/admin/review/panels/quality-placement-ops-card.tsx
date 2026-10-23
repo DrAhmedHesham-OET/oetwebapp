@@ -595,8 +595,8 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
                 The <strong>Listener</strong> column is the model that heard a Speaking recording (the rater never hears audio);{' '}
                 <strong>Rated by</strong> is the model that made the stored rating, and the second rater appears only when the rater failed.{' '}
                 <strong>Fallback used</strong> covers both the listener backup and the second rater. The result is saved automatically when
-                the last Speaking or Writing rating lands (the candidate is notified); until then <strong>Result saved</strong> reads
-                &quot;Not yet&quot;. &quot;Partial&quot; means at least one skill is not measured; &quot;Being assessed&quot; means the stored
+                the last Speaking or Writing rating lands (the candidate is notified); until then <strong>Result saved</strong>{' '}
+                reads &quot;Not yet&quot;. &quot;Partial&quot; means at least one skill is not measured; &quot;Being assessed&quot; means the stored
                 result is still processing.
               </p>
             </div>
