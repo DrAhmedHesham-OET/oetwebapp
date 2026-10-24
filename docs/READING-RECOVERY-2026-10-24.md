@@ -61,8 +61,8 @@ The 121 split into two recovery classes, with the exact rows in
 
 | Class | Questions | What is required |
 | --- | --- | --- |
-| The key words are present somewhere in the passage portion of the stored text | 46 | A human must confirm the supporting sentence, then write the panel. The occurrence is often a heading or another question, so presence alone is **not** proof. |
-| The key words are not in the stored text at all | 75 | Page-level read of the missing text/table/figure: targeted OCR, or an administrator writing from the PDF page. |
+| The answer (or, for a matching question, the named text section) is present in the passage portion of the stored text | 46 | A human must confirm the supporting sentence, then write the panel. The occurrence is often a heading or another question, so presence alone is **not** proof. |
+| The answer is not in the stored text at all | 75 | Page-level read of the missing text/table/figure: targeted OCR, or an administrator writing from the PDF page. |
 
 **No panel was mass-written from the stored text.** Each candidate checked either had no sentence that
 supports the approved answer or only a heading/table label. Saving such a panel would need
