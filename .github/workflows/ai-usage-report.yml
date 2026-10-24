@@ -1,0 +1,47 @@
+name: ai-usage-report
+
+# Owner-requested read-only production report (24 Oct 2026): collects AI cost, reliability and cache figures from the admin
+# read endpoints and uploads them as a private artifact. Manual only; runs no tests; the single write is one optional
+# ~$0.01 Anthropic model test. All compute runs here, never on the workstation or the VPS.
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_anthropic_model:
+        description: 'Optional: one tiny real call on this Anthropic model id to prove the key works (about $0.01); blank = none'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-usage-report
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Collect the read-only figures
+        env:
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+          TEST_ANTHROPIC_MODEL: ${{ inputs.test_anthropic_model }}
+        run: node scripts/qa/ai-usage-report-collect.mjs
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-usage-report-${{ github.run_id }}
+          path: ai-usage-report.json
+          if-no-files-found: ignore
+          retention-days: 14
