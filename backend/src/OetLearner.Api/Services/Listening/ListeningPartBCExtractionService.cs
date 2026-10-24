@@ -161,11 +161,11 @@ public sealed class ListeningPartBCExtractionService(
         {
             var (bytes, mime) = questionDocs[i];
             if (bytes.Length == 0) continue;
-            var md = await ocr.OcrToMarkdownAsync(bytes, mime, AiFeatureCodes.OcrListeningPartBC, adminId, ct);
+            var md = await ocr.OcrToMarkdownAsync(bytes, mime, AiFeatureCodes.OcrListeningPartBC, adminId, ct, allowResultCache: true);
             questionMarkdownParts.Add(questionDocs.Count > 1 ? $"--- QUESTION DOCUMENT {i + 1} ---\n{md}" : md);
         }
         var questionMarkdown = string.Join("\n\n", questionMarkdownParts);
-        var answerMarkdown = await ocr.OcrToMarkdownAsync(answerBytes, answerMime, AiFeatureCodes.OcrListeningPartBC, adminId, ct);
+        var answerMarkdown = await ocr.OcrToMarkdownAsync(answerBytes, answerMime, AiFeatureCodes.OcrListeningPartBC, adminId, ct, allowResultCache: true);
 
         var rawJson = await CallClaudeAnswersAsync(part, questionMarkdown, answerMarkdown, adminId, lease, ct);
 

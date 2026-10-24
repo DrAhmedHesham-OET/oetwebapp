@@ -62,7 +62,9 @@ public sealed class ConversationAiOrchestrator(
     private async Task<ConversationAiReply> GenerateReplyInternalAsync(
         ConversationAiContext ctx, AiTaskMode task, string featureCode, CancellationToken ct)
     {
-        var prompt = gateway.BuildGroundedPrompt(new AiGroundingContext
+        // Read once per call so the system prompt and the user message agree on where the session details are.
+        var detailsInUserMessage = OetLearner.Api.Services.TunableConfig.Tunables.ConversationContextInUserMessage;
+        var grounding = new AiGroundingContext
         {
             Kind = RuleKind.Conversation,
             Profession = ctx.Profession,
@@ -74,7 +76,9 @@ public sealed class ConversationAiOrchestrator(
             ConversationTurnIndex = ctx.TurnIndex,
             ConversationElapsedSeconds = ctx.ElapsedSeconds,
             ConversationRemainingSeconds = ctx.RemainingSeconds,
-        });
+            ConversationContextInUserMessage = detailsInUserMessage,
+        };
+        var prompt = gateway.BuildGroundedPrompt(grounding);
         var options = await OptionsAsync(ct);
 
         // Jev conversation advisory (Phase-2; TypeSafe:ConversationAdvisoryEnabled,
@@ -91,12 +95,13 @@ public sealed class ConversationAiOrchestrator(
             _ = Task.Run(() => AssessJevAdvisoryAsync(factory, transcriptJson, turnIndex, userId));
         }
 
+        var instruction = task == AiTaskMode.GenerateConversationOpening
+            ? "Produce the AI partner's first spoken utterance in role. 1–3 sentences. Respond strictly in JSON."
+            : $"Produce the AI partner's next in-role reply. Turn: {ctx.TurnIndex}, elapsed {ctx.ElapsedSeconds}s, remaining {ctx.RemainingSeconds}s. 1–3 sentences. Transcript entries marked interrupted:true mean the learner started speaking before you finished that utterance — react naturally to having been cut off; do not repeat your whole line. Respond strictly in JSON.";
         var result = await gateway.CompleteAsync(new AiGatewayRequest
         {
             Prompt = prompt,
-            UserInput = task == AiTaskMode.GenerateConversationOpening
-                ? "Produce the AI partner's first spoken utterance in role. 1–3 sentences. Respond strictly in JSON."
-                : $"Produce the AI partner's next in-role reply. Turn: {ctx.TurnIndex}, elapsed {ctx.ElapsedSeconds}s, remaining {ctx.RemainingSeconds}s. 1–3 sentences. Transcript entries marked interrupted:true mean the learner started speaking before you finished that utterance — react naturally to having been cut off; do not repeat your whole line. Respond strictly in JSON.",
+            UserInput = detailsInUserMessage ? WithSessionDetails(grounding, instruction) : instruction,
             UserId = ctx.UserId,
             AuthAccountId = ctx.AuthAccountId,
             TenantId = ctx.TenantId,
@@ -155,7 +160,9 @@ public sealed class ConversationAiOrchestrator(
 
     public async Task<ConversationAiEvaluation> EvaluateAsync(ConversationAiContext ctx, CancellationToken ct)
     {
-        var prompt = gateway.BuildGroundedPrompt(new AiGroundingContext
+        // Read once per call so the system prompt and the user message agree on where the session details are.
+        var detailsInUserMessage = OetLearner.Api.Services.TunableConfig.Tunables.ConversationContextInUserMessage;
+        var grounding = new AiGroundingContext
         {
             Kind = RuleKind.Conversation,
             Profession = ctx.Profession,
@@ -166,12 +173,16 @@ public sealed class ConversationAiOrchestrator(
             ConversationTaskTypeCode = ctx.TaskTypeCode,
             ConversationTurnIndex = ctx.TurnIndex,
             ConversationElapsedSeconds = ctx.ElapsedSeconds,
-        });
+            ConversationContextInUserMessage = detailsInUserMessage,
+        };
+        var prompt = gateway.BuildGroundedPrompt(grounding);
         var options = await OptionsAsync(ct);
+        // "above" stays true in both layouts: the session details come before this line in the system prompt or in the user message.
+        var instruction = "Evaluate the transcript above strictly in the reply format. Learner entries marked interrupted:true cut the AI partner off mid-utterance — factor repeated interruptions into appropriateness, and where present add an improvement advising the candidate to let the other speaker finish before responding.";
         var result = await gateway.CompleteAsync(new AiGatewayRequest
         {
             Prompt = prompt,
-            UserInput = "Evaluate the transcript above strictly in the reply format. Learner entries marked interrupted:true cut the AI partner off mid-utterance — factor repeated interruptions into appropriateness, and where present add an improvement advising the candidate to let the other speaker finish before responding.",
+            UserInput = detailsInUserMessage ? WithSessionDetails(grounding, instruction) : instruction,
             UserId = ctx.UserId,
             AuthAccountId = ctx.AuthAccountId,
             TenantId = ctx.TenantId,
@@ -184,6 +195,11 @@ public sealed class ConversationAiOrchestrator(
 
         return ParseEvaluation(result.Completion, prompt.Metadata.AppliedRuleIds, result.RulebookVersion);
     }
+
+    /// <summary>The session details (scenario, turn, timers, transcript), exactly as the system prompt carries them in the default
+    /// layout, as a delimited block ahead of the instruction (conversation.prompt_context_placement = user).</summary>
+    private static string WithSessionDetails(AiGroundingContext grounding, string instruction)
+        => RulebookPromptBuilder.RenderConversationContext(grounding) + "---" + Environment.NewLine + instruction;
 
     private static string ResolveReplyModel(ConversationOptions options)
     {

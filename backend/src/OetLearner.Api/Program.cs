@@ -1400,6 +1400,8 @@ builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningPartAAiSc
 // audit log) is provider-agnostic and lives in ListeningTtsService.
 // The provider is chosen per call by the admin tunable `listening.tts_provider` (Admin > Settings > All backend tunables),
 // so it can be switched live; both implementations are registered and the dispatcher picks one.
+// Content-hash cache for paid speech audio (lookup row in AiResultCaches, audio under the tts-cache storage root).
+builder.Services.AddSingleton<OetLearner.Api.Services.Ai.ITtsContentCache, OetLearner.Api.Services.Ai.TtsContentCache>();
 builder.Services.AddSingleton<OetLearner.Api.Services.Listening.StubListeningTtsSynthesisProvider>();
 builder.Services.AddSingleton<OetLearner.Api.Services.Listening.ElevenLabsListeningTtsSynthesisProvider>();
 builder.Services.AddSingleton<
@@ -2064,6 +2066,9 @@ builder.Services.AddHttpClient(OetLearner.Api.Services.Rulebook.AiProviderCapabi
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<OetLearner.Api.Services.Rulebook.IAiProviderCapabilityProbe,
     OetLearner.Api.Services.Rulebook.AiProviderCapabilityProbe>();
+// Admin-click prompt-cache probe: reuses the capability probe's named client above. See its XML doc.
+builder.Services.AddScoped<OetLearner.Api.Services.Rulebook.IAiProviderPromptCacheProbe,
+    OetLearner.Api.Services.Rulebook.AiProviderPromptCacheProbe>();
 builder.Services.AddScoped<OetLearner.Api.Services.Rulebook.IAiModelProvider,
     OetLearner.Api.Services.Rulebook.RegistryBackedProvider>();
 builder.Services.AddScoped<OetLearner.Api.Services.Rulebook.IAiModelProvider,

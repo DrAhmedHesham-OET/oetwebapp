@@ -51,8 +51,14 @@ public interface IPdfPageExtractor
     /// A fully scanned PDF reports no text pages, so without it the count is unknown.</param>
     /// <param name="userId">Attribution for the OCR usage row; also makes the OCR a distinct
     /// operation, so the same file uploaded twice is read twice rather than refused.</param>
+    /// <param name="allowResultCache">Only a caller reading PLATFORM content (an admin-managed paper PDF) sets this: a
+    /// stored OCR reading of identical bytes is reused and a new one is stored. Default false: a learner's or staff
+    /// member's document is never read from or written to the OCR cache.</param>
+    /// <param name="bypassResultCache">A deliberate re-read: the stored OCR reading is not used (see
+    /// <see cref="IOcrService"/>).</param>
     Task<PdfPagesExtraction> ExtractPagesDetailedAsync(
-        Stream pdfStream, int? pageCountHint, string? userId, CancellationToken ct);
+        Stream pdfStream, int? pageCountHint, string? userId, CancellationToken ct,
+        bool allowResultCache = false, bool bypassResultCache = false);
 }
 
 /// <summary>
@@ -183,7 +189,8 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
     /// </para>
     /// </summary>
     public async Task<PdfPagesExtraction> ExtractPagesDetailedAsync(
-        Stream pdfStream, int? pageCountHint, string? userId, CancellationToken ct)
+        Stream pdfStream, int? pageCountHint, string? userId, CancellationToken ct,
+        bool allowResultCache = false, bool bypassResultCache = false)
     {
         var options = (await _runtimeSettings.GetAsync(ct)).PdfExtraction;
         if (string.Equals(options.Provider, "noop", StringComparison.OrdinalIgnoreCase))
@@ -273,7 +280,7 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
             _logger.LogInformation(
                 "{Event} provider={Provider} sizeBytes={SizeBytes} weakPages={Weak}/{Total}",
                 "pdf.ocr.pages", "mistral-ocr", bytes.LongLength, weak.Count, total);
-            var mistralPages = await TryMistralPagesAsync(bytes, userId, ct);
+            var mistralPages = await TryMistralPagesAsync(bytes, userId, allowResultCache, bypassResultCache, ct);
             if (mistralPages is { Count: > 0 } && mistralPages.Any(p => p.Length >= 1))
             {
                 recognised = mistralPages;
@@ -386,7 +393,8 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
         return pages;
     }
 
-    private async Task<IReadOnlyList<string>?> TryMistralPagesAsync(byte[] bytes, string? userId, CancellationToken ct)
+    private async Task<IReadOnlyList<string>?> TryMistralPagesAsync(
+        byte[] bytes, string? userId, bool allowResultCache, bool bypassResultCache, CancellationToken ct)
     {
         try
         {
@@ -394,7 +402,7 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
             var ocr = scope.ServiceProvider.GetRequiredService<IOcrService>();
             var result = await ocr.OcrToPagesAsync(
                 bytes, "application/pdf", AiFeatureCodes.OcrContentPdfFallback, userId,
-                uniqueOperation: userId is not null, ct);
+                uniqueOperation: userId is not null, ct, allowResultCache, bypassResultCache);
 
             if (result.Pages.Count > 0) return result.Pages;
             return string.IsNullOrWhiteSpace(result.Markdown)
@@ -434,7 +442,16 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
         }
     }
 
-    public async Task<string> ExtractAsync(Stream pdfStream, CancellationToken ct)
+    public Task<string> ExtractAsync(Stream pdfStream, CancellationToken ct)
+        => ExtractCoreAsync(pdfStream, allowResultCache: false, bypassResultCache: false, ct);
+
+    /// <summary><see cref="ExtractAsync"/> for platform content (an admin-managed paper PDF): the only flat-text entry that
+    /// may reuse a stored OCR reading of identical bytes. <paramref name="bypassResultCache"/> reads a scan again.</summary>
+    public Task<string> ExtractPlatformContentAsync(Stream pdfStream, bool bypassResultCache, CancellationToken ct)
+        => ExtractCoreAsync(pdfStream, allowResultCache: true, bypassResultCache, ct);
+
+    private async Task<string> ExtractCoreAsync(
+        Stream pdfStream, bool allowResultCache, bool bypassResultCache, CancellationToken ct)
     {
         // Wave 4: PDF extraction provider/endpoint/key/min-length are DB-overridable
         // (null DB → env default). The Azure key is decrypted by the provider.
@@ -504,12 +521,12 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
         // Tier 3 — Mistral OCR (canonical OCR provider). Covers scanned PDFs
         // wherever the mistral-ocr row is keyed. Fail-soft: returns the best
         // text gathered so far on any error, never throws from the fallback.
-        var mistralText = await TryMistralOcrAsync(bytes, ct);
+        var mistralText = await TryMistralOcrAsync(bytes, allowResultCache, bypassResultCache, ct);
         if (!string.IsNullOrWhiteSpace(mistralText) && mistralText!.Length > best.Length) best = mistralText;
         return best;
     }
 
-    private async Task<string?> TryMistralOcrAsync(byte[] bytes, CancellationToken ct)
+    private async Task<string?> TryMistralOcrAsync(byte[] bytes, bool allowResultCache, bool bypassResultCache, CancellationToken ct)
     {
         try
         {
@@ -526,7 +543,8 @@ public sealed class AutoPdfTextExtractor : IPdfTextExtractor, IPdfPageExtractor
 
             var ocr = scope.ServiceProvider.GetRequiredService<IOcrService>();
             return await ocr.OcrToMarkdownAsync(
-                bytes, "application/pdf", AiFeatureCodes.OcrContentPdfFallback, userId: null, ct);
+                bytes, "application/pdf", AiFeatureCodes.OcrContentPdfFallback, userId: null, ct,
+                allowResultCache, bypassResultCache);
         }
         catch (OperationCanceledException)
         {

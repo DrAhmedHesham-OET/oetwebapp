@@ -917,6 +917,7 @@ public sealed class AiGatewayService(
                             ? (OetLearner.Api.Services.AiPipeline.AiPipelineEffort.Normalise(request.ThinkingEffort) ?? GradingEffort)
                             : request.ThinkingEffort,
                         LanePriority = request.LanePriority,
+                        FeatureCode = featureCode,
                     },
                     circuitProviderKey,
                     circuitCredentialKey,
@@ -1762,9 +1763,20 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
         sb.AppendLine();
         AppendScoringSection(sb, ctx, speakingCriteria);
         AppendRulesBlock(sb, ctx, critical, major, applicable.Count);
-        AppendConversationContext(sb, ctx);
+        // Owner switch conversation.prompt_context_placement = user: the per-turn details leave the system prompt, which then
+        // stays identical for every turn of one profession and task (Anthropic prompt cache). The caller sends them instead.
+        if (!ctx.ConversationContextInUserMessage) AppendConversationContext(sb, ctx);
         AppendGuardrails(sb, ctx);
         AppendReplyFormat(sb, ctx);
+        return sb.ToString();
+    }
+
+    /// <summary>The Conversation session details exactly as <see cref="AppendConversationContext"/> writes them into the system
+    /// prompt, for a caller that sends them in the user message instead (see <see cref="AiGroundingContext.ConversationContextInUserMessage"/>).</summary>
+    internal static string RenderConversationContext(AiGroundingContext ctx)
+    {
+        var sb = new StringBuilder();
+        AppendConversationContext(sb, ctx);
         return sb.ToString();
     }
 
@@ -2290,7 +2302,8 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
                 sb.AppendLine("```");
                 break;
             case AiTaskMode.GenerateConversationReply:
-                sb.AppendLine("Return a SINGLE JSON object with the AI partner's next spoken reply, grounded in the scenario and transcript above. 1–3 sentences, stay in role. If scenario objectives are met or time is nearly out, set shouldEnd=true. Cite ≥1 conversation rule ID.");
+                var conversationReplyContextPlace = ctx.ConversationContextInUserMessage ? "given in the user message" : "above";
+                sb.AppendLine($"Return a SINGLE JSON object with the AI partner's next spoken reply, grounded in the scenario and transcript {conversationReplyContextPlace}. 1–3 sentences, stay in role. If scenario objectives are met or time is nearly out, set shouldEnd=true. Cite ≥1 conversation rule ID.");
                 sb.AppendLine("```json");
                 sb.AppendLine("{ \"text\": \"...\", \"emotionHint\": \"neutral|worried|calm\", \"shouldEnd\": false, \"appliedRuleIds\": [\"C01.1\"] }");
                 sb.AppendLine("```");
@@ -2505,7 +2518,9 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
             },
             RuleKind.Conversation => ctx.Task switch
             {
-                AiTaskMode.GenerateConversationOpening => "Task: deliver the AI partner's first spoken utterance in role, grounded in the scenario above. Stay in character.",
+                AiTaskMode.GenerateConversationOpening => ctx.ConversationContextInUserMessage
+                    ? "Task: deliver the AI partner's first spoken utterance in role, grounded in the scenario given below. Stay in character."
+                    : "Task: deliver the AI partner's first spoken utterance in role, grounded in the scenario above. Stay in character.",
                 AiTaskMode.GenerateConversationReply => "Task: deliver the AI partner's next in-role reply, grounded in scenario + transcript.",
                 AiTaskMode.EvaluateConversation => "Task: evaluate the completed transcript against the 4-criterion OET Speaking rubric. Rule-cited findings. Do not invent rules.",
                 AiTaskMode.GenerateConversationScenario => "Task: author one new OET role-play or handover scenario grounded in the conversation rulebook.",
@@ -2566,6 +2581,11 @@ public sealed class AiGroundingContext
     public int? ConversationTurnIndex { get; init; }
     public int? ConversationElapsedSeconds { get; init; }
     public int? ConversationRemainingSeconds { get; init; }
+
+    /// <summary>True when the owner has moved the session details above (scenario, turn, timers, transcript) out of the system prompt:
+    /// the caller then sends them in the user message (<see cref="RulebookPromptBuilder.RenderConversationContext"/>). Read once
+    /// per call by the caller so the system prompt and the user message always agree. Conversation only.</summary>
+    public bool ConversationContextInUserMessage { get; init; }
 }
 
 public sealed class AiGroundedPrompt
@@ -2906,6 +2926,11 @@ public sealed class AiProviderRequest
     /// <summary>See <see cref="AiGatewayRequest.LanePriority"/>. Adapters send <c>x-oet-lane: priority</c> to a keyless
     /// subscription sidecar only; every other provider never sees it.</summary>
     public bool LanePriority { get; init; }
+
+    /// <summary>The canonical feature code of the gateway call this request belongs to (<see cref="AiGatewayRequest.FeatureCode"/>).
+    /// Read only by the Anthropic adapter's prompt-cache controls and never sent to a provider. Null for a direct provider call,
+    /// which then keeps the default cache markers.</summary>
+    public string? FeatureCode { get; init; }
 
     // Optional transport callback; never serialized into a provider payload.
     public Func<string, CancellationToken, Task>? OnTextDelta { get; init; }

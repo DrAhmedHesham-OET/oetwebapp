@@ -30,6 +30,7 @@ import {
 } from '@/lib/ai-management-api';
 import { AiProviderAccountsModal } from '@/components/domain/ai-provider-accounts-modal';
 import { AiProviderCapabilityPanel } from '@/components/domain/ai-provider-capability-panel';
+import { AiProviderPromptCacheModal } from '@/components/domain/ai-provider-prompt-cache-modal';
 import { EmbeddingUsagePanel } from '@/components/admin/ai/embedding-usage-panel';
 type PageStatus = 'loading' | 'success' | 'error';
 type ToastState = { variant: 'success' | 'error'; message: string } | null;
@@ -488,6 +489,7 @@ export default function AiProvidersPage() {
   const [creating, setCreating] = useState(false);
   const [toast, setToast] = useState<ToastState>(null);
   const [accountsFor, setAccountsFor] = useState<AiProviderRow | null>(null);
+  const [cacheProbeFor, setCacheProbeFor] = useState<AiProviderRow | null>(null);
   const [testingCode, setTestingCode] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<AiProviderRow['category'] | 'All'>('All');
   const [discoveringModels, setDiscoveringModels] = useState(false);
@@ -650,6 +652,17 @@ export default function AiProvidersPage() {
           <Button variant="ghost" size="sm" disabled={testingCode === p.code} onClick={() => void runTest(p.code)}>
             {testingCode === p.code ? 'Testing…' : 'Test'}
           </Button>
+          {p.category === 'TextChat' && p.apiKeyHint && !/^(claude-max|codex-chatgpt)/.test(p.apiKeyHint)
+            && ['OpenAiCompatible', 'Anthropic', 'Copilot', 'GeminiNative'].includes(p.dialect) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Sends one fixed prompt twice and reports whether this provider says it cached it (a few cents)"
+              onClick={() => setCacheProbeFor(p)}
+            >
+              Test prompt cache
+            </Button>
+          )}
           {(p.category === 'Ocr' || p.category === 'PdfExtraction') && (
             <Button
               variant="ghost"
@@ -923,6 +936,10 @@ export default function AiProvidersPage() {
             </div>
           </div>
         </Modal>
+      )}
+
+      {cacheProbeFor && (
+        <AiProviderPromptCacheModal provider={cacheProbeFor} onClose={() => setCacheProbeFor(null)} />
       )}
 
       {accountsFor && (

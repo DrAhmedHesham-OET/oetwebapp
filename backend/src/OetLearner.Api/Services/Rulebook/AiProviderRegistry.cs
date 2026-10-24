@@ -812,6 +812,78 @@ public sealed class AnthropicProvider(
         return new Dictionary<string, object?> { ["type"] = "tool", ["name"] = choice };
     }
 
+    private static Dictionary<string, object?> EphemeralCacheControl()
+        => new() { ["type"] = "ephemeral" };
+
+    /// <summary>
+    /// Whether this call may carry prompt-cache markers at all (admin tunables, Admin &gt; Settings &gt; AI prompt cache).
+    /// Never for the re-hosted OpenCode path (<see cref="AiProviderRequest.MinimalProviderOptions"/>), and not for a feature
+    /// whose instructions differ on every call, where a marker only costs the write premium. A direct call with no feature
+    /// code keeps the marker. It only shapes the request bytes; it never changes routing or whether a call is made.
+    /// </summary>
+    private static bool PromptCacheMarkersAllowed(AiProviderRequest request)
+    {
+        if (request.MinimalProviderOptions || !Tunables.AiPromptCacheEnabled.Value) return false;
+        var code = request.FeatureCode?.Trim();
+        if (string.IsNullOrEmpty(code)) return true;
+        // With the role-play details moved into the user message (conversation.prompt_context_placement = user) the three
+        // role-play prompts are stable per profession and task, so the exclusion list stops applying to them.
+        if (Tunables.ConversationContextInUserMessage && IsConversationFeature(code)) return true;
+        return !Tunables.AiPromptCacheExcludedFeatures.Value.Contains(code, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static bool IsConversationFeature(string code)
+        => string.Equals(code, AiFeatureCodes.ConversationReply, StringComparison.OrdinalIgnoreCase)
+           || string.Equals(code, AiFeatureCodes.ConversationOpening, StringComparison.OrdinalIgnoreCase)
+           || string.Equals(code, AiFeatureCodes.ConversationEvaluation, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Rolling breakpoint: marks the last text or tool_result block of the newest message before the final user turn, so a
+    /// tool loop reads its earlier steps from the cache. Walks back to an earlier message when the nearest one has no valid
+    /// block (a tool_use-only assistant turn). Empty text, tool_use and thinking blocks are never marked, and native
+    /// continuation content (a raw JSON array carrying thinking blocks) is left untouched.
+    /// </summary>
+    private static void MarkStableHistory(List<Dictionary<string, object?>> messages)
+    {
+        var finalUser = messages.FindLastIndex(m => m.TryGetValue("role", out var role) && role is "user");
+        for (var i = finalUser - 1; i >= 0; i--)
+        {
+            if (TryMarkLastCacheableBlock(messages[i])) return;
+        }
+    }
+
+    private static bool TryMarkLastCacheableBlock(Dictionary<string, object?> message)
+    {
+        if (!message.TryGetValue("content", out var content)) return false;
+        if (content is string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            // A string is shorthand for one text block; a marker needs the block form.
+            message["content"] = new List<object>
+            {
+                new Dictionary<string, object?> { ["type"] = "text", ["text"] = text, ["cache_control"] = EphemeralCacheControl() },
+            };
+            return true;
+        }
+
+        if (content is not List<object> blocks) return false;
+        for (var i = blocks.Count - 1; i >= 0; i--)
+        {
+            if (blocks[i] is not Dictionary<string, object?> block || !block.TryGetValue("type", out var type)) continue;
+            var cacheable = type switch
+            {
+                "text" => block.TryGetValue("text", out var blockText) && blockText is string t && !string.IsNullOrWhiteSpace(t),
+                "tool_result" => !block.TryGetValue("content", out var result) || result is not string r || !string.IsNullOrWhiteSpace(r),
+                _ => false,
+            };
+            if (!cacheable) continue;
+            block["cache_control"] = EphemeralCacheControl();
+            return true;
+        }
+
+        return false;
+    }
+
     private static TimeSpan? ReadRetryAfter(HttpResponseMessage response)
     {
         var header = response.Headers.RetryAfter;
@@ -878,7 +950,7 @@ public sealed class AnthropicProvider(
         client.DefaultRequestHeaders.Remove(VersionHeaderName);
         client.DefaultRequestHeaders.Add(VersionHeaderName, ApiVersion);
         client.DefaultRequestHeaders.Remove("anthropic-beta");
-        if (!request.MinimalProviderOptions)
+        if (!request.MinimalProviderOptions && Tunables.AiPromptCacheLegacyBetaHeader.Value)
             client.DefaultRequestHeaders.Add("anthropic-beta", "prompt-caching-2024-07-31");
         // Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026): ask the keyless subscription sidecar
         // (marker key only) to start this job ahead of standard jobs. The Anthropic API and every other host never get it.
@@ -905,12 +977,15 @@ public sealed class AnthropicProvider(
         // default (1) for every model, so omit it whenever thinking is on.
         var supportsTemperature = !ModelRejectsTemperature(request.Model) && !request.EnableExtendedThinking
                                   && !request.MinimalProviderOptions;
+        var messages = AiProviderPayloadBuilder.BuildAnthropicMessages(request, stateProtection);
         var payload = new Dictionary<string, object?>
         {
             ["model"] = request.Model,
-            ["messages"] = AiProviderPayloadBuilder.BuildAnthropicMessages(request, stateProtection),
+            ["messages"] = messages,
             ["max_tokens"] = request.MaxTokens ?? 1024,
         };
+        // Cache markers: system 1 + tools 1 + history 1 = at most 3 breakpoints, under Anthropic's limit of 4.
+        var markCache = PromptCacheMarkersAllowed(request);
         if (supportsTemperature)
         {
             payload["temperature"] = request.Temperature;
@@ -938,15 +1013,9 @@ public sealed class AnthropicProvider(
         }
         else if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
         {
-            payload["system"] = new object[]
-            {
-                new Dictionary<string, object?>
-                {
-                    ["type"] = "text",
-                    ["text"] = request.SystemPrompt,
-                    ["cache_control"] = new Dictionary<string, object?> { ["type"] = "ephemeral" },
-                },
-            };
+            var systemBlock = new Dictionary<string, object?> { ["type"] = "text", ["text"] = request.SystemPrompt };
+            if (markCache) systemBlock["cache_control"] = EphemeralCacheControl();
+            payload["system"] = new object[] { systemBlock };
         }
         if (request.ChatSession)
         {
@@ -956,9 +1025,13 @@ public sealed class AnthropicProvider(
         var anthropicTools = AiProviderPayloadBuilder.BuildAnthropicTools(request.Tools);
         if (anthropicTools.Count > 0)
         {
+            if (markCache && Tunables.AiPromptCacheToolsBreakpoint.Value)
+                anthropicTools[^1]["cache_control"] = EphemeralCacheControl();
             payload["tools"] = anthropicTools;
             payload["tool_choice"] = ResolveAnthropicToolChoice(request.ToolChoice);
         }
+        if (markCache && Tunables.AiPromptCacheHistoryBreakpoint.Value)
+            MarkStableHistory(messages);
 
         // Live deltas only for the OpenCode gateway's re-hosted models (MinimalProviderOptions) and for
         // an interactive assistant chat on the Claude subscription sidecar (ChatSession), when the

@@ -930,6 +930,63 @@ public static class AiUsageAdminEndpoints
             });
         }).RequireRateLimiting("PerUserWrite");
 
+        // ── Prompt-cache probe (owner approval 2026-10-24) ─────────────────────────────────
+        // Sends one stable prefix twice to the chosen provider and model with the row's own key and records
+        // what the provider REALLY reports as cached. Admin click only, never a job or CI step. It writes
+        // nothing but one audit event, which carries the result and is read back by GET .../prompt-cache.
+        group.MapPost("/providers/{code}/probe-prompt-cache", async (
+            string code,
+            AiProviderPromptCacheProbeRequest? request,
+            IAiProviderPromptCacheProbe probe,
+            LearnerDbContext db,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            var providerRow = await db.AiProviders.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Code == code, ct);
+            if (providerRow is null) return Results.NotFound();
+
+            PromptCacheProbeResult result;
+            try
+            {
+                result = await probe.ProbeAsync(code, request?.Model, request?.Protocol, request?.PromptTokens, request?.PauseSeconds, ct);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return new ApiErrorResult(400, "ai_prompt_cache_probe_unavailable", ex.Message);
+            }
+
+            await SaveWithAuditAsync(db, http, "AiProviderPromptCacheProbed", providerRow.Id, result.ToAuditJson(), ct);
+            return Results.Ok(result);
+        }).RequireRateLimiting("PerUserWrite");
+
+        // Latest saved prompt-cache probe result for one provider (null result = never probed).
+        group.MapGet("/providers/{code}/prompt-cache", async (
+            string code,
+            LearnerDbContext db,
+            CancellationToken ct) =>
+        {
+            var providerRow = await db.AiProviders.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Code == code, ct);
+            if (providerRow is null) return Results.NotFound();
+
+            var last = await db.AuditEvents.AsNoTracking()
+                .Where(e => e.ResourceType == "AiConfig" && e.ResourceId == providerRow.Id
+                            && e.Action == "AiProviderPromptCacheProbed")
+                .OrderByDescending(e => e.OccurredAt)
+                .Select(e => new { e.OccurredAt, e.Details })
+                .FirstOrDefaultAsync(ct);
+
+            System.Text.Json.JsonElement? saved = null;
+            if (!string.IsNullOrWhiteSpace(last?.Details))
+            {
+                try { saved = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(last!.Details!); }
+                catch (System.Text.Json.JsonException) { /* an unreadable old row reads as never probed */ }
+            }
+
+            return Results.Ok(new { providerCode = code, probedAt = last?.OccurredAt, result = saved });
+        }).RequireRateLimiting("PerUser");
+
         // ── Who wins the implicit-default pick, right now ────────────────────────────────
         // The stored auto-selection flag is only useful if you can see its effect. Without this,
         // flipping the toggle is a leap of faith and "why is my route not being used" has no answer
@@ -1898,6 +1955,12 @@ public sealed record UpdateAiProviderAutoSelectionDto(bool Enabled);
 /// every model in its allow-list. Bound from the BODY explicitly — a bare <c>string[]</c> parameter
 /// would bind from the query string and silently ignore the request payload.</summary>
 public sealed record AiProviderCapabilityProbeRequest(string[]? Models = null);
+
+/// <summary>Optional inputs of the prompt-cache probe. <see cref="Model"/> blank = the row's default model;
+/// <see cref="Protocol"/> is <c>chat</c>, <c>messages</c>, <c>responses</c> or <c>gemini</c> (blank = by the row's
+/// dialect); <see cref="PromptTokens"/> and <see cref="PauseSeconds"/> blank = the safe defaults, and are clamped.</summary>
+public sealed record AiProviderPromptCacheProbeRequest(
+    string? Model = null, string? Protocol = null, int? PromptTokens = null, int? PauseSeconds = null);
 
 /// <summary>Partial update for the Writing AI subscription provider control.
 /// Null fields are left unchanged; <see cref="ClearQuotaMarker"/> resets the

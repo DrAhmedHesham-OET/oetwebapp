@@ -601,6 +601,64 @@ export const fetchAiProviderCapabilities = (code: string) =>
     `/v1/admin/ai/providers/${encodeURIComponent(code)}/capabilities`,
   );
 
+/** One physical call of the prompt-cache probe. */
+export interface AiPromptCacheCall {
+  variant: 'baseline' | 'prompt_cache_key';
+  number: number;
+  startedAt: string;
+  latencyMs: number;
+  accepted: boolean;
+  httpStatus: number | null;
+  error: string | null;
+  /** Full prompt size the vendor counted, cached part included. */
+  promptTokens: number;
+  cachedTokens: number;
+  /** Name of the field that carried the non-zero cached count; null when none did. */
+  cacheField: string | null;
+  /** Every numeric field whose name mentions cache, as `name=value`. */
+  cacheFields: string[];
+}
+
+export interface AiPromptCacheProbeResult {
+  providerCode: string;
+  model: string;
+  protocol: 'chat' | 'messages' | 'responses' | 'gemini';
+  requestedPromptTokens: number;
+  pauseSeconds: number;
+  probedAt: string;
+  calls: AiPromptCacheCall[];
+  outcome: 'cache_reported' | 'no_cache_reported' | 'failed';
+  cacheField: string | null;
+  cachedTokens: number;
+  promptTokens: number;
+  cacheVariant: string | null;
+  promptCacheKey: 'accepted' | 'rejected' | 'not_tried';
+  promptCacheKeyDetail: string | null;
+  /** Plain-words verdict, ready to show. */
+  summary: string;
+}
+
+/**
+ * Prompt-cache probe: sends one stable prompt twice to the provider's own endpoint with its own stored key
+ * and reports which field (if any) carried a cached-token count. Costs a few cents; server-side, admin click
+ * only, never a schedule or CI. Blank fields use the safe defaults. The result is saved as the audit event.
+ */
+export const probeAiProviderPromptCache = (
+  code: string,
+  body: { model?: string; protocol?: string; promptTokens?: number; pauseSeconds?: number } = {},
+) =>
+  aiApi<AiPromptCacheProbeResult>(
+    `/v1/admin/ai/providers/${encodeURIComponent(code)}/probe-prompt-cache`,
+    { method: 'POST', body: JSON.stringify(body) },
+    150_000,
+  );
+
+/** Latest saved prompt-cache probe result (`result` is null when never probed). */
+export const fetchAiProviderPromptCache = (code: string) =>
+  aiApi<{ providerCode: string; probedAt: string | null; result: AiPromptCacheProbeResult | null }>(
+    `/v1/admin/ai/providers/${encodeURIComponent(code)}/prompt-cache`,
+  );
+
 /**
  * Who currently wins the implicit ("first active credentialed row") pick, and why
  * each row cannot. Without this the auto-selection toggle is a leap of faith.

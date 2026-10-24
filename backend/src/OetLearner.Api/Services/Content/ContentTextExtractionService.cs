@@ -50,6 +50,15 @@ public interface IPdfTextExtractor
         var text = await ExtractAsync(pdfStream, ct);
         return string.IsNullOrWhiteSpace(text) ? [] : [text];
     }
+
+    /// <summary>
+    /// <see cref="ExtractAsync"/> for PLATFORM content (an admin-managed paper PDF). It is the only entry that may reuse a
+    /// stored OCR reading of identical bytes: learner and staff documents go through <see cref="ExtractAsync"/> and never
+    /// touch the OCR cache. <paramref name="bypassResultCache"/> demands a fresh reading of a scan. An engine without an
+    /// OCR tier just extracts.
+    /// </summary>
+    Task<string> ExtractPlatformContentAsync(Stream pdfStream, bool bypassResultCache, CancellationToken ct)
+        => ExtractAsync(pdfStream, ct);
 }
 
 /// <summary>No-op default. Replaced at DI time by a PdfPig-backed impl in
@@ -103,7 +112,8 @@ public interface IContentTextExtractionService
     /// whatever is cached, ignoring failure back-off. A cached result is
     /// skipped by the normal pass forever, so a paper ingested before the PDF
     /// engine produced usable text stays permanently unreadable without this.
-    /// A forced extraction that fails keeps the previously cached text.</param>
+    /// A forced extraction that fails keeps the previously cached text. A scanned page is read
+    /// again by the OCR provider instead of being answered from the OCR reading cache.</param>
     Task<int> ExtractForPaperAsync(string paperId, CancellationToken ct, bool force = false);
 
     /// <summary>
@@ -235,7 +245,8 @@ public sealed class ContentTextExtractionService(
                     await using (var s = await storage.OpenReadAsync(asset.MediaAsset.StoragePath, ct))
                     {
                         sizeBytes = s.CanSeek ? s.Length : -1;
-                        text = await extractor.ExtractAsync(s, ct) ?? string.Empty;
+                        // A forced pass is a deliberate re-read, so a scan is read again rather than answered from the OCR cache.
+                        text = await extractor.ExtractPlatformContentAsync(s, force, ct) ?? string.Empty;
                     }
 
                     outcome.Texts[asset.Id] = text;

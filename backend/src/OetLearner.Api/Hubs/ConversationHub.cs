@@ -860,14 +860,25 @@ public partial class ConversationHub(
             .ToListAsync(ct);
         // `interrupted` (learner barged in on the AI partner) is projected so
         // both the reply prompt and the evaluation see it.
-        return JsonSupport.Serialize(turns.Select(t => new
-        {
-            turnNumber = t.TurnNumber,
-            role = t.Role,
-            content = t.Content,
-            audioUrl = t.AudioUrl,
-            interrupted = HasInterruptedFlag(t.AnalysisJson),
-        }));
+        // The model never needs the audio link (about 70 characters a turn); it is dropped only when the owner has moved the
+        // session details into the user message (conversation.prompt_context_placement = user), so the default JSON is unchanged.
+        var withAudioUrl = !OetLearner.Api.Services.TunableConfig.Tunables.ConversationContextInUserMessage;
+        return JsonSupport.Serialize(turns.Select(t => withAudioUrl
+            ? (object)new
+            {
+                turnNumber = t.TurnNumber,
+                role = t.Role,
+                content = t.Content,
+                audioUrl = t.AudioUrl,
+                interrupted = HasInterruptedFlag(t.AnalysisJson),
+            }
+            : new
+            {
+                turnNumber = t.TurnNumber,
+                role = t.Role,
+                content = t.Content,
+                interrupted = HasInterruptedFlag(t.AnalysisJson),
+            }));
     }
 
     /// <summary>Reads the <c>interrupted</c> flag from a turn's

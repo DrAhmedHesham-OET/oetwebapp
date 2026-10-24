@@ -64,8 +64,9 @@ public interface IListeningTtsSynthesisProvider
 {
     /// <summary>Produce 16-bit mono PCM bytes at <see cref="SampleRateHz"/>
     /// for the supplied text. Implementations MUST respect the cancellation
-    /// token and SHOULD avoid throwing for empty input (emit silence instead).</summary>
-    Task<byte[]> SynthesizeAsync(string text, string? speakerHint, CancellationToken ct);
+    /// token and SHOULD avoid throwing for empty input (emit silence instead).
+    /// <paramref name="newTake"/> asks a provider that keeps an audio cache to skip it and make a fresh take.</summary>
+    Task<byte[]> SynthesizeAsync(string text, string? speakerHint, bool newTake, CancellationToken ct);
 
     /// <summary>Sample rate emitted by this provider. Concatenation assumes
     /// a single homogeneous rate per synth pass.</summary>
@@ -91,7 +92,7 @@ public sealed class StubListeningTtsSynthesisProvider : IListeningTtsSynthesisPr
 
     public int SampleRateHz => 16_000;
 
-    public Task<byte[]> SynthesizeAsync(string text, string? speakerHint, CancellationToken ct)
+    public Task<byte[]> SynthesizeAsync(string text, string? speakerHint, bool newTake, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var safeText = text ?? string.Empty;
@@ -115,7 +116,7 @@ public sealed class ConfigurableListeningTtsSynthesisProvider(
     // Both providers emit 16 kHz mono PCM, so the rate is the same whichever is chosen.
     public int SampleRateHz => stub.SampleRateHz;
 
-    public Task<byte[]> SynthesizeAsync(string text, string? speakerHint, CancellationToken ct)
+    public Task<byte[]> SynthesizeAsync(string text, string? speakerHint, bool newTake, CancellationToken ct)
     {
         // Before the tunables, an unset Listening:TtsProvider meant stub in Development; keep that when neither an admin value nor a deployment value is set.
         var definition = Tunables.ListeningTtsProvider.Definition;
@@ -125,8 +126,8 @@ public sealed class ConfigurableListeningTtsSynthesisProvider(
         ListeningTtsProviderPolicy.EnsureAllowedForEnvironment(provider, environment.IsProduction());
         return provider switch
         {
-            "stub" => stub.SynthesizeAsync(text, speakerHint, ct),
-            "elevenlabs" => elevenLabs.SynthesizeAsync(text, speakerHint, ct),
+            "stub" => stub.SynthesizeAsync(text, speakerHint, newTake, ct),
+            "elevenlabs" => elevenLabs.SynthesizeAsync(text, speakerHint, newTake, ct),
             _ => throw new InvalidOperationException($"Listening TTS provider '{provider}' is not registered. Use 'stub' (dev/CI) or 'elevenlabs'."),
         };
     }
@@ -139,6 +140,7 @@ public sealed class ListeningTtsService(
     ILogger<ListeningTtsService> logger) : IListeningTtsService
 {
     private const string OutputRootKey = "listening/tts";
+    private const string SynthesizeAuditAction = "listening.tts.synthesize";
     private const int SilenceBufferSize = 81920;
     private static readonly byte[] SilenceBuffer = new byte[SilenceBufferSize];
 
@@ -162,13 +164,17 @@ public sealed class ListeningTtsService(
                 "Extract has no authored transcript segments — synthesise after authoring is complete.");
         }
 
+        var ordered = segments.OrderBy(s => s.StartMs).ToList();
+        var transcriptSha = TranscriptDigest(ordered);
+        var newTake = await IsRepeatOfLastSynthesisAsync(extractId, transcriptSha, ct);
+
         var sampleRate = provider.SampleRateHz;
         using var stream = new MemoryStream();
         WriteWavHeaderPlaceholder(stream);
 
         int cursorMs = 0;
         long pcmBytes = 0;
-        foreach (var seg in segments.OrderBy(s => s.StartMs))
+        foreach (var seg in ordered)
         {
             if (seg.StartMs < cursorMs)
             {
@@ -181,7 +187,7 @@ public sealed class ListeningTtsService(
                 pcmBytes += await AppendSilenceAsync(stream, seg.StartMs - cursorMs, sampleRate, ct);
                 cursorMs = seg.StartMs;
             }
-            var pcm = await provider.SynthesizeAsync(seg.Text, seg.SpeakerId, ct);
+            var pcm = await provider.SynthesizeAsync(seg.Text, seg.SpeakerId, newTake, ct);
             await stream.WriteAsync(pcm, ct);
             pcmBytes += pcm.Length;
             cursorMs += PcmDurationMs(pcm.Length, sampleRate);
@@ -212,7 +218,7 @@ public sealed class ListeningTtsService(
             OccurredAt = DateTimeOffset.UtcNow,
             ActorId = adminId,
             ActorName = adminId,
-            Action = "listening.tts.synthesize",
+            Action = SynthesizeAuditAction,
             ResourceType = "ListeningExtract",
             ResourceId = extractId,
             Details = JsonSerializer.Serialize(new
@@ -223,6 +229,8 @@ public sealed class ListeningTtsService(
                 durationMs = totalDurationMs,
                 bytes = byteLength,
                 segments = segments.Count,
+                transcriptSha,
+                newTake,
             }),
         });
         await db.SaveChangesAsync(ct);
@@ -239,6 +247,33 @@ public sealed class ListeningTtsService(
     // ─────────────────────────────────────────────────────────────────────
     // Helpers
     // ─────────────────────────────────────────────────────────────────────
+
+    // Synthesising again a transcript nobody edited since the last successful run asks for a fresh take, so the audio cache is
+    // skipped and the new take replaces the stored one. After an edit, segments whose text and settings are unchanged are reused.
+    private async Task<bool> IsRepeatOfLastSynthesisAsync(string extractId, string transcriptSha, CancellationToken ct)
+    {
+        var details = await db.AuditEvents.AsNoTracking()
+            .Where(a => a.ResourceType == "ListeningExtract" && a.ResourceId == extractId && a.Action == SynthesizeAuditAction)
+            .OrderByDescending(a => a.OccurredAt)
+            .Select(a => a.Details)
+            .FirstOrDefaultAsync(ct);
+        if (string.IsNullOrWhiteSpace(details)) return false;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(details);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("transcriptSha", out var last)
+                && string.Equals(last.GetString(), transcriptSha, StringComparison.Ordinal);
+        }
+        catch (JsonException) { return false; }
+    }
+
+    private static string TranscriptDigest(IEnumerable<TranscriptSegment> ordered)
+    {
+        var json = JsonSerializer.Serialize(ordered.Select(s => new { s.StartMs, s.EndMs, s.SpeakerId, s.Text }));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
+    }
 
     internal static List<TranscriptSegment> ParseSegments(string? json)
     {

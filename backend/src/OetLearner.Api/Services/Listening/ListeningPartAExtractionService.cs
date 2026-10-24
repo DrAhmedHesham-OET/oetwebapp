@@ -201,10 +201,13 @@ public sealed class ListeningPartAExtractionService(
         byte[] questionBytes, byte[] answerBytes,
         DirectAiOperationLease lease, CancellationToken ct)
     {
+        // The paper PDFs are platform content: an unchanged PDF read before is answered from the OCR cache.
         var questionMarkdown = await ocr.OcrToMarkdownAsync(
-            questionBytes, questionPaper.MediaAsset!.MimeType, AiFeatureCodes.OcrListeningPartA, adminId, ct);
+            questionBytes, questionPaper.MediaAsset!.MimeType, AiFeatureCodes.OcrListeningPartA, adminId, ct,
+            allowResultCache: true);
         var answerMarkdown = await ocr.OcrToMarkdownAsync(
-            answerBytes, answerKey.MediaAsset!.MimeType, AiFeatureCodes.OcrListeningPartA, adminId, ct);
+            answerBytes, answerKey.MediaAsset!.MimeType, AiFeatureCodes.OcrListeningPartA, adminId, ct,
+            allowResultCache: true);
 
         var manifestJson = await CallClaudeManifestAsync(questionMarkdown, answerMarkdown, adminId, lease, ct);
 
@@ -351,11 +354,12 @@ public sealed class ListeningPartAExtractionService(
         DirectAiOperationLease lease, CancellationToken ct)
     {
         var questionMarkdown = await ocr.OcrToMarkdownAsync(
-            questionBytes, questionMime, AiFeatureCodes.OcrListeningPartA, adminId, ct);
+            questionBytes, questionMime, AiFeatureCodes.OcrListeningPartA, adminId, ct,
+            allowResultCache: true);
         // Answer key is optional for ad-hoc import: without it the operator fills
         // the answer key by hand (the validator flags the missing answers).
         var answerMarkdown = answerBytes is { Length: > 0 }
-            ? await ocr.OcrToMarkdownAsync(answerBytes, answerMime ?? questionMime, AiFeatureCodes.OcrListeningPartA, adminId, ct)
+            ? await ocr.OcrToMarkdownAsync(answerBytes, answerMime ?? questionMime, AiFeatureCodes.OcrListeningPartA, adminId, ct, allowResultCache: true)
             : "(No separate answer key supplied. Leave correctAnswer empty where the answer is unknown.)";
 
         var manifestJson = await CallClaudeManifestAsync(questionMarkdown, answerMarkdown, adminId, lease, ct);

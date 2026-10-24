@@ -198,7 +198,10 @@ public sealed class ListeningScriptRepairService(
             {
                 // A non-null user id makes the OCR call a distinct operation: the same scanned bytes may already have
                 // been recorded by an earlier attempt, and an identical operation would be refused as a duplicate.
-                var result = await pageExtractor.ExtractPagesDetailedAsync(stream, null, ActorId, ct);
+                // The bypass is the point of a repair attempt: the earlier read may be the garbled one, so it is never
+                // answered from the OCR cache; a non-empty new reading replaces the stored one.
+                var result = await pageExtractor.ExtractPagesDetailedAsync(
+                    stream, null, ActorId, ct, allowResultCache: true, bypassResultCache: true);
                 after = string.Join(
                     "\n\n",
                     result.Pages.Select(page => page.Text).Where(text => !string.IsNullOrWhiteSpace(text)));
