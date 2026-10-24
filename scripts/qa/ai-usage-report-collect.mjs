@@ -74,8 +74,8 @@ await get('readingOps', '/v1/admin/ai/usage?featureCode=reading.reasoning&pageSi
 
 // Per-provider, per-day (UTC day key) aggregates by feature / model / outcome, paged read-only from the usage ledger.
 out.aggregates = {};
-const AGG = (process.env.AGG_PROVIDERS || 'openai-platform,writing-claude-sub,writing-claude-sub-2,gemini-text,whisper-asr,openai-audio,opencode').split(',');
-const DAYS = (process.env.AGG_DAYS || '2026-10-22,2026-10-23,2026-10-24').split(',');
+const AGG = (process.env.AGG_PROVIDERS || 'writing-codex-sub,writing-codex-sub-2,writing-codex-sub-3,anthropic').split(',');
+const DAYS = (process.env.AGG_DAYS || '2026-10-21,2026-10-22,2026-10-23,2026-10-24').split(',');
 for (const p of AGG) {
   for (const day of DAYS) {
     const by = {};
@@ -101,6 +101,12 @@ for (const p of AGG) {
     }
     out.aggregates[`${p}|${day}`] = { by, perFeatureMaxPerUser };
   }
+}
+
+out.latest = {};
+for (const p of ['openai-platform', 'voyage', 'writing-claude-sub', 'writing-claude-sub-2']) {
+  const r = await call(`/v1/admin/ai/usage?providerId=${p}&pageSize=3`);
+  out.latest[p] = (r.data?.rows ?? []).map((x) => ({ at: x.createdAt, feature: x.featureCode, model: x.model, outcome: x.outcome }));
 }
 
 if (process.env.TEST_ANTHROPIC_MODEL) {
