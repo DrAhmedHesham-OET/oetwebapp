@@ -72,6 +72,37 @@ for (const f of ['writing.review', 'speaking.review', 'writing.grade', 'speaking
 }
 await get('readingOps', '/v1/admin/ai/usage?featureCode=reading.reasoning&pageSize=200');
 
+// Per-provider, per-day (UTC day key) aggregates by feature / model / outcome, paged read-only from the usage ledger.
+out.aggregates = {};
+const AGG = (process.env.AGG_PROVIDERS || 'openai-platform,writing-claude-sub,writing-claude-sub-2,gemini-text,whisper-asr,openai-audio,opencode').split(',');
+const DAYS = (process.env.AGG_DAYS || '2026-10-22,2026-10-23,2026-10-24').split(',');
+for (const p of AGG) {
+  for (const day of DAYS) {
+    const by = {};
+    const users = {};
+    for (let page = 1; page <= 20; page++) {
+      const r = await call(`/v1/admin/ai/usage?providerId=${p}&periodDayKey=${day}&pageSize=500&page=${page}`);
+      const rows = r.ok ? (r.data?.rows ?? []) : [];
+      for (const x of rows) {
+        const k = `${x.featureCode}|${x.model}|${x.outcome}|${x.errorCode ?? ''}`;
+        const b = (by[k] ??= { calls: 0, cost: 0, inTok: 0, outTok: 0, lat: 0, retries: 0, nullUser: 0 });
+        b.calls++; b.cost += x.costEstimateUsd ?? 0; b.inTok += x.promptTokens ?? 0; b.outTok += x.completionTokens ?? 0;
+        b.lat += x.latencyMs ?? 0; b.retries += x.retryCount ?? 0; if (!x.userId) b.nullUser++;
+        const uk = `${x.featureCode}|${x.userId ?? 'none'}`;
+        users[uk] = (users[uk] ?? 0) + 1;
+      }
+      if (rows.length < 500) break;
+    }
+    const perFeatureMaxPerUser = {};
+    for (const [uk, n] of Object.entries(users)) {
+      const f = uk.split('|')[0];
+      const e = (perFeatureMaxPerUser[f] ??= { users: 0, maxCallsOneUser: 0 });
+      e.users++; e.maxCallsOneUser = Math.max(e.maxCallsOneUser, n);
+    }
+    out.aggregates[`${p}|${day}`] = { by, perFeatureMaxPerUser };
+  }
+}
+
 if (process.env.TEST_ANTHROPIC_MODEL) {
   out.reads.anthropicModelTest = {
     path: 'POST /v1/admin/ai/providers/anthropic/test-model',
