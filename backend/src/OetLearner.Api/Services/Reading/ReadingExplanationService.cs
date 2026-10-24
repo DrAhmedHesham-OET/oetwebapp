@@ -62,7 +62,8 @@ public sealed class ReadingExplanationService(
 {
     // v2: trapName vocabulary is now the canonical ReadingDistractorCategory names. The version is part of
     // both cache keys, so explanations cached under the old v1 vocabulary are never served again.
-    private const string PromptTemplateId = "reading.explanation.v2";
+    // v3: the shared key now also carries the correct answer, stem, options and rulebook version, so rows stored under v2 stop matching.
+    private const string PromptTemplateId = "reading.explanation.v3";
     private const string Module = "reading";
 
     // Key variant for the learner's own copy of a Jev-held explanation. It must NOT share the normal key:
@@ -130,13 +131,14 @@ public sealed class ReadingExplanationService(
         }
 
         string? cacheKey = null;
-        if (explanationCache is not null)
+        if (explanationCache is not null && CurrentRulebookVersion() is { } rulebookVersion)
         {
-            // The shared key has no prompt-version slot, so the template id rides in extraEvidence.
             cacheKey = explanationCache.BuildCacheKey(
                 Module, question.Id, questionVersion: null,
-                normalizedSelectedAnswer: wrongOption, language,
-                approvedRationale, sourceSentence, extraEvidence: PromptTemplateId + "\n" + sourcePassage);
+                selectedAnswer: wrongOption, correctAnswer,
+                question.Stem, question.OptionsJson,
+                language, PromptTemplateId, rulebookVersion,
+                approvedRationale, sourceSentence, extraEvidence: sourcePassage);
 
             var cached = await TryReadCacheAsync(cacheKey, language, ct);
             if (cached is not null) return cached with { Cached = true };
@@ -206,6 +208,14 @@ public sealed class ReadingExplanationService(
             "ReadingExplanationService — Jev advisory held question '{QuestionId}' out of the shared explanation caches (relation={Relation}, evidenceConfidence={EvidenceConfidence}, taskRelevance={TaskRelevance}, safetyConcern={SafetyConcern}); served to this learner only, kept for their re-view inside the AI replay window.",
             questionId, advisory.EvidenceRelation, advisory.EvidenceConfidence, advisory.TaskRelevanceProbability, advisory.SafetyConcernProbability);
         return true;
+    }
+
+    // Part of the shared cache key. Null when the rulebook cannot be read: the shared cache is then skipped
+    // for this call, and the gateway call refuses the request the same way it always did.
+    private string? CurrentRulebookVersion()
+    {
+        try { return rulebookLoader.Load(RuleKind.Reading, ExamProfession.Medicine).Version; }
+        catch (Exception) { return null; }
     }
 
     private static bool TryDeserializeExplanation(string json, string language, out ExplanationDto? dto)

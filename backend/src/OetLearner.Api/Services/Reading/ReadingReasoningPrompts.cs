@@ -79,11 +79,56 @@ public static class ReadingReasoningPrompts
 
     public static string BuildGenerationPrompt(ReadingReasoningBrief brief, string sourceText, string? retryHint)
     {
+        // shared_first (admin switch, off by default) puts the exam text in front of the question so a provider that remembers
+        // the unchanged start of a request can reuse it across the questions of a part. The question block itself is unchanged.
+        var sharedFirst = Tunables.ReadingReasoningPromptSharedFirst;
         var sb = new StringBuilder();
         sb.AppendLine("You are preparing the \"Source Evidence & Reasoning\" panel an OET Reading candidate reads after finishing a practice paper.");
         sb.AppendLine("The approved answer below is FIXED and correct. Do not question, change or hedge it: reason about it.");
-        sb.AppendLine("Use ONLY the exam text supplied at the end. Never use outside knowledge and never invent wording.");
+        sb.AppendLine(sharedFirst
+            ? "Use ONLY the exam text supplied below, before the question. Never use outside knowledge and never invent wording."
+            : "Use ONLY the exam text supplied at the end. Never use outside knowledge and never invent wording.");
         sb.AppendLine();
+        if (sharedFirst)
+        {
+            AppendExamText(sb, brief, sourceText);
+            AppendQuestionBlock(sb, brief);
+        }
+        else
+        {
+            AppendQuestionBlock(sb, brief);
+            AppendExamText(sb, brief, sourceText);
+        }
+
+        sb.AppendLine("Reply with ONE JSON object and nothing else, with exactly these fields:");
+        sb.AppendLine("{");
+        sb.AppendLine("  \"sourceReference\": \"where in the exam text the evidence is, e.g. 'Text C', 'Extract 3', 'Text 1, paragraph 4'\",");
+        sb.AppendLine("  \"sourceEvidence\": \"the exact words from the exam text that support the approved answer, copied character for character; if you need two separate stretches join them with ' … '; 8 to 60 words in total\",");
+        sb.AppendLine("  \"meaning\": \"one or two plain-English sentences: what the writer means in context\",");
+        sb.AppendLine("  \"whyCorrect\": \"two or three sentences: how that meaning establishes the approved answer, naming the wording of the question or option it matches\",");
+        sb.AppendLine("  \"whyNotOthers\": \"one or two sentences on the most tempting wrong option and why the text rules it out; an empty string when there is none or the question is not multiple choice\"");
+        sb.AppendLine("}");
+        sb.AppendLine();
+        sb.AppendLine("Rules:");
+        sb.AppendLine("- Quote only wording that appears in the exam text above. Keep every word and punctuation mark as printed; do not shorten it inside a sentence or reword it.");
+        sb.AppendLine("- The PDF text layer sometimes runs words together (\"thepharmacological\") or spaces letters apart (\"T r ea tmen t\"). Write the quotation as it should read, with normal spacing: the check compares letters and digits only, so correct spacing is always accepted.");
+        sb.AppendLine("- Write plain prose for a candidate. Do not cite rule ids (such as R05.1), do not add labels like 'advisory' or 'AI-generated', and do not mention page numbers.");
+        sb.AppendLine("- Never write 'printed key', 'answer key' or 'official key', and never refer to a key. Never mention AI or a model, an extraction, a text layer or OCR.");
+        sb.AppendLine("- If the exam text above does not contain the passage this question relies on, do not explain the problem and do not guess: reply with exactly {\"insufficientText\": true}.");
+        sb.AppendLine("- Never give the answer letter or the answer word as the whole explanation.");
+        sb.AppendLine("- Plain, confident British English a candidate can learn from. No filler such as 'because this is in the text'.");
+        if (!string.IsNullOrWhiteSpace(retryHint))
+        {
+            sb.AppendLine();
+            sb.AppendLine($"A previous draft was rejected: {retryHint} Correct that problem.");
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>The question, its options, the approved answer, the authored hints and the part guidance, each followed by a blank line.</summary>
+    private static void AppendQuestionBlock(StringBuilder sb, ReadingReasoningBrief brief)
+    {
         sb.AppendLine($"PART {brief.PartCode}, QUESTION {brief.QuestionNumber} ({brief.QuestionType})");
         sb.AppendLine($"QUESTION: {brief.Stem}");
         if (brief.Options.Count > 0)
@@ -113,35 +158,16 @@ public static class ReadingReasoningPrompts
         sb.AppendLine();
         sb.AppendLine(PartGuidance(brief));
         sb.AppendLine();
+    }
+
+    /// <summary>The paper's own text for the part, fenced, followed by a blank line. Identical for every question of the part.</summary>
+    private static void AppendExamText(StringBuilder sb, ReadingReasoningBrief brief, string sourceText)
+    {
         sb.AppendLine($"EXAM TEXT (Part {brief.PartCode} question paper, extracted from the PDF; columns may be interleaved and line breaks may be wrong):");
         sb.AppendLine("<<<");
         sb.AppendLine(Trim(sourceText, MaxSourceCharacters));
         sb.AppendLine(">>>");
         sb.AppendLine();
-        sb.AppendLine("Reply with ONE JSON object and nothing else, with exactly these fields:");
-        sb.AppendLine("{");
-        sb.AppendLine("  \"sourceReference\": \"where in the exam text the evidence is, e.g. 'Text C', 'Extract 3', 'Text 1, paragraph 4'\",");
-        sb.AppendLine("  \"sourceEvidence\": \"the exact words from the exam text that support the approved answer, copied character for character; if you need two separate stretches join them with ' … '; 8 to 60 words in total\",");
-        sb.AppendLine("  \"meaning\": \"one or two plain-English sentences: what the writer means in context\",");
-        sb.AppendLine("  \"whyCorrect\": \"two or three sentences: how that meaning establishes the approved answer, naming the wording of the question or option it matches\",");
-        sb.AppendLine("  \"whyNotOthers\": \"one or two sentences on the most tempting wrong option and why the text rules it out; an empty string when there is none or the question is not multiple choice\"");
-        sb.AppendLine("}");
-        sb.AppendLine();
-        sb.AppendLine("Rules:");
-        sb.AppendLine("- Quote only wording that appears in the exam text above. Keep every word and punctuation mark as printed; do not shorten it inside a sentence or reword it.");
-        sb.AppendLine("- The PDF text layer sometimes runs words together (\"thepharmacological\") or spaces letters apart (\"T r ea tmen t\"). Write the quotation as it should read, with normal spacing: the check compares letters and digits only, so correct spacing is always accepted.");
-        sb.AppendLine("- Write plain prose for a candidate. Do not cite rule ids (such as R05.1), do not add labels like 'advisory' or 'AI-generated', and do not mention page numbers.");
-        sb.AppendLine("- Never write 'printed key', 'answer key' or 'official key', and never refer to a key. Never mention AI or a model, an extraction, a text layer or OCR.");
-        sb.AppendLine("- If the exam text above does not contain the passage this question relies on, do not explain the problem and do not guess: reply with exactly {\"insufficientText\": true}.");
-        sb.AppendLine("- Never give the answer letter or the answer word as the whole explanation.");
-        sb.AppendLine("- Plain, confident British English a candidate can learn from. No filler such as 'because this is in the text'.");
-        if (!string.IsNullOrWhiteSpace(retryHint))
-        {
-            sb.AppendLine();
-            sb.AppendLine($"A previous draft was rejected: {retryHint} Correct that problem.");
-        }
-
-        return sb.ToString();
     }
 
     public static string BuildSupportPrompt(ReadingReasoningBrief brief, ReadingReasoningDraft draft)

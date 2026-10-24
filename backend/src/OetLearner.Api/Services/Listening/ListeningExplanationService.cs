@@ -44,10 +44,12 @@ public sealed class ListeningExplanationService(
     IAiGatewayService gateway,
     ILogger<ListeningExplanationService>? logger = null,
     IAiExplanationCacheService? explanationCache = null,
-    IAiResultCacheService? resultCache = null)
+    IAiResultCacheService? resultCache = null,
+    IRulebookLoader? rulebookLoader = null)
     : IListeningExplanationService
 {
-    private const string PromptTemplateId = "listening.explanation.v1";
+    // v2: the shared cache key now also carries the correct answer, stem, options and rulebook version, so rows stored under v1 stop matching.
+    private const string PromptTemplateId = "listening.explanation.v2";
     private const string Module = "listening";
 
     // Key variant for the learner's own copy of a Jev-held explanation. It must NOT share the normal key:
@@ -179,11 +181,14 @@ public sealed class ListeningExplanationService(
         }
 
         string? cacheKey = null;
-        if (explanationCache is not null)
+        if (explanationCache is not null && CurrentRulebookVersion() is { } rulebookVersion)
         {
             cacheKey = explanationCache.BuildCacheKey(
                 Module, question.Id, question.Version,
-                normalizedSelectedAnswer: storedAnswer, lang,
+                selectedAnswer: storedAnswer, correctAnswer,
+                question.Stem,
+                JsonSerializer.Serialize(question.Options.OrderBy(o => o.DisplayOrder).Select(o => new { o.OptionKey, o.Text })),
+                lang, PromptTemplateId, rulebookVersion,
                 approvedRationale.RationaleText, approvedRationale.SourceSentence,
                 extraEvidence: transcriptEvidence);
 
@@ -296,6 +301,14 @@ public sealed class ListeningExplanationService(
             "ListeningExplanationService — Jev advisory held question '{QuestionId}' out of the shared explanation caches (relation={Relation}, evidenceConfidence={EvidenceConfidence}, taskRelevance={TaskRelevance}, safetyConcern={SafetyConcern}); served to this learner only, kept for their re-view inside the AI replay window.",
             questionId, advisory.EvidenceRelation, advisory.EvidenceConfidence, advisory.TaskRelevanceProbability, advisory.SafetyConcernProbability);
         return true;
+    }
+
+    // Part of the shared cache key. Null when the rulebook cannot be read (or no loader is wired): the shared
+    // cache is then skipped for this call.
+    private string? CurrentRulebookVersion()
+    {
+        try { return rulebookLoader?.Load(RuleKind.Listening, ExamProfession.Medicine).Version; }
+        catch (Exception) { return null; }
     }
 
     private static bool TryDeserializeExplanation(string json, string lang, out ListeningExplanationDto? dto)

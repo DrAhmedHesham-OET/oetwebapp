@@ -318,7 +318,7 @@ Scoring rules:
                 assessmentContext), ct);
         }
 
-        var userInput = BuildUserInput(card, script, transcript, cardTypeRow, audio);
+        var userInput = BuildUserInput(card, script, transcript, cardTypeRow, audio, out var stableHeadChars);
 
         // ── Jev readiness (advisory, flag-gated, fail-soft, <= 3 s) ──
         // Strictly BEFORE the grade chain and sequential with it (the scoped DbContext is not
@@ -352,7 +352,8 @@ Scoring rules:
             TranscriptText: ExtractTranscriptText(SpeakingTranscriptEvidence.StripConnectivityChatter(transcript.SegmentsJson)),
             FreeSampleGrant: gradeGrant,
             Context: assessmentContext,
-            Audio: audio), ct);
+            Audio: audio,
+            UserCachePrefixChars: stableHeadChars), ct);
         var rubricScores = outcome.Scores;
         var scaled = outcome.ReportedScaled;
         var readinessBand = outcome.ReadinessBand;
@@ -485,6 +486,8 @@ Scoring rules:
     /// <param name="UserInput">The full user message: template, card(s), transcript(s) and acoustic evidence.</param>
     /// <param name="TranscriptText">The transcript text the grader's verbatim quotes are checked against.</param>
     /// <param name="Audio">The acoustic evidence the grader was given; null = the audio stage did not run.</param>
+    /// <param name="UserCachePrefixChars">How many leading characters of <paramref name="UserInput"/> are identical for every candidate on the
+    /// same card (a prompt-cache hint, see <see cref="AiGatewayRequest.UserCachePrefixChars"/>); null for a combined or harness run.</param>
     internal sealed record SpeakingGradeInput(
         string LogKey,
         string? UserId,
@@ -494,7 +497,8 @@ Scoring rules:
         string TranscriptText,
         bool FreeSampleGrant,
         AiAssessmentContext Context,
-        SpeakingAudioEvidence? Audio);
+        SpeakingAudioEvidence? Audio,
+        int? UserCachePrefixChars = null);
 
     /// <summary>A graded performance, ready to persist or to report. <c>RationalesPayload</c> is the JSON object a
     /// card row stores in <c>PerCriterionRationalesJson</c>: the criterion rationales, the acoustic evidence and the
@@ -531,6 +535,7 @@ Scoring rules:
             {
                 Prompt = input.Prompt,
                 UserInput = input.UserInput,
+                UserCachePrefixChars = input.UserCachePrefixChars,
                 Model = string.Empty,
                 Temperature = OetLearner.Api.Services.TunableConfig.Tunables.SpeakingGradeTemperature.Value,
                 MaxTokens = OetLearner.Api.Services.TunableConfig.Tunables.SpeakingGradeMaxTokens.Value,
@@ -879,11 +884,23 @@ Scoring rules:
         SpeakingTranscript transcript,
         SpeakingCardType? cardType,
         SpeakingAudioEvidence? audio = null)
+        => BuildUserInput(card, script, transcript, cardType, audio, out _);
+
+    // stableHeadChars: the length of the part that is the same for every candidate on this card (the template, the hidden card
+    // type, the card and the hidden patient script). The evidence note and the transcript come after it.
+    private static string BuildUserInput(
+        RolePlayCard card,
+        InterlocutorScript? script,
+        SpeakingTranscript transcript,
+        SpeakingCardType? cardType,
+        SpeakingAudioEvidence? audio,
+        out int stableHeadChars)
     {
         var sb = new StringBuilder();
         sb.AppendLine(PROMPT_TEMPLATE_V4);
         sb.AppendLine();
         AppendCardSections(sb, card, script, cardType);
+        stableHeadChars = sb.Length;
         AppendEvidenceNote(sb, IsLiveVoiceTranscript(transcript), plural: false, audio);
         AppendTranscriptSections(sb, transcript, string.Empty);
         sb.AppendLine("Now produce the strict JSON object specified above.");

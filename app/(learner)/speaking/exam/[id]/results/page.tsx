@@ -103,7 +103,7 @@ export default function SpeakingExamResultsPage() {
   const [retryingCombined, setRetryingCombined] = useState(false);
   const [combinedRetryError, setCombinedRetryError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (poll = false) => {
     if (!examId) return;
     try {
       const r = await getSpeakingExamResults(examId);
@@ -124,6 +124,11 @@ export default function SpeakingExamResultsPage() {
             requestedCardAssessmentsRef.current.add(card.sessionId);
             void runAiAssessment(card.sessionId).catch(() => undefined);
           }
+          // A poll of a card still being graded asks only the lean status above: it has no report yet, and its
+          // transcript only shows inside one. The full set is loaded once the status moves on.
+          if (poll && gradingStatus?.assessmentState === 'processing') {
+            return { sessionId: card.sessionId, assessment: null, transcript: undefined, gradingStatus, usesV11 };
+          }
           const [assessment, transcriptResponse] = await Promise.all([
             usesV11 ? getSpeakingSimulationV11Assessment(card.sessionId).catch(() => null) : null,
             getSpeakingSessionTranscript(card.sessionId).catch(() => null),
@@ -143,18 +148,22 @@ export default function SpeakingExamResultsPage() {
       for (const item of cardDetails) {
         if (!item) continue;
         if (item.assessment) nextCards[item.sessionId] = item.assessment;
-        nextTranscripts[item.sessionId] = item.transcript;
+        if (item.transcript !== undefined) nextTranscripts[item.sessionId] = item.transcript;
         nextStatus[item.sessionId] = item.gradingStatus;
       }
       setCardStatus(nextStatus);
       setV11Cards(nextCards);
-      setV11Transcripts(nextTranscripts);
+      setV11Transcripts((current) => ({ ...current, ...nextTranscripts }));
 
       const anyV11 = cardDetails.some((item) => item?.usesV11);
       let combined = anyV11 ? await getSpeakingSimulationV11CombinedAssessment(examId).catch(() => null) : null;
       const completeCards = Object.values(nextCards).filter((item) => item.status === 'Complete');
       if (!combined && canAssessV11 && completeCards.length === 2 && !requestedCombinedRef.current) {
-        const assessedCombined = await runSpeakingSimulationV11CombinedAssessment(examId).catch(() => null);
+        const assessedCombined = await runSpeakingSimulationV11CombinedAssessment(examId).catch((err: unknown) => {
+          // 409 = this report is retired; asking again on every poll would only answer 409 again.
+          if (err instanceof ApiError && err.status === 409) requestedCombinedRef.current = true;
+          return null;
+        });
         if (assessedCombined) {
           requestedCombinedRef.current = true;
           combined = assessedCombined;
@@ -184,7 +193,7 @@ export default function SpeakingExamResultsPage() {
     if (done || notCompleted || pollCapped) return;
     const timer = window.setTimeout(() => {
       setPollCount((count) => count + 1);
-      void refresh();
+      void refresh(true);
     }, POLL_INTERVAL_MS);
     return () => window.clearTimeout(timer);
   }, [done, notCompleted, pollCapped, pollCount, refresh]);

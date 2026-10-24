@@ -14,7 +14,7 @@ public sealed partial class AiMonitoringService
     private const string CacheAttributionSubscription = "subscription";
     private const string CacheAttributionOther = "other";
 
-    // The prompt-cache lifetime the platform requests: 5 minutes (the 1-hour lifetime is not used this round).
+    // The default prompt-cache lifetime the platform requests: 5 minutes (a feature on the admin 1-hour list asks for 1 hour).
     private const long CacheCadenceBucketSeconds = 300;
 
     private sealed record CadenceRow(string FeatureCode, string? Model, string Hash, DateTimeOffset At);
@@ -39,6 +39,8 @@ public sealed partial class AiMonitoringService
                 Calls = (long)g.Count(),
                 Uncached = g.Sum(x => (long)x.PromptTokens),
                 Write = g.Sum(x => (long)(x.CacheWriteTokens ?? 0)),
+                // Writes of calls recorded as 1-hour writes (billed class ends _1h): priced above the 5-minute write in the saving.
+                Write1h = g.Sum(x => x.BilledTokenClass != null && x.BilledTokenClass.Contains("1h") ? (long)(x.CacheWriteTokens ?? 0) : 0L),
                 Read = g.Sum(x => (long)(x.CacheReadTokens ?? 0)),
                 Hashed = (long)g.Count(x => x.SystemPromptHash != null && x.UserPromptHash != null),
                 Prefixes = g.Select(x => x.SystemPromptHash).Distinct().Count(),
@@ -77,7 +79,7 @@ public sealed partial class AiMonitoringService
         var lines = groups
             .Where(x => x.Write + x.Read > 0 || x.ProviderId == AiPipelineDefaults.ClaudeApiProvider)
             .Select(x => CacheLineOf(
-                x.FeatureCode, x.ProviderId, x.Model, x.Calls, x.Uncached, x.Write, x.Read, x.Prefixes,
+                x.FeatureCode, x.ProviderId, x.Model, x.Calls, x.Uncached, x.Write, x.Write1h, x.Read, x.Prefixes,
                 cadence.TryGetValue((x.FeatureCode, x.Model), out var perPrefix) ? perPrefix : (double?)null))
             .OrderBy(l => l.Attribution == CacheAttributionPaidApi ? 0 : 1)
             .ThenByDescending(l => l.CacheReadTokens + l.CacheWriteTokens)
@@ -140,14 +142,14 @@ public sealed partial class AiMonitoringService
             [
                 "Successful calls only. Refused, failed and cancelled calls report no cache tokens.",
                 "Prompt-cache figures are attributable only on the paid Anthropic API. Claude Max and Codex subscription routes report the command-line tool's own prompt, so they are shown for information and left out of the saving and the writes-without-reads flag.",
-                $"Saving is priced from the model rate card (verified {AiModelRateCard.VerifiedOn}) as cache-read tokens times (input price minus cache-read price), minus cache-write tokens times the write premium. An estimate, not a charge.",
+                $"Saving is priced from the model rate card (verified {AiModelRateCard.VerifiedOn}) as cache-read tokens times (input price minus cache-read price), minus cache-write tokens times the write premium (1-hour writes at the 1-hour write price). An estimate, not a charge.",
                 "Result-cache savings are an estimate, not a charge: times served multiplied by the median cost of that feature's paid calls in the window. Counts are lifetime for each stored result served in the window, so a short window can over-count.",
             ]);
     }
 
     private static CacheEffectivenessLine CacheLineOf(
         string featureCode, string providerId, string? model, long calls,
-        long uncached, long write, long read, int prefixes, double? callsPerPrefix)
+        long uncached, long write, long write1h, long read, int prefixes, double? callsPerPrefix)
     {
         var attribution = providerId == AiPipelineDefaults.ClaudeApiProvider ? CacheAttributionPaidApi
             : SubscriptionAccountGroups.GroupOf(providerId) is not null ? CacheAttributionSubscription
@@ -157,8 +159,11 @@ public sealed partial class AiMonitoringService
         decimal? saving = null;
         if (attributable && AiModelRateCard.TryGet(model, out var rate))
         {
+            // A 1-hour write costs the input price times the admin multiplier, not the 5-minute write price.
             saving = Math.Round(
-                (read * (rate.InputPer1k - rate.CacheReadPer1k) - write * (rate.CacheWritePer1k - rate.InputPer1k)) / 1000m, 4);
+                (read * (rate.InputPer1k - rate.CacheReadPer1k)
+                    - (write - write1h) * (rate.CacheWritePer1k - rate.InputPer1k)
+                    - write1h * rate.InputPer1k * (AiUsageLedger.LongWriteMultiplier - 1m)) / 1000m, 4);
         }
 
         string? note = attribution switch
@@ -167,6 +172,7 @@ public sealed partial class AiMonitoringService
             CacheAttributionOther => "No rate card for this route, so no saving is estimated.",
             _ when write + read == 0 => "Calls reached the paid API but no cache tokens were reported, so nothing was cached.",
             _ when saving is null => "No rate card entry for this model, so no saving is estimated.",
+            _ when write1h > 0 => "Includes 1-hour cache writes, priced at the 1-hour write price. They pay off only when reads follow over the hour, so judge this line over a window of several hours, not minutes.",
             _ => null,
         };
 

@@ -258,7 +258,9 @@ public class ConversationService(
             return new { sessionId, state = session.State, ready = false,
                 message = session.State == "evaluating"
                     ? "Evaluation is in progress. Please check back shortly."
-                    : "Session has not been completed yet." };
+                    : session.State == "failed"
+                        ? "We couldn't finish your evaluation. Please try again."
+                        : "Session has not been completed yet." };
 
         var evaluation = await db.ConversationEvaluations.AsNoTracking()
             .FirstOrDefaultAsync(e => e.SessionId == sessionId, ct);

@@ -251,7 +251,11 @@ public sealed class ConversationAiOrchestrator(
                     criteria.Add(new ConversationAiCriterion(id, Math.Clamp(score, 0, 6), evidence, quotes));
                 }
             }
-            foreach (var need in new[] { "intelligibility", "fluency", "appropriateness", "grammar_expression" })
+            var requiredCriteria = new[] { "intelligibility", "fluency", "appropriateness", "grammar_expression" };
+            // A reply that scored none of the four criteria (refusal, empty or wrong-shape JSON) is not an evaluation.
+            if (!criteria.Any(x => requiredCriteria.Contains(x.Id, StringComparer.OrdinalIgnoreCase)))
+                throw new FormatException("The evaluation reply contained no criterion scores.");
+            foreach (var need in requiredCriteria)
                 if (!criteria.Any(x => string.Equals(x.Id, need, StringComparison.OrdinalIgnoreCase)))
                     criteria.Add(new ConversationAiCriterion(need, 0, "no evidence", Array.Empty<string>()));
 
@@ -284,20 +288,9 @@ public sealed class ConversationAiOrchestrator(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Failed to parse evaluation; returning minimum.");
-            return new ConversationAiEvaluation(
-                new[]
-                {
-                    new ConversationAiCriterion("intelligibility", 0, "parse error", Array.Empty<string>()),
-                    new ConversationAiCriterion("fluency", 0, "parse error", Array.Empty<string>()),
-                    new ConversationAiCriterion("appropriateness", 0, "parse error", Array.Empty<string>()),
-                    new ConversationAiCriterion("grammar_expression", 0, "parse error", Array.Empty<string>()),
-                },
-                Array.Empty<ConversationAiAnnotation>(),
-                Array.Empty<string>(),
-                new[] { "AI evaluator could not parse the response. Please try again." },
-                Array.Empty<string>(), Array.Empty<string>(),
-                "AI-generated — parse error, scores set to 0.", rulebookVersion);
+            // Never a stub with invented zero scores: the failure goes to the background job, whose bounded retry re-asks.
+            logger.LogWarning(ex, "Failed to parse the conversation evaluation reply; the job will be retried.");
+            throw new InvalidOperationException("The conversation evaluation reply could not be read.", ex);
         }
     }
 

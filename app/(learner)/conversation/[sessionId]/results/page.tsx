@@ -17,7 +17,7 @@ import { Card } from '@/components/ui/card';
 import { CountUp } from '@/components/ui/count-up';
 import { ProgressBar } from '@/components/ui/progress';
 import { analytics } from '@/lib/analytics';
-import { downloadConversationTranscript, getConversationEvaluation } from '@/lib/api';
+import { completeConversation, downloadConversationTranscript, getConversationEvaluation } from '@/lib/api';
 import { resolveApiMediaUrl } from '@/lib/media-url';
 import type { ConversationEvaluationResponse } from '@/lib/types/conversation';
 import {
@@ -45,6 +45,8 @@ export default function ConversationResultsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState<'txt' | 'pdf' | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -66,7 +68,22 @@ export default function ConversationResultsPage() {
     };
     poll();
     return () => { cancelled = true; };
-  }, [sessionId]);
+  }, [sessionId, reloadKey]);
+
+  // After the evaluation gave up (state 'failed') the same endpoint that closed the session queues it again.
+  const handleRetry = async () => {
+    setRetrying(true);
+    try {
+      await completeConversation(sessionId);
+      setEvaluation(null);
+      setLoading(true);
+      setReloadKey((key) => key + 1);
+    } catch {
+      setError('Could not restart the evaluation. Please try again in a moment.');
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   const formatDuration = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`);
 
@@ -102,6 +119,23 @@ export default function ConversationResultsPage() {
 
   if (error) {
     return <InlineAlert variant="error">{error}</InlineAlert>;
+  }
+
+  if (evaluation && !evaluation.ready && evaluation.state === 'failed') {
+    return (
+      <MotionSection>
+        <Card padding="lg" role="status" className="flex flex-col items-center py-12 text-center sm:py-16">
+          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-warning/10">
+            <AlertTriangle className="h-8 w-8 text-warning-strong" aria-hidden />
+          </div>
+          <h1 className="mb-2 text-xl font-bold text-navy">We couldn&apos;t finish your evaluation</h1>
+          <p className="mb-6 max-w-sm text-sm text-muted">Your conversation is saved. Please try again.</p>
+          <Button variant="primary" onClick={() => void handleRetry()} disabled={retrying}>
+            {retrying ? 'Restarting…' : 'Try again'}
+          </Button>
+        </Card>
+      </MotionSection>
+    );
   }
 
   if (evaluation && !evaluation.ready) {

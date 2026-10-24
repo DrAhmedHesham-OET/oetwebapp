@@ -37,12 +37,20 @@ public sealed record ReadingReasoningRunOptions(
     string? Model = null,
     string? ThinkingEffort = null)
 {
-    /// <summary>Spreads the questions over the configured providers (the two Claude Max accounts) by a stable hash of the question id.</summary>
-    public string ProviderFor(string questionId)
+    /// <summary>
+    /// Spreads the questions over the configured providers (the two Claude Max accounts) by a stable hash of the question id.
+    /// With the admin pin set to part (and the paper and part given), every question of one part of a paper goes to the same
+    /// account instead, the parts of a paper following each other round the list, so that account can reuse the part's exam
+    /// text between questions. <see cref="Providers"/> is already reduced to the accounts the usage guard left usable, so a
+    /// drained, parked or full account is never chosen in either mode.
+    /// </summary>
+    public string ProviderFor(string questionId, string? paperId = null, string? partCode = null)
     {
         if (Providers is not { Count: > 0 }) return string.Empty;
+        var byPart = !string.IsNullOrEmpty(paperId) && !string.IsNullOrEmpty(partCode) && Tunables.ReadingReasoningAccountPinByPart;
         var sum = 0;
-        foreach (var ch in questionId) sum = unchecked(sum * 31 + ch);
+        foreach (var ch in byPart ? paperId! : questionId) sum = unchecked(sum * 31 + ch);
+        if (byPart) sum = unchecked(sum + (partCode![0] - 'A'));
         return Providers[(int)((uint)sum % (uint)Providers.Count)];
     }
 
@@ -708,11 +716,13 @@ public sealed class ReadingReasoningService(
                 Task = AiTaskMode.GenerateReadingReasoning,
             });
 
+            // One account takes both the generation and the blind second reading of a question.
+            var provider = options.ProviderFor(item.QuestionId, item.PaperId, brief.PartCode);
             var result = await gateway.CompleteAsync(new AiGatewayRequest
             {
                 Prompt = prompt,
                 UserInput = ReadingReasoningPrompts.BuildGenerationPrompt(brief, item.Source.Text, item.RetryHint),
-                Provider = options.ProviderFor(item.QuestionId),
+                Provider = provider,
                 Model = options.Model ?? string.Empty,
                 Temperature = Tunables.ReadingReasoningTemperature.Value,
                 // Thinking tokens count against max_tokens, so extended thinking gets ample room.
@@ -757,7 +767,7 @@ public sealed class ReadingReasoningService(
 
                 if (verdict.Ok && brief.IsMultipleChoice)
                 {
-                    verdict = await CheckSupportAsync(gateway, options, brief, draft, verdict.QuoteMode, ct);
+                    verdict = await CheckSupportAsync(gateway, options, provider, brief, draft, verdict.QuoteMode, ct);
                 }
             }
         }
@@ -794,6 +804,7 @@ public sealed class ReadingReasoningService(
     private static async Task<ReadingReasoningVerdict> CheckSupportAsync(
         IAiGatewayService gateway,
         ReadingReasoningRunOptions options,
+        string provider,
         ReadingReasoningBrief brief,
         ReadingReasoningDraft draft,
         string? quoteMode,
@@ -812,7 +823,7 @@ public sealed class ReadingReasoningService(
             {
                 Prompt = prompt,
                 UserInput = ReadingReasoningPrompts.BuildSupportPrompt(brief, draft),
-                Provider = options.ProviderFor(brief.QuestionId),
+                Provider = provider,
                 Model = options.Model ?? string.Empty,
                 Temperature = 0,
                 MaxTokens = options.UsesThinking ? Tunables.ReadingReasoningSupportThinkingMaxTokens.Value : Tunables.ReadingReasoningSupportMaxTokens.Value,

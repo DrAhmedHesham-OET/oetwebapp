@@ -1013,6 +1013,7 @@ public sealed class AiCostBreakdownService(
                     r.CompletionTokens,
                     r.CacheWriteTokens,
                     r.CacheReadTokens,
+                    r.BilledTokenClass,
                     Stored = r.CalculatedCostUsd ?? r.CostEstimateUsd,
                 })
                 .ToListAsync(ct);
@@ -1021,7 +1022,10 @@ public sealed class AiCostBreakdownService(
             {
                 var g = new AiUsageGroup(
                     r.ProviderId, r.Model, r.FeatureCode, 1, r.Outcome == AiCallOutcome.Success ? 1 : 0, 0,
-                    r.PromptTokens, r.CompletionTokens, r.CacheWriteTokens ?? 0, r.CacheReadTokens ?? 0, r.Stored);
+                    r.PromptTokens, r.CompletionTokens, r.CacheWriteTokens ?? 0, r.CacheReadTokens ?? 0, r.Stored,
+                    r.BilledTokenClass is not null && r.BilledTokenClass.Contains("1h", StringComparison.Ordinal)
+                        ? AiUsageGroup.LongWriteExtra(r.ProviderId, r.Model, r.PromptTokens, r.CompletionTokens, r.CacheWriteTokens ?? 0, r.CacheReadTokens ?? 0, r.Stored)
+                        : 0m);
                 return new RunRow(
                     r.UserId,
                     AiUsageStageBuckets.For(r.FeatureCode),

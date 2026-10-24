@@ -1251,6 +1251,18 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
             }
         }
 
+        if (job.Type == JobType.ConversationEvaluation && !string.IsNullOrWhiteSpace(job.ResourceId))
+        {
+            // A failed evaluation is never stored as a zero score; once its bounded retries are spent the session becomes
+            // 'failed', which POST /v1/conversations/{id}/complete accepts again (the results page offers Try again).
+            var session = await db.ConversationSessions.FirstOrDefaultAsync(item => item.Id == job.ResourceId, cancellationToken);
+            if (session is not null && session.State == "evaluating")
+            {
+                session.State = "failed";
+                session.LastErrorCode = "evaluation_failed";
+            }
+        }
+
         if (IsLiveClassRecordingPipelineJob(job.Type) && !string.IsNullOrWhiteSpace(job.ResourceId))
         {
             var recording = await db.LiveClassRecordings.FirstOrDefaultAsync(item => item.Id == job.ResourceId, cancellationToken);

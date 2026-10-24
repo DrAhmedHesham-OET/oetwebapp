@@ -229,8 +229,8 @@ public static class WritingPaperEndpoints
         group.MapPost("/attempts/{id:guid}/release", async (Guid id, WritingPaperAdminActionRequest? body, HttpContext http, IWritingPaperAdminService admin, CancellationToken ct)
             => Results.Ok(await admin.ReleaseAsync(id, AdminId(http), body?.Reason, ct)));
 
-        group.MapPost("/attempts/{id:guid}/requeue", async (Guid id, WritingPaperAdminActionRequest? body, HttpContext http, IWritingPaperAdminService admin, CancellationToken ct)
-            => Results.Ok(await admin.RequeueAsync(id, AdminId(http), body?.Reason, ct)));
+        group.MapPost("/attempts/{id:guid}/requeue", async (Guid id, WritingPaperAdminRequeueRequest? body, HttpContext http, IWritingPaperAdminService admin, CancellationToken ct)
+            => Results.Ok(await admin.RequeueAsync(id, AdminId(http), body?.Reason, body?.KeepPagesAlreadyRead ?? false, ct)));
 
         // On-demand golden-case check of the confidence gate: runs on the server on an admin click, calls no provider,
         // writes nothing and never runs on a schedule or in CI.
@@ -281,3 +281,6 @@ public static class WritingPaperEndpoints
             replace);
     }
 }
+
+/// <summary>Requeue body. <c>KeepPagesAlreadyRead</c> defaults to false: every page is read again, exactly as before.</summary>
+public sealed record WritingPaperAdminRequeueRequest(string? Reason, bool KeepPagesAlreadyRead = false);

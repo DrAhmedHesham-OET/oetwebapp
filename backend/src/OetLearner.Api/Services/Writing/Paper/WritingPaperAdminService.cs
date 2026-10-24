@@ -20,7 +20,7 @@ public interface IWritingPaperAdminService
     Task<WritingPaperAdminAttemptDetail> RequestReuploadAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
     Task<WritingPaperAdminAttemptDetail> HoldAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
     Task<WritingPaperAdminAttemptDetail> ReleaseAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
-    Task<WritingPaperAdminAttemptDetail> RequeueAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
+    Task<WritingPaperAdminAttemptDetail> RequeueAsync(Guid attemptId, string adminId, string? reason, bool keepPagesAlreadyRead, CancellationToken ct);
     WritingPaperSelfCheckResponse RunSelfCheck();
 }
 
@@ -519,14 +519,21 @@ public sealed class WritingPaperAdminService(
         return await GetDetailAsync(attemptId, ct);
     }
 
-    public async Task<WritingPaperAdminAttemptDetail> RequeueAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct)
+    public async Task<WritingPaperAdminAttemptDetail> RequeueAsync(Guid attemptId, string adminId, string? reason, bool keepPagesAlreadyRead, CancellationToken ct)
     {
         var attempt = await LoadAsync(attemptId, ct);
         EnsureStatus(attempt, "requeue", WritingPaperStatuses.Held, WritingPaperStatuses.Unable, WritingPaperStatuses.Delayed,
             WritingPaperStatuses.Checking, WritingPaperStatuses.ReadingHandwriting);
         var pages = await db.WritingPaperPages.Where(p => p.AttemptId == attempt.Id && !p.IsRemoved).ToListAsync(ct);
+        var pagesKept = 0;
         foreach (var page in pages.Where(p => !p.FileDeleted))
         {
+            // Opt-in: a page that already has a stored handwriting read keeps it (it was paid for) and is not read again.
+            if (keepPagesAlreadyRead && !string.IsNullOrWhiteSpace(page.OcrPrimaryText))
+            {
+                pagesKept++;
+                continue;
+            }
             // Read the pages again (the earlier reads stay in the audit row below, never silently discarded).
             page.OcrState = "pending";
             page.OcrError = null;
@@ -539,7 +546,7 @@ public sealed class WritingPaperAdminService(
         attempt.NextProcessAt = clock.GetUtcNow();
         attempt.AdminHold = false;
         attempt.UpdatedAt = clock.GetUtcNow();
-        Audit(adminId, "writing.paper.requeued", attempt, new { reason, previousFlags = attempt.OcrFlagsJson });
+        Audit(adminId, "writing.paper.requeued", attempt, new { reason, previousFlags = attempt.OcrFlagsJson, keepPagesAlreadyRead, pagesKept });
         await db.SaveChangesAsync(ct);
         return await GetDetailAsync(attemptId, ct);
     }

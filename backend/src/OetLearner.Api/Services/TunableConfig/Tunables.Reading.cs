@@ -4,6 +4,7 @@ namespace OetLearner.Api.Services.TunableConfig;
 public static partial class Tunables
 {
     private const string AreaReading = "Reading";
+    private const string AreaReadingPromptCache = "AI prompt cache";
 
     // ---- RD-02 Reading reasoning worker cadence (read every loop iteration: live) ----
     public static readonly Tunable<int> ReadingReasoningBusyMinutes = Int(
@@ -101,6 +102,25 @@ public static partial class Tunables
         "reading.reasoning_support_thinking_max_tokens", AreaReading, "Second-reading reply size (with thinking)",
         "Provider max_tokens request parameter for the blind confirmation when extended thinking is on.",
         8000, 512, 64000, "tokens");
+
+    // ---- RD-03 Reading reasoning: reusing the paper text between questions (owner programme 2026-10-24) ----
+    public static readonly Tunable<string> ReadingReasoningPromptLayout = Choice(
+        "reading.reasoning_prompt_layout", AreaReadingPromptCache, "Reasoning: where the question goes in the prompt",
+        "question_first (default): every prompt starts with the question and its approved answer, then the guidance, then the paper's exam text, exactly as today. The exam text (up to the size set in 'Paper text sent to the model') follows a different start for every question, so a provider that remembers the unchanged start of a request can never reuse it. shared_first: the prompt starts with the fixed opening instructions and the paper's exam text, which are identical for every question of one part, and the question, its approved answer and the guidance follow them; the reply format and the rules stay at the end. A provider that remembers the unchanged start of a request can then reuse the exam text across the questions of a part (best together with 'Reasoning: which Max account takes a question' set to part). The facts, the rules, the checks on the reply and who answers are unchanged; only the opening line that points to the exam text says 'supplied below, before the question' instead of 'supplied at the end'. Explanations already stored are not rewritten, and switching regenerates nothing. After switching to shared_first, let the batch write a few new explanations, read three of them against the stored explanations of the same questions, then look for cached tokens on reading.explanation.v1 on the Cache tab in AI Pipelines. Switching back restores the old layout within about 20 seconds; a call already in progress finishes the way it started. It changes the request only, never the model, the effort or a limit.",
+        "question_first", ["question_first", "shared_first"]);
+
+    /// <summary>True when the owner has moved the paper's exam text in front of the question in the reasoning prompt.</summary>
+    public static bool ReadingReasoningPromptSharedFirst
+        => string.Equals(ReadingReasoningPromptLayout.Value, "shared_first", StringComparison.OrdinalIgnoreCase);
+
+    public static readonly Tunable<string> ReadingReasoningAccountPin = Choice(
+        "reading.reasoning_account_pin", AreaReadingPromptCache, "Reasoning: which Max account takes a question",
+        "question (default): the batch shares the questions of a paper between the Claude Max accounts by a stable hash of the question, so every part is split across both accounts. part: every question of one part of a paper goes to the same account (the parts of a paper are shared between the accounts, and a different paper tends to start on a different account), so an account that remembers the unchanged start of a request can reuse that part's exam text for the next question. Inside one paper the work is then shared less evenly (Part A has the most questions); over many papers it evens out. An account that an admin drained, that a real quota error parked or that reached the usage ceiling ('Reasoning backfill: pause an account at this usage') is skipped exactly as before: the part simply goes to an account that is left. It changes only which account answers, never the model, the effort, a limit or the saved order on AI Pipelines. It applies to the next question within about 20 seconds; a call already in progress finishes where it started.",
+        "question", ["question", "part"]);
+
+    /// <summary>True when the owner has pinned each part of a paper to one Max account.</summary>
+    public static bool ReadingReasoningAccountPinByPart
+        => string.Equals(ReadingReasoningAccountPin.Value, "part", StringComparison.OrdinalIgnoreCase);
 
     // ---- RD-04 authored-variant re-mark ----
     public static readonly Tunable<bool> ReadingAuthoredVariantRemarkEnabled = Bool(

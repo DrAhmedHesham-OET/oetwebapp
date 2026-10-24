@@ -181,6 +181,8 @@ public static class AiBudgetClasses
             || string.Equals(code, AiFeatureCodes.AdminWritingDraft, StringComparison.OrdinalIgnoreCase)
             || string.Equals(code, AiFeatureCodes.AdminListeningSkillTag, StringComparison.OrdinalIgnoreCase)
             || string.Equals(code, AiFeatureCodes.AdminListeningTranscriptSegment, StringComparison.OrdinalIgnoreCase)
+            // Admin-triggered Listening audio synthesis: content authoring, not learner interaction.
+            || string.Equals(code, AiFeatureCodes.ListeningTtsSynthesize, StringComparison.OrdinalIgnoreCase)
             || string.Equals(code, AiFeatureCodes.AiAssistantAdmin, StringComparison.OrdinalIgnoreCase)
             // P0 (22 Sep 2026): mirrors the SAME fix already made in
             // Services/Rulebook/AiFeaturePolicyRegistry.cs's ClassOverrides for

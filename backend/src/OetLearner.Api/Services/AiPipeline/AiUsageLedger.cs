@@ -14,7 +14,8 @@ namespace OetLearner.Api.Services.AiPipeline;
 /// prompt-cache tokens entirely although the grading prompts are cached. This card is the single
 /// model-aware price source of the AI Pipelines dashboard, the promotional-credit ledger and the
 /// credit guard. It is a REPORTING rate card: it never feeds per-call budget enforcement.
-/// Cache write is the 5-minute ephemeral rate (the only TTL the platform requests).
+/// Cache write is the 5-minute ephemeral rate; the optional 1-hour lifetime (admin list ai.prompt_cache.long_ttl_features) is
+/// priced at the input price times ai.prompt_cache.write_1h_multiplier, for the tokens the response reports as 1-hour writes.
 /// </summary>
 public static class AiModelRateCard
 {
@@ -100,7 +101,8 @@ public sealed record AiUsageGroup(
     long CompletionTokens,
     long CacheWriteTokens,
     long CacheReadTokens,
-    decimal StoredCostUsd)
+    decimal StoredCostUsd,
+    decimal LongWriteExtraUsd = 0m)
 {
     public long Failures => Calls - Successes;
 
@@ -108,7 +110,8 @@ public sealed record AiUsageGroup(
     /// What these calls cost at API list prices. A Claude model on the paid API, or on a subscription route
     /// (where it is the API-EQUIVALENT value, never a charge), is priced from <see cref="AiModelRateCard"/>
     /// over provider-reported tokens including the cache buckets. Any other provider keeps the stored
-    /// per-call estimate, which is the best number the platform has for it.
+    /// per-call estimate, which is the best number the platform has for it. Calls that wrote the 1-hour prompt cache add
+    /// <see cref="LongWriteExtraUsd"/>, so they keep the cost they were really priced at (see <see cref="LongWriteExtra"/>).
     /// </summary>
     public decimal PricedUsd
     {
@@ -119,7 +122,7 @@ public sealed record AiUsageGroup(
                 return (PromptTokens * r.InputPer1k
                     + CompletionTokens * r.OutputPer1k
                     + CacheWriteTokens * r.CacheWritePer1k
-                    + CacheReadTokens * r.CacheReadPer1k) / 1000m;
+                    + CacheReadTokens * r.CacheReadPer1k) / 1000m + LongWriteExtraUsd;
             }
 
             return StoredCostUsd;
@@ -136,9 +139,31 @@ public sealed record AiUsageGroup(
 
     /// <summary>One recorded call as a single-call group, so per-call views price exactly like the aggregate ledger
     /// (a Haiku call on the <c>anthropic</c> row is priced at Haiku rates, never at the row's Opus-class rate).</summary>
-    public static AiUsageGroup OfRecord(AiUsageRecord r) => new(
-        r.ProviderId ?? string.Empty, r.Model, r.FeatureCode, 1, r.Outcome == AiCallOutcome.Success ? 1 : 0, r.RetryCount,
-        r.PromptTokens, r.CompletionTokens, r.CacheWriteTokens ?? 0, r.CacheReadTokens ?? 0, r.CalculatedCostUsd ?? r.CostEstimateUsd);
+    public static AiUsageGroup OfRecord(AiUsageRecord r)
+    {
+        var providerId = r.ProviderId ?? string.Empty;
+        var write = r.CacheWriteTokens ?? 0;
+        var read = r.CacheReadTokens ?? 0;
+        var stored = r.CalculatedCostUsd ?? r.CostEstimateUsd;
+        return new AiUsageGroup(
+            providerId, r.Model, r.FeatureCode, 1, r.Outcome == AiCallOutcome.Success ? 1 : 0, r.RetryCount,
+            r.PromptTokens, r.CompletionTokens, write, read, stored,
+            r.BilledTokenClass is not null && r.BilledTokenClass.Contains("1h", StringComparison.Ordinal)
+                ? LongWriteExtra(providerId, r.Model, r.PromptTokens, r.CompletionTokens, write, read, stored)
+                : 0m);
+    }
+
+    /// <summary>
+    /// What calls that wrote Anthropic's 1-hour prompt cache cost beyond the group's 5-minute re-pricing: their stored cost
+    /// (priced per physical call, with the 1-hour write price) minus the same tokens at the card's 5-minute write price. Such
+    /// calls are recognised by a billed-token class ending in <c>_1h</c>, so no schema change is needed. 0 when the route is
+    /// not priced from the card or the call has no stored price (it is then re-priced from its tokens as before).
+    /// </summary>
+    public static decimal LongWriteExtra(string providerId, string? model, long prompt, long completion, long write, long read, decimal storedUsd)
+    {
+        if (storedUsd <= 0m || !IsClaudeRoute(providerId) || !AiModelRateCard.TryGet(model, out var r)) return 0m;
+        return storedUsd - (prompt * r.InputPer1k + completion * r.OutputPer1k + write * r.CacheWritePer1k + read * r.CacheReadPer1k) / 1000m;
+    }
 
     public static bool IsClaudeRoute(string providerId) =>
         string.Equals(providerId, AiPipelineDefaults.ClaudeApiProvider, StringComparison.OrdinalIgnoreCase)
@@ -172,9 +197,14 @@ public static class AiUsageLedger
     {
         if (AiUsageGroup.IsClaudeRoute(providerCode) && AiModelRateCard.TryGet(model, out var rate))
         {
+            // The response splits cache writes by lifetime: the 1-hour part costs the input price times the admin multiplier,
+            // the rest the card's 5-minute write price. A call that used no 1-hour marker has no 1-hour part.
+            var longWrite = Math.Clamp(usage.CacheWrite1hTokens, 0, Math.Max(usage.CacheWriteTokens, 0));
             price = new AiCallPrice(
                 (usage.PromptTokens * rate.InputPer1k + usage.CompletionTokens * rate.OutputPer1k
-                    + usage.CacheWriteTokens * rate.CacheWritePer1k + usage.CacheReadTokens * rate.CacheReadPer1k) / 1000m,
+                    + (usage.CacheWriteTokens - longWrite) * rate.CacheWritePer1k
+                    + longWrite * rate.InputPer1k * LongWriteMultiplier
+                    + usage.CacheReadTokens * rate.CacheReadPer1k) / 1000m,
                 RateCardPricingVersion);
             return true;
         }
@@ -182,6 +212,9 @@ public static class AiUsageLedger
         price = default;
         return false;
     }
+
+    /// <summary>The 1-hour cache-write price as a multiple of the model's input price (admin tunable, default 2).</summary>
+    internal static decimal LongWriteMultiplier => (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiPromptCacheWrite1hMultiplier.Value;
 
     /// <summary>
     /// Flat-row price: normal input tokens and cache write tokens at the row's prompt price, cached input tokens at that
@@ -248,9 +281,41 @@ public static class AiUsageLedger
             })
             .ToListAsync(ct);
 
+        // Calls that wrote the 1-hour prompt cache (billed class ends _1h) keep the cost they were really priced at instead of
+        // being re-priced at the 5-minute write price. A separate, fail-soft query: if it cannot run, those calls price at the
+        // 5-minute write price and every other figure (and the credit guard) is unaffected.
+        var longExtra = new Dictionary<(string ProviderId, string? Model, string FeatureCode), decimal>();
+        try
+        {
+            var longGroups = await q
+                .Where(r => r.BilledTokenClass != null && r.BilledTokenClass.Contains("1h"))
+                .GroupBy(r => new { r.ProviderId, r.Model, r.FeatureCode })
+                .Select(g => new
+                {
+                    ProviderId = g.Key.ProviderId!,
+                    g.Key.Model,
+                    g.Key.FeatureCode,
+                    Prompt = g.Sum(x => (long)x.PromptTokens),
+                    Completion = g.Sum(x => (long)x.CompletionTokens),
+                    Write = g.Sum(x => (long)(x.CacheWriteTokens ?? 0)),
+                    Read = g.Sum(x => (long)(x.CacheReadTokens ?? 0)),
+                    Cost = g.Sum(x => x.CalculatedCostUsd ?? x.CostEstimateUsd),
+                })
+                .ToListAsync(ct);
+            foreach (var l in longGroups)
+                longExtra[(l.ProviderId, l.Model, l.FeatureCode)] =
+                    AiUsageGroup.LongWriteExtra(l.ProviderId, l.Model, l.Prompt, l.Completion, l.Write, l.Read, l.Cost);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Left empty on purpose: see the comment above.
+            _ = ex;
+        }
+
         return rows.Select(r => new AiUsageGroup(
             r.ProviderId, r.Model, r.FeatureCode, r.Calls, r.Successes, r.Retried + r.RetryCount,
-            r.PromptTokens, r.CompletionTokens, r.CacheWrite, r.CacheRead, r.Cost)).ToList();
+            r.PromptTokens, r.CompletionTokens, r.CacheWrite, r.CacheRead, r.Cost,
+            longExtra.TryGetValue((r.ProviderId, r.Model, r.FeatureCode), out var extra) ? extra : 0m)).ToList();
     }
 
     /// <summary>Total priced spend of one provider between two instants (null = open ended).</summary>

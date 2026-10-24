@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Rulebook;
@@ -27,12 +28,16 @@ public interface IPronunciationFeedbackService
         CancellationToken ct);
 }
 
+/// <param name="FallbackFeedback">True when this is the deterministic stand-in text, not generated coaching. It is written
+/// into the stored <see cref="PronunciationAssessment.FeedbackJson"/> (as <c>fallbackFeedback</c>, only when true) so such a
+/// row is recognisable and can be regenerated later; generated feedback serialises exactly as before.</param>
 public sealed record PronunciationFeedback(
     string Summary,
     IReadOnlyList<string> Strengths,
     IReadOnlyList<PronunciationImprovement> Improvements,
     IReadOnlyList<string> AppliedRuleIds,
-    string? NextDrillTargetPhoneme);
+    string? NextDrillTargetPhoneme,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FallbackFeedback = false);
 
 public sealed record PronunciationImprovement(
     string RuleId,
@@ -184,7 +189,8 @@ public sealed class PronunciationFeedbackService(
 
         return new PronunciationFeedback(summary, strengths, improvements,
             AppliedRuleIds: new[] { primary },
-            NextDrillTargetPhoneme: d.TargetPhoneme);
+            NextDrillTargetPhoneme: d.TargetPhoneme,
+            FallbackFeedback: true);
     }
 
     private static string? ExtractJsonObject(string completion)

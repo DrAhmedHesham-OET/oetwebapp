@@ -2,6 +2,8 @@ using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiAssistant;
 using OetLearner.Api.Services.Rulebook;
@@ -33,6 +35,7 @@ public class AiAssistantHub(
     IAssistantTurnHost turnHost,
     ICompanionVoiceService voice,
     ICompanionAccessResolver companionAccess,
+    LearnerDbContext db,
     ILogger<AiAssistantHub> logger) : Hub
 {
     /// <summary>The learner-facing text when a Free Sami Trial learner tries a voice note, image, PDF or file (D-016).</summary>
@@ -199,7 +202,23 @@ public class AiAssistantHub(
         // what was heard — a misheard drug name that silently becomes the
         // question produces an answer to something they never asked.
         string? voiceTags = null;
-        if (audio is not null)
+        if (audio is not null && await TryReuseRedeliveredMessageAsync(userId, threadId, clientMessageId) is { } storedMessage)
+        {
+            // A re-delivered send whose turn is already answered or running: the stored message stands in for the
+            // recording, so the speech service is not paid a second time. The orchestrator hands back the stored answer.
+            var voiceOnly = string.IsNullOrWhiteSpace(userMessage);
+            userMessage = storedMessage;
+
+            // This connection never heard the first echo and the client fills a voice-only bubble from it. With typed
+            // text the client already holds that text and appends the echo to it, so it is not echoed twice.
+            if (voiceOnly)
+            {
+                await Clients.Caller.SendAsync(
+                    "VoiceTranscript", threadId, storedMessage, null, null, null,
+                    cancellationToken: Context.ConnectionAborted);
+            }
+        }
+        else if (audio is not null)
         {
             var transcript = await voice.TranscribeAsync(
                 audio.Data, audio.MimeType, locale: CompanionVoiceService.AutoLanguage, Context.ConnectionAborted);
@@ -259,6 +278,59 @@ public class AiAssistantHub(
         }
         // AlreadyRunningSameMessage: a re-delivery of the send that is already being
         // answered. The live events (or the stored answer) reach the client either way.
+    }
+
+    /// <summary>
+    /// The stored text of a voice send that is being delivered again (same browser message id, same conversation, same
+    /// learner), or null when the recording must be transcribed as usual. Reused only while the earlier turn is running
+    /// or already has its answer; a turn with no answer is transcribed again so the words the recogniser was unsure of
+    /// are read back (the uncertainty flags are not stored with the message).
+    /// </summary>
+    private async Task<string?> TryReuseRedeliveredMessageAsync(string userId, string threadId, string? clientMessageId)
+    {
+        if (!OetLearner.Api.Services.TunableConfig.Tunables.SamiVoiceRedeliveryReuseEnabled.Value) return null;
+
+        // The orchestrator only ever stores an id in the GUID "N" shape (it ignores anything else).
+        if (string.IsNullOrWhiteSpace(clientMessageId) || !Guid.TryParse(clientMessageId.Trim(), out var parsed)) return null;
+        var messageId = parsed.ToString("N");
+        var ct = Context.ConnectionAborted;
+
+        try
+        {
+            if (!await db.AiAssistantThreads.AsNoTracking().AnyAsync(t => t.Id == threadId && t.UserId == userId, ct)) return null;
+
+            var stored = await db.AiAssistantMessages.AsNoTracking()
+                .Where(m => m.Id == messageId && m.ThreadId == threadId && m.Role == "user")
+                .Select(m => new { m.Content, m.CreatedAt })
+                .FirstOrDefaultAsync(ct);
+            if (stored is null || string.IsNullOrWhiteSpace(stored.Content)) return null;
+
+            if (AiAssistantOrchestrator.TryGetRunningTurn(threadId, userId, out var runningMessageId)
+                && string.Equals(runningMessageId, messageId, StringComparison.OrdinalIgnoreCase))
+            {
+                return stored.Content;
+            }
+
+            // The answer to this message sits between it and the learner's next one (the orchestrator's own bound).
+            var sentAt = stored.CreatedAt;
+            var nextUserAt = await db.AiAssistantMessages.AsNoTracking()
+                .Where(m => m.ThreadId == threadId && m.Role == "user" && m.CreatedAt > sentAt)
+                .OrderBy(m => m.CreatedAt)
+                .Select(m => (DateTimeOffset?)m.CreatedAt)
+                .FirstOrDefaultAsync(ct);
+
+            var answers = db.AiAssistantMessages.AsNoTracking()
+                .Where(m => m.ThreadId == threadId && m.Role == "assistant" && m.ToolCallsJson == null && m.CreatedAt > sentAt);
+            if (nextUserAt is { } boundary) answers = answers.Where(m => m.CreatedAt < boundary);
+
+            return await answers.AnyAsync(ct) ? stored.Content : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // An unreadable store means "transcribe as usual", never a failed send.
+            logger.LogDebug(ex, "Re-delivered voice send could not be checked for thread {ThreadId}.", threadId);
+            return null;
+        }
     }
 
     private async Task<bool> IsOnFreeTrialAsync(string userId)

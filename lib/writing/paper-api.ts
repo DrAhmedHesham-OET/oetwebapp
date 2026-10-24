@@ -198,8 +198,12 @@ export const holdWritingPaperAttempt = (attemptId: string, reason?: string) =>
 export const releaseWritingPaperAttempt = (attemptId: string, reason?: string) =>
   apiClient.post<WritingPaperAdminAttemptDetail>(`${ADMIN}/attempts/${id(attemptId)}/release`, { reason });
 
-export const requeueWritingPaperAttempt = (attemptId: string, reason?: string) =>
-  apiClient.post<WritingPaperAdminAttemptDetail>(`${ADMIN}/attempts/${id(attemptId)}/requeue`, { reason });
+/** keepPagesAlreadyRead=true leaves pages that already have a stored handwriting read alone; false (default) reads every page again. */
+export const requeueWritingPaperAttempt = (attemptId: string, reason?: string, keepPagesAlreadyRead = false) =>
+  apiClient.post<WritingPaperAdminAttemptDetail>(`${ADMIN}/attempts/${id(attemptId)}/requeue`, {
+    reason,
+    keepPagesAlreadyRead,
+  });
 
 export const runWritingPaperSelfCheck = () =>
   apiClient.post<WritingPaperSelfCheck>(`${ADMIN}/self-check`);

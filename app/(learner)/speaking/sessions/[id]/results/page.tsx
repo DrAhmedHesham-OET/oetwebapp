@@ -225,6 +225,17 @@ export default function SpeakingSessionResultsPage() {
     void load();
   }, [load]);
 
+  // While the server still says "processing" nothing but the lean status can have changed, so a poll asks
+  // only that. Any other answer (done, failed, nothing yet, or the call failed) loads the full set once.
+  const pollStatus = useCallback(async () => {
+    const latest = await getSpeakingSessionResults(sessionId).catch(() => null);
+    if (latest?.assessmentState === 'processing') {
+      setStatus(latest);
+      return;
+    }
+    await load(false);
+  }, [load, sessionId]);
+
   // Grading is pending until an AI result (v1.1 or dual) exists, unless the
   // server says it failed. A completed state with no payload yet also polls.
   const gradingPending = !v11 && !data?.ai && status?.assessmentState !== 'failed';
@@ -233,14 +244,16 @@ export default function SpeakingSessionResultsPage() {
   useEffect(() => {
     // 3 s, backing off to 15 s, capped — then the learner gets "Check again".
     if (loading || errorMsg || pollCapped) return;
-    if (!gradingPending && !(visibility?.showTranscript && !transcript)) return;
+    const transcriptWanted = Boolean(visibility?.showTranscript && !transcript);
+    if (!gradingPending && !transcriptWanted) return;
     const delay = Math.min(POLL_MAX_MS, Math.round(POLL_START_MS * 1.25 ** pollAttempt));
     const timer = window.setTimeout(() => {
       setPollAttempt((attempt) => attempt + 1);
-      void load(false);
+      // The transcript can arrive while grading runs, so the full set stays in the loop until it has.
+      void (gradingPending && !transcriptWanted ? pollStatus() : load(false));
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [errorMsg, gradingPending, load, loading, pollAttempt, pollCapped, transcript, visibility?.showTranscript]);
+  }, [errorMsg, gradingPending, load, loading, pollAttempt, pollCapped, pollStatus, transcript, visibility?.showTranscript]);
 
   const retryGrading = useCallback(async () => {
     setRetrying(true);

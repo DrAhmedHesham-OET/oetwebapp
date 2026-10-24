@@ -62,7 +62,8 @@ public sealed partial class ListeningPartAAiScoringService(
     ILogger<ListeningPartAAiScoringService> logger,
     IAiPricingResolver? pricingResolver = null,
     OetLearner.Api.Services.Ai.TypeSafe.ITypeSafeJudgmentService? jev = null,
-    Microsoft.Extensions.Options.IOptions<OetLearner.Api.Configuration.TypeSafeOptions>? typeSafeOptions = null) : IListeningPartAAiScoringService
+    Microsoft.Extensions.Options.IOptions<OetLearner.Api.Configuration.TypeSafeOptions>? typeSafeOptions = null,
+    IAiResultCacheService? resultCache = null) : IListeningPartAAiScoringService
 {
     public const string AnthropicProviderCode = "anthropic";
     // UBAG route: mirrors the extraction services — an admin ubag route
@@ -70,7 +71,7 @@ public sealed partial class ListeningPartAAiScoringService(
     // json_object + forced-tool emulation.
     public const string UbagProviderCode = "ubag";
 
-    private sealed record GapItem(int Number, string Context, string UserAnswer, string Canonical, IReadOnlyList<string> Accepted, string ApprovedRationale, bool CaseSensitive = false);
+    private sealed record GapItem(int Number, string Context, string UserAnswer, string Canonical, IReadOnlyList<string> Accepted, string ApprovedRationale, bool CaseSensitive = false, string QuestionId = "", int QuestionVersion = 0, string QuestionText = "");
     private sealed record Verdict(int Number, string? Verdict_, string? Rationale);
 
     private enum CallDisposition { Success, Retryable, Terminal }
@@ -170,7 +171,10 @@ public sealed partial class ListeningPartAAiScoringService(
                 Canonical: TryReadString(x.q.CorrectAnswerJson) ?? string.Empty,
                 Accepted: ParseAccepted(x.q.AcceptedSynonymsJson),
                 ApprovedRationale: rationaleByQuestionId.GetValueOrDefault(x.q.Id, string.Empty),
-                CaseSensitive: x.q.CaseSensitive))
+                CaseSensitive: x.q.CaseSensitive,
+                QuestionId: x.q.Id,
+                QuestionVersion: x.q.Version,
+                QuestionText: x.q.Stem ?? string.Empty))
             .Where(x => !string.IsNullOrWhiteSpace(x.ApprovedRationale))
             .ToList();
 
@@ -255,6 +259,10 @@ public sealed partial class ListeningPartAAiScoringService(
         ProviderCallOutcome outcome;
         string servingProviderCode;
         string servingModel;
+        // Gaps whose advisory verdict came from the cache (empty unless the admin switch is on) and whether
+        // that covered every gap, so no provider call was made.
+        var cachedVerdicts = NoCachedVerdicts;
+        var allCached = false;
 
         // Jev first when TypeSafe + ListeningGapVerdictEnabled are on: one Choice
         // call per attempt, advisory only (see ListeningPartAAiScoringService.Jev.cs).
@@ -293,9 +301,22 @@ public sealed partial class ListeningPartAAiScoringService(
                 return;
             }
 
+            // The lease above already passed the feature policy and the budget hold, so a cache hit skips neither.
+            // Anthropic route only: a gap whose identical answer was reviewed before reuses that verdict and only
+            // the other gaps are sent.
+            if (!useUbag) cachedVerdicts = await LoadCachedVerdictsAsync(items, provider!.Model, ct);
+            var pending = cachedVerdicts.Count == 0
+                ? items
+                : items.Where(i => !cachedVerdicts.ContainsKey(i.Number)).ToList();
+            allCached = !useUbag && pending.Count == 0;
+
             outcome = useUbag
                 ? await CallUbagVerdictsAsync(items, attempt.UserId, ubagRoute!.Model, lease, ct)
-                : await CallClaudeVerdictsAsync(items, attempt.UserId, provider!, lease, ct);
+                : allCached
+                    ? ProviderCallOutcome.Succeeded(Array.Empty<Verdict>(), null)
+                    : await CallClaudeVerdictsAsync(pending, attempt.UserId, provider!, lease, ct);
+            if (!useUbag && pending.Count > 0 && outcome.Disposition == CallDisposition.Success)
+                await StoreVerdictsAsync(pending, outcome.Verdicts, provider!.Model);
             servingProviderCode = useUbag ? UbagProviderCode : AnthropicProviderCode;
             servingModel = useUbag ? (ubagRoute!.Model ?? "chatgpt_web") : provider!.Model;
         }
@@ -316,7 +337,7 @@ public sealed partial class ListeningPartAAiScoringService(
             return;
         }
 
-        var verdictByNumber = outcome.Verdicts
+        var verdictByNumber = cachedVerdicts.Values.Concat(outcome.Verdicts)
             .GroupBy(v => v.Number)
             .ToDictionary(g => g.Key, g => g.First());
 
@@ -363,11 +384,12 @@ public sealed partial class ListeningPartAAiScoringService(
         // paid for: a caller cancelling now must not cost us the result.
         await db.SaveChangesAsync(CancellationToken.None);
         // A Jev-served attempt made no call under THIS lease (Jev holds its own lease
-        // and usage row), so the lease is released rather than committing this feature's
-        // flat budget hold; Cancelled is the zero-spend terminal state.
+        // and usage row), and an all-cached attempt made none at all, so the lease is
+        // released rather than committing this feature's flat budget hold; Cancelled is
+        // the zero-spend terminal state.
         await usageRecorder.CompleteOperationAsync(
             lease.OperationId!,
-            jevServed is not null ? AiOperationState.Cancelled : AiOperationState.Completed,
+            jevServed is not null || allCached ? AiOperationState.Cancelled : AiOperationState.Completed,
             outcome.UsageRecordId,
             servingProviderCode, servingModel, CancellationToken.None,
             lease.BudgetReservation);

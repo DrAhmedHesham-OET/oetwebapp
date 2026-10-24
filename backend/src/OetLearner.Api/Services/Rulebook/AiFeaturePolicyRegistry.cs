@@ -194,6 +194,8 @@ public static class AiFeaturePolicyDefaults
         // See also 20261228090000_FixAiAssistantAdminBudgetClass.cs, which
         // corrects the already-seeded DB policy row the same way.
         [AiFeatureCodes.AiAssistantAdmin] = AiOperationClass.AdminBatch,
+        // Admin-triggered Listening audio synthesis; mirrors AiBudgetClasses.IsAdminBatchFeature.
+        [AiFeatureCodes.ListeningTtsSynthesize] = AiOperationClass.AdminBatch,
     };
 
     private static readonly Dictionary<string, string> ModuleOverrides = new(StringComparer.OrdinalIgnoreCase)
@@ -209,7 +211,7 @@ public static class AiFeaturePolicyDefaults
     /// "jev." judgments carry only the caller-built state + questions; there
     /// is no system prompt to ground. "placement." rates General English placement tasks, which
     /// have no OET rulebook at all (PlacementRatingService builds its own rubric prompt).</summary>
-    private static readonly string[] UngroundedPrefixes = { "ocr.", "stt.", "listening.parta.", "listening.partbc.", "jev.", "placement.", "admin.listening.script_transcribe" };
+    private static readonly string[] UngroundedPrefixes = { "ocr.", "stt.", "listening.parta.", "listening.partbc.", "jev.", "placement.", "admin.listening.script_transcribe", "tts.listening.synthesize" };
 
     public static IReadOnlyDictionary<string, AiFeaturePolicyStaticDefault> All { get; } = Build();
 

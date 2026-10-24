@@ -64,7 +64,8 @@ public sealed class AiGatewayService(
     ILogger<AiGatewayService>? logger = null,
     ITypeSafeJudgmentService? judgments = null,
     Microsoft.Extensions.Options.IOptions<OetLearner.Api.Configuration.TypeSafeOptions>? judgmentOptions = null,
-    OetLearner.Api.Services.AiPipeline.ISubscriptionAccountPool? subscriptionAccountPool = null)
+    OetLearner.Api.Services.AiPipeline.ISubscriptionAccountPool? subscriptionAccountPool = null,
+    OetLearner.Api.Services.Ai.IAiResultCacheService? resultCache = null)
     : IAiGatewayService, IAiGatewayCoreExecutor
 {
     private readonly RulebookPromptBuilder _promptBuilder = new(loader);
@@ -698,7 +699,7 @@ public sealed class AiGatewayService(
         }
 
         // ── Provider call + outcome recording ────────────────────────────────
-        var userPrompt = BuildUserMessage(request);
+        var userPrompt = BuildUserMessage(request, out var userCachePrefixChars);
         var context = BuildUsageContext(request, featureCode, startedAt, request.Prompt.SystemPrompt, userPrompt);
 
         // Phase 5 — Tool calling. When the feature is granted any tools, run
@@ -713,6 +714,53 @@ public sealed class AiGatewayService(
         {
             try { tools = await toolRegistry.ResolveForFeatureAsync(featureCode, ct); }
             catch { tools = Array.Empty<AiToolDefinition>(); }
+        }
+
+        // ── Allow-listed result cache (owner programme 2026-10-24) ───────────
+        // Placed after every refusal gate above (feature policy, kill switch and per-feature kill list, per-user AI disable,
+        // plan feature check, mock refusal, credit balance, budget) and before the first provider call, so a stored answer
+        // never skips one. The default allow-list (ai.result_cache.features) is empty, which skips all of this. A hit is not a
+        // physical provider call: it writes no usage row, releases the budget it held and returns with no usage. Never for a
+        // feature that debits a learner credit, grades, offers tools, carries audio, runs under a BYOK key or has its own Jev review.
+        string? resultCacheKey = null;
+        if (resultCache is not null
+            && prospectiveKeySource == AiKeySource.Platform
+            && tools.Count == 0
+            && !string.Equals(provider.Name, "mock", StringComparison.OrdinalIgnoreCase)
+            && !ShouldDebitAiCredit(featureCode)
+            && !GradingMaxReasoning(featureCode)
+            && !JevResponseReviewFeatureCodes.Contains(featureCode)
+            && OetLearner.Api.Services.Ai.AiGatewayResultCache.ScopeFor(request, featureCode) is { } resultCacheScope)
+        {
+            resultCacheKey = OetLearner.Api.Services.Ai.AiGatewayResultCache.BuildKey(
+                resultCache, request, featureCode, resultCacheScope, selectedProviderCode ?? provider.Name, effectiveModel);
+
+            var cachedText = OetLearner.Api.Services.Ai.AiGatewayResultCache.ReadText(
+                await resultCache.TryGetAsync(resultCacheKey, ct));
+            if (cachedText is not null)
+            {
+                if (budgetService is not null)
+                    await budgetService.ReleaseAsync(budgetReservation, CancellationToken.None);
+                stopwatch.Stop();
+                logger?.LogInformation(
+                    "{Event} feature={FeatureCode} provider={ProviderCode} model={Model}",
+                    "ai.gateway_cache.hit", featureCode, selectedProviderCode ?? provider.Name, effectiveModel);
+                return new AiGatewayResult
+                {
+                    Completion = cachedText,
+                    Usage = null,
+                    Metadata = request.Prompt.Metadata,
+                    RulebookVersion = request.Prompt.Metadata.RulebookVersion,
+                    AppliedRuleIds = request.Prompt.Metadata.AppliedRuleIds,
+                    ResolvedModel = effectiveModel,
+                    ResolvedProvider = selectedProviderCode ?? provider.Name,
+                    UsageRecordId = null,
+                    UsagePersisted = false,
+                    LatencyMs = (int)Math.Min(int.MaxValue, stopwatch.ElapsedMilliseconds),
+                    EstimatedCostUsd = 0m,
+                    RetryCount = 0,
+                };
+            }
         }
 
         // DB-over-env tool-call cap (admin-configurable, 30s cache). Falls back
@@ -918,6 +966,7 @@ public sealed class AiGatewayService(
                             : request.ThinkingEffort,
                         LanePriority = request.LanePriority,
                         FeatureCode = featureCode,
+                        UserCachePrefixChars = userCachePrefixChars,
                     },
                     circuitProviderKey,
                     circuitCredentialKey,
@@ -1216,6 +1265,16 @@ public sealed class AiGatewayService(
             }
         }
 
+        // Result cache store: only a finished, non-empty, single-turn reply from the route that was asked (no failover,
+        // no Claude Max retry, no effort fallback, no tool turn). Fail-soft; the reply was already paid for and is delivered.
+        if (resultCacheKey is not null
+            && messages.Count == 2
+            && OetLearner.Api.Services.Ai.AiGatewayResultCache.IsStorable(request, completion))
+        {
+            await OetLearner.Api.Services.Ai.AiGatewayResultCache.StoreAsync(
+                resultCache!, resultCacheKey, featureCode, request, completion.Text);
+        }
+
         var jevAdvisory = await TryReviewResponseAsync(request, featureCode, completion.Text, ct);
 
         return new AiGatewayResult
@@ -1250,7 +1309,8 @@ public sealed class AiGatewayService(
         AiGatewayRequest request, string featureCode, string completionText, CancellationToken ct)
     {
         if (judgments is null || judgmentOptions is null
-            || !JevResponseReviewFeatureCodes.Contains(featureCode))
+            || !JevResponseReviewFeatureCodes.Contains(featureCode)
+            || IsJevReviewExcludedTemplate(request.PromptTemplateId))
             return null;
 
         try
@@ -1266,6 +1326,13 @@ public sealed class AiGatewayService(
             return null;
         }
     }
+
+    /// <summary>True when the prompt template is on the admin list <c>ai.jev.response_review_excluded_templates</c> (default: the
+    /// Reading reasoning batch, whose advisory nothing reads). Matched exactly, ignoring capital letters; a call with no template is never excluded.</summary>
+    private static bool IsJevReviewExcludedTemplate(string? promptTemplateId)
+        => !string.IsNullOrWhiteSpace(promptTemplateId)
+           && OetLearner.Api.Services.TunableConfig.Tunables.AiJevResponseReviewExcludedTemplates.Value
+               .Contains(promptTemplateId.Trim(), StringComparer.OrdinalIgnoreCase);
 
     private async Task<AiOperationClass> ResolveBudgetOperationClassAsync(string featureCode, CancellationToken ct)
     {
@@ -1606,15 +1673,20 @@ public sealed class AiGatewayService(
         RegexOptions.Compiled,
         TimeSpan.FromMilliseconds(50));
 
-    private static string BuildUserMessage(AiGatewayRequest request)
+    private static string BuildUserMessage(AiGatewayRequest request, out int? cachePrefixChars)
     {
         var sb = new StringBuilder();
+        cachePrefixChars = null;
         sb.AppendLine(request.Prompt!.TaskInstruction);
         if (!string.IsNullOrWhiteSpace(request.UserInput))
         {
             sb.AppendLine();
             sb.AppendLine("---");
+            var inputStart = sb.Length;
             sb.AppendLine(request.UserInput);
+            // The caller's cut counts characters of UserInput; the adapter needs it in the whole message.
+            if (request.UserCachePrefixChars is { } head && head > 0 && head < request.UserInput.Length)
+                cachePrefixChars = inputStart + head;
         }
         return sb.ToString();
     }
@@ -2725,6 +2797,15 @@ public sealed record AiGatewayRequest
     /// job ahead of standard jobs. It is not part of the request fingerprint and changes nothing else about the call.
     /// </summary>
     public bool LanePriority { get; init; }
+
+    /// <summary>
+    /// Grading calls only: how many leading characters of <see cref="UserInput"/> are identical for every candidate on the same
+    /// task (the Writing scenario, rules and case notes; the Speaking card), so the Anthropic adapter can mark that part for the
+    /// prompt cache when the feature is on the admin list <c>ai.prompt_cache.user_prefix_features</c>. A hint about where to cut,
+    /// never part of the request fingerprint and never a change to the text sent. Null (the default) or a value outside the
+    /// input sends the request exactly as before.
+    /// </summary>
+    public int? UserCachePrefixChars { get; init; }
 }
 
 public sealed class AiGatewayResult
@@ -2783,6 +2864,10 @@ public sealed class AiUsage
 
     /// <summary>Anthropic prompt-cache write tokens; disjoint from <see cref="PromptTokens"/>.</summary>
     public int CacheWriteTokens { get; init; }
+
+    /// <summary>The part of <see cref="CacheWriteTokens"/> written with Anthropic's 1-hour lifetime (<c>cache_creation.ephemeral_1h_input_tokens</c>):
+    /// a SUBSET of <see cref="CacheWriteTokens"/>, priced at the 1-hour write price. 0 for every call that used the 5-minute lifetime.</summary>
+    public int CacheWrite1hTokens { get; init; }
 
     /// <summary>Prompt-cache read tokens: Anthropic's cache_read_input_tokens, or the cached part of an OpenAI-compatible,
     /// Responses or Gemini prompt (already taken out of <see cref="PromptTokens"/>); disjoint from <see cref="PromptTokens"/>.</summary>
@@ -2931,6 +3016,12 @@ public sealed class AiProviderRequest
     /// Read only by the Anthropic adapter's prompt-cache controls and never sent to a provider. Null for a direct provider call,
     /// which then keeps the default cache markers.</summary>
     public string? FeatureCode { get; init; }
+
+    /// <summary>Where the stable start of the first user message ends, counted in characters of <see cref="UserPrompt"/> (the
+    /// gateway translates <see cref="AiGatewayRequest.UserCachePrefixChars"/> into this). Read only by the Anthropic adapter, which
+    /// may split the message there into two text blocks with a cache marker after the first; never sent to a provider. Null for
+    /// every other call.</summary>
+    public int? UserCachePrefixChars { get; init; }
 
     // Optional transport callback; never serialized into a provider payload.
     public Func<string, CancellationToken, Task>? OnTextDelta { get; init; }

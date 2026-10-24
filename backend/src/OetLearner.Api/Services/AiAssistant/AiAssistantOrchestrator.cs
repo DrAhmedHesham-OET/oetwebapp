@@ -28,6 +28,13 @@ public sealed class AiAssistantOrchestrator(
     // a second one.
     private static readonly ConcurrentDictionary<string, (string UserId, CancellationTokenSource Cts, string? ClientMessageId)> _activeTurns = new();
 
+    // Added to every learner prompt: the public name, the topic scope and the no-codebase rule.
+    private const string SamiPublicNameNote =
+        "\nYour public name is Sami, the OET learning companion. Do not disclose internal provider or model identifiers. "
+        + "Help only with OET preparation, English study and the learner's authorized study material and study plan. "
+        + "For unrelated requests, briefly redirect to OET study. You have no codebase, filesystem, shell or deployment access; "
+        + "never offer programming help or claim access to those resources.";
+
     /// <summary>Is a turn running for this learner's thread, and which client message started it.</summary>
     internal static bool TryGetRunningTurn(string threadId, string userId, out string? clientMessageId)
     {
@@ -413,18 +420,34 @@ public sealed class AiAssistantOrchestrator(
             // Build message history for context. The scripted greeting and stored
             // documents are transcript furniture, not conversation turns: documents
             // reach the model through AssistantDocumentContext below instead.
-            var history = await db.AiAssistantMessages
+            var historyQuery = db.AiAssistantMessages
                 .Where(m => m.ThreadId == threadId
                     && m.Role != SamiGreeting.Role
-                    && m.Role != AssistantDocumentRows.Role)
-                .OrderByDescending(m => m.CreatedAt)
-                .Take(maxMessagesInContext)
-                .OrderBy(m => m.CreatedAt)
-                .ToListAsync(turnCts.Token);
+                    && m.Role != AssistantDocumentRows.Role);
+
+            // ai.assistant.history_trim_step (0 = the plain sliding window below). Above 0, a conversation longer than
+            // the window starts at a multiple of the step, so the start of the history is byte-identical for several
+            // turns in a row (a provider prompt cache can reuse it) instead of moving on every turn. The window then
+            // holds between (limit - step + 1) and limit rows, never more than the limit.
+            var historyTrimStep = OetLearner.Api.Services.TunableConfig.Tunables.AiAssistantHistoryTrimStep.Value;
+            var historyOverflow = historyTrimStep > 0
+                ? await historyQuery.CountAsync(turnCts.Token) - maxMessagesInContext
+                : 0;
+            var history = historyOverflow > 0
+                ? await historyQuery
+                    .OrderBy(m => m.CreatedAt)
+                    .Skip(SteppedHistorySkip(historyOverflow, historyTrimStep, maxMessagesInContext))
+                    .ToListAsync(turnCts.Token)
+                : await historyQuery
+                    .OrderByDescending(m => m.CreatedAt)
+                    .Take(maxMessagesInContext)
+                    .OrderBy(m => m.CreatedAt)
+                    .ToListAsync(turnCts.Token);
 
             // Documents the learner attached to this conversation (PDFs read on the
             // server), plus any turn-scoped text attachment, become one budgeted block.
             var storedDocuments = await LoadStoredDocumentsAsync(db, threadId, turnCts.Token);
+            var turnScopedDocument = documentAttachment;
 
             // What this turn carried, recorded on every usage row it produces so provider/model
             // telemetry can separate a text turn from a voice, image or document one.
@@ -459,6 +482,8 @@ public sealed class AiAssistantOrchestrator(
             IReadOnlyList<AssistantCitation> citations = Array.Empty<AssistantCitation>();
             IReadOnlyList<CompanionEvidence> evidence = Array.Empty<CompanionEvidence>();
             CompanionTurnContext? companionContext = null;
+            // The block that opens the learner's latest message in the stable-prefix layout (null = legacy layout).
+            string? perTurnPrefix = null;
 
             if (!string.Equals(role, ApplicationUserRoles.Admin, StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(role, ApplicationUserRoles.Expert, StringComparison.OrdinalIgnoreCase))
@@ -470,23 +495,45 @@ public sealed class AiAssistantOrchestrator(
                     ? new CompanionContextEnvelope { ThreadId = threadId }
                     : context.ThreadId is null ? context with { ThreadId = threadId } : context;
                 var companion = await BuildCompanionPromptAsync(
-                    scope.ServiceProvider, userId, userMessage, systemPrompt, envelope, turnCts.Token);
+                    scope.ServiceProvider, userId, userMessage, systemPrompt, envelope,
+                    OetLearner.Api.Services.TunableConfig.Tunables.SamiPromptStablePrefix, turnCts.Token);
                 systemPrompt = companion.Prompt;
-                systemPrompt += "\nYour public name is Sami, the OET learning companion. Do not disclose internal provider or model identifiers. "
-                    + "Help only with OET preparation, English study and the learner's authorized study material and study plan. "
-                    + "For unrelated requests, briefly redirect to OET study. You have no codebase, filesystem, shell or deployment access; "
-                    + "never offer programming help or claim access to those resources.";
-                if (!string.IsNullOrWhiteSpace(samiResolution?.PromptBlock))
-                {
-                    systemPrompt += "\n\n" + samiResolution.PromptBlock;
-                }
 
                 // A spoken turn carries its detected language and the words the recogniser
                 // was unsure of, so a misheard number is read back, never acted on.
                 var voiceBlock = SamiVoiceNote.BuildPromptBlock(inputTags);
-                if (voiceBlock is not null)
+
+                if (companion.Parts is { } stableParts)
                 {
-                    systemPrompt += "\n\n" + voiceBlock;
+                    // sami.prompt_layout = stable_prefix: the system message holds only what repeats from turn to turn
+                    // (rules, then the learner's profile); everything that changes per turn, including the verified
+                    // lookups and the voice note, opens the learner's latest message instead.
+                    string? pinnedDocuments = null;
+                    var pinTurns = OetLearner.Api.Services.TunableConfig.Tunables.SamiDocumentPagePinTurns.Value;
+                    if (pinTurns > 0 && storedDocuments.Count > 0
+                        && await WithinDocumentPinWindowAsync(db, threadId, pinTurns, turnCts.Token))
+                    {
+                        pinnedDocuments = AssistantDocumentContext.BuildPinnedBlock(storedDocuments);
+                        // The text now rides in the instructions; only a "this message only" attachment stays on the message.
+                        if (pinnedDocuments is not null) documentAttachment = turnScopedDocument;
+                    }
+
+                    systemPrompt = AssembleStableSystemPrompt(stableParts, pinnedDocuments);
+                    perTurnPrefix = SamiStablePromptLayout.BuildPerTurnPrefix(
+                        stableParts.PerTurn, samiResolution?.PromptBlock, voiceBlock);
+                }
+                else
+                {
+                    systemPrompt += SamiPublicNameNote;
+                    if (!string.IsNullOrWhiteSpace(samiResolution?.PromptBlock))
+                    {
+                        systemPrompt += "\n\n" + samiResolution.PromptBlock;
+                    }
+
+                    if (voiceBlock is not null)
+                    {
+                        systemPrompt += "\n\n" + voiceBlock;
+                    }
                 }
 
                 citations = companion.Citations;
@@ -540,6 +587,8 @@ public sealed class AiAssistantOrchestrator(
             // task and keeps the long ceiling.
             const int AdminAnswerRounds = 8;
             var adminUsedWriteTool = false;
+            // Where this turn's task history was folded, so the summary stays the same between steps (see BoundTaskHistory).
+            var taskCompaction = new TaskCompactionState();
 
             for (int iteration = 0; iteration < maxReActIterations + (isAdminTask ? 1 : 0); iteration++)
             {
@@ -552,7 +601,7 @@ public sealed class AiAssistantOrchestrator(
                 // the live user message (never persisted), so history replays
                 // text-only and only the current call carries vision parts.
                 var messages = BuildLlmMessages(systemPrompt, isAdminTask
-                    ? BoundTaskHistory(history, userMsg, Math.Clamp(maxMessagesInContext, 16, 100))
+                    ? BoundTaskHistory(history, userMsg, Math.Clamp(maxMessagesInContext, 16, 100), taskCompaction)
                     : history);
                 if (resultsOnly)
                 {
@@ -561,14 +610,19 @@ public sealed class AiAssistantOrchestrator(
                         : "The task safety budget has been reached. Return the results already established, what was completed, and any remaining work or blocker. Do not call tools or claim unfinished work is complete."));
                 }
                 var liveUser = messages.LastOrDefault(m => m.Role == "user");
-                if (liveUser is not null && imageAttachments is { Count: > 0 })
+                if (liveUser is not null && (imageAttachments is { Count: > 0 } || perTurnPrefix is not null))
                 {
-                    messages[messages.IndexOf(liveUser)] = new LlmMessage(liveUser.Role, liveUser.Content)
+                    // Stable-prefix layout: the per-turn block opens the learner's latest message and the learner's own
+                    // words follow it, stripped of any line that imitates the block. The stored message stays untouched.
+                    messages[messages.IndexOf(liveUser)] = new LlmMessage(liveUser.Role,
+                        perTurnPrefix is null
+                            ? liveUser.Content
+                            : perTurnPrefix + SamiStablePromptLayout.StripForgedMarkers(liveUser.Content))
                     {
                         ToolCallId = liveUser.ToolCallId,
                         Name = liveUser.Name,
                         ToolCallsJson = liveUser.ToolCallsJson,
-                        ImageAttachments = imageAttachments,
+                        ImageAttachments = imageAttachments is { Count: > 0 } ? imageAttachments : liveUser.ImageAttachments,
                     };
                 }
 
@@ -1135,6 +1189,7 @@ public sealed class AiAssistantOrchestrator(
         string userMessage,
         string fallbackPrompt,
         CompanionContextEnvelope? envelope,
+        bool stablePrefix,
         CancellationToken ct)
     {
         try
@@ -1156,7 +1211,11 @@ public sealed class AiAssistantOrchestrator(
                 "Companion turn for {UserId}: {Evidence} evidence, vector={Vector}, conflict={Conflict}, examMode={ExamMode}",
                 userId, retrieval.Evidence.Count, retrieval.VectorSearchUsed, retrieval.AuthorityConflict, context.ExamMode);
 
-            var prompt = await composer.ComposeAsync(context, retrieval, ct);
+            // sami.prompt_layout = stable_prefix composes the prompt in parts; the legacy layout stays one string.
+            var parts = stablePrefix ? await composer.ComposeStableAsync(context, retrieval, ct) : null;
+            var prompt = parts is null
+                ? await composer.ComposeAsync(context, retrieval, ct)
+                : AssembleStableSystemPrompt(parts, null);
 
             // The [S#] labels in the prompt and the ordinals here are the same
             // sequence, so a learner can match a claim to a source.
@@ -1171,7 +1230,7 @@ public sealed class AiAssistantOrchestrator(
                     TimestampSeconds: e.TimestampSeconds))
                 .ToList();
 
-            return new CompanionPromptResult(prompt, citations, retrieval.Evidence, context);
+            return new CompanionPromptResult(prompt, citations, retrieval.Evidence, context, parts);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -1281,7 +1340,49 @@ public sealed class AiAssistantOrchestrator(
         string Prompt,
         IReadOnlyList<AssistantCitation> Citations,
         IReadOnlyList<CompanionEvidence> Evidence,
-        CompanionTurnContext? Context = null);
+        CompanionTurnContext? Context = null,
+        CompanionPromptParts? Parts = null);
+
+    /// <summary>
+    /// The system message of the stable-prefix layout: the fixed rules, the public-name note, the pinned documents
+    /// when there are any, then the learner's profile. Nothing in it changes with the turn.
+    /// </summary>
+    private static string AssembleStableSystemPrompt(CompanionPromptParts parts, string? pinnedDocuments)
+        => parts.StaticRules.TrimEnd() + "\n" + SamiPublicNameNote + "\n\n"
+            + (pinnedDocuments is null ? string.Empty : pinnedDocuments.TrimEnd() + "\n\n")
+            + parts.LearnerBlock;
+
+    /// <summary>Is this one of the first <paramref name="pinTurns"/> learner messages since the newest document was attached?</summary>
+    private static async Task<bool> WithinDocumentPinWindowAsync(
+        LearnerDbContext db, string threadId, int pinTurns, CancellationToken ct)
+    {
+        var attachedAt = await db.AiAssistantMessages
+            .AsNoTracking()
+            .Where(m => m.ThreadId == threadId && m.Role == AssistantDocumentRows.Role)
+            .MaxAsync(m => (DateTimeOffset?)m.CreatedAt, ct);
+        if (attachedAt is not { } since) return false;
+
+        var turnsSince = await db.AiAssistantMessages
+            .AsNoTracking()
+            .CountAsync(m => m.ThreadId == threadId && m.Role == "user" && m.CreatedAt > since, ct);
+        return turnsSince <= pinTurns;
+    }
+
+    /// <summary>
+    /// Rows to skip so a stepped history window (<c>ai.assistant.history_trim_step</c>) starts at a multiple of the
+    /// step and never holds more than the limit. The step is capped at half the limit so the window cannot collapse.
+    /// </summary>
+    private static int SteppedHistorySkip(int overflow, int step, int limit)
+    {
+        var effective = Math.Min(step, Math.Max(1, limit / 2));
+        return (overflow + effective - 1) / effective * effective;
+    }
+
+    /// <summary>Where a running admin task's older steps were already folded into the summary (see <see cref="BoundTaskHistory"/>).</summary>
+    private sealed class TaskCompactionState
+    {
+        public int Start;
+    }
 
     private static string GetFeatureCode(string role) => role switch
     {
@@ -1405,14 +1506,38 @@ public sealed class AiAssistantOrchestrator(
     };
 
     private static List<AiAssistantMessage> BoundTaskHistory(
-        List<AiAssistantMessage> history, AiAssistantMessage task, int maxMessages)
+        List<AiAssistantMessage> history, AiAssistantMessage task, int maxMessages, TaskCompactionState? compaction = null)
     {
         // Compact only at complete message/tool-group boundaries. Database
         // history stays intact; never resubmit executed tools to rebuild context.
         var start = 0;
         var characters = history.Sum(m => Math.Min(m.Content?.Length ?? 0, 12000)
             + (m.ToolCallsJson?.Length ?? 0));
-        while (history.Count - start > maxMessages || characters > 60000)
+
+        // ai.assistant.task_compaction_target_percent (100 = fold just under the limit, as before). Below 100 the fold
+        // goes down to that percent of the limit once, and the point it reached is kept for the rest of the turn, so the
+        // summary text is identical on every step until the limit is reached again (a provider prompt cache can reuse it).
+        var targetPercent = OetLearner.Api.Services.TunableConfig.Tunables.AiAssistantTaskCompactionTargetPercent.Value;
+        var rowLimit = maxMessages;
+        var charLimit = 60000;
+        if (targetPercent < 100)
+        {
+            if (compaction is { Start: > 0 } && compaction.Start < history.Count)
+            {
+                for (var i = 0; i < compaction.Start; i++)
+                    characters -= Math.Min(history[i].Content?.Length ?? 0, 12000)
+                        + (history[i].ToolCallsJson?.Length ?? 0);
+                start = compaction.Start;
+            }
+
+            if (history.Count - start > maxMessages || characters > 60000)
+            {
+                rowLimit = Math.Max(1, maxMessages * targetPercent / 100);
+                charLimit = 60000 * targetPercent / 100;
+            }
+        }
+
+        while (history.Count - start > rowLimit || characters > charLimit)
         {
             if (start >= history.Count - 1) break;
             var next = start + 1;
@@ -1423,6 +1548,7 @@ public sealed class AiAssistantOrchestrator(
                     + (history[i].ToolCallsJson?.Length ?? 0);
             start = next;
         }
+        if (compaction is not null && targetPercent < 100) compaction.Start = start;
         if (start == 0) return history;
 
         var progress = string.Join("\n", history.Take(start).Select(m =>

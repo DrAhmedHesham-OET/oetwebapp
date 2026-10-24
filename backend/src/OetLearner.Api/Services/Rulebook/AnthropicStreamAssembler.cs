@@ -25,6 +25,12 @@ internal static class AnthropicStreamAssembler
     private static int Int(JsonElement parent, string name)
         => parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) ? n : 0;
 
+    // The part of the cache write that used the 1-hour lifetime (usage.cache_creation.ephemeral_1h_input_tokens).
+    private static int OneHourWrite(JsonElement usage)
+        => usage.TryGetProperty("cache_creation", out var created) && created.ValueKind == JsonValueKind.Object
+            ? Int(created, "ephemeral_1h_input_tokens")
+            : 0;
+
     public static async Task<string> AssembleAsync(
         HttpResponseMessage response, Func<string, CancellationToken, Task> onText, CancellationToken ct)
     {
@@ -36,7 +42,7 @@ internal static class AnthropicStreamAssembler
         var blocks = new SortedDictionary<int, Block>();
         string? model = null;
         string? stopReason = null;
-        int inputTokens = 0, outputTokens = 0, cacheWrite = 0, cacheRead = 0;
+        int inputTokens = 0, outputTokens = 0, cacheWrite = 0, cacheRead = 0, cacheWrite1h = 0;
 
         while (await reader.ReadLineAsync(deadline.Token) is { } line)
         {
@@ -67,6 +73,7 @@ internal static class AnthropicStreamAssembler
                                 outputTokens = Int(u, "output_tokens");
                                 cacheWrite = Int(u, "cache_creation_input_tokens");
                                 cacheRead = Int(u, "cache_read_input_tokens");
+                                cacheWrite1h = OneHourWrite(u);
                             }
                         }
                         break;
@@ -133,6 +140,8 @@ internal static class AnthropicStreamAssembler
                             if (cw > 0) cacheWrite = cw;
                             var cr = Int(mu, "cache_read_input_tokens");
                             if (cr > 0) cacheRead = cr;
+                            var cw1h = OneHourWrite(mu);
+                            if (cw1h > 0) cacheWrite1h = cw1h;
                         }
                         break;
 
@@ -173,18 +182,22 @@ internal static class AnthropicStreamAssembler
             }
         }
 
+        var usageBody = new Dictionary<string, object?>
+        {
+            ["input_tokens"] = inputTokens,
+            ["output_tokens"] = outputTokens,
+            ["cache_creation_input_tokens"] = cacheWrite,
+            ["cache_read_input_tokens"] = cacheRead,
+        };
+        if (cacheWrite1h > 0)
+            usageBody["cache_creation"] = new Dictionary<string, object?> { ["ephemeral_1h_input_tokens"] = cacheWrite1h };
+
         return JsonSerializer.Serialize(new Dictionary<string, object?>
         {
             ["model"] = model,
             ["content"] = content,
             ["stop_reason"] = stopReason,
-            ["usage"] = new Dictionary<string, object?>
-            {
-                ["input_tokens"] = inputTokens,
-                ["output_tokens"] = outputTokens,
-                ["cache_creation_input_tokens"] = cacheWrite,
-                ["cache_read_input_tokens"] = cacheRead,
-            },
+            ["usage"] = usageBody,
         });
     }
 

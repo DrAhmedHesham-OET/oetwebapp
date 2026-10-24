@@ -262,7 +262,7 @@ public sealed class AiUsageRecorder(LearnerDbContext db, ILogger<AiUsageRecorder
                 NormalOutputTokens = cacheTokens is null ? null : usage?.CompletionTokens ?? 0,
                 CacheWriteTokens = cacheTokens?.CacheWriteTokens,
                 CacheReadTokens = cacheTokens?.CacheReadTokens,
-                BilledTokenClass = cacheTokens?.BilledTokenClass,
+                BilledTokenClass = WithLongWriteMark(cacheTokens?.BilledTokenClass, usage),
                 PricingVersion = cacheTokens?.PricingVersion,
                 CalculatedCostUsd = cacheTokens?.CalculatedCostUsd,
             };
@@ -304,6 +304,12 @@ public sealed class AiUsageRecorder(LearnerDbContext db, ILogger<AiUsageRecorder
             return null;
         }
     }
+
+    // A call that wrote Anthropic's 1-hour prompt cache is marked "<class>_1h" (still within the column's 32 characters). The
+    // usage ledger prices such rows from their stored cost, which already carries the 1-hour write price, instead of
+    // re-pricing their tokens at the 5-minute write price; this needs no schema change.
+    private static string? WithLongWriteMark(string? billedClass, AiUsage? usage)
+        => billedClass is not null && usage is { CacheWrite1hTokens: > 0 } ? billedClass + "_1h" : billedClass;
 
     private static string? HashOrNull(string? value)
     {

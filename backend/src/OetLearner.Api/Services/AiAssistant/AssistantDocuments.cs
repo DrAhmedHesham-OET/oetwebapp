@@ -538,6 +538,30 @@ internal static class AssistantDocumentContext
         };
     }
 
+    /// <summary>
+    /// The stored documents as one block for the unchanging start of Sami's instructions
+    /// (<c>sami.document_page_pin_turns</c>), or null when they must stay per-turn. It is produced only when EVERY page
+    /// of EVERY document fits its budget, so the text never depends on the learner's question and is byte-identical from
+    /// turn to turn; anything longer keeps the question-driven page selection of <see cref="Build"/>.
+    /// </summary>
+    internal static string? BuildPinnedBlock(IReadOnlyList<StoredAssistantDocument> documents)
+    {
+        if (documents.Count == 0) return null;
+
+        var perDocument = Math.Max(6_000, CharBudget / documents.Count);
+        var builder = new StringBuilder("## Documents attached to this conversation\n");
+        var number = 0;
+        foreach (var document in documents)
+        {
+            number++;
+            if (AppendDocument(builder, number, document, [], [], perDocument)) return null;
+        }
+
+        // The documents come first here, so the guard note's "text above" is true.
+        builder.Append(GuardNote.TrimStart());
+        return builder.ToString();
+    }
+
     /// <returns>True when some pages were not included.</returns>
     private static bool AppendDocument(
         StringBuilder builder,

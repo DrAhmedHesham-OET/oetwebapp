@@ -459,6 +459,9 @@ public static class AiFeatureCodes
     public const string SttConversationTranscribe = "stt.conversation.transcribe";
     /// <summary>OpenAI-compatible embeddings generation (non-Claude).</summary>
     public const string EmbeddingsGenerate = "embeddings.generate";
+    /// <summary>ElevenLabs text-to-speech for Listening extract audio (admin-triggered, AdminBatch). One usage row per real
+    /// provider call, with the characters sent in the policy trace; audio served from the speech audio cache records nothing.</summary>
+    public const string ListeningTtsSynthesize = "tts.listening.synthesize";
 
     // ── General English Placement (GEPA) — direct rating calls ──────────────
     // Native placement engine (Services/Placement/Engine/PlacementRatingService). Placement is a

@@ -444,24 +444,10 @@ public partial class BackgroundJobProcessor
             session.LastErrorCode = "ungrounded";
             return;
         }
-        catch (Exception ex)
-        {
-            var logger = services.GetService<ILogger<BackgroundJobProcessor>>();
-            logger?.LogError(ex, "Conversation AI evaluation failed for {SessionId}", session.Id);
-            aiEval = new Conversation.ConversationAiEvaluation(
-                new[]
-                {
-                    new Conversation.ConversationAiCriterion("intelligibility", 0, "evaluation error", Array.Empty<string>()),
-                    new Conversation.ConversationAiCriterion("fluency", 0, "evaluation error", Array.Empty<string>()),
-                    new Conversation.ConversationAiCriterion("appropriateness", 0, "evaluation error", Array.Empty<string>()),
-                    new Conversation.ConversationAiCriterion("grammar_expression", 0, "evaluation error", Array.Empty<string>()),
-                },
-                Array.Empty<Conversation.ConversationAiAnnotation>(),
-                Array.Empty<string>(),
-                new[] { "The AI evaluator could not complete. Try the session again." },
-                Array.Empty<string>(), Array.Empty<string>(),
-                "AI evaluation failed.", "");
-        }
+        // Any other failure (provider error, unreadable reply) is not an evaluation: no zero-score row is written and the
+        // session stays "evaluating" (the learner sees "Evaluation is in progress"). The exception reaches ProcessOnceAsync,
+        // which re-queues this job with backoff for at most worker.job_max_retries attempts, so a paid reply that cannot be
+        // read is paid for at most that many times. The retry re-runs this method, which is idempotent (see the `existing` check).
 
         var intelligibility = aiEval.Criteria.FirstOrDefault(c => c.Id.Equals("intelligibility", StringComparison.OrdinalIgnoreCase))?.Score06 ?? 0;
         var fluency = aiEval.Criteria.FirstOrDefault(c => c.Id.Equals("fluency", StringComparison.OrdinalIgnoreCase))?.Score06 ?? 0;

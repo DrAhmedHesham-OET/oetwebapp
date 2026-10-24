@@ -2492,10 +2492,15 @@ private async Task AttachTaskModelAnswerAsync(
         AiGroundedPrompt prompt,
         bool freeSampleGrant,
         bool lanePriority = false)
-        => new()
+    {
+        var userInput = BuildRubricInput(submission, scenario, caseNotesSnapshot, out var stableHeadChars);
+        return new()
         {
             Prompt = prompt,
-            UserInput = BuildRubricInput(submission, scenario, caseNotesSnapshot),
+            UserInput = userInput,
+            // Where the part identical for every candidate on this task ends. Only a cache hint for the paid API hop
+            // (admin list ai.prompt_cache.user_prefix_features, default none); the text sent is unchanged.
+            UserCachePrefixChars = stableHeadChars,
             Temperature = Tunables.WritingGradeTemperature.Value,
             // The grounded reply contract (findings + six criteria +
             // scores + advisory) dwarfs the provider default (1024
@@ -2519,11 +2524,16 @@ private async Task AttachTaskModelAnswerAsync(
             // client input). Only a subscription sidecar ever sees it, as the x-oet-lane header.
             LanePriority = lanePriority,
         };
+    }
 
+    // stableHeadChars: the length of the part that is the same for every candidate on one task (scenario, task prompt, rules and
+    // case notes), ending right after the case notes. The paper-transcript note, the word count and the letter come after it,
+    // so typed and paper letters share one head.
     private static string BuildRubricInput(
         WritingSubmission submission,
         WritingScenario? scenario,
-        string caseNotesSnapshot)
+        string caseNotesSnapshot,
+        out int stableHeadChars)
     {
         var sb = new StringBuilder();
         if (scenario is not null)
@@ -2551,6 +2561,7 @@ private async Task AttachTaskModelAnswerAsync(
         sb.AppendLine("---");
         sb.AppendLine(caseNotesSnapshot);
         sb.AppendLine("---");
+        stableHeadChars = sb.Length;
         sb.AppendLine();
         if (string.Equals(submission.InputSource, "paper-ocr", StringComparison.Ordinal))
         {

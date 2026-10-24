@@ -204,6 +204,8 @@ public static class AiFeatureCapabilityRequirements
             "Paper-Based Writing second read: a direct vision call on the Gemini text row, not feature-routable."),
         [AiFeatureCodes.AdminListeningScriptTranscribe] = new(AiFeatureModality.Direct, Required.None,
             "Listening script recovery: a direct audio call on the Gemini text row plus a Whisper cross-read, not feature-routable."),
+        [AiFeatureCodes.ListeningTtsSynthesize] = new(AiFeatureModality.Direct, Required.None,
+            "Listening audio synthesis: a direct ElevenLabs text-to-speech call made by the extract synthesis service, not feature-routable."),
 
         // ── Listening Part A / B-C structuring and marking ────────────────────
         // Audio reaches these as text already transcribed/OCRed upstream, so a text chat model is

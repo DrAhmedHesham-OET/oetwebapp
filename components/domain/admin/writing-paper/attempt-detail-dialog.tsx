@@ -15,6 +15,7 @@ import {
 } from '@/components/admin/ui/alert-dialog';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
+import { Checkbox } from '@/components/admin/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -283,6 +284,7 @@ export function AttemptDetailDialog({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [transcript, setTranscript] = useState('');
   const [reason, setReason] = useState('');
+  const [keepRead, setKeepRead] = useState(false);
   const [busy, setBusy] = useState<AttemptActionKey | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [message, setMessage] = useState('');
@@ -332,13 +334,14 @@ export function AttemptDetailDialog({
         reupload: () => requestWritingPaperReupload(attemptId, trimmed || undefined),
         hold: () => holdWritingPaperAttempt(attemptId, trimmed || undefined),
         release: () => releaseWritingPaperAttempt(attemptId, trimmed || undefined),
-        requeue: () => requeueWritingPaperAttempt(attemptId, trimmed || undefined),
+        requeue: () => requeueWritingPaperAttempt(attemptId, trimmed || undefined, keepRead),
       };
       const result = await calls[key]();
       onChanged();
       if (!alive.current) return;
       apply(result);
       setReason('');
+      if (key === 'requeue') setKeepRead(false);
       setMessage(done);
     } catch (err) {
       if (alive.current) setActionError(errorText(err));
@@ -559,6 +562,13 @@ export function AttemptDetailDialog({
                   </Button>
                 ))}
               </div>
+              <Checkbox
+                checked={keepRead}
+                onCheckedChange={(value) => setKeepRead(value === true)}
+                disabled={!canRunAction('requeue', row) || busy !== null}
+                label="Keep pages that were already read (saves a re-read)"
+                description="Applies to Requeue only. A page with a stored handwriting read is not read again; the other pages are. Leave unchecked to read every page again."
+              />
               <p className="text-xs text-admin-fg-muted">
                 Actions that do not apply to the current status are disabled; the server makes the final decision.
               </p>

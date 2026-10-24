@@ -56,7 +56,15 @@ public sealed class SamiIntentClassifier(
     internal static int RateLimitPerWindow => OetLearner.Api.Services.TunableConfig.Tunables.SamiClassifierRateLimit.Value;
     private static int MaxMessageChars => OetLearner.Api.Services.TunableConfig.Tunables.SamiClassifierMaxMessageChars.Value;
 
+    private static TimeSpan NegativeCacheTtl => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SamiClassifierNegativeCacheMinutes.Value);
+    private static int NegativeCacheEntries => OetLearner.Api.Services.TunableConfig.Tunables.SamiClassifierNegativeCacheEntries.Value;
+
     private static readonly ConcurrentDictionary<string, Queue<DateTimeOffset>> Recent = new(StringComparer.Ordinal);
+
+    private sealed record NegativeEntry(SamiClassification Result, DateTimeOffset StoredAt);
+
+    // Per process, never per learner: the key is a fingerprint of the model input and the value says "no match".
+    private static readonly ConcurrentDictionary<string, NegativeEntry> NegativeCache = new(StringComparer.Ordinal);
 
     private static readonly Regex JsonObject = new(@"\{[^{}]*\}", RegexOptions.Compiled | RegexOptions.Singleline);
 
@@ -76,10 +84,20 @@ public sealed class SamiIntentClassifier(
             return SamiClassification.None("no_input");
         }
 
-        if (!TryTakeBudget(userId)) return SamiClassification.None("rate_limited");
-
         var text = Sanitise(message);
         var list = candidates.Take(SamiSemanticThresholds.ModelCandidates).ToList();
+
+        // A wording the model has just said it cannot place is not put to it again. No call is made, so no budget is taken.
+        var negativeTtl = NegativeCacheTtl;
+        var cacheKey = negativeTtl > TimeSpan.Zero ? NegativeCacheKey(text, list) : null;
+        if (cacheKey is not null
+            && NegativeCache.TryGetValue(cacheKey, out var remembered)
+            && DateTimeOffset.UtcNow - remembered.StoredAt < negativeTtl)
+        {
+            return remembered.Result;
+        }
+
+        if (!TryTakeBudget(userId)) return SamiClassification.None("rate_limited");
 
         var prompt = new StringBuilder();
         prompt.Append("Learner message: \"\"\"").Append(text).AppendLine("\"\"\"");
@@ -129,7 +147,50 @@ public sealed class SamiIntentClassifier(
             return SamiClassification.None("error");
         }
 
-        return Parse(answer.ToString(), list);
+        var verdict = Parse(answer.ToString(), list);
+        if (cacheKey is not null && IsModelNoMatch(verdict)) RememberNoMatch(cacheKey, verdict);
+        return verdict;
+    }
+
+    /// <summary>
+    /// Everything the model sees except the learner: the instructions, the normalised wording and each offered
+    /// intent with the owner's question. A change to the prompt, the registry wording or the candidate list is
+    /// therefore a different key, and no learner id is part of it.
+    /// </summary>
+    private static string NegativeCacheKey(string text, IReadOnlyList<SamiIntent> list)
+    {
+        var sb = new StringBuilder(SystemPrompt.Length + text.Length + list.Count * 160);
+        sb.Append(SystemPrompt).Append('\n').Append(SamiText.Normalize(text));
+        foreach (var intent in list) sb.Append('\n').Append(intent.IntentId).Append('\t').Append(intent.Question);
+        return SamiSemanticIndex.HashText(sb.ToString());
+    }
+
+    /// <summary>
+    /// True only for an answer the model really gave that the turn cannot use: NONE, or a pick below the
+    /// confidence the resolver demands. rate_limited, timeout, error, empty, not_json and id_not_offered are
+    /// failures, not answers, and are never remembered.
+    /// </summary>
+    private static bool IsModelNoMatch(SamiClassification verdict)
+        => verdict.Intent is null
+            ? string.Equals(verdict.Reason, "none", StringComparison.Ordinal)
+            : verdict.Confidence < SamiSemanticThresholds.ModelAcceptConfidence;
+
+    private static void RememberNoMatch(string key, SamiClassification verdict)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (NegativeCache.Count >= NegativeCacheEntries)
+        {
+            var ttl = NegativeCacheTtl;
+            foreach (var pair in NegativeCache)
+            {
+                if (now - pair.Value.StoredAt >= ttl) NegativeCache.TryRemove(pair.Key, out _);
+            }
+
+            // Still full of live entries: start again rather than grow without bound.
+            if (NegativeCache.Count >= NegativeCacheEntries) NegativeCache.Clear();
+        }
+
+        NegativeCache[key] = new NegativeEntry(verdict, now);
     }
 
     /// <summary>Reads the model's one-line JSON against the closed candidate list.</summary>

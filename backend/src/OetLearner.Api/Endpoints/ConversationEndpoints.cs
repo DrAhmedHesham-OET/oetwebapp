@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Services;
 using OetLearner.Api.Services.Conversation;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Endpoints;
 
@@ -64,7 +65,7 @@ public static class ConversationEndpoints
             // AI reply, because Speaking produces its audio through the shared
             // ConversationAudioService without ever creating a ConversationTurn row
             // — which is why the AI patient was silent ("voice unavailable").
-            _ = http; // authn enforced by the LearnerOnly group; no per-row owner check needed
+            // authn is enforced by the LearnerOnly group; no per-row owner check needed
             var key = $"conversation/audio/{sha[..2]}/{sha.Substring(2, 2)}/{sha}.{ext}";
             var stream = await audio.OpenReadAsync(key, ct);
             if (stream is null) return Results.NotFound();
@@ -73,6 +74,11 @@ public static class ConversationEndpoints
                 "mp3" => "audio/mpeg", "webm" => "audio/webm", "ogg" => "audio/ogg",
                 "wav" => "audio/wav", "m4a" => "audio/mp4", _ => "application/octet-stream",
             };
+            // Only the partner's own voice (the platform-made mp3) may be kept by the browser. A learner's
+            // recording is deleted by ConversationAudioRetentionWorker, so it is never marked immutable.
+            var maxAgeDays = Tunables.ConversationMediaCacheMaxAgeDays.Value;
+            if (maxAgeDays > 0 && ext.Equals("mp3", StringComparison.OrdinalIgnoreCase))
+                http.Response.Headers.CacheControl = $"private, max-age={maxAgeDays * 86400}, immutable";
             return Results.Stream(stream, mime);
         });
 

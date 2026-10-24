@@ -27,13 +27,20 @@ public interface IAiExplanationCacheService
 {
     /// <summary>Deterministic cache key for one explanation. Every input that
     /// could change the generated text must be included — see the class doc
-    /// comment on <see cref="AiExplanationCacheEntry"/>.</summary>
+    /// comment on <see cref="AiExplanationCacheEntry"/>. The learner's answer
+    /// is keyed as its exact text (NFC only, never case-folded); for multiple
+    /// choice the caller passes the option key.</summary>
     string BuildCacheKey(
         string module,
         string questionId,
         int? questionVersion,
-        string normalizedSelectedAnswer,
+        string selectedAnswer,
+        string correctAnswer,
+        string stem,
+        string? options,
         string language,
+        string promptTemplateId,
+        string? rulebookVersion,
         string approvedRationale,
         string sourceSentence,
         string? extraEvidence);
@@ -55,24 +62,34 @@ public sealed class AiExplanationCacheService(
         string module,
         string questionId,
         int? questionVersion,
-        string normalizedSelectedAnswer,
+        string selectedAnswer,
+        string correctAnswer,
+        string stem,
+        string? options,
         string language,
+        string promptTemplateId,
+        string? rulebookVersion,
         string approvedRationale,
         string sourceSentence,
         string? extraEvidence)
     {
-        var canonical = new StringBuilder()
-            .Append(Norm(module)).Append('|')
-            .Append(Norm(questionId)).Append('|')
-            .Append(questionVersion?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty).Append('|')
-            .Append(Norm(normalizedSelectedAnswer)).Append('|')
-            .Append(Norm(language)).Append('|')
-            .Append(Digest(approvedRationale)).Append('|')
-            .Append(Digest(sourceSentence)).Append('|')
-            .Append(Digest(extraEvidence))
-            .ToString();
+        // v2: length-prefixed fields (no value can run into its neighbour) plus the correct answer, stem, options,
+        // prompt template id and rulebook version. Every key built before that is retired by the new format.
+        var canonical = new StringBuilder("explanation-key.v2");
+        foreach (var field in new[]
+        {
+            Norm(module), questionId,
+            questionVersion?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            selectedAnswer, correctAnswer, stem, options,
+            Norm(language), promptTemplateId, rulebookVersion,
+            approvedRationale, sourceSentence, extraEvidence,
+        })
+        {
+            var value = Nfc(field);
+            canonical.Append('|').Append(value.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(':').Append(value);
+        }
 
-        return Digest(canonical);
+        return Digest(canonical.ToString());
     }
 
     public async Task<string?> TryGetAsync(string cacheKey, CancellationToken ct)
@@ -153,6 +170,14 @@ public sealed class AiExplanationCacheService(
 
     private static string Norm(string? value)
         => string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim().ToLowerInvariant();
+
+    // Exact text, NFC only: a learner's free-text answer is never lower-cased or trimmed into the cross-learner key.
+    private static string Nfc(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return string.Empty;
+        try { return value.Normalize(NormalizationForm.FormC); }
+        catch (ArgumentException) { return value; } // lone surrogate: key the text as given rather than fail
+    }
 
     private static string Digest(string? value)
         => string.IsNullOrEmpty(value)

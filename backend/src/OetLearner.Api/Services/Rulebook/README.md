@@ -111,25 +111,15 @@ static default once the new provider is healthy.
 
 ## Prompt caching
 
-Anthropic prompt caching is enabled by adding the
-`cache_control: { type: "ephemeral" }` marker to the relevant
-content block. For Speaking:
+Owner programme of 24 Oct 2026: the full description, every admin setting and how to turn each layer on is in
+`docs/ops/AI-PROMPT-CACHING-2026-10-24.md`. In short:
 
-- `speaking.score.v2`: cache the **system prompt + rulebook context
-  block** so each call within the 5-min TTL hits the cache.
-- `speaking.patient.turn.v1`: cache the **persona system prompt + role-play
-  card** so every turn in the same role-play reuses the same cache.
-- `card.draft.v1`: cache the **system prompt + style examples** so a
-  batch of card drafts in the same admin session shares one cache.
-
-Cache hits are visible in the Anthropic dashboard (cache hit %) and, for
-W2-migrated direct-call paths (currently Listening Part A advisory scoring;
-see `Services/Listening/ListeningPartAAiScoringService.Anthropic.cs`), on the
-real token-level fields `AiUsageRecord.CacheWriteTokens` /
-`AiUsageRecord.CacheReadTokens` (raw Anthropic
-`cache_creation_input_tokens` / `cache_read_input_tokens` counts) plus
-`AiUsageRecord.BilledTokenClass` and the effective
-`AiUsageRecord.PricingVersion` / `AiUsageRecord.CalculatedCostUsd` used to
-price them. There is no `AiUsageRecord.CacheHit` boolean column — the
-gateway's own tool-loop path does not yet populate these per-turn fields;
-that migration is tracked for a later wave.
+- `AnthropicProvider` adds `cache_control` markers according to the `ai.prompt_cache.*` admin settings (system block by
+  default; optional tools, history, grading user-prefix and 1-hour lifetime). It receives the feature code on
+  `AiProviderRequest.FeatureCode`.
+- Cache write and read tokens of every provider dialect are parsed (`AiProviderUsageReader`), carried through the gateway and
+  priced by `AiUsageLedger.PriceCall` into `AiUsageRecord.CacheWriteTokens` / `CacheReadTokens` / `CalculatedCostUsd`. A row that
+  wrote the 1-hour lifetime has a `BilledTokenClass` ending `_1h`.
+- A cache hit (result, OCR, speech audio, Part A verdict) is not a physical provider call and writes no `AiUsageRecord`.
+- Grading is prompt caching only; it never reuses a stored grade.
+- Admin > AI Pipelines > Monitoring > Cache shows the effect.

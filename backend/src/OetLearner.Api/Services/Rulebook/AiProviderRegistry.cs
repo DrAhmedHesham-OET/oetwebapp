@@ -753,7 +753,8 @@ public sealed class AnthropicProvider(
     IHttpClientFactory httpClientFactory,
     IAiProviderRegistry registry,
     OetLearner.Api.Services.Ai.AiPlatformConcurrencyGate? platformGate = null,
-    IDataProtectionProvider? stateProtection = null) : IAiModelProvider
+    IDataProtectionProvider? stateProtection = null,
+    ILogger<AnthropicProvider>? logger = null) : IAiModelProvider
 {
     public string Name => "anthropic";
 
@@ -812,8 +813,57 @@ public sealed class AnthropicProvider(
         return new Dictionary<string, object?> { ["type"] = "tool", ["name"] = choice };
     }
 
-    private static Dictionary<string, object?> EphemeralCacheControl()
-        => new() { ["type"] = "ephemeral" };
+    /// <summary>
+    /// A cache marker. With <paramref name="longTtlMarkers"/> it asks for the 1-hour lifetime (<c>ttl: "1h"</c>) and registers
+    /// itself there, so a refusal of the 1-hour setting can be undone on every marker of the request. Without it the marker
+    /// is today's 5-minute one. Anthropic requires longer lifetimes to precede shorter ones, so a request uses one or the other.
+    /// </summary>
+    private static Dictionary<string, object?> EphemeralCacheControl(List<Dictionary<string, object?>>? longTtlMarkers = null)
+    {
+        var marker = new Dictionary<string, object?> { ["type"] = "ephemeral" };
+        if (longTtlMarkers is null) return marker;
+        marker["ttl"] = "1h";
+        longTtlMarkers.Add(marker);
+        return marker;
+    }
+
+    /// <summary>Whether the call's feature is on the admin list that asks for the 1-hour prompt-cache lifetime (default: none).</summary>
+    private static bool UsesLongCacheTtl(AiProviderRequest request)
+    {
+        var code = request.FeatureCode?.Trim();
+        return !string.IsNullOrEmpty(code)
+               && Tunables.AiPromptCacheLongTtlFeatures.Value.Contains(code, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Whether the call's feature is on the admin list that splits the first user message at its shared start (default: none).</summary>
+    private static bool UsesUserPrefixBreakpoint(AiProviderRequest request)
+    {
+        var code = request.FeatureCode?.Trim();
+        return !string.IsNullOrEmpty(code)
+               && Tunables.AiPromptCacheUserPrefixFeatures.Value.Contains(code, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Splits the first message, when it is a plain user string, into two text blocks at <paramref name="prefixChars"/> and puts
+    /// a cache marker on the first. The two blocks add up to the original text exactly, so the model reads the same words. A cut
+    /// that is not strictly inside the text, would split a surrogate pair, or would leave a block empty or blank (Anthropic
+    /// refuses those) changes nothing.
+    /// </summary>
+    private static void MarkUserPrefix(List<Dictionary<string, object?>> messages, int prefixChars, List<Dictionary<string, object?>>? longTtlMarkers)
+    {
+        if (messages.Count == 0
+            || !messages[0].TryGetValue("role", out var role) || role is not "user"
+            || !messages[0].TryGetValue("content", out var content) || content is not string text) return;
+        if (prefixChars <= 0 || prefixChars >= text.Length || char.IsHighSurrogate(text[prefixChars - 1])) return;
+        var head = text.Substring(0, prefixChars);
+        var tail = text.Substring(prefixChars);
+        if (string.IsNullOrWhiteSpace(head) || string.IsNullOrWhiteSpace(tail)) return;
+        messages[0]["content"] = new List<object>
+        {
+            new Dictionary<string, object?> { ["type"] = "text", ["text"] = head, ["cache_control"] = EphemeralCacheControl(longTtlMarkers) },
+            new Dictionary<string, object?> { ["type"] = "text", ["text"] = tail },
+        };
+    }
 
     /// <summary>
     /// Whether this call may carry prompt-cache markers at all (admin tunables, Admin &gt; Settings &gt; AI prompt cache).
@@ -843,16 +893,16 @@ public sealed class AnthropicProvider(
     /// block (a tool_use-only assistant turn). Empty text, tool_use and thinking blocks are never marked, and native
     /// continuation content (a raw JSON array carrying thinking blocks) is left untouched.
     /// </summary>
-    private static void MarkStableHistory(List<Dictionary<string, object?>> messages)
+    private static void MarkStableHistory(List<Dictionary<string, object?>> messages, List<Dictionary<string, object?>>? longTtlMarkers)
     {
         var finalUser = messages.FindLastIndex(m => m.TryGetValue("role", out var role) && role is "user");
         for (var i = finalUser - 1; i >= 0; i--)
         {
-            if (TryMarkLastCacheableBlock(messages[i])) return;
+            if (TryMarkLastCacheableBlock(messages[i], longTtlMarkers)) return;
         }
     }
 
-    private static bool TryMarkLastCacheableBlock(Dictionary<string, object?> message)
+    private static bool TryMarkLastCacheableBlock(Dictionary<string, object?> message, List<Dictionary<string, object?>>? longTtlMarkers)
     {
         if (!message.TryGetValue("content", out var content)) return false;
         if (content is string text)
@@ -861,7 +911,7 @@ public sealed class AnthropicProvider(
             // A string is shorthand for one text block; a marker needs the block form.
             message["content"] = new List<object>
             {
-                new Dictionary<string, object?> { ["type"] = "text", ["text"] = text, ["cache_control"] = EphemeralCacheControl() },
+                new Dictionary<string, object?> { ["type"] = "text", ["text"] = text, ["cache_control"] = EphemeralCacheControl(longTtlMarkers) },
             };
             return true;
         }
@@ -877,7 +927,7 @@ public sealed class AnthropicProvider(
                 _ => false,
             };
             if (!cacheable) continue;
-            block["cache_control"] = EphemeralCacheControl();
+            block["cache_control"] = EphemeralCacheControl(longTtlMarkers);
             return true;
         }
 
@@ -984,8 +1034,14 @@ public sealed class AnthropicProvider(
             ["messages"] = messages,
             ["max_tokens"] = request.MaxTokens ?? 1024,
         };
-        // Cache markers: system 1 + tools 1 + history 1 = at most 3 breakpoints, under Anthropic's limit of 4.
+        // Cache markers: system 1 + tools 1 + history 1 + shared user start 1 = at most 4 breakpoints, Anthropic's limit.
         var markCache = PromptCacheMarkersAllowed(request);
+        // Optional 1-hour lifetime (admin list ai.prompt_cache.long_ttl_features, default none): EVERY marker of a listed feature
+        // carries it, so Anthropic's "longer lifetimes first" rule always holds. The keyless subscription sidecar ignores cache
+        // markers, so it keeps today's bytes.
+        var longTtlMarkers = markCache && UsesLongCacheTtl(request) && !WritingSubscriptionProviderDefaults.IsMarkerKey(apiKey)
+            ? new List<Dictionary<string, object?>>()
+            : null;
         if (supportsTemperature)
         {
             payload["temperature"] = request.Temperature;
@@ -1014,7 +1070,7 @@ public sealed class AnthropicProvider(
         else if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
         {
             var systemBlock = new Dictionary<string, object?> { ["type"] = "text", ["text"] = request.SystemPrompt };
-            if (markCache) systemBlock["cache_control"] = EphemeralCacheControl();
+            if (markCache) systemBlock["cache_control"] = EphemeralCacheControl(longTtlMarkers);
             payload["system"] = new object[] { systemBlock };
         }
         if (request.ChatSession)
@@ -1026,12 +1082,21 @@ public sealed class AnthropicProvider(
         if (anthropicTools.Count > 0)
         {
             if (markCache && Tunables.AiPromptCacheToolsBreakpoint.Value)
-                anthropicTools[^1]["cache_control"] = EphemeralCacheControl();
+                anthropicTools[^1]["cache_control"] = EphemeralCacheControl(longTtlMarkers);
             payload["tools"] = anthropicTools;
             payload["tool_choice"] = ResolveAnthropicToolChoice(request.ToolChoice);
         }
+        // Grading calls only (admin list ai.prompt_cache.user_prefix_features, default none): the part of the first user message
+        // that is identical for every candidate on a task gets its own marker. Never on the keyless subscription sidecar, whose
+        // server joins content blocks with a blank line and so would change what the model reads. System 1 + tools 1 + this 1
+        // + history 1 = at most 4 breakpoints. Set before the history marker so that one cannot turn the string into blocks first.
+        if (markCache && request.UserCachePrefixChars is { } userPrefixChars
+            && !request.ChatSession
+            && !WritingSubscriptionProviderDefaults.IsMarkerKey(apiKey)
+            && UsesUserPrefixBreakpoint(request))
+            MarkUserPrefix(messages, userPrefixChars, longTtlMarkers);
         if (markCache && Tunables.AiPromptCacheHistoryBreakpoint.Value)
-            MarkStableHistory(messages);
+            MarkStableHistory(messages, longTtlMarkers);
 
         // Live deltas only for the OpenCode gateway's re-hosted models (MinimalProviderOptions) and for
         // an interactive assistant chat on the Claude subscription sidecar (ChatSession), when the
@@ -1083,6 +1148,24 @@ public sealed class AnthropicProvider(
             (response, body) = await SendAsync();
         }
 
+        // Self-healing for the optional 1-hour cache lifetime: a host that refuses it (HTTP 400 naming cache_control or ttl,
+        // which also covers a missing beta header for it) gets the same request once with the 5-minute marker, so a listed
+        // feature falls back to today's behaviour instead of failing. Only the vendor text is read here, never logged.
+        if (!response.IsSuccessStatusCode
+            && longTtlMarkers is { Count: > 0 }
+            && (int)response.StatusCode == 400
+            && (body.Contains("cache_control", StringComparison.OrdinalIgnoreCase)
+                || body.Contains("ttl", StringComparison.OrdinalIgnoreCase)))
+        {
+            logger?.LogWarning(
+                "Anthropic refused the 1-hour prompt-cache lifetime for {FeatureCode}; the call is repeated once with the 5-minute marker.",
+                request.FeatureCode);
+            foreach (var marker in longTtlMarkers) marker.Remove("ttl");
+            longTtlMarkers.Clear();
+            response.Dispose();
+            (response, body) = await SendAsync();
+        }
+
         using var _response = response;
         if (!response.IsSuccessStatusCode)
         {
@@ -1117,12 +1200,19 @@ public sealed class AnthropicProvider(
         AiUsage? usage = null;
         if (root.TryGetProperty("usage", out var usageEl))
         {
+            var cacheWrite = usageEl.TryGetProperty("cache_creation_input_tokens", out var cwt) ? cwt.GetInt32() : 0;
+            // cache_creation splits the written tokens by lifetime; the 1-hour part is priced at the 1-hour write price.
+            var cacheWrite1h = 0;
+            if (usageEl.TryGetProperty("cache_creation", out var created) && created.ValueKind == JsonValueKind.Object
+                && created.TryGetProperty("ephemeral_1h_input_tokens", out var oneHour) && oneHour.ValueKind == JsonValueKind.Number)
+                oneHour.TryGetInt32(out cacheWrite1h);
             usage = new AiUsage
             {
                 PromptTokens = usageEl.TryGetProperty("input_tokens", out var it) ? it.GetInt32() : 0,
                 CompletionTokens = usageEl.TryGetProperty("output_tokens", out var ot) ? ot.GetInt32() : 0,
-                CacheWriteTokens = usageEl.TryGetProperty("cache_creation_input_tokens", out var cwt) ? cwt.GetInt32() : 0,
+                CacheWriteTokens = cacheWrite,
                 CacheReadTokens = usageEl.TryGetProperty("cache_read_input_tokens", out var crt) ? crt.GetInt32() : 0,
+                CacheWrite1hTokens = Math.Min(Math.Max(cacheWrite1h, 0), cacheWrite),
             };
         }
 
