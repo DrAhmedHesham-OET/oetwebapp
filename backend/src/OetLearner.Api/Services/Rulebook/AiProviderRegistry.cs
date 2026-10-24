@@ -608,12 +608,8 @@ public sealed class RegistryBackedProvider(
             toolCalls = AiProviderPayloadBuilder.CoerceToolCallsFromJsonText(
                 text, request.Tools, request.ToolChoice);
         }
-        var usage = root.TryGetProperty("usage", out var usageEl)
-            ? new AiUsage
-            {
-                PromptTokens = usageEl.TryGetProperty("prompt_tokens", out var pt) ? pt.GetInt32() : 0,
-                CompletionTokens = usageEl.TryGetProperty("completion_tokens", out var ctEl) ? ctEl.GetInt32() : 0,
-            }
+        var usage = root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object
+            ? AiProviderUsageReader.ReadChatCompletions(usageEl)
             : null;
 
         var finishReason = choice.TryGetProperty("finish_reason", out var finish) ? finish.GetString() : null;
@@ -1246,12 +1242,8 @@ public sealed class GeminiNativeProvider(
 
     private static AiUsage? ReadGeminiUsage(JsonElement root)
     {
-        if (!root.TryGetProperty("usageMetadata", out var usage)) return null;
-        return new AiUsage
-        {
-            PromptTokens = usage.TryGetProperty("promptTokenCount", out var prompt) ? prompt.GetInt32() : 0,
-            CompletionTokens = usage.TryGetProperty("candidatesTokenCount", out var completion) ? completion.GetInt32() : 0,
-        };
+        if (!root.TryGetProperty("usageMetadata", out var usage) || usage.ValueKind != JsonValueKind.Object) return null;
+        return AiProviderUsageReader.ReadGemini(usage);
     }
 }
 
@@ -1343,13 +1335,9 @@ public sealed class CloudflareWorkersAiProvider(
         }
 
         AiUsage? usage = null;
-        if (result.TryGetProperty("usage", out var usageEl))
+        if (result.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
         {
-            usage = new AiUsage
-            {
-                PromptTokens = usageEl.TryGetProperty("prompt_tokens", out var pt) ? pt.GetInt32() : 0,
-                CompletionTokens = usageEl.TryGetProperty("completion_tokens", out var ctEl) ? ctEl.GetInt32() : 0,
-            };
+            usage = AiProviderUsageReader.ReadChatCompletions(usageEl);
         }
 
         return new AiProviderCompletion { Text = text, Usage = usage };

@@ -222,3 +222,82 @@ export function fetchAiMonitoring(
 ): Promise<{ window: string; reviewer: ReviewerUsageReport; sami: SamiMonitorReport }> {
   return apiClient.get(`${base}/monitoring?window=${window}`);
 }
+
+// ─── Cache effectiveness (cache programme 2026-10-24) ──────────────────────────────────────────────────────────────
+// GET /v1/admin/ai/pipelines/cache-report?window=today|7d|30d|all. Read-only evidence from the usage ledger: it writes no
+// usage row and feeds no budget, credit, quota or account rotation. Every dollar figure is an estimate at list prices,
+// never a charge. A missing figure is null (shown as "-"), never a made-up zero.
+
+const pipelinesBase = '/v1/admin/ai/pipelines';
+
+/** `paid_api` counters measure this platform's own prompts; `subscription` (Claude Max / Codex) measure the CLI's own prompt and are not attributable. */
+export type CacheAttribution = 'paid_api' | 'subscription' | 'other' | string;
+
+export interface CacheEffectivenessLine {
+  featureCode: string;
+  providerId: string;
+  model: string | null;
+  attribution: CacheAttribution;
+  calls: number;
+  uncachedInputTokens: number;
+  cacheWriteTokens: number;
+  cacheReadTokens: number;
+  hitRatioPct: number | null;
+  distinctPrefixes: number;
+  callsPerPrefixPer5Min: number | null;
+  netSavingUsd: number | null;
+  writesWithoutReads: boolean;
+  note: string | null;
+}
+
+export interface CacheFeatureLine {
+  featureCode: string;
+  calls: number;
+  paidApiCalls: number;
+  paidApiSharePct: number | null;
+  hashedCalls: number;
+  repeatedCalls: number;
+  repeatedSharePct: number | null;
+}
+
+export interface ResultCacheSavingLine {
+  featureCode: string;
+  entries: number;
+  timesServed: number;
+  typicalCallCostUsd: number | null;
+  estimatedAvoidedUsd: number | null;
+}
+
+export interface CacheEffectivenessTotals {
+  paidApiCalls: number;
+  paidApiSharePct: number | null;
+  uncachedInputTokens: number;
+  cacheWriteTokens: number;
+  cacheReadTokens: number;
+  hitRatioPct: number | null;
+  netSavingUsd: number;
+  writesWithoutReadsLines: number;
+  notAttributableCalls: number;
+  hashedCalls: number;
+  repeatedCalls: number;
+  repeatedSharePct: number | null;
+}
+
+export interface CacheEffectivenessReport {
+  window: string;
+  from: string;
+  to: string;
+  totals: CacheEffectivenessTotals;
+  lines: CacheEffectivenessLine[];
+  features: CacheFeatureLine[];
+  resultCache: ResultCacheSavingLine[];
+  resultCacheEstimatedSavingUsd: number;
+  /** True when calls-per-prefix was read from the newest rows only (the usage-row scan limit was reached). */
+  cadenceSampled: boolean;
+  rateCardVerifiedOn: string;
+  notes: string[];
+}
+
+export function fetchCacheReport(window: AiMonitoringWindow): Promise<CacheEffectivenessReport> {
+  return apiClient.get<CacheEffectivenessReport>(`${pipelinesBase}/cache-report?window=${window}`);
+}

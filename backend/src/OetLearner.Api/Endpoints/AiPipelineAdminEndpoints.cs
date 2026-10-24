@@ -398,6 +398,18 @@ public static class AiPipelineAdminEndpoints
         group.MapGet("/cost-breakdown/reconciliation", async (ICostBreakdownService breakdown, string? window, CancellationToken ct) =>
             Results.Ok(await breakdown.ReconcileAsync(window, ct)));
 
+        // Cache effectiveness (cache programme 2026-10-24): prompt-cache hits against writes per feature, route and model,
+        // repeated identical requests and result-cache savings for today / 7d / 30d / all. Read-only evidence from the usage
+        // ledger: it writes no usage row and feeds no budget, credit, quota, credit guard or account rotation.
+        group.MapGet("/cache-report", async (
+            string? window,
+            OetLearner.Api.Services.AiReporting.IAiMonitoringService monitoring,
+            CancellationToken ct) =>
+        {
+            var (start, end, label) = OetLearner.Api.Services.AiReporting.MonitoringWindows.Resolve(window, DateTimeOffset.UtcNow);
+            return Results.Ok(await monitoring.BuildCacheAsync(label, start, end, ct));
+        });
+
         // The operator's per-minute live voice rate (the realtime audio never passes through this API, so live
         // voice is metered in connected minutes). Audited like every other pipeline control; never writes the
         // saved provider order.

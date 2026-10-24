@@ -92,22 +92,31 @@ public static partial class Tunables
 
     // ── AI-21 model rate card (per 1,000 tokens) ────────────────────────────
 
-    /// <summary>The per-1k input and output USD price of every model on the rate card, keyed by model id.</summary>
-    public static readonly IReadOnlyDictionary<string, (Tunable<double> Input, Tunable<double> Output)> AiRateCardPrices = BuildAiRateCardPrices();
+    /// <summary>The per-1k input, output, cache write and cache read USD price of every model on the rate card, keyed by model id.</summary>
+    public static readonly IReadOnlyDictionary<string, (Tunable<double> Input, Tunable<double> Output, Tunable<double> CacheWrite, Tunable<double> CacheRead)> AiRateCardPrices = BuildAiRateCardPrices();
 
-    private static Dictionary<string, (Tunable<double> Input, Tunable<double> Output)> BuildAiRateCardPrices()
+    // The credit guard prices every past Claude call at today's card, so a price change here also moves its remaining-balance estimate.
+    private const string AiRateCardNote = " Reporting only: the AI Pipelines dashboard, the credit ledger and the credit guard price calls with it; it never limits a call. A change re-prices past calls too, so it also moves the remaining promotional-credit balance the credit guard estimates, and can make it demote or drop the paid API step sooner or later.";
+
+    private static Dictionary<string, (Tunable<double> Input, Tunable<double> Output, Tunable<double> CacheWrite, Tunable<double> CacheRead)> BuildAiRateCardPrices()
     {
-        var prices = new Dictionary<string, (Tunable<double> Input, Tunable<double> Output)>(StringComparer.OrdinalIgnoreCase);
+        var prices = new Dictionary<string, (Tunable<double> Input, Tunable<double> Output, Tunable<double> CacheWrite, Tunable<double> CacheRead)>(StringComparer.OrdinalIgnoreCase);
         foreach (var (model, rate) in AiModelRateCard.Defaults)
         {
             var slug = model.ToLowerInvariant().Replace('-', '_').Replace('.', '_');
             prices[model] = (
                 Decimal($"ai.rate.{slug}.input_per_1k", AreaAiMore, $"{model}: input price",
-                    "List price in USD per 1,000 input tokens. Reporting only: the AI Pipelines dashboard, the credit ledger and the credit guard price calls with it; it never limits a call.",
+                    "List price in USD per 1,000 input tokens." + AiRateCardNote,
                     (double)rate.InputPer1k, 0, 1, "USD per 1k tokens"),
                 Decimal($"ai.rate.{slug}.output_per_1k", AreaAiMore, $"{model}: output price",
-                    "List price in USD per 1,000 output tokens. Reporting only: the AI Pipelines dashboard, the credit ledger and the credit guard price calls with it; it never limits a call.",
-                    (double)rate.OutputPer1k, 0, 1, "USD per 1k tokens"));
+                    "List price in USD per 1,000 output tokens." + AiRateCardNote,
+                    (double)rate.OutputPer1k, 0, 1, "USD per 1k tokens"),
+                Decimal($"ai.rate.{slug}.cache_write_per_1k", AreaAiMore, $"{model}: cache write price",
+                    "List price in USD per 1,000 input tokens written to the prompt cache (the 5-minute rate, the only cache lifetime the platform requests)." + AiRateCardNote,
+                    (double)rate.CacheWritePer1k, 0, 1, "USD per 1k tokens"),
+                Decimal($"ai.rate.{slug}.cache_read_per_1k", AreaAiMore, $"{model}: cache read price",
+                    "List price in USD per 1,000 input tokens read back from the prompt cache." + AiRateCardNote,
+                    (double)rate.CacheReadPer1k, 0, 1, "USD per 1k tokens"));
         }
 
         return prices;

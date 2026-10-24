@@ -78,6 +78,7 @@ public static class StreamingChatCompletionsCall
         var reasoningBuffer = new StringBuilder();
         JsonElement? finishElement = null;
         int usagePrompt = 0, usageCompletion = 0;
+        int? usageCached = null;
         string? servedModel = null;
         Dictionary<string, ToolCallAccumulator>? toolAccumulator = null;
 
@@ -109,6 +110,8 @@ public static class StreamingChatCompletionsCall
             {
                 usagePrompt = usageEl.TryGetProperty("prompt_tokens", out var pt) && pt.ValueKind == JsonValueKind.Number ? pt.GetInt32() : usagePrompt;
                 usageCompletion = usageEl.TryGetProperty("completion_tokens", out var ctk) && ctk.ValueKind == JsonValueKind.Number ? ctk.GetInt32() : usageCompletion;
+                // Raw until the final totals are known; Compose checks it against the prompt and keeps the buckets disjoint.
+                usageCached = AiProviderUsageReader.CachedPromptTokens(usageEl) ?? usageCached;
             }
             if (!chunk.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0) continue;
             var choice = choices[0];
@@ -211,7 +214,7 @@ public static class StreamingChatCompletionsCall
         {
             Text = contentBuffer.ToString(),
             ReasoningContent = reasoningBuffer.ToString(),
-            Usage = usagePrompt > 0 || usageCompletion > 0 ? new AiUsage { PromptTokens = usagePrompt, CompletionTokens = usageCompletion } : null,
+            Usage = usagePrompt > 0 || usageCompletion > 0 ? AiProviderUsageReader.Compose(usagePrompt, usageCompletion, usageCached) : null,
             ToolCalls = toolCalls,
             FinishReason = finish.TryGetProperty("finish_reason", out var fr) && fr.ValueKind == JsonValueKind.String ? fr.GetString() : null,
             ServedModel = servedModel,

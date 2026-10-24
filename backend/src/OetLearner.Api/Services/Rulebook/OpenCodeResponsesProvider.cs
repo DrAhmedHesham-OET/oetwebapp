@@ -329,11 +329,7 @@ public sealed class OpenCodeResponsesProvider(IHttpClientFactory httpClientFacto
         AiUsage? usage = null;
         if (root.TryGetProperty("usage", out var u) && u.ValueKind == JsonValueKind.Object)
         {
-            usage = new AiUsage
-            {
-                PromptTokens = u.TryGetProperty("input_tokens", out var it) && it.TryGetInt32(out var inTok) ? inTok : 0,
-                CompletionTokens = u.TryGetProperty("output_tokens", out var ot) && ot.TryGetInt32(out var outTok) ? outTok : 0,
-            };
+            usage = AiProviderUsageReader.ReadResponses(u);
         }
 
         var finish = calls.Count > 0

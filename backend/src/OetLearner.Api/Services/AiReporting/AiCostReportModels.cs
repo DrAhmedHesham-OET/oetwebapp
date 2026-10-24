@@ -150,7 +150,18 @@ public sealed record AiCostReport(
     ReviewerUsageReport? ReviewerUsage = null,
     SamiMonitorReport? Sami = null,
     // Owner order 2026-10-23: day-over-day, failure reasons, Voyage free allowance, recurring vs one-off cost. Null on an older stored report.
-    AiCostControlSection? CostControl = null);
+    AiCostControlSection? CostControl = null,
+    // Cache programme 2026-10-24: prompt-cache and result-cache savings. Null on an older stored report.
+    AiCacheSavingsSection? CacheSavings = null);
+
+/// <summary>Cache savings for the report period. An estimate at list prices, never a charge and never an input to a budget or credit.</summary>
+public sealed record AiCacheSavingsSection(
+    double? HitRatioPct,
+    decimal NetSavingUsd,
+    long CacheReadTokens,
+    long CacheWriteTokens,
+    decimal ResultCacheEstimatedSavingUsd,
+    string Basis);
 
 /// <summary>Fixed defaults for the daily report (owner directive 2026-10-15).</summary>
 public static class AiCostReportDefaults

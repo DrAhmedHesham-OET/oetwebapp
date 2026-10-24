@@ -232,7 +232,9 @@ public sealed class AiToolRegistry : IAiToolRegistry
             permitted = permitted.Where(r => !AdminAssistantDeniedToolCodes.Contains(r.Code));
         }
 
+        // The query has no ORDER BY, and the tools block opens every tool-using prompt prefix: a stable order keeps it byte-identical across processes and reloads.
         var defs = permitted
+            .OrderBy(r => r.Code, StringComparer.Ordinal)
             .Select(r => new AiToolDefinition(r.Code, r.Name, r.Description, r.Category, r.JsonSchemaArgs))
             .ToList()
             .AsReadOnly();

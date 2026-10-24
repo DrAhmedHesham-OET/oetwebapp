@@ -599,6 +599,15 @@ export const getWritingMockResults = (sessionId: string) =>
 // Coach (HTTP fallback; live channel in realtime.ts)
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Paid generation with no idempotency key: the transport's 30 s timeout + replay would bill one click up to
+// three times, so these POSTs never retry and get a longer timeout instead.
+const postPaidAi = <T>(url: string, payload: unknown) =>
+  apiClient.request<T>(
+    url,
+    { method: 'POST', body: JSON.stringify(payload) },
+    { maxRetries: 0, timeoutMs: 120_000 },
+  );
+
 export interface WritingCoachHintRequestPayload {
   sessionId: string;
   scenarioId: string;
@@ -609,7 +618,7 @@ export interface WritingCoachHintRequestPayload {
 }
 
 export const requestWritingCoachHints = (payload: WritingCoachHintRequestPayload) =>
-  apiClient.post<{ hints: WritingCoachHintDto[] }>('/v1/writing/coach/hints', payload);
+  postPaidAi<{ hints: WritingCoachHintDto[] }>('/v1/writing/coach/hints', payload);
 
 export interface WritingCoachGuidedRequestPayload {
   sessionId: string;
@@ -621,7 +630,7 @@ export interface WritingCoachGuidedRequestPayload {
 }
 
 export const requestWritingCoachGuided = (payload: WritingCoachGuidedRequestPayload) =>
-  apiClient.post<WritingCoachGuidedDto>('/v1/writing/coach/guided', payload);
+  postPaidAi<WritingCoachGuidedDto>('/v1/writing/coach/guided', payload);
 
 export interface WritingCoachCompareRequestPayload {
   sessionId: string;
@@ -633,7 +642,7 @@ export interface WritingCoachCompareRequestPayload {
 }
 
 export const requestWritingCoachCompare = (payload: WritingCoachCompareRequestPayload) =>
-  apiClient.post<WritingCoachCompareDto>('/v1/writing/coach/compare', payload);
+  postPaidAi<WritingCoachCompareDto>('/v1/writing/coach/compare', payload);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Stats
@@ -774,7 +783,7 @@ export interface WritingRewriteRequestPayload {
 }
 
 export const requestWritingRewrite = (payload: WritingRewriteRequestPayload) =>
-  apiClient.post<WritingRewriteResultDto>('/v1/writing/tools/rewrite', payload);
+  postPaidAi<WritingRewriteResultDto>('/v1/writing/tools/rewrite', payload);
 
 export interface WritingParaphraseRequestPayload {
   text: string;
@@ -782,7 +791,7 @@ export interface WritingParaphraseRequestPayload {
 }
 
 export const requestWritingParaphrase = (payload: WritingParaphraseRequestPayload) =>
-  apiClient.post<WritingParaphraseResultDto>('/v1/writing/tools/paraphrase', payload);
+  postPaidAi<WritingParaphraseResultDto>('/v1/writing/tools/paraphrase', payload);
 
 export interface WritingAskRequestPayload {
   threadId?: string;
@@ -792,7 +801,7 @@ export interface WritingAskRequestPayload {
 }
 
 export const requestWritingAsk = (payload: WritingAskRequestPayload) =>
-  apiClient.post<WritingAskTurnResponseDto>('/v1/writing/tools/ask', payload);
+  postPaidAi<WritingAskTurnResponseDto>('/v1/writing/tools/ask', payload);
 
 export interface WritingOutlineRequestPayload {
   scenarioId: string;
@@ -801,4 +810,4 @@ export interface WritingOutlineRequestPayload {
 }
 
 export const requestWritingOutline = (payload: WritingOutlineRequestPayload) =>
-  apiClient.post<WritingOutlineResultDto>('/v1/writing/tools/outline', payload);
+  postPaidAi<WritingOutlineResultDto>('/v1/writing/tools/outline', payload);

@@ -22,6 +22,9 @@ public interface IAiMonitoringService
 
     Task<SamiMonitorReport> BuildSamiAsync(string window, DateTimeOffset start, DateTimeOffset end, CancellationToken ct);
 
+    /// <summary>Prompt-cache effectiveness per feature, route and model, plus result-cache savings (read-only; writes no usage row).</summary>
+    Task<CacheEffectivenessReport> BuildCacheAsync(string window, DateTimeOffset start, DateTimeOffset end, CancellationToken ct);
+
     /// <summary>Rolling 5h / 7d / 30d estimate of each Sami model against the OpenCode Go Plus limits.</summary>
     Task<IReadOnlyList<SamiAllowanceLine>> SamiAllowanceAsync(DateTimeOffset now, CancellationToken ct);
 

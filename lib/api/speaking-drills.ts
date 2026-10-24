@@ -399,9 +399,11 @@ export interface AdminSpeakingDrillAiDraftResponse {
 export async function draftSpeakingDrill(
   input: AdminSpeakingDrillAiDraftInput,
 ): Promise<AdminSpeakingDrillAiDraftResponse> {
-  return apiClient.post<AdminSpeakingDrillAiDraftResponse>(
+  // maxRetries 0: a paid generation, and the 30 s timeout would replay it (no idempotency key).
+  return apiClient.request<AdminSpeakingDrillAiDraftResponse>(
     '/v1/admin/speaking/drills/ai-draft',
-    input,
+    { method: 'POST', body: JSON.stringify(input) },
+    { maxRetries: 0, timeoutMs: 180_000 },
   );
 }
 

@@ -208,12 +208,13 @@ public sealed class WritingPaperProcessingService(
                 }
             }
 
-            // With the fallback switched off, a missing handwriting read is a retry, never a silent substitution.
-            if (primary is null && !settings.FallbackEnabled) secondary = null;
+            // With the fallback switched off, a missing handwriting read is a retry, never a silent substitution: read 2 is
+            // kept on the page (it was paid for, and the retry reuses it above) but does not make the page readable.
+            var usableSecondary = primary is null && !settings.FallbackEnabled ? null : secondary;
 
             page.OcrPrimaryText = primary;
             page.OcrSecondaryText = secondary;
-            if (!string.IsNullOrWhiteSpace(primary) || !string.IsNullOrWhiteSpace(secondary))
+            if (!string.IsNullOrWhiteSpace(primary) || !string.IsNullOrWhiteSpace(usableSecondary))
             {
                 page.OcrState = "done";
                 page.OcrError = null;

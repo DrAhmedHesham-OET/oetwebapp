@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
@@ -38,8 +39,8 @@ public static class AiModelRateCard
         ["claude-fable-5"] = new(0.010m, 0.050m, 0.0125m, 0.00025m),
     };
 
-    /// <summary>The built-in prices, used as the admin tunables' defaults (the per-1k input and output price of each
-    /// model is editable in Admin &gt; Settings &gt; All backend tunables; cache prices stay as listed here).</summary>
+    /// <summary>The built-in prices, used as the admin tunables' defaults (the per-1k input, output, cache write and cache read
+    /// price of each model is editable in Admin &gt; Settings &gt; All backend tunables).</summary>
     internal static IReadOnlyDictionary<string, Rate> Defaults => Rates;
 
     public static bool TryGet(string? model, out Rate rate)
@@ -71,12 +72,21 @@ public static class AiModelRateCard
         return false;
     }
 
-    // The admin-edited input and output prices replace the built-in ones; an untouched tunable returns the built-in value.
+    // The admin-edited prices replace the built-in ones; an untouched tunable returns the built-in value.
     private static Rate WithAdminPrices(string modelKey, Rate builtIn)
         => OetLearner.Api.Services.TunableConfig.Tunables.AiRateCardPrices.TryGetValue(modelKey, out var prices)
-            ? builtIn with { InputPer1k = (decimal)prices.Input.Value, OutputPer1k = (decimal)prices.Output.Value }
+            ? builtIn with
+            {
+                InputPer1k = (decimal)prices.Input.Value,
+                OutputPer1k = (decimal)prices.Output.Value,
+                CacheWritePer1k = (decimal)prices.CacheWrite.Value,
+                CacheReadPer1k = (decimal)prices.CacheRead.Value,
+            }
             : builtIn;
 }
+
+/// <summary>What one call cost at list prices and which price source produced it (stored as the usage row's pricing version).</summary>
+public readonly record struct AiCallPrice(decimal Usd, string? PricingVersion);
 
 /// <summary>One (provider, model, feature) aggregate of <see cref="AiUsageRecord"/> rows.</summary>
 public sealed record AiUsageGroup(
@@ -141,6 +151,70 @@ public sealed record AiUsageGroup(
 /// </summary>
 public static class AiUsageLedger
 {
+    /// <summary>Pricing-version tag of a call priced from the model rate card (the card's verification date).</summary>
+    public static string RateCardPricingVersion => "ratecard-" + AiModelRateCard.VerifiedOn;
+
+    /// <summary>Pricing-version tag of a call priced from the provider row's flat per-1k prices.</summary>
+    public const string ProviderRowPricingVersion = "provider-row";
+
+    /// <summary>
+    /// The one per-call price estimate, shared by the gateway and the assistant gateway so the two cannot drift. A Claude
+    /// route on the rate card is priced per MODEL including its cache write and read prices; any other provider by its row
+    /// (see <see cref="PriceFromProviderRow"/>). A reporting estimate: it never limits a call.
+    /// </summary>
+    public static AiCallPrice PriceCall(string providerCode, string? model, OetLearner.Api.Services.Rulebook.AiUsage usage, AiProvider? providerRow)
+        => TryPriceFromRateCard(providerCode, model, usage, out var price) ? price : PriceFromProviderRow(providerCode, providerRow, usage);
+
+    /// <summary>True (with the price) when <paramref name="providerCode"/> is a Claude route whose model is on the rate card.
+    /// A Claude model is priced from the card, not from the provider row's single flat rate, so a Haiku call on the shared
+    /// <c>anthropic</c> row is never billed at Opus rates.</summary>
+    public static bool TryPriceFromRateCard(string providerCode, string? model, OetLearner.Api.Services.Rulebook.AiUsage usage, out AiCallPrice price)
+    {
+        if (AiUsageGroup.IsClaudeRoute(providerCode) && AiModelRateCard.TryGet(model, out var rate))
+        {
+            price = new AiCallPrice(
+                (usage.PromptTokens * rate.InputPer1k + usage.CompletionTokens * rate.OutputPer1k
+                    + usage.CacheWriteTokens * rate.CacheWritePer1k + usage.CacheReadTokens * rate.CacheReadPer1k) / 1000m,
+                RateCardPricingVersion);
+            return true;
+        }
+
+        price = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Flat-row price: normal input tokens and cache write tokens at the row's prompt price, cached input tokens at that
+    /// price times the admin share (<see cref="CachedInputShare"/>, 100 % unless an admin lowers it). An unknown row is free,
+    /// as before. <see cref="OetLearner.Api.Services.Rulebook.AiUsage.PromptTokens"/> excludes the cache buckets, so with the
+    /// default share the cost of a call equals what it was when the cached tokens were still inside the prompt total.
+    /// </summary>
+    public static AiCallPrice PriceFromProviderRow(string providerCode, AiProvider? providerRow, OetLearner.Api.Services.Rulebook.AiUsage usage)
+    {
+        if (providerRow is null) return new AiCallPrice(0m, null);
+
+        var promptCost = providerRow.PricePer1kPromptTokens
+            * (usage.PromptTokens + usage.CacheWriteTokens + usage.CacheReadTokens * CachedInputShare(providerCode)) / 1000m;
+        var completionCost = providerRow.PricePer1kCompletionTokens * usage.CompletionTokens / 1000m;
+        return new AiCallPrice(promptCost + completionCost, ProviderRowPricingVersion);
+    }
+
+    /// <summary>The fraction (0 to 1) of the normal input price that cached input tokens cost on this provider, from the admin
+    /// list <c>ai.cache.cached_input_percent_by_provider</c>; 1 when the provider is not listed or its item is malformed.</summary>
+    public static decimal CachedInputShare(string providerCode)
+    {
+        foreach (var item in OetLearner.Api.Services.TunableConfig.Tunables.AiCacheCachedInputPercentByProvider.Value)
+        {
+            var eq = item.IndexOf('=');
+            if (eq <= 0 || !string.Equals(item[..eq].Trim(), providerCode, StringComparison.OrdinalIgnoreCase)) continue;
+            if (decimal.TryParse(item[(eq + 1)..].Trim().TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out var percent)
+                && percent is >= 0m and <= 100m)
+                return percent / 100m;
+        }
+
+        return 1m;
+    }
+
     public static async Task<List<AiUsageGroup>> LoadGroupsAsync(
         LearnerDbContext db,
         DateTimeOffset? since,

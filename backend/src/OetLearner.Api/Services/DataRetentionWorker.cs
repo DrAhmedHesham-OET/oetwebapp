@@ -155,11 +155,26 @@ public sealed class DataRetentionWorker(
                 rawResponses = await store.PurgeExpiredAsync(batch, ct);
         }
 
-        if (analytics + audit + webhooks + deliveries + securityEvents + rawResponses + inboxItems + staleUnread > 0)
+        // An expired result-cache row still owns its unique CacheKey, so expired rows go (never rows without an expiry). A failure here must not hide the rest of the sweep.
+        var resultCaches = 0;
+        try
+        {
+            resultCaches = await db.AiResultCaches
+                .Where(e => e.ExpiresAt < now)
+                .OrderBy(e => e.ExpiresAt)
+                .Take(batch)
+                .ExecuteDeleteAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Data-retention could not sweep expired AI result-cache rows");
+        }
+
+        if (analytics + audit + webhooks + deliveries + securityEvents + rawResponses + inboxItems + staleUnread + resultCaches > 0)
         {
             logger.LogInformation(
-                "Data-retention swept: analytics={A} audit={U} webhooks={W} deliveries={D} securityEvents={S} rawResponses={R} inboxItems={I} staleUnread={M}",
-                analytics, audit, webhooks, deliveries, securityEvents, rawResponses, inboxItems, staleUnread);
+                "Data-retention swept: analytics={A} audit={U} webhooks={W} deliveries={D} securityEvents={S} rawResponses={R} inboxItems={I} staleUnread={M} resultCaches={C}",
+                analytics, audit, webhooks, deliveries, securityEvents, rawResponses, inboxItems, staleUnread, resultCaches);
         }
     }
 }

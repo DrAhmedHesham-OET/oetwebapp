@@ -337,10 +337,11 @@ export async function requestAdminVocabularyAiDraft(payload: {
   difficulty?: string;
   seedPrompt?: string;
 }) {
+  // maxRetries 0: a paid generation, and the 30 s timeout would replay it (no idempotency key).
   return apiRequest('/v1/admin/vocabulary/ai/draft', {
     method: 'POST',
     body: JSON.stringify(payload),
-  });
+  }, { maxRetries: 0, timeoutMs: 180_000 });
 }
 
 export async function acceptAdminVocabularyAiDrafts(payload: {

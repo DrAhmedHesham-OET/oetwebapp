@@ -497,7 +497,6 @@ public sealed class WritingSubmissionEvaluationPipeline(
     private async Task<WritingSubmissionGradeOutcome> EvaluateClaimedAsync(WritingSubmission submission, CancellationToken ct)
     {
         var scenario = await db.WritingScenarios.AsNoTracking().FirstOrDefaultAsync(s => s.Id == submission.ScenarioId, ct);
-        var settings = await settingsProvider.GetAsync(ct);
 
         // Secondary review mode, read ONCE per run (uncached, fail closed to Off). It needs the rule engine too: the
         // reviewer must see the exact candidate-facing finding list (rule findings + grader findings).
@@ -519,8 +518,10 @@ public sealed class WritingSubmissionEvaluationPipeline(
         }
 
         // Only a grade produced WITH review under this reviewer version is reusable while review is enforced; a Shadow
-        // run never changes a result, so it keys like Off.
-        submission.ReuseKeyHash = BuildReuseKeyHash(submission, scenario, settings, ReviewTagFor(reviewMode));
+        // run never changes a result, so it keys like Off. The content identities (task + case notes, rules text, saved plan)
+        // are resolved once per run and reused by the second key build below.
+        var reuseIdentity = await ResolveReuseIdentityAsync(submission, scenario, ct);
+        submission.ReuseKeyHash = BuildReuseKeyHash(submission, scenario, reuseIdentity, ReviewTagFor(reviewMode));
         var reused = await TryReuseExistingGradeAsync(submission, ct);
         if (reused is not null)
         {
@@ -856,7 +857,7 @@ public sealed class WritingSubmissionEvaluationPipeline(
             {
                 // An admin kill-list skip or a bounded reviewer outage: this grade was NOT reviewed, so it must not be
                 // reusable as a reviewed one. An outage also asks a tutor to look (rv_unresolved); a kill-list skip has no reasons.
-                submission.ReuseKeyHash = BuildReuseKeyHash(submission, scenario, settings, ReviewTagFor(WritingReviewMode.Off));
+                submission.ReuseKeyHash = BuildReuseKeyHash(submission, scenario, reuseIdentity, ReviewTagFor(WritingReviewMode.Off));
                 foreach (var reason in review.TutorReasons) FlagJevReview(reason);
             }
         }
@@ -1984,22 +1985,93 @@ private async Task AttachTaskModelAnswerAsync(
     private string ReviewTagFor(WritingReviewMode mode)
         => mode == WritingReviewMode.Enforce && gradeReviewer is not null ? $"rv:{gradeReviewer.Version}" : "rv:off";
 
+    /// <summary>
+    /// What a reusable grade is bound to besides the letter: the task and case notes the grader read (<c>Source</c>),
+    /// the exact rules text it was given (<c>Rules</c>) and the saved grading plan, revision and effort, it ran under
+    /// (<c>Plan</c>). The first two are content digests, never a label.
+    /// </summary>
+    private sealed record ReuseIdentity(string Source, string Rules, string Plan);
+
+    /// <summary>
+    /// Resolves the <see cref="ReuseIdentity"/> of this run. The task and case notes are derived exactly as
+    /// <see cref="WritingAssessmentPreflightService"/> derives the grader's input. The rules identity is a digest of the
+    /// grounded system prompt, which embeds the rulebook version AND the full text of every applicable rule: a version
+    /// label alone is not enough, because a Published rulebook can be unpublished, edited and republished under the same
+    /// label. When the task or the rules cannot be read the identity is unique to this letter, so no other letter's grade
+    /// can ever match (a missing key must never fall back to the content-hash-only match).
+    /// </summary>
+    private async Task<ReuseIdentity> ResolveReuseIdentityAsync(
+        WritingSubmission submission, WritingScenario? scenario, CancellationToken ct)
+    {
+        var unmatched = $"unavailable:{submission.Id:N}";
+        var source = unmatched;
+        var rules = unmatched;
+        if (scenario is not null)
+        {
+            var facts = await db.WritingScenarioStructuredSentences.AsNoTracking()
+                .Where(x => x.ScenarioId == scenario.Id)
+                .OrderBy(x => x.Ordinal)
+                .ToListAsync(ct);
+            var caseNotes = string.Join("\n", WritingCaseNoteAnswerGuard.WithoutLeakedLetter(facts, x => x.SentenceText)
+                .Select(x => x.SentenceText.Trim()).Where(x => x.Length > 0));
+            source = ComputeHash(string.Join('\u001f',
+                scenario.Title,
+                scenario.LetterType,
+                scenario.TodayDate ?? string.Empty,
+                scenario.TaskPromptMarkdown?.Trim() ?? string.Empty,
+                caseNotes));
+
+            try
+            {
+                var prompt = aiGateway.BuildGroundedPrompt(GradingGroundingContext(scenario));
+                rules = ComputeHash(string.Join('\u001f', prompt.SystemPrompt, prompt.TaskInstruction));
+            }
+            catch (Exception ex)
+            {
+                // The same build fails inside CallRubricAsync as a retryable error; here it only keeps this letter unmatched.
+                logger.LogWarning(ex, "Writing reuse key: the rules text for submission {SubmissionId} could not be built; no grade will be reused for it.", submission.Id);
+            }
+        }
+
+        var plan = "plan:none";
+        if (pipelineStore is not null)
+        {
+            // A grade is only reusable under the saved plan revision and the one effort of the stage it was produced at
+            // (owner directive 2026-10-21: one depth per grading stage). ReadAsync is one indexed read and never throws
+            // for a database problem (it serves the last known version).
+            var stage = await pipelineStore.ReadAsync(OetLearner.Api.Services.AiPipeline.AiPipelineStageKeys.WritingGrade, ct);
+            var effort = OetLearner.Api.Services.AiPipeline.AiPipelineEffort.Normalise(stage.Hops.FirstOrDefault(h => h.Enabled)?.Effort)
+                         ?? OetLearner.Api.Services.AiPipeline.AiPipelineEffort.Default;
+            plan = $"plan:v{stage.Version}:{effort}";
+        }
+
+        return new ReuseIdentity(source, rules, plan);
+    }
+
     private static string BuildReuseKeyHash(
         WritingSubmission submission,
         WritingScenario? scenario,
-        EffectiveSettings settings,
+        ReuseIdentity identity,
         string reviewTag = "rv:off")
     {
         var profession = (scenario?.Profession ?? "medicine").Trim().ToLowerInvariant();
         var revision = submission.IsRevision ? submission.OriginalSubmissionId?.ToString("N") ?? "rev" : "orig";
+        // The reuse window (Writing.GradeIdempotencyTtlHours) is deliberately NOT part of the key: it is the age check in
+        // TryReuseExistingGradeAsync, so changing it never orphans a grade that is still inside the new window.
         var material = string.Join('|',
             submission.UserId,
             submission.ScenarioId.ToString("N"),
             submission.LetterContentHash,
             profession,
             revision,
+            // The mode and the input source change who may mark the letter and what the grader is told, so a practice
+            // grade is never cloned into a mock, nor a typed grade into a paper transcript.
+            $"mode:{(submission.Mode ?? string.Empty).Trim().ToLowerInvariant()}",
+            $"src:{(submission.InputSource ?? string.Empty).Trim().ToLowerInvariant()}",
             "rubric:v11",
-            "rulebook:active",
+            $"task:{identity.Source}",
+            $"rulebook:{identity.Rules}",
+            identity.Plan,
             // A grade (and the report cloned with it) is only reusable under
             // the rule set it was produced with: a validator bump (e.g. the
             // Rev8 linker/naming rules) invalidates older grades.
@@ -2007,8 +2079,7 @@ private async Task AttachTaskModelAnswerAsync(
             "prompt:writing.score.v1",
             $"cand:{CandidateGradingVersion}",
             reviewTag,
-            "model:canonical",
-            settings.Writing.GradeIdempotencyTtlHours.ToString());
+            "model:canonical");
         return ComputeHash(material);
     }
 
@@ -2242,6 +2313,21 @@ private async Task AttachTaskModelAnswerAsync(
         return JsonSerializer.Serialize(dict);
     }
 
+    /// <summary>
+    /// The grounding context of the Writing grade call, shared by the call itself and by the reuse key so the rules text
+    /// the key is bound to is exactly the rules text the grader receives. Fails closed on missing scenario metadata:
+    /// ParseProfession throws a controlled error for unresolvable professions instead of silently grading under another
+    /// profession's rules.
+    /// </summary>
+    private static AiGroundingContext GradingGroundingContext(WritingScenario? scenario)
+        => new()
+        {
+            Kind = RuleKind.Writing,
+            LetterType = NormaliseLetterTypeForRulebook(scenario?.LetterType ?? string.Empty),
+            Profession = ParseProfession(scenario?.Profession ?? string.Empty),
+            Task = AiTaskMode.Score,
+        };
+
     private async Task<RubricResult> CallRubricAsync(
         WritingSubmission submission,
         WritingScenario? scenario,
@@ -2251,21 +2337,10 @@ private async Task AttachTaskModelAnswerAsync(
         CancellationToken ct,
         bool freeSampleGrant = false)
     {
-        // Fail closed on missing scenario metadata: ParseProfession throws a
-        // controlled error for unresolvable professions instead of silently
-        // grading under another profession's rules.
-        var letterType = scenario?.LetterType ?? string.Empty;
-        var profession = scenario?.Profession ?? string.Empty;
         AiGroundedPrompt prompt;
         try
         {
-            prompt = aiGateway.BuildGroundedPrompt(new AiGroundingContext
-            {
-                Kind = RuleKind.Writing,
-                LetterType = NormaliseLetterTypeForRulebook(letterType),
-                Profession = ParseProfession(profession),
-                Task = AiTaskMode.Score,
-            });
+            prompt = aiGateway.BuildGroundedPrompt(GradingGroundingContext(scenario));
         }
         catch (Exception ex)
         {

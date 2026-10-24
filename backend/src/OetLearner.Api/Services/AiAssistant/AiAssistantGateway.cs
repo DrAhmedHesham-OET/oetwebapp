@@ -642,9 +642,10 @@ public sealed class AiAssistantGateway(
         if (completion!.ProviderState is { } opaqueState)
             yield return new LlmProviderStateChunk(opaqueState);
 
-        var costEstimate = completion!.Usage is not null
-            ? await ComputeCostEstimateAsync(providerCode, completion.Usage, CancellationToken.None)
-            : 0m;
+        var callPrice = completion!.Usage is not null
+            ? await ComputeCostEstimateAsync(providerCode, model, completion.Usage, CancellationToken.None)
+            : default;
+        var costEstimate = callPrice.Usd;
 
         var usageRecordId = $"aiu_{Guid.NewGuid():N}";
         string? persistedUsageRecordId = null;
@@ -669,18 +670,33 @@ public sealed class AiAssistantGateway(
                     UserPrompt: userPrompt,
                     StartedAt: startedAt);
 
+                // Same cache breakdown the main gateway stores, so a Sami turn shows its cache tokens and the price that produced the cost.
+                var callUsage = completion!.Usage;
+                var cacheBreakdown = callUsage is null
+                    ? null
+                    : new AiCacheTokenBreakdown(
+                        callUsage.CacheWriteTokens,
+                        callUsage.CacheReadTokens,
+                        PricingVersion: callPrice.PricingVersion,
+                        CalculatedCostUsd: costEstimate,
+                        BilledTokenClass: callUsage.CacheWriteTokens > 0 && callUsage.CacheReadTokens > 0 ? "mixed"
+                            : callUsage.CacheWriteTokens > 0 ? "cache_write"
+                            : callUsage.CacheReadTokens > 0 ? "cache_read"
+                            : "normal");
+
                 persistedUsageRecordId = await usageRecorder.RecordSuccessAsync(
                     usageCtx,
                     providerCode,
                     model,
                     AiKeySource.Platform,
-                    completion!.Usage,
+                    callUsage,
                     latencyMs: (int)stopwatch.ElapsedMilliseconds,
                     retryCount: 0,
                     policyTrace: ComposeTrace(quotaDecision?.PolicyTrace, inputRoute),
                     ct: CancellationToken.None,
                     costEstimateUsd: costEstimate,
-                    usageRecordId: usageRecordId);
+                    usageRecordId: usageRecordId,
+                    cacheTokens: cacheBreakdown);
 
             }
             catch (Exception ex)
@@ -856,19 +872,23 @@ public sealed class AiAssistantGateway(
         }
     }
 
-    private async Task<decimal> ComputeCostEstimateAsync(string providerCode, AiUsage usage, CancellationToken ct)
+    /// <summary>One physical call's USD estimate, priced by the same ledger helpers as the main gateway (model rate card for a
+    /// Claude route, the registry row's per-1k prices with the cached-input share for any other). Never throws: prices as zero.</summary>
+    private async Task<OetLearner.Api.Services.AiPipeline.AiCallPrice> ComputeCostEstimateAsync(string providerCode, string? model, AiUsage usage, CancellationToken ct)
     {
         try
         {
+            // A staff Claude model id can carry an "|effort=" suffix; the rate card keys on the native id.
+            var rateCardModel = model is null ? null : AssistantModelCatalog.NativeClaudeModel(model);
+            if (OetLearner.Api.Services.AiPipeline.AiUsageLedger.TryPriceFromRateCard(providerCode, rateCardModel, usage, out var carded))
+                return carded;
+
             var row = await providerRegistry.FindByCodeAsync(providerCode, ct);
-            if (row is null) return 0m;
-            var promptCost = row.PricePer1kPromptTokens * usage.PromptTokens / 1000m;
-            var completionCost = row.PricePer1kCompletionTokens * usage.CompletionTokens / 1000m;
-            return promptCost + completionCost;
+            return OetLearner.Api.Services.AiPipeline.AiUsageLedger.PriceFromProviderRow(providerCode, row, usage);
         }
         catch
         {
-            return 0m;
+            return default;
         }
     }
 

@@ -131,6 +131,14 @@ public sealed class AiCostReportService(
             warnings.Add("The cost-control section (day-over-day, failure reasons, Voyage allowance) could not be built for this report.");
         }
 
+        AiCacheSavingsSection? cacheSavings = null;
+        try { cacheSavings = (await monitor.BuildCacheAsync("day", periodStart, periodEnd, ct)).ToSavingsSection(); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "The cache-savings section of the daily report could not be built.");
+            warnings.Add("The cache-savings section could not be built for this report. Open Admin > AI Pipelines > Monitoring > Cache.");
+        }
+
         var alerts = BuildAlerts(providers, money, subscriptions, reviewers, entitlements, credits);
         foreach (var controlAlert in costControl?.Alerts ?? []) alerts.Add(controlAlert);
         foreach (var monitoringAlert in (ocr?.Day.Alerts ?? []).Concat(reviewerUsage?.Alerts ?? []).Concat(sami?.Alerts ?? []))
@@ -176,7 +184,8 @@ public sealed class AiCostReportService(
             Ocr: ocr,
             ReviewerUsage: reviewerUsage,
             Sami: sami,
-            CostControl: costControl);
+            CostControl: costControl,
+            CacheSavings: cacheSavings);
     }
 
     // ── Section A: API cost by provider ────────────────────────────────────

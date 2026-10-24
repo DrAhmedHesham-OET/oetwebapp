@@ -229,10 +229,11 @@ export async function adminPronunciationAiDraft(body: {
   prompt?: string;
   primaryRuleId?: string;
 }) {
+  // maxRetries 0: a paid generation, and the 30 s timeout would replay it (no idempotency key).
   return apiRequest('/v1/admin/pronunciation/drills/ai-draft', {
     method: 'POST',
     body: JSON.stringify(body),
-  });
+  }, { maxRetries: 0, timeoutMs: 180_000 });
 }
 
 export type AdminPronunciationGenerateAudioResponse = {
@@ -250,11 +251,13 @@ export async function generateAdminPronunciationModelAudio(
   drillId: string,
   body: { text: string; voiceId?: string },
 ): Promise<AdminPronunciationGenerateAudioResponse> {
+  // maxRetries 0: paid speech synthesis, so a slow take must not be replayed and billed twice.
   return apiRequest(
     `/v1/admin/pronunciation/drills/${encodeURIComponent(drillId)}/generate-model-audio`,
     {
       method: 'POST',
       body: JSON.stringify(body),
     },
+    { maxRetries: 0, timeoutMs: 180_000 },
   ) as Promise<AdminPronunciationGenerateAudioResponse>;
 }

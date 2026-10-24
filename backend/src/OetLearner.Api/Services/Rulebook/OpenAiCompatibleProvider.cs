@@ -112,12 +112,8 @@ public sealed class OpenAiCompatibleProvider(
                 text, request.Tools, request.ToolChoice);
         }
 
-        var usage = root.TryGetProperty("usage", out var usageEl)
-            ? new AiUsage
-            {
-                PromptTokens = usageEl.TryGetProperty("prompt_tokens", out var pt) ? pt.GetInt32() : 0,
-                CompletionTokens = usageEl.TryGetProperty("completion_tokens", out var ctEl) ? ctEl.GetInt32() : 0,
-            }
+        var usage = root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object
+            ? AiProviderUsageReader.ReadChatCompletions(usageEl)
             : null;
 
         var finishReason = choice.TryGetProperty("finish_reason", out var finish) ? finish.GetString() : null;

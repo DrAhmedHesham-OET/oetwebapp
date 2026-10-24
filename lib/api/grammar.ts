@@ -26,6 +26,9 @@ const GRAMMAR_DISMISSED_RECOMMENDATIONS_KEY = 'oet-grammar-dismissed-recommendat
 const GRAMMAR_ADMIN_TOPIC_STORAGE_KEY = 'oet-grammar-admin-topics-v1';
 const GRAMMAR_ADMIN_LESSON_STORAGE_KEY = 'oet-grammar-admin-lessons-v1';
 
+// Paid AI draft: the transport's 30 s timeout + replay would bill the same click again (no idempotency key).
+const PAID_AI_POST_OPTIONS = { maxRetries: 0, timeoutMs: 180_000 } as const;
+
 function readGrammarJsonState<T>(key: string, fallback: T): T {
   if (typeof window === 'undefined') {
     return fallback;
@@ -880,7 +883,7 @@ export async function adminGenerateGrammarAiDraft(params: { examTypeCode: string
       targetExerciseCount: params.targetExerciseCount,
       profession: params.profession ?? 'medicine',
     }),
-  });
+  }, PAID_AI_POST_OPTIONS);
 }
 
 export interface GrammarEntitlement {
@@ -922,7 +925,7 @@ export async function adminGenerateWritingAiDraft(params: {
       difficulty: params.difficulty,
       targetCaseNoteCount: params.targetCaseNoteCount,
     }),
-  });
+  }, PAID_AI_POST_OPTIONS);
 }
 
 export async function fetchGrammarEntitlement(): Promise<GrammarEntitlement> {

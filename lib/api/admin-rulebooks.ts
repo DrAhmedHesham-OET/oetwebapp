@@ -232,6 +232,8 @@ export async function adminConversationAiDraft(payload: AdminConversationAiDraft
   return apiRequest<AdminConversationAiDraftResult>(
     `/v1/admin/conversation/templates/ai-draft`,
     { method: 'POST', body: JSON.stringify(payload) },
+    // maxRetries 0: a paid generation, and the 30 s timeout would replay it (no idempotency key).
+    { maxRetries: 0, timeoutMs: 180_000 },
   );
 }
 // === SUBAGENT_BACKEND: admin-content-management END ===

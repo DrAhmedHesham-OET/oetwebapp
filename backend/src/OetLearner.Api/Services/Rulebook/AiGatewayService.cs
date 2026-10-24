@@ -731,6 +731,11 @@ public sealed class AiGatewayService(
         AiProviderCompletion completion = null!;
         var aggregatePromptTokens = 0;
         var aggregateCompletionTokens = 0;
+        var aggregateCacheWriteTokens = 0;
+        var aggregateCacheReadTokens = 0;
+        // Sum of the per-turn costs RecordTurnAsync prices: the budget, quota and credit true-ups use this instead of
+        // re-pricing a lossy token total, so cache write and read cost is included exactly as each turn was priced.
+        var aggregateCostUsd = 0m;
         string? loopTrace = null;
         var aiUsageRecordIdForTools = Guid.NewGuid().ToString("N");
 
@@ -764,6 +769,13 @@ public sealed class AiGatewayService(
             string? extraTrace,
             bool providerInvoked)
         {
+            // Priced once per physical call, recorder or not (the estimate never throws: every failure prices as zero).
+            var turnPrice = turnUsage is not null
+                ? await ComputeCostEstimateAsync(selectedProviderCode ?? provider.Name, effectiveModel, turnUsage, CancellationToken.None)
+                : default;
+            var turnCost = turnPrice.Usd;
+            aggregateCostUsd += turnCost;
+
             if (usageRecorder is null)
             {
                 currentTurnRecorded = true;
@@ -777,16 +789,17 @@ public sealed class AiGatewayService(
 
             try
             {
-                var turnCost = turnUsage is not null
-                    ? await ComputeCostEstimateAsync(selectedProviderCode ?? provider.Name, effectiveModel, turnUsage, CancellationToken.None)
-                    : 0m;
                 var cacheTokens = turnUsage is null
                     ? null
                     : new AiCacheTokenBreakdown(
                         turnUsage.CacheWriteTokens,
                         turnUsage.CacheReadTokens,
-                        PricingVersion: null,
-                        CalculatedCostUsd: turnCost);
+                        PricingVersion: turnPrice.PricingVersion,
+                        CalculatedCostUsd: turnCost,
+                        BilledTokenClass: turnUsage.CacheWriteTokens > 0 && turnUsage.CacheReadTokens > 0 ? "mixed"
+                            : turnUsage.CacheWriteTokens > 0 ? "cache_write"
+                            : turnUsage.CacheReadTokens > 0 ? "cache_read"
+                            : "normal");
 
                 if (outcome == AiCallOutcome.Success)
                 {
@@ -914,6 +927,8 @@ public sealed class AiGatewayService(
                 {
                     aggregatePromptTokens += completion.Usage.PromptTokens;
                     aggregateCompletionTokens += completion.Usage.CompletionTokens;
+                    aggregateCacheWriteTokens += completion.Usage.CacheWriteTokens;
+                    aggregateCacheReadTokens += completion.Usage.CacheReadTokens;
                 }
 
                 // A subscription sidecar that answered nothing at the requested effort retried once at a safe
@@ -1087,11 +1102,7 @@ public sealed class AiGatewayService(
             // for an Unmetered/denied reservation (see AiBudgetService).
             if (budgetService is not null)
             {
-                var partialUsage = BuildAggregatedUsage(aggregatePromptTokens, aggregateCompletionTokens, fallback: null);
-                var partialCost = partialUsage is not null
-                    ? await ComputeCostEstimateAsync(selectedProviderCode ?? provider.Name, effectiveModel, partialUsage, CancellationToken.None)
-                    : 0m;
-                await budgetService.CommitAsync(budgetReservation, partialCost, CancellationToken.None);
+                await budgetService.CommitAsync(budgetReservation, aggregateCostUsd, CancellationToken.None);
             }
         }
 
@@ -1101,11 +1112,10 @@ public sealed class AiGatewayService(
         // prompt+completion token totals (sum across turns) on the SINGLE
         // usage record. Single-turn calls fall through with completion.Usage
         // unchanged.
-        var aggregatedUsage = BuildAggregatedUsage(aggregatePromptTokens, aggregateCompletionTokens, completion.Usage);
+        var aggregatedUsage = BuildAggregatedUsage(
+            aggregatePromptTokens, aggregateCompletionTokens, aggregateCacheWriteTokens, aggregateCacheReadTokens, completion.Usage);
 
-        var costEstimate = aggregatedUsage is not null
-            ? await ComputeCostEstimateAsync(selectedProviderCode ?? provider.Name, effectiveModel, aggregatedUsage, CancellationToken.None)
-            : 0m;
+        var costEstimate = aggregateCostUsd;
 
         // W3: true up the reservation to the real aggregate cost now that it is
         // known — covers both the normal-success and the tool_loop_truncated
@@ -1409,33 +1419,23 @@ public sealed class AiGatewayService(
     };
 
     /// <summary>
-    /// USD cost estimate = (prompt_tokens / 1k × prompt_rate) +
-    /// (completion_tokens / 1k × completion_rate). Registry-sourced rate card.
-    /// Returns 0 when no registry row exists (so platform-only tests still work).
+    /// USD cost estimate of one physical call, priced by <see cref="OetLearner.Api.Services.AiPipeline.AiUsageLedger"/> (the
+    /// model rate card for a Claude route, the registry row's per-1k prices for any other provider). Never throws: an
+    /// unreadable registry row prices as zero, so platform-only tests still work.
     /// </summary>
-    private async Task<decimal> ComputeCostEstimateAsync(string providerName, string? model, AiUsage usage, CancellationToken ct)
+    private async Task<OetLearner.Api.Services.AiPipeline.AiCallPrice> ComputeCostEstimateAsync(string providerName, string? model, AiUsage usage, CancellationToken ct)
     {
-        // A Claude route is priced per MODEL from the ledger's rate card (Haiku vs Opus), not from the provider
-        // row's single flat rate, so a Haiku call on the shared `anthropic` row is no longer billed at Opus rates.
-        if (OetLearner.Api.Services.AiPipeline.AiUsageGroup.IsClaudeRoute(providerName)
-            && OetLearner.Api.Services.AiPipeline.AiModelRateCard.TryGet(model, out var rate))
-        {
-            return (usage.PromptTokens * rate.InputPer1k + usage.CompletionTokens * rate.OutputPer1k
-                + usage.CacheWriteTokens * rate.CacheWritePer1k + usage.CacheReadTokens * rate.CacheReadPer1k) / 1000m;
-        }
-
-        if (providerRegistry is null) return 0m;
         try
         {
-            var row = await providerRegistry.FindByCodeAsync(providerName, ct);
-            if (row is null) return 0m;
-            var promptCost = row.PricePer1kPromptTokens * usage.PromptTokens / 1000m;
-            var completionCost = row.PricePer1kCompletionTokens * usage.CompletionTokens / 1000m;
-            return promptCost + completionCost;
+            if (OetLearner.Api.Services.AiPipeline.AiUsageLedger.TryPriceFromRateCard(providerName, model, usage, out var carded))
+                return carded;
+
+            var row = providerRegistry is null ? null : await providerRegistry.FindByCodeAsync(providerName, ct);
+            return OetLearner.Api.Services.AiPipeline.AiUsageLedger.PriceFromProviderRow(providerName, row, usage);
         }
         catch
         {
-            return 0m;
+            return default;
         }
     }
 
@@ -1455,9 +1455,15 @@ public sealed class AiGatewayService(
            || string.Equals(featureCode, AiFeatureCodes.PronunciationLinguisticScore, StringComparison.OrdinalIgnoreCase)
            || string.Equals(featureCode, AiFeatureCodes.PronunciationFeedback, StringComparison.OrdinalIgnoreCase)
            || string.Equals(featureCode, AiFeatureCodes.ConversationEvaluation, StringComparison.OrdinalIgnoreCase);
-    private static AiUsage? BuildAggregatedUsage(int promptTokens, int completionTokens, AiUsage? fallback)
-        => promptTokens > 0 || completionTokens > 0
-            ? new AiUsage { PromptTokens = promptTokens, CompletionTokens = completionTokens }
+    private static AiUsage? BuildAggregatedUsage(int promptTokens, int completionTokens, int cacheWriteTokens, int cacheReadTokens, AiUsage? fallback)
+        => promptTokens > 0 || completionTokens > 0 || cacheWriteTokens > 0 || cacheReadTokens > 0
+            ? new AiUsage
+            {
+                PromptTokens = promptTokens,
+                CompletionTokens = completionTokens,
+                CacheWriteTokens = cacheWriteTokens,
+                CacheReadTokens = cacheReadTokens,
+            }
             : fallback;
 
     /// <summary>Code recorded on the circuit breaker for a failed provider call. A typed quota or
@@ -2758,7 +2764,8 @@ public sealed class AiUsage
     /// <summary>Anthropic prompt-cache write tokens; disjoint from <see cref="PromptTokens"/>.</summary>
     public int CacheWriteTokens { get; init; }
 
-    /// <summary>Anthropic prompt-cache read tokens; disjoint from <see cref="PromptTokens"/>.</summary>
+    /// <summary>Prompt-cache read tokens: Anthropic's cache_read_input_tokens, or the cached part of an OpenAI-compatible,
+    /// Responses or Gemini prompt (already taken out of <see cref="PromptTokens"/>); disjoint from <see cref="PromptTokens"/>.</summary>
     public int CacheReadTokens { get; init; }
 }
 

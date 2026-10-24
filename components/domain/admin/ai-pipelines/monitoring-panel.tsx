@@ -5,7 +5,8 @@ import { Badge } from '@/components/admin/ui/badge';
 import { Card, CardContent } from '@/components/admin/ui/card';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Skeleton } from '@/components/admin/ui/skeleton';
-import { Tabs } from '@/components/ui/tabs';
+import { Tabs, TabPanel } from '@/components/ui/tabs';
+import { CachePanel } from './cache-panel';
 import { InfoTip } from './info-tip';
 import { DASH, errorText, fmtCount, fmtPercent, fmtUsd } from '@/components/domain/admin/writing-paper/format';
 import {
@@ -21,6 +22,12 @@ const WINDOWS: Array<{ id: AiMonitoringWindow; label: string }> = [
   { id: '7d', label: '7 days' },
   { id: '30d', label: '30 days' },
   { id: 'all', label: 'All time' },
+];
+
+// Two views over the same window: reviewer and Sami usage, and cache effectiveness (cache programme 2026-10-24).
+const VIEWS = [
+  { id: 'monitor-usage', label: 'Usage' },
+  { id: 'monitor-cache', label: 'Cache' },
 ];
 
 const th = 'px-3 py-2 text-end';
@@ -260,6 +267,7 @@ function SamiSection({ s }: { s: SamiMonitorReport }) {
  */
 export function AiMonitoringPanel() {
   const [range, setRange] = useState<AiMonitoringWindow>('7d');
+  const [view, setView] = useState('monitor-usage');
   const [data, setData] = useState<{ reviewer: ReviewerUsageReport; sami: SamiMonitorReport } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -280,8 +288,8 @@ export function AiMonitoringPanel() {
   }, []);
 
   useEffect(() => {
-    void load(range);
-  }, [load, range]);
+    if (view === 'monitor-usage') void load(range);
+  }, [load, range, view]);
 
   return (
     <div className="space-y-6">
@@ -291,19 +299,25 @@ export function AiMonitoringPanel() {
         onChange={(id) => setRange(id as AiMonitoringWindow)}
         ariaLabel="Monitoring window"
       />
-      {error ? (
-        <Card surface="tinted-danger">
-          <CardContent className="p-4 text-sm text-admin-danger" role="alert">{error}</CardContent>
-        </Card>
-      ) : null}
-      {!data && loading ? (
-        <Skeleton className="h-48 w-full" />
-      ) : data ? (
-        <div className="space-y-8" aria-busy={loading || undefined}>
-          <ReviewerSection r={data.reviewer} />
-          <SamiSection s={data.sami} />
-        </div>
-      ) : null}
+      <Tabs tabs={VIEWS} activeTab={view} onChange={setView} ariaLabel="Monitoring view" />
+      <TabPanel id="monitor-usage" activeTab={view} className="space-y-6">
+        {error ? (
+          <Card surface="tinted-danger">
+            <CardContent className="p-4 text-sm text-admin-danger" role="alert">{error}</CardContent>
+          </Card>
+        ) : null}
+        {!data && loading ? (
+          <Skeleton className="h-48 w-full" />
+        ) : data ? (
+          <div className="space-y-8" aria-busy={loading || undefined}>
+            <ReviewerSection r={data.reviewer} />
+            <SamiSection s={data.sami} />
+          </div>
+        ) : null}
+      </TabPanel>
+      <TabPanel id="monitor-cache" activeTab={view}>
+        <CachePanel range={range} />
+      </TabPanel>
     </div>
   );
 }

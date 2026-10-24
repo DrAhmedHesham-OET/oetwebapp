@@ -128,6 +128,11 @@ internal static class AnthropicStreamAssembler
                             if (o > 0) outputTokens = o;
                             var inT = Int(mu, "input_tokens");
                             if (inT > 0) inputTokens = inT;
+                            // The closing usage is cumulative and some gateways report the cache buckets only there.
+                            var cw = Int(mu, "cache_creation_input_tokens");
+                            if (cw > 0) cacheWrite = cw;
+                            var cr = Int(mu, "cache_read_input_tokens");
+                            if (cr > 0) cacheRead = cr;
                         }
                         break;
 

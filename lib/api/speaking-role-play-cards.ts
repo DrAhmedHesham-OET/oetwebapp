@@ -477,6 +477,8 @@ export async function draftSpeakingRolePlayCard(
   return apiRequest<AdminRolePlayCardAiDraftResponse>(
     '/v1/admin/speaking/role-play-cards/ai-draft',
     { method: 'POST', body: JSON.stringify(input) },
+    // maxRetries 0: a paid generation, and the 30 s timeout would replay it (no idempotency key).
+    { maxRetries: 0, timeoutMs: 180_000 },
   );
 }
 
@@ -536,7 +538,8 @@ export async function importSpeakingRolePlayCard(input: {
   return apiRequest<SpeakingContentImportResult>(
     '/v1/admin/speaking/role-play-cards/import',
     { method: 'POST', body: form },
-    { timeoutMs: 180_000, json: false },
+    // maxRetries 0: with autoDraft this is a paid generation, and a replay would also re-upload the file.
+    { timeoutMs: 180_000, json: false, maxRetries: 0 },
   );
 }
 
