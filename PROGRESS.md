@@ -1,6 +1,6 @@
 # PROGRESS — Durable Checkpoint Ledger
 
-Last updated: 2026-10-23
+Last updated: 2026-10-24
 
 ## How this file works
 
@@ -10,6 +10,14 @@ Last updated: 2026-10-23
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
+
+## Active checkpoint - Reading recovery: 121 gaps classified, 26 Nova keys prepared, 36 validation failures confirmed (2026-10-24)
+
+- Owner follow-up to the Reading PASS/FAIL report. Reference: `docs/READING-RECOVERY-2026-10-24.md`; sheets `docs/reading-reports/nova-key-corrections-2026-10-24.csv` and `reading-evidence-gaps-2026-10-24.csv`. No model call, no OCR, no key change, no panel written.
+- Production 17:23 UTC: 3,005 of 3,310 validated, 305 held (206 source-text gaps, 63 key conflicts, 32 answer/evidence, 2 quote, 2 unreadable). The 121 isolated gaps split into 46 text-present candidates and 75 page/table gaps; all 54 parts already had the page-by-page re-read (38 `still_unusable`, 16 `replaced`), so the missing region is a whole text section, table or figure.
+- 26 truncated Nova keys: 23 high-confidence proposals, 3 need the original combined printed key; 21 historical answers on record, 13 answers in 10 attempts would flip. No key changed.
+- The 38 validation failures are now 36: 34 manual (26 independent + 6 blocked on the Nova repair) and 2 automatic retries. Two cleared since the report. The 63 key conflicts remain untouched for the tutor; the 7 missing PDFs still hold 85 questions.
+- Next (owner): approve the 23 key repairs, send the printed key for the 3 uncertain rows, approve a bounded OCR of the missing pages (or have a human author them), and rule on the 63 conflicts.
 
 ## Active checkpoint - Reading completion round: coverage by part, controlled re-mark, mixed-PDF read, Max guard (2026-10-23)
 

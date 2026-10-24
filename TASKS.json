@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-23T13:00:00Z",
+  "updated": "2026-10-24T18:10:38Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -912,6 +912,22 @@
         "c1c4ed449 live: Build images 39880667703, Deploy production 39881340405; x-oet-release c1c4ed449 on web and API; not tested - owner QA"
       ],
       "files": []
+    },
+    {
+      "id": "READ-01",
+      "title": "Owner follow-up: classify the 121 isolated Source Evidence gaps, prepare the 26 Nova key corrections and their impact, confirm the 36 remaining validation failures, keep the 63 key conflicts pending",
+      "status": "done",
+      "owner": "reading-recovery",
+      "blockedBy": [],
+      "verify": "read-only production coverage and held-row export; docs and CSV review; no model, OCR or key change",
+      "evidence": [
+        "Coverage 24 Oct 2026 17:23 UTC: 3005 validated / 305 held (206 source-text, 63 key conflict, 32 answer/evidence, 2 quote, 2 unreadable). 121 isolated gaps = 46 text-present candidates + 75 page/table gaps; all 54 parts already re-read (38 still_unusable, 16 replaced). 26 key corrections: 23 high-confidence, 3 need printed key; 21 historical answers, 13 would flip in 10 attempts. 38 validation failures now 36 = 34 manual (26 independent + 6 key-blocked) + 2 technical. No key changed, no panel written, no paid call."
+      ],
+      "files": [
+        "docs/READING-RECOVERY-2026-10-24.md",
+        "docs/reading-reports/nova-key-corrections-2026-10-24.csv",
+        "docs/reading-reports/reading-evidence-gaps-2026-10-24.csv"
+      ]
     }
   ]
 }

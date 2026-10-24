@@ -1,14 +1,14 @@
 # SESSION STATE
 
-Session: reading-closure-pass-fail-2026-10-24
-Goal: Answer the owner's 24 Oct 2026 "Reading Reply" with a PASS/FAIL report: the 213 questions missing a passage split into real replacement PDFs and page-only gaps, the 66 key conflicts with quotations, the remaining validation failures with the technical ones fixed, four production candidate-mode tests with the QA account, and the Claude Max usage/paid-API position.
+Session: reading-recovery-2026-10-24
+Goal: Answer the owner's second 24 Oct 2026 Reading message: classify the 121 isolated Source Evidence gaps and why targeted recovery stops at the page boundary, prepare the 26 Nova truncated-key corrections with their historical impact, confirm the remaining 36 validation failures (34 manual / 2 technical), keep the 63 key conflicts pending, and record the exact approval points. No model call, no OCR and no key change.
 Mode: done
-Updated: 2026-10-24T00:05:00Z
+Updated: 2026-10-24T18:10:38Z
 Branch: main
-HEAD: 32f5794db
+HEAD: f11fff001
 
 <!--
-The current run's working memory. This is layer 2 of three:
+The current run's working memory. It is layer 2 of three:
   1. AGENTS.md / .github/instructions/**  permanent rules
   2. SESSION_STATE.md + TASKS.json         this run        <- you are here
   3. VERIFICATION.md / git / Actions runs  objective truth
@@ -26,58 +26,60 @@ Rules
 
 ## Objective
 
-Owner brief: "Reading Reply" (24 Oct 2026), five numbered asks. Delivered as
-`docs/READING-PASS-FAIL-2026-10-24.md` with three appendices built from production:
-the passage list (7 files / 85 questions need a replacement PDF, 57 parts / 128
-questions need none), the 66 key conflicts (with a tutor CSV under
-`docs/reading-reports/`), and the 38 remaining validation failures. Three checker
-defects were fixed in the same round and proved in production (11 drafts
-revalidated in one batch with no model call).
+Owner follow-up to `docs/READING-PASS-FAIL-2026-10-24.md`: recover the 128 isolated Source Evidence
+gaps, prepare the 26 truncated Nova keys, keep the 66 key conflicts pending, and confirm the 38
+validation failures. Production now holds 305 questions: 206 source-text gaps (85 missing-PDF + 121
+isolated), 63 key conflicts, 32 answer/evidence failures, 2 quote failures and 2 unreadable replies.
+The 121 isolated gaps are not text-format problems: all 54 parts already had the page-by-page re-read
+(38 `still_unusable`, 16 `replaced`) and the missing region is a whole text section, table or figure.
+No panel was mass-written because no verifiable quotation exists in the stored text; fabricating one
+would need `OverrideChecks`.
 
 ## Acceptance criteria
 
-- [x] AC-1 Missing passages split into "replacement PDF needed" (7 files, 85 questions) and "page gap inside a readable part" (57 parts, 128 questions), with the exact file names.
-- [x] AC-2 66 key conflicts listed with approved answer, the second reading's choice and the quotation; a CSV for the tutor; no key changed.
-- [x] AC-3 Validation failures reviewed: 3 checker defects fixed (`forbidden_wording`, `evidence_garbled`, `quote_not_in_source`) plus contraction folding; 11 production drafts revalidated with no AI call; 38 remain, each listed.
-- [x] AC-4 Four production attempts (Part A only, Part B only, Part C only, Full) with the QA account: scope, part-specific PDFs, saved highlights, correct/incorrect/unanswered, reasoning panels, historical attempts.
-- [x] AC-5 Claude Max: no paid API path is structurally possible for Reading background work; the inert usage ceiling now has two admin estimates.
+- [x] AC-1 The 121 isolated gaps are split into 46 text-present candidates and 75 page/table gaps, with the exact rows in `docs/reading-reports/reading-evidence-gaps-2026-10-24.csv`.
+- [x] AC-2 The 26 truncated Nova keys have exact proposed corrections, accepted forms, source sentence, confidence and a **needs printed key** flag for the 3 uncertain rows, in `docs/reading-reports/nova-key-corrections-2026-10-24.csv`.
+- [x] AC-3 Historical impact measured read-only: 21 answers on record, 13 answers and 10 distinct attempts would flip; no key was changed.
+- [x] AC-4 The 38 validation failures are confirmed as 36 now: 34 manual decisions (26 independent + 6 blocked on the Nova repair) and 2 automatic retries; 2 cleared since the report.
+- [x] AC-5 The 63 key conflicts remain untouched and pending the tutor; the 7 missing PDFs (85 questions) remain the owner's supply item.
+- [x] AC-6 The safe boundary is recorded: no model call, no OCR, no key edit, no panel write; the next paid step (bounded OCR of missing pages) is explicitly left for owner approval.
 
 ## Decisions (do not revisit)
 
-- D-1 A key is never changed without owner/tutor approval. The 26 truncated Nova keys are listed for approval, not repaired.
-- D-2 The `ChecksRevision` prompt version is deliberately NOT bumped: a bump resets attempts and would regenerate all 317 held questions. The re-check pass (`RecheckHeldDraftsAsync`) applies the fixed checks to held drafts with no model call, which is what the owner asked for.
-- D-3 `ExpandContractions` lives inside `AnswerInEvidence` only, so the paper's stored text version and the question fingerprint never move.
-- D-4 The two Claude Max estimates default to 0 (off): the plan's token allowance is not published and must come from the owner.
-- D-5 Three Reading tests were granted to the single QA learner through the audited admin action, matching the Listening grant of 23 Oct.
+- D-1 Do not write a panel whose quotation is not in the stored paper text. `OverrideChecks` without the page in front of a person would fabricate candidate-facing evidence. Reversing this would require deleting those panels.
+- D-2 Do not change any of the 26 keys before approval. The 3 rows marked **needs printed key** stay unapplied until the owner sends the combined printed key.
+- D-3 The existing `ReadingAuthoredVariantRemark` is not enough for a key repair: it credits synonyms, it does not recompute a changed key. A deliberate audited re-mark is required after approval.
+- D-4 No catalogue regeneration, no model call and no OCR this round: the owner's cost rule and the platform's evidence rule both point to a bounded page-level approval, not a bulk run.
 
 ## Touched files
 
 | Path | Change |
 | --- | --- |
-| backend/.../Services/Reading/ReadingReasoningText.cs | letter-spacing ignores printed shorthand; meta wording no longer matches the paper's own words; ellipsis fragments verified instead of refused; accurate "too short" verdict |
-| backend/.../Services/Reading/ReadingReasoningPrompts.cs | contraction folding for the answer check; new "too short" message |
-| backend/.../Services/Reading/ReadingReasoningService.cs | the 75 % usage pause measures the admin estimate when the sidecar reports no cap |
-| backend/.../Services/TunableConfig/Tunables.Reading.cs | two admin-owned Claude Max token estimates (5-hour, weekly) |
-| docs/READING-PASS-FAIL-2026-10-24.md | the PASS/FAIL report |
-| docs/reading-reports/reading-key-conflicts-2026-10-24.csv | the 66 conflicts for the tutor |
+| docs/READING-RECOVERY-2026-10-24.md | new — answer to the second owner message, recovery boundary, key table, validation split |
+| docs/reading-reports/nova-key-corrections-2026-10-24.csv | new — 26 exact proposals with confidence and impact |
+| docs/reading-reports/reading-evidence-gaps-2026-10-24.csv | new — 121 gaps classified by recovery class |
+| SESSION_STATE.md | re-goaled for this round |
+| TASKS.json | READ-01 recorded |
+| PROGRESS.md | compact ledger row |
 
 ## Verification gates
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
 | ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| build (32f5794db) | build-images.yml | 40030863317 | PASS |
-| deploy (32f5794db) | production-deploy.yml | 40031529172 | PASS |
+| docs-only release | pnpm run ship | SHIP-WATCH_NOTHING_TO_DEPLOY (no build input) | PENDING |
 
 ## Blockers
 
-- 85 questions need 7 PDFs only the owner can supply (Anna Hartford 2 Part A; Atlas 16/17/18 Parts B and C).
-- 26 Nova questions store a truncated key, so a correct answer can be marked wrong until the owner approves the repair.
-- The Claude Max usage pause cannot fire until the owner enters the two token estimates.
-- Mobile rendering was not verified: this environment has no device, phone viewport or screenshot capability.
+- 75 of the 121 isolated gaps have no trace of the key in the stored text; a bounded OCR of the missing pages (paid) or a human page read is required. The page-by-page re-read already ran on all 54 parts.
+- 3 of the 26 Nova rows need the original combined printed key, which is not in `MediaAssets` or on the VPS.
+- 63 key conflicts await a qualified tutor; no key was changed.
+- 85 questions await the 7 replacement PDFs only the owner can supply.
+- Mobile visual QA remains the owner's, as agreed.
 
 ## Next action
 
-Owner: (1) send the 7 PDFs, (2) rule on the 66 key conflicts in the CSV, (3) approve the 26 Nova key repairs,
-(4) enter the two Claude Max token estimates. On approval of (3), repair the keys from the paper text and let the
-accepted-answer re-mark credit the affected attempts.
+1. Owner: approve the 23 high-confidence Nova key repairs and (optionally) send the combined printed key for Nova 12 Q8, Nova 13 Q12 and Nova 16 Q11.
+2. On approval: apply the keys, run the audited key-repair re-mark (13 answers / 10 attempts), then re-author the 26 panels from the paper.
+3. Owner: approve the bounded OCR scope for the 75 page/table gaps, or have an administrator author those panels from the PDF page. Do not touch the 46 text-present candidates without a confirmed supporting sentence.
+4. Tutor: rule on the 63 conflicts in `docs/reading-reports/reading-key-conflicts-2026-10-24.csv`.
