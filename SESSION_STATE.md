@@ -3,9 +3,9 @@
 Session: reading-recovery-2026-10-24
 Goal: Answer the owner's second 24 Oct 2026 Reading message: classify the 121 isolated Source Evidence gaps and why targeted recovery stops at the page boundary, prepare the 26 Nova truncated-key corrections with their historical impact, confirm the remaining 36 validation failures (34 manual / 2 technical), keep the 63 key conflicts pending, and record the exact approval points. No model call, no OCR and no key change.
 Mode: done
-Updated: 2026-10-24T18:10:38Z
+Updated: 2026-10-24T18:15:00Z
 Branch: main
-HEAD: f11fff001
+HEAD: 7cc6c1369
 
 <!--
 The current run's working memory. It is layer 2 of three:
@@ -67,7 +67,6 @@ would need `OverrideChecks`.
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
 | ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| docs-only release | pnpm run ship | SHIP-WATCH_NOTHING_TO_DEPLOY (no build input) | PENDING |
 
 ## Blockers
 
