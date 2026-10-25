@@ -13,10 +13,12 @@ import { toast } from '@/components/ui/toaster';
 import { InlineAlert } from '@/components/ui/alert';
 import {
   listAdminPaymentGateways,
+  runAdminCheckoutSelfCheck,
   saveAdminPaymentGatewayLayout,
   updateAdminPaymentGateway,
   type AdminPaymentGatewayDto,
   type AdminPaymentGatewayLayoutItem,
+  type CheckoutSelfCheckReport,
 } from '@/lib/api';
 
 type Region = 'global' | 'egypt';
@@ -72,6 +74,20 @@ export default function AdminPaymentGatewaysPage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [credentialDrafts, setCredentialDrafts] = useState<Record<string, CredentialDraft>>({});
+  const [selfCheck, setSelfCheck] = useState<CheckoutSelfCheckReport | null>(null);
+  const [selfCheckBusy, setSelfCheckBusy] = useState(false);
+
+  async function runSelfCheck() {
+    setSelfCheckBusy(true);
+    try {
+      setSelfCheck(await runAdminCheckoutSelfCheck());
+      setError(null);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Could not run the checkout self-check.');
+    } finally {
+      setSelfCheckBusy(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -277,6 +293,41 @@ export default function AdminPaymentGatewaysPage() {
             </p>
           </section>
         ) : null}
+
+        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+          <h2 className="text-lg font-semibold">Checkout self-check</h2>
+          <p className="mt-1 text-sm text-muted">
+            Changing the order or MAIN gateway only changes the order and the preselected gateway. Pay globally, Pay inside Egypt
+            and UK bank transfer always show for every product. This check proves that on the live server, and reads which gateways
+            and offline methods are live right now. It runs only when you click, charges nothing and changes nothing.
+          </p>
+          <div className="mt-3">
+            <Button type="button" onClick={() => void runSelfCheck()} disabled={selfCheckBusy}>
+              {selfCheckBusy ? 'Running…' : 'Run checkout self-check'}
+            </Button>
+          </div>
+          {selfCheck ? (
+            <div className="mt-4 space-y-2" aria-live="polite">
+              <p className="text-sm font-semibold">
+                {selfCheck.passed ? 'All checks passed' : `${selfCheck.failures} check(s) failed`}
+                {selfCheck.warnings > 0 ? ` · ${selfCheck.warnings} warning(s)` : ''}
+              </p>
+              <ul className="space-y-2">
+                {selfCheck.checks.map((check) => (
+                  <li key={check.id} className="rounded-xl border border-border p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={check.status === 'pass' ? 'success' : check.status === 'warn' ? 'warning' : 'danger'}>
+                        {check.status === 'pass' ? 'Pass' : check.status === 'warn' ? 'Warning' : 'Fail'}
+                      </Badge>
+                      <span className="text-sm font-medium">{check.title}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-muted">{check.detail}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </section>
       </div>
     </AdminTableLayout>
   );

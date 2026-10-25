@@ -64,6 +64,10 @@ public static class AdminBillingEndpoints
         billing.MapPut("/payment-gateways/layout", SavePaymentGatewayLayout).WithAdminWrite("AdminBillingCatalogWrite");
         billing.MapPatch("/payment-gateways/{name}", UpdatePaymentGateway).WithAdminWrite("AdminBillingCatalogWrite");
         billing.MapPost("/payment-gateways/{name}/ping", PingPaymentGateway).WithAdminWrite("AdminBillingCatalogWrite");
+        // Owner-requested carve-out (2026-10-25): on-demand proof that gateway priority only changes order/default and
+        // never the payment categories. Writes nothing, calls no provider, never runs on a schedule or in CI.
+        billing.MapPost("/checkout-self-check", async (ICheckoutSelfCheck selfCheck, CancellationToken ct)
+            => Results.Ok(await selfCheck.RunAsync(ct))).WithAdminWrite("AdminBillingCatalogWrite");
         // apply=false (default) is a read-only audit; apply=true PATCHes GBP plans only.
         billing.MapPost("/payment-gateways/whop/adaptive-pricing", DisableWhopAdaptivePricing).WithAdminWrite("AdminBillingCatalogWrite");
 

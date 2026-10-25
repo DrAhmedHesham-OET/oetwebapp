@@ -1644,6 +1644,12 @@ builder.Services.AddScoped<OetLearner.Api.Services.Billing.IGatewayRegistry, Oet
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IRegionTaxResolver, OetLearner.Api.Services.Billing.TaxResolver>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IRegionDetector, OetLearner.Api.Services.Billing.RegionDetector>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IManualPaymentService, OetLearner.Api.Services.Billing.ManualPaymentService>();
+// An admin-approved offline payment (InstaPay / Vodafone Cash / Egyptian bank / UK transfer) runs the same completion as
+// an online payment. LearnerService owns that completion; ManualPaymentService resolves this lazily at approval time
+// (LearnerService already depends on IManualPaymentService, so a constructor dependency would be a cycle).
+builder.Services.AddScoped<OetLearner.Api.Services.Billing.ICheckoutSelfCheck, OetLearner.Api.Services.Billing.CheckoutSelfCheck>();
+builder.Services.AddScoped<OetLearner.Api.Services.Billing.IOfflineOrderFulfilment>(
+    sp => sp.GetRequiredService<OetLearner.Api.Services.LearnerService>());
 // Scoped, not Singleton: captures LearnerDbContext. Its cache lives in the singleton IMemoryCache, so it survives the scope.
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IPlanContentAvailabilityService, OetLearner.Api.Services.Billing.PlanContentAvailabilityService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IDunningCampaignService, OetLearner.Api.Services.Billing.DunningCampaignService>();

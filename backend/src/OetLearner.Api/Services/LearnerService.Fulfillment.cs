@@ -20,8 +20,14 @@ using OetLearner.Api.Services.Reading;
 
 namespace OetLearner.Api.Services;
 
-public partial class LearnerService
+public partial class LearnerService : IOfflineOrderFulfilment
 {
+    /// <summary>
+    /// Entry point for <see cref="ManualPaymentService"/>: an admin-approved offline payment (InstaPay,
+    /// Vodafone Cash, an Egyptian bank, a UK transfer) runs the same completion as an online payment.
+    /// </summary>
+    public Task FulfillApprovedOfflineOrderAsync(PaymentTransaction completedManualTransaction, CancellationToken ct)
+        => ApplyCheckoutCompletionAsync(completedManualTransaction, ct, webhookEvent: null, offlineApproval: true);
 
     private async Task ApplyWalletTopUpCompletionAsync(PaymentTransaction transaction, CancellationToken ct)
     {
@@ -169,7 +175,11 @@ public partial class LearnerService
         }
     }
 
-    private async Task ApplyCheckoutCompletionAsync(PaymentTransaction transaction, CancellationToken ct, PaymentWebhookEvent? webhookEvent = null)
+    private async Task ApplyCheckoutCompletionAsync(
+        PaymentTransaction transaction,
+        CancellationToken ct,
+        PaymentWebhookEvent? webhookEvent = null,
+        bool offlineApproval = false)
     {
         var quote = await GetQuoteForTransactionAsync(transaction, ct);
         if (quote is null || quote.Status == BillingQuoteStatus.Completed)
@@ -198,7 +208,13 @@ public partial class LearnerService
         // "completed" gateway status, so the charge already stands. The quote's
         // expiry window must not void it — see EnsureQuoteIsFulfillable.
         EnsureQuoteIsFulfillable(quote, now, paymentAlreadySettled: true);
-        await EnsureQuoteSnapshotMatchesCurrentCatalogAsync(quote, ct);
+        // An admin approving an offline payment attests that the learner paid the quoted price; the order is
+        // fulfilled against the immutable versions the quote recorded, so a later catalogue edit must not
+        // strand money that has already been received.
+        if (!offlineApproval)
+        {
+            await EnsureQuoteSnapshotMatchesCurrentCatalogAsync(quote, ct);
+        }
 
         if (!string.IsNullOrWhiteSpace(quote.PlanCode) && string.Equals(transaction.TransactionType, "subscription_payment", StringComparison.OrdinalIgnoreCase))
         {
@@ -657,7 +673,7 @@ public partial class LearnerService
                 QuoteId = quote.Id,
                 CheckoutSessionId = transaction.GatewayTransactionId,
                 SubscriptionId = quote.SubscriptionId,
-                Source = InvoiceSources.Gateway,
+                Source = offlineApproval ? InvoiceSources.ManualProof : InvoiceSources.Gateway,
                 ReconciledAt = now
             });
         }

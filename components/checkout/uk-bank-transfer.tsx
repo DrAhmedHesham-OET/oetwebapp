@@ -76,10 +76,12 @@ type Scope = 'insideUk' | 'international';
 interface UkBankTransferProps {
   /** Pre-filled link to /billing/manual-payment where the learner uploads the transfer receipt. */
   uploadHref?: string;
+  /** Start expanded - used when the UK transfer is the payment category the learner chose. */
+  defaultOpen?: boolean;
 }
 
-export function UkBankTransfer({ uploadHref }: UkBankTransferProps) {
-  const [open, setOpen] = useState(false);
+export function UkBankTransfer({ uploadHref, defaultOpen = false }: UkBankTransferProps) {
+  const [open, setOpen] = useState(defaultOpen);
   const [bankId, setBankId] = useState<string>(BANKS[0]!.id);
   const [scope, setScope] = useState<Scope>('insideUk');
 

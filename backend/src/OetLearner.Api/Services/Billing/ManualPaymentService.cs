@@ -1,6 +1,7 @@
 using System.Data;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OetLearner.Api.Data;
@@ -71,6 +72,7 @@ public sealed class ManualPaymentService : IManualPaymentService
     private readonly IBillingNotificationDispatcher? _notifier;
     private readonly ILogger<ManualPaymentService>? _logger;
     private readonly IAiPackageCreditService? _aiPackageCredits;
+    private readonly IServiceProvider? _services;
 
     /// <summary>Fallback method allowlist used only when the PaymentMethodConfigs
     /// table is empty. Mirrors the seed in 20260620120000_AddPaymentMethodConfig,
@@ -97,12 +99,14 @@ public sealed class ManualPaymentService : IManualPaymentService
         IFileStorage storage,
         IBillingNotificationDispatcher? notifier = null,
         ILogger<ManualPaymentService>? logger = null,
-        IAiPackageCreditService? aiPackageCredits = null)
+        IAiPackageCreditService? aiPackageCredits = null,
+        IServiceProvider? services = null)
     {
         _db = db;
         _storage = storage;
         _notifier = notifier;
         _logger = logger;
+        _services = services;
         _aiPackageCredits = aiPackageCredits ?? new AiPackageCreditService(db, NullLogger<AiPackageCreditService>.Instance);
     }
 
@@ -150,27 +154,18 @@ public sealed class ManualPaymentService : IManualPaymentService
         var hashHex = Convert.ToHexString(SHA256.HashData(proofBytes)).ToLowerInvariant();
         var courseId = string.IsNullOrWhiteSpace(request.CourseId) ? null : request.CourseId.Trim();
 
-        // Master Catalogue §6 Flow B: AI / practice / mock packages (Products
-        // 30-47) never use the proof + admin-approval route. Their access is
-        // granted instantly after a server-confirmed payment, so a manual
-        // payment submission for them cannot be fulfilled and is rejected up
-        // front with a clear message instead of stalling in the queue.
+        // Master Catalogue §6 Flow B, amended by the owner on 2026-10-25 (payment checkout incident): AI /
+        // practice / mock packages (Products 30-47) are payable by EVERY route. An online payment still grants
+        // instantly; an offline proof is granted when an admin approves it (ApproveAsync runs the shared
+        // completion through IOfflineOrderFulfilment). The only thing that cannot be fulfilled is a proof with
+        // no saved quote - the approval has nothing to grant - so that single case is refused up front.
         var submittedQuote = string.IsNullOrWhiteSpace(request.QuoteId)
             ? null
-            : await _db.BillingQuotes.AsNoTracking().FirstOrDefaultAsync(q => q.Id == request.QuoteId, ct);
-        var referencesAiPackage =
-            (courseId?.StartsWith("pkg_", StringComparison.OrdinalIgnoreCase) ?? false)
-            || (submittedQuote?.PlanCode?.StartsWith("pkg_", StringComparison.OrdinalIgnoreCase) ?? false);
-        if (!referencesAiPackage && submittedQuote is not null && !string.IsNullOrWhiteSpace(submittedQuote.AddOnCodesJson))
-        {
-            var addOnCodes = JsonSupport.Deserialize<List<string>>(submittedQuote.AddOnCodesJson, []) ?? [];
-            referencesAiPackage = addOnCodes.Count > 0
-                && addOnCodes.All(code => code.StartsWith("pkg_", StringComparison.OrdinalIgnoreCase));
-        }
-        if (referencesAiPackage)
+            : await _db.BillingQuotes.AsNoTracking().FirstOrDefaultAsync(q => q.Id == request.QuoteId && q.UserId == userId, ct);
+        if (submittedQuote is null && AiPackageOrderPolicy.IsAiPackageCode(courseId))
         {
             throw new InvalidOperationException(
-                "Assessment & Exam Prep, individual skill and mock packages are activated instantly online and cannot be purchased via bank transfer or payment proof. Please complete the checkout with an online payment method.");
+                "Open this package from its checkout page to pay by bank transfer, InstaPay or Vodafone Cash, so the payment is linked to your order and your access can be activated once it is verified.");
         }
 
         // A proof file is evidence for exactly one order. Reject it when it has already
@@ -334,6 +329,40 @@ public sealed class ManualPaymentService : IManualPaymentService
             {
                 throw new InvalidOperationException("The verified payment amount or currency does not match the authoritative order.");
             }
+        }
+
+        // AI / practice / mock packages (owner directive 2026-10-25): an offline payment for an order that
+        // carries package lines is fulfilled through the SAME completion an online payment uses, so the
+        // package credits and access dates are granted exactly as for a card payment. An add-on-only order has
+        // no plan to apply, so it is finished here; a cart that also holds a plan continues below into the
+        // ordinary plan approval (the admin approval is its verification step).
+        var carriesAiPackages = !isVerifiedGatewayFulfilment && AiPackageOrderPolicy.HasAiPackageLines(quote);
+        var aiPackageOnly = carriesAiPackages && !AiPackageOrderPolicy.HasPlanLine(quote!.SnapshotJson);
+        if (carriesAiPackages)
+        {
+            existingTxn = await FulfillOfflineQuoteAsync(row, quote!, hasPlanLine: !aiPackageOnly, now, ct);
+        }
+
+        if (aiPackageOnly)
+        {
+            row.Status = "paid";
+            row.ReviewedAt = now;
+            row.ReviewedByAdminId = adminId;
+            row.AdminNotes = notes;
+            row.UpdatedAt = now;
+            if (string.IsNullOrWhiteSpace(row.AccessGrantedSubscriptionId))
+            {
+                row.AccessGrantedSubscriptionId = quote!.SubscriptionId;
+            }
+
+            await _db.SaveChangesAsync(ct);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(ct);
+            }
+
+            await DispatchSafeAsync("manual_payment_approved", row, reason: null, ct);
+            return row;
         }
 
         var gatewayTransactionId = existingTxn?.GatewayTransactionId ?? $"manual_{row.Id}";
@@ -584,6 +613,72 @@ public sealed class ManualPaymentService : IManualPaymentService
 
         await DispatchSafeAsync("manual_payment_approved", row, reason: null, ct);
         return row;
+    }
+
+    /// <summary>
+    /// Records the completed manual transaction for an approved offline payment and runs the shared checkout
+    /// completion against its saved quote (see <see cref="IOfflineOrderFulfilment"/>). The transaction carries
+    /// the QUOTE's total and currency - the authoritative order the admin approved against - and is linked to
+    /// the learner's proof row, so the completion's receipt step finds that row instead of minting a second
+    /// one in the admin queue. Idempotent: a re-approval finds the same transaction and an already Completed
+    /// quote, which the completion leaves untouched.
+    /// </summary>
+    private async Task<PaymentTransaction> FulfillOfflineQuoteAsync(
+        ManualPaymentRequest row,
+        BillingQuote quote,
+        bool hasPlanLine,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var fulfilment = _services?.GetService<IOfflineOrderFulfilment>()
+            ?? throw new InvalidOperationException(
+                "The package fulfilment service is not available, so this payment cannot be approved yet. Nothing was granted.");
+
+        // The learner may have tried a card first (a failed or cancelled attempt cancels the quote) and then
+        // paid offline against the same order. An admin approving real money revives the order.
+        if (quote.Status == BillingQuoteStatus.Cancelled)
+        {
+            quote.Status = BillingQuoteStatus.Applied;
+        }
+
+        var gatewayTransactionId = $"manual_{row.Id}";
+        var firstAddOn = AiPackageOrderPolicy.AddOnCodes(quote.AddOnCodesJson).FirstOrDefault();
+        var transaction = await _db.PaymentTransactions
+            .FirstOrDefaultAsync(t => t.GatewayTransactionId == gatewayTransactionId, ct);
+        if (transaction is null)
+        {
+            transaction = new PaymentTransaction
+            {
+                Id = Guid.NewGuid(),
+                LearnerUserId = row.UserId,
+                Gateway = "manual",
+                GatewayTransactionId = gatewayTransactionId,
+                TransactionType = hasPlanLine ? "subscription_payment" : "one_time_purchase",
+                Status = "completed",
+                Amount = quote.TotalAmount,
+                Currency = quote.Currency,
+                ProductType = hasPlanLine ? "plan" : "addon",
+                ProductId = hasPlanLine ? (quote.PlanCode ?? firstAddOn) : firstAddOn,
+                QuoteId = quote.Id,
+                PlanVersionId = quote.PlanVersionId,
+                AddOnVersionIdsJson = quote.AddOnVersionIdsJson,
+                CouponVersionId = quote.CouponVersionId,
+                CreatedAt = now,
+                UpdatedAt = now,
+            };
+            _db.PaymentTransactions.Add(transaction);
+        }
+        else
+        {
+            transaction.Status = "completed";
+            transaction.UpdatedAt = now;
+        }
+
+        row.PaymentTransactionId = transaction.Id;
+        await _db.SaveChangesAsync(ct);
+
+        await fulfilment.FulfillApprovedOfflineOrderAsync(transaction, ct);
+        return transaction;
     }
 
     public async Task<ManualPaymentRequest> RejectAsync(string requestId, string adminId, string reason, CancellationToken ct)

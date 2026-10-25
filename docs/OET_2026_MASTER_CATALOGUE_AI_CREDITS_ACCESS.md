@@ -414,6 +414,8 @@ Regular / non-AI packages (Products 1-29) use a verification flow: self-service 
 
 ### Flow B - Instant AI / Practice / Mock access (Products 30-47)
 
+> **Amended 25 Oct 2026 (owner, payment checkout incident):** these products are payable by every checkout route - global gateways, Pay inside Egypt (InstaPay, Vodafone Cash, Egyptian bank) and UK bank transfer. An online payment still grants instantly; an offline payment grants when an admin approves it, through the same completion. See `docs/BILLING.md` section 13.
+
 ```text
  Step                           Stage                                        Required behavior
 

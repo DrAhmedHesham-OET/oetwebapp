@@ -651,6 +651,104 @@ export function maxRouteFailures(repoRoot = root) {
   return failures;
 }
 
+/**
+ * The checkout model, as static source scans (owner directive 2026-10-25, payment checkout incident;
+ * PERMANENT, HARD ENFORCED). The incident: a candidate saw only "Card & wallet - Whop (MAIN), Fawaterak" with no
+ * Pay inside Egypt and no UK bank transfer, because the checkout page branched the whole payment structure on the
+ * product being bought. This scan runs in `pnpm run pipeline:check` (the `guards` job and `ship:gate`), so no push
+ * can reintroduce it. It is a static source scan, not a test runner: CI still runs no tests of any kind.
+ *
+ * The model: Pay globally, Pay inside Egypt and UK bank transfer are ALWAYS offered, for every product; the
+ * primary-gateway setting controls the order and default selection inside a category and nothing else.
+ */
+export function checkoutRouteFailures(repoRoot = root) {
+  const failures = [];
+  const read = (relativePath) => {
+    const path = join(repoRoot, ...relativePath.split('/'));
+    return existsSync(path) ? readFileSync(path, 'utf8') : null;
+  };
+
+  const model = read('lib/billing/checkout-routes.ts');
+  const region = read('components/checkout/checkout-pay-region.tsx');
+  const page = read('app/checkout/review/page.tsx');
+  if (model === null) failures.push('lib/billing/checkout-routes.ts: the checkout route model is missing');
+  if (region === null) failures.push('components/checkout/checkout-pay-region.tsx: the route component is missing');
+  if (page === null) failures.push('app/checkout/review/page.tsx: the checkout page is missing');
+
+  if (model !== null) {
+    for (const [id, title] of [['global', 'Pay globally'], ['egypt', 'Pay inside Egypt'], ['uk', 'UK bank transfer']]) {
+      if (!new RegExp(`id:\\s*'${id}',\\s*title:\\s*'${title}'`).test(model)) {
+        failures.push(`checkout-routes.ts: CHECKOUT_ROUTES must define the "${title}" category (id '${id}')`);
+      }
+    }
+    if (/\.(filter|find)\([^)]*(whop|fawaterak|isPrimary|badge)/i.test(model.replace(/\/\*[\s\S]*?\*\//g, ''))) {
+      failures.push('checkout-routes.ts: a payment category must never be decided by a gateway name, MAIN or priority');
+    }
+  }
+
+  if (region !== null) {
+    if (!/CHECKOUT_ROUTES\.map\(/.test(region)) {
+      failures.push('checkout-pay-region.tsx: must render every category from CHECKOUT_ROUTES');
+    }
+    for (const retired of ['hideOfflineRoutes', 'isAiPackage', 'return <div>{children}</div>']) {
+      if (region.includes(retired)) {
+        failures.push(`checkout-pay-region.tsx: "${retired}" would hide payment categories (the 25 Oct 2026 card-only incident)`);
+      }
+    }
+    if (!/<UkBankTransfer[^>]*defaultOpen/.test(region) || !/<EgyptPaymentMethods/.test(region)) {
+      failures.push('checkout-pay-region.tsx: must render the UK bank transfer and the Egypt local methods');
+    }
+  }
+
+  if (page !== null) {
+    if (!/from '@\/lib\/billing\/checkout-routes'/.test(page)) {
+      failures.push('checkout/review/page.tsx: must take the payment categories from lib/billing/checkout-routes');
+    }
+    if (!/<CheckoutPayRegion/.test(page)) {
+      failures.push('checkout/review/page.tsx: must render <CheckoutPayRegion> for every product');
+    }
+    for (const retired of ['isAiPackageCheckout', 'hideOfflineRoutes']) {
+      if (page.includes(retired)) {
+        failures.push(`checkout/review/page.tsx: "${retired}" branches the payment structure on the product (the 25 Oct 2026 card-only incident)`);
+      }
+    }
+    if (/startsWith\(\s*['"]pkg_['"]\s*\)/.test(page)) {
+      failures.push("checkout/review/page.tsx: must not branch on a 'pkg_' product code; every product gets every category");
+    }
+    if (/\bcatch\s*\{\s*return \[\];/.test(page)) {
+      failures.push('checkout/review/page.tsx: a failed gateway lookup must be reported, not swallowed as "no gateways"');
+    }
+  }
+
+  const catalog = read('backend/src/OetLearner.Api/Services/Billing/PaymentGatewayCatalog.cs');
+  if (catalog !== null) {
+    const at = catalog.indexOf('public static List<PaymentGatewayToggle> LiveInOrder(');
+    const block = at < 0 ? '' : catalog.slice(at, at + 700);
+    if (at < 0) failures.push('PaymentGatewayCatalog.cs: the shared LiveInOrder rule is missing');
+    if (/IsPrimary/.test(block)) failures.push('PaymentGatewayCatalog.cs: the live gateway list must never be decided by the IsPrimary flag (priority is order only)');
+  }
+
+  const manual = read('backend/src/OetLearner.Api/Services/Billing/ManualPaymentService.cs');
+  if (manual !== null) {
+    if (manual.includes('cannot be purchased via bank transfer or payment proof')) {
+      failures.push('ManualPaymentService.cs: AI packages must be payable offline too (owner directive 2026-10-25)');
+    }
+    if (!manual.includes('IOfflineOrderFulfilment')) {
+      failures.push('ManualPaymentService.cs: an approved offline payment for a package must be fulfilled through IOfflineOrderFulfilment');
+    }
+  }
+  const program = read('backend/src/OetLearner.Api/Program.cs');
+  if (program !== null && !program.includes('IOfflineOrderFulfilment')) {
+    failures.push('Program.cs: IOfflineOrderFulfilment must be registered');
+  }
+
+  const sw = read('public/sw.js');
+  if (sw !== null && !/CHECKOUT_CONFIG_API\s*=\s*\/[^\n]*payment-gateways/.test(sw)) {
+    failures.push('public/sw.js: the payment gateway lists must never be cached (a stale list decides which routes a learner sees)');
+  }
+  return failures;
+}
+
 function listCsFiles(dir) {
   const out = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -678,7 +776,7 @@ export function scanRepo(rootDir = root) {
     readWorkflow: (file) => readFile(join('.github', 'workflows', file)),
     readFile,
     listFiles: (relativeDir) => listTextFiles(rootDir, relativeDir),
-  }), ...maxRouteFailures(rootDir)];
+  }), ...maxRouteFailures(rootDir), ...checkoutRouteFailures(rootDir)];
 }
 
 export function main() {

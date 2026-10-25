@@ -434,3 +434,14 @@ see, their order and the MAIN gateway. No deploy is needed; a save is live for t
 - **Never disrupts payments.** `IsEnabledAsync` (checkout and webhook gate) is true when the gateway is on in any region, and
   turning a gateway off never deletes its keys. The migration `20270215100000_PaymentGatewayRegionPlacements` swaps the
   factory order to Fawaterak first/MAIN, Whop second only while both rows still hold the factory values.
+
+## 13. Checkout payment categories and offline payment of packages (owner directive 2026-10-25)
+
+Incident record: `docs/CHECKOUT-PAYMENT-ROUTES-INCIDENT-2026-10-25.md`.
+
+- **Three categories, always.** The checkout offers *Pay globally* (the Global gateways, Whop / Fawaterak / any enabled), *Pay inside Egypt* (Egypt gateways if any are on, then InstaPay / Vodafone Cash / QNB) and *UK bank transfer* (HSBC / Lloyds / Barclays) for **every** product: courses, bundles, The Tutor Book and the Listening / Reading / Writing / Speaking packages. The model lives in `lib/billing/checkout-routes.ts`; the page never branches the payment structure on the product.
+- **Priority is order only.** The primary-gateway setting (section 12) decides the order of the gateways inside a category and the preselected (MAIN) one. It never decides whether a category or another gateway exists; a gateway without credentials drops only itself. `PaymentGatewayCatalog.LiveInOrder` is the one rule, shared by the checkout, the admin screen and the self-check.
+- **Offline payment of AI / practice / mock packages (Products 30-47)** amends Master Catalogue Flow B: online payment still grants instantly; an offline proof (`/billing/manual-payment`, requires the order's quote) is granted when an admin approves it. `ManualPaymentService.ApproveAsync` runs the shared completion through `IOfflineOrderFulfilment` (`LearnerService.FulfillApprovedOfflineOrderAsync`), so the credits, access dates, invoice and notifications equal a card payment and replays never double-grant. Failed or unapproved payments grant nothing.
+- **Entitlement restrictions are explained, not errors.** `tutor_book_already_owned`, `addon_already_owned`, `no_eligible_parent`, `addon_ineligible`, `addon_incompatible` and the profession blocks render a dedicated screen (nothing charged, no order created). A coupon error never discards the prepared order.
+- **Never cached.** The service worker (`CHECKOUT_CONFIG_API`) bypasses `/v1/billing/payment-gateways`, `payment-methods`, `quote` and `checkout-sessions`.
+- **Protection.** `pnpm run pipeline:check` (`checkoutRouteFailures`) fails the build if the model is bypassed; the admin **Checkout self-check** (`POST /v1/admin/billing/checkout-self-check`) proves the priority rules on the live server. Both are static / on-demand, never CI tests.

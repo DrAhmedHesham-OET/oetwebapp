@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OetLearner.Api.Configuration;
 using OetLearner.Api.Data;
@@ -84,15 +85,18 @@ public sealed class PaymentGatewayCatalog : IPaymentGatewayCatalog
     private readonly LearnerDbContext _db;
     private readonly IRuntimeSettingsProvider _runtimeSettings;
     private readonly IOptions<BillingOptions> _billing;
+    private readonly ILogger<PaymentGatewayCatalog>? _logger;
 
     public PaymentGatewayCatalog(
         LearnerDbContext db,
         IRuntimeSettingsProvider runtimeSettings,
-        IOptions<BillingOptions> billing)
+        IOptions<BillingOptions> billing,
+        ILogger<PaymentGatewayCatalog>? logger = null)
     {
         _db = db;
         _runtimeSettings = runtimeSettings;
         _billing = billing;
+        _logger = logger;
     }
 
     public async Task<IReadOnlyList<PaymentGatewayToggle>> EnsureSeededAsync(CancellationToken ct)
@@ -132,6 +136,25 @@ public sealed class PaymentGatewayCatalog : IPaymentGatewayCatalog
         var wanted = NormalizeRegion(region);
 
         var live = LiveInOrder(rows, wanted, effective, sandbox);
+        if (live.Count == 0)
+        {
+            // Monitoring signal (checkout incident 2026-10-25): a region with gateways the admin switched ON but
+            // none usable means missing credentials. The candidate must be told card payment is unavailable
+            // there, and operations must see why - this line is the alert to filter on.
+            var enabledButNotLive = rows
+                .Where(row => IsPlacedIn(row.Region, wanted) && row.IsEnabled)
+                .Select(row => row.Name)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (enabledButNotLive.Count > 0)
+            {
+                _logger?.LogWarning(
+                    "Checkout: region {Region} has gateways switched ON ({Gateways}) but none is configured, so no online payment method is offered there.",
+                    wanted,
+                    string.Join(", ", enabledButNotLive));
+            }
+        }
+
         return live
             .Select((row, index) => new LearnerPaymentMethodDto(
                 row.Name,
@@ -405,10 +428,20 @@ public sealed class PaymentGatewayCatalog : IPaymentGatewayCatalog
 
     private static List<PaymentGatewayToggle> LiveInOrder(
         IEnumerable<PaymentGatewayToggle> rows, string region, EffectiveSettings effective, bool sandbox)
+        => LiveInOrder(rows, region, name => IsConfigured(name, effective, sandbox));
+
+    /// <summary>
+    /// The live (enabled + configured) gateways of ONE region, in the admin's order; the first is MAIN.
+    /// The single rule the candidate checkout, the admin screen and the checkout self-check all share. The
+    /// order and the MAIN gateway are the ONLY things the priority setting controls: which gateways exist in
+    /// a region is decided by placement, the ON/OFF switch and configuration, never by priority.
+    /// </summary>
+    public static List<PaymentGatewayToggle> LiveInOrder(
+        IEnumerable<PaymentGatewayToggle> rows, string region, Func<string, bool> isConfigured)
         => rows
             .Where(row => IsPlacedIn(row.Region, region))
             .Where(row => row.IsEnabled)
-            .Where(row => IsConfigured(row.Name, effective, sandbox))
+            .Where(row => isConfigured(row.Name))
             .OrderBy(row => row.DisplayOrder)
             .ThenBy(row => row.Name)
             .DistinctBy(row => row.Name, StringComparer.OrdinalIgnoreCase)

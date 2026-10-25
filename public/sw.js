@@ -27,9 +27,11 @@
  * served offline would restore an old remaining time (10:00 on a return at 06:00).
  * v10 purges cached /v1/media/{id}/content bodies: the old exam-media bypass was anchored on `^/v1/`, so through the
  * /api/backend proxy a Writing case-note PDF (answer page included, P0 17 Oct 2026) was kept in Cache Storage.
+ * v11 purges cached /v1/billing/payment-gateways lists (and payment-method details): they are now never cached, so a
+ * gateway order/ON-OFF change or a stale list can never decide which payment routes a learner sees (checkout incident 25 Oct 2026).
  */
 
-const CACHE_VERSION = 'oet-v10';
+const CACHE_VERSION = 'oet-v11';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const API_CACHE = `${CACHE_VERSION}-api`;
 const CURRENT_CACHES = [STATIC_CACHE, API_CACHE];
@@ -89,6 +91,12 @@ const SIGNALR_HUB = /\/hubs?(\/|$)/i;
 // same /api/backend proxy reason as above.
 const CATALOG_API = /\/v1\/(catalog\/pricing|billing\/ai-packages)/i;
 
+// Checkout configuration: the admin-ordered gateway lists per region, the offline payment-method details (bank,
+// InstaPay, Vodafone numbers) and the order quote. A copy served from Cache Storage - even for the 24 hours an
+// offline fallback allows - could show a gateway the admin switched off, hide one just switched on, or show old
+// account details, so these always come from the server. Unanchored for the /api/backend proxy reason above.
+const CHECKOUT_CONFIG_API = /\/v1\/billing\/(payment-gateways|payment-methods|quote|checkout-sessions)/i;
+
 // ---------- Install ----------
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -138,7 +146,8 @@ self.addEventListener('fetch', (event) => {
     WRITING_DRAFT_API.test(url.pathname) ||
     WRITING_RELEASE_API.test(url.pathname) ||
     SIGNALR_HUB.test(url.pathname) ||
-    CATALOG_API.test(url.pathname)
+    CATALOG_API.test(url.pathname) ||
+    CHECKOUT_CONFIG_API.test(url.pathname)
   ) {
     return;
   }

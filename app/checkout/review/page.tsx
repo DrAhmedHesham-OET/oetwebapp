@@ -10,8 +10,20 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LazyPayPalExpandedCheckout } from '@/components/billing/lazy-paypal-expanded-checkout';
 import { SendProofOnWhatsAppButton } from '@/components/billing/send-proof-whatsapp-button';
-import { CheckoutPayRegion, type PayRegion } from '@/components/checkout/checkout-pay-region';
+import { CheckoutPayRegion } from '@/components/checkout/checkout-pay-region';
 import { LazyWhopEmbeddedCheckout } from '@/components/checkout/lazy-whop-embedded-checkout';
+import {
+  CHECKOUT_ROUTES,
+  classifyCheckoutRestriction,
+  defaultRouteForRegion,
+  isCouponErrorCode,
+  methodsForRoute,
+  reconcileSelectedGateway,
+  routeSubtitle,
+  type CheckoutRestrictionKind,
+  type PayRegion,
+  type PayRoute,
+} from '@/lib/billing/checkout-routes';
 import { isWhopPlanId } from '@/lib/billing/whop-ids';
 import { detectBillingRegion } from '@/lib/api/billing-region';
 import { useAuth } from '@/contexts/auth-context';
@@ -51,24 +63,27 @@ function normalizeProductType(value: string | null): BillingProductType {
 }
 
 /**
- * Checkout blocks the backend raises when a package can never serve this buyer
- * (spec 2026-07-15 §3). Both are terminal for this plan — no retry, coupon or
- * alternative payment route resolves them — so they replace the payment options
- * rather than sit above them as one more dismissable error.
+ * Checkout blocks the backend raises when this order can never serve this buyer: a package for another
+ * profession (spec 2026-07-15 §3), content not built yet, or access the buyer already owns (duplicate-purchase
+ * protection). All are terminal for this order — no retry, coupon or alternative payment route resolves them —
+ * so they replace the payment options with an explanation instead of one more generic, dismissable error.
  */
-const PLAN_BLOCK_CODES = ['profession_mismatch', 'content_unavailable_for_profession'] as const;
-type PlanBlockCode = (typeof PLAN_BLOCK_CODES)[number];
-
 interface PlanBlock {
-  code: PlanBlockCode;
+  kind: CheckoutRestrictionKind;
+  code: string;
   message: string;
 }
 
 function asPlanBlock(err: unknown): PlanBlock | null {
-  if (err instanceof ApiError && (PLAN_BLOCK_CODES as readonly string[]).includes(err.code)) {
-    return { code: err.code as PlanBlockCode, message: err.message };
-  }
-  return null;
+  if (!(err instanceof ApiError)) return null;
+  const kind = classifyCheckoutRestriction(err.code);
+  return kind ? { kind, code: err.code, message: err.message } : null;
+}
+
+/** The learner-facing sentence for a failed quote: the server's own message, or an honest fallback. */
+function quoteFailureMessage(err: unknown): string {
+  if (err instanceof ApiError) return err.userMessage || err.message;
+  return err instanceof Error && err.message ? err.message : 'We could not prepare this order.';
 }
 
 export default function CheckoutReviewPage() {
@@ -105,6 +120,9 @@ function CheckoutReviewContent() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A failed coupon belongs next to the coupon field: it must never discard the order that was already prepared.
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
   const [planBlock, setPlanBlock] = useState<PlanBlock | null>(null);
   const [quoteSecondsLeft, setQuoteSecondsLeft] = useState<number | null>(null);
   const [quoteRefreshed, setQuoteRefreshed] = useState(false);
@@ -123,39 +141,31 @@ function CheckoutReviewContent() {
     checkoutSessionId: string;
     quoteId: string;
   } | null>(null);
-  // Master Catalogue Flow B: AI / practice / mock packages (Products 30-47)
-  // grant instantly after a confirmed payment — no proof upload, WhatsApp
-  // submission, or admin approval. Hide the offline routes for them.
-  const isAiPackageCheckout = useMemo(() => {
-    if (productType !== 'addon_purchase') return false;
-    const codes = [priceId ?? '', ...(addOnCodes ?? [])].filter(Boolean);
-    return codes.length > 0 && codes.every((code) => code.startsWith('pkg_'));
-  }, [addOnCodes, priceId, productType]);
-
   // Unified payment-method picker: the gateways the admin switched on for each region
   // (already in the admin's order, first = MAIN), plus the learner's current selection.
+  // Every payment category (Pay globally, Pay inside Egypt, UK bank transfer) is offered for EVERY
+  // product - courses, bundles, Tutor Book and the Listening/Reading/Writing/Speaking packages. The
+  // product, the gateway priority and a failed gateway lookup decide what is inside a category,
+  // never whether the category exists (lib/billing/checkout-routes.ts).
   const [methodsByRegion, setMethodsByRegion] = useState<Record<PayRegion, PaymentMethodOption[]>>({
     global: [],
     egypt: [],
   });
+  // Per region: true while loading, 'failed' when the lookup itself failed (so an outage is not shown as "no gateways").
+  const [methodsState, setMethodsState] = useState<Record<PayRegion, 'loading' | 'ready' | 'failed'>>({
+    global: 'loading',
+    egypt: 'loading',
+  });
+  const [methodsReloadKey, setMethodsReloadKey] = useState(0);
   const [selectedGateway, setSelectedGateway] = useState<string>(initialGateway);
-  const [payRegion, setPayRegion] = useState<PayRegion>('global');
+  const [payRoute, setPayRoute] = useState<PayRoute>('global');
   const regionTouchedRef = useRef(false);
 
-  // The list for the route the learner is on. Instant-only packages have no offline
-  // route, so they get both regions' gateways (their own region first, one MAIN).
-  const methods = useMemo<PaymentMethodOption[]>(() => {
-    if (!isAiPackageCheckout) return methodsByRegion[payRegion];
-    const other: PayRegion = payRegion === 'egypt' ? 'global' : 'egypt';
-    const seen = new Set<string>();
-    return [...methodsByRegion[payRegion], ...methodsByRegion[other]]
-      .filter((method) => {
-        if (seen.has(method.name)) return false;
-        seen.add(method.name);
-        return true;
-      })
-      .map((method, index) => ({ ...method, badge: index === 0 ? 'MAIN' : null, recommended: index === 0 }));
-  }, [isAiPackageCheckout, methodsByRegion, payRegion]);
+  // The gateways of the category the learner is on (empty for the UK transfer, which has none).
+  const methods = useMemo<PaymentMethodOption[]>(
+    () => methodsForRoute(payRoute, methodsByRegion),
+    [methodsByRegion, payRoute],
+  );
   const quoteKeyRef = useRef<string | null>(null);
   const quoteRefreshingRef = useRef(false);
 
@@ -165,6 +175,8 @@ function CheckoutReviewContent() {
   );
   const selectedMode: PaymentMethodMode =
     selectedMethod?.mode ?? (selectedGateway === 'paypal' ? 'embedded' : selectedGateway === 'whop' ? 'embedded' : selectedGateway === 'fawaterak' ? 'iframe' : 'redirect');
+  const activeGatewayRegion = CHECKOUT_ROUTES.find((route) => route.id === payRoute)?.gatewayRegion ?? null;
+  const activeMethodsState = activeGatewayRegion ? methodsState[activeGatewayRegion] : 'ready';
   const usesOnSiteCheckout = selectedGateway === 'whop' || selectedGateway === 'fawaterak' || selectedMode === 'iframe';
 
   const nextHref = useMemo(() => {
@@ -201,35 +213,62 @@ function CheckoutReviewContent() {
     [manualPaymentHref],
   );
 
-  const loadQuote = useCallback(async (couponOverride = couponCode) => {
+  // `initial` is the first load for this cart (full-page skeleton, any failure leaves no quote); `coupon` is the
+  // Apply button and `refresh` the automatic expiry refresh - both keep the order that is already prepared when
+  // they fail, so a mistyped coupon can never turn a working checkout into "this order could not be prepared".
+  const loadQuote = useCallback(async (couponOverride = couponCode, mode: 'initial' | 'coupon' | 'refresh' = 'initial'): Promise<boolean> => {
     if (!priceId) {
       setError('Choose a product before checkout.');
       setLoading(false);
-      return;
+      return false;
     }
-    setLoading(true);
-    setError(null);
-    setPlanBlock(null);
+    const request = (coupon: string) => fetchBillingQuote({
+      productType,
+      quantity,
+      priceId,
+      couponCode: coupon.trim() || null,
+      addOnCodes,
+      parentSubscriptionId,
+    });
+    if (mode === 'initial') {
+      setLoading(true);
+      setError(null);
+      setPlanBlock(null);
+    } else if (mode === 'coupon') {
+      setCouponBusy(true);
+    }
+    setCouponError(null);
     try {
-      const result = await fetchBillingQuote({
-        productType,
-        quantity,
-        priceId,
-        couponCode: couponOverride.trim() || null,
-        addOnCodes,
-        parentSubscriptionId,
-      });
+      let result: BillingQuote;
+      try {
+        result = await request(couponOverride);
+      } catch (err) {
+        const couponFailed = err instanceof ApiError && isCouponErrorCode(err.code) && couponOverride.trim().length > 0;
+        if (!couponFailed) throw err;
+        setCouponError(quoteFailureMessage(err));
+        if (mode === 'coupon') return false;
+        // A coupon from the link or a refresh no longer applies: the order itself is still good, so price it without.
+        setCouponCode('');
+        result = await request('');
+      }
       setQuote(result);
+      setError(null);
+      return true;
     } catch (err) {
-      setQuote(null);
       const block = asPlanBlock(err);
       if (block) {
+        setQuote(null);
         setPlanBlock(block);
+      } else if (mode === 'initial') {
+        setQuote(null);
+        setError(quoteFailureMessage(err));
       } else {
-        setError(err instanceof Error ? err.message : 'Could not prepare this order.');
+        setError(quoteFailureMessage(err));
       }
+      return false;
     } finally {
       setLoading(false);
+      setCouponBusy(false);
     }
   }, [addOnCodes, couponCode, parentSubscriptionId, priceId, productType, quantity]);
 
@@ -263,48 +302,52 @@ function CheckoutReviewContent() {
       iconName: name === 'paypal' ? 'paypal' : 'credit-card',
       mode: name === 'paypal' ? 'embedded' : 'redirect',
     });
-    const loadRegion = async (region: PayRegion): Promise<PaymentMethodOption[]> => {
-      try {
-        const res = await fetchAvailablePaymentGateways(region);
-        const rawOptions = res.methods && res.methods.length > 0
-          ? res.methods
-          : (res.gateways ?? []).map(deriveMethod);
-        // EasyCash is removed from customer-facing checkout (CHANGE 6)
-        return rawOptions.filter(
-          (opt) => !['easykash', 'easy_cash', 'easycash'].includes(opt.name.toLowerCase()),
-        );
-      } catch {
-        return [];
+    // One region failing must not blank the other, and a failed lookup is reported as a failure (with a retry),
+    // never silently shown as "no gateways" - that silence is how a transient error looked like a missing route.
+    const loadRegion = async (region: PayRegion): Promise<PaymentMethodOption[] | null> => {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const res = await fetchAvailablePaymentGateways(region);
+          const rawOptions = res.methods && res.methods.length > 0
+            ? res.methods
+            : (res.gateways ?? []).map(deriveMethod);
+          // EasyCash is removed from customer-facing checkout (CHANGE 6)
+          return rawOptions.filter(
+            (opt) => !['easykash', 'easy_cash', 'easycash'].includes(opt.name.toLowerCase()),
+          );
+        } catch {
+          if (cancelled) return null;
+        }
       }
+      return null;
     };
-    (async () => {
-      const [global, egypt] = await Promise.all([loadRegion('global'), loadRegion('egypt')]);
-      if (cancelled) return;
-      setMethodsByRegion({ global, egypt });
-    })();
+    setMethodsState({ global: 'loading', egypt: 'loading' });
+    (['global', 'egypt'] as const).forEach((region) => {
+      void loadRegion(region).then((options) => {
+        if (cancelled) return;
+        setMethodsByRegion((current) => ({ ...current, [region]: options ?? current[region] }));
+        setMethodsState((current) => ({ ...current, [region]: options === null ? 'failed' : 'ready' }));
+      });
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [methodsReloadKey]);
 
   // Default selection = the route's MAIN gateway (first in the admin's order). A learner's
   // own pick (or an explicit ?gateway=) is kept only while it is still offered on this route.
   useEffect(() => {
-    if (methods.length === 0) return;
-    setSelectedGateway((current) =>
-      current && methods.some((option) => option.name === current)
-        ? current
-        : methods[0]?.name ?? '');
+    setSelectedGateway((current) => reconcileSelectedGateway(current, methods));
   }, [methods]);
 
-  // Default the payment region from the learner's detected billing region so
+  // Default the payment route from the learner's detected billing region so
   // Egyptian learners see the local methods first. Falls back to global.
   useEffect(() => {
     let cancelled = false;
     Promise.resolve()
       .then(() => detectBillingRegion())
       .then((d) => {
-        if (!cancelled && !regionTouchedRef.current && d?.region === 'EGYPT') setPayRegion('egypt');
+        if (!cancelled && !regionTouchedRef.current) setPayRoute(defaultRouteForRegion(d?.region));
       })
       .catch(() => {});
     return () => {
@@ -331,8 +374,15 @@ function CheckoutReviewContent() {
       if (remaining <= 0 && !quoteRefreshingRef.current && !busy) {
         quoteRefreshingRef.current = true;
         setQuoteRefreshed(true);
-        void loadQuote().finally(() => {
-          quoteRefreshingRef.current = false;
+        // A failed refresh keeps the order on screen; retry later instead of hammering the API every second.
+        void loadQuote(undefined, 'refresh').then((refreshed) => {
+          if (refreshed) {
+            quoteRefreshingRef.current = false;
+          } else {
+            window.setTimeout(() => {
+              quoteRefreshingRef.current = false;
+            }, 15000);
+          }
         });
       }
     };
@@ -539,7 +589,7 @@ function CheckoutReviewContent() {
       <section className="mx-auto grid max-w-5xl gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:items-start">
         {/* LEFT · payment routes (prominent) */}
         <div className="min-w-0 space-y-4">
-          {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+          {error && quote ? <InlineAlert variant="error">{error}</InlineAlert> : null}
           {quoteRefreshed && !error ? (
             <InlineAlert variant="info">Your quote was refreshed with current pricing.</InlineAlert>
           ) : null}
@@ -553,31 +603,35 @@ function CheckoutReviewContent() {
             </p>
 
             <div className="mt-5">
+              {!quote ? (
+                <QuoteProblem
+                  message={error}
+                  course={courseLabel || priceId}
+                  onRetry={() => void loadQuote(couponCode, 'initial')}
+                />
+              ) : null}
               <CheckoutPayRegion
-                value={payRegion}
-                onChange={(r) => {
+                value={payRoute}
+                onChange={(route) => {
                   regionTouchedRef.current = true;
-                  if (r !== payRegion) {
+                  if (route !== payRoute) {
                     // Each route has its own gateways; drop any half-started on-page payment.
                     setEmbedUrl(null);
                     setWhopCheckout(null);
                     setFawaterakCheckout(null);
                   }
-                  setPayRegion(r);
+                  setPayRoute(route);
                 }}
                 egyptHref={egyptHref}
-                manualPaymentHref={manualPaymentHref}
+                manualPaymentHref={quote ? manualPaymentHref : undefined}
                 disabled={!quote}
-                hideOfflineRoutes={isAiPackageCheckout}
                 egyptHasGateways={methodsByRegion.egypt.length > 0}
-                globalSubtitle={routeSubtitle(methodsByRegion.global, 'UK bank transfer', 'Card, wallet or UK bank transfer')}
-                egyptSubtitle={routeSubtitle(methodsByRegion.egypt, 'InstaPay · Vodafone Cash · bank', 'InstaPay · Vodafone Cash · bank')}
+                subtitles={{
+                  global: routeSubtitle(methodsByRegion.global.map((method) => methodBrand(method).title), null, CHECKOUT_ROUTES[0]!.fallbackSubtitle),
+                  egypt: routeSubtitle(methodsByRegion.egypt.map((method) => methodBrand(method).title), 'InstaPay · Vodafone Cash · bank', CHECKOUT_ROUTES[1]!.fallbackSubtitle),
+                }}
               >
-                {!quote ? (
-                  <InlineAlert variant="warning">
-                    This order could not be prepared. Return to the catalogue and try again.
-                  </InlineAlert>
-                ) : (
+                {!quote ? null : (
                   <>
                     {methods.length > 0 ? (
                       <fieldset>
@@ -712,9 +766,25 @@ function CheckoutReviewContent() {
                         </Button>
                       </div>
                     ) : methods.length === 0 ? (
-                      <InlineAlert variant="info" className="mt-4">
-                        Card checkout is temporarily unavailable. Use Pay inside Egypt to upload proof, or try again shortly.
-                      </InlineAlert>
+                      activeMethodsState === 'loading' ? (
+                        <p className="text-sm text-muted">Loading payment options…</p>
+                      ) : activeMethodsState === 'failed' ? (
+                        <InlineAlert variant="warning">
+                          <span>We couldn&apos;t load the card payment options. </span>
+                          <button
+                            type="button"
+                            className="font-semibold underline"
+                            onClick={() => setMethodsReloadKey((key) => key + 1)}
+                          >
+                            Try again
+                          </button>
+                          <span> — or choose another payment route above.</span>
+                        </InlineAlert>
+                      ) : (
+                        <InlineAlert variant="info">
+                          Online card payment isn&apos;t available right now. Pay inside Egypt or by UK bank transfer using the routes above, or try again shortly.
+                        </InlineAlert>
+                      )
                     ) : (
                       <>
                         <Button className="mt-4" fullWidth loading={busy} disabled={!quote} onClick={startCheckout}>
@@ -791,38 +861,38 @@ function CheckoutReviewContent() {
                   />
                   <Button
                     variant="outline"
-                    disabled={busy}
+                    disabled={busy || !priceId}
+                    loading={couponBusy}
                     onClick={() => {
                       setQuoteRefreshed(false);
-                      void loadQuote(couponCode);
+                      void loadQuote(couponCode, 'coupon');
                     }}
                   >
                     Apply
                   </Button>
                 </div>
               </label>
+              {couponError ? (
+                <p role="alert" className="mt-2 text-xs text-danger-strong">{couponError}</p>
+              ) : null}
             </div>
           </div>
 
-          {/* Regular packages (Products 1-29) carry the proof-of-payment WhatsApp
-              route — it sits outside the region tabs so it is there whichever way
-              the learner pays. AI/practice/mock packages (30-47) are excluded:
-              they activate instantly and never use the verification flow. */}
-          {!isAiPackageCheckout && (
-            <div className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-              <h2 className="text-sm font-bold text-navy">Already paid, or need a hand?</h2>
-              <p className="mt-1 text-xs leading-5 text-muted">
-                Send us your payment proof on WhatsApp and we&apos;ll verify it and activate your access.
-              </p>
-              <SendProofOnWhatsAppButton
-                className="mt-3 w-full"
-                course={courseLabel}
-                amount={quote?.totalAmount}
-                currency={quote?.currency}
-                reference={quote?.quoteId}
-              />
-            </div>
-          )}
+          {/* The proof-of-payment WhatsApp route sits outside the payment categories so it is there
+              whichever way the learner pays, for every product. */}
+          <div className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+            <h2 className="text-sm font-bold text-navy">Already paid, or need a hand?</h2>
+            <p className="mt-1 text-xs leading-5 text-muted">
+              Send us your payment proof on WhatsApp and we&apos;ll verify it and activate your access.
+            </p>
+            <SendProofOnWhatsAppButton
+              className="mt-3 w-full"
+              course={courseLabel}
+              amount={quote?.totalAmount}
+              currency={quote?.currency}
+              reference={quote?.quoteId}
+            />
+          </div>
 
           <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 text-xs text-muted">
             <ShieldCheck className="h-4 w-4 text-success-strong" /> Encrypted, secure checkout
@@ -834,9 +904,10 @@ function CheckoutReviewContent() {
 }
 
 /**
- * Terminal checkout block. Says which of the two things went wrong, what it means for
- * this learner specifically, and gives them the two ways out (a package that does fit,
- * or a human on WhatsApp). A toast would not carry any of that.
+ * Terminal checkout block. Says which restriction applies, what it means for this learner specifically,
+ * and gives them the ways out (a package that does fit, or a human on WhatsApp). A toast would not carry
+ * any of that. Access the learner already owns is an understandable entitlement restriction - nothing was
+ * charged, no order was created - never the generic "order could not be prepared".
  */
 function PlanBlockedScreen({
   block,
@@ -847,16 +918,39 @@ function PlanBlockedScreen({
   course: string;
   professionLabel: string | null;
 }) {
-  const isMismatch = block.code === 'profession_mismatch';
-  const title = isMismatch
-    ? 'This package is for a different profession'
-    : 'This package has no content for your profession yet';
   const registeredAs = professionLabel
     ? `Your account is registered as ${professionLabel}.`
     : 'Your account has no profession set yet.';
-  const explanation = isMismatch
-    ? `${registeredAs} Every package is built around one profession, so the videos and materials you would get here would not match your exam. Pick a package for your profession, or message us on WhatsApp if your profession is recorded incorrectly — we can change it for you.`
-    : `${registeredAs} We have not finished building this package's content for your profession, so we cannot sell it to you yet. Message us on WhatsApp — we will tell you when it is ready, or point you at a package that already fits.`;
+
+  let title: string;
+  let explanation: string;
+  let help: string;
+  let browseLabel = 'Browse packages for my profession';
+  const owned = block.kind === 'owned';
+
+  if (block.kind === 'owned') {
+    title = block.code === 'tutor_book_already_owned'
+      ? 'You already have Tutor Book access'
+      : 'You already have this on your account';
+    explanation = block.code === 'tutor_book_already_owned'
+      ? 'This package includes The Tutor Book, which your account already has, so we have not created a payment and nothing was charged. Choose the same course without the Tutor Book, or message us and we will help you pick the right option.'
+      : 'This item is already active on your account, so we have not created a payment and nothing was charged. If you think this is wrong, message us and we will check your access.';
+    help = 'Ask us about my access';
+    browseLabel = 'Choose a different package';
+  } else if (block.kind === 'ineligible') {
+    title = 'This add-on is not available on your current enrolment';
+    explanation = 'This add-on needs an active enrolment that includes it. Nothing was charged. Choose a package that fits your enrolment, or message us and we will point you to the right one.';
+    help = 'Ask us about this add-on';
+    browseLabel = 'Browse packages';
+  } else if (block.code === 'profession_mismatch') {
+    title = 'This package is for a different profession';
+    explanation = `${registeredAs} Every package is built around one profession, so the videos and materials you would get here would not match your exam. Pick a package for your profession, or message us on WhatsApp if your profession is recorded incorrectly — we can change it for you.`;
+    help = 'Ask us to change my profession';
+  } else {
+    title = 'This package has no content for your profession yet';
+    explanation = `${registeredAs} We have not finished building this package's content for your profession, so we cannot sell it to you yet. Message us on WhatsApp — we will tell you when it is ready, or point you at a package that already fits.`;
+    help = 'Ask us about this package';
+  }
 
   return (
     <main className="page-safe-frame bg-background-light text-navy">
@@ -865,26 +959,31 @@ function PlanBlockedScreen({
           <ArrowLeft className="h-4 w-4" /> Back to catalogue
         </Link>
 
-        <div className="mt-6 rounded-2xl border border-warning/30 bg-warning/10 p-6 shadow-sm">
+        <div
+          className={cn(
+            'mt-6 rounded-2xl border p-6 shadow-sm',
+            owned ? 'border-info/30 bg-info/10' : 'border-warning/30 bg-warning/10',
+          )}
+        >
           <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-6 w-6 flex-none text-warning-strong" aria-hidden="true" />
+            {owned ? (
+              <ShieldCheck className="mt-0.5 h-6 w-6 flex-none text-info" aria-hidden="true" />
+            ) : (
+              <AlertTriangle className="mt-0.5 h-6 w-6 flex-none text-warning-strong" aria-hidden="true" />
+            )}
             <div>
               <h1 className="text-xl font-semibold">{title}</h1>
               {course ? <p className="mt-1 text-sm font-medium text-navy">{course}</p> : null}
-              <p className="mt-3 text-sm leading-6 text-navy">{block.message}</p>
+              {owned ? null : <p className="mt-3 text-sm leading-6 text-navy">{block.message}</p>}
               <p className="mt-3 text-sm leading-6 text-navy">{explanation}</p>
             </div>
           </div>
 
           <div className="mt-6 flex flex-wrap gap-3">
             <Button asChild>
-              <Link href="/catalog">Browse packages for my profession</Link>
+              <Link href="/catalog">{browseLabel}</Link>
             </Button>
-            <SendProofOnWhatsAppButton
-              course={course}
-              variant="outline"
-              label={isMismatch ? 'Ask us to change my profession' : 'Ask us about this package'}
-            />
+            <SendProofOnWhatsAppButton course={course} variant="outline" label={help} />
           </div>
         </div>
       </div>
@@ -892,10 +991,32 @@ function PlanBlockedScreen({
   );
 }
 
-/** One-line summary of a route: its gateways in the admin's order, then its fixed offline options. */
-function routeSubtitle(methods: PaymentMethodOption[], offline: string, fallback: string): string {
-  if (methods.length === 0) return fallback;
-  return [...methods.map((method) => methodBrand(method).title), offline].join(' · ');
+/**
+ * The order could not be priced (a genuine failure, not an entitlement restriction). The payment categories stay
+ * visible below it - one failing lookup never removes a route - and the learner gets the real reason, a retry and a human.
+ */
+function QuoteProblem({
+  message,
+  course,
+  onRetry,
+}: {
+  message: string | null;
+  course: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div role="alert" className="mb-4 rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm text-navy">
+      <p className="font-semibold">We couldn&apos;t prepare this order</p>
+      <p className="mt-1">{message || 'Something went wrong while pricing your order. Nothing was charged.'}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button size="sm" onClick={onRetry}>Try again</Button>
+        <Button asChild size="sm" variant="outline">
+          <Link href="/catalog">Back to catalogue</Link>
+        </Button>
+        <SendProofOnWhatsAppButton course={course} variant="outline" label="Ask us for help" />
+      </div>
+    </div>
+  );
 }
 
 /** Brand-forward display for the method picker: the title always names the gateway

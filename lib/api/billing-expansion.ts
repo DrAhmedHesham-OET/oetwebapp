@@ -323,6 +323,26 @@ export function listAdminPaymentGateways(): Promise<AdminPaymentGatewayDto[]> {
   return apiClient.get<AdminPaymentGatewayDto[]>('/v1/admin/billing/payment-gateways');
 }
 
+export interface CheckoutSelfCheckItem {
+  id: string;
+  title: string;
+  status: 'pass' | 'fail' | 'warn';
+  detail: string;
+}
+
+export interface CheckoutSelfCheckReport {
+  ranAt: string;
+  passed: boolean;
+  failures: number;
+  warnings: number;
+  checks: CheckoutSelfCheckItem[];
+}
+
+/** On-demand, admin-only proof that gateway priority only changes order/default, never the payment categories. */
+export function runAdminCheckoutSelfCheck(): Promise<CheckoutSelfCheckReport> {
+  return apiClient.post<CheckoutSelfCheckReport>('/v1/admin/billing/checkout-self-check', {});
+}
+
 export function updateAdminPaymentGateway(
   name: string,
   payload: AdminPaymentGatewayUpdateRequest,

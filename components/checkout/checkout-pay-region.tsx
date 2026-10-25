@@ -1,77 +1,71 @@
 'use client';
 
-import { Globe, Landmark } from 'lucide-react';
+import { Globe, Landmark, PoundSterling } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { CHECKOUT_ROUTES, type PayRoute } from '@/lib/billing/checkout-routes';
 import { EgyptPaymentMethods } from './egypt-payment-methods';
 import { UkBankTransfer } from './uk-bank-transfer';
 
-export type PayRegion = 'global' | 'egypt';
+export type { PayRoute } from '@/lib/billing/checkout-routes';
 
 interface CheckoutPayRegionProps {
-  value: PayRegion;
-  onChange: (value: PayRegion) => void;
+  value: PayRoute;
+  onChange: (value: PayRoute) => void;
   egyptHref: string;
   /** Pre-filled link to /billing/manual-payment for uploading an offline transfer receipt. */
   manualPaymentHref?: string;
   disabled?: boolean;
-  /** AI/practice/mock packages (Products 30-47): instant online payment only. */
-  hideOfflineRoutes?: boolean;
   /**
-   * The card / wallet gateway picker and its on-page payment flow. Rendered inside the
-   * "Pay globally" route, and also inside "Pay inside Egypt" when `egyptHasGateways`.
+   * The card / wallet gateway picker and its on-page payment flow. Rendered inside "Pay globally", and also
+   * inside "Pay inside Egypt" when `egyptHasGateways`.
    */
   children: React.ReactNode;
   /** The admin switched on at least one gateway for Inside Egypt: show the picker there too. */
   egyptHasGateways?: boolean;
   /** Route summaries, built from the admin's gateway order. */
-  globalSubtitle?: string;
-  egyptSubtitle?: string;
+  subtitles?: Partial<Record<PayRoute, string>>;
 }
 
+const ROUTE_ICONS: Record<PayRoute, React.ReactNode> = {
+  global: <Globe className="h-5 w-5" />,
+  egypt: <Landmark className="h-5 w-5" />,
+  uk: <PoundSterling className="h-5 w-5" />,
+};
+
+/**
+ * The three payment categories, ALWAYS rendered: the product being bought, the gateway priority and the
+ * health of any one gateway decide what is INSIDE a category, never whether the category exists.
+ */
 export function CheckoutPayRegion({
   value,
   onChange,
   egyptHref,
   manualPaymentHref,
   disabled,
-  hideOfflineRoutes,
   children,
   egyptHasGateways,
-  globalSubtitle,
-  egyptSubtitle,
+  subtitles,
 }: CheckoutPayRegionProps) {
-  if (hideOfflineRoutes) {
-    return <div>{children}</div>;
-  }
-
   return (
     <div>
-      {/* Two prominent, mutually-exclusive payment routes */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <RegionCard
-          active={value === 'global'}
-          onClick={() => onChange('global')}
-          icon={<Globe className="h-5 w-5" />}
-          title="Pay globally"
-          subtitle={globalSubtitle ?? 'Card, wallet or UK bank transfer'}
-        />
-        <RegionCard
-          active={value === 'egypt'}
-          onClick={() => onChange('egypt')}
-          icon={<Landmark className="h-5 w-5" />}
-          title="Pay inside Egypt"
-          subtitle={egyptSubtitle ?? 'InstaPay · Vodafone Cash · bank'}
-        />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" role="group" aria-label="Payment routes">
+        {CHECKOUT_ROUTES.map((route) => (
+          <RegionCard
+            key={route.id}
+            routeId={route.id}
+            active={value === route.id}
+            onClick={() => onChange(route.id)}
+            icon={ROUTE_ICONS[route.id]}
+            title={route.title}
+            subtitle={subtitles?.[route.id] ?? route.fallbackSubtitle}
+          />
+        ))}
       </div>
 
       <div className="mt-5">
         {value === 'global' ? (
-          <div className="space-y-4">
-            {children}
-            <Divider label="Or pay by bank transfer" />
-            <UkBankTransfer uploadHref={manualPaymentHref} />
-          </div>
-        ) : (
+          <div className="space-y-4">{children}</div>
+        ) : value === 'egypt' ? (
           <div className="space-y-4">
             {egyptHasGateways ? (
               <>
@@ -81,6 +75,8 @@ export function CheckoutPayRegion({
             ) : null}
             <EgyptPaymentMethods egyptHref={egyptHref} disabled={disabled} />
           </div>
+        ) : (
+          <UkBankTransfer uploadHref={manualPaymentHref} defaultOpen />
         )}
       </div>
     </div>
@@ -88,12 +84,14 @@ export function CheckoutPayRegion({
 }
 
 function RegionCard({
+  routeId,
   active,
   onClick,
   icon,
   title,
   subtitle,
 }: {
+  routeId: PayRoute;
   active: boolean;
   onClick: () => void;
   icon: React.ReactNode;
@@ -105,8 +103,9 @@ function RegionCard({
       type="button"
       onClick={onClick}
       aria-pressed={active}
+      data-pay-route={routeId}
       className={cn(
-        'group relative flex items-center gap-3.5 rounded-2xl border-2 p-4 text-left transition',
+        'group relative flex items-center gap-3.5 rounded-2xl border-2 p-4 text-left transition sm:flex-col sm:items-start sm:gap-2.5',
         active
           ? 'border-primary bg-primary/5 shadow-sm'
           : 'border-border bg-surface hover:border-primary/40 hover:bg-background-light',
@@ -126,7 +125,7 @@ function RegionCard({
       </span>
       <span
         className={cn(
-          'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition',
+          'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition sm:absolute sm:right-3 sm:top-3',
           active ? 'border-primary' : 'border-border',
         )}
       >
