@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-26T00:30:00Z",
+  "updated": "2026-10-26T01:30:00Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -943,6 +943,22 @@
       "files": [
         "docs/READING-ACCURACY-AUDIT-2026-10-26.md",
         "docs/reading-reports/reading-answer-key-audit-2026-10-26.csv"
+      ]
+    },
+    {
+      "id": "READ-03",
+      "title": "Apply the owner-approved Reading key corrections (8) and accepted alternatives (62) through the admin API; governed re-mark of 6 attempts",
+      "status": "in_progress",
+      "owner": "reading-accuracy",
+      "blockedBy": [
+        "READ-02"
+      ],
+      "verify": "workflow reading-approved-corrections plan then apply; read-only SQL check of keys, accepted forms and the six attempts",
+      "evidence": [],
+      "files": [
+        "scripts/reading/apply-approved-corrections.mjs",
+        "scripts/reading/approved-corrections-2026-10-26.json",
+        ".github/workflows/reading-approved-corrections.yml"
       ]
     }
   ]

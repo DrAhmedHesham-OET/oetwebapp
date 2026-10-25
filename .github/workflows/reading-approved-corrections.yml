@@ -1,0 +1,38 @@
+name: reading-approved-corrections
+
+# Owner-approved Reading key corrections (26 Oct 2026). Calls the production admin API with the admin secrets;
+# `plan` is read-only. Per AGENTS.md compute policy this runs here, never on the workstation or the VPS.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'plan (read-only) | apply'
+        required: false
+        default: 'plan'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reading-approved-corrections
+  cancel-in-progress: false
+
+jobs:
+  corrections:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Reading approved corrections
+        env:
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+          MODE: ${{ github.event.inputs.mode }}
+        run: |
+          if [ "$MODE" = "apply" ]; then node scripts/reading/apply-approved-corrections.mjs --apply; else node scripts/reading/apply-approved-corrections.mjs; fi
