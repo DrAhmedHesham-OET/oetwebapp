@@ -416,3 +416,8 @@ Older still: `git log -- PROGRESS.md`.
 - Result: 590 confirmed, 24 where the printed key is wrong, **14 production keys wrong** (e.g. Atlas 19 Part C Q15 should be C; IRS 2 Part B Q3 stem is "fails to give"), 15 tutor, 18 retained with dissent, 11 source unreadable. Atlas 13 Q16 (B) retained, not confirmed.
 - The "missing" Atlas 16/17/18 B/C and Anna Hartford 2 Part A passages exist as readable images in the Jahshan collection and `Anna Hartford.pdf`; OCR of 31 pages is the only step still needed for panels (not run, cap needs approval).
 - No production write, no model or OCR spend. Corrections, Materials key-page sync and the governed re-mark (+14/-3 marks, 9 attempts) wait for owner approval. Not tested - owner QA.
+
+### 2026-10-26 - Reading approved corrections applied
+- Owner approved 8 high-confidence key corrections and 62 accepted alternatives (IRS 5 C18/C21/C22 and IRS 2 Q19 held). Applied through the admin API by workflow `reading-approved-corrections` (published papers are immutable: unpublish, save, republish per paper); 70 questions changed on 16 papers and read back.
+- Governed re-mark: 6 jobs plus the variant re-mark, 10 attempts, +12 marks, none lost. Found and fixed a latent bug: the re-mark execute endpoint injected the unregistered concrete `ReadingGradingService` (always HTTP 400); now `IReadingGradingService` (`476950e3f`, live). Not tested - owner QA.
+- Open: reasoning panels for the 70 changed questions regenerate on the worker's next pass; Materials key pages, tutor packet, OCR cap and Nova keys await the owner.

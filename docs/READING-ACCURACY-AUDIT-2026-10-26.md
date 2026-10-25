@@ -218,3 +218,33 @@ All under `docs/reading-reports/`:
 - `reading-part-a-accepted-variants-2026-10-26.csv`: 62 additive alternatives.
 - `reading-tutor-packet-2026-10-26.csv`: 33 items for the tutor.
 - `reading-materials-key-page-corrections-2026-10-26.csv`: 41 printed-key entries with collection page numbers (26 letters, 13 typos or wrong text, 2 wrong keys).
+
+## 12. Applied on 26 Oct 2026 (after your approval of the high-confidence corrections and the 62 alternatives)
+
+**Done and verified in production:**
+
+- **8 answer keys corrected:** OET Online 4 Part C Q15 (C), OET Online 3 Part B Q5 (C), IRS 2 Part B Q3 (A), IRS 5 Part C Q19 (A), OET Online 2 Part A Q16 (food intake), IRS 2 Part A Q9 (18 mg, with 18, 18 mg/kg, 18 mg per kg), OET Online 4 Part A Q14 (sub-clinical hypothyroidism) and Q17 (Lab error).
+- **62 accepted alternatives added** to 62 Part A questions. In total 70 questions changed across 16 papers; each was read back afterwards and matches.
+- **Held for the tutor, untouched:** IRS 5 Part C Q18, Q21, Q22 and IRS 2 Part A Q19 (key `20`, duplicated stem). Also still unchanged: OET Online 3 Part A Q10 and OET Online 5 Part A Q8 (medium confidence, not in your approval).
+- **How:** published Reading papers are immutable, so each of the 16 papers went through the platform's own revision path (unpublish, save, republish, a few seconds each, no attempt was in progress). Workflow `reading-approved-corrections` (plan run, then apply), script `scripts/reading/apply-approved-corrections.mjs`, manifest `scripts/reading/approved-corrections-2026-10-26.json` (it holds the old keys, so every change is reversible).
+- **Historical re-marking: 10 attempts, +12 marks, no mark lost** (audit events `assessment.remark.requested/approved/completed` x6 and `reading.marking.authored_variant_remark` x4):
+
+| Attempt (start) | Raw | Scaled | Why |
+| --- | --- | --- | --- |
+| cbec96e1 (OET Online 2) | 23 to 24 | 268 to 280 | "food intake" now correct |
+| 010c92f2 (IRS 5) | 27 to 28 | 315 to 327 | Part C Q19 key |
+| 91fe6924 and e45c8948 (IRS 2) | 12 to 13 each | 140 to 152 | "18" for the streptomycin dose |
+| 080e2a27 (IRS 2 Part B practice) | 2 to 3 | no conversion | Part B Q3 key |
+| 6422ee3b (OET Online 3) | 28 to 30 | 327 to 350 | Part B Q5 key plus one accepted alternative |
+| b1638ce4 (E2 V) | 28 to 30 | 327 to 350 | two accepted alternatives |
+| 36d4d202 (IRS 3) | 30 to 31 | 350 to 363 | "elastic compression stocking" |
+| 4c129092 (IRS 3) | 27 to 28 | 315 to 327 | "elastic compression stocking" |
+| 3683f279 (E2 V) | 12 to 13 | no conversion | "critical care" |
+
+**A defect found and fixed on the way:** the Reading re-mark job could never execute. Its endpoint asked for the concrete grading class, which is not registered, so every call was read as a request body and answered 400. It now uses `IReadingGradingService` (commit `476950e3f`, live, `LIVE_SHA_OK`). Not tested - owner QA; the six jobs then ran correctly.
+
+**Still to come (not done):**
+
+- **Reasoning panels.** Changing a key or an accepted alternative changes the question's fingerprint, so the stored panels for these 70 questions stop being served and the worker regenerates them on its next pass (Claude Max pool, no paid API). Until then those questions show no Source Evidence panel. At the time of writing the pass had not run (3,005 validated, 305 held, unchanged). Any that fail validation will be held and I will report them.
+- **Materials key pages (section 5):** not touched; you have not approved the method yet.
+- **Tutor packet, OCR cap, Nova keys:** unchanged, waiting on you.

@@ -2,8 +2,8 @@
 
 Session: reading-corrections-apply-2026-10-26
 Goal: Owner approved (26 Oct 2026) the high-confidence key corrections (8) and the 62 accepted alternatives; IRS 5 C18/C21/C22 and IRS 2 Q19 are held for the tutor. Apply them to production through the admin API (published papers are immutable: unpublish -> upsert -> publish), re-mark the affected attempts through the governed re-mark jobs, then verify.
-Mode: execute
-Updated: 2026-10-26T00:30:00Z
+Mode: done
+Updated: 2026-10-26T02:30:00Z
 Branch: main
 HEAD: 540f24070
 
@@ -71,7 +71,7 @@ Owner brief of 25 Oct 2026: verify all 672 questions of Atlas 11-26 (E2Language 
 
 ## Next action
 
-0. Run workflow `reading-approved-corrections` mode=plan (read-only), fix any script/shape problem, then mode=apply (repo must be public while it runs); verify with read-only SQL; reasoning panels for the 70 changed questions regenerate on the worker's next pass.
+0. Done: keys and alternatives applied, 10 attempts re-marked (+12, none lost). Watch the reasoning panels regenerate (3,005 validated before); report any that stay held.
 
 1. Owner: answer the seven approval points at the end of `docs/READING-ACCURACY-AUDIT-2026-10-26.md`.
 2. On approval: request re-mark jobs (original snapshots), apply keys and variants in the admin editor, rewrite the 14 panels, run the Materials key-page sync with a preview first, then the Part A/B/C/Full production checks.
