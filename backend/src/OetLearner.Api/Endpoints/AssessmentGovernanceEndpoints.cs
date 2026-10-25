@@ -752,7 +752,7 @@ public static class AssessmentGovernanceEndpoints
             string id,
             HttpContext http,
             LearnerDbContext db,
-            ReadingGradingService readingGrader,
+            IReadingGradingService readingGrader,
             ListeningGradingService listeningGrader,
             CancellationToken ct) =>
         {

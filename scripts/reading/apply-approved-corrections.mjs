@@ -50,7 +50,6 @@ const stateOf = (i, q) => {
 
 await signIn();
 const papers = [...new Set(items.map((i) => i.paperId))];
-const jobs = [];
 let failed = false;
 for (const paperId of papers) {
   const mine = items.filter((i) => i.paperId === paperId);
@@ -73,7 +72,6 @@ for (const paperId of papers) {
         reason: `Owner-approved answer-key correction 26 Oct 2026: ${i.label}`, originalKeySnapshotJson: original, newKeySnapshotJson: fixed,
       });
       await api('POST', `/v1/admin/assessment-governance/re-mark-jobs/${job.id}/approve`);
-      jobs.push(job.id);
     }
   }
   await api('POST', `/v1/admin/papers/${paperId}/unpublish`);
@@ -88,7 +86,10 @@ for (const paperId of papers) {
   if (bad.length) failed = true;
 }
 if (APPLY && !failed) {
-  for (const id of jobs) console.log(`re-mark job ${id}:`, JSON.stringify((await api('POST', `/v1/admin/assessment-governance/re-mark-jobs/${id}/execute`)).affectedAttemptIds));
+  // Listing (not just this run's jobs) so a run interrupted after the edits can be repeated safely.
+  const open = (await api('GET', '/v1/admin/assessment-governance/re-mark-jobs?assessment=reading'))
+    .filter((j) => j.status === 'Approved' && j.reason.startsWith('Owner-approved answer-key correction 26 Oct 2026'));
+  for (const j of open) console.log(`re-mark job ${j.id}:`, JSON.stringify((await api('POST', `/v1/admin/assessment-governance/re-mark-jobs/${j.id}/execute`)).affectedAttemptIds));
   console.log('variant re-mark:', JSON.stringify((await api('POST', '/v1/admin/reading/remark/run')).report));
 }
 console.log(APPLY ? (failed ? 'APPLY FINISHED WITH PROBLEMS' : 'APPLY OK') : failed ? 'PLAN: problems found' : 'PLAN OK (nothing changed)');
