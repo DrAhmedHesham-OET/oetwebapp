@@ -48,6 +48,13 @@ jobs:
             (command -v pdftoppm >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)) && \
               pdftoppm -r 70 -png out/preview-key-pages.pdf out/page || true
           fi
+          # the rebuilt file must look identical on the pages it did not replace (it is smaller: duplicates and orphans were merged)
+          if [ -f "out/Reading Jahshan OET Collection.pdf" ]; then
+            for n in 2 5 100 232 337 340 376 433 470 520; do
+              pdftoppm -f $n -l $n -r 40 -png out/original.pdf out/o$n; pdftoppm -f $n -l $n -r 40 -png "out/Reading Jahshan OET Collection.pdf" out/n$n
+              if cmp -s out/o$n-*.png out/n$n-*.png; then echo "RENDER_SAME page $n"; else echo "RENDER_DIFF page $n"; fi
+            done
+          fi
 
       - uses: actions/upload-artifact@v4
         if: always()
