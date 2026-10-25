@@ -131,6 +131,15 @@ if not APPLY: sys.exit(0)
 
 # 5. upload through the admin chunked pipeline, then swap the Materials row in place
 size = os.path.getsize(out)
+if "--asset" in sys.argv:  # reuse a collection a previous run already uploaded (the swap step failed): check it holds the same key pages, then swap
+    reuse = sys.argv[sys.argv.index("--asset") + 1]
+    with call("GET", f"/v1/media/{reuse}/content", raw=True) as r, open("out/uploaded.pdf", "wb") as f:
+        while chunk := r.read(1 << 20): f.write(chunk)
+    up_pdf = PdfReader("out/uploaded.pdf")
+    assert len(up_pdf.pages) == len(fixed.pages) and all(up_pdf.pages[i].extract_text() == fixed.pages[i].extract_text() for i in expect), "reused asset differs from the built file"
+    row = call("PUT", f"/v1/admin/materials/files/{FILE_ID}", {"mediaAssetId": reuse})
+    assert row["title"] == "Reading Jahshan OET Collection" and row["mediaAssetId"] == reuse, row
+    print(f"SWAPPED material file {FILE_ID}: {BASE_ASSET} -> {reuse} (original kept, uploaded copy reused)"); sys.exit(0)
 up = call("POST", "/v1/admin/uploads", {"originalFilename": "Reading Jahshan OET Collection.pdf", "declaredMimeType": "application/pdf", "declaredSizeBytes": size, "intendedRole": "Supplementary"})
 with open(out, "rb") as f:
     for part in range(1, -(-size // up["chunkSizeBytes"]) + 1):

@@ -510,7 +510,8 @@ public static class MaterialsAdminEndpoints
             // Replace asset if requested
             if (dto.MediaAssetId != null && dto.MediaAssetId != file.MediaAssetId)
             {
-                var asset = await db.MediaAssets.AsNoTracking()
+                // Tracked on purpose: assigning an untracked asset to file.MediaAsset below makes EF insert it again (duplicate key, HTTP 500).
+                var asset = await db.MediaAssets
                     .FirstOrDefaultAsync(a => a.Id == dto.MediaAssetId && a.Status == MediaAssetStatus.Ready, ct);
                 if (asset == null)
                     return Results.NotFound(new { code = "media_asset_not_found" });
