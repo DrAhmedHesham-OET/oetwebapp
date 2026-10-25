@@ -968,7 +968,7 @@
     {
       "id": "READ-04",
       "title": "Rebuild the 32 answer-key pages of the Reading Jahshan collection from the production keys; preview first, then swap the Materials row in place",
-      "status": "in_progress",
+      "status": "done",
       "owner": "reading-accuracy",
       "blockedBy": [
         "READ-03"

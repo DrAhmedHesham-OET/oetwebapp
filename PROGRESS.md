@@ -425,3 +425,6 @@ Older still: `git log -- PROGRESS.md`.
 ### 2026-10-26 - Jahshan key pages: preview built
 - Owner approved the in-place corrected Reading Jahshan collection (plain regenerated key pages), preview first. Workflow `reading-jahshan-keys` mode=preview rebuilt the collection from the production keys: 554 pages kept, 32 key pages replaced, 10 untouched pages sampled render byte-identical, file 67.7 MB (was 122.6 MB; identical objects merged). Preview PDF: `docs/reading-reports/jahshan-key-pages-preview-2026-10-26.pdf`.
 - Nothing changed in Materials yet; mode=apply swaps the Materials row in place (original asset kept) on the owner's go-ahead.
+
+### 2026-10-26 - Jahshan key pages: swapped into Materials
+- Corrected collection live in Materials (row `mfl_55bf...` -> asset `7525b77b...`, original kept). Fixed the Materials asset-swap 500 (EF re-inserted the asset). Panels for the 70 changed questions are regenerating (Validated 3,014). Open: tutor packet, held items, OCR cap, Nova keys, owner download check.
