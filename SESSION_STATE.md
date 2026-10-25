@@ -71,7 +71,7 @@ Owner brief of 25 Oct 2026: verify all 672 questions of Atlas 11-26 (E2Language 
 
 ## Next action
 
-0. Materials: run workflow `reading-jahshan-keys` mode=preview, show the owner the 32 new pages, then mode=apply on their yes (rebuilds from the ORIGINAL asset, so re-runnable after a tutor ruling). Watch the reasoning panels regenerate.
+0. Materials preview built and sent (`docs/reading-reports/jahshan-key-pages-preview-2026-10-26.pdf`; untouched pages render identically). On the owner's yes: flip the repo public, dispatch `reading-jahshan-keys` mode=apply, verify the swap, flip back. Watch the reasoning panels regenerate.
 
 1. Owner: answer the seven approval points at the end of `docs/READING-ACCURACY-AUDIT-2026-10-26.md`.
 2. On approval: request re-mark jobs (original snapshots), apply keys and variants in the admin editor, rewrite the 14 panels, run the Materials key-page sync with a preview first, then the Part A/B/C/Full production checks.

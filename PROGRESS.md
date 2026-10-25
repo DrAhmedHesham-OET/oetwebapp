@@ -421,3 +421,7 @@ Older still: `git log -- PROGRESS.md`.
 - Owner approved 8 high-confidence key corrections and 62 accepted alternatives (IRS 5 C18/C21/C22 and IRS 2 Q19 held). Applied through the admin API by workflow `reading-approved-corrections` (published papers are immutable: unpublish, save, republish per paper); 70 questions changed on 16 papers and read back.
 - Governed re-mark: 6 jobs plus the variant re-mark, 10 attempts, +12 marks, none lost. Found and fixed a latent bug: the re-mark execute endpoint injected the unregistered concrete `ReadingGradingService` (always HTTP 400); now `IReadingGradingService` (`476950e3f`, live). Not tested - owner QA.
 - Open: reasoning panels for the 70 changed questions regenerate on the worker's next pass; Materials key pages, tutor packet, OCR cap and Nova keys await the owner.
+
+### 2026-10-26 - Jahshan key pages: preview built
+- Owner approved the in-place corrected Reading Jahshan collection (plain regenerated key pages), preview first. Workflow `reading-jahshan-keys` mode=preview rebuilt the collection from the production keys: 554 pages kept, 32 key pages replaced, 10 untouched pages sampled render byte-identical, file 67.7 MB (was 122.6 MB; identical objects merged). Preview PDF: `docs/reading-reports/jahshan-key-pages-preview-2026-10-26.pdf`.
+- Nothing changed in Materials yet; mode=apply swaps the Materials row in place (original asset kept) on the owner's go-ahead.
