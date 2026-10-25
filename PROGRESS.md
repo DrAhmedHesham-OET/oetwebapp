@@ -410,3 +410,9 @@ Older still: `git log -- PROGRESS.md`.
 - Item 5: no paid API path exists for Reading background work (calls are pinned, so the platform-key Max retry cannot fire). The 75 % usage pause was inert because the sidecar reports no cap; two admin-owned Claude Max token estimates (5-hour, weekly; default 0 = off) now give it real numbers.
 - Item 4: four real production attempts with the QA account (Atlas 10): A_ONLY 20, B_ONLY 6, C_ONLY 16, FULL 42 with a real scaled score; part-specific PDFs, scoped highlights and reasoning panels all verified; historical attempts re-checked. Mobile rendering not verified (no device/viewport here).
 - Release `32f5794db`: Build images 40030863317, Deploy production 40031529172, LIVE_SHA_OK, 534 s. Not tested - owner QA.
+
+### 2026-10-26 - Reading accuracy audit (Atlas 11-26)
+- Report `docs/READING-ACCURACY-AUDIT-2026-10-26.md` plus five CSVs in `docs/reading-reports/`. All 672 questions of E2Language I-V, OET Online 1-6 and IRS 1-5 compared with the printed Jahshan key; every Part B/C question re-solved blind from the passage.
+- Result: 590 confirmed, 24 where the printed key is wrong, **14 production keys wrong** (e.g. Atlas 19 Part C Q15 should be C; IRS 2 Part B Q3 stem is "fails to give"), 15 tutor, 18 retained with dissent, 11 source unreadable. Atlas 13 Q16 (B) retained, not confirmed.
+- The "missing" Atlas 16/17/18 B/C and Anna Hartford 2 Part A passages exist as readable images in the Jahshan collection and `Anna Hartford.pdf`; OCR of 31 pages is the only step still needed for panels (not run, cap needs approval).
+- No production write, no model or OCR spend. Corrections, Materials key-page sync and the governed re-mark (+14/-3 marks, 9 attempts) wait for owner approval. Not tested - owner QA.

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-24T18:10:38Z",
+  "updated": "2026-10-26T00:30:00Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -927,6 +927,22 @@
         "docs/READING-RECOVERY-2026-10-24.md",
         "docs/reading-reports/nova-key-corrections-2026-10-24.csv",
         "docs/reading-reports/reading-evidence-gaps-2026-10-24.csv"
+      ]
+    },
+    {
+      "id": "READ-02",
+      "title": "Final Reading accuracy audit of Atlas 11-26 (E2Language, OET Online, IRS): keys vs passage vs printed Jahshan key; corrections, alternatives, Materials key pages and impact prepared for approval",
+      "status": "done",
+      "owner": "reading-accuracy",
+      "blockedBy": [],
+      "verify": "read-only production queries, collection page extraction, 16 blind re-readings; no production write",
+      "evidence": [
+        "672 questions: 590 confirmed, 24 printed key wrong, 14 production keys wrong, 15 tutor, 18 retained with dissent, 11 source unreadable",
+        "Part A/B/C/Full production QA and corrections wait for owner approval"
+      ],
+      "files": [
+        "docs/READING-ACCURACY-AUDIT-2026-10-26.md",
+        "docs/reading-reports/reading-answer-key-audit-2026-10-26.csv"
       ]
     }
   ]

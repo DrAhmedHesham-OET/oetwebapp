@@ -1,11 +1,11 @@
 # SESSION STATE
 
-Session: reading-recovery-2026-10-24
-Goal: Answer the owner's second 24 Oct 2026 Reading message: classify the 121 isolated Source Evidence gaps and why targeted recovery stops at the page boundary, prepare the 26 Nova truncated-key corrections with their historical impact, confirm the remaining 36 validation failures (34 manual / 2 technical), keep the 63 key conflicts pending, and record the exact approval points. No model call, no OCR and no key change.
+Session: reading-accuracy-audit-2026-10-26
+Goal: Answer the owner's 'Final Reading Reply': audit every answer key of the 16 E2Language / OET Online / IRS exams (Atlas 11-26) against the passage, the printed Jahshan key and a blind re-reading; prepare the corrections, accepted alternatives, Materials key-page fixes, tutor packet and historical impact for approval. No production write, no model/OCR spend.
 Mode: done
-Updated: 2026-10-24T18:15:00Z
+Updated: 2026-10-26T00:30:00Z
 Branch: main
-HEAD: 7cc6c1369
+HEAD: 540f24070
 
 <!--
 The current run's working memory. It is layer 2 of three:
@@ -26,41 +26,36 @@ Rules
 
 ## Objective
 
-Owner follow-up to `docs/READING-PASS-FAIL-2026-10-24.md`: recover the 128 isolated Source Evidence
-gaps, prepare the 26 truncated Nova keys, keep the 66 key conflicts pending, and confirm the 38
-validation failures. Production now holds 305 questions: 206 source-text gaps (85 missing-PDF + 121
-isolated), 63 key conflicts, 32 answer/evidence failures, 2 quote failures and 2 unreadable replies.
-The 121 isolated gaps are not text-format problems: all 54 parts already had the page-by-page re-read
-(38 `still_unusable`, 16 `replaced`) and the missing region is a whole text section, table or figure.
-No panel was mass-written because no verifiable quotation exists in the stored text; fabricating one
-would need `OverrideChecks`.
+Owner brief of 25 Oct 2026: verify all 672 questions of Atlas 11-26 (E2Language I-V, OET Online 1-6, IRS 1-5) against passage, question wording and printed key; fix or flag wrong keys; keep Computer-Based keys, grading, results, reasoning and the downloadable Jahshan Materials identical; report per exam. Corrections need owner approval before production is touched.
 
 ## Acceptance criteria
 
-- [x] AC-1 The 121 isolated gaps are split into 46 text-present candidates and 75 page/table gaps, with the exact rows in `docs/reading-reports/reading-evidence-gaps-2026-10-24.csv`.
-- [x] AC-2 The 26 truncated Nova keys have exact proposed corrections, accepted forms, source sentence, confidence and a **needs printed key** flag for the 3 uncertain rows, in `docs/reading-reports/nova-key-corrections-2026-10-24.csv`.
-- [x] AC-3 Historical impact measured read-only: 21 answers on record, 13 answers and 10 distinct attempts would flip; no key was changed.
-- [x] AC-4 The 38 validation failures are confirmed as 36 now: 34 manual decisions (26 independent + 6 blocked on the Nova repair) and 2 automatic retries; 2 cleared since the report.
-- [x] AC-5 The 63 key conflicts remain untouched and pending the tutor; the 7 missing PDFs (85 questions) remain the owner's supply item.
-- [x] AC-6 The safe boundary is recorded: no model call, no OCR, no key edit, no panel write; the next paid step (bounded OCR of missing pages) is explicitly left for owner approval.
+- [x] AC-1 Mapping Atlas 11-26 to the 16 exams confirmed from production provenance (not by number alone).
+- [x] AC-2 Printed keys extracted for all 16 exams from the Jahshan collection (E2 I Part B/C is an image, read directly) and compared with production for all 672 questions.
+- [x] AC-3 Every Part B and Part C question (352) re-solved blind from the passage; 61 disputed items adjudicated against the passage; 33 left for a tutor.
+- [x] AC-4 14 production keys proven wrong, 62 missing accepted alternatives, 41 printed-key page corrections, listed in CSVs for approval.
+- [x] AC-5 Historical impact measured read-only (9 attempts, +14/-3 marks); governed re-mark path identified.
+- [x] AC-6 The 7 "missing" PDFs located as readable images inside files already in Materials; OCR scope (31 pages) stated, not run.
+- [ ] AC-7 Owner approval, production corrections, Materials sync, re-mark, final Part A/B/C/Full QA (blocked on approval).
 
 ## Decisions (do not revisit)
 
-- D-1 Do not write a panel whose quotation is not in the stored paper text. `OverrideChecks` without the page in front of a person would fabricate candidate-facing evidence. Reversing this would require deleting those panels.
-- D-2 Do not change any of the 26 keys before approval. The 3 rows marked **needs printed key** stay unapplied until the owner sends the combined printed key.
-- D-3 The existing `ReadingAuthoredVariantRemark` is not enough for a key repair: it credits synonyms, it does not recompute a changed key. A deliberate audited re-mark is required after approval.
-- D-4 No catalogue regeneration, no model call and no OCR this round: the owner's cost rule and the platform's evidence rule both point to a bounded page-level approval, not a bulk run.
+- D-1 A production key is proposed for change only when the passage proves it wrong; publisher key + database agreeing against a second reading is retained and logged (owner: never change an answer because a second AI disagrees).
+- D-2 Nothing was written to production: no key, variant, panel, attempt or Materials file.
+- D-3 Materials fix = replace the corrected key pages inside the single shared collection file in place (Listening precedent), original asset kept; needs owner approval and a PDF page-splice step.
+- D-4 Re-mark jobs must be requested BEFORE the key edit (the governed job checks the original snapshot against the live key).
 
 ## Touched files
 
 | Path | Change |
 | --- | --- |
-| docs/READING-RECOVERY-2026-10-24.md | new — answer to the second owner message, recovery boundary, key table, validation split |
-| docs/reading-reports/nova-key-corrections-2026-10-24.csv | new — 26 exact proposals with confidence and impact |
-| docs/reading-reports/reading-evidence-gaps-2026-10-24.csv | new — 121 gaps classified by recovery class |
-| SESSION_STATE.md | re-goaled for this round |
-| TASKS.json | READ-01 recorded |
-| PROGRESS.md | compact ledger row |
+| docs/READING-ACCURACY-AUDIT-2026-10-26.md | new: the consolidated final report |
+| docs/reading-reports/reading-answer-key-audit-2026-10-26.csv | new: 672-row master sheet |
+| docs/reading-reports/reading-key-corrections-for-approval-2026-10-26.csv | new: 14 proposed key corrections with historical effect |
+| docs/reading-reports/reading-part-a-accepted-variants-2026-10-26.csv | new: 62 additive accepted alternatives |
+| docs/reading-reports/reading-tutor-packet-2026-10-26.csv | new: 33 items for a tutor |
+| docs/reading-reports/reading-materials-key-page-corrections-2026-10-26.csv | new: 41 printed-key corrections with collection page numbers |
+| SESSION_STATE.md, TASKS.json, PROGRESS.md | ledger |
 
 ## Verification gates
 
@@ -70,15 +65,11 @@ would need `OverrideChecks`.
 
 ## Blockers
 
-- 75 of the 121 isolated gaps have no trace of the key in the stored text; a bounded OCR of the missing pages (paid) or a human page read is required. The page-by-page re-read already ran on all 54 parts.
-- 3 of the 26 Nova rows need the original combined printed key, which is not in `MediaAssets` or on the VPS.
-- 63 key conflicts await a qualified tutor; no key was changed.
-- 85 questions await the 7 replacement PDFs only the owner can supply.
-- Mobile visual QA remains the owner's, as agreed.
+- Owner approval for the 14 key corrections, 62 alternatives, the Materials method, OCR cap and tutor packet.
+- 11 Part A answers rest on image/vector passages not machine-readable (OET Online 1 Part A Text A and three others).
+- IRS 5 C21/C22 would lower 3 marks on 3 attempts; needs explicit approval.
 
 ## Next action
 
-1. Owner: approve the 23 high-confidence Nova key repairs and (optionally) send the combined printed key for Nova 12 Q8, Nova 13 Q12 and Nova 16 Q11.
-2. On approval: apply the keys, run the audited key-repair re-mark (13 answers / 10 attempts), then re-author the 26 panels from the paper.
-3. Owner: approve the bounded OCR scope for the 75 page/table gaps, or have an administrator author those panels from the PDF page. Do not touch the 46 text-present candidates without a confirmed supporting sentence.
-4. Tutor: rule on the 63 conflicts in `docs/reading-reports/reading-key-conflicts-2026-10-24.csv`.
+1. Owner: answer the seven approval points at the end of `docs/READING-ACCURACY-AUDIT-2026-10-26.md`.
+2. On approval: request re-mark jobs (original snapshots), apply keys and variants in the admin editor, rewrite the 14 panels, run the Materials key-page sync with a preview first, then the Part A/B/C/Full production checks.
