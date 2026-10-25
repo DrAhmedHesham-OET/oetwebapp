@@ -88,7 +88,7 @@ def page_pdf(w, h, title, blocks, number):
         if ok:
             c.setFont(font, 7); c.drawString(m, m - 18, "Answer key updated 26 Oct 2026 to match the Reading practice tests."); c.drawRightString(w - m, m - 18, f"Page {number}"); c.save()
             return buf.getvalue()
-    raise RuntimeError(f"{title}: does not fit a page")
+    raise RuntimeError(f"{title}: does not fit a {w}x{h} page ({sum(len(i) for _, i in blocks)} answers)")
 
 reader = PdfReader(src)
 writer = PdfWriter(clone_from=reader)
@@ -103,6 +103,8 @@ for n, pg in KEY_PAGE.items():
         old = reader.pages[idx]
         assert re.search(r"(?i)answer|part|questions|\d{1,2}\s*[-.)]\s*[A-D]", old.extract_text() or ""), f"page {idx + 1} is not a key page"
         w, h = float(old.mediabox.width), float(old.mediabox.height)
+        if not (400 <= w <= 1500 and 400 <= h <= 1500): w, h = 595.28, 841.89  # shortcut: a scan with an odd page box gets A4, change if the preview looks wrong
+        print(f"page {idx + 1}: {w:.0f}x{h:.0f}")
         new = PdfReader(io.BytesIO(page_pdf(w, h, title, blocks, idx + 1))).pages[0]
         preview.add_page(new)
         cloned = new.clone(writer); tgt = writer.pages[idx]
