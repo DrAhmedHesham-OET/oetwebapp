@@ -8,7 +8,7 @@ from the production Reading keys (Atlas 11-26: E2Language I-V, OET Online 1-6, I
 Always rebuilds from the ORIGINAL asset (so it can be re-run after a tutor ruling); the original asset is never deleted.
 Env: OET_ADMIN_EMAIL, OET_ADMIN_PASSWORD, OET_API_BASE (default production).
 """
-import hashlib, io, json, os, re, sys, time, urllib.request
+import hashlib, io, json, os, re, sys, time, urllib.error, urllib.request
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import NameObject
 from reportlab.pdfbase import pdfmetrics
@@ -135,7 +135,12 @@ up = call("POST", "/v1/admin/uploads", {"originalFilename": "Reading Jahshan OET
 with open(out, "rb") as f:
     for part in range(1, -(-size // up["chunkSizeBytes"]) + 1):
         call("PUT", f"/v1/admin/uploads/{up['uploadId']}/parts/{part}", f.read(up["chunkSizeBytes"]), "application/octet-stream"); time.sleep(1.5)
-done = call("POST", f"/v1/admin/uploads/{up['uploadId']}/complete", {})
+for attempt in range(4):  # the gateway can answer 503 while the server is still stitching the file; complete is idempotent
+    try:
+        done = call("POST", f"/v1/admin/uploads/{up['uploadId']}/complete", {}); break
+    except urllib.error.HTTPError as e:
+        if e.code not in (502, 503, 504) or attempt == 3: raise
+        print(f"complete answered {e.code}, retrying in 90 s"); time.sleep(90)
 assert done["sha256"] == sha, "uploaded file does not match the built file"
 row = call("PUT", f"/v1/admin/materials/files/{FILE_ID}", {"mediaAssetId": done["mediaAssetId"]})
 assert row["title"] == "Reading Jahshan OET Collection", row
