@@ -1,0 +1,19 @@
+{
+ "generated": "2026-10-27",
+ "note": "Atlas 26 Part C Q20: the generated panel was held only because a blind second reading chose B; the tutor ruling (printed key, C) stands, so the reviewed panel is written here.",
+ "items": [
+  {
+   "paper": "26",
+   "number": 20,
+   "paperId": "eb813cce22d841ae921c53a8c0691c0d",
+   "questionId": "f977aa7523d442ce80ea2f97a4fff4de",
+   "part": "C",
+   "expectedKey": "\"C\"",
+   "sourceReference": "Text 2, fifth paragraph",
+   "sourceEvidence": "Dr. Frein said addicted patients often “Doctor-shopped” to get a new prescription or told their GP they had lost the first one.",
+   "meaning": "Dr Frein says addicted patients often went from doctor to doctor to obtain a new prescription, or told their own GP that they had lost the first one.",
+   "whyCorrect": "C names the behaviour the text describes with “Doctor-shopped”: going from one doctor to another to get a prescription filled. Losing the first prescription is a further example and does not change the named behaviour.",
+   "whyNotOthers": "B groups the two tactics as a variety of strategies, but the text names one behaviour, doctor-shopping, and adds the lost prescription as a detail. A and D concern doctors’ prescribing habits, which the article discusses separately, not what addicted patients do."
+  }
+ ]
+}
