@@ -1,0 +1,50 @@
+name: reading-page-images
+
+# Owner-approved (26 Oct 2026, Reading tutor review): render a few pages of the original Reading Jahshan collection as images so a tutor
+# can read the passages the platform could not (Atlas 16 Part C, pages 340-347). Read-only: it downloads the Materials file, renders the
+# pages on this runner (compute never runs on the workstation or the VPS) and attaches them as an artifact. It changes nothing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      first:
+        description: 'first page (1-based)'
+        required: true
+        default: '340'
+      last:
+        description: 'last page (1-based)'
+        required: true
+        default: '347'
+
+permissions:
+  contents: read
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download the original collection and render the pages
+        env:
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+          FIRST: ${{ github.event.inputs.first }}
+          LAST: ${{ github.event.inputs.last }}
+        run: |
+          set -e
+          API=https://api.oetwithdrhesham.co.uk
+          TOKEN=$(curl -sS -X POST "$API/v1/auth/sign-in" -H 'Content-Type: application/json' \
+            -d "$(jq -n --arg e "$OET_ADMIN_EMAIL" --arg p "$OET_ADMIN_PASSWORD" '{email:$e,password:$p,rememberMe:true}')" | jq -r .accessToken)
+          test -n "$TOKEN" && test "$TOKEN" != null
+          mkdir -p out
+          curl -sS -H "Authorization: Bearer $TOKEN" "$API/v1/media/0e957a32faa440a7a5d0ea40aa8f7b2f/content" -o out/original.pdf
+          echo "sha256 $(sha256sum out/original.pdf | cut -d' ' -f1)"
+          (command -v pdftoppm >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils))
+          pdftoppm -f "$FIRST" -l "$LAST" -r 110 -png out/original.pdf out/page
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reading-page-images
+          path: out/page-*.png
+          retention-days: 3
