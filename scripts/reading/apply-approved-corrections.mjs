@@ -66,11 +66,12 @@ for (const paperId of papers) {
   for (const i of todo) {
     for (const r of i.remark) {
       const original = JSON.stringify({ correctAnswerJson: i.oldCorrect });
-      const fixed = JSON.stringify({ correctAnswerJson: i.newCorrect, ...(i.newAccepted ? { acceptedSynonymsJson: i.newAccepted } : {}) });
+      // A re-mark may carry its own key (r.newCorrect): crediting an answer given to a stem that was shown wrongly, without making that answer a key.
+      const fixed = JSON.stringify({ correctAnswerJson: r.newCorrect ?? i.newCorrect, ...(!r.newCorrect && i.newAccepted ? { acceptedSynonymsJson: i.newAccepted } : {}) });
       if (i.oldCorrect === i.newCorrect) continue;
       const job = await api('POST', '/v1/admin/assessment-governance/re-mark-jobs', {
         assessment: 'reading', attemptId: r.attemptId, questionRevisionId: i.questionId,
-        reason: `${reasonPrefix}: ${i.label}`, originalKeySnapshotJson: original, newKeySnapshotJson: fixed,
+        reason: `${reasonPrefix}: ${i.label}${r.note ? ` - ${r.note}` : ''}`, originalKeySnapshotJson: original, newKeySnapshotJson: fixed,
       });
       await api('POST', `/v1/admin/assessment-governance/re-mark-jobs/${job.id}/approve`);
     }

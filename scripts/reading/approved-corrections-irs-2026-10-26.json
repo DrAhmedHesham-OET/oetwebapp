@@ -1,0 +1,93 @@
+{
+ "generated": "2026-10-26",
+ "reasonPrefix": "Owner-approved key decision 26 Oct 2026",
+ "items": [
+  {
+   "atlas": 26,
+   "paperId": "eb813cce22d841ae921c53a8c0691c0d",
+   "questionId": "e65752075bf0487ab20cf755255234a9",
+   "label": "Atlas 26 C order 12 (Q18)",
+   "oldCorrect": "\"B\"",
+   "oldAccepted": null,
+   "newCorrect": "\"A\"",
+   "newAccepted": null,
+   "payload": {
+    "id": "e65752075bf0487ab20cf755255234a9",
+    "readingPartId": "8cd9c6f0fd8a43c5a233ab9a1376b26b",
+    "readingTextId": null,
+    "displayOrder": 12,
+    "points": 1,
+    "questionType": 4,
+    "stem": "What does Doctor-shopped in the fifth paragraph refer to",
+    "optionsJson": "[\"visiting many doctors for prescriptions\", \"bargaining with medics for relievers\", \"using the same prescription over again\", \"choosing the professional on pills given\"]",
+    "correctAnswerJson": "\"A\"",
+    "acceptedSynonymsJson": null,
+    "caseSensitive": false,
+    "explanationMarkdown": "Printed key Sample-26 Part C Q18 = B.",
+    "skillTag": null,
+    "difficulty": null,
+    "evidenceSentence": "bargaining with medics for relievers",
+    "paragraphIndex": null,
+    "distractorRationaleJson": null,
+    "readingSectionId": null,
+    "boxExplanationsJson": null,
+    "acceptedVariantChangeReason": "Owner-approved answer-key correction (26 Oct 2026, docs/READING-TUTOR-REVIEW-2026-10-26.md): \"B\" -> \"A\""
+   },
+   "remark": [
+    {
+     "attemptId": "010c92f2e9114b2b85a0a006f29f18b8"
+    },
+    {
+     "attemptId": "4208e107d91648818797eb5b694b320c"
+    },
+    {
+     "attemptId": "653d3fc6e6dd48b28c4a0f89f9cf32cc"
+    }
+   ]
+  },
+  {
+   "atlas": 23,
+   "paperId": "bee8010b11c84ce18f9e66ee923c7d36",
+   "questionId": "e36fb2942382485dba8f15ddd191d341",
+   "label": "Atlas 23 A order 19 (Q19)",
+   "oldCorrect": "\"20\"",
+   "oldAccepted": null,
+   "newCorrect": "\"Tuberculosis\"",
+   "newAccepted": null,
+   "payload": {
+    "id": "e36fb2942382485dba8f15ddd191d341",
+    "readingPartId": "7b68da5d5daf436c8e1b9ffc9040f102",
+    "readingTextId": null,
+    "displayOrder": 19,
+    "points": 1,
+    "questionType": 2,
+    "stem": "_______ is suspected on patients who visit the health sector on their own interest.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"Tuberculosis\"",
+    "acceptedSynonymsJson": null,
+    "caseSensitive": false,
+    "explanationMarkdown": "Printed key Sample-23 Part A Q19 = 20.",
+    "skillTag": null,
+    "difficulty": null,
+    "evidenceSentence": "20",
+    "paragraphIndex": null,
+    "distractorRationaleJson": null,
+    "readingSectionId": null,
+    "boxExplanationsJson": null,
+    "acceptedVariantChangeReason": "Owner-approved (26 Oct 2026, docs/READING-TUTOR-REVIEW-2026-10-26.md): stem restored from the printed question 19 (it was a copy of Q17) and key \"20\" -> \"Tuberculosis\""
+   },
+   "remark": [
+    {
+     "attemptId": "91fe6924945a47c5931aa11713f25e65",
+     "newCorrect": "\"swelling\"",
+     "note": "credit the answer given to the stem that was displayed (duplicate of Q17)"
+    },
+    {
+     "attemptId": "e45c894830bb425eaa7de2ca3f22e0a1",
+     "newCorrect": "\"swelling\"",
+     "note": "credit the answer given to the stem that was displayed (duplicate of Q17)"
+    }
+   ]
+  }
+ ]
+}
