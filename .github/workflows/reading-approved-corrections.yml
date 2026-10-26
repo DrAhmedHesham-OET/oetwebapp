@@ -10,6 +10,10 @@ on:
         description: 'plan (read-only) | apply'
         required: false
         default: 'plan'
+      manifest:
+        description: 'manifest file in scripts/reading (default: the 26 Oct key corrections)'
+        required: false
+        default: 'approved-corrections-2026-10-26.json'
 
 permissions:
   contents: read
@@ -34,5 +38,6 @@ jobs:
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
           MODE: ${{ github.event.inputs.mode }}
+          MANIFEST: ${{ github.event.inputs.manifest }}
         run: |
           if [ "$MODE" = "apply" ]; then node scripts/reading/apply-approved-corrections.mjs --apply; else node scripts/reading/apply-approved-corrections.mjs; fi

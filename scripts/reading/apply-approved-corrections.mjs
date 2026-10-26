@@ -11,7 +11,8 @@ import { readFileSync } from 'node:fs';
 
 const API = process.env.OET_API_BASE || 'https://api.oetwithdrhesham.co.uk';
 const APPLY = process.argv.includes('--apply');
-const { items } = JSON.parse(readFileSync(new URL('./approved-corrections-2026-10-26.json', import.meta.url), 'utf8'));
+// MANIFEST names another file in this folder (for example the Nova repairs); the default is the 26 Oct key corrections.
+const { items, reasonPrefix = 'Owner-approved answer-key correction 26 Oct 2026' } = JSON.parse(readFileSync(new URL(`./${process.env.MANIFEST || 'approved-corrections-2026-10-26.json'}`, import.meta.url), 'utf8'));
 for (const i of items) if (i.payload.id !== i.questionId) throw new Error(`manifest id mismatch ${i.label}`);
 
 let token = '';
@@ -69,7 +70,7 @@ for (const paperId of papers) {
       if (i.oldCorrect === i.newCorrect) continue;
       const job = await api('POST', '/v1/admin/assessment-governance/re-mark-jobs', {
         assessment: 'reading', attemptId: r.attemptId, questionRevisionId: i.questionId,
-        reason: `Owner-approved answer-key correction 26 Oct 2026: ${i.label}`, originalKeySnapshotJson: original, newKeySnapshotJson: fixed,
+        reason: `${reasonPrefix}: ${i.label}`, originalKeySnapshotJson: original, newKeySnapshotJson: fixed,
       });
       await api('POST', `/v1/admin/assessment-governance/re-mark-jobs/${job.id}/approve`);
     }
@@ -88,7 +89,7 @@ for (const paperId of papers) {
 if (APPLY && !failed) {
   // Listing (not just this run's jobs) so a run interrupted after the edits can be repeated safely.
   const open = (await api('GET', '/v1/admin/assessment-governance/re-mark-jobs?assessment=reading'))
-    .filter((j) => j.status === 'Approved' && j.reason.startsWith('Owner-approved answer-key correction 26 Oct 2026'));
+    .filter((j) => j.status === 'Approved' && j.reason.startsWith(reasonPrefix));
   for (const j of open) console.log(`re-mark job ${j.id}:`, JSON.stringify((await api('POST', `/v1/admin/assessment-governance/re-mark-jobs/${j.id}/execute`)).affectedAttemptIds));
   console.log('variant re-mark:', JSON.stringify((await api('POST', '/v1/admin/reading/remark/run')).report));
 }
