@@ -1,0 +1,39 @@
+{
+ "generated": "2026-10-26",
+ "reasonPrefix": "Tutor-ruled key decision 26 Oct 2026 (printed key page)",
+ "items": [
+  {
+   "atlas": 16,
+   "paperId": "f0fbc15366f545c9a98874941a081dec",
+   "questionId": "36093fe170e1454cb765c522c1bdc29f",
+   "label": "Atlas 16 C order 11 (Q17)",
+   "oldCorrect": "\"B\"",
+   "oldAccepted": null,
+   "newCorrect": "\"A\"",
+   "newAccepted": null,
+   "payload": {
+    "id": "36093fe170e1454cb765c522c1bdc29f",
+    "readingPartId": "ef63ef0d30d2499a8e14a5f278e3539a",
+    "readingTextId": null,
+    "displayOrder": 11,
+    "points": 1,
+    "questionType": 4,
+    "stem": "The writer explains the systematic review and meta-analysis of the studies reviewed by Dr Kim to highlight",
+    "optionsJson": "[\"the amount of categories it covered\", \"how many people it included\", \"the age of the participants\", \"its global scope\"]",
+    "correctAnswerJson": "\"A\"",
+    "acceptedSynonymsJson": null,
+    "caseSensitive": false,
+    "explanationMarkdown": "Printed key Sample-16 Part C Q17 = B.",
+    "skillTag": null,
+    "difficulty": null,
+    "evidenceSentence": "how many people it included",
+    "paragraphIndex": null,
+    "distractorRationaleJson": null,
+    "readingSectionId": null,
+    "boxExplanationsJson": null,
+    "acceptedVariantChangeReason": "Tutor ruling (Dr Ahmed Hesham, 26 Oct 2026, docs/READING-TUTOR-REVIEW-2026-10-26.md; printed key page 347, Extract 2 Q3 = A): \"B\" -> \"A\""
+   },
+   "remark": []
+  }
+ ]
+}
