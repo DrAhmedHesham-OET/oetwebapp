@@ -1,0 +1,308 @@
+{
+ "generated": "2026-10-26",
+ "reasonPrefix": "Tutor-ruled key decision 26 Oct 2026",
+ "items": [
+  {
+   "atlas": 26,
+   "paperId": "eb813cce22d841ae921c53a8c0691c0d",
+   "questionId": "525de32d39aa4d49b3f28e79181acae5",
+   "label": "Atlas 26 C order 15 (Q21)",
+   "oldCorrect": "\"A\"",
+   "oldAccepted": null,
+   "newCorrect": "\"C\"",
+   "newAccepted": null,
+   "payload": {
+    "id": "525de32d39aa4d49b3f28e79181acae5",
+    "readingPartId": "8cd9c6f0fd8a43c5a233ab9a1376b26b",
+    "readingTextId": null,
+    "displayOrder": 15,
+    "points": 1,
+    "questionType": 4,
+    "stem": "Reported statistics shows that",
+    "optionsJson": "[\"30% of patients received pain relief from painkillers\", \"In two thirds of patients, painkillers had better effect than nothing at all\", \"Patients using painkillers reported a 30% reduction in pain\", \"Painkillers were successful in 66% of patients\"]",
+    "correctAnswerJson": "\"C\"",
+    "acceptedSynonymsJson": null,
+    "caseSensitive": false,
+    "explanationMarkdown": "Printed key Sample-26 Part C Q21 = A.",
+    "skillTag": null,
+    "difficulty": null,
+    "evidenceSentence": "30% of patients received pain relief from painkillers",
+    "paragraphIndex": null,
+    "distractorRationaleJson": null,
+    "readingSectionId": null,
+    "boxExplanationsJson": null,
+    "acceptedVariantChangeReason": "Tutor ruling (Dr Ahmed Hesham, 26 Oct 2026, docs/READING-TUTOR-REVIEW-2026-10-26.md): \"A\" -> \"C\""
+   },
+   "remark": [
+    {
+     "attemptId": "010c92f2e9114b2b85a0a006f29f18b8"
+    },
+    {
+     "attemptId": "4208e107d91648818797eb5b694b320c"
+    },
+    {
+     "attemptId": "653d3fc6e6dd48b28c4a0f89f9cf32cc"
+    }
+   ]
+  },
+  {
+   "atlas": 26,
+   "paperId": "eb813cce22d841ae921c53a8c0691c0d",
+   "questionId": "92a1ca5b61c4423c85221392d596e4ab",
+   "label": "Atlas 26 C order 16 (Q22)",
+   "oldCorrect": "\"B\"",
+   "oldAccepted": null,
+   "newCorrect": "\"C\"",
+   "newAccepted": null,
+   "payload": {
+    "id": "92a1ca5b61c4423c85221392d596e4ab",
+    "readingPartId": "8cd9c6f0fd8a43c5a233ab9a1376b26b",
+    "readingTextId": null,
+    "displayOrder": 16,
+    "points": 1,
+    "questionType": 4,
+    "stem": "The paragraph that starts with \"This shift, which Dr Frei believes' which refers to",
+    "optionsJson": "[\"Painkiller addicts now attend Dandenong Hospital rather than Monash Medical\", \"The overall increase in addict numbers with previous figures\", \"As painkiller addict numbers have risen, there's been a decrease in heroin abusers\", \"As painkiller addict numbers have risen, there's been a decrease in heroin users\"]",
+    "correctAnswerJson": "\"C\"",
+    "acceptedSynonymsJson": null,
+    "caseSensitive": false,
+    "explanationMarkdown": "Printed key Sample-26 Part C Q22 = B.",
+    "skillTag": null,
+    "difficulty": null,
+    "evidenceSentence": "The overall increase in addict numbers with previous figures",
+    "paragraphIndex": null,
+    "distractorRationaleJson": null,
+    "readingSectionId": null,
+    "boxExplanationsJson": null,
+    "acceptedVariantChangeReason": "Tutor ruling (Dr Ahmed Hesham, 26 Oct 2026, docs/READING-TUTOR-REVIEW-2026-10-26.md): \"B\" -> \"C\""
+   },
+   "remark": [
+    {
+     "attemptId": "010c92f2e9114b2b85a0a006f29f18b8"
+    },
+    {
+     "attemptId": "4208e107d91648818797eb5b694b320c"
+    },
+    {
+     "attemptId": "653d3fc6e6dd48b28c4a0f89f9cf32cc"
+    }
+   ]
+  },
+  {
+   "atlas": 26,
+   "paperId": "eb813cce22d841ae921c53a8c0691c0d",
+   "questionId": "f977aa7523d442ce80ea2f97a4fff4de",
+   "label": "Atlas 26 C order 14 (Q20)",
+   "oldCorrect": "\"A\"",
+   "oldAccepted": null,
+   "newCorrect": "\"C\"",
+   "newAccepted": null,
+   "payload": {
+    "id": "f977aa7523d442ce80ea2f97a4fff4de",
+    "readingPartId": "8cd9c6f0fd8a43c5a233ab9a1376b26b",
+    "readingTextId": null,
+    "displayOrder": 14,
+    "points": 1,
+    "questionType": 4,
+    "stem": "The article refers to addicted patients",
+    "optionsJson": "[\"who should be asking for other alternatives rather than a prescription for painkillers\", \"using a variety of strategies to get prescriptions filled\", \"going from one doctor to another to get a prescription filled\", \"pressuring overworked GP's to write out another prescription\"]",
+    "correctAnswerJson": "\"C\"",
+    "acceptedSynonymsJson": null,
+    "caseSensitive": false,
+    "explanationMarkdown": "Printed key Sample-26 Part C Q20 = A.",
+    "skillTag": null,
+    "difficulty": null,
+    "evidenceSentence": "who should be asking for other alternatives rather than a prescription for painkillers",
+    "paragraphIndex": null,
+    "distractorRationaleJson": null,
+    "readingSectionId": null,
+    "boxExplanationsJson": null,
+    "acceptedVariantChangeReason": "Tutor ruling (Dr Ahmed Hesham, 26 Oct 2026, docs/READING-TUTOR-REVIEW-2026-10-26.md): \"A\" -> \"C\""
+   },
+   "remark": [
+    {
+     "attemptId": "010c92f2e9114b2b85a0a006f29f18b8"
+    },
+    {
+     "attemptId": "4208e107d91648818797eb5b694b320c"
+    }
+   ]
+  },
+  {
+   "atlas": 19,
+   "paperId": "5e4fc44714cc452e91c3f4428bc42194",
+   "questionId": "24df1d8567a04915bff2f133314736d7",
+   "label": "Atlas 19 C order 1 (Q7)",
+   "oldCorrect": "\"A\"",
+   "oldAccepted": null,
+   "newCorrect": "\"D\"",
+   "newAccepted": null,
+   "payload": {
+    "id": "24df1d8567a04915bff2f133314736d7",
+    "readingPartId": "da0e45e129144333b872ee8134c72cf4",
+    "readingTextId": null,
+    "displayOrder": 1,
+    "points": 1,
+    "questionType": 4,
+    "stem": "The writer says that research into nutrition and health requires",
+    "optionsJson": "[\"further study\", \"innovative ideas\", \"additional resources\", \"greater independence\"]",
+    "correctAnswerJson": "\"D\"",
+    "acceptedSynonymsJson": null,
+    "caseSensitive": false,
+    "explanationMarkdown": "Printed key Sample 19 Part C Q7 = A.",
+    "skillTag": null,
+    "difficulty": null,
+    "evidenceSentence": "further study",
+    "paragraphIndex": null,
+    "distractorRationaleJson": null,
+    "readingSectionId": null,
+    "boxExplanationsJson": null,
+    "acceptedVariantChangeReason": "Tutor ruling (Dr Ahmed Hesham, 26 Oct 2026, docs/READING-TUTOR-REVIEW-2026-10-26.md): \"A\" -> \"D\""
+   },
+   "remark": [
+    {
+     "attemptId": "a383931aef9747d7964e4747a8b1a498"
+    }
+   ]
+  },
+  {
+   "atlas": 23,
+   "paperId": "bee8010b11c84ce18f9e66ee923c7d36",
+   "questionId": "49472491217743c182041c1864d8a24d",
+   "label": "Atlas 23 C order 13 (Q19)",
+   "oldCorrect": "\"B\"",
+   "oldAccepted": null,
+   "newCorrect": "\"D\"",
+   "newAccepted": null,
+   "payload": {
+    "id": "49472491217743c182041c1864d8a24d",
+    "readingPartId": "d49bbea8d7b74bd8bb97b467b15f7d6f",
+    "readingTextId": null,
+    "displayOrder": 13,
+    "points": 1,
+    "questionType": 4,
+    "stem": "James I Cleeman is stated to",
+    "optionsJson": "[\"agree with Grundy's recommendation for relabelling\", \"dispute Mensink and Katan's research into the effects of eating trans fats\", \"want Mensink and Katan's work discussed outside the research community\", \"want to wait any longer before warning the public\"]",
+    "correctAnswerJson": "\"D\"",
+    "acceptedSynonymsJson": null,
+    "caseSensitive": false,
+    "explanationMarkdown": "Printed key Sample-23 Part C Q19 = B.",
+    "skillTag": null,
+    "difficulty": null,
+    "evidenceSentence": "dispute Mensink and Katan's research into the effects of eating trans fats",
+    "paragraphIndex": null,
+    "distractorRationaleJson": null,
+    "readingSectionId": null,
+    "boxExplanationsJson": null,
+    "acceptedVariantChangeReason": "Tutor ruling (Dr Ahmed Hesham, 26 Oct 2026, docs/READING-TUTOR-REVIEW-2026-10-26.md): \"B\" -> \"D\""
+   },
+   "remark": []
+  },
+  {
+   "atlas": 23,
+   "paperId": "bee8010b11c84ce18f9e66ee923c7d36",
+   "questionId": "84cd8ec077cc429884539aff49374f88",
+   "label": "Atlas 23 C order 12 (Q18)",
+   "oldCorrect": "\"C\"",
+   "oldAccepted": null,
+   "newCorrect": "\"A\"",
+   "newAccepted": null,
+   "payload": {
+    "id": "84cd8ec077cc429884539aff49374f88",
+    "readingPartId": "d49bbea8d7b74bd8bb97b467b15f7d6f",
+    "readingTextId": null,
+    "displayOrder": 12,
+    "points": 1,
+    "questionType": 4,
+    "stem": "In paragraph three, what is meant by `to raise a red flag'?",
+    "optionsJson": "[\"to warn of dire consequences\", \"to criticize existing methods\", \"to express unfounded concern\", \"to ignore prevalent signs\"]",
+    "correctAnswerJson": "\"A\"",
+    "acceptedSynonymsJson": null,
+    "caseSensitive": false,
+    "explanationMarkdown": "Printed key Sample-23 Part C Q18 = C.",
+    "skillTag": null,
+    "difficulty": null,
+    "evidenceSentence": "to express unfounded concern",
+    "paragraphIndex": null,
+    "distractorRationaleJson": null,
+    "readingSectionId": null,
+    "boxExplanationsJson": null,
+    "acceptedVariantChangeReason": "Tutor ruling (Dr Ahmed Hesham, 26 Oct 2026, docs/READING-TUTOR-REVIEW-2026-10-26.md): \"C\" -> \"A\""
+   },
+   "remark": []
+  },
+  {
+   "atlas": 18,
+   "paperId": "e085f7ab3f0d48ecbdcd53028018810c",
+   "questionId": "31817ab52824470cb82c803036ffe104",
+   "label": "Atlas 18 A order 10",
+   "oldCorrect": "\"clinical toxicology\"",
+   "oldAccepted": null,
+   "newCorrect": "\"clinical toxicologist\"",
+   "newAccepted": "[\"clinical toxicology\"]",
+   "payload": {
+    "id": "31817ab52824470cb82c803036ffe104",
+    "readingPartId": "f9f3fec9f31a4bbb960c6ab97323af12",
+    "readingTextId": null,
+    "displayOrder": 10,
+    "points": 1,
+    "questionType": 2,
+    "stem": "If clinical evidence warrants administration of antivenom, you should ensure it is done in conjunction with a ______.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"clinical toxicologist\"",
+    "acceptedSynonymsJson": "[\"clinical toxicology\"]",
+    "caseSensitive": false,
+    "explanationMarkdown": "Printed key Sample 18 Part A Q10 = clinical toxicology.",
+    "skillTag": null,
+    "difficulty": null,
+    "evidenceSentence": "clinical toxicology",
+    "paragraphIndex": null,
+    "distractorRationaleJson": null,
+    "readingSectionId": null,
+    "boxExplanationsJson": null,
+    "acceptedVariantChangeReason": "Tutor ruling (Dr Ahmed Hesham, 26 Oct 2026, docs/READING-TUTOR-REVIEW-2026-10-26.md): \"clinical toxicology\" -> \"clinical toxicologist\" (old form kept as an accepted answer)"
+   },
+   "remark": [
+    {
+     "attemptId": "10eba482628949b6b8cd1f47a8a99077"
+    },
+    {
+     "attemptId": "6422ee3b0bee4bebbddf27c8f7afd4ef"
+    }
+   ]
+  },
+  {
+   "atlas": 20,
+   "paperId": "0190f7b6a7264a4aacb97081970c76c3",
+   "questionId": "0f4f65bae49544488621dada9324cdcf",
+   "label": "Atlas 20 A order 8",
+   "oldCorrect": "\"a few months\"",
+   "oldAccepted": null,
+   "newCorrect": "\"few months\"",
+   "newAccepted": "[\"a few months\"]",
+   "payload": {
+    "id": "0f4f65bae49544488621dada9324cdcf",
+    "readingPartId": "cc4b208e0a6e45c58a0071a102a57440",
+    "readingTextId": null,
+    "displayOrder": 8,
+    "points": 1,
+    "questionType": 2,
+    "stem": "Scurvy takes only a ______ of deficiency to develop.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"few months\"",
+    "acceptedSynonymsJson": "[\"a few months\"]",
+    "caseSensitive": false,
+    "explanationMarkdown": "Printed key Sample 20 Part A Q8 = a few months.",
+    "skillTag": null,
+    "difficulty": null,
+    "evidenceSentence": "a few months",
+    "paragraphIndex": null,
+    "distractorRationaleJson": null,
+    "readingSectionId": null,
+    "boxExplanationsJson": null,
+    "acceptedVariantChangeReason": "Tutor ruling (Dr Ahmed Hesham, 26 Oct 2026, docs/READING-TUTOR-REVIEW-2026-10-26.md): \"a few months\" -> \"few months\" (old form kept as an accepted answer)"
+   },
+   "remark": []
+  }
+ ]
+}
