@@ -15,6 +15,10 @@ on:
         description: 'last page (1-based)'
         required: true
         default: '347'
+      assets:
+        description: 'optional: comma-separated media asset ids of single-part question-paper PDFs (reads every page and also writes the text layer); empty = the original collection pages above'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -30,6 +34,7 @@ jobs:
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
           FIRST: ${{ github.event.inputs.first }}
           LAST: ${{ github.event.inputs.last }}
+          ASSETS: ${{ github.event.inputs.assets }}
         run: |
           set -e
           API=https://api.oetwithdrhesham.co.uk
@@ -37,14 +42,25 @@ jobs:
             -d "$(jq -n --arg e "$OET_ADMIN_EMAIL" --arg p "$OET_ADMIN_PASSWORD" '{email:$e,password:$p,rememberMe:true}')" | jq -r .accessToken)
           test -n "$TOKEN" && test "$TOKEN" != null
           mkdir -p out
-          curl -sS -H "Authorization: Bearer $TOKEN" "$API/v1/media/0e957a32faa440a7a5d0ea40aa8f7b2f/content" -o out/original.pdf
-          echo "sha256 $(sha256sum out/original.pdf | cut -d' ' -f1)"
           (command -v pdftoppm >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils))
-          pdftoppm -f "$FIRST" -l "$LAST" -r 110 -png out/original.pdf out/page
+          if [ -n "$ASSETS" ]; then
+            for id in $(echo "$ASSETS" | tr ',' ' '); do
+              curl -sS -H "Authorization: Bearer $TOKEN" "$API/v1/media/$id/content" -o "out/$id.pdf"
+              echo "$id sha256 $(sha256sum "out/$id.pdf" | cut -d' ' -f1) pages $(pdfinfo "out/$id.pdf" | awk '/^Pages/{print $2}')"
+              pdftotext -layout "out/$id.pdf" "out/page-$id.txt"
+              pdftoppm -r 100 -png "out/$id.pdf" "out/page-$id"
+            done
+          else
+            curl -sS -H "Authorization: Bearer $TOKEN" "$API/v1/media/0e957a32faa440a7a5d0ea40aa8f7b2f/content" -o out/original.pdf
+            echo "sha256 $(sha256sum out/original.pdf | cut -d' ' -f1)"
+            pdftoppm -f "$FIRST" -l "$LAST" -r 110 -png out/original.pdf out/page
+          fi
           ls -la out
 
       - uses: actions/upload-artifact@v4
         with:
           name: reading-page-images
-          path: out/page-*.png
+          path: |
+            out/page-*.png
+            out/page-*.txt
           retention-days: 3
