@@ -3,7 +3,7 @@
 Session: reading-corrections-apply-2026-10-26
 Goal: Owner approved (26 Oct 2026) the high-confidence key corrections (8) and the 62 accepted alternatives; IRS 5 C18/C21/C22 and IRS 2 Q19 are held for the tutor. Apply them to production through the admin API (published papers are immutable: unpublish -> upsert -> publish), re-mark the affected attempts through the governed re-mark jobs, then verify.
 Mode: execute
-Updated: 2026-10-26T02:30:00Z
+Updated: 2026-10-26T14:45:00Z
 Branch: main
 HEAD: 540f24070
 
@@ -70,6 +70,8 @@ Owner brief of 25 Oct 2026: verify all 672 questions of Atlas 11-26 (E2Language 
 - IRS 5 C21/C22 would lower 3 marks on 3 attempts; needs explicit approval.
 
 ## Next action
+
+00. DONE 26 Oct (later): independent tutor workbook merged (docs/READING-TUTOR-REVIEW-2026-10-26.md), 23 Nova keys applied (run 40340134036), final report docs/READING-FINAL-PASS-FAIL-2026-10-26.md. Next: owner signs the decision sheet; read back the 23 Nova panels after the ai-worker pass; Nova 12 Q8, 13 Q12, 16 Q11 need the printed key.
 
 0. DONE: corrected Jahshan collection swapped into Materials (asset 7525b77b…, original kept). Watch the reasoning panels regenerate (Validated 3,014 of ~3,300). Next: owner downloads the file once; tutor packet (33), held IRS 5 C18/C21/C22 + IRS 2 Q19 (and 18 A10, 20 A8), OCR cap, Nova keys; rebuild the key pages after tutor rulings.
 

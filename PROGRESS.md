@@ -11,6 +11,13 @@ Last updated: 2026-10-24
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
 
+## Active checkpoint - Reading: independent tutor review merged, 23 Nova keys applied, final PASS/FAIL (2026-10-26)
+
+- Reply to the independent reviewer's workbook. Docs: `docs/READING-TUTOR-REVIEW-2026-10-26.md`, `docs/READING-FINAL-PASS-FAIL-2026-10-26.md`; sheet `docs/reading-reports/reading-tutor-review-final-2026-10-26.csv` (37 rows, approval column blank). Not tested - owner QA.
+- Applied (Actions plan run 40339966504, apply run 40340134036, manifest `scripts/reading/approved-corrections-nova-2026-10-26.json`): 23 Nova keys, 12 answers credited in 9 attempts, +12 marks, 0 lost, 12 governed re-mark jobs. Nova 12 Q8, 13 Q12, 16 Q11 wait for the printed key.
+- Not applied by design: IRS 5 C18/C21/C22, IRS 2 A19, Atlas 19 C7 and every tutor ruling (owner approval and a qualified tutor). Platform limit found: MCQ and Part A matching grade one letter, so "accept both" needs a platform change.
+- Source Evidence: 3,014 validated, 296 held of 3,352; the 66 Part B/C questions of Atlas 16-18 need a tutor read or an approved vision read (the platform OCR re-read already ran). 23 Nova panels wait for the ai-worker.
+
 ## Active checkpoint - Reading recovery: 121 gaps classified, 26 Nova keys prepared, 36 validation failures confirmed (2026-10-24)
 
 - Owner follow-up to the Reading PASS/FAIL report. Reference: `docs/READING-RECOVERY-2026-10-24.md`; sheets `docs/reading-reports/nova-key-corrections-2026-10-24.csv` and `reading-evidence-gaps-2026-10-24.csv`. No model call, no OCR, no key change, no panel written.
