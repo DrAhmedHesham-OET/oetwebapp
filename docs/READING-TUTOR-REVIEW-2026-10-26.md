@@ -8,7 +8,11 @@ question, with the ruling in the last column). Companion report: `docs/READING-F
 credit the two "swelling" answers) first (section 2.1). The owner, Dr Ahmed Hesham, then named himself the qualified tutor for the held
 items and ordered the review completed: every one of the 37 rows now carries a ruling (decision sheet, last column). Nine further key
 decisions were applied and read back (section 2.2); every other row keeps its key with the reason written down (section 2.3). Only the
-items in section 6 are still open, and none of them can be closed from the material available.
+items in section 6 were still open, and none of them could be closed from the material then available.
+
+**Update, 27 Oct 2026.** The reviewer's passage-verified answers for Nova 12 Q8, Nova 13 Q12 and Nova 16 Q11 were checked against the
+production wording and the stored passages and applied, and the 66 Atlas 16-18 Part B and C panels were written from the original pages and
+read back. Both items of section 6 are closed; details in `docs/READING-FINAL-PASS-FAIL-2026-10-26.md` section 5.
 
 The workbook states it is a review document and every `Owner approved?` cell in it was `PENDING`; the rulings in this document are
 the tutor's, recorded in the sheet. Every applied change stores the old key in its manifest, so each one can be reversed.
@@ -142,7 +146,7 @@ usable is not read again. Closing them needs a different read of those pages
 (a human tutor reading pages 340-345 for the two open rulings, or one approved vision read of about 31 pages). The cost of that read
 has not been quoted because the OCR rate has not been confirmed, and no read has been run.
 
-## 6. What is still open (nothing in this section can be closed from the material available)
+## 6. What was still open on 26 Oct (items 1 and 2 closed on 27 Oct; item 3 written by the ai-worker the same evening)
 
 1. **Nova 12 Q8, Nova 13 Q12 and Nova 16 Q11.** Their stored keys are still truncated, and the original printed key is in no file the platform
    or the Materials library holds. No candidate has answered any of the three. They close the day the printed key for those three is supplied.

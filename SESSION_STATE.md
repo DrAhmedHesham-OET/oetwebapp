@@ -71,6 +71,8 @@ Owner brief of 25 Oct 2026: verify all 672 questions of Atlas 11-26 (E2Language 
 
 ## Next action
 
+000. DONE 27 Oct: Nova 12 Q8 / 13 Q12 / 16 Q11 applied from the passage (run 40399996232); 66 Atlas 16-18 Part B/C panels written from the original pages and saved (workflow reading-reviewed-panels, run 40401953712; 65 with override, quotations cross-checked against Tesseract run 40401571810); Atlas 26 Q20 panel (run 40403350126). Production 3,089 validated, 221 held. Nothing open from the owner's list; held panels outside it are in docs/READING-FINAL-PASS-FAIL-2026-10-26.md section 4.
+
 00. DONE 26 Oct (later): independent tutor workbook merged (docs/READING-TUTOR-REVIEW-2026-10-26.md), 23 Nova keys applied (run 40340134036), final report docs/READING-FINAL-PASS-FAIL-2026-10-26.md. Owner approved and I applied IRS 5 Q18 + IRS 2 Q19 (run 40348314144; key pages rebuilt run 40349031435); Q21, Q22, Atlas 19 C7 held for the tutor. Tutor round done 26 Oct (owner is the tutor): 9 key decisions applied, 28 kept, key pages rebuilt (asset b3c19d8b). Next: read back the 8 regenerated panels after the ai-worker pass; Nova 12 Q8 / 13 Q12 / 16 Q11 need the printed key; read back the 23 Nova panels after the ai-worker pass; Nova 12 Q8, 13 Q12, 16 Q11 need the printed key.
 
 0. DONE: corrected Jahshan collection swapped into Materials (asset 7525b77b…, original kept). Watch the reasoning panels regenerate (Validated 3,014 of ~3,300). Next: owner downloads the file once; tutor packet (33), held IRS 5 C18/C21/C22 + IRS 2 Q19 (and 18 A10, 20 A8), OCR cap, Nova keys; rebuild the key pages after tutor rulings.
