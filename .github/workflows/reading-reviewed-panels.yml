@@ -1,0 +1,44 @@
+name: reading-reviewed-panels
+
+# Owner-approved (27 Oct 2026, Reading review): writes reviewed Source Evidence & Reasoning panels for Atlas 16-18 Part B/C, whose
+# passages are page images the platform could not read as text, through the existing admin route. `plan` is read-only. No model is
+# called and nothing runs on a schedule. Per AGENTS.md compute policy this runs here, never on the workstation or the VPS.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'plan (read-only) | apply'
+        required: false
+        default: 'plan'
+      manifest:
+        description: 'manifest file in scripts/reading'
+        required: false
+        default: 'reviewed-panels-atlas-16-18-2026-10-27.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reading-reviewed-panels
+  cancel-in-progress: false
+
+jobs:
+  panels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Reading reviewed panels
+        env:
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+          MODE: ${{ github.event.inputs.mode }}
+          MANIFEST: ${{ github.event.inputs.manifest }}
+        run: |
+          if [ "$MODE" = "apply" ]; then node scripts/reading/apply-reviewed-panels.mjs --apply; else node scripts/reading/apply-reviewed-panels.mjs; fi

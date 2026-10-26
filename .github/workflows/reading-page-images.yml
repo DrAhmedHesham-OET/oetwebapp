@@ -19,6 +19,10 @@ on:
         description: 'optional: comma-separated media asset ids of single-part question-paper PDFs (reads every page and also writes the text layer); empty = the original collection pages above'
         required: false
         default: ''
+      ocr:
+        description: 'optional: yes = also read each single-part PDF with Tesseract (free, runs on this runner) so a transcription can be cross-checked'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -35,6 +39,7 @@ jobs:
           FIRST: ${{ github.event.inputs.first }}
           LAST: ${{ github.event.inputs.last }}
           ASSETS: ${{ github.event.inputs.assets }}
+          OCR: ${{ github.event.inputs.ocr }}
         run: |
           set -e
           API=https://api.oetwithdrhesham.co.uk
@@ -49,6 +54,12 @@ jobs:
               echo "$id sha256 $(sha256sum "out/$id.pdf" | cut -d' ' -f1) pages $(pdfinfo "out/$id.pdf" | awk '/^Pages/{print $2}')"
               pdftotext -layout "out/$id.pdf" "out/page-$id.txt"
               pdftoppm -r 100 -png "out/$id.pdf" "out/page-$id"
+              if [ "$OCR" = "yes" ]; then
+                (command -v tesseract >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr))
+                mkdir -p "ocr-$id"
+                pdftoppm -r 200 -png "out/$id.pdf" "ocr-$id/p"
+                for img in "ocr-$id"/p-*.png; do tesseract "$img" stdout --psm 4 2>/dev/null; done > "out/page-$id.ocr.txt"
+              fi
             done
           else
             curl -sS -H "Authorization: Bearer $TOKEN" "$API/v1/media/0e957a32faa440a7a5d0ea40aa8f7b2f/content" -o out/original.pdf
