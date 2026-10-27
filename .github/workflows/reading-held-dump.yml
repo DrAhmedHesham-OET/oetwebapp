@@ -12,6 +12,10 @@ on:
         description: 'optional: comma-separated paper ids to limit the dump (empty = every paper with a held or missing panel)'
         required: false
         default: ''
+      all_structures:
+        description: 'yes = also write the question structure of every published Reading paper (for the question-text consistency scan)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -35,6 +39,7 @@ jobs:
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
           ONLY_PAPERS: ${{ github.event.inputs.papers }}
+          ALL_STRUCTURES: ${{ github.event.inputs.all_structures }}
         run: node scripts/reading/dump-held-panels.mjs out
 
       - uses: actions/upload-artifact@v4

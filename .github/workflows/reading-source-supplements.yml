@@ -1,0 +1,48 @@
+name: reading-source-supplements
+
+# Owner-approved (27 Oct 2026, final Reading completion): reads the page images of Reading question-paper PDFs the platform could not read as
+# text (Tesseract, free, on this runner) and stores that text after the text the platform already holds, so Source Evidence & Reasoning is
+# verified against the complete passage instead of an override. `plan` is read-only. No model and no paid OCR is called, nothing runs on a
+# schedule and nothing is run on the workstation or the VPS (AGENTS.md compute policy).
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'plan (read-only) | apply'
+        required: false
+        default: 'plan'
+      manifest:
+        description: 'manifest file in scripts/reading'
+        required: false
+        default: 'source-supplements-2026-10-27.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reading-source-supplements
+  cancel-in-progress: false
+
+jobs:
+  supplements:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Install poppler and tesseract
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils tesseract-ocr
+
+      - name: Reading source supplements
+        env:
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+          MODE: ${{ github.event.inputs.mode }}
+          MANIFEST: ${{ github.event.inputs.manifest }}
+        run: |
+          if [ "$MODE" = "apply" ]; then node scripts/reading/apply-source-supplements.mjs --apply; else node scripts/reading/apply-source-supplements.mjs; fi

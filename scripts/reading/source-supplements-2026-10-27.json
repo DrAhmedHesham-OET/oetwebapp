@@ -1,0 +1,246 @@
+{
+ "generated": "2026-10-27",
+ "note": "Parts whose question-paper PDF holds passages, tables or figures as page images; the recovered text is stored after the text the platform read (never replaces it). The text itself is not committed.",
+ "items": [
+  {
+   "paperId": "0190f7b6a7264a4aacb97081970c76c3",
+   "part": "A"
+  },
+  {
+   "paperId": "059654e789324200a9760059e5549b04",
+   "part": "A"
+  },
+  {
+   "paperId": "059654e789324200a9760059e5549b04",
+   "part": "B"
+  },
+  {
+   "paperId": "0606a015d4254185b4d34561293a5d45",
+   "part": "C"
+  },
+  {
+   "paperId": "093b7e73a3f940bdbad7da8bc9fef79c",
+   "part": "A"
+  },
+  {
+   "paperId": "093b7e73a3f940bdbad7da8bc9fef79c",
+   "part": "B"
+  },
+  {
+   "paperId": "2d136a1dbbb14120bd1a3ab0fae3b69f",
+   "part": "B"
+  },
+  {
+   "paperId": "2e7a9fcf34414b0e8fa02e2f7e990a02",
+   "part": "C"
+  },
+  {
+   "paperId": "3174940ea4c4433abd660a341eefced7",
+   "part": "A"
+  },
+  {
+   "paperId": "3174940ea4c4433abd660a341eefced7",
+   "part": "B"
+  },
+  {
+   "paperId": "3b52ccda7981483aa7e22949c894c282",
+   "part": "A"
+  },
+  {
+   "paperId": "44e58008f91e4a14828696ec06f4d86d",
+   "part": "A"
+  },
+  {
+   "paperId": "44e58008f91e4a14828696ec06f4d86d",
+   "part": "B"
+  },
+  {
+   "paperId": "451a205c8ce0429ea1ea5a90d1cf619a",
+   "part": "A"
+  },
+  {
+   "paperId": "471baa56bd6948ab857839745268000f",
+   "part": "A"
+  },
+  {
+   "paperId": "471baa56bd6948ab857839745268000f",
+   "part": "B"
+  },
+  {
+   "paperId": "485880e9de4e4a22abf81c9df3e87373",
+   "part": "A"
+  },
+  {
+   "paperId": "4e053e578d674d23bedbb9d0b21eebbd",
+   "part": "A"
+  },
+  {
+   "paperId": "5e4fc44714cc452e91c3f4428bc42194",
+   "part": "A"
+  },
+  {
+   "paperId": "5f25e1930ddf4e2db5da95557715cfbe",
+   "part": "B"
+  },
+  {
+   "paperId": "68805c1b153a4bc7852739712c9e0b3a",
+   "part": "A"
+  },
+  {
+   "paperId": "68805c1b153a4bc7852739712c9e0b3a",
+   "part": "C"
+  },
+  {
+   "paperId": "69348a2fd0b24959a1f38ef833a20979",
+   "part": "A"
+  },
+  {
+   "paperId": "7f115b04c122494cb9abb5f4a319c04f",
+   "part": "A"
+  },
+  {
+   "paperId": "8e6307d0e1f840a885946e55b9537e20",
+   "part": "A"
+  },
+  {
+   "paperId": "8e6307d0e1f840a885946e55b9537e20",
+   "part": "C"
+  },
+  {
+   "paperId": "8f78b84f54b649618ac7ecdd2ac2adba",
+   "part": "A"
+  },
+  {
+   "paperId": "8f78b84f54b649618ac7ecdd2ac2adba",
+   "part": "C"
+  },
+  {
+   "paperId": "98d9acfbfdff4c0d9b51d469f15ce7d9",
+   "part": "A"
+  },
+  {
+   "paperId": "98d9acfbfdff4c0d9b51d469f15ce7d9",
+   "part": "C"
+  },
+  {
+   "paperId": "a6a3e6ad96be40bcac16f5f444e6bde3",
+   "part": "A"
+  },
+  {
+   "paperId": "adeb8fd7c36e4148948b6425498d0c0a",
+   "part": "A"
+  },
+  {
+   "paperId": "ae1824d3b9c54457bd32cdfec6faadcc",
+   "part": "A"
+  },
+  {
+   "paperId": "ae1824d3b9c54457bd32cdfec6faadcc",
+   "part": "C"
+  },
+  {
+   "paperId": "b01009742ca141cdafae8a54a4dcb4c5",
+   "part": "A"
+  },
+  {
+   "paperId": "b01009742ca141cdafae8a54a4dcb4c5",
+   "part": "C"
+  },
+  {
+   "paperId": "b1efd40fee0b4e57a93a85c9829abad0",
+   "part": "A"
+  },
+  {
+   "paperId": "b1efd40fee0b4e57a93a85c9829abad0",
+   "part": "B"
+  },
+  {
+   "paperId": "c607e392ec6047229de3a6e7e54bb0ef",
+   "part": "A"
+  },
+  {
+   "paperId": "c923296171034cae88c497c4939ee94f",
+   "part": "A"
+  },
+  {
+   "paperId": "c923296171034cae88c497c4939ee94f",
+   "part": "B"
+  },
+  {
+   "paperId": "cd44cd0cf11941f997773812173e67cc",
+   "part": "A"
+  },
+  {
+   "paperId": "cfb5cf359cea42fbba2eadb50b7cadf7",
+   "part": "B"
+  },
+  {
+   "paperId": "d279dc3511c741209b98b823331abb87",
+   "part": "A"
+  },
+  {
+   "paperId": "d279dc3511c741209b98b823331abb87",
+   "part": "B"
+  },
+  {
+   "paperId": "d8f4dd5f910645b59e49aaf612bf0e8c",
+   "part": "A"
+  },
+  {
+   "paperId": "dca80cd281f54e8cb0544e821141dbd6",
+   "part": "A"
+  },
+  {
+   "paperId": "e085f7ab3f0d48ecbdcd53028018810c",
+   "part": "A"
+  },
+  {
+   "paperId": "e5e29578757d448c8b17548c79008f85",
+   "part": "B"
+  },
+  {
+   "paperId": "eb813cce22d841ae921c53a8c0691c0d",
+   "part": "A"
+  },
+  {
+   "paperId": "f0fbc15366f545c9a98874941a081dec",
+   "part": "A"
+  },
+  {
+   "paperId": "f4e5676c5d2a4eb2834b3a18360151d1",
+   "part": "A"
+  },
+  {
+   "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4",
+   "part": "C"
+  },
+  {
+   "paperId": "fcd7a77e6e634387a7ede26509345af6",
+   "part": "C"
+  },
+  {
+   "paperId": "f0fbc15366f545c9a98874941a081dec",
+   "part": "B"
+  },
+  {
+   "paperId": "f0fbc15366f545c9a98874941a081dec",
+   "part": "C"
+  },
+  {
+   "paperId": "d9fc1487a7304334805651b26d87e271",
+   "part": "B"
+  },
+  {
+   "paperId": "d9fc1487a7304334805651b26d87e271",
+   "part": "C"
+  },
+  {
+   "paperId": "e085f7ab3f0d48ecbdcd53028018810c",
+   "part": "B"
+  },
+  {
+   "paperId": "e085f7ab3f0d48ecbdcd53028018810c",
+   "part": "C"
+  }
+ ]
+}

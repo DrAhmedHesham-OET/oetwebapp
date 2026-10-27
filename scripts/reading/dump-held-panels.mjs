@@ -33,7 +33,27 @@ const coverage = await (await get('/v1/admin/reading/reasoning/coverage?flaggedO
 writeFileSync(`${out}/coverage.json`, JSON.stringify(coverage, null, 1));
 console.log(`questions=${coverage.questions} validated=${coverage.validated} held=${coverage.needsReview} pending=${coverage.pending}`);
 
+// Every Reading paper with its status and candidate visibility, so published papers the coverage report does not cover are visible.
+const all = [];
+for (let page = 1; page <= 20; page++) {
+  const batch = await (await get(`/v1/admin/papers?subtest=reading&page=${page}&pageSize=100`)).json();
+  all.push(...batch);
+  if (batch.length < 100) break;
+}
+writeFileSync(`${out}/papers-all.json`, JSON.stringify(all.map((p) => ({ id: p.id, title: p.title, status: p.status, candidateVisible: p.candidateVisible, slug: p.slug, updatedAt: p.updatedAt })), null, 1));
+console.log(`reading papers listed=${all.length}`);
+
 const only = (process.env.ONLY_PAPERS || '').split(',').map((s) => s.trim()).filter(Boolean);
+const wantAll = process.env.ALL_STRUCTURES === 'yes';
+// ALL_STRUCTURES=yes also writes the question structure (stems, options, keys) of every published Reading paper, for the
+// question-text consistency scan; the PDFs are only read for papers that still have a held or missing panel.
+if (wantAll) {
+  for (const p of all.filter((x) => String(x.status).toLowerCase() === 'published')) {
+    const structure = await (await get(`/v1/admin/papers/${p.id}/reading/structure`)).json();
+    writeFileSync(`${out}/structure-${p.id}.json`, JSON.stringify(structure, null, 1));
+    await sleep(300);
+  }
+}
 const papers = coverage.byPaper.filter((p) => (p.needsReview > 0 || p.pending > 0) && (only.length === 0 || only.includes(p.paperId)));
 const index = [];
 for (const p of papers) {

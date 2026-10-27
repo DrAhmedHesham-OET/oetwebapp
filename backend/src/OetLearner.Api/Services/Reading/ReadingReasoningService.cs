@@ -126,6 +126,8 @@ public sealed record ReadingReasoningEdit(
 
 public sealed record ReadingReasoningEditResult(bool Saved, string? Reason, string? Detail);
 
+public sealed record ReadingReasoningSupplementResult(bool Saved, string? Reason, string? Detail, int CharactersBefore, int CharactersAfter);
+
 public interface IReadingReasoningService
 {
     Task<ReadingReasoningRunReport> RunAsync(ReadingReasoningRunOptions options, CancellationToken ct);
@@ -137,6 +139,14 @@ public interface IReadingReasoningService
 
     /// <summary>An administrator writes or corrects the text; the same checks run unless <see cref="ReadingReasoningEdit.OverrideChecks"/>.</summary>
     Task<ReadingReasoningEditResult> SaveReviewedAsync(string questionId, ReadingReasoningEdit edit, string adminId, CancellationToken ct);
+
+    /// <summary>
+    /// Stores the text of pages the platform could not read (passages, tables and figures that are page images inside a PDF)
+    /// after the text it already holds for that part's question paper. It never replaces what was read; a second call replaces
+    /// only the earlier supplement. The quotation checks then run against the complete text instead of being overridden.
+    /// </summary>
+    Task<ReadingReasoningSupplementResult> SaveSourceSupplementAsync(
+        string paperId, string partCode, string supplement, string method, string adminId, CancellationToken ct);
 }
 
 public sealed class ReadingReasoningService(
@@ -1367,6 +1377,58 @@ public sealed class ReadingReasoningService(
         });
         await db.SaveChangesAsync(ct);
         return new ReadingReasoningEditResult(true, null, null);
+    }
+
+    /// <summary>Written between the text the platform read and the text read from page images; the supplement is everything after it.</summary>
+    private const string SupplementMarker = "[[PAGES READ FROM IMAGES";
+
+    public async Task<ReadingReasoningSupplementResult> SaveSourceSupplementAsync(
+        string paperId, string partCode, string supplement, string method, string adminId, CancellationToken ct)
+    {
+        var code = (partCode ?? string.Empty).Trim().ToUpperInvariant();
+        if (code is not ("A" or "B" or "C"))
+            return new ReadingReasoningSupplementResult(false, "part_invalid", "The part must be A, B or C.", 0, 0);
+        var added = (supplement ?? string.Empty).Trim();
+        if (Tokens(added) < 20)
+            return new ReadingReasoningSupplementResult(false, "supplement_too_short", "The recovered text is too short to be a passage.", 0, 0);
+        if (added.Contains(SupplementMarker, StringComparison.Ordinal))
+            return new ReadingReasoningSupplementResult(false, "supplement_invalid", "The recovered text carries the supplement marker.", 0, 0);
+
+        var asset = await db.ContentPaperAssets.AsNoTracking()
+            .Where(a => a.PaperId == paperId && a.Role == PaperAssetRole.QuestionPaper && a.IsPrimary && a.Part == code)
+            .Select(a => a.Id)
+            .FirstOrDefaultAsync(ct);
+        if (asset is null)
+            return new ReadingReasoningSupplementResult(false, "asset_not_found", "No question-paper PDF is attached to that part.", 0, 0);
+
+        var blob = await db.ContentPapers.AsNoTracking()
+            .Where(p => p.Id == paperId)
+            .Select(p => p.ExtractedTextJson)
+            .SingleOrDefaultAsync(ct) ?? "{}";
+        var current = ReadAssetText(blob, asset);
+        var cut = current.IndexOf(SupplementMarker, StringComparison.Ordinal);
+        var read = (cut >= 0 ? current[..cut] : current).TrimEnd();
+        if (Tokens(read) == 0)
+            return new ReadingReasoningSupplementResult(false, "no_text_read", "The platform holds no text for this PDF; a supplement only follows text it read.", current.Length, current.Length);
+
+        var label = Truncate(string.IsNullOrWhiteSpace(method) ? "reviewed" : method.Trim(), 80);
+        var combined = $"{read}{Environment.NewLine}{Environment.NewLine}{SupplementMarker}: {label}]]{Environment.NewLine}{added}";
+        if (await extraction.ReplaceAssetTextAsync(paperId, asset, combined, ct) <= 0)
+            return new ReadingReasoningSupplementResult(false, "not_stored", "The paper text could not be written.", current.Length, current.Length);
+
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            OccurredAt = DateTimeOffset.UtcNow,
+            ActorId = adminId,
+            ActorName = adminId,
+            Action = "reading.reasoning.source_supplement",
+            ResourceType = "ContentPaperAsset",
+            ResourceId = asset,
+            Details = $"paper={paperId}; part={code}; method={label}; characters before={current.Length}; after={combined.Length}; supplement characters={added.Length}",
+        });
+        await db.SaveChangesAsync(ct);
+        return new ReadingReasoningSupplementResult(true, null, null, current.Length, combined.Length);
     }
 
     private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
