@@ -1,0 +1,44 @@
+name: reading-text-repairs
+
+# Owner-approved (28 Oct 2026, final Reading completion section 7C): restores damaged question text to the wording printed in the part PDF through
+# the platform's own unpublish -> upsert -> publish path. Keys and accepted answers are never touched. `plan` is read-only. Manual dispatch only;
+# no model is called. Per AGENTS.md compute policy this runs here, never on the workstation or the VPS.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'plan (read-only) | apply'
+        required: false
+        default: 'plan'
+      manifest:
+        description: 'manifest file in scripts/reading'
+        required: false
+        default: 'question-text-repairs-2026-10-28.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reading-text-repairs
+  cancel-in-progress: false
+
+jobs:
+  repairs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Reading question text repairs
+        env:
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+          MODE: ${{ github.event.inputs.mode }}
+          MANIFEST: ${{ github.event.inputs.manifest }}
+        run: |
+          if [ "$MODE" = "apply" ]; then node scripts/reading/apply-question-text-repairs.mjs --apply; else node scripts/reading/apply-question-text-repairs.mjs; fi
