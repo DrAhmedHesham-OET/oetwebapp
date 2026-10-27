@@ -129,10 +129,7 @@ for (const it of items) {
   }
   // Text the reviewer transcribed from a page image that neither reading could read (a faint flow chart): added under its own heading.
   for (const x of it.extra ?? []) {
-    text += `${text ? '
-
-' : ''}[page ${x.page} transcribed by the reviewer from the page image: ${x.label}]
-${x.text}`;
+    text += (text ? '\n\n' : '') + `[page ${x.page} transcribed by the reviewer from the page image: ${x.label}]\n${x.text}`;
     method += `; page ${x.page} transcribed by the reviewer`;
   }
   writeFileSync(`${work}/${it.paperId}-${it.part}.supplement.txt`, text); // kept as a one-day run artifact for review, never committed
