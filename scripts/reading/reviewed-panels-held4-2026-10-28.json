@@ -1,0 +1,20 @@
+{
+ "generated": "2026-10-28",
+ "note": "Anna Hartford 3 Part A Q13: the quotation without the single-letter tokens the garbled-text check reads as letter-spacing.",
+ "items": [
+  {
+   "paper": "Anna Hartford 3",
+   "number": 13,
+   "paperId": "44e58008f91e4a14828696ec06f4d86d",
+   "questionId": "ff364e5d51854d19ac22c6714eb31b05",
+   "part": "A",
+   "expectedKey": "\"12 months\"",
+   "sourceReference": "Text D, NSW Childhood Immunisation Schedule, the 12 months row",
+   "sourceEvidence": "12 months Haemophilus influenzae … Measles, Mumps, Rubella",
+   "meaning": "The schedule lists the diseases covered at each age. Meningococcal C is listed in the row for 12 months, alongside Hib and measles, mumps and rubella.",
+   "whyCorrect": "The question asks when children are first vaccinated against Meningococcal C, so you read down the AGE column for the earliest row that names it. The rows for birth, 2 months, 4 months and 6 months do not mention Meningococcal C, and it first appears in the row headed 12 months. The age is taken directly from that heading as a number plus a word, which fits the instruction that answers may include words, numbers or both.",
+   "whyNotOthers": null,
+   "overrideOn": []
+  }
+ ]
+}
