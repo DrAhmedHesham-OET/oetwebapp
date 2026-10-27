@@ -452,18 +452,20 @@ jobs:
           ASC_KEY_ID_IOS: ${{ secrets.ASC_KEY_ID_IOS }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
+          # Unsigned archive: a development-signed archive needs a registered device
+          # ("Your team has no devices from which to generate a provisioning profile",
+          # run 40589827111). The Export IPA step below re-signs it for distribution
+          # with the cloud-managed Apple Distribution certificate and App Store profile.
           xcodebuild archive \
             -workspace App.xcworkspace \
             -scheme App \
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
             -destination 'generic/platform=iOS' \
             -configuration Release \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID_IOS}.p8" \
-            -authenticationKeyID "$ASC_KEY_ID_IOS" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
 
       - name: Export IPA
         env:
