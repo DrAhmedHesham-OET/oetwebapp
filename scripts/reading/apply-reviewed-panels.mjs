@@ -59,7 +59,8 @@ for (const [paperId, mine] of byPaper) {
     let res = await call('PUT', `/v1/admin/reading/reasoning/questions/${i.questionId}`, body);
     await sleep(2200); // the write limit is per user per minute
     // Only a failure the item names may be overridden (default: the quotation, because the passage is an image); every other failure is reported.
-    if (!res.ok && (i.overrideOn ?? ['quote_not_in_source']).includes(res.json?.code)) {
+    // STRICT=yes never overrides: a panel is stored only when it passes every check (used to replace an override once the passage text is stored).
+    if (!res.ok && process.env.STRICT !== 'yes' && (i.overrideOn ?? ['quote_not_in_source']).includes(res.json?.code)) {
       res = await call('PUT', `/v1/admin/reading/reasoning/questions/${i.questionId}`, { ...body, overrideChecks: true });
       await sleep(2200);
       if (res.ok) overridden++;

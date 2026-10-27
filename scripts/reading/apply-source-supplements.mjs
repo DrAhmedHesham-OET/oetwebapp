@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 
 const API = process.env.OET_API_BASE || 'https://api.oetwithdrhesham.co.uk';
 const APPLY = process.argv.includes('--apply');
+const VERIFY = process.argv.includes('--verify'); // read-only: a second reading of every page that would be stored, with the differences listed
 const { items } = JSON.parse(readFileSync(new URL(`./${process.env.MANIFEST || 'source-supplements-2026-10-27.json'}`, import.meta.url), 'utf8'));
 const work = 'supplement-work';
 mkdirSync(work, { recursive: true });
@@ -67,7 +68,22 @@ for (const it of items) {
     sh('pdftoppm', ['-f', String(p), '-l', String(p), '-r', '200', '-png', '-singlefile', pdf, base]);
     const ocr = sh('tesseract', [`${base}.png`, 'stdout', '--psm', '4']).trim();
     // The page is added when reading its image gives clearly more words than its text layer.
-    if (words(ocr) > words(layer) + 25) { blocks.push(`[page ${p}]\n${ocr}`); used.push(p); }
+    if (words(ocr) > words(layer) + 25) {
+      blocks.push(`[page ${p}]\n${ocr}`); used.push(p);
+      if (VERIFY) {
+        // A second, independent reading of the same page (higher resolution, single-block layout): any number or longer word the
+        // two readings do not share is listed, so it can be compared with the page image before anything is quoted from it.
+        sh('pdftoppm', ['-f', String(p), '-l', String(p), '-r', '300', '-png', '-singlefile', pdf, `${base}-hi`]);
+        const second = sh('tesseract', [`${base}-hi.png`, 'stdout', '--psm', '6']);
+        const bag = (s, re) => { const m = new Map(); for (const t of s.match(re) || []) m.set(t, (m.get(t) || 0) + 1); return m; };
+        const diff = (a, b) => [...a].filter(([t, n]) => (b.get(t) || 0) < n).map(([t]) => t);
+        const numRe = /\d+(?:[.,]\d+)?/g; const wordRe = /[A-Za-z]{5,}/g;
+        const nA = bag(ocr, numRe); const nB = bag(second, numRe); const wA = bag(ocr, wordRe); const wB = bag(second, wordRe);
+        const numOnly1 = diff(nA, nB); const numOnly2 = diff(nB, nA);
+        const wordsOnly1 = diff(wA, wB); const wordsOnly2 = diff(wB, wA);
+        console.log(`  VERIFY page ${p}: numbers only in reading 1 [${numOnly1.join(' ')}] only in reading 2 [${numOnly2.join(' ')}]; words only in 1 [${wordsOnly1.slice(0, 12).join(' ')}] only in 2 [${wordsOnly2.slice(0, 12).join(' ')}]`);
+      }
+    }
   }
   const text = blocks.join('\n\n');
   writeFileSync(`${work}/${it.paperId}-${it.part}.supplement.txt`, text); // kept as a one-day run artifact for review, never committed

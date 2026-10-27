@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'plan (read-only) | apply'
+        description: 'plan (read-only) | verify (read-only, second reading of each page) | apply'
         required: false
         default: 'plan'
       manifest:
@@ -45,7 +45,7 @@ jobs:
           MODE: ${{ github.event.inputs.mode }}
           MANIFEST: ${{ github.event.inputs.manifest }}
         run: |
-          if [ "$MODE" = "apply" ]; then node scripts/reading/apply-source-supplements.mjs --apply; else node scripts/reading/apply-source-supplements.mjs; fi
+          if [ "$MODE" = "apply" ]; then node scripts/reading/apply-source-supplements.mjs --apply; elif [ "$MODE" = "verify" ]; then node scripts/reading/apply-source-supplements.mjs --verify; else node scripts/reading/apply-source-supplements.mjs; fi
 
       - uses: actions/upload-artifact@v4
         if: always()
