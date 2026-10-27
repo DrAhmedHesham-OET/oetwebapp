@@ -70,6 +70,7 @@ for (const it of items) {
     if (words(ocr) > words(layer) + 25) { blocks.push(`[page ${p}]\n${ocr}`); used.push(p); }
   }
   const text = blocks.join('\n\n');
+  writeFileSync(`${work}/${it.paperId}-${it.part}.supplement.txt`, text); // kept as a one-day run artifact for review, never committed
   console.log(`${paper.json.title} | Part ${it.part} | pages=${pages} read=${used.join(',') || 'none'} words=${words(text)}`);
   if (words(text) < 20) { console.log('  nothing to add'); continue; }
   if (!APPLY) continue;

@@ -46,3 +46,10 @@ jobs:
           MANIFEST: ${{ github.event.inputs.manifest }}
         run: |
           if [ "$MODE" = "apply" ]; then node scripts/reading/apply-source-supplements.mjs --apply; else node scripts/reading/apply-source-supplements.mjs; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reading-source-supplements
+          path: supplement-work/*.supplement.txt
+          retention-days: 1

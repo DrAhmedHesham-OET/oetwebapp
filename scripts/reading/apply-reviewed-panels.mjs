@@ -58,7 +58,8 @@ for (const [paperId, mine] of byPaper) {
     const body = { sourceReference: i.sourceReference, sourceEvidence: i.sourceEvidence, meaning: i.meaning, whyCorrect: i.whyCorrect, whyNotOthers: i.whyNotOthers, overrideChecks: false };
     let res = await call('PUT', `/v1/admin/reading/reasoning/questions/${i.questionId}`, body);
     await sleep(2200); // the write limit is per user per minute
-    if (!res.ok && res.json?.code === 'quote_not_in_source') {
+    // Only a failure the item names may be overridden (default: the quotation, because the passage is an image); every other failure is reported.
+    if (!res.ok && (i.overrideOn ?? ['quote_not_in_source']).includes(res.json?.code)) {
       res = await call('PUT', `/v1/admin/reading/reasoning/questions/${i.questionId}`, { ...body, overrideChecks: true });
       await sleep(2200);
       if (res.ok) overridden++;
@@ -66,7 +67,7 @@ for (const [paperId, mine] of byPaper) {
     if (res.ok) saved++;
     else { failed = true; console.log(`  NOT SAVED Q${i.number} (${i.part}): HTTP ${res.status} ${res.json?.code ?? ''} ${(res.json?.message ?? res.text).slice(0, 160)}`); }
   }
-  console.log(`  saved ${saved}/${mine.length} (${overridden} with the quotation check overridden because the passage is a page image)`);
+  console.log(`  saved ${saved}/${mine.length} (${overridden} with one named check overridden: the quotation for a page image, or the answer words for an answer the passage implies without stating)`);
 }
 console.log(APPLY ? (failed ? 'APPLY FINISHED WITH PROBLEMS' : 'APPLY OK') : failed ? 'PLAN: problems found' : 'PLAN OK (nothing changed)');
 process.exit(failed ? 1 : 0);
