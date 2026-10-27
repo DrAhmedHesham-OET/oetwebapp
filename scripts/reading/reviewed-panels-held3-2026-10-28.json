@@ -1,0 +1,96 @@
+{
+ "generated": "2026-10-28",
+ "note": "Held drafts whose quotation only needed to be cut to clean text, and typed answers the passage implies (a sum, a unit) rather than states.",
+ "items": [
+  {
+   "paper": "Anna Hartford 3",
+   "number": 8,
+   "paperId": "44e58008f91e4a14828696ec06f4d86d",
+   "questionId": "edc240d6fe364f86bbb2c31499ac337f",
+   "part": "A",
+   "expectedKey": "\"Hepatitis B\"",
+   "sourceReference": "Text D, NSW Childhood Immunisation Schedule, the 'Birth' row",
+   "sourceEvidence": "NSW CHILDHOOD IMMUNISATION SCHEDULE … Birth Hepatitis B",
+   "meaning": "The NSW schedule lists the vaccines due at each age, starting with birth. At birth the disease covered is Hepatitis B, and the vaccine given is H-B-VAX II.",
+   "whyCorrect": "The question asks for the first vaccine given to a child born in New South Wales, and the 'Birth' row is the earliest age in the schedule, ahead of 2 months. In that row, the disease column gives 'Hepatitis B' and the vaccine column gives 'H-B-VAX II'. Either wording is a short phrase taken directly from the table, so it fits the 'word or short phrase' limit and needs no change of form.",
+   "whyNotOthers": null,
+   "overrideOn": []
+  },
+  {
+   "paper": "Anna Hartford 3",
+   "number": 13,
+   "paperId": "44e58008f91e4a14828696ec06f4d86d",
+   "questionId": "ff364e5d51854d19ac22c6714eb31b05",
+   "part": "A",
+   "expectedKey": "\"12 months\"",
+   "sourceReference": "Text D, NSW Childhood Immunisation Schedule, the 12 months row",
+   "sourceEvidence": "12 months Haemophilus influenzae type b (Hib), Meningococcal C … Measles, Mumps, Rubella",
+   "meaning": "The schedule lists the diseases covered at each age. Meningococcal C is listed in the row for 12 months, alongside Hib and measles, mumps and rubella.",
+   "whyCorrect": "The question asks when children are first vaccinated against Meningococcal C, so you read down the AGE column for the earliest row that names it. The rows for birth, 2 months, 4 months and 6 months do not mention Meningococcal C, and it first appears in the row headed 12 months. The age is taken directly from that heading as a number plus a word, which fits the instruction that answers may include words, numbers or both.",
+   "whyNotOthers": null,
+   "overrideOn": []
+  },
+  {
+   "paper": "Atlas Practice Series 11",
+   "number": 17,
+   "paperId": "d8f4dd5f910645b59e49aaf612bf0e8c",
+   "questionId": "fe0c210a32d64a648e77e3db76ef607b",
+   "part": "A",
+   "expectedKey": "\"endoscopy and colonoscopy\"",
+   "sourceReference": "Text C, the algorithm for identifying and managing adults with iron deficiency, in the 'If iron deficiency recurs' branch",
+   "sourceEvidence": "If iron deficiency recurs … refer men aged over 40 years and women over 50 years for … endoscopy and colonoscopy regardless of gastrointestinal symptoms",
+   "meaning": "When iron deficiency comes back, the algorithm tells the clinician to send older patients (men over 40, women over 50) for two investigations of the gastrointestinal tract. This applies whether or not they have gut symptoms.",
+   "whyCorrect": "The sentence 'Men over 40 and women over 50 with a recurring iron deficiency' restates 'men aged over 40 years and women over 50 years' under the heading 'If iron deficiency recurs'. The gap after 'should have an' matches what the text says these patients are referred 'for', which is the pair of procedures 'endoscopy and colonoscopy'. This is a short phrase taken directly from Text C, so it meets the instruction to use a word or short phrase from the texts.",
+   "whyNotOthers": null,
+   "overrideOn": []
+  },
+  {
+   "paper": "Atlas Practice Series 20",
+   "number": 16,
+   "paperId": "0190f7b6a7264a4aacb97081970c76c3",
+   "questionId": "77eaffc5fd8044fdb7de5ee213fbd6ed",
+   "part": "A",
+   "expectedKey": "\"35 mg\"",
+   "sourceReference": "Text B, the table of recommended daily intake, in the rows for 14-18 years and 19 years and older",
+   "sourceEvidence": "The recommended daily intake of vitamin C varies by age, gender, pregnancy, lactation, and smoking status. … (milligrams/day) … Smoker: add 35",
+   "meaning": "Text B gives daily vitamin C amounts in milligrams and says smoking status changes the amount needed. For smokers in the older age groups, the table tells the reader to add a fixed amount to the usual figure.",
+   "whyCorrect": "The question asks how many extra milligrams a day a smoker requires, and the table gives its amounts in milligrams per day. The instruction 'Smoker: add 35' states the extra amount directly. Writing the figure with its unit, 35 mg, fits the 'word or short phrase' limit, which allows numbers.",
+   "whyNotOthers": null,
+   "overrideOn": [
+    "answer_not_in_evidence"
+   ]
+  },
+  {
+   "paper": "Atlas Practice Series 21",
+   "number": 17,
+   "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4",
+   "questionId": "f49ed79665424f5b89b8200c436183bd",
+   "part": "A",
+   "expectedKey": "\"NS1 ELISA\"",
+   "sourceReference": "Text C, Step 3 and the table of tests that follows it",
+   "sourceEvidence": "The table below shows which test to order at which stage of illness … PCR IgM IgG ELISA Days after From day 5 From day 8 onset of 0-5 days 0-9 days onwards onwards symptoms",
+   "meaning": "The table matches each blood test to the number of days since symptoms began. Only some tests are suitable in the first days of illness, while others become useful from day 5 or day 8 onwards.",
+   "whyCorrect": "The question's 'within three days of symptoms beginning' matches the table's 'Days after onset of symptoms' row. Day three falls inside the 0-5 days window for PCR and the 0-9 days window for the NS1 ELISA test, whereas IgM and IgG ELISA only apply 'From day 5' and 'From day 8'. NS1 ELISA is therefore the second early-stage test and fills the gap after 'PCR or' as a two-word test name.",
+   "whyNotOthers": null,
+   "overrideOn": [
+    "answer_not_in_evidence"
+   ]
+  },
+  {
+   "paper": "Jayden Book 5",
+   "number": 10,
+   "paperId": "22941dadfe39482481720f5bc9070aef",
+   "questionId": "973f2717b0cf439ab98cf300b6f0b8d0",
+   "part": "A",
+   "expectedKey": "\"693\"",
+   "sourceReference": "Text C, Abstract of 'A study of drinking in young Danish adults', Methods",
+   "sourceEvidence": "a sample of 363 men and 330 women between the ages of 29 and 34 years",
+   "meaning": "The Danish study drew its participants from two groups, 363 men and 330 women, aged between 29 and 34 years. Together these two groups make up everyone who took part.",
+   "whyCorrect": "The question asks how many subjects there were in the study of young Danish adults, which is the study described in Text C. The abstract gives the men and women separately, so you add 363 and 330 to reach the total of 693. The gap takes a number, which the instructions allow, so a single figure fits.",
+   "whyNotOthers": null,
+   "overrideOn": [
+    "answer_not_in_evidence"
+   ]
+  }
+ ]
+}
