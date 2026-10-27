@@ -184,7 +184,8 @@ export function AuthGuard({ children, requiredRole }: AuthGuardProps) {
     }
 
     if (examDateGateEnabled && examDateRequired) {
-      router.replace('/goals?required=examDate');
+      // Keep the page the learner was heading to; /goals returns there after saving.
+      router.replace(`/goals?required=examDate&next=${encodeURIComponent(nextPath)}`);
     }
   }, [isAuthenticated, isAuthRoute, loading, nextPath, pendingMfaChallenge, pendingDeviceChallenge, requiredRole, role, router, examDateGateEnabled, examDateRequired]);
 

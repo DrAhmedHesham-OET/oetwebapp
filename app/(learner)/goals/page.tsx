@@ -15,6 +15,7 @@ import { type ExamFamilyCode, type SubTest } from '@/lib/mock-data';
 import { fetchExamFamilies, fetchUserProfile, updateUserProfile } from '@/lib/api';
 import { TARGET_COUNTRY_OPTIONS, isTargetCountry } from '@/lib/auth/target-countries';
 import { resetExamDateGateCache } from '@/hooks/use-exam-date-gate';
+import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { useEffect, useMemo, useState } from 'react';
 
 const SUB_TESTS: SubTest[] = ['Writing', 'Speaking', 'Reading', 'Listening'];
@@ -291,7 +292,8 @@ export default function GoalSetupPage() {
       if (data.examMode) track('welcome_exam_mode_set', { mode: data.examMode });
       if (data.confidence) track('welcome_confidence_set', { level: data.confidence });
       track('goals_saved', { examFamilyCode: data.examFamilyCode });
-      router.push('/');
+      // The exam-date gate passes the page it interrupted as `next`.
+      router.push(normalizeAuthNextPath(new URLSearchParams(window.location.search).get('next')) ?? '/');
     } finally {
       setSaving(false);
     }
