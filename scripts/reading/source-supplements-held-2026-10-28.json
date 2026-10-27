@@ -35,7 +35,14 @@
   {
    "paperId": "e085f7ab3f0d48ecbdcd53028018810c",
    "part": "A",
-   "forceAll": true
+   "forceAll": true,
+   "extra": [
+    {
+     "page": 4,
+     "label": "Text C flow chart, original collection page 370 (the part PDF carries it as a picture)",
+     "text": "Snakebite Management Flowchart\nHistory of possible snakebite.\nObserve in a critical care area. Apply pressure immobilisation bandage (PIB) if not already present. Clinical evidence of envenomation?\nYes: 1. Insert 2 IVs (one large bore) and take bloods (see Investigations). 2. Resuscitate. 3. Consult with clinical toxicologist. 4. Be prepared for anaphylactic reaction (see Other management considerations). 5. Give antivenom (one vial tiger, one of brown). 6. Release PIB after antivenom.\nNo: 1. Apply topical anaesthetic prior to inserting IV and taking bloods (see Investigations). 2. Swab bite site but do NOT test at this stage.\nLaboratory evidence of envenomation (consult toxicologist if unsure)? Yes: go to the Yes box above. No: 1. Release PIB. 2. Repeat neurological exam, examine for bleeding and repeat blood tests 1 hour post removal of PIB, then 6 and 12 hours post bite.\nClinical or laboratory evidence of envenomation? Yes: go to the Yes box above. No: Discharge in daylight hours, give discharge advice (see Consider discharge when).\nAdmit for observation and ongoing treatment as discussed with clinical toxicologist. All envenomed children should be admitted."
+    }
+   ]
   }
  ]
 }

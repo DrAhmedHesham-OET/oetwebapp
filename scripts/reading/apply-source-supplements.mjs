@@ -127,6 +127,14 @@ for (const it of items) {
     text = chosen.join('\n\n');
     method = `Mistral OCR (mistral-ocr-latest) of page images, pages ${fromMistral.join(',') || 'none'}${fromTesseract.length ? `; Tesseract only, where Mistral read nothing, pages ${fromTesseract.join(',')}` : ''}${figureText.length ? `; figure text also read by Tesseract, pages ${figureText.join(',')}` : ''}; 28 Oct 2026`;
   }
+  // Text the reviewer transcribed from a page image that neither reading could read (a faint flow chart): added under its own heading.
+  for (const x of it.extra ?? []) {
+    text += `${text ? '
+
+' : ''}[page ${x.page} transcribed by the reviewer from the page image: ${x.label}]
+${x.text}`;
+    method += `; page ${x.page} transcribed by the reviewer`;
+  }
   writeFileSync(`${work}/${it.paperId}-${it.part}.supplement.txt`, text); // kept as a one-day run artifact for review, never committed
   console.log(`${paper.json.title} | Part ${it.part} | pages=${pages} read=${used.join(',') || 'none'} words=${words(text)}`);
   if (words(text) < 20) { console.log('  nothing to add'); continue; }
