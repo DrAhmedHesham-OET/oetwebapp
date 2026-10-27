@@ -250,6 +250,26 @@ jobs:
             echo "::warning::Gatekeeper will block it. On macOS 15+ the old right-click -> Open bypass no longer exists, so users must use System Settings -> Privacy & Security -> Open Anyway."
           fi
 
+      # The App Manager (CI) key is stored as the secret ASC_PRIVATE_KEY_CI; notarytool and
+      # tauri-cli need it as a file, so write it once and export its path.
+      - name: Stage App Store Connect notarization key
+        if: runner.os == 'macOS' && steps.apple-signing.outputs.configured == 'true'
+        shell: bash
+        env:
+          ASC_PRIVATE_KEY_CI: ${{ secrets.ASC_PRIVATE_KEY_CI }}
+          ASC_KEY_ID_CI: ${{ secrets.ASC_KEY_ID_CI }}
+        run: |
+          set -euo pipefail
+          if [ -n "$ASC_PRIVATE_KEY_CI" ] && [ -n "$ASC_KEY_ID_CI" ]; then
+            key="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID_CI}.p8"
+            printf '%s\n' "$ASC_PRIVATE_KEY_CI" > "$key"
+            chmod 600 "$key"
+            echo "ASC_PRIVATE_KEY_PATH=$key" >> "$GITHUB_ENV"
+            echo "Notarization key staged for ${ASC_KEY_ID_CI}."
+          else
+            echo "::warning::ASC_PRIVATE_KEY_CI / ASC_KEY_ID_CI not set - notarization falls back to APPLE_ID/APPLE_PASSWORD."
+          fi
+
       - name: Build + bundle (tauri build — remote-only shell)
         shell: bash
         env:
@@ -275,7 +295,8 @@ jobs:
           # Dormant until the secrets exist; the verify step below re-runs
           # notarytool with whichever credential family is present either way.
           APPLE_API_KEY: ${{ secrets.ASC_KEY_ID_CI }}
-          APPLE_API_KEY_PATH: ${{ secrets.ASC_PRIVATE_KEY_PATH }}
+          APPLE_API_KEY_PATH: ${{ env.ASC_PRIVATE_KEY_PATH }}
+          APPLE_API_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
           APPLE_API_KEY_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
           # The shell loads the remote web app over HTTPS — there is no Next.js or
           # .NET build here. The remote URLs live in src-tauri/desktop-runtime-config.json.
@@ -288,7 +309,15 @@ jobs:
             echo "No Apple signing certificate configured — building unsigned."
             unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY
             unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
-            unset APPLE_API_KEY APPLE_API_KEY_PATH APPLE_API_KEY_ISSUER
+            unset APPLE_API_KEY APPLE_API_KEY_PATH APPLE_API_KEY_ISSUER APPLE_API_ISSUER
+          fi
+          # An unset secret reaches the step as an EMPTY variable, and tauri-cli treats
+          # a present-but-empty APPLE_ID as Apple-ID auth. Drop the unused family.
+          if [ -z "${APPLE_ID:-}" ] || [ -z "${APPLE_PASSWORD:-}" ]; then
+            unset APPLE_ID APPLE_PASSWORD
+          fi
+          if [ -z "${APPLE_API_KEY_PATH:-}" ] || [ -z "${APPLE_API_KEY:-}" ]; then
+            unset APPLE_API_KEY APPLE_API_KEY_PATH APPLE_API_KEY_ISSUER APPLE_API_ISSUER
           fi
           node scripts/tauri-dist.cjs build
 
@@ -343,7 +372,7 @@ jobs:
           # ASC API-key notarization inputs (dormant until the secrets exist):
           # .p8 path + key id + issuer for the App Manager (CI) key.
           ASC_KEY_ID_CI: ${{ secrets.ASC_KEY_ID_CI }}
-          ASC_PRIVATE_KEY_PATH: ${{ secrets.ASC_PRIVATE_KEY_PATH }}
+          ASC_PRIVATE_KEY_PATH: ${{ env.ASC_PRIVATE_KEY_PATH }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           set -euo pipefail

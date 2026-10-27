@@ -3,12 +3,12 @@
     "apps": [],
     "details": [
       {
-        "appID": "TEAM_ID.com.oetprep.learner",
+        "appID": "G2643224NH.com.oetprep.learner",
         "paths": ["*"]
       }
     ]
   },
   "webcredentials": {
-    "apps": ["TEAM_ID.com.oetprep.learner"]
+    "apps": ["G2643224NH.com.oetprep.learner"]
   }
 }
