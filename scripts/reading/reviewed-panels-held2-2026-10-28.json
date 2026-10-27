@@ -1,0 +1,20 @@
+{
+ "generated": "2026-10-28",
+ "note": "Hand-corrected reviewed panels (the stored paper text carries a damaged character in the quoted line, so the quotation stops before it).",
+ "items": [
+  {
+   "paper": "Very Difficult Reading Exams 14",
+   "number": 2,
+   "paperId": "8172341632f84a5b8294665abf26029e",
+   "questionId": "da893bceb3c54ef0b7b144b2a05a0859",
+   "part": "B",
+   "expectedKey": "\"A\"",
+   "sourceReference": "Extract 2 (Ultrasound of the abdominal aorta)",
+   "sourceEvidence": "Patients will undergo ultrasound imaging as part of the standard clinical surveillance programme with measurement of the maximum anteroposterior diameter of the aneurysm. Ultrasound scans will be performed every",
+   "meaning": "The scans are a routine, scheduled part of a surveillance programme, not something triggered by events. The extract gives a fixed repeat interval of six months, give or take two.",
+   "whyCorrect": "The extract says the scans are performed 'every 6±2 months', which is the same interval as the option 'Every 6 +/- 2 months'. The phrase 'standard clinical surveillance programme' confirms that the scans are planned at regular intervals, which is exactly what the question asks about.",
+   "whyNotOthers": "'Every 3.5 months' is tempting because 3.5 appears twice in the extract, but only as the transducer frequency (3.5 MHz) and the interobserver coefficient of variation (3.5%), never as a scan interval. 'Only after new symptoms appear' is ruled out because the extract describes routine surveillance and mentions no symptoms as a trigger.",
+   "overrideOn": []
+  }
+ ]
+}
