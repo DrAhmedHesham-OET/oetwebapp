@@ -106,6 +106,9 @@ public static class SpeakingGradeReviewer
                     {
                         for (var attempt = 1; ; attempt++)
                         {
+                            // Each account gets its own window: one slow account must not leave the next one nothing.
+                            using var hopWindow = CancellationTokenSource.CreateLinkedTokenSource(token);
+                            hopWindow.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, shared.CodexAttemptSeconds)));
                             try
                             {
                                 return await AttemptAsync(
@@ -114,7 +117,7 @@ public static class SpeakingGradeReviewer
                                     primary,
                                     hop.Provider,
                                     string.IsNullOrWhiteSpace(hop.Model) ? codexModel : hop.Model,
-                                    token);
+                                    hopWindow.Token);
                             }
                             catch (Exception ex) when (SpeakingGradeChain.IsFailoverable(ex, token))
                             {
@@ -147,7 +150,8 @@ public static class SpeakingGradeReviewer
                 ct,
                 codexEnabled: codexOn,
                 apiEnabled: apiOn,
-                apiFirst: apiFirst);
+                apiFirst: apiFirst,
+                codexHopCount: codexHops.Count);
 
             // The account that actually answered (set per attempt) wins; the runner's FinalProvider names only the
             // first Codex account, which would credit every success to account 1.

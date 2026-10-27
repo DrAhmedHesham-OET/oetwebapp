@@ -58,7 +58,11 @@ public static class SharedReviewerRunner
         bool apiFirst = false,
         // Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026): the job takes a gate slot before any
         // standard waiter. Capacity, bounded wait and the API fallback are unchanged; default = the plain FIFO.
-        bool priority = false)
+        bool priority = false,
+        // How many Codex accounts the codexAttempt callback walks in turn. One attempt window covers all of them, so it is
+        // CodexAttemptSeconds per account: with one shared window a slow first account left the next one a few seconds and it was
+        // cancelled at the cap (paid API fallback on a review the second account could have answered).
+        int codexHopCount = 1)
     {
         // Owner directive 2026-10-09 (AI Pipeline Control Center): each reviewer step has its own switch and the
         // order can be swapped. Defaults reproduce the previous behaviour exactly (Codex, then the API fallback).
@@ -219,11 +223,14 @@ public static class SharedReviewerRunner
                 var remaining = phaseDeadline - DateTimeOffset.UtcNow;
                 // No time left in the phase: go to the API fallback rather than start an attempt that cannot finish.
                 if (remaining <= TimeSpan.Zero) break;
+                // A retry with less than a minimum window left is only ever cancelled (a wasted call): go to the API fallback instead.
+                if (attempts > 0 && remaining < TimeSpan.FromSeconds(MinimumRetryWindowSeconds)) break;
                 attempts++;
 
                 using var phaseToken = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 phaseToken.CancelAfter(remaining);
-                using var attemptTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Max(1, options.CodexAttemptSeconds)));
+                using var attemptTimeout = new CancellationTokenSource(
+                    TimeSpan.FromSeconds(Math.Max(1, options.CodexAttemptSeconds) * (long)Math.Max(1, codexHopCount)));
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, phaseToken.Token, attemptTimeout.Token);
                 try
                 {
@@ -240,6 +247,9 @@ public static class SharedReviewerRunner
                         assessmentType, assessmentId, attempts, ErrorClassOf(ex));
 
                     if (IsPermanent(ex)) break;
+                    // A window that ran out is a slow Codex lane, not a flaky one; repeating the walk only has the rest of the
+                    // phase and is cancelled again (same rule as WritingGradeChain for a review hop).
+                    if (ex is OperationCanceledException) break;
                     if (i + 1 < options.CodexAttempts && options.CodexRetryDelaySeconds > 0)
                     {
                         try { await Task.Delay(TimeSpan.FromSeconds(options.CodexRetryDelaySeconds), ct); }
@@ -251,6 +261,8 @@ public static class SharedReviewerRunner
             return (false, default, phaseLast, attempts);
         }
     }
+
+    private const int MinimumRetryWindowSeconds = 30;
 
     private static string ReasonOf(Exception ex) => ex switch
     {

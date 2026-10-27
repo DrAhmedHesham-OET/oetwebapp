@@ -20,7 +20,7 @@ public sealed record AiCostControlProviderDay(
     decimal AverageCostUsd7);
 
 /// <summary>Why calls failed: the stored error code, how many, and one example of the provider's own wording.</summary>
-public sealed record AiCostControlFailureReason(string ProviderId, string ErrorCode, long Calls, string? Example);
+public sealed record AiCostControlFailureReason(string ProviderId, string ErrorCode, long Calls, string? Example, string FeatureCodes = "");
 
 /// <summary>One call source (a background job or a question path) of the Voyage usage.</summary>
 public sealed record AiCostControlVoyageSource(string Source, long Calls, long Tokens, decimal ListPriceUsd);
@@ -106,16 +106,26 @@ internal static class AiCostControlBuilder
         // Why calls failed: grouped by the stored error code (AiUsageRecord.ErrorCode), with one example wording each.
         var failureReasons = (await db.AiUsageRecords.AsNoTracking()
                 .Where(r => r.CreatedAt >= periodStart && r.CreatedAt < periodEnd && r.Outcome != AiCallOutcome.Success)
-                .GroupBy(r => new { r.ProviderId, r.ErrorCode })
-                .Select(g => new { g.Key.ProviderId, g.Key.ErrorCode, Calls = g.Count(), Example = g.Max(x => x.ErrorMessage) })
+                .GroupBy(r => new { r.ProviderId, r.ErrorCode, r.FeatureCode })
+                .Select(g => new { g.Key.ProviderId, g.Key.ErrorCode, g.Key.FeatureCode, Calls = g.Count(), Example = g.Max(x => x.ErrorMessage) })
                 .OrderByDescending(x => x.Calls)
-                .Take(40)
+                .Take(80)
                 .ToListAsync(ct))
-            .Select(x => new AiCostControlFailureReason(
-                x.ProviderId ?? "(refused before a provider)",
-                x.ErrorCode ?? "unknown",
-                x.Calls,
-                x.Example is { Length: > 140 } e ? e[..140] : x.Example))
+            // One row per provider and error code; the feature codes behind it are listed so a refusal such as
+            // feature_not_in_plan names the feature it hit instead of only a count.
+            .GroupBy(x => (x.ProviderId, x.ErrorCode))
+            .Select(g =>
+            {
+                var example = g.Select(x => x.Example).FirstOrDefault(m => !string.IsNullOrEmpty(m));
+                return new AiCostControlFailureReason(
+                    g.Key.ProviderId ?? "(refused before a provider)",
+                    g.Key.ErrorCode ?? "unknown",
+                    g.Sum(x => (long)x.Calls),
+                    example is { Length: > 140 } ? example[..140] : example,
+                    string.Join(", ", g.OrderByDescending(x => x.Calls).Take(5).Select(x => $"{x.FeatureCode ?? "?"} x{x.Calls}")));
+            })
+            .OrderByDescending(f => f.Calls)
+            .Take(40)
             .ToList();
 
         var voyage = await BuildVoyageAsync(db, periodStart, periodEnd, ct);
@@ -280,8 +290,8 @@ internal static class AiCostControlTables
 
         yield return new ReportTable(
             "I. Why calls failed (grouped by error code)",
-            ["Provider", "Error code", "Calls", "Example (provider's own wording)"],
-            s.FailureReasons.Select(f => new[] { f.ProviderId, f.ErrorCode, N(f.Calls), f.Example ?? string.Empty }).ToList(),
+            ["Provider", "Error code", "Calls", "Feature codes (top 5)", "Example (provider's own wording)"],
+            s.FailureReasons.Select(f => new[] { f.ProviderId, f.ErrorCode, N(f.Calls), f.FeatureCodes, f.Example ?? string.Empty }).ToList(),
             "A refused call is a failed row but is not billed. 'http_429' on Voyage is a rate limit, 'http_401/403' a rejected key, 'timeout'/'network_error' a call that never got an answer.");
 
         if (s.Voyage is { } v)

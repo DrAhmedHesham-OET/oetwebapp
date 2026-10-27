@@ -359,8 +359,20 @@ public sealed class TypeSafeJudgmentClient(
                 throw new TypeSafeHttpException("TypeSafe probabilities contain duplicate options.", 0);
         }
 
-        if (result.Count == 0 || Math.Abs(result.Values.Sum() - 1d) > 0.001d)
+        if (result.Count == 0)
             throw new TypeSafeHttpException("TypeSafe probabilities are not normalized.", 0);
+
+        // Rounded option probabilities drift off 1 by a few hundredths; that is not a bad answer. Inside the admin
+        // tolerance (ai.typesafe.probability_tolerance) the values are scaled to sum to exactly 1; beyond it the answer is rejected.
+        var sum = result.Values.Sum();
+        var tolerance = Math.Max(0.001d, OetLearner.Api.Services.TunableConfig.Tunables.AiTypeSafeProbabilityTolerance.Value);
+        if (!double.IsFinite(sum) || sum <= 0 || Math.Abs(sum - 1d) > tolerance)
+            throw new TypeSafeHttpException("TypeSafe probabilities are not normalized.", 0);
+
+        if (Math.Abs(sum - 1d) > 0.001d)
+        {
+            foreach (var key in result.Keys.ToList()) result[key] /= sum;
+        }
 
         return result;
     }

@@ -467,7 +467,8 @@ public sealed class WritingGradeReviewer(
             codexEnabled: codexOn,
             apiEnabled: apiOn,
             apiFirst: apiFirst,
-            priority: request.PriorityLane);
+            priority: request.PriorityLane,
+            codexHopCount: codexHops.Count);
 
         return runResult;
     }

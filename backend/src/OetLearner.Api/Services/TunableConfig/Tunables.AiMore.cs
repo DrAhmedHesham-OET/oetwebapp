@@ -315,6 +315,11 @@ public static partial class Tunables
         "Extra attempts after the first, on rate-limit or overload answers only.",
         2, 0, 10, "retries", configKey: "TypeSafe:MaxRetries");
 
+    public static readonly Tunable<double> AiTypeSafeProbabilityTolerance = Decimal(
+        "ai.typesafe.probability_tolerance", AreaAiTypeSafe, "Jev probability sum tolerance",
+        "How far an answer's option probabilities may sum from 1 (rounding drift) before the answer is rejected as not normalized. A sum inside this is scaled to exactly 1. Default 0.02; 0 = exact (0.001).",
+        0.02, 0, 0.2, "sum");
+
     public static readonly Tunable<double> AiTypeSafeCostPerInputTokenUsd = Decimal(
         "ai.typesafe.cost_per_input_token_usd", AreaAiTypeSafe, "Jev price per input token",
         "USD per input token (output is free). Only meters the budget hold on usage rows.",
