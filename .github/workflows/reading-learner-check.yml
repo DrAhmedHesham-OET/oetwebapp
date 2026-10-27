@@ -1,0 +1,40 @@
+name: reading-learner-check
+
+# Owner-ordered (27-28 Oct 2026, final Reading completion): a one-off production check of the candidate Reading journey with the learner QA
+# account (Part A only, Part B only, Part C only, Full exam: classifications, scope, Source Evidence & Reasoning). Manual dispatch only; it
+# writes only the QA learner's own attempts, never runs on a schedule and never on a push or pull request. Per AGENTS.md compute policy this
+# runs here, never on the workstation or the VPS.
+
+on:
+  workflow_dispatch:
+    inputs:
+      papers:
+        description: 'comma-separated Reading paper ids to check'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reading-learner-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Reading learner journey check
+        env:
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+          OET_CI_LEARNER_EMAIL: ${{ secrets.OET_CI_LEARNER_EMAIL }}
+          OET_CI_LEARNER_PASSWORD: ${{ secrets.OET_CI_LEARNER_PASSWORD }}
+          PAPERS: ${{ github.event.inputs.papers }}
+        run: node scripts/reading/learner-reading-check.mjs
