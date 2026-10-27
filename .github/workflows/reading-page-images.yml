@@ -65,6 +65,15 @@ jobs:
             curl -sS -H "Authorization: Bearer $TOKEN" "$API/v1/media/0e957a32faa440a7a5d0ea40aa8f7b2f/content" -o out/original.pdf
             echo "sha256 $(sha256sum out/original.pdf | cut -d' ' -f1)"
             pdftoppm -f "$FIRST" -l "$LAST" -r 110 -png out/original.pdf out/page
+            # the text layer of those pages and, with ocr=yes, a Tesseract reading of each (free, on this runner)
+            pdftotext -layout -f "$FIRST" -l "$LAST" out/original.pdf out/page-collection-$FIRST-$LAST.layer.txt
+            if [ "$OCR" = "yes" ]; then
+              (command -v tesseract >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr))
+              mkdir -p ocr-collection
+              pdftoppm -f "$FIRST" -l "$LAST" -r 200 -png out/original.pdf ocr-collection/p
+              : > out/page-collection-$FIRST-$LAST.ocr.txt
+              for img in ocr-collection/p-*.png; do echo "=== $img" >> out/page-collection-$FIRST-$LAST.ocr.txt; tesseract "$img" stdout --psm 4 2>/dev/null >> out/page-collection-$FIRST-$LAST.ocr.txt; done
+            fi
           fi
           ls -la out
 
