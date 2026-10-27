@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 
 const API = process.env.OET_API_BASE || 'https://api.oetwithdrhesham.co.uk';
 const APPLY = process.argv.includes('--apply');
+const MISTRAL = process.argv.includes('--mistral'); // the platform OCR reads the pages too; with --apply its reading is what is stored
 const VERIFY = process.argv.includes('--verify'); // read-only: a second reading of every page that would be stored, with the differences listed
 const { items } = JSON.parse(readFileSync(new URL(`./${process.env.MANIFEST || 'source-supplements-2026-10-27.json'}`, import.meta.url), 'utf8'));
 const work = 'supplement-work';
@@ -85,13 +86,42 @@ for (const it of items) {
       }
     }
   }
-  const text = blocks.join('\n\n');
+  let text = blocks.join('\n\n');
+  let method = `Tesseract OCR of page images (pages ${used.join(',')}), 27 Oct 2026`;
+  if (MISTRAL && used.length > 0) {
+    // The platform's own OCR (Mistral mistral-ocr-latest, one usage record per call) reads the same pages. Its reading is stored
+    // when it covers what Tesseract read; a page where it does not (a figure it treats as a picture) keeps the Tesseract reading and
+    // is listed as SUSPECT, and any number the two readings do not share is listed, so it can be compared with the page image.
+    const ocr = await call('POST', `/v1/admin/reading/reasoning/papers/${it.paperId}/source/${it.part}/ocr`, { pages: used });
+    if (!ocr.ok) { failed = true; console.log(`  MISTRAL FAILED: HTTP ${ocr.status} ${ocr.json?.code ?? ''} ${(ocr.json?.message ?? ocr.text).slice(0, 200)}`); continue; }
+    const bag = (s) => { const m = new Map(); for (const t of s.toLowerCase().match(/[a-z]{3,}|\d+(?:[.,]\d+)?/g) || []) m.set(t, (m.get(t) || 0) + 1); return m; };
+    const numbers = (s) => { const m = new Map(); for (const t of s.match(/\d+(?:[.,]\d+)?/g) || []) m.set(t, (m.get(t) || 0) + 1); return m; };
+    const lack = (a, b) => [...a].filter(([t, n]) => (b.get(t) || 0) < n).map(([t]) => t);
+    const chosen = []; const fromMistral = []; const fromTesseract = [];
+    for (const p of used) {
+      const tess = blocks.find((b) => b.startsWith(`[page ${p}]\n`)).slice(`[page ${p}]\n`.length);
+      const mist = (ocr.json.pages.find((x) => x.page === p)?.text ?? '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim();
+      writeFileSync(`${work}/${it.paperId}-${it.part}.p${p}.tesseract.txt`, tess);
+      writeFileSync(`${work}/${it.paperId}-${it.part}.p${p}.mistral.txt`, mist);
+      const tb = bag(tess); const mb = bag(mist);
+      const total = [...tb.values()].reduce((a, b) => a + b, 0);
+      const have = [...tb].reduce((a, [t, n]) => a + Math.min(n, mb.get(t) || 0), 0);
+      const coverage = total ? have / total : 0;
+      const onlyT = lack(numbers(tess), numbers(mist)); const onlyM = lack(numbers(mist), numbers(tess));
+      const useMistral = words(mist) > 0 && coverage >= 0.85;
+      console.log(`  page ${p}: mistral=${words(mist)} tesseract=${words(tess)} coverage=${coverage.toFixed(2)} chosen=${useMistral ? 'mistral' : 'TESSERACT (SUSPECT)'} numbers only in Tesseract [${onlyT.join(' ')}] only in Mistral [${onlyM.join(' ')}]`);
+      chosen.push(`[page ${p}]\n${useMistral ? mist : tess}`);
+      (useMistral ? fromMistral : fromTesseract).push(p);
+    }
+    text = chosen.join('\n\n');
+    method = `Mistral OCR (mistral-ocr-latest) of page images, pages ${fromMistral.join(',') || 'none'}${fromTesseract.length ? `; Tesseract where Mistral did not read the figure text, pages ${fromTesseract.join(',')}` : ''}; 28 Oct 2026`;
+  }
   writeFileSync(`${work}/${it.paperId}-${it.part}.supplement.txt`, text); // kept as a one-day run artifact for review, never committed
   console.log(`${paper.json.title} | Part ${it.part} | pages=${pages} read=${used.join(',') || 'none'} words=${words(text)}`);
   if (words(text) < 20) { console.log('  nothing to add'); continue; }
   if (!APPLY) continue;
   const put = await call('PUT', `/v1/admin/reading/reasoning/papers/${it.paperId}/source/${it.part}`, {
-    text, method: `Tesseract OCR of page images (pages ${used.join(',')}), 27 Oct 2026`,
+    text, method,
   });
   if (!put.ok) { failed = true; console.log(`  NOT STORED: HTTP ${put.status} ${put.json?.code ?? ''} ${(put.json?.message ?? put.text).slice(0, 160)}`); }
   else console.log(`  stored: ${put.json.charactersBefore} -> ${put.json.charactersAfter} characters`);

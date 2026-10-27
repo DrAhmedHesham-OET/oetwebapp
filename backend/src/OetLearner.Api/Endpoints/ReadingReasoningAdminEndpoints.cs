@@ -11,6 +11,7 @@ namespace OetLearner.Api.Endpoints;
 ///   POST /v1/admin/reading/reasoning/regenerate   — supersede the current rows of a paper or a question; the ai-worker generates them again
 ///   PUT  /v1/admin/reading/reasoning/questions/{id} — an administrator writes or corrects the text (same checks unless overridden)
 ///   PUT  /v1/admin/reading/reasoning/papers/{paperId}/source/{part} — stores the text of page images the platform could not read, after the text it read (never replaces it)
+///   POST /v1/admin/reading/reasoning/papers/{paperId}/source/{part}/ocr — reads named pages of that PDF with the platform OCR (Mistral, one usage record per call) and returns them; stores nothing
 ///
 ///   GET  /v1/admin/reading/remark/status          — answers still marked wrong that equal an authored accepted answer, and the re-marks already done
 ///   POST /v1/admin/reading/remark/run             — re-marks the outstanding attempts now (the same controlled run the ai-worker does once after each start)
@@ -23,6 +24,8 @@ public static class ReadingReasoningAdminEndpoints
     public sealed record RegenerateBody(string? PaperId, string? QuestionId);
 
     public sealed record SupplementBody(string? Text, string? Method);
+
+    public sealed record OcrPagesBody(int[]? Pages);
 
     public sealed record EditBody(
         string SourceReference,
@@ -103,6 +106,21 @@ public static class ReadingReasoningAdminEndpoints
             return result.Saved
                 ? Results.Ok(new { saved = true, result.CharactersBefore, result.CharactersAfter })
                 : Results.BadRequest(new { code = result.Reason ?? "not_saved", message = result.Detail });
+        });
+
+        group.MapPost("/papers/{paperId}/source/{partCode}/ocr", async (
+            string paperId,
+            string partCode,
+            OcrPagesBody body,
+            IReadingReasoningService service,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            var adminId = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "admin";
+            var result = await service.ReadPagesWithOcrAsync(paperId, partCode, body.Pages ?? [], adminId, ct);
+            return result.Ok
+                ? Results.Ok(new { model = result.Model, documentPages = result.DocumentPages, pages = result.Pages })
+                : Results.BadRequest(new { code = result.Reason ?? "not_read", message = result.Detail });
         });
 
         var remark = app.MapGroup("/v1/admin/reading/remark");

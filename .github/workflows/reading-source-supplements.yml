@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'plan (read-only) | verify (read-only, second reading of each page) | apply'
+        description: 'plan | verify | mistral (read-only: the platform Mistral OCR reads the same pages and the two readings are compared) | apply (Tesseract) | mistral-apply (store the Mistral reading)'
         required: false
         default: 'plan'
       manifest:
@@ -45,11 +45,17 @@ jobs:
           MODE: ${{ github.event.inputs.mode }}
           MANIFEST: ${{ github.event.inputs.manifest }}
         run: |
-          if [ "$MODE" = "apply" ]; then node scripts/reading/apply-source-supplements.mjs --apply; elif [ "$MODE" = "verify" ]; then node scripts/reading/apply-source-supplements.mjs --verify; else node scripts/reading/apply-source-supplements.mjs; fi
+          case "$MODE" in
+            apply) node scripts/reading/apply-source-supplements.mjs --apply ;;
+            verify) node scripts/reading/apply-source-supplements.mjs --verify ;;
+            mistral) node scripts/reading/apply-source-supplements.mjs --mistral ;;
+            mistral-apply) node scripts/reading/apply-source-supplements.mjs --mistral --apply ;;
+            *) node scripts/reading/apply-source-supplements.mjs ;;
+          esac
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: reading-source-supplements
-          path: supplement-work/*.supplement.txt
+          path: supplement-work/*.txt
           retention-days: 1

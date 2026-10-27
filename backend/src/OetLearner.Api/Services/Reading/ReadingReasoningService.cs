@@ -128,6 +128,11 @@ public sealed record ReadingReasoningEditResult(bool Saved, string? Reason, stri
 
 public sealed record ReadingReasoningSupplementResult(bool Saved, string? Reason, string? Detail, int CharactersBefore, int CharactersAfter);
 
+public sealed record ReadingReasoningPageText(int Page, string Text);
+
+public sealed record ReadingReasoningPagesResult(
+    bool Ok, string? Reason, string? Detail, string Model, int DocumentPages, IReadOnlyList<ReadingReasoningPageText> Pages);
+
 public interface IReadingReasoningService
 {
     Task<ReadingReasoningRunReport> RunAsync(ReadingReasoningRunOptions options, CancellationToken ct);
@@ -147,6 +152,15 @@ public interface IReadingReasoningService
     /// </summary>
     Task<ReadingReasoningSupplementResult> SaveSourceSupplementAsync(
         string paperId, string partCode, string supplement, string method, string adminId, CancellationToken ct);
+
+    /// <summary>
+    /// Reads the named pages of a part's question-paper PDF with the platform's OCR (Mistral <c>mistral-ocr-latest</c>, through
+    /// <see cref="Ai.IOcrService"/>, one usage record per provider call; a stored reading of identical bytes is reused) and returns
+    /// each page's text. Nothing is stored: the caller compares the reading and stores it with
+    /// <see cref="SaveSourceSupplementAsync"/>.
+    /// </summary>
+    Task<ReadingReasoningPagesResult> ReadPagesWithOcrAsync(
+        string paperId, string partCode, IReadOnlyList<int> pages, string adminId, CancellationToken ct);
 }
 
 public sealed class ReadingReasoningService(
@@ -1429,6 +1443,57 @@ public sealed class ReadingReasoningService(
         });
         await db.SaveChangesAsync(ct);
         return new ReadingReasoningSupplementResult(true, null, null, current.Length, combined.Length);
+    }
+
+    public async Task<ReadingReasoningPagesResult> ReadPagesWithOcrAsync(
+        string paperId, string partCode, IReadOnlyList<int> pages, string adminId, CancellationToken ct)
+    {
+        var none = Array.Empty<ReadingReasoningPageText>();
+        var code = (partCode ?? string.Empty).Trim().ToUpperInvariant();
+        if (code is not ("A" or "B" or "C"))
+            return new ReadingReasoningPagesResult(false, "part_invalid", "The part must be A, B or C.", string.Empty, 0, none);
+        var wanted = (pages ?? []).Where(p => p > 0).Distinct().OrderBy(p => p).ToList();
+        if (wanted.Count is 0 or > 40)
+            return new ReadingReasoningPagesResult(false, "pages_invalid", "Name between 1 and 40 pages.", string.Empty, 0, none);
+
+        var storagePath = await db.ContentPaperAssets.AsNoTracking()
+            .Where(a => a.PaperId == paperId && a.Role == PaperAssetRole.QuestionPaper && a.IsPrimary && a.Part == code && a.MediaAsset != null)
+            .Select(a => a.MediaAsset!.StoragePath)
+            .FirstOrDefaultAsync(ct);
+        if (string.IsNullOrWhiteSpace(storagePath))
+            return new ReadingReasoningPagesResult(false, "asset_not_found", "No question-paper PDF is attached to that part.", string.Empty, 0, none);
+
+        byte[] bytes;
+        await using (var stream = await storage.OpenReadAsync(storagePath, ct))
+        using (var ms = new MemoryStream())
+        {
+            await stream.CopyToAsync(ms, ct);
+            bytes = ms.ToArray();
+        }
+
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var ocr = scope.ServiceProvider.GetRequiredService<Ai.IOcrService>();
+            // Platform content: a stored reading of the same bytes is reused, a new one is stored. The usage row names the admin.
+            var read = await ocr.OcrToPagesAsync(
+                bytes, "application/pdf", AiFeatureCodes.OcrContentPdfFallback, adminId,
+                uniqueOperation: true, ct, allowResultCache: true, bypassResultCache: false);
+            var result = wanted
+                .Where(p => p <= read.Pages.Count)
+                .Select(p => new ReadingReasoningPageText(p, (read.Pages[p - 1] ?? string.Empty).Trim()))
+                .ToList();
+            return new ReadingReasoningPagesResult(true, null, null, read.Model, read.Pages.Count, result);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "{Event} paper={PaperId} part={Part}", "reading.reasoning.ocr_pages_failed", paperId, code);
+            return new ReadingReasoningPagesResult(false, "ocr_failed", ex.Message.Length > 300 ? ex.Message[..300] : ex.Message, string.Empty, 0, none);
+        }
     }
 
     private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
