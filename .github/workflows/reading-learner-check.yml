@@ -11,6 +11,10 @@ on:
       papers:
         description: 'comma-separated Reading paper ids to check'
         required: true
+      scenarios:
+        description: 'comma-separated: A,B,C,FULL (a full exam uses one Reading test credit)'
+        required: false
+        default: 'A,B,C'
 
 permissions:
   contents: read
@@ -37,4 +41,5 @@ jobs:
           OET_CI_LEARNER_EMAIL: ${{ secrets.OET_CI_LEARNER_EMAIL }}
           OET_CI_LEARNER_PASSWORD: ${{ secrets.OET_CI_LEARNER_PASSWORD }}
           PAPERS: ${{ github.event.inputs.papers }}
+          SCENARIOS: ${{ github.event.inputs.scenarios }}
         run: node scripts/reading/learner-reading-check.mjs

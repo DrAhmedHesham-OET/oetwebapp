@@ -42,18 +42,26 @@ for (const paperId of papers) {
   const title = (await admin('GET', `/v1/admin/papers/${paperId}`)).json?.title ?? paperId;
   console.log(`\n=== ${title} (${paperId}) ===`);
 
-  for (const scenario of ['A', 'B', 'C', 'FULL']) {
+  for (const scenario of (process.env.SCENARIOS || 'A,B,C,FULL').split(',').map((x) => x.trim()).filter(Boolean)) {
     const parts = scenario === 'FULL' ? ['A', 'B', 'C'] : [scenario];
     const questions = parts.flatMap((p) => byPart[p] ?? []);
     console.log(`- ${scenario === 'FULL' ? 'Full exam' : `Part ${scenario} only`} (${questions.length} questions)`);
     const start = scenario === 'FULL'
       ? await learner('POST', `/v1/reading-papers/papers/${paperId}/attempts`)
-      : await learner('POST', `/v1/reading-papers/papers/${paperId}/practice/parts/${scenario}?untimed=true`);
+      : await learner('POST', `/v1/reading-papers/papers/${paperId}/practice/parts/${scenario}`);
     if (!start.ok) { check(false, 'attempt started', `HTTP ${start.status} ${start.json?.code ?? ''} ${(start.json?.message ?? start.text).slice(0, 140)}`); continue; }
     const attemptId = start.json.attemptId ?? start.json.AttemptId;
     const expected = new Map();
     let n = 0;
+    let locked = scenario !== 'FULL';
     for (const q of questions) {
+      if (!locked && !(byPart.A ?? []).includes(q)) {
+        // A full exam opens Parts B and C only after Part A is locked (and the break resumed).
+        const lock = await learner('POST', `/v1/reading-papers/attempts/${attemptId}/part-a/lock`);
+        if (lock.ok) await learner('POST', `/v1/reading-papers/attempts/${attemptId}/break/resume`);
+        else console.log(`  part A lock HTTP ${lock.status} ${lock.json?.code ?? ''}`);
+        locked = true;
+      }
       const key = JSON.parse(q.correctAnswerJson);
       const mode = n % 3; n++;
       if (mode === 2) { expected.set(q.id, 'unanswered'); continue; }
@@ -64,10 +72,6 @@ for (const paperId of papers) {
       if (!put.ok && put.status !== 204) { check(false, `answer saved (${q.id.slice(0, 6)})`, `HTTP ${put.status} ${put.json?.code ?? ''}`); }
       expected.set(q.id, mode === 0 ? 'correct' : 'incorrect');
       await sleep(250);
-    }
-    if (scenario === 'FULL') {
-      const lock = await learner('POST', `/v1/reading-papers/attempts/${attemptId}/part-a/lock`);
-      if (lock.ok) await learner('POST', `/v1/reading-papers/attempts/${attemptId}/break/resume`);
     }
     const submit = await learner('POST', `/v1/reading-papers/attempts/${attemptId}/submit`);
     if (!submit.ok) { check(false, 'submitted', `HTTP ${submit.status} ${submit.json?.code ?? ''} ${(submit.json?.message ?? submit.text).slice(0, 140)}`); continue; }
