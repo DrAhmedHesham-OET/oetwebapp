@@ -47,8 +47,8 @@ for (const paperId of papers) {
     const questions = parts.flatMap((p) => byPart[p] ?? []);
     console.log(`- ${scenario === 'FULL' ? 'Full exam' : `Part ${scenario} only`} (${questions.length} questions)`);
     const start = scenario === 'FULL'
-      ? await learner('POST', `/v1/reading/papers/${paperId}/attempts`)
-      : await learner('POST', `/v1/reading/papers/${paperId}/practice/parts/${scenario}?untimed=true`);
+      ? await learner('POST', `/v1/reading-papers/papers/${paperId}/attempts`)
+      : await learner('POST', `/v1/reading-papers/papers/${paperId}/practice/parts/${scenario}?untimed=true`);
     if (!start.ok) { check(false, 'attempt started', `HTTP ${start.status} ${start.json?.code ?? ''} ${(start.json?.message ?? start.text).slice(0, 140)}`); continue; }
     const attemptId = start.json.attemptId ?? start.json.AttemptId;
     const expected = new Map();
@@ -60,18 +60,18 @@ for (const paperId of papers) {
       const letters = ['A', 'B', 'C', 'D'];
       const isLetter = typeof key === 'string' && /^[A-D]$/.test(key);
       const answer = mode === 0 ? key : isLetter ? letters.find((l) => l !== key) : 'zzz not an answer';
-      const put = await learner('PUT', `/v1/reading/attempts/${attemptId}/answers/${q.id}`, { userAnswerJson: JSON.stringify(answer), elapsedMs: 1500 });
+      const put = await learner('PUT', `/v1/reading-papers/attempts/${attemptId}/answers/${q.id}`, { userAnswerJson: JSON.stringify(answer), elapsedMs: 1500 });
       if (!put.ok && put.status !== 204) { check(false, `answer saved (${q.id.slice(0, 6)})`, `HTTP ${put.status} ${put.json?.code ?? ''}`); }
       expected.set(q.id, mode === 0 ? 'correct' : 'incorrect');
       await sleep(250);
     }
     if (scenario === 'FULL') {
-      const lock = await learner('POST', `/v1/reading/attempts/${attemptId}/part-a/lock`);
-      if (lock.ok) await learner('POST', `/v1/reading/attempts/${attemptId}/break/resume`);
+      const lock = await learner('POST', `/v1/reading-papers/attempts/${attemptId}/part-a/lock`);
+      if (lock.ok) await learner('POST', `/v1/reading-papers/attempts/${attemptId}/break/resume`);
     }
-    const submit = await learner('POST', `/v1/reading/attempts/${attemptId}/submit`);
+    const submit = await learner('POST', `/v1/reading-papers/attempts/${attemptId}/submit`);
     if (!submit.ok) { check(false, 'submitted', `HTTP ${submit.status} ${submit.json?.code ?? ''} ${(submit.json?.message ?? submit.text).slice(0, 140)}`); continue; }
-    const review = await learner('GET', `/v1/reading/attempts/${attemptId}/review`);
+    const review = await learner('GET', `/v1/reading-papers/attempts/${attemptId}/review`);
     if (!review.ok) { check(false, 'review loaded', `HTTP ${review.status}`); continue; }
     const r = review.json;
     const items = r.items ?? [];
