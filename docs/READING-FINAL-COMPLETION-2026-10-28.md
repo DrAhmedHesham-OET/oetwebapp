@@ -1,33 +1,35 @@
 # Reading final completion report (27-28 Oct 2026)
 
 Answer to the owner's "Final Reading Message" of 27 Oct 2026. Figures were read from production on 28 Oct 2026 (admin coverage report, `reading-held-dump`
-run of that day) or come from the GitHub Actions runs named below. **Nothing here was tested by CI** (owner directive 2026-10-06); the production checks
+run of that day, final snapshot after the approved changes) or come from the GitHub Actions runs named below. **Nothing here was tested by CI** (owner directive 2026-10-06); the production checks
 below are one-off manual dispatches. Companions: `docs/reading-reports/reading-key-decisions-for-approval-2026-10-28.csv` (key proposals),
 `docs/reading-reports/reading-held-final-2026-10-28.csv` (every question still held, with the reason and what it needs).
 
 ## 0. Verdict: NOT 100% complete
 
-**3,217 of 3,310 candidate-visible Reading questions now have a validated Source Evidence & Reasoning panel (was 3,089); 93 are still held.** None of the 93
-can be closed without a decision or a source document only the owner holds (section 7). No answer key was changed this round, no candidate mark moved.
+**3,243 of 3,310 candidate-visible Reading questions now have a validated Source Evidence & Reasoning panel (was 3,089 on 27 Oct); 67 are still held.** The owner
+approved the 16 key changes, 3 typed-key fixes and the question-text repairs on 28 Oct; they are applied and read back (section 9). What remains cannot be closed
+without a source document the platform does not hold, or one owner choice (section 7).
 
 ## 1. Source Evidence & Reasoning, before and after
 
 | Measure | 27 Oct start | 28 Oct end |
 | --- | --- | --- |
 | Candidate-visible published questions (79 papers) | 3,310 | 3,310 |
-| Validated panels | 3,089 | **3,217** |
-| Held | 221 | **93** |
+| Validated panels | 3,089 | **3,243** |
+| Held | 221 | **67** |
 | Missing (no row at all) | 0 | 0 |
 
 **The "42 questions without panels" are one paper: Reading Sample 1** (published but `CandidateVisible = false`, so it appears in the 3,352 published
 questions but in no candidate surface). The coverage report and the ai-worker only cover candidate-visible papers. If that paper is ever shown to
 candidates the worker writes its panels on its next pass; nothing was generated for a paper nobody can open.
 
-**How the 128 new panels were made (no paid chat API, no full-catalogue run):**
-- 56 reviewed panels written from the held drafts after reading each against its passage (the key stays: decision D-1). Typed answers the passage implies
+**How the 154 new panels were made (no paid chat API, no full-catalogue run):**
+- 58 reviewed panels written from the held drafts after reading each against its passage (the key stays: decision D-1). Typed answers the passage implies
   rather than states (a sum, a conversion, a unit) were saved with that one check named and overridden; every quotation check ran for real. Runs
   `40564547982`, `40588037351`, `40588329043`.
-- 72 written by the ai-worker on the Claude Max pool after the passage text of their part was recovered (below).
+- 96 written by the ai-worker on the Claude Max pool: after the passage text of their part was recovered (below), and again for the 25 questions whose key or text
+  was corrected on 28 Oct (section 9).
 
 ## 2. Missing passages, recovered from the originals
 
@@ -56,10 +58,10 @@ Mistral reading. No override remains on those panels.
 
 - **All previously approved corrections are still applied:** the six manifests (Atlas keys 26 Oct, Nova 23 keys, IRS 5/2, tutor rounds 1 and 2, the last three
   Nova keys) were re-checked read-only: `todo=0`, `bad=0`, 0 validation errors on every paper.
-- **No key was changed this round and no historical mark was changed or reduced.** Earlier re-marks stand as recorded in `READING-FINAL-PASS-FAIL-2026-10-26.md`
+- **Keys changed this round only on the owner's approval of 28 Oct (section 9).** Earlier re-marks stand as recorded in `READING-FINAL-PASS-FAIL-2026-10-26.md`
   (four rounds: +12, +12, +5, then the tutor round, net +1; each with requested/approved/completed audit events).
-- **New findings for your decision** (never applied; section 7): 16 questions where the passage supports another option than the stored key, 3 typed keys with a
-  typo, 1 stem/key question, and 9 questions whose stored stem or options were damaged at import. Full list with evidence in the two CSVs.
+- **Findings** (all now decided and applied except one, section 9): 16 questions where the passage supported another option than the stored key, 3 typed keys with a
+  typo, 1 stem/key question, and 9 questions whose stored stem or options were damaged at import. Evidence in `reading-key-decisions-for-approval-2026-10-28.csv`.
 
 ## 4. Materials and website consistency
 
@@ -88,39 +90,33 @@ Claude Max pool only for questions whose passage was newly recovered; nothing al
 
 ## 7. What still needs you (one list)
 
-**A. Approve or reject these key changes** (exact question, stored key, proposed key and passage evidence: `reading-key-decisions-for-approval-2026-10-28.csv`).
-A change is applied only on your yes, with the governed re-mark of anyone who answered it.
-Anna Hartford 1 Part C Q8 (B to C); Kaplan Part C Q22 (C to B); Nova 4 Part C Q15 (B to C) and Q16 (C to B, the pair looks swapped); Nova 7 Part C Q22 (C to B);
-Nova 16 Part C Q22 (A to C); VDRE 2 Part B Q2 (B to A); VDRE 9 Part C Q12 (A to D) and Q14 (B to D); VDRE 11 Part C Q13 (C to B); VDRE 12 Part C Q15 (A to D);
-VDRE 13 Part C Q15 (B to D); VDRE 17 Part C Q10 (D to C); VDRE 23 Part C Q10 (A to D) and Q17 (D to B); VDRE 24 Part C Q7 (A to C).
-**Yes or no, and which.**
+**A. Nova 5 Part C Q8: one word.** The stem as printed has no "not" and the passage supports A; the stored key D fits only "does NOT involve". Either add "not" to the stem
+and keep D, or change the key to A. Both change what a candidate sees, so it was not applied.
 
-**B. Typed-key typos (3) and one stem:** Nova 5 Part A Q15 key "11 mmols/lL" (passage: 11.1 mmol/L); VDRE 22 Part A Q12 key "Spelian zone" (passage:
-Spigelian zone); VDRE 5 Part A Q11 key "BCCA Consumption" (BCAA). **Nova 5 Part C Q8:** the stem as printed has no "not" and the passage supports A, while the key D
-fits only "does NOT involve": confirm which is intended.
+**B. Source documents the platform does not hold (59 questions), listed with question numbers in `reading-held-final-2026-10-28.csv`:** 12 questions have no answer
+anywhere in the part PDF or its page images and 47 more rely on a passage, table or figure the PDF does not show. The ones that matter most:
+**Anna Hartford 3 Part A page 3** (the NSW immunisation schedule table is a blank page in the platform PDF; Q10 still needs it), **Anna Hartford 2 Part A** (the Texts A-D
+booklet), **Atlas 19 Part A Q13 and Q20** (the sentences about lifelong treatment and dose adjustment are not on the original OET Online pages 385-391 either: the key
+may need a source), and the Very Difficult Reading Exams parts listed there. Four VDRE questions (Part A of VDRE 1 Q15 and VDRE 17 Q16, 17, 20) have no stem at all
+("Question 17"); across the catalogue 19 VDRE questions have a placeholder stem.
 
-**C. Restore damaged question text** (9): options or stems cut or swallowed at import (Nova 1 B5 and C21, Nova 8 B5, VDRE 2 C16, 5 B5, 8 C7, 11 B6, 16 C13, 20 C8). The
-original wording is in the CSV. Fixing it republishes those papers (unpublish, edit, publish) and rewrites their panels: **yes or no.**
-
-**D. Source documents the platform does not hold** (12 questions with no answer anywhere in the part PDF or its page images, 47 more whose passage is not in it):
-the original of the part named, in `reading-held-final-2026-10-28.csv`. The ones that matter most: **Anna Hartford 3 Part A page 3** (the NSW immunisation
-schedule table is a blank page in the platform PDF), **Anna Hartford 2 Part A** (Texts A-D booklet), **Atlas 19 Part A Q13 and Q20** (the sentences about lifelong
-treatment and dose adjustment are not on the original OET Online pages 385-391 either: the key may need a source), and the Very Difficult Reading Exams parts
-listed there. Across the catalogue 19 VDRE questions have no stem text at all ("Question 17"; Part A of VDRE 1, 9, 13, 14, 17, 21 and Part C of VDRE 9 and 14); 4 of them are among the held.
+**C. Three arguable items kept held** because a second reading disagrees and the passage does not settle it: Anna Hartford 2 Part B Q6 (flow chart), VDRE 25 Part B Q6
+(gentamicin table image), VDRE 8 Part C Q7 (option B reads "White membrane" in the original; the passage says the clear membrane).
 
 ## 8. Final PASS / FAIL
 
 | Component | Result |
 | --- | --- |
-| Source Evidence & Reasoning, candidate-visible catalogue | **FAIL (93 of 3,310 still held)**; 3,217 validated |
+| Source Evidence & Reasoning, candidate-visible catalogue | **FAIL (67 of 3,310 still held)**; 3,243 validated |
 | Overrides on the 66 Atlas 16-18 panels | **PASS** (0 overrides left; strict re-save) |
-| Passage recovery from original pages | **PASS** for everything the platform holds; **FAIL** where the document is missing (section 7D) |
+| Passage recovery from original pages | **PASS** for everything the platform holds; **FAIL** where the document is missing (section 7B) |
 | Previously approved keys still applied | **PASS** (six manifests, 0 drift) |
-| New key conflicts | **OPEN** (16 proposals await your decision; none applied) |
-| Downloadable Materials = website keys | **PASS** (no key changed since the last rebuild) |
-| Part A / B / C learner journey (Atlas 16, 17) | **PASS** |
+| New key conflicts | **PASS: all 16 approved and applied**, read back; 3 typed keys fixed; 1 stem/key question open (section 7A) |
+| Damaged question text | **PASS** (8 repaired and read back; 1 item needed no repair) |
+| Downloadable Materials = website keys | **PASS for Atlas 11-26** (no Atlas 11-26 key changed in 28 Oct); the Nova / VDRE / Anna Hartford keys changed on 28 Oct have no Materials key file |
+| Part A / B / C learner journey (Atlas 16, 17) | **PASS** (run before the 28 Oct changes) |
 | Full exam journey | **PASS** for scope, counts, assets, panels; B/C answer grading in a full exam **not re-exercised** |
-| Historical attempts and re-marking | **PASS** (unchanged; no mark reduced this round) |
+| Historical attempts and re-marking | **PASS**: 7 governed re-marks on 28 Oct, 4 gains and 3 losses (net +1), all audited |
 | Mobile and desktop presentation | **Not verified** (owner QA) |
 | Hidden paper Reading Sample 1 (42 questions) | Out of scope until it is made candidate-visible |
 
@@ -138,7 +134,7 @@ On the owner's "Approve all" the 16 key changes, the 3 typed-key fixes and the q
 | 8 question-text repairs | **Applied and read back** (run `40591081485`): Nova 1 Part B Q5 and Part C Q21, Nova 8 Part B Q5, VDRE 2 Part C Q16, VDRE 5 Part B Q5, VDRE 11 Part B Q6, VDRE 16 Part C Q13, VDRE 20 Part C Q2 restored to the wording printed in the part PDF; keys unchanged, so no mark could change. The ninth item on the sheet, VDRE 8 Part C Q7, is not damaged: option B really reads "White membrane" in the original, so nothing was repaired. |
 | Not applied | **Nova 5 Part C Q8** (the stem has no "not": either add "not" to the stem and keep D, or change the key to A). The approval did not say which, and both change what a candidate sees; it needs one word from the owner. |
 
-The questions whose key or text changed have a new fingerprint, so their old panels stop being served and the ai-worker writes new ones on its next pass
-(Claude Max pool, no paid API). Until then those questions show no panel, which is the honest state for a changed key.
+The 27 questions whose key or text changed had their old panels withdrawn and the ai-worker wrote new ones (Claude Max pool, no paid API): 25 validated on its own, VDRE 9 Part C Q14 (unreadable reply)
+was written by hand against the new key D, and VDRE 20 Part C Q8 (key C kept) was re-saved from its draft. Nothing is pending.
 
-Do not read this as "Reading is 100%": 93 questions remain unresolved for the reasons above.
+Do not read this as "Reading is 100%": 67 questions remain unresolved for the reasons above.
