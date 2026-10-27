@@ -124,4 +124,21 @@ listed there. Across the catalogue 19 VDRE questions have no stem text at all ("
 | Mobile and desktop presentation | **Not verified** (owner QA) |
 | Hidden paper Reading Sample 1 (42 questions) | Out of scope until it is made candidate-visible |
 
+## 9. Owner approval of 28 Oct 2026: applied
+
+On the owner's "Approve all" the 16 key changes, the 3 typed-key fixes and the question-text repairs were applied through the existing governed paths
+(plan first: 0 drift, 0 validation errors). Manifests: `scripts/reading/approved-corrections-owner-2026-10-28.json` (stores every old key) and
+`scripts/reading/question-text-repairs-2026-10-28.json` (stores every old stem and option list). Both are reversible from those files.
+
+| Item | Result |
+| --- | --- |
+| 16 key changes | **Applied and read back** (run `40590853465`): Anna Hartford 1 C8 B to C; Kaplan C22 C to B; Nova 4 C15 B to C and C16 C to B; Nova 7 C22 C to B; Nova 16 C22 A to C; VDRE 2 B2 B to A; VDRE 9 C12 A to D and C14 B to D; VDRE 11 C13 C to B; VDRE 12 C15 A to D; VDRE 13 C15 B to D; VDRE 17 C10 D to C; VDRE 23 C10 A to D and C17 D to B; VDRE 24 C7 A to C. |
+| 3 typed keys | **Applied**: Nova 5 A15 "11.1 mmol/L" (accepted "11.1mmol/L"); VDRE 22 A12 "Spigelian zone" (old form still accepted); VDRE 5 A11 "BCAA consumption" (old form still accepted). |
+| Historical marks | Only 7 recorded answers were affected (the other 12 corrected questions had never been answered). 7 governed re-mark jobs, each with requested / approved / completed audit events: **4 candidates gained a mark and 3 lost a mark, net +1** (Nova 4 C15: one gain, a Part C practice 5 to 6 of 16; Kaplan C22: two gains and two losses, the two full-test attempts moving 27 to 28 raw, scaled 315 to 327, and 17 to 16 raw, scaled 198 to 187, and the two Part C practices 7 to 8 and 10 to 9 of 16; Anna Hartford 1 C8: one gain 1 to 2 and one loss 5 to 4 of 16, both Part C practices). The variant re-mark found nothing further. |
+| 8 question-text repairs | **Applied and read back** (run `40591081485`): Nova 1 Part B Q5 and Part C Q21, Nova 8 Part B Q5, VDRE 2 Part C Q16, VDRE 5 Part B Q5, VDRE 11 Part B Q6, VDRE 16 Part C Q13, VDRE 20 Part C Q2 restored to the wording printed in the part PDF; keys unchanged, so no mark could change. The ninth item on the sheet, VDRE 8 Part C Q7, is not damaged: option B really reads "White membrane" in the original, so nothing was repaired. |
+| Not applied | **Nova 5 Part C Q8** (the stem has no "not": either add "not" to the stem and keep D, or change the key to A). The approval did not say which, and both change what a candidate sees; it needs one word from the owner. |
+
+The questions whose key or text changed have a new fingerprint, so their old panels stop being served and the ai-worker writes new ones on its next pass
+(Claude Max pool, no paid API). Until then those questions show no panel, which is the honest state for a changed key.
+
 Do not read this as "Reading is 100%": 93 questions remain unresolved for the reasons above.

@@ -1,0 +1,34 @@
+{
+ "generated": "2026-10-28",
+ "note": "VDRE 9 Part C Q14 (new key D, hand-written because the generated reply was unreadable) and VDRE 20 Part C Q8 (kept key C; the draft is re-saved after the option text was restored).",
+ "items": [
+  {
+   "paper": "Very Difficult Reading Exams 09",
+   "number": 14,
+   "paperId": "4e053e578d674d23bedbb9d0b21eebbd",
+   "questionId": "3dd98f72454941c39cc271e448d0b401",
+   "part": "C",
+   "expectedKey": "\"D\"",
+   "sourceReference": "Text 1 (yellow fever), the paragraph on treatment",
+   "sourceEvidence": "treatment consists primarily of supportive care in a hospital. This includes providing fluids and oxygen, maintaining adequate blood pressure, replacing blood loss, providing dialysis for kidney failure, and treating any other infections that develop.",
+   "meaning": "Supportive hospital care is the main treatment because no antiviral medicine has been shown to help. The writer lists what it covers: fluids and oxygen, blood pressure, replacing blood loss, dialysis for kidney failure and treating other infections.",
+   "whyCorrect": "The sentence after 'supportive care in a hospital' lists its components. 'Maintaining adequate blood pressure' is the blood-pressure item and 'providing dialysis for kidney failure' is the dialysis item, so both options B and C are stated. Option D names B and C together, which is exactly what the list contains.",
+   "whyNotOthers": "Option A, a free medical check-up, is not mentioned: the list names specific treatments and nothing in it is described as free. Options B and C are each true but incomplete on their own, because the passage names both.",
+   "overrideOn": []
+  },
+  {
+   "paper": "Very Difficult Reading Exams 20",
+   "number": 8,
+   "paperId": "98d9acfbfdff4c0d9b51d469f15ce7d9",
+   "questionId": "a449b787015c4d5ab82646b9a2e67fad",
+   "part": "C",
+   "expectedKey": "\"C\"",
+   "sourceReference": "Text 1, paragraph 2",
+   "sourceEvidence": "Zika is spread to people primarily through the bite of an infected aedes species mosquito (aedes aegypti and aedes albopictus). A pregnant woman can pass Zika to her fetus during pregnancy or around the time of birth. Also, a person with Zika can pass it to his or her sexual partners.",
+   "meaning": "The paragraph sets out the routes by which a person can catch Zika: a mosquito bite, passage from a pregnant woman to her fetus, and sexual contact with an infected partner.",
+   "whyCorrect": "The question asks what the paragraph indicates, and every sentence in it names a way the virus reaches a new person. That is what 'How do people get infected with Zika?' describes. The paragraph says nothing about symptoms or outcomes, so the topic is how infection happens.",
+   "whyNotOthers": "'A & C' is tempting because the pregnancy and sexual-partner routes are person-to-person. However, the paragraph opens with the mosquito bite, which is not spread from person to person, so 'How does Zika spread from person to person' covers only part of the paragraph and the combined option is too narrow.",
+   "overrideOn": []
+  }
+ ]
+}
