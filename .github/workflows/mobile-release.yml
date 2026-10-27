@@ -461,7 +461,7 @@ jobs:
             -allowProvisioningUpdates \
             -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID_IOS}.p8" \
             -authenticationKeyID "$ASC_KEY_ID_IOS" \
-            -authenticationKeyIssuer "$ASC_ISSUER_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CODE_SIGN_STYLE=Automatic
 
@@ -507,7 +507,7 @@ jobs:
             -allowProvisioningUpdates \
             -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID_IOS}.p8" \
             -authenticationKeyID "$ASC_KEY_ID_IOS" \
-            -authenticationKeyIssuer "$ASC_ISSUER_ID"
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
 
       # Inspects the exported IPA itself. The artifact is what the App Store and
       # the device act on, and Xcode resolves the deployment target, device
@@ -519,6 +519,14 @@ jobs:
           node scripts/apple/assert-ios-ipa.mjs \
             --root "$RUNNER_TEMP/ipa" \
             --require-signature
+
+      # The artifact is kept first so a rejected TestFlight upload never loses a built IPA.
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-release-ipa-${{ inputs.version }}
+          path: ${{ runner.temp }}/ipa/*.ipa
+          retention-days: 90
 
       # Handover 4A/4E: production iOS updates are distributed through the
       # App Store, so the signed IPA goes straight to TestFlight. The raw
@@ -533,12 +541,6 @@ jobs:
           test -n "$ipa" && test -s "$ipa"
           xcrun altool --upload-app --type ios -f "$ipa" \
             --apiKey "$ASC_KEY_ID_IOS" --apiIssuer "$ASC_ISSUER_ID"
-      - name: Upload IPA
-        uses: actions/upload-artifact@v4
-        with:
-          name: ios-release-ipa-${{ inputs.version }}
-          path: ${{ runner.temp }}/ipa/*.ipa
-          retention-days: 90
 
   publish-ios:
     name: Publish signed iOS release (internal VPS copy)
