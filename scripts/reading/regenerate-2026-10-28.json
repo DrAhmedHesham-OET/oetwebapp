@@ -1,0 +1,134 @@
+{
+ "generated": "2026-10-28",
+ "note": "Held questions whose passage text was recovered from page images (or whose answer is now found in the stored text): their held rows are closed so the ai-worker writes them again on the Claude Max pool (no paid API).",
+ "items": [
+  {
+   "questionId": "d4d49d8dd36e4e2188d3fd7bc2fdeca3",
+   "label": "Anna Hartford 1 \u2014 Cigarette Sm C10"
+  },
+  {
+   "questionId": "05f73ba110a2478ca35f1dc43ab48b66",
+   "label": "Anna Hartford 2 \u2014 Vision Impai A5"
+  },
+  {
+   "questionId": "41d8bbb751dd494ebbe67902c1c03436",
+   "label": "Anna Hartford 2 \u2014 Vision Impai A9"
+  },
+  {
+   "questionId": "a5cbe764a68d4470bda068b0aef9d9e8",
+   "label": "Anna Hartford 2 \u2014 Vision Impai A18"
+  },
+  {
+   "questionId": "797a405109b641b3a59a47c10b9d3119",
+   "label": "Anna Hartford 2 \u2014 Vision Impai A20"
+  },
+  {
+   "questionId": "7d6af00b74e1479bb14445239d230e43",
+   "label": "Anna Hartford 2 \u2014 Vision Impai B1"
+  },
+  {
+   "questionId": "0ccb5255d8bd474080f20d8d5c47aba0",
+   "label": "Anna Hartford 2 \u2014 Vision Impai B6"
+  },
+  {
+   "questionId": "4448a5299fd14bfd8250c9796ca8da38",
+   "label": "Anna Hartford 3 \u2014 Vaccines and A7"
+  },
+  {
+   "questionId": "edc240d6fe364f86bbb2c31499ac337f",
+   "label": "Anna Hartford 3 \u2014 Vaccines and A8"
+  },
+  {
+   "questionId": "e1d83b2196fd46b898a7d89bae5f3b32",
+   "label": "Anna Hartford 3 \u2014 Vaccines and A10"
+  },
+  {
+   "questionId": "ff364e5d51854d19ac22c6714eb31b05",
+   "label": "Anna Hartford 3 \u2014 Vaccines and A13"
+  },
+  {
+   "questionId": "309e7ce317314a9f8b83dcffc83058ed",
+   "label": "Anna Hartford 3 \u2014 Vaccines and A16"
+  },
+  {
+   "questionId": "166608d684314827bb7c5e9048bc13ac",
+   "label": "Atlas Practice Series 02 \u2014 Par A18"
+  },
+  {
+   "questionId": "40fd6a6d07354c238ef39e7231df936b",
+   "label": "Atlas Practice Series 02 \u2014 Par A19"
+  },
+  {
+   "questionId": "6a56fa747c1841789be08c03a61ee359",
+   "label": "Atlas Practice Series 18 \u2014 Sna A5"
+  },
+  {
+   "questionId": "7d968f796b65429b8bc111dcabfcb4ec",
+   "label": "Atlas Practice Series 18 \u2014 Sna A6"
+  },
+  {
+   "questionId": "98d0ebc65f4140ef94bd264b0ca686e7",
+   "label": "Atlas Practice Series 18 \u2014 Sna A11"
+  },
+  {
+   "questionId": "c8143b96c525491ea64396cf102f4449",
+   "label": "Atlas Practice Series 18 \u2014 Sna A16"
+  },
+  {
+   "questionId": "5384ce3f50974fe09c1c8da0c1d61eee",
+   "label": "Atlas Practice Series 18 \u2014 Sna A17"
+  },
+  {
+   "questionId": "0f9cc55ea8ce492d8b50e8400227c72c",
+   "label": "Atlas Practice Series 18 \u2014 Sna A19"
+  },
+  {
+   "questionId": "e2720ffacb784be0af6012f2e8e468af",
+   "label": "Atlas Practice Series 19 \u2014 Has A13"
+  },
+  {
+   "questionId": "edc29ab2322141229c0d43b457b1f9ca",
+   "label": "Atlas Practice Series 19 \u2014 Has A20"
+  },
+  {
+   "questionId": "7e0fda874adb4328bd87bebfb6dbb17d",
+   "label": "Very Difficult Reading Exams 0 A16"
+  },
+  {
+   "questionId": "57b549e25f444873a1f5efedfc32cfb5",
+   "label": "Very Difficult Reading Exams 0 A19"
+  },
+  {
+   "questionId": "fdde3c93a813437d96818158cb262a58",
+   "label": "Very Difficult Reading Exams 0 A20"
+  },
+  {
+   "questionId": "dd382e8edc49468f9e6d9bf5285a7381",
+   "label": "Very Difficult Reading Exams 0 A9"
+  },
+  {
+   "questionId": "4272c73f85d145af9ea332452ad9c192",
+   "label": "Very Difficult Reading Exams 0 A19"
+  },
+  {
+   "questionId": "61d8c5d1faf044a3a85b31fb667a4a17",
+   "label": "Very Difficult Reading Exams 1 A13"
+  },
+  {
+   "questionId": "75cd2f14abdc40578ff056e29d567713",
+   "label": "Very Difficult Reading Exams 1 A15"
+  },
+  {
+   "questionId": "dbca5dafab704204a880888852035c25",
+   "label": "Very Difficult Reading Exams 2 A11"
+  },
+  {
+   "questionId": "a31c80159dcf4b438ecaf5248877590c",
+   "label": "Very Difficult Reading Exams 2 A8"
+  },
+  {
+   "questionId": "b390d5cf3e604b4bb87ccea2692514b5",
+   "label": "Very Difficult Reading Exams 2 A17"
+  }
+ ]
+}

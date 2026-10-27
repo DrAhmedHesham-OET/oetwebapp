@@ -1,0 +1,44 @@
+name: reading-regenerate
+
+# Owner-approved (28 Oct 2026, final Reading completion): closes the held Source Evidence & Reasoning rows of named questions whose passage text was
+# recovered, so the ai-worker writes them again (Claude Max pool, no paid API, same checks). Manual dispatch only; calls no model itself.
+# Per AGENTS.md compute policy this runs here, never on the workstation or the VPS.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'plan (read-only) | apply'
+        required: false
+        default: 'plan'
+      manifest:
+        description: 'manifest file in scripts/reading'
+        required: false
+        default: 'regenerate-2026-10-28.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reading-regenerate
+  cancel-in-progress: false
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Close the held rows
+        env:
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+          MODE: ${{ github.event.inputs.mode }}
+          MANIFEST: ${{ github.event.inputs.manifest }}
+        run: |
+          if [ "$MODE" = "apply" ]; then node scripts/reading/regenerate-reading-panels.mjs --apply; else node scripts/reading/regenerate-reading-panels.mjs; fi
