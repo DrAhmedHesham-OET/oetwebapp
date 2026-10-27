@@ -1,0 +1,41 @@
+{
+ "generated": "2026-10-28",
+ "note": "Held parts of Anna Hartford and Atlas papers whose passage is still missing after the first read: every page is read (platform OCR, Tesseract alongside) because a figure was too faint for the first selection.",
+ "items": [
+  {
+   "paperId": "44e58008f91e4a14828696ec06f4d86d",
+   "part": "A",
+   "forceAll": true
+  },
+  {
+   "paperId": "5e4fc44714cc452e91c3f4428bc42194",
+   "part": "A",
+   "forceAll": true
+  },
+  {
+   "paperId": "8f78b84f54b649618ac7ecdd2ac2adba",
+   "part": "C",
+   "forceAll": true
+  },
+  {
+   "paperId": "c923296171034cae88c497c4939ee94f",
+   "part": "A",
+   "forceAll": true
+  },
+  {
+   "paperId": "c923296171034cae88c497c4939ee94f",
+   "part": "B",
+   "forceAll": true
+  },
+  {
+   "paperId": "dca80cd281f54e8cb0544e821141dbd6",
+   "part": "A",
+   "forceAll": true
+  },
+  {
+   "paperId": "e085f7ab3f0d48ecbdcd53028018810c",
+   "part": "A",
+   "forceAll": true
+  }
+ ]
+}

@@ -64,12 +64,13 @@ for (const it of items) {
     // Images on the page that are large enough to carry a passage, a table or a figure.
     const imgs = sh('pdfimages', ['-list', '-f', String(p), '-l', String(p), pdf]).split('\n').slice(2)
       .filter((l) => { const c = l.trim().split(/\s+/); return c.length > 5 && Number(c[3]) >= 150 && Number(c[4]) >= 100; }).length;
-    if (imgs === 0 && words(layer) >= 300) continue;
+    if (!it.forceAll && imgs === 0 && words(layer) >= 300) continue;
     const base = `${work}/${asset.mediaAssetId}-p${p}`;
     sh('pdftoppm', ['-f', String(p), '-l', String(p), '-r', '200', '-png', '-singlefile', pdf, base]);
     const ocr = sh('tesseract', [`${base}.png`, 'stdout', '--psm', '4']).trim();
-    // The page is added when reading its image gives clearly more words than its text layer.
-    if (words(ocr) > words(layer) + 25) {
+    // The page is added when reading its image gives clearly more words than its text layer (every page when the item says forceAll:
+    // a part whose held questions still lack their passage after the first read, where a figure was too faint for Tesseract to select it).
+    if (it.forceAll || words(ocr) > words(layer) + 25) {
       blocks.push(`[page ${p}]\n${ocr}`); used.push(p);
       if (VERIFY) {
         // A second, independent reading of the same page (higher resolution, single-block layout): any number or longer word the
