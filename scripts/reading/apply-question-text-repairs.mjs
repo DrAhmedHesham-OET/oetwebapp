@@ -51,7 +51,7 @@ for (const paperId of [...new Set(items.map((i) => i.paperId))]) {
   const todo = mine.filter((_, n) => states[n] === 'todo');
   if (states.some((s) => s !== 'todo' && s !== 'done') || errors > 0) { failed = true; console.log('  SKIP: text or key drifted, or the paper has validation errors; nothing changed here'); continue; }
   if (!APPLY || todo.length === 0) continue;
-  await api('POST', `/v1/admin/papers/${paperId}/unpublish`);
+  try { await api('POST', `/v1/admin/papers/${paperId}/unpublish`); } catch (e) { if (!/already in Draft/.test(e.message)) throw e; } // a half-finished earlier run left it in Draft
   try {
     for (const i of todo) await api('POST', `/v1/admin/papers/${paperId}/reading/questions`, i.payload);
   } finally {
