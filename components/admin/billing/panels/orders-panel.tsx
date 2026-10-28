@@ -44,6 +44,7 @@ import { Textarea } from '@/components/admin/ui/textarea';
 import { toast } from '@/components/ui/toaster';
 import { InlineAlert } from '@/components/ui/alert';
 import { cn } from '@/lib/utils';
+import { refreshAdminAlerts } from '@/hooks/use-admin-alerts';
 import {
   InvoiceEvidenceDrawer,
   type InvoiceEvidenceStatus,
@@ -135,10 +136,11 @@ type Decision =
 
 export default function AdminPaymentProofsPage() {
   const searchParams = useSearchParams();
-  const [tab, setTab] = useState<Tab>('proofs');
+  // The Admin Home alert links here with ?tab=fulfilment: open that tab on the first paint, not after an effect.
+  const [tab, setTab] = useState<Tab>(() => (searchParams.get('tab') === 'fulfilment' ? 'fulfilment' : 'proofs'));
   const [highlightId, setHighlightId] = useState<string | null>(null);
 
-  // Deep link: /admin/billing/manual-payments?tab=fulfilment&subscriptionId=... or ?tab=proofs&paymentId=...
+  // Deep link: /admin/billing/orders?view=orders&tab=fulfilment&subscriptionId=... or ?tab=proofs&paymentId=...
   useEffect(() => {
     const qpTab = searchParams.get('tab');
     if (qpTab === 'fulfilment' || qpTab === 'proofs') setTab(qpTab);
@@ -227,6 +229,7 @@ export default function AdminPaymentProofsPage() {
       await setManualPaymentStatus(row.id, status);
       toast.success(status === 'needs_review' ? 'Flagged as needs review.' : 'Moved back to pending.');
       await loadProofs();
+      refreshAdminAlerts();
     } catch (err: any) {
       toast.error(err?.userMessage ?? err?.message ?? 'Action failed.');
     }
@@ -237,6 +240,7 @@ export default function AdminPaymentProofsPage() {
       await reopenManualPayment(row.id);
       toast.success('Reopened — the proof is pending again.');
       await loadProofs();
+      refreshAdminAlerts();
     } catch (err: any) {
       toast.error(err?.userMessage ?? err?.message ?? 'Action failed.');
     }
@@ -283,6 +287,9 @@ export default function AdminPaymentProofsPage() {
     setSubmitting(true);
     try {
       await performDecision(active, submittedNotes);
+      // The Home alert, the Billing badge and the bell read the same server count: refresh them now so they
+      // clear (or drop by one) immediately instead of waiting for the next 30 s poll.
+      refreshAdminAlerts();
       setDecision(null);
       setNotes('');
     } catch (err: any) {

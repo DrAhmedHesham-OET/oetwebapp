@@ -3,6 +3,7 @@ using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiReporting;
+using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Placement.Engine;
 
 namespace OetLearner.Api.Services;
@@ -115,15 +116,13 @@ public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitor
         if (massPlaybackAccounts > 0)
             alerts.Add(new AdminAlertItemResponse("mass_playback", "warning", "Mass Playback Volume", $"{massPlaybackAccounts} account(s) started {massPlaybackThreshold}+ playback sessions in the last 24h", "/admin/security", now));
 
-        // Payment fulfilment queue — paid orders waiting for admin hand-over.
-        // Generated ONLY from successful payment records (Status=Pending + pending_manual/pending_verification),
-        // never from cart / draft scaffolds. Cart-only learners have Draft subscriptions which
-        // are excluded here by the Status filter. Count drives the dashboard alert and
-        // Billing Ops badge until the admin fulfills/verifies.
-        var pendingFulfilmentCount = await db.Subscriptions.AsNoTracking()
-            .Where(s => s.Status == SubscriptionStatus.Pending
-                && (s.FulfilmentStatus == FulfilmentStatuses.PendingManual
-                    || s.FulfilmentStatus == FulfilmentStatuses.PendingVerification))
+        // Payment fulfilment queue — paid orders waiting for admin hand-over. The count comes from the SAME query
+        // the Orders > Fulfilment queue lists (PendingFulfilmentQueue): only genuine paid orders (a completed
+        // gateway payment or an approved/paid proof), never cart / draft scaffolds and never unverified proofs
+        // (those have their own alert below). It drops as soon as the admin fulfils an order.
+        var pendingFulfilmentCount = await PendingFulfilmentQueue
+            .Query(db, now - PendingFulfilmentQueue.StaleProcessingClaimWindow)
+            .AsNoTracking()
             .CountAsync(ct);
         if (pendingFulfilmentCount > 0)
         {
@@ -132,7 +131,7 @@ public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitor
                 "warning",
                 "Pending Fulfilment",
                 $"{pendingFulfilmentCount} paid order(s) waiting for fulfilment",
-                "/admin/billing/manual-payments?tab=fulfilment",
+                "/admin/billing/orders?view=orders&tab=fulfilment",
                 now));
         }
 
@@ -147,7 +146,7 @@ public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitor
                 "info",
                 "Payment Proofs",
                 $"{pendingProofsCount} payment proof(s) pending review",
-                "/admin/billing/manual-payments?tab=proofs",
+                "/admin/billing/orders?view=orders&tab=proofs",
                 now));
         }
 

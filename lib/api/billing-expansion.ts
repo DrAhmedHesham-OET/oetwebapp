@@ -191,6 +191,55 @@ export function markSubscriptionFulfilled(subscriptionId: string, notes?: string
   );
 }
 
+// ── Existing-buyer access audit ──────────────────────────────────
+
+export interface PaidAccessIssueDto {
+  code: string;
+  detail: string;
+  /** True when the leftover is provably older than the package (safe to repair); false needs a person. */
+  repairable: boolean;
+  moduleKey?: string | null;
+}
+
+export interface PaidAccessAuditItemDto {
+  subscriptionId: string;
+  userId: string;
+  /** Masked (first letter and domain only): this page may be shared on screen. */
+  learnerEmail: string;
+  planCode: string;
+  fulfilmentStatus: string;
+  paymentEvidence: 'gateway' | 'proof' | string;
+  activatedAt: string;
+  issues: PaidAccessIssueDto[];
+}
+
+export interface PaidAccessAuditDto {
+  generatedAt: string;
+  verifiedPaidActive: number;
+  adminGrantedActive: number;
+  affected: number;
+  repairable: number;
+  items: PaidAccessAuditItemDto[];
+}
+
+export interface PaidAccessReconcileDto {
+  ranAt: string;
+  learnersRepaired: number;
+  switchesCleared: number;
+  leftForReview: number;
+  repairedUserIds: string[];
+}
+
+/** Read-only: active, verified-paid packages whose content is hidden by a leftover per-user switch or a broken plan link. */
+export function fetchPaidAccessAudit(): Promise<PaidAccessAuditDto> {
+  return apiClient.get<PaidAccessAuditDto>('/v1/admin/billing/access-audit/');
+}
+
+/** Removes only the leftover "off" switches that predate the package (audited, idempotent). Empty list = every affected learner. */
+export function reconcilePaidAccess(userIds: string[] = []): Promise<PaidAccessReconcileDto> {
+  return apiClient.post<PaidAccessReconcileDto>('/v1/admin/billing/access-audit/reconcile', { userIds });
+}
+
 /** Resolve (creating if missing) the Invoice for one exact subscription, so the
  * Payment Proofs / Pending Fulfilment queue can open the same Evidence / PDF views
  * Billing Ops' Invoices tab uses. `invoiceId` is `null` for a free order — there is

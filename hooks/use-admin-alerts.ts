@@ -18,6 +18,13 @@ export interface AdminAlertsState {
   alerts: AdminAlertItem[];
   /** Sum of the counts embedded in alert descriptions (orders + proofs). */
   totalAlertCount: number;
+  /** Paid orders waiting for the admin step (the Orders > Fulfilment queue). Proofs are NOT included. */
+  fulfilmentCount: number;
+  /** Where the fulfilment alert sends the admin (the server's own action route). */
+  fulfilmentRoute: string | null;
+  /** Payment proofs waiting for review (a separate queue from fulfilment). */
+  proofCount: number;
+  proofRoute: string | null;
 }
 
 export const ADMIN_FULFILMENT_ALERT_TYPES = ['pending_fulfilment', 'pending_payment_proofs'] as const;
@@ -77,7 +84,9 @@ function isAdminAlertItem(value: unknown): value is AdminAlertItem {
  * mutated) so useSyncExternalStore change detection stays trivial.
  * ──────────────────────────────────────────────────────────────────── */
 
-const IDLE_STATE: AdminAlertsState = { status: 'idle', alerts: [], totalAlertCount: 0 };
+const NO_COUNTS = { totalAlertCount: 0, fulfilmentCount: 0, fulfilmentRoute: null, proofCount: 0, proofRoute: null } as const;
+
+const IDLE_STATE: AdminAlertsState = { status: 'idle', alerts: [], ...NO_COUNTS };
 
 let state: AdminAlertsState = IDLE_STATE;
 const listeners = new Set<() => void>();
@@ -105,15 +114,33 @@ async function refresh(): Promise<void> {
       (sum, alert) => sum + parseCountFromDescription(alert.description),
       0,
     );
-    state = { status: 'ready', alerts: relevant, totalAlertCount };
+    const fulfilment = relevant.find((alert) => alert.alertType === 'pending_fulfilment');
+    const proofs = relevant.find((alert) => alert.alertType === 'pending_payment_proofs');
+    state = {
+      status: 'ready',
+      alerts: relevant,
+      totalAlertCount,
+      fulfilmentCount: fulfilment ? parseCountFromDescription(fulfilment.description) : 0,
+      fulfilmentRoute: fulfilment?.actionRoute ?? null,
+      proofCount: proofs ? parseCountFromDescription(proofs.description) : 0,
+      proofRoute: proofs?.actionRoute ?? null,
+    };
   } catch {
     // Silent degradation — the endpoint is admin-only (learners get 403) and
     // must NEVER break rendering. Matches FulfilmentAlertBanner's catch {}.
-    state = { status: 'error', alerts: [], totalAlertCount: 0 };
+    state = { status: 'error', alerts: [], ...NO_COUNTS };
   } finally {
     inflight = false;
     emit();
   }
+}
+
+/**
+ * Re-reads the alerts now (not at the next 30 s tick). Called after an admin fulfils, approves, rejects or
+ * waives an order so the Home alert, the Billing badge and the bell clear at once instead of looking stale.
+ */
+export function refreshAdminAlerts(): void {
+  void refresh();
 }
 
 function start() {

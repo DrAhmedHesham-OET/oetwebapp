@@ -129,8 +129,26 @@ public sealed class UserAccessAllocationService(
             folderIds,
             recallSetCodes,
             learner.AccessExpiresAt,
-            videoIds);
+            videoIds,
+            PackageModulesFor(visibleSubs, planMap, now).OrderBy(m => m, StringComparer.OrdinalIgnoreCase).ToList());
     }
+
+    /// <summary>
+    /// What the learner's current packages grant before any per-user switch (the editor shows this as the starting
+    /// state of the four module boxes, so an unchecked box means "the package does not include it", never merely
+    /// "no override stored"). Same eligibility as <c>EffectiveEntitlementResolver.TryResolveEffectivePackage</c>.
+    /// </summary>
+    private static IReadOnlySet<string> PackageModulesFor(
+        IEnumerable<Subscription> subscriptions,
+        IReadOnlyDictionary<string, BillingPlan> planMap,
+        DateTimeOffset now)
+        => UserModuleSwitches.GrantedBy(subscriptions
+            .Where(s => AccessGrantingStatuses.Contains(s.Status)
+                && SubscriptionStateMachine.IsWithinAccessWindow(s, now)
+                && !IsStandaloneAddonPlan(s.PlanId))
+            .Select(s => planMap.TryGetValue(s.PlanId, out var plan) ? plan : null)
+            .Where(plan => plan is not null && !ManualDeliveryPolicy.IsExternalOnly(plan))
+            .Select(plan => plan!.DashboardModulesJson));
 
     public async Task<UserAccessDto> GrantPackageAsync(
         string adminId, string adminName, string userId, AdminUserAccessPackageRequest request, CancellationToken ct)
@@ -755,23 +773,44 @@ public sealed class UserAccessAllocationService(
         if (request.Modules is not null)
         {
             var existing = await db.UserModuleOverrides.Where(o => o.UserId == userId).ToListAsync(ct);
+
+            // A switch is stored only when it DIFFERS from what the learner's packages grant: an unchanged box is
+            // "no override", never a stored on/off. Saving the editor (or a Quick Grant preset) therefore cannot turn a
+            // package's own modules off by accident, which used to leave paid learners with empty libraries.
+            var userSubscriptions = await db.Subscriptions.AsNoTracking()
+                .Where(s => s.UserId == userId)
+                .ToListAsync(ct);
+            var planKeys = userSubscriptions.Select(s => s.PlanId).Where(p => !string.IsNullOrWhiteSpace(p)).Distinct().ToList();
+            var packagePlans = await db.BillingPlans.AsNoTracking()
+                .Where(p => planKeys.Contains(p.Code) || planKeys.Contains(p.Id))
+                .ToListAsync(ct);
+            var packagePlanMap = new Dictionary<string, BillingPlan>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in packagePlans)
+            {
+                packagePlanMap.TryAdd(p.Code, p);
+                packagePlanMap.TryAdd(p.Id, p);
+            }
+            var packageModules = PackageModulesFor(userSubscriptions, packagePlanMap, now);
+            var requestedSwitches = request.Modules
+                .Where(m => !string.IsNullOrWhiteSpace(m.ModuleKey))
+                .GroupBy(m => m.ModuleKey.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Select(g => (ModuleKey: g.Key, g.Last().Enabled))
+                .Where(m => m.Enabled != packageModules.Contains(m.ModuleKey))
+                .ToList();
+
             accessChanges.AddRange(DescribeModuleChanges(
                 existing
                     .GroupBy(o => o.ModuleKey, StringComparer.OrdinalIgnoreCase)
                     .ToDictionary(g => g.Key, g => g.Last().Enabled, StringComparer.OrdinalIgnoreCase),
-                request.Modules
-                    .Where(m => !string.IsNullOrWhiteSpace(m.ModuleKey))
-                    .GroupBy(m => m.ModuleKey.Trim(), StringComparer.OrdinalIgnoreCase)
-                    .ToDictionary(g => g.Key, g => g.Last().Enabled, StringComparer.OrdinalIgnoreCase)));
+                requestedSwitches.ToDictionary(m => m.ModuleKey, m => m.Enabled, StringComparer.OrdinalIgnoreCase)));
             db.UserModuleOverrides.RemoveRange(existing);
-            foreach (var m in request.Modules)
+            foreach (var m in requestedSwitches)
             {
-                if (string.IsNullOrWhiteSpace(m.ModuleKey)) continue;
                 db.UserModuleOverrides.Add(new UserModuleOverride
                 {
                     Id = $"umo_{Guid.NewGuid():N}",
                     UserId = userId,
-                    ModuleKey = m.ModuleKey.Trim(),
+                    ModuleKey = m.ModuleKey,
                     Enabled = m.Enabled,
                     UpdatedAt = now,
                 });
@@ -1420,7 +1459,8 @@ public record UserAccessDto(
     IReadOnlyList<string> MaterialFolderIds,
     IReadOnlyList<string> RecallSetCodes,
     DateTimeOffset? AccessExpiresAt,
-    IReadOnlyList<string> VideoIds);
+    IReadOnlyList<string> VideoIds,
+    IReadOnlyList<string>? PackageModules = null);
 
 public record UserAccessSubscriptionDto(
     string Id,

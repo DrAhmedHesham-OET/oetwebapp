@@ -448,6 +448,21 @@ public sealed class ManualPaymentService : IManualPaymentService
         }
         subscription.ChangedAt = now;
 
+        // A package that is now usable grants the modules it includes: an old per-user "off" switch must not hide
+        // them (one fulfilment action grants the whole package). Audited, idempotent.
+        if (subscription.Status == SubscriptionStatus.Active)
+        {
+            await UserModuleSwitches.ClearStaleDenialsAsync(
+                _db,
+                row.UserId,
+                planVersion?.DashboardModulesJson ?? plan?.DashboardModulesJson,
+                "Payment approved",
+                adminId,
+                null,
+                now,
+                ct);
+        }
+
         var isPlanOrder = (plan is not null || planVersion is not null)
             && (!isVerifiedGatewayFulfilment
                 || string.Equals(existingTxn?.ProductType, "plan", StringComparison.OrdinalIgnoreCase));

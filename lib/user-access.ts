@@ -69,13 +69,20 @@ export interface UserAccess {
   videoIds: string[];
   recallSetCodes: string[];
   accessExpiresAt: string | null;
+  /**
+   * The modules the learner's current packages grant BEFORE any per-user switch (server-computed). A module box is
+   * checked because the package includes it; `moduleOverrides` holds only the exceptions an admin chose.
+   */
+  packageModules?: string[];
 }
 
 export function createEmptyUserAccess(): UserAccess {
   return {
     subscriptions: [],
     addOns: [],
-    moduleOverrides: MODULE_KEYS.map((moduleKey) => ({ moduleKey, enabled: false })),
+    // No stored switches: an unchecked box means "the package does not include it", never a stored "off".
+    moduleOverrides: [],
+    packageModules: [],
     materialFolderIds: [],
     videoIds: [],
     recallSetCodes: [],
@@ -83,8 +90,14 @@ export function createEmptyUserAccess(): UserAccess {
   };
 }
 
-export function isModuleEnabled(overrides: UserAccessModuleOverride[], moduleKey: ModuleKey): boolean {
-  return overrides.find((o) => o.moduleKey === moduleKey)?.enabled ?? false;
+/** Effective state of one module: an admin exception if there is one, otherwise what the package grants. */
+export function isModuleEnabled(
+  overrides: UserAccessModuleOverride[],
+  moduleKey: ModuleKey,
+  packageModules: readonly string[] = [],
+): boolean {
+  return overrides.find((o) => o.moduleKey === moduleKey)?.enabled
+    ?? packageModules.some((granted) => granted.toLowerCase() === moduleKey.toLowerCase());
 }
 
 /**

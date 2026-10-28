@@ -20,6 +20,7 @@ import { EmptyState } from '@/components/ui/empty-error';
 import { cn } from '@/lib/utils';
 import { fetchVideoLibraryHome, toggleVideoBookmark } from '@/lib/api/videos';
 import { analytics } from '@/lib/analytics';
+import { useRefreshWhenVisible } from '@/hooks/use-refresh-when-visible';
 import { VideoCard, videoHasProgress } from '@/components/videos/video-card';
 import { AppDownloadPromo } from '@/components/marketing/app-download-promo';
 import type { VideoLibraryHome, VideoSummary } from '@/lib/types/videos';
@@ -119,6 +120,18 @@ export default function VideoLibraryPage() {
   );
 
   const allVideos = useMemo(() => (home ? flattenVideos(home) : []), [home]);
+
+  // Quiet re-read (no skeleton, no error flash) when the app is reopened, and every 30 s while the library is empty:
+  // a package fulfilled while this page was open appears without signing in again.
+  const refreshQuietly = useCallback(() => {
+    void fetchVideoLibraryHome()
+      .then((data) => {
+        setHome(data);
+        setError(null);
+      })
+      .catch(() => undefined);
+  }, []);
+  useRefreshWhenVisible(refreshQuietly, !loading && allVideos.length === 0);
   const languageCounts = useMemo(
     () => ({
       en: allVideos.filter((video) => video.language === 'en').length,

@@ -11,6 +11,7 @@ import Link from 'next/link';
 import {
   AlertTriangle,
   ArrowRight,
+  BellRing,
   CreditCard,
   Inbox,
   Receipt,
@@ -146,6 +147,70 @@ function TrendLine({ label, values, tone }: { label: string; values: number[]; t
   );
 }
 
+const FULFILMENT_ROUTE = '/admin/billing/orders?view=orders&tab=fulfilment';
+const PROOFS_ROUTE = '/admin/billing/orders?view=orders&tab=proofs';
+
+/**
+ * The prominent, actionable alert for paid orders waiting on the admin: shown on Home whenever the live count
+ * is above zero, with a one-click link to the exact Orders > Fulfilment tab. The count is the server's own
+ * (PendingFulfilmentQueue, the same rows the queue lists); payment proofs still awaiting review are a separate,
+ * quieter line, never added to it. Clears as soon as the queue empties (the store re-reads right after each action).
+ */
+function PendingFulfilmentAlert({
+  fulfilmentCount,
+  fulfilmentRoute,
+  proofCount,
+  proofRoute,
+}: {
+  fulfilmentCount: number;
+  fulfilmentRoute: string | null;
+  proofCount: number;
+  proofRoute: string | null;
+}) {
+  if (fulfilmentCount <= 0 && proofCount <= 0) return null;
+  return (
+    <section aria-label="Billing action required" className="space-y-2">
+      {fulfilmentCount > 0 ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-col gap-3 rounded-xl border border-[var(--admin-warning)] bg-[var(--admin-warning-tint)] p-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-3">
+            <BellRing className="mt-0.5 h-5 w-5 shrink-0 text-[var(--admin-warning)]" aria-hidden="true" />
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--admin-warning)]">
+                Action required · Billing
+              </p>
+              <p className="text-base font-semibold text-admin-fg-strong">
+                {fulfilmentCount === 1
+                  ? '1 paid order awaiting fulfilment'
+                  : `${fulfilmentCount.toLocaleString()} paid orders awaiting fulfilment`}
+              </p>
+              <p className="mt-0.5 text-sm text-admin-fg-muted">
+                Payment received. {fulfilmentCount === 1 ? 'This order needs' : 'These orders need'} admin confirmation
+                before the candidate&apos;s access is activated.
+              </p>
+            </div>
+          </div>
+          <Button asChild variant="primary" size="sm" endIcon={<ArrowRight className="h-3.5 w-3.5" />}>
+            <Link href={fulfilmentRoute ?? FULFILMENT_ROUTE}>Review Pending Orders</Link>
+          </Button>
+        </div>
+      ) : null}
+      {proofCount > 0 ? (
+        <p className="text-sm text-admin-fg-muted">
+          {proofCount === 1 ? '1 payment proof is' : `${proofCount.toLocaleString()} payment proofs are`} waiting for
+          review.{' '}
+          <Link href={proofRoute ?? PROOFS_ROUTE} className="font-medium text-[var(--admin-primary)] underline underline-offset-2">
+            Review payment proofs
+          </Link>
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
 function DashboardContent({
   data: d,
   permissions,
@@ -153,7 +218,7 @@ function DashboardContent({
   data: AdminDashboardData;
   permissions: string[] | null | undefined;
 }) {
-  const { totalAlertCount } = useAdminAlerts();
+  const { status: alertStatus, fulfilmentCount, fulfilmentRoute, proofCount, proofRoute } = useAdminAlerts();
   const can = (...required: string[]) => hasPermission(permissions, ...required);
   const showReview = can(AdminPermission.ReviewOps);
   const showBilling = can(AdminPermission.BillingRead);
@@ -205,10 +270,10 @@ function DashboardContent({
       <KpiTile
         key="orders"
         label="Orders to fulfil"
-        value={totalAlertCount.toLocaleString()}
-        tone={totalAlertCount > 0 ? 'warning' : 'success'}
+        value={alertStatus === 'ready' ? fulfilmentCount.toLocaleString() : '—'}
+        tone={alertStatus !== 'ready' ? 'default' : fulfilmentCount > 0 ? 'warning' : 'success'}
         icon={<Receipt className="h-4 w-4" />}
-        href="/admin/billing/orders"
+        href={fulfilmentRoute ?? FULFILMENT_ROUTE}
       />,
       <KpiTile
         key="failedInvoices"
@@ -235,6 +300,15 @@ function DashboardContent({
 
   return (
     <div className="space-y-6">
+      {showBilling ? (
+        <PendingFulfilmentAlert
+          fulfilmentCount={fulfilmentCount}
+          fulfilmentRoute={fulfilmentRoute}
+          proofCount={proofCount}
+          proofRoute={proofRoute}
+        />
+      ) : null}
+
       {attention.length > 0 ? (
         <section aria-label="Needs attention" className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
           {attention}

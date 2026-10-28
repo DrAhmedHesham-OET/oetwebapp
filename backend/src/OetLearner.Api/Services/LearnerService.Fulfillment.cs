@@ -389,6 +389,19 @@ public partial class LearnerService : IOfflineOrderFulfilment
                 else
                 {
                     SubscriptionStateMachine.Transition(subscription, SubscriptionStatus.Active, "checkout_completed");
+
+                    // Automatic activation grants the whole package like Mark Fulfilled does: an old per-user "off"
+                    // switch must not hide a module the package includes. Audited, idempotent.
+                    await UserModuleSwitches.ClearStaleDenialsAsync(
+                        db,
+                        subscription.UserId,
+                        planVersion?.DashboardModulesJson
+                            ?? (await FindBillingPlanAsync(quote.PlanCode, ct))?.DashboardModulesJson,
+                        "Automatic activation",
+                        null,
+                        null,
+                        now,
+                        ct);
                 }
             }
         }

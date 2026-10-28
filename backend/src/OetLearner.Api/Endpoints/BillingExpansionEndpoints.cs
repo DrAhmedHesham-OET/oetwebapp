@@ -10,6 +10,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services;
 using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.Entitlements;
 using Microsoft.Extensions.Options;
 
 namespace OetLearner.Api.Endpoints;
@@ -26,7 +27,7 @@ public static class BillingExpansionEndpoints
     /// transient guard against two admins clicking at once — never a permanent state —
     /// and this window also self-heals rows stranded by a crashed/restarted request,
     /// which is how orders end up visibly stuck on "processing".</summary>
-    private static readonly TimeSpan StaleProcessingClaimWindow = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan StaleProcessingClaimWindow = PendingFulfilmentQueue.StaleProcessingClaimWindow;
 
     public static IEndpointRouteBuilder MapBillingExpansionEndpoints(this IEndpointRouteBuilder app)
     {
@@ -52,6 +53,18 @@ public static class BillingExpansionEndpoints
         adminFul.MapGet("/", ListPendingFulfilment).RequireAuthorization("AdminBillingRead");
         adminFul.MapPost("/subscriptions/{id}/mark-fulfilled", MarkSubscriptionFulfilled).WithAdminWrite("AdminBillingMarkPaidWrite");
         adminFul.MapPost("/subscriptions/{id}/ensure-invoice", EnsureSubscriptionInvoice).RequireAuthorization("AdminBillingRead");
+
+        // ── Admin: existing-buyer access audit (read-only) and its guarded repair ──
+        var adminAccessAudit = v1.MapGroup("/admin/billing/access-audit");
+        adminAccessAudit.MapGet("/", async (PaidAccessAuditService audit, CancellationToken ct)
+            => Results.Ok(await audit.AuditAsync(ct))).RequireAuthorization("AdminBillingRead");
+        adminAccessAudit.MapPost("/reconcile", async (
+            HttpContext http,
+            PaidAccessReconcileRequest? request,
+            PaidAccessAuditService audit,
+            CancellationToken ct)
+            => Results.Ok(await audit.ReconcileAsync(http.AdminId(), http.AdminName(), request?.UserIds, ct)))
+            .WithAdminWrite("AdminBillingMarkPaidWrite");
 
         // ── Admin: scholarships ────────────────────────────────────
         var adminSc = v1.MapGroup("/admin/billing/scholarships");
@@ -262,30 +275,13 @@ public static class BillingExpansionEndpoints
     /// </summary>
     private static async Task<Ok<List<PendingFulfilmentDto>>> ListPendingFulfilment(LearnerDbContext db, CancellationToken ct)
     {
-        var gatewayPaidSubscriptionIds =
-                from quote in db.BillingQuotes
-                join payment in db.PaymentTransactions on quote.Id equals payment.QuoteId
-                where quote.SubscriptionId != null && payment.Status == "completed"
-                select quote.SubscriptionId!;
-        var proofPaidSubscriptionIds = db.ManualPaymentRequests
-            .Where(proof => proof.AccessGrantedSubscriptionId != null
-                && (proof.Status == "paid" || proof.Status == "approved"))
-            .Select(proof => proof.AccessGrantedSubscriptionId!);
-        var paidSubscriptionIds = gatewayPaidSubscriptionIds
-            .Union(proofPaidSubscriptionIds);
-
         // Stale "processing" rows are included on purpose: a crashed/restarted
         // mark-fulfilled leaves the claim behind, and without this the order would
         // vanish from the queue (which only lists pending states) and stay stuck
         // forever. After the staleness window the claim can be taken over again.
+        // The same query feeds the Admin Home alert (AdminAlertService).
         var staleProcessingCutoff = DateTimeOffset.UtcNow - StaleProcessingClaimWindow;
-        var subscriptions = await db.Subscriptions
-            .Where(s => s.Status != SubscriptionStatus.Draft
-                && (s.FulfilmentStatus == FulfilmentStatuses.PendingManual
-                    || s.FulfilmentStatus == FulfilmentStatuses.PendingVerification
-                    || (s.FulfilmentStatus == FulfilmentStatuses.Processing
-                        && s.ChangedAt <= staleProcessingCutoff))
-                && paidSubscriptionIds.Contains(s.Id))
+        var subscriptions = await PendingFulfilmentQueue.Query(db, staleProcessingCutoff)
             .OrderBy(s => s.ChangedAt)
             .Take(200)
             .ToListAsync(ct);
@@ -411,6 +407,7 @@ public static class BillingExpansionEndpoints
         IAiPackageCreditService? aiPackageCredits,
         IManualPaymentService manualPayments,
         LearnerService learnerService,
+        IEffectiveEntitlementResolver entitlements,
         CancellationToken ct)
     {
         await using var transaction = db.Database.IsRelational()
@@ -553,6 +550,21 @@ public static class BillingExpansionEndpoints
         {
             user.CurrentPlanId = targetPlanCode;
             user.AdoptPrimaryPlanWhenNone(targetPlanCode);
+        }
+
+        // One fulfilment action grants the whole package: an old per-user "off" switch (left by an earlier admin
+        // edit or preset) must not hide a module the package just fulfilled includes. Audited, idempotent.
+        if (!externalOnly)
+        {
+            await UserModuleSwitches.ClearStaleDenialsAsync(
+                db,
+                subscription.UserId,
+                purchasedVersion?.DashboardModulesJson ?? plan?.DashboardModulesJson,
+                "Order fulfilled",
+                http.AdminId(),
+                http.AdminName(),
+                now,
+                ct);
         }
 
         if (!gatewayReceiptWasApprovedInThisPass)
@@ -699,6 +711,11 @@ public static class BillingExpansionEndpoints
         {
             await transaction.CommitAsync(ct);
         }
+
+        // The learner's cached permissions are dropped only now that the fulfilment is committed, so a request that
+        // arrives between the save and the commit can never re-cache the old (pending) state: an already signed-in
+        // learner sees the package on their next request, without another login.
+        entitlements.Invalidate(subscription.UserId);
 
         // Invoices must exist the moment an order is paid/fulfilled — mint one now if
         // checkout completion never did (e.g. the subscription row was never
@@ -1218,6 +1235,9 @@ public sealed record PendingFulfilmentDto(
 public sealed record EnsureInvoiceResponse(string? InvoiceId);
 
 public sealed record ApproveRejectRequest(string? Notes);
+
+/// <summary>Optional scope for the existing-buyer access repair: only these learners (empty = every affected learner).</summary>
+public sealed record PaidAccessReconcileRequest(List<string>? UserIds);
 
 public sealed record ManualPaymentStatusRequest(string Status, string? Notes);
 

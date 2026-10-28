@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FolderOpen, FileText, HardDrive } from 'lucide-react';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain/learner-surface';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -11,6 +11,7 @@ import { MaterialsBrowser } from '@/components/domain/materials/materials-browse
 import { fetchMaterialsTree, type LearnerMaterialFolderDto } from '@/lib/materials-api';
 import { folderStats, formatBytes } from '@/lib/materials-tree';
 import { analytics } from '@/lib/analytics';
+import { useRefreshWhenVisible } from '@/hooks/use-refresh-when-visible';
 
 export default function MaterialsPage() {
   const [folders, setFolders] = useState<LearnerMaterialFolderDto[]>([]);
@@ -24,6 +25,17 @@ export default function MaterialsPage() {
       .catch((e: Error) => setError(e.message ?? 'Failed to load materials.'))
       .finally(() => setLoading(false));
   }, []);
+
+  // Quiet re-read (no skeleton, no error flash): picks up a package that was fulfilled while this page was open.
+  const refreshQuietly = useCallback(() => {
+    fetchMaterialsTree()
+      .then((data) => {
+        setFolders(data.folders ?? []);
+        setError(null);
+      })
+      .catch(() => undefined);
+  }, []);
+  useRefreshWhenVisible(refreshQuietly, !loading && folders.length === 0);
 
   const highlights = useMemo(() => {
     const totals = folders.reduce(

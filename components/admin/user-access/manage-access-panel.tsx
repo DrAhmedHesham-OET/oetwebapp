@@ -138,9 +138,9 @@ export function ManageAccessPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needsPlans, needsAddons, needsRecallSets, needsFolderTree, needsVideos]);
 
-  const materialsEnabled = isModuleEnabled(value.moduleOverrides, 'MaterialsLibrary');
-  const videosEnabled = isModuleEnabled(value.moduleOverrides, 'VideoLibrary');
-  const recallsEnabled = isModuleEnabled(value.moduleOverrides, 'Recalls');
+  const materialsEnabled = isModuleEnabled(value.moduleOverrides, 'MaterialsLibrary', value.packageModules);
+  const videosEnabled = isModuleEnabled(value.moduleOverrides, 'VideoLibrary', value.packageModules);
+  const recallsEnabled = isModuleEnabled(value.moduleOverrides, 'Recalls', value.packageModules);
   const professionDisplay = learnerProfessionLabel?.trim() || learnerProfessionId?.trim() || null;
 
   // Module toggles and content scope (recall sets, folders, videos) only ever take
@@ -251,6 +251,7 @@ export function ManageAccessPanel({
         <h3 className="text-sm font-semibold text-navy">Module access</h3>
         <ModuleToggles
           overrides={value.moduleOverrides}
+          packageModules={value.packageModules}
           onChange={(moduleOverrides) => onChange({ ...value, moduleOverrides })}
           disabled={disabled}
         />
