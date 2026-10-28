@@ -1,0 +1,38 @@
+{
+ "generated": "2026-10-28",
+ "reasonPrefix": "Question stem corrected (owner decision 28 Oct 2026)",
+ "items": [
+  {
+   "paperId": "b677bfa7ae1148d5b95af596a200bbb6",
+   "questionId": "fce8b6887f854174a6932dd5bb44c8a5",
+   "label": "Nova 5 Part C Q8",
+   "oldStem": "Which of the following does the Human Connectome Project involve?",
+   "oldOptions": "[\"Mapping networks inside the brain\", \"Understanding how connections in the brain function\", \"Understanding intellect and emotions\", \"Assessing researchers\"]",
+   "newStem": "Which of the following does the Human Connectome Project NOT involve?",
+   "newOptions": "[\"Mapping networks inside the brain\", \"Understanding how connections in the brain function\", \"Understanding intellect and emotions\", \"Assessing researchers\"]",
+   "key": "\"D\"",
+   "payload": {
+    "id": "fce8b6887f854174a6932dd5bb44c8a5",
+    "readingPartId": "49c733293f7b472284de83b7b2996fb1",
+    "readingTextId": null,
+    "displayOrder": 2,
+    "points": 1,
+    "questionType": 4,
+    "stem": "Which of the following does the Human Connectome Project NOT involve?",
+    "optionsJson": "[\"Mapping networks inside the brain\", \"Understanding how connections in the brain function\", \"Understanding intellect and emotions\", \"Assessing researchers\"]",
+    "correctAnswerJson": "\"D\"",
+    "acceptedSynonymsJson": null,
+    "caseSensitive": false,
+    "explanationMarkdown": "Printed green key Nova Test 5 Part C Q8 = D.",
+    "skillTag": null,
+    "difficulty": null,
+    "evidenceSentence": null,
+    "paragraphIndex": null,
+    "distractorRationaleJson": null,
+    "readingSectionId": null,
+    "boxExplanationsJson": null,
+    "acceptedVariantChangeReason": "Question stem corrected (28 Oct 2026, owner decision): the printed stem has no negation but the printed key D (Assessing researchers) fits only \"does NOT involve\", so NOT was added to the stem; key D unchanged"
+   }
+  }
+ ]
+}
