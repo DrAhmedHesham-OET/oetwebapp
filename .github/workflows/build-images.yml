@@ -347,12 +347,10 @@ jobs:
             GITHUB_SHA=${{ github.sha }}
             NEXT_PUBLIC_API_BASE_URL=https://api.oetwithdrhesham.co.uk
             APP_URL=https://app.oetwithdrhesham.co.uk
-            # 17 Sep 2026 handover: the public Mac DMG has not passed protected
-            # playback QA on a real Mac, so the Mac download stays disabled and
-            # candidates are pointed at the Web App. Remove this arg to
-            # re-enable once the signed 0.7.10 build passes (see
-            # docs/APPLE-RELEASE-EVIDENCE-PACK.md).
-            NEXT_PUBLIC_MAC_DOWNLOAD_DISABLED=1
+            # 28 Oct 2026: the owner lifted the 17 Sep Mac download disable and ordered the
+            # signed, notarized DMG offered to students (real-Mac protected-playback QA is
+            # the owner's manual follow-up). Re-add NEXT_PUBLIC_MAC_DOWNLOAD_DISABLED=1 to
+            # arm the kill-switch again (and flip docker-compose.production.yml with it).
           cache-from: ${{ !inputs.benchmark && 'type=gha,scope=web' || '' }}
           cache-to: ${{ github.event_name != 'pull_request' && !inputs.benchmark && 'type=gha,mode=max,scope=web' || '' }}
       - name: Export Next cache directly

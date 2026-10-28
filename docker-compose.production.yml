@@ -340,7 +340,7 @@ x-web-slot: &web-slot
     # 17 Sep 2026 handover: keep in step with the build-images.yml build-web arg of the
     # same name — the flag is build-time inlined for client code and read from
     # the runtime env for the server routes. Flip BOTH to lift the disable.
-    NEXT_PUBLIC_MAC_DOWNLOAD_DISABLED: ${NEXT_PUBLIC_MAC_DOWNLOAD_DISABLED:-1}
+    NEXT_PUBLIC_MAC_DOWNLOAD_DISABLED: ${NEXT_PUBLIC_MAC_DOWNLOAD_DISABLED:-0}
     SENTRY_DSN: ${SENTRY_DSN}
     APP_URL: ${APP_URL}
     GEMINI_API_KEY: ${GEMINI_API_KEY:-}
