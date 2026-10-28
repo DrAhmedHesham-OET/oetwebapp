@@ -1,0 +1,20 @@
+{
+ "generated": "2026-10-28",
+ "note": "Nova Practice Series 05 Part C Q8 after the owner's decision (28 Oct 2026) to add NOT to the stem; key D unchanged.",
+ "items": [
+  {
+   "paper": "Nova Practice Series 05",
+   "number": 8,
+   "paperId": "b677bfa7ae1148d5b95af596a200bbb6",
+   "questionId": "fce8b6887f854174a6932dd5bb44c8a5",
+   "part": "C",
+   "expectedKey": "\"D\"",
+   "sourceReference": "Text 1 (brain scans and intelligence), the paragraph on the Human Connectome Project",
+   "sourceEvidence": "The Human Connectome Project is the mapping of all the connections inside the brain, to get a better understanding of how the wiring works and what it means for things like intellect, the emotions, and more.",
+   "meaning": "The passage defines the Human Connectome Project as the mapping of the brain's connections, done to understand how that wiring works and what it means for things such as intellect and the emotions.",
+   "whyCorrect": "The question asks what the project does NOT involve. The definition names three things: mapping the connections inside the brain, understanding how the wiring works, and understanding what it means for intellect and the emotions. Assessing researchers is not among them, so option D is the one it does not involve. The tests mentioned later assess the participants, not the researchers.",
+   "whyNotOthers": "Option A matches 'the mapping of all the connections inside the brain'. Option B matches 'a better understanding of how the wiring works'. Option C matches 'what it means for things like intellect, the emotions'. All three are things the project involves, so none of them answers a question about what it does not involve.",
+   "overrideOn": []
+  }
+ ]
+}
