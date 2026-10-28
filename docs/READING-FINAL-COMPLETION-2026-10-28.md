@@ -7,17 +7,17 @@ below are one-off manual dispatches. Companions: `docs/reading-reports/reading-k
 
 ## 0. Verdict: NOT 100% complete
 
-**3,243 of 3,310 candidate-visible Reading questions now have a validated Source Evidence & Reasoning panel (was 3,089 on 27 Oct); 67 are still held.** The owner
+**3,244 of 3,310 candidate-visible Reading questions now have a validated Source Evidence & Reasoning panel (was 3,089 on 27 Oct); 66 are still held.** The owner
 approved the 16 key changes, 3 typed-key fixes and the question-text repairs on 28 Oct; they are applied and read back (section 9). What remains cannot be closed
-without a source document the platform does not hold, or one owner choice (section 7).
+without a source document the platform does not hold, or an owner decision on a disputed item (section 7).
 
 ## 1. Source Evidence & Reasoning, before and after
 
 | Measure | 27 Oct start | 28 Oct end |
 | --- | --- | --- |
 | Candidate-visible published questions (79 papers) | 3,310 | 3,310 |
-| Validated panels | 3,089 | **3,243** |
-| Held | 221 | **67** |
+| Validated panels | 3,089 | **3,244** |
+| Held | 221 | **66** |
 | Missing (no row at all) | 0 | 0 |
 
 **The "42 questions without panels" are one paper: Reading Sample 1** (published but `CandidateVisible = false`, so it appears in the 3,352 published
@@ -90,8 +90,7 @@ Claude Max pool only for questions whose passage was newly recovered; nothing al
 
 ## 7. What still needs you (one list)
 
-**A. Nova 5 Part C Q8: one word.** The stem as printed has no "not" and the passage supports A; the stored key D fits only "does NOT involve". Either add "not" to the stem
-and keep D, or change the key to A. Both change what a candidate sees, so it was not applied.
+**A. Nova 5 Part C Q8: decided and applied (28 Oct 2026).** The owner chose to add NOT to the stem and keep D; see section 9.
 
 **B. Source documents the platform does not hold (59 questions), listed with question numbers in `reading-held-final-2026-10-28.csv`:** 12 questions have no answer
 anywhere in the part PDF or its page images and 47 more rely on a passage, table or figure the PDF does not show. The ones that matter most:
@@ -107,14 +106,14 @@ may need a source), and the Very Difficult Reading Exams parts listed there. Fou
 
 | Component | Result |
 | --- | --- |
-| Source Evidence & Reasoning, candidate-visible catalogue | **FAIL (67 of 3,310 still held)**; 3,243 validated |
+| Source Evidence & Reasoning, candidate-visible catalogue | **FAIL (66 of 3,310 still held)**; 3,244 validated |
 | Overrides on the 66 Atlas 16-18 panels | **PASS** (0 overrides left; strict re-save) |
 | Passage recovery from original pages | **PASS** for everything the platform holds; **FAIL** where the document is missing (section 7B) |
 | Previously approved keys still applied | **PASS** (six manifests, 0 drift) |
-| New key conflicts | **PASS: all 16 approved and applied**, read back; 3 typed keys fixed; 1 stem/key question open (section 7A) |
+| New key conflicts | **PASS: all 16 approved and applied**, read back; 3 typed keys fixed; Nova 5 Part C Q8 decided (NOT added to the stem, key D kept) |
 | Damaged question text | **PASS** (8 repaired and read back; 1 item needed no repair) |
 | Downloadable Materials = website keys | **PASS for Atlas 11-26** (no Atlas 11-26 key changed in 28 Oct); the Nova / VDRE / Anna Hartford keys changed on 28 Oct have no Materials key file |
-| Part A / B / C learner journey (Atlas 16, 17) | **PASS** (run before the 28 Oct changes) |
+| Part A / B / C learner journey (Atlas 16, 17) | **PASS** (run before the 28 Oct changes). A re-check of Nova 5 Part C after its stem change could not start: the QA learner account answered HTTP 402 `no_reading_tests` (no Reading credit left), so that paper is **not re-checked as a learner** |
 | Full exam journey | **PASS** for scope, counts, assets, panels; B/C answer grading in a full exam **not re-exercised** |
 | Historical attempts and re-marking | **PASS**: 7 governed re-marks on 28 Oct, 4 gains and 3 losses (net +1), all audited |
 | Mobile and desktop presentation | **Not verified** (owner QA) |
@@ -132,9 +131,9 @@ On the owner's "Approve all" the 16 key changes, the 3 typed-key fixes and the q
 | 3 typed keys | **Applied**: Nova 5 A15 "11.1 mmol/L" (accepted "11.1mmol/L"); VDRE 22 A12 "Spigelian zone" (old form still accepted); VDRE 5 A11 "BCAA consumption" (old form still accepted). |
 | Historical marks | Only 7 recorded answers were affected (the other 12 corrected questions had never been answered). 7 governed re-mark jobs, each with requested / approved / completed audit events: **4 candidates gained a mark and 3 lost a mark, net +1** (Nova 4 C15: one gain, a Part C practice 5 to 6 of 16; Kaplan C22: two gains and two losses, the two full-test attempts moving 27 to 28 raw, scaled 315 to 327, and 17 to 16 raw, scaled 198 to 187, and the two Part C practices 7 to 8 and 10 to 9 of 16; Anna Hartford 1 C8: one gain 1 to 2 and one loss 5 to 4 of 16, both Part C practices). The variant re-mark found nothing further. |
 | 8 question-text repairs | **Applied and read back** (run `40591081485`): Nova 1 Part B Q5 and Part C Q21, Nova 8 Part B Q5, VDRE 2 Part C Q16, VDRE 5 Part B Q5, VDRE 11 Part B Q6, VDRE 16 Part C Q13, VDRE 20 Part C Q2 restored to the wording printed in the part PDF; keys unchanged, so no mark could change. The ninth item on the sheet, VDRE 8 Part C Q7, is not damaged: option B really reads "White membrane" in the original, so nothing was repaired. |
-| Not applied | **Nova 5 Part C Q8** (the stem has no "not": either add "not" to the stem and keep D, or change the key to A). The approval did not say which, and both change what a candidate sees; it needs one word from the owner. |
+| Nova 5 Part C Q8 | **Applied on the owner's decision** (runs `40630421206` for the stem, `40630699695` for the panel): the stem now reads "Which of the following does the Human Connectome Project NOT involve?" and the key D (Assessing researchers) is unchanged, so no mark could change. The paper was briefly unpublished between the first apply attempt (`40630019941`, stopped by the publish gate: the question needs its supporting source sentence) and the second (`40630239411` stopped on the same validation error, then `40630421206` saved the sentence and republished); it is published again and its panel passed the normal quotation check without any override. |
 
 The 27 questions whose key or text changed had their old panels withdrawn and the ai-worker wrote new ones (Claude Max pool, no paid API): 25 validated on its own, VDRE 9 Part C Q14 (unreadable reply)
-was written by hand against the new key D, and VDRE 20 Part C Q8 (key C kept) was re-saved from its draft. Nothing is pending.
+was written by hand against the new key D, and VDRE 20 Part C Q8 (key C kept) was re-saved from its draft. Nothing is pending (Nova 5 Part C Q8 was written by hand after the NOT stem, strict verification).
 
-Do not read this as "Reading is 100%": 67 questions remain unresolved for the reasons above.
+Do not read this as "Reading is 100%": 66 questions remain unresolved for the reasons above.
