@@ -125,6 +125,9 @@ function inspectIpa(ipaPath, expectations) {
     // --- Required device capabilities: nothing beyond the allowlist ---
     const allowlist = new Set(expectations.requiredDeviceCapabilities);
     for (const capability of plist.UIRequiredDeviceCapabilities ?? []) {
+      // Xcode adds "arm64" to every exported device IPA; every iPhone that can run a
+      // supported iOS is arm64, so it removes none (the architecture check below enforces it).
+      if (capability === 'arm64') continue;
       if (!allowlist.has(capability)) {
         violations.push(
           `UIRequiredDeviceCapabilities declares "${capability}", which is not in the allowlist. `
