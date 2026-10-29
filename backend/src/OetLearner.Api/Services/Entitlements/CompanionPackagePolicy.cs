@@ -85,6 +85,11 @@ public static class CompanionPackagePolicy
     /// </summary>
     public static bool IsEligible(string? productCategory, string? planCode)
     {
+        // Owner brief 28 Oct 2026: Sami is Ultimate-only in the new Full Course + Practice / + TutorBook and Crash
+        // bundles, whatever category an admin stores on them. The legacy Full / Crash plans above are unchanged, and a
+        // per-plan override still wins in CompanionAccessResolver if the owner ever wants one of these to carry Sami.
+        if (CourseBundlePolicy.IsBundlePlanCode(planCode)) return false;
+
         var category = productCategory?.Trim() ?? string.Empty;
         if (category.Length > 0) return EligibleCategories.Contains(category);
 

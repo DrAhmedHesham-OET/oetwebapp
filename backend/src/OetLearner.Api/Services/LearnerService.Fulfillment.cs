@@ -374,6 +374,21 @@ public partial class LearnerService : IOfflineOrderFulfilment
                     }
                 }
 
+                // Full Course / Crash bundles (owner brief 28 Oct 2026): the website practice lot and, for an upgrade, the carried
+                // balances. Same helper as every other fulfilment path (approval, Mark as Fulfilled, admin grant), idempotent
+                // per order; it must run after the plan-entitlement assign above and, like the gifted credits, only once the
+                // order is verified.
+                if (!planPendingVerification)
+                {
+                    await CourseBundleFulfilment.ApplyAsync(
+                        db,
+                        aiPackageCreditService,
+                        subscription,
+                        $"plan:{quote.Id}:{targetPlan.Code}",
+                        adminGrant: false,
+                        ct);
+                }
+
                 // Freeze rule is "once per subscription purchase" — buying a new plan
                 // renews the learner's one-time self-service freeze entitlement.
                 await ResetFreezeEntitlementForNewPurchaseAsync(transaction.LearnerUserId, ct);

@@ -225,6 +225,14 @@ public sealed class UserAccessAllocationService(
                 await AccessChangeRecorder.StageAsync(db, userId, LearnerAccessActivationTriggers.DatesChanged, regrantChanges, timeProvider, ct);
             }
 
+            if (wasPendingFulfilment && !ManualDeliveryPolicy.IsExternalOnly(plan))
+            {
+                // Releasing a pending order grants the whole package, like every other fulfilment path: an old per-user
+                // "off" switch must not hide a module it includes. Audited, idempotent.
+                await UserModuleSwitches.ClearStaleDenialsAsync(
+                    db, userId, plan.DashboardModulesJson, "Admin package grant", adminId, adminName, now, ct);
+            }
+
             await db.SaveChangesAsync(ct);
             await TryGrantCourseGiftCreditsAsync(userId, plan, existing, startsAt, ct);
             if (aiPackageCreditService is not null)
@@ -344,6 +352,14 @@ public sealed class UserAccessAllocationService(
                 CreatedBy = adminId,
                 CreatedAt = now,
             });
+        }
+
+        if (!ManualDeliveryPolicy.IsExternalOnly(plan))
+        {
+            // One grant gives the whole package, like automatic activation / proof approval / Mark as Fulfilled: an old
+            // per-user "off" switch must not hide a module the package includes. Audited, idempotent.
+            await UserModuleSwitches.ClearStaleDenialsAsync(
+                db, userId, plan.DashboardModulesJson, "Admin package grant", adminId, adminName, now, ct);
         }
 
         await db.SaveChangesAsync(ct);
@@ -1224,6 +1240,17 @@ public sealed class UserAccessAllocationService(
         DateTimeOffset startsAt,
         CancellationToken ct)
     {
+        // Full Course / Crash bundles (owner brief 28 Oct 2026): the same website-practice helper every payment path calls,
+        // filed under the admin-package source so the date-window sync below reaches its lot. Keyed on the package, so
+        // re-granting the same package never grants twice.
+        await CourseBundleFulfilment.ApplyAsync(
+            db,
+            aiPackageCreditService,
+            subscription,
+            AiPackageCreditSources.AdminPackage(subscription.Id, plan.Code),
+            adminGrant: true,
+            ct);
+
         if (aiPackageCreditService is null || plan.BundledAiCredits <= 0)
         {
             return;

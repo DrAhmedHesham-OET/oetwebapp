@@ -188,8 +188,15 @@ export function CatalogEntitlementSummary({ snapshot }: { snapshot: MyEntitlemen
   if (!snapshot.hasEligibleSubscription) return null;
 
   const stats: Array<{ label: string; value: string }> = [];
-  if (snapshot.writingAssessmentsRemaining > 0) stats.push({ label: 'Writing left', value: String(snapshot.writingAssessmentsRemaining) });
-  if (snapshot.speakingSessionsRemaining > 0) stats.push({ label: 'Speaking left', value: String(snapshot.speakingSessionsRemaining) });
+  // Personal expert feedback only: the fixed letters Dr Ahmed Hesham corrects and the private Speaking session.
+  // Website practice (Writing assessments, Speaking cards, Listening and Reading exams) is its own balance and is
+  // never added to these two numbers.
+  if (snapshot.writingAssessmentsRemaining > 0) {
+    stats.push({ label: 'Personal Writing letters left', value: String(snapshot.writingAssessmentsRemaining) });
+  }
+  if (snapshot.speakingSessionsRemaining > 0) {
+    stats.push({ label: 'Private Speaking session left', value: String(snapshot.speakingSessionsRemaining) });
+  }
   // No legacy "AI credits" stat: snapshot.aiCreditsRemaining is incremented on grant and
   // never decremented on spend (spend goes through the AiPackageCredit ledger), so it
   // overstates the balance. The ledger-backed AI Credits card is authoritative.

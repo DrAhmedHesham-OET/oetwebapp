@@ -12,9 +12,11 @@ import { cn } from '@/lib/utils';
 import { formatPrice } from '@/lib/catalog-presentation';
 import type { WebsitePackage } from '@/lib/catalog-website-packages';
 
-/** Badge + disclaimer. The disclaimer chip is the one always-visible "Computer-Based Exams Only" marker. */
+/**
+ * Badge text. The former always-visible "Computer-Based Exams Only" chip is gone (28 Oct 2026): the Ultimate course
+ * supports Paper-Based candidates too, and the Paper / Computer choice now lives in the course selector above the cards.
+ */
 export const ULTIMATE_BADGE = 'Ultimate Premium';
-export const ULTIMATE_DISCLAIMER = 'Computer-Based Exams Only';
 export const ULTIMATE_PRICE_CAPTION = 'One-time payment';
 export const ULTIMATE_TERM = '12 Months Full Premium Access';
 
@@ -75,19 +77,6 @@ export function splitGiftTitle(title: string): { text: string; gift: boolean } {
   return match ? { text: title.slice(0, match.index).trimEnd(), gift: true } : { text: title, gift: false };
 }
 
-export function UltimateDisclaimerChip({ className }: { className?: string }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex max-w-full items-center rounded-lg bg-lavender px-2.5 py-1 text-xs font-bold text-primary-dark',
-        className,
-      )}
-    >
-      {ULTIMATE_DISCLAIMER}
-    </span>
-  );
-}
-
 /** Left-aligned English ticks, even inside an Arabic (RTL) interface. */
 export function UltimateFeatureList({ features }: { features: readonly string[] }) {
   return (
@@ -134,14 +123,15 @@ export function UltimateDetails({
         <section>
           <h4 className="font-bold text-navy">Unlimited practice on the website</h4>
           <p>
-            Computer-based Listening and Reading practice, Writing assessments and live virtual patient Speaking
-            assessments on the website. No credits are deducted.
+            Writing assessments and live virtual patient Speaking assessments on the website, plus Listening and Reading
+            practice for Computer-Based candidates (Paper-Based candidates get the paper-oriented Listening and Reading
+            resources). No credits are deducted.
           </p>
         </section>
         <section>
           <h4 className="font-bold text-navy">Exclusive Personalised Tutor Support</h4>
           <ul className="list-disc space-y-1 ps-5">
-            <li>3 Writing letters personally assessed by Dr Ahmed Hesham.</li>
+            <li>5 Writing letters personally assessed by Dr Ahmed Hesham.</li>
             <li>1 Private Speaking Session with an Expert Tutor.</li>
           </ul>
         </section>
@@ -223,9 +213,6 @@ export function UltimatePackageCard({ pkg, price, currency, owned, highlighted, 
                 {chip}
               </span>
             ))}
-          </div>
-          <div className="mt-3">
-            <UltimateDisclaimerChip />
           </div>
         </div>
 

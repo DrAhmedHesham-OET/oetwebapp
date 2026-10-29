@@ -11,8 +11,10 @@ import { Button } from '@/components/ui/button';
 import { Card, cardClassName } from '@/components/ui/card';
 import { EmptyState, ErrorState } from '@/components/ui/empty-error';
 import { MotionSection, MotionItem } from '@/components/ui/motion-primitives';
+import { WebsiteAddOnCtas } from '@/components/domain/catalog/website-add-on-cta';
 import { fetchContentPackages, fetchFreePreviewAssets, fetchPublicCatalog } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
+import { isFullCrashBundleCode } from '@/lib/api/catalog-bundles';
 import { cn } from '@/lib/utils';
 import { useRevalidateOnResume } from '@/hooks/use-revalidate-on-resume';
 import type {
@@ -117,9 +119,10 @@ export default function PackagesPage() {
     return () => { cancelled = true; };
   }, [typeFilter]);
 
+  // The 13 Full / Crash bundle plans (packages 56-68) render only in the Full and Crash course section of the catalogue.
   const displayPackages = useMemo(
     () =>
-      [...packages].sort((left, right) => {
+      packages.filter((pkg) => !isFullCrashBundleCode(pkg.code)).sort((left, right) => {
         const leftNumber = resolveWebsitePackageByCode(left.code)?.packageNo ?? Number.MAX_SAFE_INTEGER;
         const rightNumber = resolveWebsitePackageByCode(right.code)?.packageNo ?? Number.MAX_SAFE_INTEGER;
         return leftNumber - rightNumber || left.displayOrder - right.displayOrder;
@@ -263,6 +266,8 @@ export default function PackagesPage() {
                             {websitePackage.bestFor}
                           </p>
                         ) : null}
+
+                        <WebsiteAddOnCtas code={websitePackage?.code ?? pkg.code} className="mb-4" />
 
                         <Button asChild fullWidth className="mt-auto">
                           <Link

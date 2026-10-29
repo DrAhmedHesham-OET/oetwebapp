@@ -94,6 +94,11 @@ interface AdminPlanRow {
   isDraft?: boolean;
   extensionAllowed?: boolean;
   recallUpdatesEnabled?: boolean;
+  // Website practice counts (Full Course / Crash bundles): numbers of assessments / exams, not credits.
+  websiteWritingAssessments?: number;
+  websiteSpeakingCards?: number;
+  websiteListeningExams?: number;
+  websiteReadingExams?: number;
   // Catalog version metadata.
   versionCount?: number;
   activeVersionNumber?: number | null;
@@ -163,6 +168,20 @@ const RECALLS_PLAN_CODES = new Set([
   'crash-3letters',
   'crash-5letters',
   'listening-recalls',
+  // Full Course and Crash Course bundles (28 Oct 2026). Keep equal to backend PlanModulePolicy.RecallPlanCodes.
+  'full-practice-medicine',
+  'full-tutorbook-medicine',
+  'full-practice-nursing',
+  'full-tutorbook-nursing',
+  'full-practice-pharmacy',
+  'full-tutorbook-pharmacy',
+  'full-practice-physiotherapy',
+  'full-tutorbook-physiotherapy',
+  'full-practice-allied-health',
+  'full-tutorbook-allied-health',
+  'crash-essential',
+  'crash-letters',
+  'crash-complete',
 ]);
 // Mirrors backend PlanModulePolicy.AllowsRecalls: the Ultimate OET Course family carries Recalls (TutorBook of Recalls).
 const allowsRecalls = (code: string) => RECALLS_PLAN_CODES.has(code) || isUltimatePackageCode(code);
@@ -260,6 +279,10 @@ interface FormState {
   isDraft: boolean;
   extensionAllowed: boolean;
   recallUpdatesEnabled: boolean;
+  websiteWritingAssessments: string;
+  websiteSpeakingCards: string;
+  websiteListeningExams: string;
+  websiteReadingExams: string;
   // Edit mode only: Name/Description are derived from the Packages tab and read-only here.
   packageManaged: boolean;
 }
@@ -281,6 +304,8 @@ function emptyForm(): FormState {
     bundledWritingAssessments: '0', bundledSpeakingSessions: '0',
     bundledTutorBook: false, bundledBasicEnglish: false,
     isDraft: false, extensionAllowed: true, recallUpdatesEnabled: false,
+    websiteWritingAssessments: '0', websiteSpeakingCards: '0',
+    websiteListeningExams: '0', websiteReadingExams: '0',
   };
 }
 
@@ -335,6 +360,10 @@ function toForm(row: AdminPlanRow): FormState {
     isDraft: row.isDraft ?? false,
     extensionAllowed: row.extensionAllowed ?? true,
     recallUpdatesEnabled: row.recallUpdatesEnabled ?? false,
+    websiteWritingAssessments: String(row.websiteWritingAssessments ?? 0),
+    websiteSpeakingCards: String(row.websiteSpeakingCards ?? 0),
+    websiteListeningExams: String(row.websiteListeningExams ?? 0),
+    websiteReadingExams: String(row.websiteReadingExams ?? 0),
   };
 }
 
@@ -635,6 +664,10 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
       isDraft: form.isDraft,
       extensionAllowed: form.extensionAllowed,
       recallUpdatesEnabled: form.recallUpdatesEnabled,
+      websiteWritingAssessments: intOr(form.websiteWritingAssessments),
+      websiteSpeakingCards: intOr(form.websiteSpeakingCards),
+      websiteListeningExams: intOr(form.websiteListeningExams),
+      websiteReadingExams: intOr(form.websiteReadingExams),
       deliveryMethod: form.deliveryMethod,
       // Empty string, not undefined: clearing a stale invite link has to be expressible.
       telegramInviteUrl,
@@ -1110,6 +1143,49 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <Checkbox label="Bundle includes Tutor Book" checked={form.bundledTutorBook} onChange={(e) => setField('bundledTutorBook', e.target.checked)} />
                 <Checkbox label="Bundle includes Basic English foundation" checked={form.bundledBasicEnglish} onChange={(e) => setField('bundledBasicEnglish', e.target.checked)} />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center gap-1">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted">Website practice granted on purchase</p>
+                <InfoTip label="About website practice counts" className="h-7 w-7">
+                  How many assessments and exams the buyer can take on the website, counted per purchase and valid for the
+                  course access period. These are numbers of assessments or exams, not credits: Writing and Speaking are
+                  converted to the learner wallet automatically (two credits each). Listening and Reading are granted to
+                  Computer-Based candidates only. Leave at 0 for plans that grant no website practice, and for Ultimate
+                  (its unlimited practice is part of the plan, not a count).
+                </InfoTip>
+              </div>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                <Input
+                  label="Website Writing assessments"
+                  inputMode="numeric"
+                  value={form.websiteWritingAssessments}
+                  onChange={(e) => setField('websiteWritingAssessments', e.target.value)}
+                  hint="Default 0. Full Course bundles: 8; Crash bundles: 4."
+                />
+                <Input
+                  label="Website Speaking cards"
+                  inputMode="numeric"
+                  value={form.websiteSpeakingCards}
+                  onChange={(e) => setField('websiteSpeakingCards', e.target.value)}
+                  hint="Default 0. Full Course bundles: 8; Crash bundles: 4."
+                />
+                <Input
+                  label="Website Listening exams"
+                  inputMode="numeric"
+                  value={form.websiteListeningExams}
+                  onChange={(e) => setField('websiteListeningExams', e.target.value)}
+                  hint="Default 0. Computer-Based only. Full Course bundles: 12; Crash bundles: 6."
+                />
+                <Input
+                  label="Website Reading exams"
+                  inputMode="numeric"
+                  value={form.websiteReadingExams}
+                  onChange={(e) => setField('websiteReadingExams', e.target.value)}
+                  hint="Default 0. Computer-Based only. Full Course bundles: 12; Crash bundles: 6."
+                />
               </div>
             </div>
 

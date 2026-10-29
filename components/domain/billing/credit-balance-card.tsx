@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import { examFormatFromGoalMode } from '@/lib/billing/exam-format';
 import type {
   AiPackageCreditBucket,
   AiPackageCreditGrantSource,
@@ -114,8 +115,18 @@ export function hasVisibleCreditActivity(snapshot: AiPackageCreditSnapshot): boo
  * validity window with days left. Credits/Attempts/Unlimited only — never
  * raw provider tokens.
  */
-export function CreditBalanceCard({ snapshot }: { snapshot: AiPackageCreditSnapshot }) {
-  const buckets = useMemo(() => {
+export function CreditBalanceCard({
+  snapshot,
+  title = 'Credits',
+  examMode,
+}: {
+  snapshot: AiPackageCreditSnapshot;
+  /** Heading of the card (the learner home calls it "Website practice credits"). */
+  title?: string;
+  /** The learner's saved goal `targetExamMode`: `paper` stops listing the website Listening / Reading rows (nothing is removed). */
+  examMode?: string | null;
+}) {
+  const allBuckets = useMemo(() => {
     const source = snapshot.buckets && snapshot.buckets.length > 0 ? snapshot.buckets : null;
     if (!source) {
       // Fallback for API payloads predating the enriched snapshot.
@@ -220,14 +231,19 @@ export function CreditBalanceCard({ snapshot }: { snapshot: AiPackageCreditSnaps
     }
     return [...source].sort((a, b) => bucketSortKey(a) - bucketSortKey(b));
   }, [snapshot]);
+  const paper = examFormatFromGoalMode(examMode) === 'paper';
+  const buckets = useMemo(
+    () => (paper ? allBuckets.filter((bucket) => bucket.key !== 'listening' && bucket.key !== 'reading') : allBuckets),
+    [allBuckets, paper],
+  );
 
   const expired = snapshot.expiredBecausePassed;
   const startableActivities = startableActivitiesLabel(snapshot);
 
   return (
-    <section aria-label="Credits" className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+    <section aria-label={title} className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
       <header className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold text-navy">Credits</h2>
+        <h2 className="text-base font-semibold text-navy">{title}</h2>
         {expired ? (
           <span className="rounded-full bg-danger/10 px-2 py-0.5 text-xs font-medium text-danger-strong">
             Expired — passed OET

@@ -445,3 +445,14 @@ Incident record: `docs/CHECKOUT-PAYMENT-ROUTES-INCIDENT-2026-10-25.md`.
 - **Entitlement restrictions are explained, not errors.** `tutor_book_already_owned`, `addon_already_owned`, `no_eligible_parent`, `addon_ineligible`, `addon_incompatible` and the profession blocks render a dedicated screen (nothing charged, no order created). A coupon error never discards the prepared order.
 - **Never cached.** The service worker (`CHECKOUT_CONFIG_API`) bypasses `/v1/billing/payment-gateways`, `payment-methods`, `quote` and `checkout-sessions`.
 - **Protection.** `pnpm run pipeline:check` (`checkoutRouteFailures`) fails the build if the model is bypassed; the admin **Checkout self-check** (`POST /v1/admin/billing/checkout-self-check`) proves the priority rules on the live server. Both are static / on-demand, never CI tests.
+
+## 14. Full Course and Crash Course bundles (owner brief 28 Oct 2026)
+
+Full spec, plan table, API contract and rules: `docs/FULL-CRASH-BUNDLES-2026-10-29.md`. Summary of the mechanics:
+
+- **Six new bundles per course category**, new plan rows (`full-practice-*` GBP 140, `full-tutorbook-*` GBP 165, `ultimate-*` GBP 220 existing, `crash-essential` 75, `crash-letters` 100, `crash-complete` 125). Legacy plans, OET Mastery and the old Crash 60/70/80 are untouched. Migration `20270224090000_FullCrashBundles2026`.
+- **Website practice balances** are plan columns (`WebsiteWritingAssessments`, `WebsiteSpeakingCards`, `WebsiteListeningExams`, `WebsiteReadingExams`, edited in Admin > Billing > Pricing > Plans) granted as ONE `AiPackageCreditLot` per purchase by `CourseBundleFulfilment` from every fulfilment path (checkout completion, proof approval, Mark as Fulfilled, admin grant); personal letters and private sessions stay on `Subscription` and are never merged with website Writing. Paper-Based learners (`LearnerGoal.TargetExamMode = paper`) are not granted website Listening/Reading; leaving Paper tops them up (`EnsureBundleListeningReadingAsync`).
+- **Profession vs course category:** `CourseCategoryResolver` (backend) and `lib/billing/course-category.ts` map every non-primary profession to `other-allied-health`; the profile is never rewritten.
+- **Upgrades** charge the full price difference and carry remaining letters/sessions/lots (`CourseBundlePolicy.IsUpgrade`).
+- **TutorBook** is permanent for `full-tutorbook-*`, `crash-complete` and `ultimate-*` (`CourseBundlePolicy.HoldsTutorBook`), 10 recall exams everywhere.
+- **Catalog:** `GET /v1/catalog/bundles` is the one feed for the public website, the web app and the native shells (`CourseBundleCatalogService`); the website renders build-time defaults and refreshes live.

@@ -31,6 +31,12 @@ import {
 type PackageTab = 'full' | 'separate' | 'mock';
 type SeparateKey = 'listening' | 'reading' | 'writing' | 'speaking';
 
+// /ai-packages?tab=separate&skill=writing|speaking (from the Writing / Speaking website calls to action): the page
+// shows only that skill's Starter / Standard / Pro packages and pre-selects the first one.
+function parseSkill(value: string | null | undefined): SeparateKey | null {
+  return value === 'listening' || value === 'reading' || value === 'writing' || value === 'speaking' ? value : null;
+}
+
 // `sectionKey` is the website section whose admin-edited title replaces `label`.
 const SEPARATE_SECTIONS: Array<{
   key: SeparateKey;
@@ -93,10 +99,14 @@ export default function AiPackagesPage() {
     presentationRef.current = presentation;
   }, [presentation]);
 
+  const skill = parseSkill(searchParams?.get('skill'));
+
   // Deep link from the dashboard ("Individual Skill Packages") opens the right tab: /ai-packages?tab=separate.
+  // A skill deep link always opens the individual skill packages.
   useEffect(() => {
     const tab = searchParams?.get('tab');
-    if (tab === 'full' || tab === 'separate' || tab === 'mock') setActiveTab(tab);
+    if (parseSkill(searchParams?.get('skill'))) setActiveTab('separate');
+    else if (tab === 'full' || tab === 'separate' || tab === 'mock') setActiveTab(tab);
   }, [searchParams]);
 
   // Admin package copy rides on the public catalogue. It never blocks the page: until it
@@ -193,6 +203,13 @@ export default function AiPackagesPage() {
       + visiblePackages.mock.length;
   }, [visiblePackages]);
 
+  // A skill deep link shows only that skill's Starter / Standard / Pro and pre-selects the first (Starter).
+  const preselectedCode = skill ? visiblePackages?.separate[skill][0]?.code ?? null : null;
+  useEffect(() => {
+    if (!preselectedCode || loading) return;
+    document.getElementById(`pkg-${preselectedCode}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [loading, preselectedCode]);
+
   // Tab and sub-section headings follow the admin's section title overrides.
   const sections = useMemo(() => resolveWebsiteSections(presentation?.websitePackages?.sections), [presentation]);
   const sectionTitle = (key: WebsiteSectionKey, fallback: string) =>
@@ -203,7 +220,10 @@ export default function AiPackagesPage() {
   const startCheckout = useCallback(async (pkg: AiPackage) => {
     if (authLoading) return;
     if (!isAuthenticated) {
-      router.push(`/sign-in?next=${encodeURIComponent(`/ai-packages?package=${pkg.code}`)}`);
+      // Keep the whole selection (tab, skill) in the return address, so signing in or registering lands on the same view.
+      const returnParams = new URLSearchParams(searchParams?.toString() ?? '');
+      returnParams.set('package', pkg.code);
+      router.push(`/sign-in?next=${encodeURIComponent(`/ai-packages?${returnParams.toString()}`)}`);
       return;
     }
     if (submittingRef.current) return;
@@ -219,7 +239,7 @@ export default function AiPackagesPage() {
     });
     setBusyCode(null);
     submittingRef.current = false;
-  }, [authLoading, isAuthenticated, router, addToCart]);
+  }, [authLoading, isAuthenticated, router, addToCart, searchParams]);
 
   useEffect(() => {
     const code = searchParams?.get('package');
@@ -247,10 +267,20 @@ export default function AiPackagesPage() {
     const websitePackage = displayAiPackage(pkg, presentation);
     if (!websitePackage) return null;
     const packageNo = websitePackageNumber(websitePackage);
+    const preselected = pkg.code === preselectedCode;
     return (
-    <article key={pkg.code} className="flex min-h-[320px] flex-col rounded-lg border border-border bg-surface p-5 shadow-sm">
+    <article
+      key={pkg.code}
+      id={`pkg-${pkg.code}`}
+      className={`flex min-h-[320px] scroll-mt-24 flex-col rounded-lg border bg-surface p-5 shadow-sm ${preselected ? 'border-primary ring-2 ring-primary/40' : 'border-border'}`}
+    >
       <div className="flex items-start justify-between gap-3">
         <div>
+          {preselected ? (
+            <p className="mb-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-2xs font-bold uppercase tracking-wide text-primary">
+              <CheckCircle2 className="h-3 w-3" aria-hidden="true" /> Selected
+            </p>
+          ) : null}
           {packageNo != null ? (
             <p className="text-2xs font-bold uppercase tracking-[0.14em] text-muted">
               Package {packageNo}
@@ -363,7 +393,19 @@ export default function AiPackagesPage() {
                   </h2>
                   <p className="mt-1 text-sm text-muted">{SEPARATE_AI_PACKAGES_GROUP.description}</p>
                 </div>
-                {SEPARATE_SECTIONS.map((section) => (
+                {skill ? (
+                  <p className="text-sm text-muted">
+                    Showing the {sectionTitle(
+                      SEPARATE_SECTIONS.find((section) => section.key === skill)?.sectionKey ?? 'writing-ai',
+                      skill,
+                    )}{' '}
+                    only.{' '}
+                    <Link className="font-semibold text-primary hover:text-primary-dark" href="/ai-packages?tab=separate">
+                      See all skill packages
+                    </Link>
+                  </p>
+                ) : null}
+                {SEPARATE_SECTIONS.filter((section) => !skill || section.key === skill).map((section) => (
                   <section key={section.key}>
                     <h2 className="flex items-center gap-2 text-xl font-semibold text-navy">{section.icon}{sectionTitle(section.sectionKey, section.label)}</h2>
                     {sectionDescription(section.sectionKey) ? (

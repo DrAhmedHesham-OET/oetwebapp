@@ -230,6 +230,15 @@ public partial class LearnerService
                   $"Unknown billing plan '{targetPlanId}'.",
                   [new ApiFieldError("targetPlanId", "unknown", "Choose a published billing plan.")]);
 
+        // Full Course / Crash bundles: the upgrade is previewed against the bundle the learner really holds (not whichever
+        // subscription row sorts first) and charges the full difference, exactly like the quote. A refused combination
+        // (already owned, lower tier) throws the same explained restriction the quote does.
+        var bundleUpgradeFrom = await ResolveBundleUpgradeReferenceAsync(userId, targetPlan, "plan_upgrade", cancellationToken);
+        if (bundleUpgradeFrom is not null)
+        {
+            currentPlan = bundleUpgradeFrom;
+        }
+
         var delta = targetPlan.Price - currentPlan.Price;
         var direction = delta >= 0 ? "upgrade" : "downgrade";
         return new
@@ -237,7 +246,9 @@ public partial class LearnerService
             currentPlanId = currentPlan.Code,
             targetPlanId = targetPlan.Code,
             direction,
-            proratedAmount = Math.Round(Math.Abs(delta) / 2m, 2),
+            proratedAmount = bundleUpgradeFrom is not null
+                ? Math.Round(Math.Abs(delta), 2)
+                : Math.Round(Math.Abs(delta) / 2m, 2),
             effectiveAt = subscription.NextRenewalAt,
             summary = direction == "upgrade"
                 ? $"Switching to {targetPlan.Name} increases your billing amount by {Math.Abs(delta):0.00} {subscription.Currency}."

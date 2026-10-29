@@ -39,21 +39,23 @@ public static class AlliedUmbrellaPolicy
         return n.Length == 0 ? null : Disciplines.FirstOrDefault(d => d.Keys.Contains(n));
     }
 
-    /// <summary>True for the umbrella plan profession (<c>other-allied-health</c>, any spelling).</summary>
+    /// <summary>True for the umbrella plan profession (<c>other-allied-health</c>, any spelling, including the "Modified Allied Health" label).</summary>
     public static bool IsUmbrellaPlanProfession(string? planProfession)
     {
         var n = Normalize(planProfession);
-        return n is "otheralliedhealth" or "alliedhealth";
+        return n is "otheralliedhealth" or "alliedhealth" or "modifiedalliedhealth";
     }
 
     /// <summary>
-    /// Whether a learner may buy / be granted a plan. Exact profession match as before, plus: an umbrella plan accepts
-    /// the umbrella itself and every allied discipline. Medicine, Nursing, Pharmacy and Physiotherapy plans stay exact.
+    /// Whether a learner may buy / be granted a plan. Exact profession match as before, plus: an umbrella plan accepts every
+    /// learner whose course category resolves to the umbrella (<see cref="CourseCategoryResolver"/>): every allied discipline,
+    /// <c>other</c>, an unlisted id and a blank profession (owner brief 28 Oct 2026, the Radiography defect). Medicine,
+    /// Nursing, Pharmacy and Physiotherapy plans stay exact. The learner's stored profession is never rewritten.
     /// </summary>
     public static bool LearnerMatchesPlan(string? planProfession, string? learnerProfession)
     {
         if (string.Equals(planProfession?.Trim(), learnerProfession?.Trim(), StringComparison.OrdinalIgnoreCase)) return true;
         if (!IsUmbrellaPlanProfession(planProfession)) return false;
-        return IsUmbrellaPlanProfession(learnerProfession) || Find(learnerProfession) is not null;
+        return CourseCategoryResolver.Resolve(learnerProfession) == CourseCategoryResolver.OtherAlliedHealth;
     }
 }

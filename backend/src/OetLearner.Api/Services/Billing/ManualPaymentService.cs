@@ -582,6 +582,17 @@ public sealed class ManualPaymentService : IManualPaymentService
             }
         }
 
+        // Full Course / Crash bundles (owner brief 28 Oct 2026): website practice lot + upgrade carry-over, the same helper
+        // checkout completion, Mark as Fulfilled and the admin grant call. Placed after the plan-entitlement assign and the
+        // replaced-subscription cancellation above; keyed on the order so re-approval never grants twice.
+        await CourseBundleFulfilment.ApplyAsync(
+            _db,
+            _aiPackageCredits,
+            subscription,
+            $"manual:{row.Id}:{planVersion?.Code ?? plan!.Code}",
+            adminGrant: false,
+            ct);
+
         if (quote is not null)
         {
             quote.Status = BillingQuoteStatus.Completed;

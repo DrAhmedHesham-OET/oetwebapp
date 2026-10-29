@@ -85,11 +85,11 @@ const WRITING_RELEASE_API = /\/v1\/writing\/(submissions|my-work|mocks\/sessions
 // segment, so `/v1/.../hub` and `/hubs/...` are covered on any origin.
 const SIGNALR_HUB = /\/hubs?(\/|$)/i;
 
-// The public catalogue and the AI-package catalogue carry admin-edited package
-// copy and live prices. A saved edit must reach the next fetch, so these are
+// The public catalogue, the Full Course / Crash Course bundles list (/v1/catalog/bundles) and the AI-package
+// catalogue carry admin-edited package copy and live prices. A saved edit must reach the next fetch, so these are
 // never cached or served from Cache Storage while offline. Unanchored for the
 // same /api/backend proxy reason as above.
-const CATALOG_API = /\/v1\/(catalog\/pricing|billing\/ai-packages)/i;
+const CATALOG_API = /\/v1\/(catalog\/(pricing|bundles)|billing\/ai-packages)/i;
 
 // Checkout configuration: the admin-ordered gateway lists per region, the offline payment-method details (bank,
 // InstaPay, Vodafone numbers) and the order quote. A copy served from Cache Storage - even for the 24 hours an

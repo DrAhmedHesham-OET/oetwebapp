@@ -81,6 +81,15 @@ public static class CourseFamilyPolicy
 
     public static CourseFamilyAccess Resolve(string? productCategory, string? planCode)
     {
+        // Owner brief 28 Oct 2026: the new Full Course + Practice / + TutorBook plans are Full, the Crash tiers are Crash,
+        // by plan code, so an admin-stored category can never leave one of them unrestricted.
+        if (CourseBundlePolicy.IsBundlePlanCode(planCode))
+        {
+            return CourseBundlePolicy.Family(planCode) == CourseBundlePolicy.FamilyCrash
+                ? CourseFamilyAccess.CrashOnly
+                : CourseFamilyAccess.FullOnly;
+        }
+
         var category = productCategory?.Trim() ?? string.Empty;
         if (FullCourseCategories.Contains(category)) return CourseFamilyAccess.FullOnly;
         if (CrashCourseCategories.Contains(category)) return CourseFamilyAccess.CrashOnly;

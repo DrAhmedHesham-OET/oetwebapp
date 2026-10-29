@@ -366,7 +366,13 @@ public record AdminBillingPlanCreateRequest(
     string? DeliveryMethod = null,
     string? TelegramInviteUrl = null,
     string? DeliveryInstructions = null,
-    string? ContentOverridesJson = null);
+    string? ContentOverridesJson = null,
+    // ── Website practice counts (Full Course / Crash bundles, owner brief 28 Oct 2026) ──
+    // Numbers of website assessments / exams (not credits); null leaves the stored value untouched.
+    int? WebsiteWritingAssessments = null,
+    int? WebsiteSpeakingCards = null,
+    int? WebsiteListeningExams = null,
+    int? WebsiteReadingExams = null);
 
 public record AdminBillingPlanUpdateRequest(
     string Code,
@@ -409,7 +415,12 @@ public record AdminBillingPlanUpdateRequest(
     string? DeliveryMethod = null,
     string? TelegramInviteUrl = null,
     string? DeliveryInstructions = null,
-    string? ContentOverridesJson = null);
+    string? ContentOverridesJson = null,
+    // ── Website practice counts (Full Course / Crash bundles, owner brief 28 Oct 2026) ──
+    int? WebsiteWritingAssessments = null,
+    int? WebsiteSpeakingCards = null,
+    int? WebsiteListeningExams = null,
+    int? WebsiteReadingExams = null);
 
 public record AdminBillingAddOnCreateRequest(
     string Code,

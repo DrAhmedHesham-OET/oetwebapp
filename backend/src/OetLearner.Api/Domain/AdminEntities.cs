@@ -395,6 +395,15 @@ public class BillingPlan
     public bool ExtensionAllowed { get; set; } = true;
     public bool RecallUpdatesEnabled { get; set; }
 
+    // ── Website practice counts (Full Course / Crash bundles, owner brief 28 Oct 2026) ─
+    // Numbers of website assessments / exams (NOT credits: the grant multiplies Writing and Speaking
+    // by two). Distinct from the Bundled* personal-expert counters above. 0 = nothing granted.
+    // See docs/FULL-CRASH-BUNDLES-2026-10-29.md section 2.
+    public int WebsiteWritingAssessments { get; set; }
+    public int WebsiteSpeakingCards { get; set; }
+    public int WebsiteListeningExams { get; set; }
+    public int WebsiteReadingExams { get; set; }
+
     // ── Delivery + content scoping (access & payment spec 2026-07-15) ───────────────
     // NOTE: the subtest axis of the "subtest × profession" content model reuses the
     // existing IncludedSubtestsJson column above ("[]" ⇒ all subtests). The profession
@@ -504,6 +513,12 @@ public class BillingPlanVersion
     public bool IsDraft { get; set; }
     public bool ExtensionAllowed { get; set; } = true;
     public bool RecallUpdatesEnabled { get; set; }
+
+    // ── Website practice counts (immutable snapshot mirrors the live entity) ────────
+    public int WebsiteWritingAssessments { get; set; }
+    public int WebsiteSpeakingCards { get; set; }
+    public int WebsiteListeningExams { get; set; }
+    public int WebsiteReadingExams { get; set; }
 
     // ── Delivery + content scoping (immutable snapshot mirrors the live entity) ─────
     [MaxLength(32)]

@@ -376,7 +376,7 @@ public sealed class MaterialAccessService(
         // Ultimate: the code and the row id of every Full Course it includes (and the Basic English gift), so a
         // folder restricted to one of those plans is visible to the Ultimate learner too.
         var includedPlanKeys = new HashSet<string>(StringComparer.Ordinal);
-        var includedCodes = UltimateCoursePolicy.IncludedPlanCodes(entitlement.PlanCode ?? entitlement.PlanId);
+        var includedCodes = CourseBundlePolicy.IncludedPlanCodes(entitlement.PlanCode ?? entitlement.PlanId);
         if (includedCodes.Count > 0)
         {
             foreach (var code in includedCodes) includedPlanKeys.Add(code);

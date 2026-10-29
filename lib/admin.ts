@@ -721,6 +721,10 @@ export async function getAdminBillingPlanData(params?: Parameters<typeof fetchAd
     isDraft: toBooleanValue(item.isDraft),
     extensionAllowed: item.extensionAllowed === undefined ? undefined : toBooleanValue(item.extensionAllowed),
     recallUpdatesEnabled: toBooleanValue(item.recallUpdatesEnabled),
+    websiteWritingAssessments: toNumberValue(item.websiteWritingAssessments),
+    websiteSpeakingCards: toNumberValue(item.websiteSpeakingCards),
+    websiteListeningExams: toNumberValue(item.websiteListeningExams),
+    websiteReadingExams: toNumberValue(item.websiteReadingExams),
     comparisonFeatures: parseJsonArray(item.comparisonFeatures),
     packageManaged: toBooleanValue(item.packageManaged),
   }));

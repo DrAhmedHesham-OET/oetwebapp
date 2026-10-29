@@ -94,7 +94,12 @@ public partial class AdminService
         string? DeliveryMethod = null,
         string? TelegramInviteUrl = null,
         string? DeliveryInstructions = null,
-        string? ContentOverridesJson = null)
+        string? ContentOverridesJson = null,
+        // ── Website practice counts (Full Course / Crash bundles, 28 Oct 2026) ──
+        int? WebsiteWritingAssessments = null,
+        int? WebsiteSpeakingCards = null,
+        int? WebsiteListeningExams = null,
+        int? WebsiteReadingExams = null)
     {
         public static Oet2026PlanFields Empty { get; } = new(
             null, null, null, null, null, null, null, null, null,
@@ -171,6 +176,10 @@ public partial class AdminService
         if (fields.IsDraft.HasValue) plan.IsDraft = fields.IsDraft.Value;
         if (fields.ExtensionAllowed.HasValue) plan.ExtensionAllowed = fields.ExtensionAllowed.Value;
         if (fields.RecallUpdatesEnabled.HasValue) plan.RecallUpdatesEnabled = fields.RecallUpdatesEnabled.Value;
+        if (fields.WebsiteWritingAssessments.HasValue) plan.WebsiteWritingAssessments = Math.Max(0, fields.WebsiteWritingAssessments.Value);
+        if (fields.WebsiteSpeakingCards.HasValue) plan.WebsiteSpeakingCards = Math.Max(0, fields.WebsiteSpeakingCards.Value);
+        if (fields.WebsiteListeningExams.HasValue) plan.WebsiteListeningExams = Math.Max(0, fields.WebsiteListeningExams.Value);
+        if (fields.WebsiteReadingExams.HasValue) plan.WebsiteReadingExams = Math.Max(0, fields.WebsiteReadingExams.Value);
 
         // ── Delivery + content scoping ──
         // DeliveryMethod is NOT NULL, so blank leaves the stored value alone; the
@@ -364,7 +373,11 @@ public partial class AdminService
             request.DeliveryMethod,
             request.TelegramInviteUrl,
             request.DeliveryInstructions,
-            request.ContentOverridesJson));
+            request.ContentOverridesJson,
+            request.WebsiteWritingAssessments,
+            request.WebsiteSpeakingCards,
+            request.WebsiteListeningExams,
+            request.WebsiteReadingExams));
 
     private static BillingPlanCatalogInput ToBillingPlanCatalogInput(AdminBillingPlanUpdateRequest request) => new(
         request.Code,
@@ -405,7 +418,11 @@ public partial class AdminService
             request.DeliveryMethod,
             request.TelegramInviteUrl,
             request.DeliveryInstructions,
-            request.ContentOverridesJson));
+            request.ContentOverridesJson,
+            request.WebsiteWritingAssessments,
+            request.WebsiteSpeakingCards,
+            request.WebsiteListeningExams,
+            request.WebsiteReadingExams));
 
     private static BillingAddOnCatalogInput ToBillingAddOnCatalogInput(AdminBillingAddOnCreateRequest request) => new(
         request.Code,
@@ -865,6 +882,10 @@ public partial class AdminService
                 ExtensionAllowed = false,
                 RecallUpdatesEnabled = false,
                 ContentOverridesJson = "{}",
+                WebsiteWritingAssessments = 0,
+                WebsiteSpeakingCards = 0,
+                WebsiteListeningExams = 0,
+                WebsiteReadingExams = 0,
             }
             : request.Oet2026;
 
@@ -1306,6 +1327,11 @@ public partial class AdminService
         isDraft = plan.IsDraft,
         extensionAllowed = plan.ExtensionAllowed,
         recallUpdatesEnabled = plan.RecallUpdatesEnabled,
+        // Website practice counts (Full Course / Crash bundles) — numbers of assessments/exams, not credits.
+        websiteWritingAssessments = plan.WebsiteWritingAssessments,
+        websiteSpeakingCards = plan.WebsiteSpeakingCards,
+        websiteListeningExams = plan.WebsiteListeningExams,
+        websiteReadingExams = plan.WebsiteReadingExams,
         // Delivery + content scoping — the plan editor hydrates its form from these.
         // Omitting them would make every save post deliveryMethod='automatic_web'
         // (the form's default for an absent value) and silently unlock a WhatsApp-delivered plan.
@@ -1431,6 +1457,10 @@ public partial class AdminService
         IsDraft = plan.IsDraft,
         ExtensionAllowed = plan.ExtensionAllowed,
         RecallUpdatesEnabled = plan.RecallUpdatesEnabled,
+        WebsiteWritingAssessments = plan.WebsiteWritingAssessments,
+        WebsiteSpeakingCards = plan.WebsiteSpeakingCards,
+        WebsiteListeningExams = plan.WebsiteListeningExams,
+        WebsiteReadingExams = plan.WebsiteReadingExams,
         // Delivery + content scoping — frozen onto the snapshot. LearnerService
         // resolves delivery off the VERSION, so omitting these here would silently
         // fall back to automatic_web and grant instant access to a WhatsApp-delivered plan.

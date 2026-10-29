@@ -77,7 +77,12 @@ public sealed record AdminCatalogPlanSummary(
     bool BundledTutorBook,
     bool BundledBasicEnglish,
     IReadOnlyList<string> DashboardModules,
-    IReadOnlyList<string> IncludedSubtests);
+    IReadOnlyList<string> IncludedSubtests,
+    // Website practice counts (Full Course / Crash bundles, 28 Oct 2026): numbers of assessments / exams, not credits.
+    int WebsiteWritingAssessments = 0,
+    int WebsiteSpeakingCards = 0,
+    int WebsiteListeningExams = 0,
+    int WebsiteReadingExams = 0);
 
 public sealed record AdminCatalogAddOnSummary(
     string Id,

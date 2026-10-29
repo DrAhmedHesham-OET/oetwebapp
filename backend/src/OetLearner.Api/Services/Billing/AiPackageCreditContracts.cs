@@ -81,6 +81,47 @@ public interface IAiPackageCreditService
         CancellationToken ct,
         string? sourceReferenceId = null,
         DateTimeOffset? validFrom = null);
+
+    /// <summary>
+    /// Grant the website practice of a Full Course / Crash bundle (owner brief 28 Oct 2026) as ONE lot: Writing and
+    /// Speaking as dedicated credits (<paramref name="writing"/> and <paramref name="speaking"/> are assessments / cards,
+    /// each worth <see cref="AiGradingCreditCost.CreditsPerWritingOrSpeakingActivity"/> credits), Listening and Reading as
+    /// finite exam counts when <paramref name="includeListeningReading"/> (Computer-Based) and none when Paper-Based. The lot
+    /// shares the plan source <paramref name="sourceReferenceId"/> with the course gift, so refund, park, expiry and the
+    /// orphan sweep already reach it; its own reference is <paramref name="referenceId"/> + <c>:site</c>. Idempotent per
+    /// reference AND once per source (a webhook replay, a manual re-approval or a second Mark as Fulfilled adds nothing),
+    /// and a refunded grant no longer counts. Ultimate plans (unlimited by plan code) and an all-zero bundle grant nothing.
+    ///
+    /// <para>
+    /// <paramref name="replacedSourceReferenceIds"/> is the grant source(s) of the bundle this order upgrades: its website
+    /// lots move under the new source (so they keep counting while the old subscription is cancelled), their expiry follows
+    /// the new one, and only what the new tier adds on top of what was already granted is minted
+    /// (new remaining = old remaining + max(0, new bundle - old bundle)). Returns true when it changed the ledger.
+    /// </para>
+    /// </summary>
+    Task<bool> GrantPlanWebsitePracticeAsync(
+        string userId,
+        string planCode,
+        string planName,
+        int writing,
+        int speaking,
+        int listening,
+        int reading,
+        string referenceId,
+        DateTimeOffset? expiresAt,
+        string sourceReferenceId,
+        DateTimeOffset? validFrom,
+        bool includeListeningReading,
+        CancellationToken ct,
+        IReadOnlyCollection<string>? replacedSourceReferenceIds = null);
+
+    /// <summary>
+    /// Top up the Listening / Reading exams a Paper-Based buyer was not given, once the learner's saved exam mode is no
+    /// longer Paper (home, unsure, computer or cleared). For every live subscription whose plan carries Listening/Reading
+    /// counts and whose website practice was granted without them, mint the missing lot (reference <c>:site-lr</c>) exactly
+    /// once. A no-op while the saved mode is Paper; switching TO Paper never removes anything. Returns true when it granted.
+    /// </summary>
+    Task<bool> EnsureBundleListeningReadingAsync(string userId, CancellationToken ct);
     Task<AiPackageDebitResult> DeductGradingCreditAsync(string userId, string subtest, string referenceId, CancellationToken ct);
 
     /// <summary>

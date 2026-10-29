@@ -568,11 +568,22 @@ public sealed class EffectiveEntitlementResolver : IEffectiveEntitlementResolver
         // Tutor Book modules the holder paid for. This mirrors the expiry-aware
         // gate in TutorBookEndpoints (TutorBookUnlocked && Active/Trial &&
         // not expired).
+        //
+        // Owner brief 28 Oct 2026 re-introduces permanence for exactly three plan families
+        // (CourseBundlePolicy.GrantsPermanentTutorBook: full-tutorbook-*, crash-complete,
+        // ultimate-*): their Tutor Book and its updates outlive the course expiry. Every other
+        // plan keeps the expiry rule above. A cancelled / refunded / suspended row still grants
+        // nothing, and TutorBookEndpoints must apply the same permanent exception.
         var permanentTutorBook = subscriptions.Any(s =>
-            (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Trial)
+            s.TutorBookUnlocked
             && s.StartedAt <= now
-            && (s.ExpiresAt is null || s.ExpiresAt > now)
-            && s.TutorBookUnlocked);
+            && (((s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Trial)
+                    && (s.ExpiresAt is null || s.ExpiresAt > now))
+                || (CourseBundlePolicy.GrantsPermanentTutorBook(s.PlanId)
+                    && (s.Status == SubscriptionStatus.Active
+                        || s.Status == SubscriptionStatus.Trial
+                        || s.Status == SubscriptionStatus.FreezeRequested
+                        || s.Status == SubscriptionStatus.Expired))));
         if (permanentTutorBook)
         {
             trace.Add("tutorbook.permanent");

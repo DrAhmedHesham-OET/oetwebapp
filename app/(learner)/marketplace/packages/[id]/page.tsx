@@ -18,10 +18,10 @@ import { useRevalidateOnResume } from '@/hooks/use-revalidate-on-resume';
 import type { CatalogPresentation } from '@/lib/catalog-presentation';
 import {
   UltimateDetails,
-  UltimateDisclaimerChip,
   UltimateFeatureList,
   UltimateStamp,
 } from '@/components/domain/catalog/ultimate-package';
+import { WebsiteAddOnCtas } from '@/components/domain/catalog/website-add-on-cta';
 import {
   isUltimatePackageCode,
   resolveWebsitePackageByCode,
@@ -182,7 +182,6 @@ export default function PackageDetailPage() {
             {isUltimate ? (
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <UltimateStamp className="text-gold" />
-                <UltimateDisclaimerChip />
               </div>
             ) : null}
             {(websitePackage?.description ?? plan.description) ? (
@@ -265,6 +264,9 @@ export default function PackageDetailPage() {
               <span className="font-bold">Best for:</span> {websitePackage.bestFor}
             </p>
           ) : null}
+
+          {/* Writing-facing and Speaking-facing products point to the website packages for more practice. */}
+          <WebsiteAddOnCtas code={plan.code} className="mt-6" />
 
           {hasBonuses && (
             <div className="mt-6 rounded-xl border border-gold/40 bg-gold/5 p-5">

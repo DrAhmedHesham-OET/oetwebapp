@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Entitlements;
 
 namespace OetLearner.Api.Services.Billing;
 
@@ -103,11 +104,9 @@ public sealed class AddonEligibilityService(LearnerDbContext db) : IAddonEligibi
         if (isTutorBookAddon)
         {
             var alreadyOwnsPlatformTutorBook = await db.Subscriptions.AsNoTracking()
-                .AnyAsync(s => s.UserId == userId
-                    && s.TutorBookUnlocked
-                    && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Trial)
-                    && s.StartedAt <= now
-                    && (s.ExpiresAt == null || s.ExpiresAt > now), ct);
+                .Where(s => s.UserId == userId && s.StartedAt <= now)
+                .Where(CourseBundlePolicy.HoldsTutorBook(now))
+                .AnyAsync(ct);
             var alreadyPurchasedTutorBook = await db.Subscriptions.AsNoTracking()
                 .Where(s => s.UserId == userId)
                 .AnyAsync(s =>

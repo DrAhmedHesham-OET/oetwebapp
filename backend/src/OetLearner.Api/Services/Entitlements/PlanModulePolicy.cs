@@ -27,7 +27,10 @@ public static class PlanModulePolicy
 
     public static bool AllowsRecalls(string? planCode)
         => !string.IsNullOrWhiteSpace(planCode)
-           && (RecallPlanCodes.Contains(planCode) || UltimateCoursePolicy.IsUltimatePlanCode(planCode));
+           && (RecallPlanCodes.Contains(planCode)
+               || UltimateCoursePolicy.IsUltimatePlanCode(planCode)
+               // The new Full Course + Practice / + TutorBook and Crash bundles carry their sibling course's Recalls.
+               || CourseBundlePolicy.IsBundlePlanCode(planCode));
 
     public static string NormalizeDashboardModulesJson(string? planCode, string? raw)
     {

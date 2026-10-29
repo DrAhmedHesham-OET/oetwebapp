@@ -11,8 +11,10 @@ import { EmptyState, ErrorState } from '@/components/ui/empty-error';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CatalogEntitlementSummary } from './catalog-sections';
+import { CourseBundlesSection } from './course-bundles-section';
 import { UltimatePackageCard } from './ultimate-package';
 import { PromoHeroSlider } from './promo-hero-slider';
+import { WebsiteAddOnCtas } from './website-add-on-cta';
 import { AppDownloadPromo } from '@/components/marketing/app-download-promo';
 import { useAuth } from '@/contexts/auth-context';
 import { fetchPublicCatalog, fetchAiPackages } from '@/lib/api';
@@ -36,6 +38,8 @@ import {
   type WebsiteSectionKey,
 } from '@/lib/catalog-website-packages';
 import { cn } from '@/lib/utils';
+import { PREVIOUS_OFFER_BADGE, isFullCrashBundleCode, isLegacyCrashCode } from '@/lib/api/catalog-bundles';
+import { planProfessionMatchesCategory, type CourseCategoryId } from '@/lib/billing/course-category';
 import { useAddToCart } from '@/lib/cart/use-add-to-cart';
 import { useRevalidateOnResume } from '@/hooks/use-revalidate-on-resume';
 
@@ -71,6 +75,24 @@ const PROFESSION_LABEL: Record<string, string> = {
   'Allied Health Profession': 'Modified Allied Health Profession',
   'Modified Allied Health Profession': 'Modified Allied Health Profession',
   radiography: 'Radiography',
+};
+
+// Older Full Recorded packages whose plan row carries no (or a general) profession: still filed under their
+// discipline chip by code. Plans with a profession are matched through the course-category resolver instead.
+const LEGACY_PROFESSION_CODES: Partial<Record<CourseCategoryId, readonly string[]>> = {
+  'other-allied-health': ['full-allied-health'],
+  physiotherapy: ['full-physiotherapy'],
+  pharmacy: ['full-pharmacy'],
+  nursing: ['full-nursing'],
+  medicine: [
+    'full-condensed-medicine',
+    'full-condensed-medicine-tbook',
+    'full-recorded-intensive',
+    'full-recorded-vip',
+    'full-recorded-pass-guarantee',
+    'full-condensed-medicine-crash',
+    'basic-english',
+  ],
 };
 
 function buildPriceMap(
@@ -125,6 +147,7 @@ function SubscriptionPackageCard({
   const price = live.price;
   const hasDiscount = live.originalPrice != null && live.originalPrice > price;
   const packageNo = websitePackageNumber(pkg);
+  const previousOffer = isLegacyCrashCode(pkg.code);
 
   const onAddToCart = () => {
     addToCart({
@@ -206,8 +229,13 @@ function SubscriptionPackageCard({
 
         {pkg.description ? <p className="whitespace-pre-line text-sm leading-relaxed text-muted">{pkg.description}</p> : null}
 
-        {pkg.badges.length > 0 ? (
+        {pkg.badges.length > 0 || previousOffer ? (
           <div className="flex flex-wrap gap-1.5">
+            {previousOffer && !pkg.badges.includes(PREVIOUS_OFFER_BADGE) ? (
+              <span className="inline-flex items-center rounded-full bg-warning/10 px-2.5 py-0.5 text-2xs font-semibold text-warning-strong">
+                {PREVIOUS_OFFER_BADGE}
+              </span>
+            ) : null}
             {pkg.badges.map((badge, badgeIndex) => (
               <span
                 key={`${badgeIndex}-${badge}`}
@@ -235,6 +263,9 @@ function SubscriptionPackageCard({
             <span className="font-bold">Best for:</span> {pkg.bestFor}
           </p>
         ) : null}
+
+        {/* Writing-facing and Speaking-facing products point to the website packages for more practice. */}
+        <WebsiteAddOnCtas code={pkg.code} />
 
         <div className="mt-auto pt-1">
           {owned ? (
@@ -346,30 +377,17 @@ export function SubscriptionsCatalog() {
     const customCodes = new Set(customPackages.map((pkg) => pkg.code));
     // Filtering and ordering run on the static package; the overlay is applied afterwards.
     for (const pkg of [...WEBSITE_PACKAGES, ...customPackages]) {
+      // The six new Full / Crash bundles are listed by the course section above, never twice.
+      if (isFullCrashBundleCode(pkg.code)) continue;
       if (!priceMap.has(pkg.code) || !isConditionalPackageVisible(pkg, ownedPlan)) continue;
       // Full Recorded courses respect the active discipline filter; every other
       // section is discipline-agnostic (all "All disciplines") and always shown.
       if (pkg.section === 'full-recorded' && activeProfession !== 'all') {
         const prof = priceMap.get(pkg.code)?.profession;
+        // Radiography, Optometry and every other allied profession resolve to Modified Allied Health.
         const matchesProfession =
-          prof === activeProfession ||
-          (activeProfession === 'other-allied-health' &&
-            (prof === 'other-allied-health' || prof === 'allied_health' || pkg.code === 'full-allied-health')) ||
-          (activeProfession === 'physiotherapy' &&
-            (prof === 'physiotherapy' || pkg.code === 'full-physiotherapy')) ||
-          (activeProfession === 'pharmacy' &&
-            (prof === 'pharmacy' || pkg.code === 'full-pharmacy')) ||
-          (activeProfession === 'nursing' &&
-            (prof === 'nursing' || pkg.code === 'full-nursing')) ||
-          (activeProfession === 'medicine' &&
-            (prof === 'medicine' ||
-              pkg.code === 'full-condensed-medicine' ||
-              pkg.code === 'full-condensed-medicine-tbook' ||
-              pkg.code === 'full-recorded-intensive' ||
-              pkg.code === 'full-recorded-vip' ||
-              pkg.code === 'full-recorded-pass-guarantee' ||
-              pkg.code === 'full-condensed-medicine-crash' ||
-              pkg.code === 'basic-english'));
+          (prof ? planProfessionMatchesCategory(prof, activeProfession as CourseCategoryId) : false) ||
+          (LEGACY_PROFESSION_CODES[activeProfession as CourseCategoryId]?.includes(pkg.code) ?? false);
         if (prof && prof !== 'all' && !matchesProfession) continue;
       }
       const merged = customCodes.has(pkg.code)
@@ -410,6 +428,7 @@ export function SubscriptionsCatalog() {
   const sectionTitle = (key: WebsiteSectionKey) => sections.find((section) => section.key === key)?.title ?? key;
   // Ids stay fixed (they are scroll targets); labels follow the resolved section titles.
   const catalogShortcuts = [
+    { id: 'course-bundles', label: 'Full & Crash Courses' },
     { id: 'section-full-recorded', label: sectionTitle('full-recorded') },
     { id: 'section-separate', label: sectionTitle('separate') },
     { id: 'section-ai', label: sectionTitle('ai') },
@@ -436,9 +455,12 @@ export function SubscriptionsCatalog() {
         accent="primary"
       />
 
-      <PromoHeroSlider />
-
       {entitlement ? <CatalogEntitlementSummary snapshot={entitlement} /> : null}
+
+      {/* Full OET Courses and Full Crash Courses first; the older packages stay below under their own headings. */}
+      <CourseBundlesSection />
+
+      <PromoHeroSlider />
 
       {/* Horizontally scrollable mobile shortcut buttons (in normal page flow, non-sticky) */}
       <nav

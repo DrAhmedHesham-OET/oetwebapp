@@ -323,7 +323,16 @@ function accessFacts(pairs: Array<[string, string | null]>): AccessFact[] {
 
 const rowKey = (row: Pick<LiveRow, 'kind' | 'code'>) => `${row.kind}:${row.code}`;
 
-function planRow(plan: AdminCatalogPlanSummary): LiveRow {
+// The server summary also carries the website practice counts (Full Course / Crash bundles); the shared
+// AdminCatalogPlanSummary type predates them, so they are read here as optional.
+type PlanSummaryWithWebsiteCounts = AdminCatalogPlanSummary & {
+  websiteWritingAssessments?: number;
+  websiteSpeakingCards?: number;
+  websiteListeningExams?: number;
+  websiteReadingExams?: number;
+};
+
+function planRow(plan: PlanSummaryWithWebsiteCounts): LiveRow {
   return {
     kind: 'plan',
     code: plan.code,
@@ -342,6 +351,10 @@ function planRow(plan: AdminCatalogPlanSummary): LiveRow {
       ['AI credits', amount(plan.bundledAiCredits, '')],
       ['Writing assessments', amount(plan.bundledWritingAssessments, '')],
       ['Speaking sessions', amount(plan.bundledSpeakingSessions, '')],
+      ['Website Writing assessments', amount(plan.websiteWritingAssessments, '')],
+      ['Website Speaking cards', amount(plan.websiteSpeakingCards, '')],
+      ['Website Listening exams', amount(plan.websiteListeningExams, '')],
+      ['Website Reading exams', amount(plan.websiteReadingExams, '')],
       ['Tutor Book', included(plan.bundledTutorBook)],
       ['Basic English', included(plan.bundledBasicEnglish)],
       ['Dashboard modules', itemList(plan.dashboardModules)],

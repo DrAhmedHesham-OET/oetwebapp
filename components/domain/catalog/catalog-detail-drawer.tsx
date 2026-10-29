@@ -25,7 +25,8 @@ import {
   type WebsitePackage,
 } from '@/lib/catalog-website-packages';
 import { CATALOG_ACCENT_TILE } from './catalog-plan-card';
-import { UltimateDetails, UltimateDisclaimerChip, UltimateFeatureList, UltimateStamp } from './ultimate-package';
+import { UltimateDetails, UltimateFeatureList, UltimateStamp } from './ultimate-package';
+import { WebsiteAddOnCtas } from './website-add-on-cta';
 
 export interface CatalogPlanDetailDrawerProps {
   plan: PublicCatalogPlanRow | null;
@@ -119,7 +120,6 @@ export function CatalogPlanDetailDrawer({
           {isUltimatePackageCode(plan.code) ? (
             <div className="flex flex-wrap items-center gap-2">
               <UltimateStamp />
-              <UltimateDisclaimerChip />
             </div>
           ) : null}
 
@@ -187,6 +187,8 @@ export function CatalogPlanDetailDrawer({
               </div>
             </div>
           ) : null}
+
+          <WebsiteAddOnCtas code={plan.code} />
 
           <div className="border-t border-border pt-4">
             {owned ? (

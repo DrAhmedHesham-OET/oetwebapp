@@ -1524,6 +1524,9 @@ export {
   saveAdminWebsitePackages,
 } from './api/catalog';
 
+// ── Full Course / Crash Course bundles (GET /v1/catalog/bundles) ─────────
+export { fetchCatalogBundles } from './api/catalog-bundles';
+
 // ── Tutor Book API ───────────────────────────────────────────────────────
 export type {
   AdminTutorBookAudioScript,

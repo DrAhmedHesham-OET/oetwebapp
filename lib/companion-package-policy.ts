@@ -37,10 +37,16 @@ const ELIGIBLE_CATEGORIES = new Set([
 // Used only when a plan has no category, exactly like the backend.
 const ELIGIBLE_CODE_PREFIXES = ['full-', 'crash-', 'mega-special', 'double-special'];
 
+// Owner brief 28 Oct 2026: the new Full Course + Practice / + TutorBook plans and the three Crash tiers carry NO Sami
+// (Ultimate only), whatever category they are stored with. Mirrors backend CourseBundlePolicy.IsBundlePlanCode.
+const SAMI_EXCLUDED_BUNDLE_CODE =
+  /^(?:plan_)?(?:(?:full-practice|full-tutorbook)-(?:medicine|nursing|pharmacy|physiotherapy|allied-health)|crash-(?:essential|letters|complete))$/;
+
 export function isCompanionEligiblePackage(
   productCategory: string | null | undefined,
   planCode: string | null | undefined,
 ): boolean {
+  if (SAMI_EXCLUDED_BUNDLE_CODE.test((planCode ?? '').trim().toLowerCase())) return false;
   const category = (productCategory ?? '').trim().toLowerCase();
   if (category !== '') return ELIGIBLE_CATEGORIES.has(category);
   const code = (planCode ?? '').trim().toLowerCase();

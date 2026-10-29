@@ -194,6 +194,12 @@ export interface AdminCatalogPlanSummary {
   bundledBasicEnglish?: boolean;
   dashboardModules?: string[];
   includedSubtests?: string[];
+  // Website practice counts of a Full / Crash bundle plan: the number of website assessments / cards / exams
+  // (the grant doubles Writing and Speaking into credits), not credits. Optional on read for older backends.
+  websiteWritingAssessments?: number;
+  websiteSpeakingCards?: number;
+  websiteListeningExams?: number;
+  websiteReadingExams?: number;
 }
 
 /** Billing add-on row as listed by the package editor (all statuses). */

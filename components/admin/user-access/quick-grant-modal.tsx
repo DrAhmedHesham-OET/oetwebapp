@@ -9,6 +9,7 @@ import { Select, Checkbox } from '@/components/ui/form-controls';
 import { adminListMaterialFolders, type MaterialFolderDto } from '@/lib/materials-api';
 import { readErrorMessage } from '@/lib/read-error-message';
 import type { AdminBillingPlan } from '@/lib/types/admin';
+import { courseCategoryLabel, resolveCourseCategory } from '@/lib/billing/course-category';
 import { isProfessionMismatch, type GrantUserPackageInput } from '@/lib/api/user-access-packages';
 import { grantUserPackage } from '@/lib/user-access';
 import {
@@ -254,8 +255,9 @@ export function QuickGrantModal({
               {professionMismatch ? (
                 <InlineAlert variant="warning" title="Profession mismatch">
                   <p>
-                    This plan is for <strong>{selectedPlan?.profession}</strong>, but the learner is registered
-                    differently. Content is matched to their registered profession, so they may see nothing.
+                    This plan is for <strong>{courseCategoryLabel(resolveCourseCategory(selectedPlan?.profession))}</strong>,
+                    but the learner&apos;s registered profession resolves to a different course category. Content is
+                    matched to their course category, so they may see nothing.
                   </p>
                   <Checkbox
                     label="Grant anyway (override the profession check)"

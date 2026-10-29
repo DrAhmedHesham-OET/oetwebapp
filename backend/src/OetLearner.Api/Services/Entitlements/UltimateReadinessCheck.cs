@@ -111,13 +111,14 @@ public static class UltimateReadinessCheck
             problems.Add($"price {plan.Price} {plan.Currency} (expected 220 GBP)");
         if (plan.DurationMonths != UltimateCoursePolicy.AccessMonths)
             problems.Add($"{plan.DurationMonths} months (expected {UltimateCoursePolicy.AccessMonths})");
-        if (plan.BundledWritingAssessments != 3) problems.Add($"{plan.BundledWritingAssessments} personal Writing reviews (expected 3)");
+        // 5 personal letters since the owner brief of 28 Oct 2026 (was 3); existing subscribers keep the 3 they bought.
+        if (plan.BundledWritingAssessments != 5) problems.Add($"{plan.BundledWritingAssessments} personal Writing reviews (expected 5)");
         if (plan.BundledSpeakingSessions != 1) problems.Add($"{plan.BundledSpeakingSessions} private Speaking sessions (expected 1)");
         if (!plan.BundledTutorBook) problems.Add("TutorBook not bundled");
 
         checks.Add(problems.Count == 0
             ? new("plan", "Plan exists and is configured", "PASS",
-                "Active, visible, full_course, 220 GBP, 12 months, 3 personal letters, 1 private session, TutorBook bundled.")
+                "Active, visible, full_course, 220 GBP, 12 months, 5 personal letters, 1 private session, TutorBook bundled.")
             : new("plan", "Plan exists and is configured", "FAIL", string.Join("; ", problems) + "."));
     }
 

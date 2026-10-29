@@ -3431,6 +3431,7 @@ app.MapBillingExpansionV2Endpoints();
 app.MapBillingExpansionV3Endpoints();
 app.MapStripeAccountAdminEndpoints();
 app.MapOet2026CatalogEndpoints();
+app.MapCatalogBundlesEndpoints();
 app.MapBillingCatalogEndpoints();
 app.MapUltimateReadinessAdminEndpoints();
 app.MapBillingCartEndpoints();

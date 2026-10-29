@@ -24,7 +24,9 @@ import {
   LearnerSurfaceCard,
 } from '@/components/domain';
 import { LearnerEmptyState } from '@/components/domain/learner-empty-state';
+import { AllowanceSummary } from '@/components/domain/billing/allowance-summary';
 import { CreditBalanceCard, hasVisibleCreditActivity } from '@/components/domain/billing/credit-balance-card';
+import { BundleUpgradeActions } from '@/components/domain/catalog/bundle-upgrade-actions';
 import { AsyncStateWrapper } from '@/components/state';
 import { OnboardingChecklist } from '@/components/onboarding/onboarding-checklist';
 import { AppDownloadPromo, PostLoginAppModal } from '@/components/marketing/app-download-promo';
@@ -304,6 +306,9 @@ export default function Dashboard() {
           dashboard feed never hides it. */}
       <ActiveAccessSection userId={queryUserId} enabled={supplementalQueriesEnabled} />
 
+      {/* A held Full / Crash bundle that can be upgraded: one button per next tier, the server prices the difference. */}
+      <BundleUpgradeActions userId={queryUserId} enabled={supplementalQueriesEnabled} />
+
       {/* ONE concise Study Plan entry with the plan's actual status and one dynamic call to action. */}
       <StudyPlanSection userId={queryUserId} enabled={supplementalQueriesEnabled} />
 
@@ -319,8 +324,16 @@ export default function Dashboard() {
           expiresAt={entitlement?.expiresAt}
         />
 
+        {/* Two allowances, never mixed: Personal expert feedback (fixed letters and private session) and Website
+            practice (Writing assessments, Speaking cards, Listening and Reading exams). */}
+        <AllowanceSummary entitlement={entitlement} credits={aiPackageCredits} examMode={profile?.targetExamMode} />
+
         {aiPackageCredits && hasVisibleCreditActivity(aiPackageCredits) ? (
-          <CreditBalanceCard snapshot={aiPackageCredits} />
+          <CreditBalanceCard
+            snapshot={aiPackageCredits}
+            title="Website practice credit details"
+            examMode={profile?.targetExamMode}
+          />
         ) : null}
 
         {/* Keep this optional marketing promotion below the complete

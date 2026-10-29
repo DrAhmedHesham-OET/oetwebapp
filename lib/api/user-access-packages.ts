@@ -12,6 +12,7 @@
  * consistent with the rest of the app.
  */
 import { apiClient } from '@/lib/api';
+import { resolveCourseCategory } from '@/lib/billing/course-category';
 import type { AdminBillingPlan } from '@/lib/types/admin';
 import type { GrantUserPackagePayload, UserAccess, UserAccessSubscription } from '@/lib/user-access';
 
@@ -98,10 +99,13 @@ export function planAccessDurationDays(plan: AdminBillingPlan | undefined): numb
 }
 
 /**
- * Mirrors `UserAccessAllocationService.EnsureProfessionMatchAsync`: a plan tied to
- * a profession may only be attached to a learner registered under it. A blank
- * learner profession IS a mismatch server-side; `undefined` means the caller did
- * not tell us the learner's profession, so we cannot judge.
+ * Mirrors `UserAccessAllocationService.EnsureProfessionMatchAsync` through the shared course-category resolver
+ * (`lib/billing/course-category.ts`, same table as the backend `CourseCategoryResolver`): a plan tied to a
+ * course category may only be attached to a learner whose registered profession RESOLVES to it. Medicine,
+ * Nursing, Pharmacy and Physiotherapy match exactly; every other profession (Radiography, Optometry, a blank
+ * profession ...) resolves to Modified Allied Health, so a Radiography learner is never warned or blocked on a
+ * Modified Allied Health plan. The profile name itself is untouched. `undefined` means the caller did not tell
+ * us the learner's profession, so we cannot judge.
  */
 export function isProfessionMismatch(
   plan: AdminBillingPlan | undefined,
@@ -110,5 +114,5 @@ export function isProfessionMismatch(
   if (!plan || learnerProfessionId === undefined) return false;
   const planProfession = (plan.profession ?? '').trim();
   if (!planProfession || planProfession.toLowerCase() === 'all') return false;
-  return planProfession.toLowerCase() !== (learnerProfessionId ?? '').trim().toLowerCase();
+  return resolveCourseCategory(planProfession) !== resolveCourseCategory(learnerProfessionId);
 }

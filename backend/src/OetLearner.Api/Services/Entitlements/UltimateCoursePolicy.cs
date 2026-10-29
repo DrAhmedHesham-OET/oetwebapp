@@ -7,7 +7,8 @@ namespace OetLearner.Api.Services.Entitlements;
 ///
 /// <para>
 /// It is a normal <c>full_course</c> plan (Full Course content, profession scope, Sami by package, TutorBook,
-/// 3 personal Writing reviews and 1 private Speaking session as finite subscription counters). What makes it
+/// 5 personal Writing reviews (3 before the owner brief of 28 Oct 2026; existing subscribers keep theirs) and 1 private
+/// Speaking session as finite subscription counters). What makes it
 /// "Ultimate" is that Listening, Reading, Writing and Speaking practice carry NO credit deduction while the
 /// subscription is live. That is decided here, from the plan code of an active subscription, so there is no
 /// concealed numeric quota and nothing to top up: the same unlimited answer feeds the debit, the check, the

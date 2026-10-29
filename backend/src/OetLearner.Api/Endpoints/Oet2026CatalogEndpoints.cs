@@ -172,7 +172,13 @@ public static class Oet2026CatalogEndpoints
         // `speaking-1session`/`speaking-2sessions` codes belong to the add-on SKUs),
         // so the spec's bare product id is surfaced here for catalogue display/URLs
         // without a risky rename of live codes. For every other plan PublicSlug == Code.
-        string PublicSlug);
+        string PublicSlug,
+        // Website practice counts (Full Course / Crash bundles, 28 Oct 2026): numbers of
+        // assessments / exams on the website, not credits.
+        int WebsiteWritingAssessments,
+        int WebsiteSpeakingCards,
+        int WebsiteListeningExams,
+        int WebsiteReadingExams);
 
     private sealed record PublicAddOnRow(
         string Code,
@@ -251,7 +257,11 @@ public static class Oet2026CatalogEndpoints
             p.BundledBasicEnglish,
             DeserializeStringArray(p.DashboardModulesJson),
             p.DisplayOrder,
-            PublicSlugForPlanCode(p.Code))).ToList();
+            PublicSlugForPlanCode(p.Code),
+            p.WebsiteWritingAssessments,
+            p.WebsiteSpeakingCards,
+            p.WebsiteListeningExams,
+            p.WebsiteReadingExams)).ToList();
 
         var addOnRows = addOns.Select(a => new PublicAddOnRow(
             a.Code,
@@ -405,7 +415,11 @@ public static class Oet2026CatalogEndpoints
         int BundledAiCredits,
         bool BundledTutorBook,
         bool BundledBasicEnglish,
-        IReadOnlyList<string> DashboardModules);
+        IReadOnlyList<string> DashboardModules,
+        int WebsiteWritingAssessments,
+        int WebsiteSpeakingCards,
+        int WebsiteListeningExams,
+        int WebsiteReadingExams);
 
     private sealed record PortfolioExportEnrolment(
         string SubscriptionId,
@@ -465,7 +479,11 @@ public static class Oet2026CatalogEndpoints
                 p.BundledAiCredits,
                 p.BundledTutorBook,
                 p.BundledBasicEnglish,
-                DeserializeStringArray(p.DashboardModulesJson)))
+                DeserializeStringArray(p.DashboardModulesJson),
+                p.WebsiteWritingAssessments,
+                p.WebsiteSpeakingCards,
+                p.WebsiteListeningExams,
+                p.WebsiteReadingExams))
             .ToList();
 
         var planCodes = planEntities.Select(p => p.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);

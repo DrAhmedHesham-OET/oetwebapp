@@ -450,6 +450,24 @@ public partial class LearnerService
         goal.UpdatedAt = DateTimeOffset.UtcNow;
         await RecordEventAsync(userId, "goals_saved", new { userId, professionId = goal.ProfessionId, targetExamDate = goal.TargetExamDate }, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+
+        // Full Course / Crash bundles (owner brief 28 Oct 2026): any save that leaves the mode non-Paper tops up the website
+        // Listening/Reading exams a Paper-Based buyer was not given, once per bundle (idempotent, so a repeat is a cheap no-op).
+        // Switching TO Paper removes nothing. The goals are already saved, so a ledger hiccup here must never fail the save:
+        // the next non-Paper save retries it.
+        if (aiPackageCreditService is not null
+            && !OetLearner.Api.Services.Entitlements.CourseBundlePolicy.IsPaperExamMode(goal.TargetExamMode))
+        {
+            try
+            {
+                await aiPackageCreditService.EnsureBundleListeningReadingAsync(userId, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger?.LogWarning(ex, "Could not top up bundle Listening/Reading exams for learner {UserId} after the exam mode changed.", userId);
+            }
+        }
+
         return GoalDto(goal);
     }
 

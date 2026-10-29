@@ -7,6 +7,7 @@ import { Badge } from '@/components/admin/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
 import { Input, Select, Checkbox } from '@/components/ui/form-controls';
 import type { AdminBillingPlan } from '@/lib/types/admin';
+import { courseCategoryLabel, resolveCourseCategory } from '@/lib/billing/course-category';
 import {
   isProfessionMismatch,
   planAccessDurationDays,
@@ -305,9 +306,10 @@ export function PackageList({
         {professionMismatch ? (
           <InlineAlert variant="warning" title="Profession mismatch">
             <p>
-              This package is for <strong>{selectedPlan?.profession}</strong>, but the learner is registered as{' '}
-              <strong>{learnerProfessionId?.trim() || 'no profession'}</strong>. Content for this package is
-              matched to the learner&apos;s registered profession, so they may see nothing.
+              This package is for <strong>{courseCategoryLabel(resolveCourseCategory(selectedPlan?.profession))}</strong>,
+              but the learner is registered as <strong>{learnerProfessionId?.trim() || 'no profession'}</strong>{' '}
+              (course category: {courseCategoryLabel(resolveCourseCategory(learnerProfessionId))}). Content for this
+              package is matched to the learner&apos;s course category, so they may see nothing.
             </p>
             <Checkbox
               label="Grant anyway (override the profession check)"

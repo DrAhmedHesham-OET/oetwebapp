@@ -5483,6 +5483,18 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("WebsiteListeningExams")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("WebsiteReadingExams")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("WebsiteSpeakingCards")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("WebsiteWritingAssessments")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("WritingAddonsEnabled")
                         .HasColumnType("boolean");
 
@@ -5651,6 +5663,18 @@ namespace OetLearner.Api.Data.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<int>("VersionNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("WebsiteListeningExams")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("WebsiteReadingExams")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("WebsiteSpeakingCards")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("WebsiteWritingAssessments")
                         .HasColumnType("integer");
 
                     b.Property<bool>("WritingAddonsEnabled")

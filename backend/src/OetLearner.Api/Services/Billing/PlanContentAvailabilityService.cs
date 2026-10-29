@@ -171,6 +171,7 @@ public sealed class PlanContentAvailabilityService(
         // Cohort/institution-restricted folders are deliberately NOT counted: they are not
         // reachable by buying this plan.
         var noMemberships = new HashSet<string>(StringComparer.Ordinal);
+        var includedPlanCodes = CourseBundlePolicy.IncludedPlanCodes(plan.Code);
 
         return files.Count(file =>
         {
@@ -183,8 +184,11 @@ public sealed class PlanContentAvailabilityService(
                     && IsSubtestInScope(file.SubtestCode, allSubtests, includedSubtests);
             }
             if (!folderDict.TryGetValue(file.FolderId, out var folder)) return false;
+            // A bundle (or Ultimate) reaches the folders restricted to the course(s) it includes, like MaterialAccessService.
             if (!MaterialAccessService.IsFolderVisible(
-                    folder, folderDict, plan.Code, plan.Code, plan.Id, noMemberships, noMemberships))
+                    folder, folderDict, plan.Code, plan.Code, plan.Id, noMemberships, noMemberships)
+                && !includedPlanCodes.Any(code => MaterialAccessService.IsFolderVisible(
+                    folder, folderDict, code, code, "plan_" + code, noMemberships, noMemberships)))
             {
                 return false;
             }

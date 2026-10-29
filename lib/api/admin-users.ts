@@ -240,6 +240,11 @@ export interface AdminBillingPlanOet2026Fields {
   isDraft?: boolean;
   extensionAllowed?: boolean;
   recallUpdatesEnabled?: boolean;
+  // Website practice counts (Full Course / Crash bundles): numbers of assessments / exams, not credits.
+  websiteWritingAssessments?: number;
+  websiteSpeakingCards?: number;
+  websiteListeningExams?: number;
+  websiteReadingExams?: number;
   // "What's included" bullet list — persisted on the linked ContentPackage.
   comparisonFeaturesJson?: string;
   // ── Delivery + content scoping (access & payment spec 2026-07-15) ──
@@ -303,6 +308,10 @@ export async function createAdminBillingPlan(payload: {
       isDraft: payload.isDraft ?? null,
       extensionAllowed: payload.extensionAllowed ?? null,
       recallUpdatesEnabled: payload.recallUpdatesEnabled ?? null,
+      websiteWritingAssessments: payload.websiteWritingAssessments ?? null,
+      websiteSpeakingCards: payload.websiteSpeakingCards ?? null,
+      websiteListeningExams: payload.websiteListeningExams ?? null,
+      websiteReadingExams: payload.websiteReadingExams ?? null,
       comparisonFeaturesJson: payload.comparisonFeaturesJson ?? null,
       deliveryMethod: payload.deliveryMethod ?? null,
       telegramInviteUrl: payload.telegramInviteUrl ?? null,
@@ -365,6 +374,10 @@ export async function updateAdminBillingPlan(planId: string, payload: {
       isDraft: payload.isDraft ?? null,
       extensionAllowed: payload.extensionAllowed ?? null,
       recallUpdatesEnabled: payload.recallUpdatesEnabled ?? null,
+      websiteWritingAssessments: payload.websiteWritingAssessments ?? null,
+      websiteSpeakingCards: payload.websiteSpeakingCards ?? null,
+      websiteListeningExams: payload.websiteListeningExams ?? null,
+      websiteReadingExams: payload.websiteReadingExams ?? null,
       comparisonFeaturesJson: payload.comparisonFeaturesJson ?? null,
       deliveryMethod: payload.deliveryMethod ?? null,
       telegramInviteUrl: payload.telegramInviteUrl ?? null,

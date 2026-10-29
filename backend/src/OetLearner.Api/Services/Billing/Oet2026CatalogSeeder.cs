@@ -313,6 +313,11 @@ public sealed class Oet2026CatalogSeeder(
         plan.IsDraft = dto.IsDraft;
         plan.ExtensionAllowed = dto.ExtensionAllowed;
         plan.RecallUpdatesEnabled = dto.RecallUpdatesEnabled;
+        // Website practice counts (Full Course / Crash bundles, 28 Oct 2026): assessments / exams, not credits.
+        plan.WebsiteWritingAssessments = dto.Website?.WritingAssessments ?? 0;
+        plan.WebsiteSpeakingCards = dto.Website?.SpeakingCards ?? 0;
+        plan.WebsiteListeningExams = dto.Website?.ListeningExams ?? 0;
+        plan.WebsiteReadingExams = dto.Website?.ReadingExams ?? 0;
 
         // Ensure an Active version exists with the same snapshot.
         var activeVersion = await db.BillingPlanVersions
@@ -380,6 +385,10 @@ public sealed class Oet2026CatalogSeeder(
         dst.IsDraft = src.IsDraft;
         dst.ExtensionAllowed = src.ExtensionAllowed;
         dst.RecallUpdatesEnabled = src.RecallUpdatesEnabled;
+        dst.WebsiteWritingAssessments = src.WebsiteWritingAssessments;
+        dst.WebsiteSpeakingCards = src.WebsiteSpeakingCards;
+        dst.WebsiteListeningExams = src.WebsiteListeningExams;
+        dst.WebsiteReadingExams = src.WebsiteReadingExams;
         // Delivery + content scoping (access & payment spec 2026-07-15). A version is
         // the snapshot the checkout reads back, so anything missing here is silently
         // lost from the order even though the plan row still carries it.
@@ -754,6 +763,8 @@ public sealed class Oet2026CatalogSeeder(
         public bool SpeakingAddons { get; set; }
         public bool TutorBookDiscount { get; set; }
         public BundledDto? Bundled { get; set; }
+        /// <summary>Website practice counts (numbers of assessments / exams, not credits). Null = none.</summary>
+        public WebsiteDto? Website { get; set; }
         public bool IsDraft { get; set; }
         public bool IsVisible { get; set; } = true;
         public bool ExtensionAllowed { get; set; } = true;
@@ -773,6 +784,14 @@ public sealed class Oet2026CatalogSeeder(
         public int AiCredits { get; set; }
         public bool TutorBook { get; set; }
         public bool BasicEnglish { get; set; }
+    }
+
+    public sealed class WebsiteDto
+    {
+        public int WritingAssessments { get; set; }
+        public int SpeakingCards { get; set; }
+        public int ListeningExams { get; set; }
+        public int ReadingExams { get; set; }
     }
 
     public sealed class AddOnDto

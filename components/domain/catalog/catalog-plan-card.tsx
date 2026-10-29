@@ -17,7 +17,9 @@ import {
   formatPrice,
 } from '@/lib/catalog-presentation';
 import { isUltimatePackageCode, resolveWebsitePackageByCode, type WebsitePackage } from '@/lib/catalog-website-packages';
-import { UltimateDisclaimerChip, UltimateFeatureList, UltimateStamp } from './ultimate-package';
+import { PREVIOUS_OFFER_BADGE, isLegacyCrashCode } from '@/lib/api/catalog-bundles';
+import { UltimateFeatureList, UltimateStamp } from './ultimate-package';
+import { WebsiteAddOnCtas } from './website-add-on-cta';
 
 export const CATALOG_ACCENT_TILE: Record<string, string> = {
   primary: 'bg-primary/10 text-primary',
@@ -101,6 +103,11 @@ export function CatalogPlanCard({
           </div>
         </div>
         <div>
+          {isLegacyCrashCode(plan.code) ? (
+            <span className="mb-1.5 inline-flex items-center rounded-full bg-warning/10 px-2.5 py-0.5 text-2xs font-semibold text-warning-strong">
+              {PREVIOUS_OFFER_BADGE}
+            </span>
+          ) : null}
           <h3 className="text-lg font-bold leading-snug text-navy">{websitePackage?.name ?? plan.name}</h3>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 eyebrow text-muted">
             {metaChips ? (
@@ -118,7 +125,6 @@ export function CatalogPlanCard({
               <span className="font-semibold text-navy">Category:</span> {websitePackage.category}
             </p>
           ) : null}
-          {ultimate ? <UltimateDisclaimerChip className="mt-3" /> : null}
           {tagline ? (
             <p className={cn('mt-3 whitespace-pre-line text-sm leading-relaxed text-muted', !ultimate && 'line-clamp-3')}>
               {tagline}
@@ -146,6 +152,7 @@ export function CatalogPlanCard({
             ))}
           </div>
         ) : null}
+        <WebsiteAddOnCtas code={plan.code} />
         <div className="mt-auto pt-1">
           {owned ? (
             <span className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-success/10 px-4 py-2.5 text-sm font-semibold text-success-strong">

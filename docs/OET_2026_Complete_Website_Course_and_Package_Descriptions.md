@@ -179,7 +179,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 
 **Profession:** Medicine | **Duration:** 40+ hours plus book | **Category:** Course and book bundle
 
-**Website description:** The flagship recorded course bundled with TutorBook. TutorBook is a 2026 recall-based OET preparation book built around 8 full exams covering Listening, Reading, Writing and Speaking. It brings together the main 2026 exam ideas and recall themes, with complete model answers, rationales, Listening scripts, Reading vocabulary support and additional recent recall-based exams already included as add-ons.
+**Website description:** The flagship recorded course bundled with TutorBook. TutorBook is a 2026 recall-based OET preparation book built around 10 full recall-based exams covering Listening, Reading, Writing and Speaking. It brings together the main 2026 exam ideas and recall themes, with complete model answers, rationales, Listening scripts, Reading vocabulary support and additional recent recall-based exams already included as add-ons.
 
 **Access:** 6 months for the course plus permanent TutorBook access | **Format:** Recorded videos, structured materials and personalised watermarked PDF TutorBook
 
@@ -188,7 +188,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - Everything included in the Full Condensed Recorded Medicine Course
 - 5 practice credits
 - TutorBook as a personalised watermarked PDF
-- 8 full 2026 recall-based OET exams covering Listening, Reading, Writing and Speaking
+- 10 full 2026 recall-based OET exams covering Listening, Reading, Writing and Speaking
 - The main exam ideas and recall themes from 2026 across all four sub-tests
 - New Reading dictionary including the vocabulary from the 2026 Reading recalls
 - Model answers for Writing and relevant practice tasks
@@ -1044,13 +1044,13 @@ Leave one-way drills behind. Speak live with a responsive virtual patient in nat
 
 **Profession:** All disciplines | **Category:** 2026 recall-based OET book
 
-**Website description:** TutorBook is a 2026 recall-based OET preparation book built around 8 full exams covering Listening, Reading, Writing and Speaking. It brings together the main 2026 exam ideas and recall themes, with complete model answers, rationales, Listening scripts, Reading vocabulary support and additional recent recall-based exams already included as add-ons.
+**Website description:** TutorBook is a 2026 recall-based OET preparation book built around 10 full recall-based exams covering Listening, Reading, Writing and Speaking. It brings together the main 2026 exam ideas and recall themes, with complete model answers, rationales, Listening scripts, Reading vocabulary support and additional recent recall-based exams already included as add-ons.
 
 **Access:** Permanent access with content updates | **Format:** Personalised watermarked PDF plus private update channel
 
 #### Included components
 
-- 8 full 2026 recall-based OET exams covering Listening, Reading, Writing and Speaking
+- 10 full 2026 recall-based OET exams covering Listening, Reading, Writing and Speaking
 - The main exam ideas and recall themes from 2026 across all four sub-tests
 - New Reading dictionary including the vocabulary from the 2026 Reading recalls
 - Model answers for Writing and relevant practice tasks
@@ -1068,13 +1068,13 @@ Leave one-way drills behind. Speak live with a responsive virtual patient in nat
 
 **Profession:** All disciplines | **Category:** Book add-on
 
-**Website description:** A TutorBook add-on available to candidates with an eligible active enrolment. TutorBook is a 2026 recall-based OET preparation book built around 8 full exams covering Listening, Reading, Writing and Speaking. It brings together the main 2026 exam ideas and recall themes, with complete model answers, rationales, Listening scripts, Reading vocabulary support and additional recent recall-based exams already included as add-ons.
+**Website description:** A TutorBook add-on available to candidates with an eligible active enrolment. TutorBook is a 2026 recall-based OET preparation book built around 10 full recall-based exams covering Listening, Reading, Writing and Speaking. It brings together the main 2026 exam ideas and recall themes, with complete model answers, rationales, Listening scripts, Reading vocabulary support and additional recent recall-based exams already included as add-ons.
 
 **Access:** Permanent access | **Format:** Personalised watermarked PDF plus private update channel
 
 #### Included components
 
-- 8 full 2026 recall-based OET exams covering Listening, Reading, Writing and Speaking
+- 10 full 2026 recall-based OET exams covering Listening, Reading, Writing and Speaking
 - The main exam ideas and recall themes from 2026 across all four sub-tests
 - New Reading dictionary including the vocabulary from the 2026 Reading recalls
 - Model answers for Writing and relevant practice tasks

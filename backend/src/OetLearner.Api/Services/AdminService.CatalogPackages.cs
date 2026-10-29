@@ -114,6 +114,10 @@ public partial class AdminService
                 p.BundledBasicEnglish,
                 p.DashboardModulesJson,
                 p.IncludedSubtestsJson,
+                p.WebsiteWritingAssessments,
+                p.WebsiteSpeakingCards,
+                p.WebsiteListeningExams,
+                p.WebsiteReadingExams,
             })
             .ToListAsync(ct);
 
@@ -141,7 +145,11 @@ public partial class AdminService
             p.BundledTutorBook,
             p.BundledBasicEnglish,
             ParseStringList(p.DashboardModulesJson),
-            ParseStringList(p.IncludedSubtestsJson))).ToList();
+            ParseStringList(p.IncludedSubtestsJson),
+            p.WebsiteWritingAssessments,
+            p.WebsiteSpeakingCards,
+            p.WebsiteListeningExams,
+            p.WebsiteReadingExams)).ToList();
     }
 
     /// <summary>The string items of a stored JSON array; an absent, malformed or non-array value gives an empty list.</summary>

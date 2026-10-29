@@ -413,6 +413,11 @@ export interface AdminBillingPlan {
   isDraft?: boolean;
   extensionAllowed?: boolean;
   recallUpdatesEnabled?: boolean;
+  // Website practice counts (Full Course / Crash bundles): numbers of assessments / exams, not credits.
+  websiteWritingAssessments?: number;
+  websiteSpeakingCards?: number;
+  websiteListeningExams?: number;
+  websiteReadingExams?: number;
   // "What's included" bullet list — sourced from the linked ContentPackage.
   comparisonFeatures?: string[];
   // True when Name/Description/"What's included" are owned by Subscriptions & Packages (server-mirrored, read-only here).
@@ -1182,6 +1187,11 @@ export interface PublicCatalogPlanRow {
   bundledBasicEnglish: boolean;
   dashboardModules: string[];
   displayOrder: number;
+  // Website practice counts (Full Course / Crash bundles): numbers of assessments / exams, not credits.
+  websiteWritingAssessments?: number;
+  websiteSpeakingCards?: number;
+  websiteListeningExams?: number;
+  websiteReadingExams?: number;
 }
 
 export interface PublicCatalogAddOnRow {

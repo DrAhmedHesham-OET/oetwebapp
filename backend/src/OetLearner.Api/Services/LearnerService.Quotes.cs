@@ -206,6 +206,72 @@ public partial class LearnerService
               && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Trial)
               && s.TutorBookUnlocked, cancellationToken);
 
+      /// <summary>
+      /// Full Course / Crash bundles (owner brief 28 Oct 2026, docs/FULL-CRASH-BUNDLES-2026-10-29.md section 4). Refuses, with an
+      /// explained entitlement restriction, a bundle the learner already holds, a lower tier than one they hold, and a plain
+      /// purchase of a higher tier while a lower one is live (that is an upgrade and must pay only the difference). Returns the
+      /// live plan row of the lower tier being upgraded, or null when nothing in the same family and category is held. Only
+      /// current, unexpired subscriptions count: a lapsed bundle can be bought again at the full price.
+      /// </summary>
+      private async Task<BillingPlan?> ResolveBundleUpgradeReferenceAsync(
+          string userId,
+          BillingPlan targetPlan,
+          string normalizedProductType,
+          CancellationToken cancellationToken)
+      {
+          var family = OetLearner.Api.Services.Entitlements.CourseBundlePolicy.Family(targetPlan.Code);
+          if (family is null)
+          {
+              return null;
+          }
+
+          var category = OetLearner.Api.Services.Entitlements.CourseBundlePolicy.Category(targetPlan.Code);
+          var targetTier = OetLearner.Api.Services.Entitlements.CourseBundlePolicy.Tier(targetPlan.Code);
+          var now = DateTimeOffset.UtcNow;
+          var heldCodes = await db.Subscriptions.AsNoTracking()
+              .Where(s => s.UserId == userId
+                  && s.PlanId != Subscription.StandaloneAddonPlanId
+                  && SubscriptionStateMachine.CurrentOwnershipStatuses.Contains(s.Status)
+                  && (s.ExpiresAt == null || s.ExpiresAt > now))
+              .Select(s => s.PlanId)
+              .ToListAsync(cancellationToken);
+          var sameChain = heldCodes
+              .Where(code => OetLearner.Api.Services.Entitlements.CourseBundlePolicy.Family(code) == family
+                  && OetLearner.Api.Services.Entitlements.CourseBundlePolicy.Category(code) == category)
+              .ToList();
+          if (sameChain.Count == 0)
+          {
+              return null;
+          }
+
+          if (sameChain.Any(code => OetLearner.Api.Services.Entitlements.CourseBundlePolicy.Tier(code) == targetTier))
+          {
+              throw ApiException.Validation(
+                  "bundle_already_owned",
+                  $"You already have {targetPlan.Name}. It stays on your account; you can add Writing or Speaking assessments on our website or upgrade to a higher package.",
+                  [new ApiFieldError("priceId", "already_owned", "Choose a higher package to upgrade, or add website practice instead.")]);
+          }
+
+          if (sameChain.Any(code => OetLearner.Api.Services.Entitlements.CourseBundlePolicy.Tier(code) > targetTier))
+          {
+              throw ApiException.Validation(
+                  "bundle_downgrade_not_allowed",
+                  $"{targetPlan.Name} is a lower package than one you already hold, so it cannot be bought. Nothing on your account changes.",
+                  [new ApiFieldError("priceId", "downgrade_not_allowed", "Choose a higher package to upgrade, or add website practice instead.")]);
+          }
+
+          if (!string.Equals(normalizedProductType, "plan_upgrade", StringComparison.Ordinal))
+          {
+              throw ApiException.Validation(
+                  "bundle_upgrade_required",
+                  $"You already hold a lower package in this course. Use Upgrade to pay only the difference for {targetPlan.Name}.",
+                  [new ApiFieldError("priceId", "upgrade_required", "Use the Upgrade button on your current package.")]);
+          }
+
+          var held = sameChain.OrderByDescending(code => OetLearner.Api.Services.Entitlements.CourseBundlePolicy.Tier(code)).First();
+          return await FindBillingPlanAsync(held, cancellationToken);
+      }
+
       private async Task<BillingAddOn?> FindPurchasableBillingAddOnAsync(string addOnCode, CancellationToken cancellationToken)
       {
           var addOn = await FindBillingAddOnAsync(addOnCode, cancellationToken);
@@ -736,6 +802,11 @@ public partial class LearnerService
                 targetPlan,
                 cancellationToken);
 
+            // Full Course / Crash bundles: refuse an owned / lower / must-upgrade purchase before any scaffold is touched,
+            // and find the lower tier an upgrade pays the difference from.
+            var bundleUpgradeFrom = await ResolveBundleUpgradeReferenceAsync(
+                userId, targetPlan, normalizedProductType, cancellationToken);
+
             // A pre-payment Draft scaffold may be REUSED for this quote unless one of
             // its earlier quotes still matters. Previously any quote at all — even a
             // long-dead one from an abandoned checkout — forced a brand-new Draft row,
@@ -776,7 +847,9 @@ public partial class LearnerService
             subscription.NextRenewalAt = now.AddMonths(Math.Max(targetPlan.DurationMonths, 1));
             subscription.AccessDurationDays = Math.Max(1, targetPlan.AccessDurationDays);
 
-            if (targetPlan.BundledTutorBook && await UserOwnsTutorBookAsync(userId, cancellationToken))
+            // The Tutor Book an upgrade starts from belongs to the very subscription this order replaces, so it never blocks
+            // the upgrade (165 to 220 would otherwise be refused for already owning the TutorBook).
+            if (targetPlan.BundledTutorBook && bundleUpgradeFrom is null && await UserOwnsTutorBookAsync(userId, cancellationToken))
             {
                 throw ApiException.Validation(
                     "tutor_book_already_owned",
@@ -788,6 +861,21 @@ public partial class LearnerService
             snapshotPlan = targetPlan;
             if (normalizedProductType == "plan_purchase")
             {
+                subtotal = Math.Round(targetPlan.Price * Math.Max(1, request.Quantity), 2, MidpointRounding.AwayFromZero);
+                summary = $"{request.Quantity} x {targetPlan.Name}.";
+            }
+            else if (bundleUpgradeFrom is not null)
+            {
+                // Upgrade inside a bundle family (140 to 165 = 25, 165 to 220 = 55, 140 to 220 = 80; Crash 75 to 100 = 25,
+                // 100 to 125 = 25, 75 to 125 = 50): the FULL difference, not the legacy half-difference. Everything the learner
+                // has stays; fulfilment carries the remaining balances across.
+                subtotal = Math.Max(0m, Math.Round(targetPlan.Price - bundleUpgradeFrom.Price, 2, MidpointRounding.AwayFromZero));
+                summary = $"Upgrading from {bundleUpgradeFrom.Name} to {targetPlan.Name}: you pay the difference of {subtotal:0.00} {targetPlan.Currency}.";
+            }
+            else if (OetLearner.Api.Services.Entitlements.CourseBundlePolicy.IsBundlePlanCode(targetPlan.Code))
+            {
+                // A bundle with nothing in its family to upgrade from is an ordinary purchase at its own price: the legacy
+                // half-difference against an unrelated plan must never discount a new bundle.
                 subtotal = Math.Round(targetPlan.Price * Math.Max(1, request.Quantity), 2, MidpointRounding.AwayFromZero);
                 summary = $"{request.Quantity} x {targetPlan.Name}.";
             }

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Entitlements;
 using OetLearner.Api.Services.Settings;
 using OetLearner.Api.Services.TutorBook;
 
@@ -64,13 +65,10 @@ public static class TutorBookEndpoints
 
         var now = DateTimeOffset.UtcNow;
         var subscription = await db.Subscriptions.AsNoTracking()
-            .Where(s => s.UserId == userId
-                && s.TutorBookUnlocked
-                && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Trial)
-                // Strict 6-month automatic-access cap — no permanent exception for any
-                // package (owner directive, 2026-08-31). Null ExpiresAt is only ever a
-                // pre-cap legacy grant; every grant since carries a real expiry.
-                && (s.ExpiresAt == null || s.ExpiresAt > now))
+            // Strict 6-month automatic-access cap (owner directive, 2026-08-31) except the permanent
+            // TutorBook of full-tutorbook-*, crash-complete and ultimate-* (owner brief 28 Oct 2026).
+            .Where(s => s.UserId == userId)
+            .Where(CourseBundlePolicy.HoldsTutorBook(now))
             .OrderByDescending(s => s.StartedAt)
             .FirstOrDefaultAsync(ct);
         if (subscription is null) return TypedResults.Forbid();
@@ -115,10 +113,8 @@ public static class TutorBookEndpoints
 
         var now = DateTimeOffset.UtcNow;
         var subscription = await db.Subscriptions.AsNoTracking()
-            .Where(s => s.UserId == userId
-                && s.TutorBookUnlocked
-                && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Trial)
-                && (s.ExpiresAt == null || s.ExpiresAt > now))
+            .Where(s => s.UserId == userId)
+            .Where(CourseBundlePolicy.HoldsTutorBook(now))
             .Join(db.BillingPlans.AsNoTracking(), s => s.PlanId, p => p.Code, (s, p) => new { p.Profession })
             .FirstOrDefaultAsync(ct);
         if (subscription is null) return TypedResults.Forbid();
@@ -297,9 +293,9 @@ public static class TutorBookEndpoints
     private static Task<bool> UserHasTutorBookAsync(LearnerDbContext db, string userId, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        return db.Subscriptions.AsNoTracking().AnyAsync(s => s.UserId == userId
-            && s.TutorBookUnlocked
-            && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Trial)
-            && (s.ExpiresAt == null || s.ExpiresAt > now), ct);
+        return db.Subscriptions.AsNoTracking()
+            .Where(s => s.UserId == userId)
+            .Where(CourseBundlePolicy.HoldsTutorBook(now))
+            .AnyAsync(ct);
     }
 }

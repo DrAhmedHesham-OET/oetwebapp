@@ -1,0 +1,416 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Data;
+using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Entitlements;
+
+namespace OetLearner.Api.Services.Billing;
+
+// ── Wire contract of GET /v1/catalog/bundles (docs/FULL-CRASH-BUNDLES-2026-10-29.md section 6) ─────────────────
+// One response drives the public website, the web app and the native shells. Property order is the JSON order.
+
+public sealed record CatalogBundleResponse(
+    string CatalogVersion,
+    string Currency,
+    IReadOnlyList<CatalogBundleProfession> Professions,
+    IReadOnlyList<CatalogBundleFormat> Formats,
+    IReadOnlyList<CatalogBundleFamily> Families,
+    CatalogBundleAddOns AddOns);
+
+public sealed record CatalogBundleProfession(string Id, string Label);
+
+public sealed record CatalogBundleFormat(string Id, string Label);
+
+public sealed record CatalogBundleFamily(string Id, string Title, IReadOnlyList<CatalogBundleCard> Bundles);
+
+public sealed record CatalogBundleCard(
+    string Code,
+    string Family,
+    int Tier,
+    string Profession,
+    string Name,
+    decimal Price,
+    string Currency,
+    int AccessMonths,
+    bool Recommended,
+    string? Badge,
+    string Description,
+    bool TutorBookPermanent,
+    IReadOnlyList<CatalogBundleItem> Included,
+    IReadOnlyList<CatalogBundleUpgrade> Upgrades,
+    CatalogBundleAddOnLinks AddOnLinks);
+
+/// <summary><c>Value</c> is an integer, the string <c>"unlimited"</c>, or null for a line that is not a count.</summary>
+public sealed record CatalogBundleItem(
+    string Key,
+    string Label,
+    string? Detail,
+    object? Value,
+    IReadOnlyList<string> Formats);
+
+public sealed record CatalogBundleUpgrade(string ToCode, string ToName, decimal Difference);
+
+public sealed record CatalogBundleAddOnLinks(string Writing, string Speaking);
+
+public sealed record CatalogBundleAddOns(
+    IReadOnlyList<CatalogBundleAddOn> Writing,
+    IReadOnlyList<CatalogBundleAddOn> Speaking);
+
+public sealed record CatalogBundleAddOn(string Code, string Name, int Quantity, decimal Price);
+
+/// <summary>
+/// Builds the public Full Course / Crash Course bundle catalog from the live <c>BillingPlans</c> rows (price,
+/// currency, access, counts, name, description) and the website-package overlay (names, descriptions, badges).
+/// The code table below only says which plan code is which tier of which family and profession; a plan that is
+/// missing, hidden, inactive or still a draft is simply left out (a profession without a visible Ultimate shows
+/// two tiers). Pure read: nothing is written, no AI provider is called, no provider or model name is exposed.
+/// </summary>
+public static class CourseBundleCatalogService
+{
+    private const string Gbp = "GBP";
+    private const string RecommendedBadge = "Recommended";
+
+    private sealed record BundleDef(string Code, string Family, int Tier, string Profession);
+
+    // Course category id, label and plan-code suffix (docs/FULL-CRASH-BUNDLES-2026-10-29.md sections 1 and 3).
+    private static readonly (string Id, string Label, string Suffix)[] ProfessionTable =
+    [
+        ("medicine", "Medicine", "medicine"),
+        ("nursing", "Nursing", "nursing"),
+        ("pharmacy", "Pharmacy", "pharmacy"),
+        ("physiotherapy", "Physiotherapy", "physiotherapy"),
+        ("other-allied-health", "Modified Allied Health", "allied-health"),
+    ];
+
+    // Full family: tier 1 Practice, tier 2 TutorBook, tier 3 Ultimate (code prefix, then the profession suffix).
+    private static readonly string[] FullPrefixes = ["full-practice-", "full-tutorbook-", "ultimate-"];
+
+    // Crash family: tier 1 Essential, tier 2 + 5 Letters, tier 3 + TutorBook (one plan for every profession).
+    private static readonly string[] CrashCodes = ["crash-essential", "crash-letters", "crash-complete"];
+
+    // Built-in descriptions (the brief's wording), used only while neither the overlay nor the plan row has one.
+    private static readonly string[] FullCopy =
+    [
+        "A complete recorded OET course with 5 personal Writing Letter Assessments, 1 private Speaking session, plus Writing and Speaking practice on our website.",
+        "Everything in the Full Course + Website Practice, plus the 2026 TutorBook of Recalls with 10 full recall-based exams, model answers and permanent updates.",
+        "Everything in the Full Course + TutorBook, plus unlimited eligible website practice, the Basic English Course gift and SAMI 24/7 for 12 months.",
+    ];
+
+    private static readonly string[] CrashCopy =
+    [
+        "Full Recorded Crash Course + Website Practice",
+        "Everything in Crash Essential, PLUS 5 Personal Writing Letter Assessments by Dr Ahmed Hesham",
+        "Everything in Crash + Personal Feedback, PLUS the 2026 TutorBook of Recalls with 10 full exams",
+    ];
+
+    // The separate Writing / Speaking packages offered under each bundle, smallest first.
+    private static readonly (string Key, string Label)[] AddOnTiers =
+    [
+        ("starter", "Starter"),
+        ("standard", "Standard"),
+        ("pro", "Pro"),
+    ];
+
+    private static readonly string[] Both = ["computer", "paper"];
+    private static readonly string[] ComputerOnly = ["computer"];
+    private static readonly string[] PaperOnly = ["paper"];
+
+    private static readonly CatalogBundleAddOnLinks Links = new(
+        "/ai-packages?tab=separate&skill=writing",
+        "/ai-packages?tab=separate&skill=speaking");
+
+    private static readonly IReadOnlyList<CatalogBundleProfession> Professions =
+        ProfessionTable.Select(p => new CatalogBundleProfession(p.Id, p.Label)).ToList();
+
+    private static readonly IReadOnlyList<CatalogBundleFormat> Formats =
+    [
+        new CatalogBundleFormat("computer", "Computer-Based"),
+        new CatalogBundleFormat("paper", "Paper-Based"),
+    ];
+
+    // Tier-major so that, for any one profession, the array order is the tier order.
+    private static readonly IReadOnlyList<BundleDef> Definitions = BuildDefinitions();
+
+    private static List<BundleDef> BuildDefinitions()
+    {
+        var list = new List<BundleDef>();
+        for (var tier = 0; tier < FullPrefixes.Length; tier++)
+        {
+            foreach (var profession in ProfessionTable)
+            {
+                list.Add(new BundleDef(FullPrefixes[tier] + profession.Suffix, "full", tier + 1, profession.Id));
+            }
+        }
+
+        for (var tier = 0; tier < CrashCodes.Length; tier++)
+        {
+            list.Add(new BundleDef(CrashCodes[tier], "crash", tier + 1, "all"));
+        }
+
+        return list;
+    }
+
+    public static async Task<CatalogBundleResponse> BuildAsync(LearnerDbContext db, CancellationToken ct)
+    {
+        var planCodes = Definitions.Select(d => d.Code).ToArray();
+        var planRows = await db.BillingPlans.AsNoTracking()
+            .Where(p => p.Status == BillingPlanStatus.Active && p.IsVisible && !p.IsDraft && planCodes.Contains(p.Code))
+            .OrderBy(p => p.DisplayOrder)
+            .ThenBy(p => p.Price)
+            .ToListAsync(ct);
+        var plans = new Dictionary<string, BillingPlan>(StringComparer.Ordinal);
+        foreach (var row in planRows) plans.TryAdd(row.Code, row);
+
+        var addOnCodes = AddOnTiers
+            .SelectMany(t => new[] { $"pkg_writing_{t.Key}", $"pkg_speaking_{t.Key}" })
+            .ToArray();
+        var addOnRows = await db.BillingAddOns.AsNoTracking()
+            .Where(a => a.Status == BillingAddOnStatus.Active && addOnCodes.Contains(a.Code))
+            .ToListAsync(ct);
+
+        // Only the entries of the plans shown below are ever read, so unreleased overlay copy cannot leak.
+        var presentationJson = await db.RuntimeSettings.AsNoTracking()
+            .Where(r => r.Id == "default")
+            .Select(r => r.CatalogPresentationJson)
+            .FirstOrDefaultAsync(ct);
+        var overlays = CatalogPresentationDocument.WebsitePackagesByCode(CatalogPresentationDocument.Parse(presentationJson));
+
+        var cards = new List<CatalogBundleCard>();
+        foreach (var def in Definitions)
+        {
+            if (!plans.TryGetValue(def.Code, out var plan)) continue;
+            cards.Add(BuildCard(def, plan, overlays?[def.Code] as JsonObject));
+        }
+
+        var withUpgrades = cards.Select(c => c with { Upgrades = BuildUpgrades(c, cards) }).ToList();
+        var families = new List<CatalogBundleFamily>
+        {
+            new("full", "Full OET Courses", withUpgrades.Where(c => c.Family == "full").ToList()),
+            new("crash", "Full Crash Courses", withUpgrades.Where(c => c.Family == "crash").ToList()),
+        };
+        var addOns = new CatalogBundleAddOns(BuildAddOns(addOnRows, "writing"), BuildAddOns(addOnRows, "speaking"));
+
+        // catalogVersion = first 12 hex characters of SHA-256 over the canonical JSON of everything else, so a client
+        // (or the website's live refresh) can tell in one comparison whether anything changed.
+        var canonical = JsonSupport.Serialize(new
+        {
+            Currency = Gbp,
+            Professions,
+            Formats,
+            Families = families,
+            AddOns = addOns,
+        });
+        var version = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)), 0, 6).ToLowerInvariant();
+
+        return new CatalogBundleResponse(version, Gbp, Professions, Formats, families, addOns);
+    }
+
+    private static CatalogBundleCard BuildCard(BundleDef def, BillingPlan plan, JsonObject? overlay)
+    {
+        var (recommended, badge) = ReadBadge(def, overlay);
+        var name = CatalogPresentationDocument.ReadEntryText(overlay, "name") ?? plan.Name;
+        var description = CatalogPresentationDocument.ReadEntryText(overlay, "description")
+            ?? (string.IsNullOrWhiteSpace(plan.Description) ? null : plan.Description.Trim())
+            ?? (def.Family == "full" ? FullCopy[def.Tier - 1] : CrashCopy[def.Tier - 1]);
+
+        // TutorBook access and updates outlive the course on the new TutorBook tiers (brief: "Permanent").
+        var tutorBookPermanent = plan.BundledTutorBook && (def.Family == "full" ? def.Tier >= 2 : def.Tier == 3);
+
+        return new CatalogBundleCard(
+            def.Code,
+            def.Family,
+            def.Tier,
+            def.Profession,
+            name,
+            plan.Price,
+            string.IsNullOrEmpty(plan.Currency) ? Gbp : plan.Currency,
+            AccessMonths(plan),
+            recommended,
+            badge,
+            description,
+            tutorBookPermanent,
+            BuildIncluded(def, plan, tutorBookPermanent),
+            Array.Empty<CatalogBundleUpgrade>(),
+            Links);
+    }
+
+    /// <summary>
+    /// The overlay's badges and <c>featured</c> decide the recommendation (admin: Billing > Pricing > Packages).
+    /// Only while the overlay says nothing about either does the built-in default apply: the middle Full tier and
+    /// Crash + TutorBook. An explicit empty badge list or <c>featured: false</c> removes it.
+    /// </summary>
+    private static (bool Recommended, string? Badge) ReadBadge(BundleDef def, JsonObject? overlay)
+    {
+        var badges = CatalogPresentationDocument.ReadEntryStrings(overlay, "badges");
+        bool? featured = null;
+        if (overlay?["featured"] is JsonValue flag && flag.TryGetValue<bool>(out var parsed)) featured = parsed;
+
+        var marker = badges?.FirstOrDefault(b => string.Equals(b, RecommendedBadge, StringComparison.OrdinalIgnoreCase));
+        if (marker is not null || featured == true) return (true, marker ?? RecommendedBadge);
+        if (badges is { Count: > 0 }) return (false, badges[0]);
+
+        var builtIn = badges is null && featured is null && (def.Family == "full" ? def.Tier == 2 : def.Tier == 3);
+        if (builtIn) return (true, RecommendedBadge);
+        return (false, null);
+    }
+
+    /// <summary>
+    /// The access the plan really grants, mirroring <c>SubscriptionBundleInitializer</c>: Ultimate is twelve calendar
+    /// months, every other plan is its access days clamped to the 180-day ceiling (blank or zero = the ceiling).
+    /// </summary>
+    private static int AccessMonths(BillingPlan plan)
+    {
+        if (UltimateCoursePolicy.IsUltimatePlanCode(plan.Code)) return UltimateCoursePolicy.AccessMonths;
+
+        var ceiling = SubscriptionBundleInitializer.MaxAccessDurationDays;
+        var days = plan.AccessDurationDays <= 0 ? ceiling : Math.Min(plan.AccessDurationDays, ceiling);
+        return Math.Max(1, (int)Math.Round(days / 30.0, MidpointRounding.AwayFromZero));
+    }
+
+    /// <summary>
+    /// "What is included", built from the plan columns in the contract's key order with the brief's exact wording.
+    /// Zero or absent items are omitted; Ultimate shows "unlimited" for the four website lines by plan code.
+    /// </summary>
+    private static List<CatalogBundleItem> BuildIncluded(BundleDef def, BillingPlan plan, bool tutorBookPermanent)
+    {
+        var unlimited = UltimateCoursePolicy.IsUltimatePlanCode(plan.Code);
+        var items = new List<CatalogBundleItem>
+        {
+            new CatalogBundleItem(
+                "course",
+                def.Family == "crash" ? "Full recorded Crash Course + materials" : "Full recorded course, videos & study materials",
+                null,
+                null,
+                Both),
+        };
+
+        AddCount(items, "personal_letters", "Personal Writing Letter Assessments", "Corrected by Dr Ahmed Hesham", plan.BundledWritingAssessments, false, Both);
+        AddCount(items, "private_session", "Private Speaking Session", "With an expert tutor", plan.BundledSpeakingSessions, false, Both);
+        AddCount(items, "website_writing", "Writing Assessments on our website", null, plan.WebsiteWritingAssessments, unlimited, Both);
+        AddCount(items, "website_speaking", "Speaking Cards on our website", null, plan.WebsiteSpeakingCards, unlimited, Both);
+        AddCount(items, "website_listening", "Listening Exams on our website", "Computer-Based", plan.WebsiteListeningExams, unlimited, ComputerOnly);
+        AddCount(items, "website_reading", "Reading Exams on our website", "Computer-Based", plan.WebsiteReadingExams, unlimited, ComputerOnly);
+
+        // The two Paper-Based lines ride with website Writing: a Paper candidate has no website Listening or Reading
+        // exams, so these replace them (the card never shows a negative "No online Listening or Reading" line).
+        if (unlimited || plan.WebsiteWritingAssessments > 0)
+        {
+            items.Add(new CatalogBundleItem(
+                "paper_resources",
+                "Paper-oriented Listening & Reading resources",
+                "Recorded lessons, study materials and printable preparation",
+                null,
+                PaperOnly));
+            items.Add(new CatalogBundleItem(
+                "handwritten_upload",
+                "Handwritten Writing letter upload",
+                "Image or PDF with verified text extraction",
+                null,
+                PaperOnly));
+        }
+
+        if (plan.BundledTutorBook)
+        {
+            items.Add(new CatalogBundleItem(
+                "tutorbook",
+                "TutorBook of Recalls",
+                tutorBookPermanent
+                    ? "10 full recall-based exams, model answers, scripts & rationales, permanent updates"
+                    : "10 full recall-based exams, model answers, scripts & rationales",
+                null,
+                Both));
+        }
+
+        if (plan.BundledBasicEnglish || unlimited)
+        {
+            items.Add(new CatalogBundleItem("basic_english", "Basic English Course (gift)", null, null, Both));
+        }
+
+        if (unlimited)
+        {
+            items.Add(new CatalogBundleItem("sami", "SAMI 24/7", null, null, Both));
+        }
+
+        return items;
+    }
+
+    private static void AddCount(
+        List<CatalogBundleItem> items,
+        string key,
+        string label,
+        string? detail,
+        int count,
+        bool unlimited,
+        string[] formats)
+    {
+        if (unlimited) items.Add(new CatalogBundleItem(key, label, detail, "unlimited", formats));
+        else if (count > 0) items.Add(new CatalogBundleItem(key, label, detail, count, formats));
+    }
+
+    /// <summary>
+    /// Higher tiers of the same family and profession, priced as the live difference (the plan_upgrade quote charges
+    /// the same full difference): Full 25/55/80 and Crash 25/25/50 at the current prices.
+    /// </summary>
+    private static List<CatalogBundleUpgrade> BuildUpgrades(CatalogBundleCard card, IReadOnlyList<CatalogBundleCard> all)
+        => all
+            .Where(t => t.Family == card.Family && t.Profession == card.Profession && t.Tier > card.Tier && t.Price > card.Price)
+            .OrderBy(t => t.Tier)
+            .Select(t => new CatalogBundleUpgrade(t.Code, t.Name, t.Price - card.Price))
+            .ToList();
+
+    private static List<CatalogBundleAddOn> BuildAddOns(IReadOnlyCollection<BillingAddOn> rows, string skill)
+    {
+        var list = new List<CatalogBundleAddOn>();
+        foreach (var tier in AddOnTiers)
+        {
+            var code = $"pkg_{skill}_{tier.Key}";
+            var row = rows.FirstOrDefault(r => string.Equals(r.Code, code, StringComparison.Ordinal));
+            if (row is null) continue;
+
+            var quantity = AddOnQuantity(row, skill);
+            if (quantity > 0) list.Add(new CatalogBundleAddOn(row.Code, tier.Label, quantity, row.Price));
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// Letters or cards in a package: <c>writing_items</c> / <c>speaking_items</c> when stored, otherwise the dedicated
+    /// credits divided by the credits one activity costs, otherwise the add-on's own granted count.
+    /// </summary>
+    private static int AddOnQuantity(BillingAddOn row, string skill)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(row.GrantEntitlementsJson) ? "{}" : row.GrantEntitlementsJson);
+            var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.Object)
+            {
+                if (root.TryGetProperty(skill + "_items", out var items)
+                    && items.ValueKind == JsonValueKind.Number
+                    && items.TryGetInt32(out var itemCount)
+                    && itemCount > 0)
+                {
+                    return itemCount;
+                }
+
+                if (root.TryGetProperty(skill + "_only_credits", out var credits)
+                    && credits.ValueKind == JsonValueKind.Number
+                    && credits.TryGetInt32(out var creditCount)
+                    && creditCount > 0)
+                {
+                    return creditCount / Math.Max(1, AiGradingCreditCost.CreditsPerActivity(skill));
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Unreadable grant JSON: fall through to the add-on's own granted count.
+        }
+
+        return skill == "writing" ? row.LettersGranted : row.SessionsGranted;
+    }
+}

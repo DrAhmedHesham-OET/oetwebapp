@@ -630,6 +630,17 @@ public static class BillingExpansionEndpoints
                      AiPackageCreditSources.Plan(subscription.Id, targetPlanCode),
                      subscription.StartedAt);
             }
+
+            // Full Course / Crash bundles (owner brief 28 Oct 2026): the same helper checkout completion, proof approval and
+            // the admin grant call, so a manual Mark as Fulfilled yields exactly the automatic grant. Runs after the
+            // replaced-subscription cancellation above; a replay or a second path adds nothing.
+            await CourseBundleFulfilment.ApplyAsync(
+                db,
+                aiPackageCredits,
+                subscription,
+                $"plan:{subscription.Id}:{targetPlanCode}",
+                adminGrant: false,
+                ct);
         }
 
         // Mark linked ManualPaymentRequest rows as paid
