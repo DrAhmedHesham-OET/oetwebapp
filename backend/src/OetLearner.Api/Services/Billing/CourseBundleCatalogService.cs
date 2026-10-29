@@ -96,7 +96,7 @@ public static class CourseBundleCatalogService
     [
         "A complete recorded OET course with 5 personal Writing Letter Assessments, 1 private Speaking session, plus Writing and Speaking practice on our website.",
         "Everything in the Full Course + Website Practice, plus the 2026 TutorBook of Recalls with 10 full recall-based exams, model answers and permanent updates.",
-        "Everything in the Full Course + TutorBook, plus unlimited eligible website practice, the Basic English Course gift and SAMI 24/7 for 12 months.",
+        "Everything in the Full Course + TutorBook, plus unlimited eligible website practice and SAMI 24/7 for 12 months.",
     ];
 
     private static readonly string[] CrashCopy =

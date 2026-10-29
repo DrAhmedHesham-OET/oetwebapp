@@ -129,7 +129,7 @@ it like `/v1/catalog/pricing`). Capacitor and Tauri load the live web app, so th
   with it. Names, descriptions and badges are admin-edited in Admin > Billing > Pricing > Packages; counts and prices in Pricing > Plans.
 - Public copy (brief, verbatim): 140 "A complete recorded OET course with 5 personal Writing Letter Assessments, 1 private Speaking session, plus Writing and Speaking practice on our website."
   165 "Everything in the Full Course + Website Practice, plus the 2026 TutorBook of Recalls with 10 full recall-based exams, model answers and permanent updates."
-  220 "Everything in the Full Course + TutorBook, plus unlimited eligible website practice, the Basic English Course gift and SAMI 24/7 for 12 months."
+  220 "Everything in the Full Course + TutorBook, plus unlimited eligible website practice and SAMI 24/7 for 12 months."
   Crash 75 "Full Recorded Crash Course + Website Practice"; 100 "Everything in Crash Essential, PLUS 5 Personal Writing Letter Assessments by Dr Ahmed Hesham";
   125 "Everything in Crash + Personal Feedback, PLUS the 2026 TutorBook of Recalls with 10 full exams".
 
@@ -157,3 +157,4 @@ it like `/v1/catalog/pricing`). Capacitor and Tauri load the live web app, so th
 - **Nursing Premium Bundle stays a separate product** (name, Recommended label, description, checkout, entitlements); the new GBP 140 / 165 / 220 tiers are additional plans, not replacements. Legacy Packages 5/6 are not migrated: no SKU is deleted, overwritten or hidden, purchased access is preserved.
 - **Basic English:** still sold separately at its existing web-app price; free inside GBP 165 (all five categories) and GBP 220; GBP 140 gets no new Basic English entitlement; the GBP 100 Premium bundle is not duplicated.
 - **Ultimate personal letters (owner, 29 Oct):** the 2 extra letters were backfilled once to existing owned Ultimate subscriptions (`20270225090000_UltimateLettersBackfill`, one audit event each) and Ultimate is floored at 5 letters by plan code at activation.
+- **Ultimate description (owner, 29 Oct):** now "Everything in the Full Course + TutorBook, plus unlimited eligible website practice and SAMI 24/7 for 12 months." because the GBP 165 tier also includes Basic English; the Ultimate feature list still lists the gift. Migration `20270226090000_UltimateDescriptionWording` (exact-phrase replace on live plan rows, content packages and the admin overlay).
