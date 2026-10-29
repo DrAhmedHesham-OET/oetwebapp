@@ -14,6 +14,10 @@ const AUTOPLAY_MS = 3000;
 const BANNER_DIR = '/img/promotional-banners';
 const LEGACY_SLIDE_COUNT = 20;
 
+// Final v4 brief: no "AI" in customer-facing poster headlines. These five older banners carry it inside the artwork, so they are
+// not shown until replacement art exists (put the new file at the same number and remove the number here).
+const RETIRED_ARTWORK: ReadonlySet<number> = new Set([5, 6, 8, 12, 14]);
+
 interface PromoSlide {
   key: string;
   /** Landscape artwork (1920x1080 for the hero posters). */
@@ -58,10 +62,12 @@ const HERO_SLIDES: PromoSlide[] = [
 
 const SLIDES: PromoSlide[] = [
   ...HERO_SLIDES,
-  ...Array.from({ length: LEGACY_SLIDE_COUNT }, (_, i) => {
-    const n = String(i + 1).padStart(2, '0');
-    return { key: `promo-${n}`, src: `${BANNER_DIR}/promo-${n}.webp`, alt: `OET promotional offer ${i + 1}` };
-  }),
+  ...Array.from({ length: LEGACY_SLIDE_COUNT }, (_, i) => i + 1)
+    .filter((slideNo) => !RETIRED_ARTWORK.has(slideNo))
+    .map((slideNo) => {
+      const n = String(slideNo).padStart(2, '0');
+      return { key: `promo-${n}`, src: `${BANNER_DIR}/promo-${n}.webp`, alt: `OET promotional offer ${slideNo}` };
+    }),
 ];
 const SLIDE_COUNT = SLIDES.length;
 

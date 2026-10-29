@@ -35,7 +35,6 @@ import {
   overlayForPackage,
   resolveWebsiteSections,
   buildCustomWebsitePackages,
-  websitePackageNumber,
   type WebsitePackage,
   type WebsiteSectionKey,
 } from '@/lib/catalog-website-packages';
@@ -148,7 +147,6 @@ function SubscriptionPackageCard({
   const currency = live.currency;
   const price = live.price;
   const hasDiscount = live.originalPrice != null && live.originalPrice > price;
-  const packageNo = websitePackageNumber(pkg);
   const previousOffer = isLegacyCrashCode(pkg.code);
 
   const onAddToCart = () => {
@@ -193,7 +191,6 @@ function SubscriptionPackageCard({
 
       <div className="flex h-full flex-col gap-4 p-4 sm:p-5">
         <div className="flex items-start justify-between gap-3">
-          {packageNo != null ? <span className="eyebrow text-muted">Package {packageNo}</span> : null}
           <div className="ms-auto text-end">
             <div className="text-2xl font-bold tabular-nums text-navy">{formatPrice(price, currency)}</div>
             {hasDiscount ? (
