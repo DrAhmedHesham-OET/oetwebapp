@@ -26,7 +26,7 @@ public sealed record WritingSubscriptionDecision(
 
 public static class WritingSubscriptionProviders
 {
-    // Level 1 — dedicated Claude Max 5x subscription (sidecar over the claude CLI).
+    // Level 1 — dedicated Claude Max 20x subscription (sidecar over the claude CLI).
     public const string Claude = "writing-claude-sub";
     // Level 2 — Claude API (pay-as-you-go Anthropic key on the `anthropic` row).
     public const string ClaudeApi = "anthropic";

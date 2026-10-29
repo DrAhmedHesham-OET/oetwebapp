@@ -1019,7 +1019,7 @@ export default function AiPipelinesPage() {
             <Card>
               <CardContent className="space-y-3 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-semibold text-admin-fg-strong">Claude Max 5x (grading)</p>
+                  <p className="font-semibold text-admin-fg-strong">Claude Max 20x (grading)</p>
                   <UsageSourceBadge source={overview.claudeMax.source} />
                 </div>
                 <QuotaBar
@@ -1351,7 +1351,7 @@ export default function AiPipelinesPage() {
                 </td></tr>
               )}
               {providerRows.map((p) => {
-                const isBridge = p.apiKeyHint === 'claude-max-5x' || p.apiKeyHint === 'codex-chatgpt';
+                const isBridge = p.apiKeyHint === 'claude-max-20x' || p.apiKeyHint === 'claude-max-5x' || p.apiKeyHint === 'codex-chatgpt';
                 const usedIn = stagesByProvider.get(p.code) ?? [];
                 return (
                   <ProviderKeyRow

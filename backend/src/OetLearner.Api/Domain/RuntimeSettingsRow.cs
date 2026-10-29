@@ -399,8 +399,8 @@ public class RuntimeSettingsRow
 
     // ── Writing AI subscription provider (owner directive 2026-09-29) ──────
     // Controls which subscription-backed provider serves Writing AI calls.
-    // Mode: "auto" (Claude 5x primary, Codex fallback) | "claude" | "codex".
-    // Warn/Failover are weekly-utilisation percentages for the Claude 5x
+    // Mode: "auto" (Claude 20x primary, Codex fallback) | "claude" | "codex".
+    // Warn/Failover are weekly-utilisation percentages for the Claude 20x
     // allowance; the quota-exhaustion marker is set by the selector when the
     // Claude sidecar reports a rate-limit, and cleared after the weekly reset.
     [MaxLength(16)] public string? WritingAiProviderMode { get; set; }

@@ -8,7 +8,7 @@ using OetLearner.Api.Services.TunableConfig;
 namespace OetLearner.Api.Services.Writing;
 
 /// <summary>
-/// Tracks weekly utilisation of the dedicated Claude Max 5x subscription that
+/// Tracks weekly utilisation of the dedicated Claude Max 20x subscription that
 /// backs Writing grading. The subscription CLI cannot report a raw "allowance
 /// remaining" counter, so utilisation is derived two ways, preferring the
 /// sidecar's own counter and falling back to a local estimate from

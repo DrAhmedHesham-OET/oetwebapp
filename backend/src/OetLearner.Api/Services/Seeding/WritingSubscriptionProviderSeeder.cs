@@ -36,7 +36,7 @@ namespace OetLearner.Api.Services.Seeding;
 public static class WritingSubscriptionProviderDefaults
 {
     public const string ClaudeCode = "writing-claude-sub";
-    public const string ClaudeName = "Writing Claude (dedicated Max 5x subscription)";
+    public const string ClaudeName = "Writing Claude (dedicated Max 20x subscription)";
     public const string ClaudeBaseUrl = "http://oet-writing-claude:8080";
     public const string ClaudeModel = "claude-opus-5-5";
 
@@ -132,7 +132,7 @@ public static class WritingSubscriptionProviderSeeder
                 // not a key. Present so the route key-guard + probe treat the row
                 // as credentialed.
                 EncryptedApiKey = WritingSubscriptionProviderDefaults.MarkerKey,
-                ApiKeyHint = "claude-max-5x",
+                ApiKeyHint = "claude-max-20x",
                 AllowedModelsCsv = WritingSubscriptionProviderDefaults.ClaudeModel,
                 PricePer1kPromptTokens = 0m,
                 PricePer1kCompletionTokens = 0m,
@@ -182,7 +182,7 @@ public static class WritingSubscriptionProviderSeeder
                  {
                      (WritingSubscriptionProviderDefaults.ClaudeCode2, WritingSubscriptionProviderDefaults.ClaudeName2,
                          WritingSubscriptionProviderDefaults.ClaudeBaseUrl2, AiProviderDialect.Anthropic,
-                         WritingSubscriptionProviderDefaults.ClaudeModel, "claude-max-5x-2"),
+                         WritingSubscriptionProviderDefaults.ClaudeModel, "claude-max-20x-2"),
                      (WritingSubscriptionProviderDefaults.CodexCode2, WritingSubscriptionProviderDefaults.CodexName2,
                          WritingSubscriptionProviderDefaults.CodexBaseUrl2, AiProviderDialect.OpenAiCompatible,
                          WritingSubscriptionProviderDefaults.CodexModel, "codex-chatgpt-2"),
@@ -204,6 +204,20 @@ public static class WritingSubscriptionProviderSeeder
             codex.DefaultModel = WritingSubscriptionProviderDefaults.CodexModel;
             if (codex.AllowedModelsCsv == WritingSubscriptionProviderDefaults.LegacyCodexModel)
                 codex.AllowedModelsCsv = WritingSubscriptionProviderDefaults.CodexModel;
+            changed = true;
+        }
+
+        // The owner upgraded the Claude Max subscription to 20x (2026-10-29): relabel rows seeded as "5x".
+        // Display text only; the order, on/off state and credentials of a row are never touched.
+        var staleLabels = await db.AiProviders
+            .Where(p => p.Code.StartsWith("writing-claude-sub")
+                && ((p.Name != null && p.Name.Contains("5x")) || (p.ApiKeyHint != null && p.ApiKeyHint.Contains("max-5x"))))
+            .ToListAsync(ct);
+        foreach (var row in staleLabels)
+        {
+            if (row.Name.Contains("5x")) row.Name = row.Name.Replace("5x", "20x");
+            if (row.ApiKeyHint is not null && row.ApiKeyHint.Contains("max-5x"))
+                row.ApiKeyHint = row.ApiKeyHint.Replace("max-5x", "max-20x");
             changed = true;
         }
 

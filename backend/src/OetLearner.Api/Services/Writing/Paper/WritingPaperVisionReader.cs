@@ -58,6 +58,11 @@ public sealed class WritingPaperVisionReader(
 
     public string ProviderCode => Provider;
 
+    private static bool IsEmptyOrTruncatedReply(InvalidOperationException ex)
+        => ex.Message.Contains("returned no text", StringComparison.OrdinalIgnoreCase)
+           || ex.Message.Contains("output limit", StringComparison.OrdinalIgnoreCase)
+           || ex.Message.Contains("output tokens", StringComparison.OrdinalIgnoreCase);
+
     public async Task<bool> IsConfiguredAsync(CancellationToken ct)
     {
         var row = await registry.FindByCodeAsync(Provider, ct);
@@ -125,7 +130,21 @@ public sealed class WritingPaperVisionReader(
 
                 try
                 {
-                    var completion = await new RegistryBackedProvider(httpClientFactory, registry, providerOptions).CompleteAsync(
+                    var maxTokens = Tunables.WritingPaperReadMaxTokens.Value;
+                    AiProviderCompletion completion;
+                    try
+                    {
+                        completion = await CompleteOnceAsync(maxTokens);
+                    }
+                    catch (InvalidOperationException ex) when (IsEmptyOrTruncatedReply(ex))
+                    {
+                        // A thinking model can spend the whole output budget on reasoning and answer nothing (an
+                        // InvalidOperationException "returned no text"). One replay with a larger budget; any other
+                        // fault still fails the second read exactly as before.
+                        completion = await CompleteOnceAsync(Math.Min(32000, Math.Max(maxTokens * 3, 12000)));
+                    }
+
+                    Task<AiProviderCompletion> CompleteOnceAsync(int budget) => new RegistryBackedProvider(httpClientFactory, registry, providerOptions).CompleteAsync(
                         new AiProviderRequest
                         {
                             ProviderCode = Provider,
@@ -133,7 +152,7 @@ public sealed class WritingPaperVisionReader(
                             SystemPrompt = SystemPrompt,
                             UserPrompt = "Transcribe this handwritten page.",
                             Temperature = 0,
-                            MaxTokens = Tunables.WritingPaperReadMaxTokens.Value,
+                            MaxTokens = budget,
                             ApiKeyOverride = apiKey,
                             BaseUrlOverride = baseUrl,
                             Messages =

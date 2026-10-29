@@ -243,7 +243,7 @@ internal static class AiCostControlBuilder
                 alerts.Add($"Background embedding reached its daily budget: ${voyage.BackgroundSpentTodayUsd:0.00} of ${voyage.BackgroundBudgetUsd:0.00} (list price)"
                     + (voyage.BackgroundBudgetEnforced ? "; the jobs are paused until tomorrow (UTC)." : "; the budget is alert-only, nothing was paused."));
             if (voyage.FreeTokensRemaining == 0 && voyage.FreeAllowanceTokens > 0)
-                alerts.Add("The Voyage free-token allowance is used up: embeddings now cost cash. Check the Voyage dashboard for the real balance.");
+                alerts.Add("ESTIMATE, not confirmed by Voyage: our own count of lifetime embedding tokens has reached the configured free allowance (every model counted together, only calls this platform recorded), so further embeddings may now cost cash. Verify the real remaining balance on the Voyage dashboard before acting; a real exhaustion also shows as http_402/429 failures in the failure-reason table.");
         }
 
         return alerts;

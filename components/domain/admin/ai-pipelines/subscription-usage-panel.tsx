@@ -220,7 +220,6 @@ function planLabel(accounts: PipelineSubscriptionAccountView[] | null | undefine
   const name = accounts?.find((a) => a.group === 'claude-max' && a.name)?.name ?? null;
   if (!name) return null;
   if (/20x/i.test(name)) return 'Max 20x';
-  if (/5x/i.test(name)) return 'Max 5x';
   return null;
 }
 

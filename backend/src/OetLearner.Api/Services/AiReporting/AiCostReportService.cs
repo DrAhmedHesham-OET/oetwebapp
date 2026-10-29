@@ -57,7 +57,7 @@ public sealed class AiCostReportService(
         var liveVoice = await LiveVoiceAsync(periodStart, periodEnd, ct);
         var liveVoiceUsd = liveVoice.Sum(l => l.CostUsd);
         var gross = providers.Sum(p => p.CostUsd) + liveVoiceUsd;
-        var subscriptionEquivalent = groups.Where(g => g.IsSubscription && g.FromRateCard).Sum(g => g.PricedUsd);
+        var subscriptionEquivalent = groups.Where(g => g.IsSubscription).Sum(g => g.PricedUsd);
 
         var credits = await CreditLinesAsync(db, ct);
         var promoRemaining = credits.Where(c => c.Kind == AiCreditGrantKinds.ApiCredit)
@@ -87,6 +87,12 @@ public sealed class AiCostReportService(
             "Subscription usage is never a charge: those calls show $0 incremental API cost. Any API-equivalent value is a hypothetical saving, not expenditure.",
             "Reviewer subscription dollar figures are INTERNAL ESTIMATED EQUIVALENTS of flat-rate usage. They are never part of cash spend and are never added to it.",
         };
+
+        // The day is still open when the scheduled report runs (23:00 Cairo): say so instead of presenting a partial day as complete.
+        if (now < periodEnd)
+        {
+            warnings.Add($"This period was still open when the report was generated ({now:yyyy-MM-dd HH:mm} UTC of {periodEnd:yyyy-MM-dd HH:mm} UTC). Calls after that time are not included; the next report or a manual run covers them.");
+        }
 
         // OCR, reviewer-token and candidate-Sami monitoring (owner directive 2026-10-17). Each source fails soft: a broken
         // one leaves its section out with a note, it never stops the report from being sent.
@@ -343,7 +349,7 @@ public sealed class AiCostReportService(
         return lines;
     }
 
-    /// <summary>The Max plan label (5x / 20x) read from the seeded account name; "Unknown" when it cannot be read.</summary>
+    /// <summary>The Max plan label (20x) read from the seeded account name; "Unknown" when it cannot be read.</summary>
     private async Task<string> ClaudePlanLabelAsync(CancellationToken ct)
     {
         try
@@ -355,7 +361,6 @@ public sealed class AiCostReportService(
                 .FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
             if (string.IsNullOrWhiteSpace(name)) return "Unknown";
             if (name.Contains("20x", StringComparison.OrdinalIgnoreCase)) return "Max 20x";
-            if (name.Contains("5x", StringComparison.OrdinalIgnoreCase)) return "Max 5x";
             return "Unknown";
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

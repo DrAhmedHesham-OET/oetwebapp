@@ -902,7 +902,7 @@ public sealed class AiCostBreakdownService(
         var gross = pipelineApi + otherApi;
 
         var subscriptionEquivalent = groups
-            .Where(g => g.IsSubscription && g.FromRateCard)
+            .Where(g => g.IsSubscription)
             .Sum(g => g.PricedUsd);
 
         // Only API credits offset API spend: Cloud Session Credits are a separate balance (owner directive 2026-10-15).
