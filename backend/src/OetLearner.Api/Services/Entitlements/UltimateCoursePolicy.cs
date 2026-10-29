@@ -93,7 +93,15 @@ public static class UltimateCoursePolicy
     /// flag, a placement result or an English-level check, so it also reaches subscriptions created before the gift
     /// existed and ones pinned to an older plan version.
     /// </summary>
-    public static bool GrantsBasicEnglish(string? planCodeOrId) => IsUltimatePlanCode(planCodeOrId);
+    /// <remarks>The Full Course + TutorBook tier (<c>full-tutorbook-*</c>) gifts it the same way (addendum 29 Oct 2026).</remarks>
+    public static bool GrantsBasicEnglish(string? planCodeOrId)
+        => IsUltimatePlanCode(planCodeOrId) || CourseBundlePolicy.GrantsBasicEnglishGift(planCodeOrId);
+
+    /// <summary>
+    /// Personal Writing Letter Assessments an Ultimate plan carries (owner brief 28 Oct 2026: 5, was 3). A floor by plan code,
+    /// like the Basic English gift, so a purchase pinned to an older plan version still gets all five.
+    /// </summary>
+    public const int PersonalLetters = 5;
 
     /// <summary>True for an Ultimate plan code or its <c>plan_</c> row Id (case-insensitive, trimmed).</summary>
     public static bool IsUltimatePlanCode(string? planCodeOrId)

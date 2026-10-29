@@ -15,7 +15,7 @@ Course categories (`CourseCategory`): `medicine`, `nursing`, `pharmacy`, `physio
 | Code | GBP | Access | Personal letters | Private session | Website W | S | L | R | TutorBook | Basic English | SAMI |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `full-practice-<sfx>` (Full Course + Practice) | 140 | 6 months | 5 | 1 | 8 | 8 | 12 | 12 | no | no | no |
-| `full-tutorbook-<sfx>` (Full Course + TutorBook, **Recommended**) | 165 | 6 months | 5 | 1 | 8 | 8 | 12 | 12 | yes, permanent | no | no |
+| `full-tutorbook-<sfx>` (Full Course + TutorBook, **Recommended**) | 165 | 6 months | 5 | 1 | 8 | 8 | 12 | 12 | yes, permanent | **gift** (addendum 29 Oct) | no |
 | `ultimate-<sfx>` (Ultimate OET Course, existing 5 plans) | 220 | 12 months | **5** (was 3) | 1 | Unlimited | Unlimited | Unlimited | Unlimited | yes, permanent | gift | yes |
 | `crash-essential` (Crash Essential, all categories) | 75 | 6 months | 0 | 0 | 4 | 4 | 6 | 6 | no | no | no |
 | `crash-letters` (Crash + 5 Letters) | 100 | 6 months | 5 | 0 | 4 | 4 | 6 | 6 | no | no | no |
@@ -26,7 +26,11 @@ Course categories (`CourseCategory`): `medicine`, `nursing`, `pharmacy`, `physio
   "No online Listening or Reading" line (the rule lives in the entitlement and in help text).
 - Counts: Full 140/165 = 13 Writing assessments (5 personal + 8 website) and 8 website Speaking cards + 1 private session. The TutorBook's
   **10** recall exams are book resources, not 10 paid website credits. "TutorBook = 10 recall-based exams" appears everywhere (was 8).
-- SAMI, Basic English and unlimited practice are Ultimate-only (the brief's matrix). The new 140/165/Crash plans must NOT be Sami-eligible
+- SAMI and unlimited practice are Ultimate-only (the brief's matrix); the Basic English Course is a free gift of Ultimate AND of the GBP 165
+  `full-tutorbook-*` tier (supplementary addendum 29 Oct 2026, which replaces the earlier supplementary PDF): automatic on purchase, proof
+  approval, Mark as Fulfilled and admin grant (`CourseBundlePolicy.GrantsBasicEnglishGift`, plan column + `BasicEnglish` module, migration
+  `20270225100000_FullTutorBookBasicEnglishGift` with a once-only backfill). GBP 140 Full, the Crash tiers and the Nursing Premium Bundle
+  (already includes it, never duplicated) are unchanged. The new 140/165/Crash plans must NOT be Sami-eligible
   (per-plan override), although the owner's earlier Sami rule covered Full/Crash families for the OLD plans, which are unchanged.
 - Ultimate and the five plans' Unlimited stay a plan-code property (`UltimateCoursePolicy`), never a credit lot or a hidden cap.
 - Legacy Crash (`crash-course` 60, `crash-3letters` 70, `crash-5letters` 80) stays purchasable with a "Previous offer" badge; entitlements and
@@ -146,3 +150,10 @@ it like `/v1/catalog/pricing`). Capacitor and Tauri load the live web app, so th
 - The five Ultimate plans were seeded hidden pending UAT (4 of 5) and now go live with the bundles (brief page 13); hide a plan again in Admin > Billing > Pricing.
 - The brief's acceptance evidence (screenshots, demo video, entitlement export, device captures) needs the owner's manual QA; nothing was run locally (repo rules).
 - Admin double-click on a manual add-on grant is a separate, pre-existing risk (`AddonGrantProcessor` event id), not part of the payment-retry guarantee here.
+
+## 9. Supplementary addendum (29 Oct 2026, replaces the earlier supplementary PDF)
+
+- **Prices that must not move (verified live on the web app, 29 Oct 2026):** Package 5 Full Nursing OET Course GBP 65, Package 6 Nursing Course + Assessment Package GBP 75, Package 7 Nursing Premium Bundle GBP 100 (Recommended, includes Basic English and TutorBook), standalone Basic English Course GBP 35. The two superseded figures GBP 70 and GBP 85 are never used. None of these rows is touched by any bundle migration; the website's card prices already match.
+- **Nursing Premium Bundle stays a separate product** (name, Recommended label, description, checkout, entitlements); the new GBP 140 / 165 / 220 tiers are additional plans, not replacements. Legacy Packages 5/6 are not migrated: no SKU is deleted, overwritten or hidden, purchased access is preserved.
+- **Basic English:** still sold separately at its existing web-app price; free inside GBP 165 (all five categories) and GBP 220; GBP 140 gets no new Basic English entitlement; the GBP 100 Premium bundle is not duplicated.
+- **Ultimate personal letters (owner, 29 Oct):** the 2 extra letters were backfilled once to existing owned Ultimate subscriptions (`20270225090000_UltimateLettersBackfill`, one audit event each) and Ultimate is floored at 5 letters by plan code at activation.

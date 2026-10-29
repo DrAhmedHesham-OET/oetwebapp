@@ -24,7 +24,7 @@ public static class SubscriptionBundleInitializer
     /// from <c>AccessDurationDays</c>.</summary>
     public static void ApplyBundle(Subscription subscription, BillingPlan plan, DateTimeOffset now)
     {
-        subscription.WritingAssessmentsRemaining = plan.BundledWritingAssessments;
+        subscription.WritingAssessmentsRemaining = ResolveWritingAssessments(plan.BundledWritingAssessments, plan.Code);
         subscription.SpeakingSessionsRemaining = plan.BundledSpeakingSessions;
         subscription.AiCreditsRemaining = plan.BundledAiCredits;
         subscription.TutorBookUnlocked = plan.BundledTutorBook;
@@ -39,7 +39,7 @@ public static class SubscriptionBundleInitializer
     /// the live plan is later edited.</summary>
     public static void ApplyBundle(Subscription subscription, BillingPlanVersion version, DateTimeOffset now)
     {
-        subscription.WritingAssessmentsRemaining = version.BundledWritingAssessments;
+        subscription.WritingAssessmentsRemaining = ResolveWritingAssessments(version.BundledWritingAssessments, version.Code);
         subscription.SpeakingSessionsRemaining = version.BundledSpeakingSessions;
         subscription.AiCreditsRemaining = version.BundledAiCredits;
         subscription.TutorBookUnlocked = version.BundledTutorBook;
@@ -66,7 +66,7 @@ public static class SubscriptionBundleInitializer
     /// </summary>
     public static void ApplyPlanEntitlements(Subscription subscription, BillingPlan plan, DateTimeOffset now)
     {
-        subscription.WritingAssessmentsRemaining = plan.BundledWritingAssessments;
+        subscription.WritingAssessmentsRemaining = ResolveWritingAssessments(plan.BundledWritingAssessments, plan.Code);
         subscription.SpeakingSessionsRemaining = plan.BundledSpeakingSessions;
         subscription.TutorBookUnlocked = plan.BundledTutorBook;
         subscription.BasicEnglishUnlocked = ResolveBasicEnglish(plan.BundledBasicEnglish, plan.Code);
@@ -82,7 +82,7 @@ public static class SubscriptionBundleInitializer
     /// <see cref="BillingPlan"/> overload).</summary>
     public static void ApplyPlanEntitlements(Subscription subscription, BillingPlanVersion version, DateTimeOffset now)
     {
-        subscription.WritingAssessmentsRemaining = version.BundledWritingAssessments;
+        subscription.WritingAssessmentsRemaining = ResolveWritingAssessments(version.BundledWritingAssessments, version.Code);
         subscription.SpeakingSessionsRemaining = version.BundledSpeakingSessions;
         subscription.TutorBookUnlocked = version.BundledTutorBook;
         subscription.BasicEnglishUnlocked = ResolveBasicEnglish(version.BundledBasicEnglish, version.Code);
@@ -208,6 +208,13 @@ public static class SubscriptionBundleInitializer
     /// or for any package." The single exception, by plan code, is the Ultimate OET Course
     /// (owner brief 15 Oct 2026): 12 calendar months, see <see cref="UltimateCoursePolicy"/>.</summary>
     internal const int MaxAccessDurationDays = 180;
+
+    // Owner brief 28 Oct 2026: an Ultimate plan carries 5 personal Writing letters (was 3), by plan code, so a purchase
+    // pinned to a plan version minted before the change still gets all five. Every other plan keeps its stored count.
+    private static int ResolveWritingAssessments(int bundledWritingAssessments, string? planCode)
+        => UltimateCoursePolicy.IsUltimatePlanCode(planCode)
+            ? Math.Max(bundledWritingAssessments, UltimateCoursePolicy.PersonalLetters)
+            : bundledWritingAssessments;
 
     // Owner order 21 Oct 2026: every Ultimate plan gifts the Basic English Course by plan code, even when the plan
     // version the buyer is pinned to (a pending purchase made before the gift) still carries the old bundle flag.
