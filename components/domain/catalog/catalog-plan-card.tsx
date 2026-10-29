@@ -18,6 +18,7 @@ import {
 } from '@/lib/catalog-presentation';
 import { isUltimatePackageCode, resolveWebsitePackageByCode, type WebsitePackage } from '@/lib/catalog-website-packages';
 import { PREVIOUS_OFFER_BADGE, isLegacyCrashCode } from '@/lib/api/catalog-bundles';
+import { ClassicPracticeNote } from './classic-practice-note';
 import { UltimateFeatureList, UltimateStamp } from './ultimate-package';
 import { WebsiteAddOnCtas } from './website-add-on-cta';
 
@@ -143,6 +144,8 @@ export function CatalogPlanCard({
             ))}
           </ul>
         ) : null}
+        {/* Classic courses: what they keep, what they do not add, and the way to more website practice. */}
+        <ClassicPracticeNote code={plan.code} />
         {flags.length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
             {flags.map((flag) => (

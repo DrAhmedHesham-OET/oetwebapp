@@ -93,9 +93,11 @@ public static class UltimateCoursePolicy
     /// flag, a placement result or an English-level check, so it also reaches subscriptions created before the gift
     /// existed and ones pinned to an older plan version.
     /// </summary>
-    /// <remarks>The Full Course + TutorBook tier (<c>full-tutorbook-*</c>) gifts it the same way (addendum 29 Oct 2026).</remarks>
+    /// <remarks>Final v4 brief (29 Oct 2026): Ultimate ONLY. The GBP 165 Complete OET Bundle (<c>full-tutorbook-*</c>) does not
+    /// gift it; a subscription that already carries <c>BasicEnglishUnlocked</c> from the earlier addendum keeps that stored flag
+    /// (flag-driven materials and video visibility), but plan-level module and course-content mapping no longer include it.</remarks>
     public static bool GrantsBasicEnglish(string? planCodeOrId)
-        => IsUltimatePlanCode(planCodeOrId) || CourseBundlePolicy.GrantsBasicEnglishGift(planCodeOrId);
+        => IsUltimatePlanCode(planCodeOrId);
 
     /// <summary>
     /// Personal Writing Letter Assessments an Ultimate plan carries (owner brief 28 Oct 2026: 5, was 3). A floor by plan code,

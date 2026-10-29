@@ -73,6 +73,20 @@ const getStoredFormatSnapshot = (): string => readStoredExamFormat() ?? '';
 // Server render and hydration see "no stored choice", so markup never differs between the two.
 const getServerFormatSnapshot = (): string => '';
 
+/** The three hero posters (final v4 brief): Ultimate GBP 220, Complete OET Bundle GBP 165, Full OET Course GBP 140. */
+export type HeroTier = 'ultimate' | 'complete' | 'full';
+
+const HERO_TIER_PREFIX: Record<HeroTier, string> = {
+  ultimate: 'ultimate',
+  complete: 'full-tutorbook',
+  full: 'full-practice',
+};
+
+/** The plan code a hero poster opens for the selected profession (the allied umbrella is `allied-health` in a code). */
+export function heroBundleCode(tier: HeroTier, profession: CourseCategoryId): string {
+  return `${HERO_TIER_PREFIX[tier]}-${profession === 'other-allied-health' ? 'allied-health' : profession}`;
+}
+
 export type ExamFormatSaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 export interface BundleSelection {

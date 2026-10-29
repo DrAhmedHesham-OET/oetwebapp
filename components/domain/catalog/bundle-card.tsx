@@ -8,10 +8,25 @@ import { cn } from '@/lib/utils';
 import { formatPrice } from '@/lib/catalog-presentation';
 import { bundleUpgradeCheckoutHref } from '@/lib/api/catalog-bundles';
 import type { BundleExamFormat, BundleIncludedItem, CatalogBundle } from '@/lib/types/catalog-bundles';
+import { renderEmphasis } from './emphasis';
 import { UltimateGiftBadge } from './ultimate-package';
 import { WebsiteAddOnCta } from './website-add-on-cta';
 
 const GIFT_SUFFIX = /\s*\(\s*(?:free\s+)?gift\s*\)\s*$/i;
+
+// The human service and the included book/companion/gift read in bold, so what a person does for the candidate is never
+// mistaken for an automated website assessment (final v4 brief, 29 Oct 2026).
+const HUMAN_SERVICE_KEYS: ReadonlySet<string> = new Set(['personal_letters', 'private_session', 'tutorbook', 'basic_english', 'sami']);
+
+/**
+ * "Website Practice Included" (a website line has a count) or "Unlimited Website Practice" (a website line is unlimited), the
+ * same wording on every course card; null when the bundle carries no website practice at all.
+ */
+export function websitePracticeBadge(bundle: CatalogBundle): string | null {
+  const website = bundle.included.filter((item) => item.key.startsWith('website_'));
+  if (website.length === 0) return null;
+  return website.some((item) => item.value === 'unlimited') ? 'Unlimited Website Practice' : 'Website Practice Included';
+}
 
 /** The lines shown for the learner's exam format. Nothing is synthesised: a missing line is simply not listed. */
 export function includedForFormat(bundle: CatalogBundle, format: BundleExamFormat): BundleIncludedItem[] {
@@ -38,10 +53,17 @@ function IncludedLine({ item }: { item: BundleIncludedItem }) {
       <CheckCircle2 className="mt-0.5 h-5 w-5 flex-none text-success-strong" aria-hidden="true" />
       <span className="min-w-0 break-words">
         {value ? <span className="font-bold tabular-nums">{value} </span> : null}
-        <span className={cn(!value && 'font-semibold')}>{label}</span>
+        <span className={cn(HUMAN_SERVICE_KEYS.has(item.key) ? 'font-bold' : !value && 'font-semibold')}>{label}</span>
         {gift ? <UltimateGiftBadge className="ms-2" /> : null}
         {item.detail ? (
-          <span className="mt-0.5 block text-xs font-normal leading-relaxed text-muted">{item.detail}</span>
+          <span
+            className={cn(
+              'mt-0.5 block text-xs leading-relaxed text-muted',
+              HUMAN_SERVICE_KEYS.has(item.key) ? 'font-semibold' : 'font-normal',
+            )}
+          >
+            {item.detail}
+          </span>
         ) : null}
       </span>
     </li>
@@ -81,6 +103,7 @@ export function BundleCard({
   const badgeLabel = bundle.badge || (bundle.recommended || hero ? 'Recommended' : null);
   const price = formatPrice(bundle.price, bundle.currency);
   const [headline] = bundle.description.split('\n');
+  const practiceBadge = websitePracticeBadge(bundle);
   return (
     <article
       id={`bundle-${bundle.code}`}
@@ -112,6 +135,14 @@ export function BundleCard({
               {bundle.name}
             </h3>
             <p className="mt-1 text-xs font-semibold text-muted">{formatAccessMonths(bundle.accessMonths)}</p>
+            {practiceBadge ? (
+              <span
+                data-practice-badge="true"
+                className="mt-2 inline-flex items-center rounded-full bg-success/10 px-2.5 py-0.5 text-2xs font-bold uppercase tracking-wide text-success-strong"
+              >
+                {practiceBadge}
+              </span>
+            ) : null}
           </div>
           <div className="ms-auto shrink-0 text-end">
             <div className={cn('font-extrabold leading-none tabular-nums text-navy', hero ? 'text-4xl' : 'text-3xl')}>
@@ -123,14 +154,15 @@ export function BundleCard({
 
         {bundle.description ? (
           <p className="whitespace-pre-line text-sm leading-relaxed text-muted">
-            {/* The first line is the headline copy; any further lines keep the regular weight. */}
+            {/* The first line is the headline copy; any further lines keep the regular weight. The benefit phrases the
+                API marks as **bold** are rendered bold. */}
             {bundle.description.includes('\n') ? (
               <>
-                <span className="font-semibold text-navy">{headline}</span>
-                {bundle.description.slice(headline.length)}
+                <span className="font-semibold text-navy">{renderEmphasis(headline)}</span>
+                {renderEmphasis(bundle.description.slice(headline.length))}
               </>
             ) : (
-              bundle.description
+              renderEmphasis(bundle.description)
             )}
           </p>
         ) : null}

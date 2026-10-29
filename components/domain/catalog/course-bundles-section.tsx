@@ -19,7 +19,7 @@ import { useAddToCart } from '@/lib/cart/use-add-to-cart';
 import { useEntitlementSnapshot } from '@/lib/query/hooks';
 import type { CatalogBundle, CatalogBundleFamily, CatalogBundlesResponse } from '@/lib/types/catalog-bundles';
 import { BundleCard } from './bundle-card';
-import { useBundleSelection } from './bundle-selection';
+import type { BundleSelection } from './bundle-selection';
 import { ExamFormatSelector, ProfessionSelector } from './bundle-selectors';
 
 const CRASH_NOTE = 'No private Speaking session is included in these Crash tiers.';
@@ -53,11 +53,18 @@ function BundleSkeletonGrid() {
  * on every device (web, Android, iOS, desktop load this one app). Adding to the cart reuses the normal cart and
  * checkout, which re-prices on the server.
  */
-export function CourseBundlesSection() {
+export function CourseBundlesSection({
+  selection,
+  focusRequest,
+}: {
+  /** The ONE profession + exam-format selection of the page (owned by the parent, so the older packages below follow it). */
+  selection: BundleSelection;
+  /** A hero poster was chosen: scroll to and highlight that course card. A new `nonce` repeats it for the same code. */
+  focusRequest?: { code: string; nonce: number } | null;
+}) {
   const router = useRouter();
   const { user, isAuthenticated, loading: authLoading } = useAuth();
   const { addToCart } = useAddToCart();
-  const selection = useBundleSelection();
   const userId = user?.userId ?? '';
   const entitlement =
     useEntitlementSnapshot(userId, { enabled: isAuthenticated && user?.role === 'learner' }).data ?? null;
@@ -115,12 +122,22 @@ export function CourseBundlesSection() {
     setHighlightCode(match.code);
   }, [data, selection.ready, setProfession]);
 
+  // A hero poster (final v4 brief) opens its course card for the selected profession and exam format.
+  useEffect(() => {
+    if (!focusRequest) return;
+    // Highlight is a genuine sync-to-event side effect that auto-clears on a timer (same as the deep link above).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setHighlightCode(focusRequest.code);
+  }, [focusRequest]);
+
   useEffect(() => {
     if (!highlightCode) return;
-    document.getElementById(`bundle-${highlightCode}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // A profession without that tier (a hidden plan) still lands on the section instead of doing nothing.
+    const target = document.getElementById(`bundle-${highlightCode}`) ?? document.getElementById('course-bundles');
+    target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     const timer = window.setTimeout(() => setHighlightCode(null), 3200);
     return () => window.clearTimeout(timer);
-  }, [highlightCode]);
+  }, [highlightCode, focusRequest]);
 
   const retry = useCallback(() => {
     // With cards already on screen a retry stays quiet; only an empty section goes back to its skeleton.

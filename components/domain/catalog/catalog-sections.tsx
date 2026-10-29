@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { ArrowRight, Search, Sparkles, CheckCircle2 } from 'lucide-react';
 import { Card } from '@/components/ui';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain/learner-surface';
-import { cn } from '@/lib/utils';
 import type { MyEntitlementSnapshot } from '@/lib/api';
 import type { PublicCatalogAddOnRow } from '@/lib/types/admin';
 import {
@@ -12,7 +11,6 @@ import {
   type CatalogStorefrontConfig,
   resolveCatalogIcon,
   normalizeAccent,
-  professionLabel,
   formatPrice,
 } from '@/lib/catalog-presentation';
 import { resolveWebsitePackageWithOverlay } from '@/lib/catalog-website-packages';
@@ -65,43 +63,14 @@ export function CatalogCta({ config }: { config: CatalogStorefrontConfig }) {
 }
 
 export interface CatalogFiltersProps {
-  professions: string[];
-  activeProfession: string;
-  onProfessionChange: (profession: string) => void;
   query: string;
   onQueryChange: (query: string) => void;
-  config: CatalogStorefrontConfig;
 }
 
-export function CatalogFilters({
-  professions,
-  activeProfession,
-  onProfessionChange,
-  query,
-  onQueryChange,
-  config,
-}: CatalogFiltersProps) {
+/** Package search only. The profession is chosen once, in the selector at the top of the page (final v4 brief). */
+export function CatalogFilters({ query, onQueryChange }: CatalogFiltersProps) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex flex-wrap gap-1.5">
-        {professions.map((profession) => {
-          const active = profession === activeProfession;
-          return (
-            <button
-              key={profession}
-              type="button"
-              onClick={() => onProfessionChange(profession)}
-              aria-pressed={active}
-              className={cn(
-                'min-h-10 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors',
-                active ? 'bg-primary text-white' : 'border border-border bg-surface text-muted hover:text-navy',
-              )}
-            >
-              {professionLabel(config, profession)}
-            </button>
-          );
-        })}
-      </div>
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
       <div className="relative sm:w-64">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
         <input

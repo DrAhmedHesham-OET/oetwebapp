@@ -31,14 +31,11 @@ import {
   type WebsitePackage,
 } from '@/lib/catalog-website-packages';
 import { isFullCrashBundleCode } from '@/lib/api/catalog-bundles';
-import {
-  COURSE_CATEGORY_IDS,
-  planProfessionMatchesCategory,
-  resolveCourseCategory,
-  type CourseCategoryId,
-} from '@/lib/billing/course-category';
+import { planProfessionMatchesCategory } from '@/lib/billing/course-category';
 import { useRevalidateOnResume } from '@/hooks/use-revalidate-on-resume';
+import { heroBundleCode, useBundleSelection, type HeroTier } from './bundle-selection';
 import { CourseBundlesSection } from './course-bundles-section';
+import { PromoHeroSlider } from './promo-hero-slider';
 
 export interface CatalogStorefrontProps {
   variant: 'dashboard' | 'public';
@@ -57,7 +54,18 @@ export function CatalogStorefront({ variant }: CatalogStorefrontProps) {
     enabled: variant === 'dashboard' && Boolean(userId),
   }).data ?? null;
   const [selectedPlan, setSelectedPlan] = useState<PublicCatalogPlanRow | null>(null);
-  const [activeProfession, setActiveProfession] = useState('all');
+  // ONE profession + exam-format selection for the page (final v4 brief): the Full / Crash cards, the hero posters and the
+  // package list below all follow it, so there is no second "All disciplines" filter.
+  const selection = useBundleSelection();
+  const activeProfession = selection.profession;
+  const selectedProfession = selection.profession;
+  const [focusRequest, setFocusRequest] = useState<{ code: string; nonce: number } | null>(null);
+  const focusHeroTier = useCallback(
+    (tier: HeroTier) => {
+      setFocusRequest((current) => ({ code: heroBundleCode(tier, selectedProfession), nonce: (current?.nonce ?? 0) + 1 }));
+    },
+    [selectedProfession],
+  );
   const [query, setQuery] = useState('');
 
   const requestIdRef = useRef(0);
@@ -113,25 +121,14 @@ export function CatalogStorefront({ variant }: CatalogStorefrontProps) {
     return map;
   }, [plans, presentation]);
 
-  // Chips are the five course categories (Radiography, Optometry ... all resolve to Modified Allied Health,
-  // docs/FULL-CRASH-BUNDLES-2026-10-29.md section 3): a category appears when a plan resolves to it.
-  const professions = useMemo(() => {
-    const present = new Set<CourseCategoryId>();
-    for (const plan of plans) {
-      const planProfession = (plan.profession ?? '').trim().toLowerCase();
-      if (planProfession && planProfession !== 'all') present.add(resolveCourseCategory(planProfession));
-    }
-    return ['all', ...COURSE_CATEGORY_IDS.filter((category) => present.has(category))];
-  }, [plans]);
-
   const filteredPlans = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return plans.filter((plan) => {
-      // A plan allocated to 'all' disciplines shows under every discipline tab (matches the
-      // storefront's "apply for all professions" semantics, mirroring subscriptions-catalog).
+      // A plan allocated to 'all' disciplines shows for every profession (the storefront's "apply for all
+      // professions" semantics, mirroring subscriptions-catalog). Radiography, Optometry ... resolve to Modified
+      // Allied Health (docs/FULL-CRASH-BUNDLES-2026-10-29.md section 3).
       const professionMatch =
-        activeProfession === 'all' ||
-        planProfessionMatchesCategory(plan.profession, activeProfession as CourseCategoryId);
+        !plan.profession?.trim() || planProfessionMatchesCategory(plan.profession, activeProfession);
       const merged = websitePackageByPlanCode.get(plan.code);
       const queryMatch =
         needle.length === 0 ||
@@ -161,9 +158,10 @@ export function CatalogStorefront({ variant }: CatalogStorefrontProps) {
       )}
       {!loading && variant === 'dashboard' && entitlement ? <CatalogEntitlementSummary snapshot={entitlement} /> : null}
 
-      {/* Full OET Courses and Full Crash Courses: the first thing on the page. It loads and fails on its own, so a
+      {/* Hero posters, then Full OET Courses and Full Crash Courses. The section loads and fails on its own, so a
           problem with the older package list below never hides it (and the other way round). */}
-      <CourseBundlesSection />
+      <PromoHeroSlider onSelectTier={focusHeroTier} />
+      <CourseBundlesSection selection={selection} focusRequest={focusRequest} />
 
       {loading ? (
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -180,14 +178,7 @@ export function CatalogStorefront({ variant }: CatalogStorefrontProps) {
             description="Other courses, add-ons and individual skill packages."
           />
           {config.sections.showFilters ? (
-            <CatalogFilters
-              professions={professions}
-              activeProfession={activeProfession}
-              onProfessionChange={setActiveProfession}
-              query={query}
-              onQueryChange={setQuery}
-              config={config}
-            />
+            <CatalogFilters query={query} onQueryChange={setQuery} />
           ) : null}
           {config.sections.showCompareMatrix ? (
             <CatalogCompareMatrix plans={filteredPlans} config={config} presentation={presentation} />

@@ -11,6 +11,8 @@ import { EmptyState, ErrorState } from '@/components/ui/empty-error';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CatalogEntitlementSummary } from './catalog-sections';
+import { heroBundleCode, useBundleSelection, type HeroTier } from './bundle-selection';
+import { ClassicPracticeNote } from './classic-practice-note';
 import { CourseBundlesSection } from './course-bundles-section';
 import { UltimatePackageCard } from './ultimate-package';
 import { PromoHeroSlider } from './promo-hero-slider';
@@ -229,6 +231,9 @@ function SubscriptionPackageCard({
 
         {pkg.description ? <p className="whitespace-pre-line text-sm leading-relaxed text-muted">{pkg.description}</p> : null}
 
+        {/* Classic courses: what they keep, what they do not add, and the way to more website practice. */}
+        <ClassicPracticeNote code={pkg.code} />
+
         {pkg.badges.length > 0 || previousOffer ? (
           <div className="flex flex-wrap gap-1.5">
             {previousOffer && !pkg.badges.includes(PREVIOUS_OFFER_BADGE) ? (
@@ -298,8 +303,20 @@ export function SubscriptionsCatalog() {
   const entitlement = useEntitlementSnapshot(userId, { enabled: Boolean(userId) }).data ?? null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeProfession, setActiveProfession] = useState('all');
+  // ONE profession + exam-format selection for the whole page (final v4 brief): the Full / Crash cards, the hero posters and the
+  // older Classic packages below all follow it, so there is no second "All disciplines" filter to contradict it.
+  const selection = useBundleSelection();
+  const activeProfession: CourseCategoryId = selection.profession;
+  const [focusRequest, setFocusRequest] = useState<{ code: string; nonce: number } | null>(null);
   const [highlightCode, setHighlightCode] = useState<string | null>(null);
+
+  const selectedProfession = selection.profession;
+  const focusHeroTier = useCallback(
+    (tier: HeroTier) => {
+      setFocusRequest((current) => ({ code: heroBundleCode(tier, selectedProfession), nonce: (current?.nonce ?? 0) + 1 }));
+    },
+    [selectedProfession],
+  );
 
   const requestIdRef = useRef(0);
   const hasDataRef = useRef(false);
@@ -360,17 +377,6 @@ export function SubscriptionsCatalog() {
     [canonicalOwnedPlanCode, catalog?.plans],
   );
 
-  // Always show the six candidate-facing discipline chips in this order,
-  // including Modified Allied Health Profession after Physiotherapy.
-  const professions = [
-    'all',
-    'medicine',
-    'nursing',
-    'pharmacy',
-    'physiotherapy',
-    'other-allied-health',
-  ] as const;
-
   const packagesBySection = useMemo(() => {
     const grouped = new Map<WebsiteSectionKey, WebsitePackage[]>();
     for (const section of WEBSITE_SECTIONS) grouped.set(section.key, []);
@@ -380,14 +386,14 @@ export function SubscriptionsCatalog() {
       // The six new Full / Crash bundles are listed by the course section above, never twice.
       if (isFullCrashBundleCode(pkg.code)) continue;
       if (!priceMap.has(pkg.code) || !isConditionalPackageVisible(pkg, ownedPlan)) continue;
-      // Full Recorded courses respect the active discipline filter; every other
+      // Full Recorded courses follow the page's profession selector; every other
       // section is discipline-agnostic (all "All disciplines") and always shown.
-      if (pkg.section === 'full-recorded' && activeProfession !== 'all') {
+      if (pkg.section === 'full-recorded') {
         const prof = priceMap.get(pkg.code)?.profession;
         // Radiography, Optometry and every other allied profession resolve to Modified Allied Health.
         const matchesProfession =
-          (prof ? planProfessionMatchesCategory(prof, activeProfession as CourseCategoryId) : false) ||
-          (LEGACY_PROFESSION_CODES[activeProfession as CourseCategoryId]?.includes(pkg.code) ?? false);
+          (prof ? planProfessionMatchesCategory(prof, activeProfession) : false) ||
+          (LEGACY_PROFESSION_CODES[activeProfession]?.includes(pkg.code) ?? false);
         if (prof && prof !== 'all' && !matchesProfession) continue;
       }
       const merged = customCodes.has(pkg.code)
@@ -457,10 +463,11 @@ export function SubscriptionsCatalog() {
 
       {entitlement ? <CatalogEntitlementSummary snapshot={entitlement} /> : null}
 
-      {/* Full OET Courses and Full Crash Courses first; the older packages stay below under their own headings. */}
-      <CourseBundlesSection />
+      {/* Buyer journey (final v4 brief): hero posters, then the ONE profession + exam-format selector with the Full OET
+          Courses and Full Crash Courses; the Classic and other packages stay below under their own headings. */}
+      <PromoHeroSlider onSelectTier={focusHeroTier} />
 
-      <PromoHeroSlider />
+      <CourseBundlesSection selection={selection} focusRequest={focusRequest} />
 
       {/* Horizontally scrollable mobile shortcut buttons (in normal page flow, non-sticky) */}
       <nav
@@ -498,9 +505,9 @@ export function SubscriptionsCatalog() {
         <>
           {sections.map((section) => {
             const packages = packagesBySection.get(section.key) ?? [];
-            // A filtered-out Full Recorded section keeps its discipline chips, so the
-            // learner can switch the filter back instead of losing the whole section.
-            const keepFilteredSection = section.key === 'full-recorded' && activeProfession !== 'all';
+            // The Full Recorded section stays on screen even when the selected profession has no older package, so the
+            // page never silently drops it.
+            const keepFilteredSection = section.key === 'full-recorded';
             if (packages.length === 0 && !keepFilteredSection) return null;
             return (
               <Fragment key={section.key}>
@@ -519,32 +526,16 @@ export function SubscriptionsCatalog() {
                   />
 
                   {section.key === 'full-recorded' ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {professions.map((profession) => {
-                        const active = profession === activeProfession;
-                        return (
-                          <button
-                            key={profession}
-                            type="button"
-                            onClick={() => setActiveProfession(profession)}
-                            aria-pressed={active}
-                            className={cn(
-                              'pressable min-h-11 rounded-control border px-3.5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-                              active ? 'border-primary/30 bg-primary/10 text-primary' : 'hover-primary border-border bg-surface text-muted',
-                            )}
-                          >
-                            {PROFESSION_LABEL[profession] ?? profession}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <p className="text-xs font-semibold text-muted">
+                      Showing {PROFESSION_LABEL[activeProfession] ?? activeProfession} courses. Change your profession in the
+                      selector above.
+                    </p>
                   ) : null}
 
                   {packages.length === 0 ? (
                     <EmptyState
                       icon={<ShoppingCart className="h-8 w-8" />}
-                      title={`No ${PROFESSION_LABEL[activeProfession] ?? activeProfession} packages`}
-                      action={{ label: PROFESSION_LABEL.all, onClick: () => setActiveProfession('all') }}
+                      title={`No other ${PROFESSION_LABEL[activeProfession] ?? activeProfession} packages`}
                     />
                   ) : (
                     <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">

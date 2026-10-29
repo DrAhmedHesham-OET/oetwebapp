@@ -115,20 +115,10 @@ public static class CourseBundlePolicy
             _ => [],
         };
 
-        // The Full Course + TutorBook tier gifts the whole Basic English Course (addendum 29 Oct 2026), so its programs,
-        // lessons and materials resolve like an Ultimate's.
-        return course.Count > 0 && GrantsBasicEnglishGift(planCodeOrId)
-            ? [.. course, UltimateCoursePolicy.BasicEnglishPlanCode]
-            : course;
+        // Final v4 brief (29 Oct 2026): the Basic English Course is a free gift of Ultimate ONLY, never of the GBP 165
+        // Complete OET Bundle, so no bundle resolves its content (Ultimate keeps its own rule in UltimateCoursePolicy).
+        return course;
     }
-
-    /// <summary>
-    /// Addendum 29 Oct 2026: the Full Course + TutorBook tier (<c>full-tutorbook-*</c>, GBP 165) includes the complete Basic
-    /// English Course as a free gift (automatic on purchase, approval, Mark as Fulfilled and admin grant). The GBP 140 Full
-    /// Course, the Crash tiers and every legacy plan are unchanged; Ultimate keeps its own rule in <see cref="UltimateCoursePolicy"/>.
-    /// </summary>
-    public static bool GrantsBasicEnglishGift(string? planCodeOrId)
-        => Parse(planCodeOrId) is { Family: FamilyFull, Tier: 2 };
 
     /// <summary>Every plan code whose content a plan resolves: an Ultimate plan's Full Course(s) plus the Basic English gift, or a bundle's sibling legacy course(s). Empty for any other plan.</summary>
     public static IReadOnlyList<string> IncludedPlanCodes(string? planCodeOrId)

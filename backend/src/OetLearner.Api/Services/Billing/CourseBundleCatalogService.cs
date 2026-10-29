@@ -92,19 +92,47 @@ public static class CourseBundleCatalogService
     private static readonly string[] CrashCodes = ["crash-essential", "crash-letters", "crash-complete"];
 
     // Built-in descriptions (the brief's wording), used only while neither the overlay nor the plan row has one.
+    // Final v4 brief (29 Oct 2026): the wording of the three hero posters. Plain text; <see cref="Emphasize"/> adds the bold markers.
     private static readonly string[] FullCopy =
     [
-        "A complete recorded OET course with 5 personal Writing Letter Assessments, 1 private Speaking session, plus Writing and Speaking practice on our website.",
-        "Everything in the Full Course + Website Practice, plus the 2026 TutorBook of Recalls with 10 full recall-based exams, model answers and permanent updates.",
-        "Everything in the Full Course + TutorBook, plus unlimited eligible website practice and SAMI 24/7 for 12 months.",
+        "A complete recorded OET course with 5 personal Writing letters by Dr Ahmed Hesham, 1 private Speaking session with an Expert Tutor and website practice (Writing, Speaking and, for Computer-Based candidates, Listening and Reading exams).",
+        "Everything in the Full OET Course, plus the 2026 TutorBook of Recalls with 10 full recall-based exams, model answers and permanent updates.",
+        "Everything in the Complete OET Bundle, plus unlimited eligible website practice, the Basic English Course as a free gift and SAMI 24/7 for 12 months.",
     ];
 
     private static readonly string[] CrashCopy =
     [
-        "Full Recorded Crash Course + Website Practice",
-        "Everything in Crash Essential, PLUS 5 Personal Writing Letter Assessments by Dr Ahmed Hesham",
-        "Everything in Crash + Personal Feedback, PLUS the 2026 TutorBook of Recalls with 10 full exams",
+        "Full recorded Crash Course plus website practice: 4 Writing assessments, 4 Speaking Cards and, for Computer-Based candidates, 6 Listening and 6 Reading exams.",
+        "Everything in Full Crash Essential, PLUS 5 personal Writing letters assessed by Dr Ahmed Hesham.",
+        "Everything in Full Crash + Personal Feedback, PLUS the 2026 TutorBook of Recalls with 10 full recall-based exams.",
     ];
+
+    // The benefit phrases shown in bold on every surface. They are marked here, once, as `**phrase**` (the website and the
+    // web app render the markers); the longest phrase wins so a shorter one never splits it. Stored copy stays plain text.
+    private static readonly string[] EmphasisPhrases =
+    [
+        "5 personal Writing letters assessed by Dr Ahmed Hesham",
+        "5 personal Writing letters by Dr Ahmed Hesham",
+        "1 private Speaking session with an Expert Tutor",
+        "unlimited eligible website practice",
+        "Basic English Course as a free gift",
+        "10 full recall-based exams",
+        "2026 TutorBook of Recalls",
+        "permanent updates",
+        "website practice",
+        "SAMI 24/7",
+        "12 months",
+    ];
+
+    private static readonly System.Text.RegularExpressions.Regex EmphasisPattern = new(
+        string.Join("|", EmphasisPhrases.OrderByDescending(p => p.Length).Select(System.Text.RegularExpressions.Regex.Escape)),
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Wraps the benefit phrases of a description in <c>**</c> markers (idempotent: already-marked text is left alone).</summary>
+    internal static string Emphasize(string description)
+        => description.Contains("**", StringComparison.Ordinal)
+            ? description
+            : EmphasisPattern.Replace(description, "**$0**");
 
     // The separate Writing / Speaking packages offered under each bundle, smallest first.
     private static readonly (string Key, string Label)[] AddOnTiers =
@@ -230,7 +258,7 @@ public static class CourseBundleCatalogService
             AccessMonths(plan),
             recommended,
             badge,
-            description,
+            Emphasize(description),
             tutorBookPermanent,
             BuildIncluded(def, plan, tutorBookPermanent),
             Array.Empty<CatalogBundleUpgrade>(),
@@ -287,12 +315,14 @@ public static class CourseBundleCatalogService
                 Both),
         };
 
-        AddCount(items, "personal_letters", "Personal Writing Letter Assessments", "Corrected by Dr Ahmed Hesham", plan.BundledWritingAssessments, false, Both);
-        AddCount(items, "private_session", "Private Speaking Session", "With an expert tutor", plan.BundledSpeakingSessions, false, Both);
-        AddCount(items, "website_writing", "Writing Assessments on our website", null, plan.WebsiteWritingAssessments, unlimited, Both);
-        AddCount(items, "website_speaking", "Speaking Cards on our website", null, plan.WebsiteSpeakingCards, unlimited, Both);
-        AddCount(items, "website_listening", "Listening Exams on our website", "Computer-Based", plan.WebsiteListeningExams, unlimited, ComputerOnly);
-        AddCount(items, "website_reading", "Reading Exams on our website", "Computer-Based", plan.WebsiteReadingExams, unlimited, ComputerOnly);
+        // Human service (personally assessed by Dr Ahmed Hesham, an expert tutor) is labelled apart from the website
+        // assessments, and a website assessment is never presented as human-marked (v4 brief, 29 Oct 2026).
+        AddCount(items, "personal_letters", "Personal Writing Letters", "Personally assessed by Dr Ahmed Hesham", plan.BundledWritingAssessments, false, Both);
+        AddCount(items, "private_session", "Private Speaking Session with an Expert Tutor", null, plan.BundledSpeakingSessions, false, Both);
+        AddCount(items, "website_writing", "Website Writing Assessments", null, plan.WebsiteWritingAssessments, unlimited, Both);
+        AddCount(items, "website_speaking", "Website Speaking Cards", "Live Virtual Patient Speaking Practice", plan.WebsiteSpeakingCards, unlimited, Both);
+        AddCount(items, "website_listening", "Website Listening Exams", "Computer-Based", plan.WebsiteListeningExams, unlimited, ComputerOnly);
+        AddCount(items, "website_reading", "Website Reading Exams", "Computer-Based", plan.WebsiteReadingExams, unlimited, ComputerOnly);
 
         // The two Paper-Based lines ride with website Writing: a Paper candidate has no website Listening or Reading
         // exams, so these replace them (the card never shows a negative "No online Listening or Reading" line).
