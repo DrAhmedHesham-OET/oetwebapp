@@ -359,7 +359,7 @@ public static class CourseBundleCatalogService
             items.Add(new CatalogBundleItem("basic_english", "Basic English Course (gift)", null, null, Both));
         }
 
-        if (unlimited)
+        if (unlimited || CompanionPackagePolicy.IsEligible(plan.ProductCategory, plan.Code))
         {
             items.Add(new CatalogBundleItem("sami", "SAMI 24/7", null, null, Both));
         }

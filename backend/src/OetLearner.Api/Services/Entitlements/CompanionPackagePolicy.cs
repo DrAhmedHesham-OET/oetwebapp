@@ -85,10 +85,10 @@ public static class CompanionPackagePolicy
     /// </summary>
     public static bool IsEligible(string? productCategory, string? planCode)
     {
-        // Owner brief 28 Oct 2026: Sami is Ultimate-only in the new Full Course + Practice / + TutorBook and Crash
-        // bundles, whatever category an admin stores on them. The legacy Full / Crash plans above are unchanged, and a
-        // per-plan override still wins in CompanionAccessResolver if the owner ever wants one of these to carry Sami.
-        if (CourseBundlePolicy.IsBundlePlanCode(planCode)) return false;
+        // Final v4 posters (owner 30 Oct 2026): Sami is part of the Full OET Course (140) and Complete OET Bundle (165) as well as
+        // Ultimate. The three Crash tiers carry no Sami, whatever category an admin stores on them. A per-plan override still
+        // wins in CompanionAccessResolver.
+        if (CourseBundlePolicy.Family(planCode) == CourseBundlePolicy.FamilyCrash && CourseBundlePolicy.IsBundlePlanCode(planCode)) return false;
 
         var category = productCategory?.Trim() ?? string.Empty;
         if (category.Length > 0) return EligibleCategories.Contains(category);

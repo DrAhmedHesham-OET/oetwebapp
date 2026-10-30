@@ -505,7 +505,7 @@
                         "basicEnglish":  false
                     },
         "isDraft":  false,
-        "isVisible":  true,
+        "isVisible":  false,
         "extensionAllowed":  true,
         "recallUpdatesEnabled":  true,
         "displayOrder":  110,
