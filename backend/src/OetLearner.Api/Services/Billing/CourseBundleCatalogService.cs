@@ -18,7 +18,11 @@ public sealed record CatalogBundleResponse(
     IReadOnlyList<CatalogBundleProfession> Professions,
     IReadOnlyList<CatalogBundleFormat> Formats,
     IReadOnlyList<CatalogBundleFamily> Families,
-    CatalogBundleAddOns AddOns);
+    CatalogBundleAddOns AddOns,
+    IReadOnlyList<CatalogClassicUpgrade> ClassicUpgrades);
+
+/// <summary>Pay-the-difference move from a Classic course to its upgrade (Classic to Full OET Course, Classic Nursing to Nursing Premium); <c>Difference</c> is the live price gap.</summary>
+public sealed record CatalogClassicUpgrade(string FromCode, string ToCode, string ToName, decimal Difference);
 
 public sealed record CatalogBundleProfession(string Id, string Label);
 
@@ -233,7 +237,25 @@ public static class CourseBundleCatalogService
         });
         var version = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)), 0, 6).ToLowerInvariant();
 
-        return new CatalogBundleResponse(version, Gbp, Professions, Formats, families, addOns);
+        return new CatalogBundleResponse(
+            version, Gbp, Professions, Formats, families, addOns, await BuildClassicUpgradesAsync(db, ct));
+    }
+
+    private static async Task<IReadOnlyList<CatalogClassicUpgrade>> BuildClassicUpgradesAsync(LearnerDbContext db, CancellationToken ct)
+    {
+        var pairs = CourseBundlePolicy.ClassicUpgradePairs().ToList();
+        var codes = pairs.SelectMany(pair => new[] { pair.FromCode, pair.ToCode }).Distinct().ToArray();
+        var rows = await db.BillingPlans.AsNoTracking()
+            .Where(p => p.Status == BillingPlanStatus.Active && p.IsVisible && !p.IsDraft && codes.Contains(p.Code))
+            .Select(p => new { p.Code, p.Name, p.Price })
+            .ToListAsync(ct);
+        var byCode = rows.GroupBy(r => r.Code, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        return pairs
+            .Where(pair => byCode.ContainsKey(pair.FromCode) && byCode.ContainsKey(pair.ToCode)
+                && byCode[pair.ToCode].Price > byCode[pair.FromCode].Price)
+            .Select(pair => new CatalogClassicUpgrade(
+                pair.FromCode, pair.ToCode, byCode[pair.ToCode].Name, byCode[pair.ToCode].Price - byCode[pair.FromCode].Price))
+            .ToList();
     }
 
     private static CatalogBundleCard BuildCard(BundleDef def, BillingPlan plan, JsonObject? overlay)

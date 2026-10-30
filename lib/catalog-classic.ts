@@ -42,8 +42,9 @@ const CLASSIC_UPSELL_SUFFIX: Record<string, string> = {
 
 /**
  * The next relevant offer under a Classic card (Final Master brief, 30 Oct 2026): the Full OET Course + website practice tier of the
- * same profession, or the Nursing Premium Bundle for Classic Nursing. Always the tier's own live price on its own card, never a
- * promise of a lower fee (a pay-the-difference upgrade only exists inside the bundle family). Null when there is nothing to offer.
+ * same profession, or the Nursing Premium Bundle for Classic Nursing. The card shows the tier's own live price; a learner who
+ * already holds the Classic course is quoted only the difference at checkout (server-side, `ClassicUpgradeSourceCode`), so the
+ * card copy never promises a lower fee to a visitor who does not hold it. Null when there is nothing to offer.
  */
 export function classicUpsellTarget(code: string | null | undefined): { label: string; href: string } | null {
   const value = (code ?? '').trim().toLowerCase().replace(/^plan_/, '');

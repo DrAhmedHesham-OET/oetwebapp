@@ -25,12 +25,11 @@ const LEGACY_SLIDE_COUNT = 20;
 const RETIRED_ARTWORK: ReadonlySet<number> = new Set([1, 2, 3, 5, 6, 7, 8, 9, 10, 12, 13, 14, 20]);
 
 /**
- * Poster #06 (Digital Practice & Assessment Packages) is HELD by the owner decision of 30 Oct 2026: its artwork prints struck-out
- * GBP 30 / 64 / 150 next to GBP 15 / 32 / 75, and the price history shows those packages were previously listed at 19 / 42 / 100, so
- * the comparison is not substantiated. Set this to true only once genuine former sale prices are confirmed; the poster then takes
- * slot six with no other change. The file is already in place.
+ * Poster #06 (Digital Practice & Assessment Packages) is PUBLISHED on the owner's instruction of 31 Oct 2026, in slot six. It was held on
+ * 30 Oct because its artwork prints struck-out GBP 30 / 64 / 150 next to GBP 15 / 32 / 75 while the seeded price history reads 19 / 42 / 100;
+ * the owner has the documented former prices and accepted that comparison. Set this to false to take the poster down again.
  */
-export const SHOW_DIGITAL_PRACTICE_POSTER = false as boolean;
+export const SHOW_DIGITAL_PRACTICE_POSTER = true as boolean;
 
 interface PromoSlide {
   key: string;

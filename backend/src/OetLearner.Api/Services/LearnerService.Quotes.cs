@@ -231,7 +231,8 @@ public partial class LearnerService
           CancellationToken cancellationToken)
       {
           var family = OetLearner.Api.Services.Entitlements.CourseBundlePolicy.Family(targetPlan.Code);
-          if (family is null)
+          var classicFrom = OetLearner.Api.Services.Entitlements.CourseBundlePolicy.ClassicUpgradeSourceCode(targetPlan.Code);
+          if (family is null && classicFrom is null)
           {
               return null;
           }
@@ -246,13 +247,21 @@ public partial class LearnerService
                   && (s.ExpiresAt == null || s.ExpiresAt > now))
               .Select(s => s.PlanId)
               .ToListAsync(cancellationToken);
-          var sameChain = heldCodes
-              .Where(code => OetLearner.Api.Services.Entitlements.CourseBundlePolicy.Family(code) == family
-                  && OetLearner.Api.Services.Entitlements.CourseBundlePolicy.Category(code) == category)
-              .ToList();
+          var sameChain = family is null
+              ? new List<string>()
+              : heldCodes
+                  .Where(code => OetLearner.Api.Services.Entitlements.CourseBundlePolicy.Family(code) == family
+                      && OetLearner.Api.Services.Entitlements.CourseBundlePolicy.Category(code) == category)
+                  .ToList();
           if (sameChain.Count == 0)
           {
-              return null;
+              // The Classic course this plan upgrades (Final Master brief): a current holder pays only the difference, whether
+              // they arrive through Upgrade or the plan's own card, so the card never becomes a way to pay the full price twice.
+              return classicFrom is not null
+                  && heldCodes.Any(code => string.Equals(code, classicFrom, StringComparison.OrdinalIgnoreCase)
+                      || string.Equals(code, $"plan_{classicFrom}", StringComparison.OrdinalIgnoreCase))
+                  ? await FindBillingPlanAsync(classicFrom, cancellationToken)
+                  : null;
           }
 
           if (sameChain.Any(code => OetLearner.Api.Services.Entitlements.CourseBundlePolicy.Tier(code) == targetTier))
@@ -870,7 +879,7 @@ public partial class LearnerService
 
             planCode = targetPlan.Code;
             snapshotPlan = targetPlan;
-            if (normalizedProductType == "plan_purchase")
+            if (normalizedProductType == "plan_purchase" && bundleUpgradeFrom is null)
             {
                 subtotal = Math.Round(targetPlan.Price * Math.Max(1, request.Quantity), 2, MidpointRounding.AwayFromZero);
                 summary = $"{request.Quantity} x {targetPlan.Name}.";

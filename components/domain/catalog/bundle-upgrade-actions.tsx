@@ -6,6 +6,7 @@ import { ArrowUpCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   bundleUpgradeCheckoutHref,
+  classicUpgradeOptions,
   fetchCatalogBundles,
   findCatalogBundle,
   isUpgradeableBundleCode,
@@ -31,8 +32,12 @@ export function BundleUpgradeActions({ userId, enabled }: { userId: string; enab
     staleTime: 60_000,
   });
 
-  const held = mayUpgrade ? findCatalogBundle(bundlesQuery.data, heldPlanCode) : null;
-  if (!held || held.upgrades.length === 0) return null;
+  const heldBundle = mayUpgrade ? findCatalogBundle(bundlesQuery.data, heldPlanCode) : null;
+  // A held Classic course is not a bundle: its pay-the-difference move comes from the server's own price gap.
+  const classic = mayUpgrade && !heldBundle ? classicUpgradeOptions(bundlesQuery.data, heldPlanCode) : [];
+  const upgrades = heldBundle ? heldBundle.upgrades : classic;
+  if (upgrades.length === 0) return null;
+  const currency = bundlesQuery.data?.currency ?? heldBundle?.currency ?? 'GBP';
 
   return (
     // Hidden inside the iOS shell like every other purchase surface (App Store compliance, IosPurchaseGate).
@@ -44,16 +49,16 @@ export function BundleUpgradeActions({ userId, enabled }: { userId: string; enab
       >
         <h2 className="text-sm font-bold text-navy">Upgrade your course</h2>
         <p className="mt-0.5 text-xs text-muted">
-          You hold {held.name}. Pay only the difference and keep your progress and remaining balances.
+          {heldBundle ? `You hold ${heldBundle.name}.` : 'You hold a Classic course.'} Pay only the difference and keep your progress and remaining balances.
         </p>
         <ul className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          {held.upgrades.map((upgrade) => (
+          {upgrades.map((upgrade) => (
             <li key={upgrade.toCode} className="sm:min-w-[16rem] sm:flex-1">
               <Button asChild fullWidth>
                 <Link href={bundleUpgradeCheckoutHref(upgrade.toCode)}>
                   <ArrowUpCircle className="h-4 w-4" aria-hidden="true" />
                   <span className="min-w-0 break-words text-start">
-                    Upgrade to {upgrade.toName}, pay {formatPrice(upgrade.difference, held.currency)}
+                    Upgrade to {upgrade.toName}, pay {formatPrice(upgrade.difference, currency)}
                   </span>
                 </Link>
               </Button>

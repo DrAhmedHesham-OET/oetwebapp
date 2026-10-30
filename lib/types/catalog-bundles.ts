@@ -91,12 +91,21 @@ export interface CatalogBundleFormat {
   label: string;
 }
 
+/** Pay-the-difference move from a Classic course to its upgrade (Final Master brief, 30 Oct 2026). */
+export interface CatalogClassicUpgrade {
+  fromCode: string;
+  toCode: string;
+  toName: string;
+  difference: number;
+}
+
 export interface CatalogBundlesResponse {
   catalogVersion: string;
   currency: string;
   professions: CatalogBundleProfession[];
   formats: CatalogBundleFormat[];
   families: CatalogBundleFamily[];
+  classicUpgrades: CatalogClassicUpgrade[];
   addOns: {
     writing: CatalogBundleAddOn[];
     speaking: CatalogBundleAddOn[];

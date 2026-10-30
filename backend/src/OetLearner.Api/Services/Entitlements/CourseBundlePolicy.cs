@@ -41,6 +41,27 @@ public static class CourseBundlePolicy
             ["allied-health"] = CourseCategoryResolver.OtherAlliedHealth,
         };
 
+    // Final Master brief (30 Oct 2026): the Classic course a learner already holds is credited when they move up to the Full OET
+    // Course + Website Practice (GBP 105 to 140) or Classic Nursing to the Nursing Premium Bundle (GBP 65 to 105). Not part of
+    // the Full chain (Classic carries no website practice or balances), so it is a separate, explicit pairing.
+    private static readonly IReadOnlyDictionary<string, string> ClassicUpgradeSources =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["full-practice-medicine"] = "full-condensed-medicine",
+            ["full-practice-pharmacy"] = "full-pharmacy",
+            ["full-practice-physiotherapy"] = "full-physiotherapy",
+            ["full-practice-allied-health"] = "full-allied-health",
+            ["full-nursing-premium"] = "full-nursing",
+        };
+
+    /// <summary>The Classic plan code whose holder pays only the difference to <paramref name="planCodeOrId"/>, or null when the plan is not a Classic upgrade target.</summary>
+    public static string? ClassicUpgradeSourceCode(string? planCodeOrId)
+        => ClassicUpgradeSources.TryGetValue(Normalize(planCodeOrId), out var source) ? source : null;
+
+    /// <summary>Every (Classic code, upgrade target code) pair, for the catalogue's upgrade list.</summary>
+    public static IEnumerable<(string FromCode, string ToCode)> ClassicUpgradePairs()
+        => ClassicUpgradeSources.Select(pair => (pair.Value, pair.Key));
+
     private readonly record struct Position(string Family, int Tier, string? Category);
 
     private static string Normalize(string? planCodeOrId)

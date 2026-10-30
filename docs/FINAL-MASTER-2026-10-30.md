@@ -66,17 +66,16 @@ then the older banners that are still accurate (04, 07, 11, 13, 15, 16, 17, 18, 
 Writing and Speaking website packages; #09 the Medicine Classic card (`#pkg-full-condensed-medicine`); #10 the Full Crash + TutorBook card. Nursing does not see #02-#04, #09, #10. Autoplay is 7 s with a visible Pause button,
 hover / focus pause and swipe; reduced motion and low bandwidth stop it.
 
-**Poster #06 (Digital Practice) is held** by the owner's decision of 30 Oct 2026: it prints struck-out GBP 30 / 64 / 150, but the price history of the three packages is 19 / 42 / 100, so the comparison is unsubstantiated.
-`SHOW_DIGITAL_PRACTICE_POSTER` in the slider is false; the artwork file is already in `public/img/promotional-banners/`. No card shows a "was" price for Quick Check / Exam Prep Pro / OET Mastery. To publish it,
-confirm genuine former sale prices, then flip the constant (and, if wanted, set the plan `originalPrice` so the existing struck-through "was" renders).
+**Poster #06 (Digital Practice) is published** (owner, 31 Oct 2026, slot six). It was held on 30 Oct because it prints struck-out GBP 30 / 64 / 150 while the seeded price history reads 19 / 42 / 100; the owner confirmed the documented former prices and asked for it live. `SHOW_DIGITAL_PRACTICE_POSTER` in the slider is true (set it false to take it down). It opens `/ai-packages?tab=full`. The pricing CARDS still show no "was" price for Quick Check / Exam Prep Pro / OET Mastery.
 
 ## 7. Gold Ultimate frame, Recommended, upsells
 
 `ULTIMATE_FRAME_CLASS` (`ultimate-package.tsx`): 3px solid #D4AF37, soft gold glow, permanent crown + "Ultimate Premium" badge on every Ultimate card (`UltimatePackageCard`, `CatalogPlanCard`, `BundleCard`);
 the deep-link highlight uses an offset primary ring so the two never merge. The poster art is untouched. Recommended stays on Complete 165 and Nursing Premium 105. Under each course card one consistent line:
 Full to "Upgrade to Complete", Complete to "Upgrade to Ultimate", Crash Essential to the 5-letter tier, Crash + Letters to "Add TutorBook" (links to the target card, list-price gap shown); Classic Full cards
-"Enhance your preparation with website practice" (the Full OET Course card of the same profession) and Classic Nursing "Upgrade to Nursing Premium Bundle". The pay-only-the-difference checkout exists only inside the
-bundle family (140 to 165 to 220, Crash 75 to 100 to 125); Classic to 140 and Classic Nursing to Premium are ordinary purchases at the tier's own live price and the copy never promises a lower fee.
+"Enhance your preparation with website practice" (the Full OET Course card of the same profession) and Classic Nursing "Upgrade to Nursing Premium Bundle". The pay-only-the-difference checkout covers the
+bundle family (140 to 165 to 220, Crash 75 to 100 to 125) AND, since 31 Oct 2026, a held Classic course: Classic Full (Medicine / Pharmacy / Physiotherapy / Modified Allied Health, 105) to the Full OET Course + Website Practice (140) pays 35, and Classic Nursing (65) to the Nursing Premium Bundle (105) pays 40
+(`CourseBundlePolicy.ClassicUpgradeSourceCode`, `ResolveBundleUpgradeReferenceAsync`; the live price gap is also served as `classicUpgrades` on `GET /v1/catalog/bundles` and drives the "Upgrade your course" panel on the learner home). A current, unexpired holder pays the difference whether they arrive through Upgrade or the plan's own card; anyone else pays the tier's own live price.
 
 ## 8. Follow-up delivered the same day
 
@@ -89,6 +88,5 @@ bundle family (140 to 165 to 220, Crash 75 to 100 to 125); Classic to 140 and Cl
 
 ## 9. Still not done
 
-- A pay-the-difference checkout for Classic Full to 140 and Classic Nursing to Premium (the brief allows the independent-purchase labelling used instead).
-- Poster #06 (held, see section 6).
 - Evidence package (screenshots, two-account access tests, Android / iOS / Windows / macOS checks): nothing is run by the agent (repo rule); this is the owner's manual QA.
+- Classic to Complete (165) or Ultimate (220) is still an ordinary purchase; only Classic to 140 and Classic Nursing to Premium credit the Classic price.

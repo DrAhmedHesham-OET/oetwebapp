@@ -5,6 +5,7 @@
 import { apiRequest } from './client';
 import type {
   BundleExamFormat,
+  BundleUpgradeOption,
   CatalogBundle,
   CatalogBundleFamily,
   CatalogBundlesResponse,
@@ -55,8 +56,30 @@ export function isUpgradeableBundleCode(code: string | null | undefined): boolea
     value.startsWith('full-practice-') ||
     value.startsWith('full-tutorbook-') ||
     value === 'crash-essential' ||
-    value === 'crash-letters'
+    value === 'crash-letters' ||
+    CLASSIC_UPGRADE_SOURCES.has(value)
   );
+}
+
+/** The Classic courses that can pay the difference to the Full OET Course + Website Practice or the Nursing Premium Bundle. */
+const CLASSIC_UPGRADE_SOURCES: ReadonlySet<string> = new Set([
+  'full-condensed-medicine',
+  'full-pharmacy',
+  'full-physiotherapy',
+  'full-allied-health',
+  'full-nursing',
+]);
+
+/** The pay-the-difference options for a held Classic course, from the server's price gap (nothing is computed here). */
+export function classicUpgradeOptions(
+  response: CatalogBundlesResponse | null | undefined,
+  code: string | null | undefined,
+): BundleUpgradeOption[] {
+  const held = normalizeBundlePlanCode(code);
+  if (!response || !held) return [];
+  return response.classicUpgrades
+    .filter((upgrade) => upgrade.fromCode.toLowerCase() === held)
+    .map((upgrade) => ({ toCode: upgrade.toCode, toName: upgrade.toName, difference: upgrade.difference }));
 }
 
 const FULL_CRASH_BUNDLE_CODE =
@@ -118,6 +141,7 @@ export async function fetchCatalogBundles(): Promise<CatalogBundlesResponse> {
         bundles: (family.bundles ?? []).map(normalizeBundle),
       }),
     ),
+    classicUpgrades: response.classicUpgrades ?? [],
     addOns: {
       writing: response.addOns?.writing ?? [],
       speaking: response.addOns?.speaking ?? [],
