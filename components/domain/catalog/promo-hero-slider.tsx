@@ -21,8 +21,8 @@ const LEGACY_SLIDE_COUNT = 20;
 
 // Older approved banners that stay AFTER the ten posters. The rest are retired: 01 is replaced by poster #01; 05, 06, 08, 12 and 14 carry
 // "AI" inside the artwork; 09, 10 and 20 advertise the old Full Crash GBP 65/75/85 (no longer sold); 02 and 03 print the superseded
-// TutorBook exam counts. Put replacement art at the same number and remove the number here to bring one back.
-const RETIRED_ARTWORK: ReadonlySet<number> = new Set([1, 2, 3, 5, 6, 8, 9, 10, 12, 14, 20]);
+// TutorBook exam counts; 07 prints a "Passing Score Guaranteed" seal and 13 "Free 3 letters assessment" (not part of Classic Nursing). Put replacement art at the same number and remove the number here to bring one back.
+const RETIRED_ARTWORK: ReadonlySet<number> = new Set([1, 2, 3, 5, 6, 7, 8, 9, 10, 12, 13, 14, 20]);
 
 /**
  * Poster #06 (Digital Practice & Assessment Packages) is HELD by the owner decision of 30 Oct 2026: its artwork prints struck-out

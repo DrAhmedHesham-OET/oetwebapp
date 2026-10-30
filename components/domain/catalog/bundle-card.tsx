@@ -46,10 +46,10 @@ export function upgradeNudge(bundle: CatalogBundle): { label: string; detail: st
     return { label: 'Upgrade to Ultimate', detail: 'unlimited eligible website practice', toCode: next.toCode, difference: next.difference };
   }
   if (next.toCode === 'crash-letters') {
-    return { label: 'Upgrade to Crash + Personal Feedback', detail: '5 personal Writing letters', toCode: next.toCode, difference: next.difference };
+    return { label: 'Upgrade to Full Crash + 5 Personal Writing Assessments', detail: '5 personal Writing letters', toCode: next.toCode, difference: next.difference };
   }
   if (next.toCode === 'crash-complete') {
-    return { label: 'Add TutorBook', detail: 'Full Crash + TutorBook', toCode: next.toCode, difference: next.difference };
+    return { label: 'Add TutorBook', detail: 'Full Crash + 5 Personal Assessments + TutorBook', toCode: next.toCode, difference: next.difference };
   }
   return null;
 }

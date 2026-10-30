@@ -78,8 +78,17 @@ Full to "Upgrade to Complete", Complete to "Upgrade to Ultimate", Crash Essentia
 "Enhance your preparation with website practice" (the Full OET Course card of the same profession) and Classic Nursing "Upgrade to Nursing Premium Bundle". The pay-only-the-difference checkout exists only inside the
 bundle family (140 to 165 to 220, Crash 75 to 100 to 125); Classic to 140 and Classic Nursing to Premium are ordinary purchases at the tier's own live price and the copy never promises a lower fee.
 
-## 8. Not built
+## 8. Follow-up delivered the same day
 
-- The TutorBook "owed / delivered" admin marker: it needs a new subscription column, an admin list and a migration. TutorBook access in the app is automatic (`TutorBookUnlocked`); only the owner's manual delivery of the book has no ledger.
+- **Product names** (migration `20270228100000_FinalMasterProductNames`, exact "still the previous name" match on the plan row, its content package and the admin overlay, new plan version): Classic Full Course + SAMI - Medicine / Pharmacy /
+  Physiotherapy / Modified Allied Health, Classic Nursing OET Course, Full OET Course + Website Practice, Complete OET Bundle + TutorBook, Full Crash + 5 Personal Writing Assessments, Full Crash + 5 Personal Assessments + TutorBook
+  (Full Crash Essential, Nursing Premium and Ultimate keep their names). The static card text, the seed and the website follow.
+- **TutorBook owed / delivered ledger** (migration `20270228110000_SubscriptionTutorBookDelivery`, `TutorBookDeliveryAdminEndpoints`, Admin > Billing > Orders > "TutorBook deliveries"): every subscription that holds a TutorBook is owed until an admin marks it
+  delivered (who and when, audited, reversible). Existing holders start as owed. It never grants or removes in-app access.
+- Retired two more older banners from the carousels (07 "Passing Score Guaranteed" seal, 13 "Free 3 letters assessment").
+
+## 9. Still not done
+
 - A pay-the-difference checkout for Classic Full to 140 and Classic Nursing to Premium (the brief allows the independent-purchase labelling used instead).
-- Evidence package (screenshots, two-account access tests, app QA on Android / iOS / Windows / macOS): nothing is run by the agent (repo rule); this is the owner's manual QA.
+- Poster #06 (held, see section 6).
+- Evidence package (screenshots, two-account access tests, Android / iOS / Windows / macOS checks): nothing is run by the agent (repo rule); this is the owner's manual QA.

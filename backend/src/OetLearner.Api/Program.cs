@@ -3427,6 +3427,7 @@ app.MapLearnerEndpoints();
 app.MapStudyPlanTemplateAdminEndpoints();
 app.MapBillingRegionEndpoints();
 app.MapBillingExpansionEndpoints();
+app.MapTutorBookDeliveryAdminEndpoints();
 app.MapBillingExpansionV2Endpoints();
 app.MapBillingExpansionV3Endpoints();
 app.MapStripeAccountAdminEndpoints();

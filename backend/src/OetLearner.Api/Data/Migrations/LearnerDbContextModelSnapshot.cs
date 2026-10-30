@@ -29562,6 +29562,13 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<int>("TotalFreezeDaysUsed")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("TutorBookDeliveredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TutorBookDeliveredBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<bool>("TutorBookUnlocked")
                         .HasColumnType("boolean");
 

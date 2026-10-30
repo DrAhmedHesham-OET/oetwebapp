@@ -191,6 +191,37 @@ export function markSubscriptionFulfilled(subscriptionId: string, notes?: string
   );
 }
 
+// ── TutorBook delivery ledger (Final Master brief, 30 Oct 2026) ───────────────
+
+/** A subscription that holds a TutorBook. `owed` is true until an admin marks the book delivered. */
+export interface TutorBookDeliveryDto {
+  subscriptionId: string;
+  userId: string;
+  displayName: string;
+  email: string;
+  planCode: string;
+  planName: string;
+  status: string;
+  startedAt: string;
+  deliveredAt: string | null;
+  deliveredBy: string | null;
+  owed: boolean;
+}
+
+export type TutorBookDeliveryFilter = 'owed' | 'delivered' | 'all';
+
+export function listTutorBookDeliveries(status: TutorBookDeliveryFilter = 'owed'): Promise<TutorBookDeliveryDto[]> {
+  return apiClient.get<TutorBookDeliveryDto[]>(`/v1/admin/billing/tutorbook-deliveries/?status=${encodeURIComponent(status)}`);
+}
+
+/** Records that the owner delivered the TutorBook (or puts it back to owed). Never grants or removes access. */
+export function setTutorBookDelivered(subscriptionId: string, delivered: boolean): Promise<TutorBookDeliveryDto> {
+  return apiClient.post<TutorBookDeliveryDto>(
+    `/v1/admin/billing/tutorbook-deliveries/${encodeURIComponent(subscriptionId)}/delivered`,
+    { delivered },
+  );
+}
+
 // ── Existing-buyer access audit ──────────────────────────────────
 
 export interface PaidAccessIssueDto {

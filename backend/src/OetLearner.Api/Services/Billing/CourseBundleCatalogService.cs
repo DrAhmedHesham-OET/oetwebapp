@@ -104,7 +104,7 @@ public static class CourseBundleCatalogService
     [
         "Full recorded Crash Course plus website practice: 4 Writing assessments, 4 Speaking Cards and, for Computer-Based candidates, 6 Listening and 6 Reading exams.",
         "Everything in Full Crash Essential, PLUS 5 personal Writing letters assessed by Dr Ahmed Hesham.",
-        "Everything in Full Crash + Personal Feedback, PLUS the 2026 TutorBook of Recalls with 10 full recall-based exams.",
+        "Everything in Full Crash + 5 Personal Writing Assessments, PLUS the 2026 TutorBook of Recalls with 10 full recall-based exams.",
     ];
 
     // The benefit phrases shown in bold on every surface. They are marked here, once, as `**phrase**` (the website and the

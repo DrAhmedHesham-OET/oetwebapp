@@ -43,6 +43,7 @@ import {
 import { Textarea } from '@/components/admin/ui/textarea';
 import { toast } from '@/components/ui/toaster';
 import { InlineAlert } from '@/components/ui/alert';
+import { TutorBookDeliveryTab } from './tutorbook-delivery-tab';
 import { cn } from '@/lib/utils';
 import { refreshAdminAlerts } from '@/hooks/use-admin-alerts';
 import {
@@ -127,7 +128,7 @@ interface ProofView {
   type: string;
 }
 
-type Tab = 'proofs' | 'fulfilment';
+type Tab = 'proofs' | 'fulfilment' | 'tutorbook';
 
 type Decision =
   | { kind: 'approve' | 'reject'; row: ManualPaymentDto }
@@ -137,13 +138,17 @@ type Decision =
 export default function AdminPaymentProofsPage() {
   const searchParams = useSearchParams();
   // The Admin Home alert links here with ?tab=fulfilment: open that tab on the first paint, not after an effect.
-  const [tab, setTab] = useState<Tab>(() => (searchParams.get('tab') === 'fulfilment' ? 'fulfilment' : 'proofs'));
+  const [tab, setTab] = useState<Tab>(() => {
+    const initial = searchParams.get('tab');
+    return initial === 'fulfilment' || initial === 'tutorbook' ? initial : 'proofs';
+  });
+  const [tutorBookOwed, setTutorBookOwed] = useState(0);
   const [highlightId, setHighlightId] = useState<string | null>(null);
 
   // Deep link: /admin/billing/orders?view=orders&tab=fulfilment&subscriptionId=... or ?tab=proofs&paymentId=...
   useEffect(() => {
     const qpTab = searchParams.get('tab');
-    if (qpTab === 'fulfilment' || qpTab === 'proofs') setTab(qpTab);
+    if (qpTab === 'fulfilment' || qpTab === 'proofs' || qpTab === 'tutorbook') setTab(qpTab);
     const subId = searchParams.get('subscriptionId') ?? searchParams.get('paymentId') ?? searchParams.get('id');
     if (subId) setHighlightId(subId);
   }, [searchParams]);
@@ -885,6 +890,7 @@ export default function AdminPaymentProofsPage() {
   const tabs: { value: Tab; label: string; count?: number }[] = [
     { value: 'proofs', label: 'Payment proofs' },
     { value: 'fulfilment', label: 'Pending fulfilment', count: fulfilment.length },
+    { value: 'tutorbook', label: 'TutorBook deliveries', count: tutorBookOwed },
   ];
 
   return (
@@ -1021,6 +1027,8 @@ export default function AdminPaymentProofsPage() {
           emptyMessage="No payment proofs match this filter."
           searchPlaceholder="Search this page…"
         />
+      ) : tab === 'tutorbook' ? (
+        <TutorBookDeliveryTab onCountChange={setTutorBookOwed} />
       ) : (
         <DataTable
           columns={fulfilmentColumns}

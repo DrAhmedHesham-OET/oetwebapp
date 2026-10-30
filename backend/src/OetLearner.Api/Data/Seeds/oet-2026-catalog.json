@@ -293,7 +293,7 @@
                                ]
     },
     {
-        "code": "full-practice-medicine", "name": "Full OET Course",
+        "code": "full-practice-medicine", "name": "Full OET Course + Website Practice",
         "description": "A complete recorded OET course with 5 personal Writing letters by Dr Ahmed Hesham, 1 private Speaking session with an Expert Tutor and website practice (Writing, Speaking and, for Computer-Based candidates, Listening and Reading exams).",
         "price": 140, "originalPrice": null, "accessDays": 180, "productCategory": "full_course", "profession": "medicine",
         "writingAddons": true, "speakingAddons": true, "tutorBookDiscount": false,
@@ -304,7 +304,7 @@
         "comparisonFeatures": ["Full recorded course, videos & study materials", "5 Personal Writing Letters - Personally assessed by Dr Ahmed Hesham", "1 Private Speaking Session with an Expert Tutor", "8 Website Writing Assessments", "8 Website Speaking Cards - Live Virtual Patient Speaking Practice", "12 Website Listening Exams - Computer-Based", "12 Website Reading Exams - Computer-Based"]
     },
     {
-        "code": "full-tutorbook-medicine", "name": "Complete OET Bundle",
+        "code": "full-tutorbook-medicine", "name": "Complete OET Bundle + TutorBook",
         "description": "Everything in the Full OET Course, plus the 2026 TutorBook of Recalls with 10 full recall-based exams, model answers and permanent updates.",
         "price": 165, "originalPrice": null, "accessDays": 180, "productCategory": "full_course", "profession": "medicine",
         "writingAddons": true, "speakingAddons": true, "tutorBookDiscount": false,
@@ -315,7 +315,7 @@
         "comparisonFeatures": ["Everything in the Full OET Course", "TutorBook of Recalls - 10 full recall-based exams, model answers, scripts & rationales, permanent updates", "Permanent TutorBook access and updates, even after your course access ends"]
     },
     {
-        "code": "full-practice-nursing", "name": "Full OET Course",
+        "code": "full-practice-nursing", "name": "Full OET Course + Website Practice",
         "description": "A complete recorded OET course with 5 personal Writing letters by Dr Ahmed Hesham, 1 private Speaking session with an Expert Tutor and website practice (Writing, Speaking and, for Computer-Based candidates, Listening and Reading exams).",
         "price": 140, "originalPrice": null, "accessDays": 180, "productCategory": "full_course", "profession": "nursing",
         "writingAddons": true, "speakingAddons": true, "tutorBookDiscount": false,
@@ -326,7 +326,7 @@
         "comparisonFeatures": ["Full recorded course, videos & study materials", "5 Personal Writing Letters - Personally assessed by Dr Ahmed Hesham", "1 Private Speaking Session with an Expert Tutor", "8 Website Writing Assessments", "8 Website Speaking Cards - Live Virtual Patient Speaking Practice", "12 Website Listening Exams - Computer-Based", "12 Website Reading Exams - Computer-Based"]
     },
     {
-        "code": "full-tutorbook-nursing", "name": "Complete OET Bundle",
+        "code": "full-tutorbook-nursing", "name": "Complete OET Bundle + TutorBook",
         "description": "Everything in the Full OET Course, plus the 2026 TutorBook of Recalls with 10 full recall-based exams, model answers and permanent updates.",
         "price": 165, "originalPrice": null, "accessDays": 180, "productCategory": "full_course", "profession": "nursing",
         "writingAddons": true, "speakingAddons": true, "tutorBookDiscount": false,
@@ -337,7 +337,7 @@
         "comparisonFeatures": ["Everything in the Full OET Course", "TutorBook of Recalls - 10 full recall-based exams, model answers, scripts & rationales, permanent updates", "Permanent TutorBook access and updates, even after your course access ends"]
     },
     {
-        "code": "full-practice-pharmacy", "name": "Full OET Course",
+        "code": "full-practice-pharmacy", "name": "Full OET Course + Website Practice",
         "description": "A complete recorded OET course with 5 personal Writing letters by Dr Ahmed Hesham, 1 private Speaking session with an Expert Tutor and website practice (Writing, Speaking and, for Computer-Based candidates, Listening and Reading exams).",
         "price": 140, "originalPrice": null, "accessDays": 180, "productCategory": "full_course", "profession": "pharmacy",
         "writingAddons": true, "speakingAddons": true, "tutorBookDiscount": false,
@@ -348,7 +348,7 @@
         "comparisonFeatures": ["Full recorded course, videos & study materials", "5 Personal Writing Letters - Personally assessed by Dr Ahmed Hesham", "1 Private Speaking Session with an Expert Tutor", "8 Website Writing Assessments", "8 Website Speaking Cards - Live Virtual Patient Speaking Practice", "12 Website Listening Exams - Computer-Based", "12 Website Reading Exams - Computer-Based"]
     },
     {
-        "code": "full-tutorbook-pharmacy", "name": "Complete OET Bundle",
+        "code": "full-tutorbook-pharmacy", "name": "Complete OET Bundle + TutorBook",
         "description": "Everything in the Full OET Course, plus the 2026 TutorBook of Recalls with 10 full recall-based exams, model answers and permanent updates.",
         "price": 165, "originalPrice": null, "accessDays": 180, "productCategory": "full_course", "profession": "pharmacy",
         "writingAddons": true, "speakingAddons": true, "tutorBookDiscount": false,
@@ -359,7 +359,7 @@
         "comparisonFeatures": ["Everything in the Full OET Course", "TutorBook of Recalls - 10 full recall-based exams, model answers, scripts & rationales, permanent updates", "Permanent TutorBook access and updates, even after your course access ends"]
     },
     {
-        "code": "full-practice-physiotherapy", "name": "Full OET Course",
+        "code": "full-practice-physiotherapy", "name": "Full OET Course + Website Practice",
         "description": "A complete recorded OET course with 5 personal Writing letters by Dr Ahmed Hesham, 1 private Speaking session with an Expert Tutor and website practice (Writing, Speaking and, for Computer-Based candidates, Listening and Reading exams).",
         "price": 140, "originalPrice": null, "accessDays": 180, "productCategory": "full_course", "profession": "physiotherapy",
         "writingAddons": true, "speakingAddons": true, "tutorBookDiscount": false,
@@ -370,7 +370,7 @@
         "comparisonFeatures": ["Full recorded course, videos & study materials", "5 Personal Writing Letters - Personally assessed by Dr Ahmed Hesham", "1 Private Speaking Session with an Expert Tutor", "8 Website Writing Assessments", "8 Website Speaking Cards - Live Virtual Patient Speaking Practice", "12 Website Listening Exams - Computer-Based", "12 Website Reading Exams - Computer-Based"]
     },
     {
-        "code": "full-tutorbook-physiotherapy", "name": "Complete OET Bundle",
+        "code": "full-tutorbook-physiotherapy", "name": "Complete OET Bundle + TutorBook",
         "description": "Everything in the Full OET Course, plus the 2026 TutorBook of Recalls with 10 full recall-based exams, model answers and permanent updates.",
         "price": 165, "originalPrice": null, "accessDays": 180, "productCategory": "full_course", "profession": "physiotherapy",
         "writingAddons": true, "speakingAddons": true, "tutorBookDiscount": false,
@@ -381,7 +381,7 @@
         "comparisonFeatures": ["Everything in the Full OET Course", "TutorBook of Recalls - 10 full recall-based exams, model answers, scripts & rationales, permanent updates", "Permanent TutorBook access and updates, even after your course access ends"]
     },
     {
-        "code": "full-practice-allied-health", "name": "Full OET Course",
+        "code": "full-practice-allied-health", "name": "Full OET Course + Website Practice",
         "description": "A complete recorded OET course with 5 personal Writing letters by Dr Ahmed Hesham, 1 private Speaking session with an Expert Tutor and website practice (Writing, Speaking and, for Computer-Based candidates, Listening and Reading exams).",
         "price": 140, "originalPrice": null, "accessDays": 180, "productCategory": "full_course", "profession": "other-allied-health",
         "writingAddons": true, "speakingAddons": true, "tutorBookDiscount": false,
@@ -392,7 +392,7 @@
         "comparisonFeatures": ["Full recorded course, videos & study materials", "5 Personal Writing Letters - Personally assessed by Dr Ahmed Hesham", "1 Private Speaking Session with an Expert Tutor", "8 Website Writing Assessments", "8 Website Speaking Cards - Live Virtual Patient Speaking Practice", "12 Website Listening Exams - Computer-Based", "12 Website Reading Exams - Computer-Based"]
     },
     {
-        "code": "full-tutorbook-allied-health", "name": "Complete OET Bundle",
+        "code": "full-tutorbook-allied-health", "name": "Complete OET Bundle + TutorBook",
         "description": "Everything in the Full OET Course, plus the 2026 TutorBook of Recalls with 10 full recall-based exams, model answers and permanent updates.",
         "price": 165, "originalPrice": null, "accessDays": 180, "productCategory": "full_course", "profession": "other-allied-health",
         "writingAddons": true, "speakingAddons": true, "tutorBookDiscount": false,
@@ -414,7 +414,7 @@
         "comparisonFeatures": ["Full recorded Crash Course + materials", "4 Website Writing Assessments", "4 Website Speaking Cards - Live Virtual Patient Speaking Practice", "6 Website Listening Exams - Computer-Based", "6 Website Reading Exams - Computer-Based"]
     },
     {
-        "code": "crash-letters", "name": "Full Crash + Personal Feedback",
+        "code": "crash-letters", "name": "Full Crash + 5 Personal Writing Assessments",
         "description": "Everything in Full Crash Essential, PLUS 5 personal Writing letters assessed by Dr Ahmed Hesham.",
         "price": 100, "originalPrice": null, "accessDays": 180, "productCategory": "crash_course", "profession": "all",
         "writingAddons": true, "speakingAddons": true, "tutorBookDiscount": false,
@@ -425,19 +425,19 @@
         "comparisonFeatures": ["Everything in Full Crash Essential", "5 Personal Writing Letters - Personally assessed by Dr Ahmed Hesham"]
     },
     {
-        "code": "crash-complete", "name": "Full Crash + TutorBook",
-        "description": "Everything in Full Crash + Personal Feedback, PLUS the 2026 TutorBook of Recalls with 10 full recall-based exams.",
+        "code": "crash-complete", "name": "Full Crash + 5 Personal Assessments + TutorBook",
+        "description": "Everything in Full Crash + 5 Personal Writing Assessments, PLUS the 2026 TutorBook of Recalls with 10 full recall-based exams.",
         "price": 125, "originalPrice": null, "accessDays": 180, "productCategory": "crash_course", "profession": "all",
         "writingAddons": true, "speakingAddons": true, "tutorBookDiscount": false,
         "bundled": { "writingAssessments": 5, "speakingSessions": 0, "aiCredits": 0, "tutorBook": true, "basicEnglish": false },
         "website": { "writingAssessments": 4, "speakingCards": 4, "listeningExams": 6, "readingExams": 6 },
         "isDraft": false, "isVisible": true, "extensionAllowed": false, "recallUpdatesEnabled": true, "displayOrder": 290,
         "dashboardModules": ["Listening", "Reading", "Writing", "Speaking", "MaterialsLibrary", "VideoLibrary", "AiPractice", "Recalls", "Addons", "WritingAssessments", "TutorBook", "AudioScripts", "Updates"],
-        "comparisonFeatures": ["Everything in Full Crash + Personal Feedback", "TutorBook of Recalls - 10 full recall-based exams, model answers, scripts & rationales, permanent updates", "Permanent TutorBook access and updates, even after your course access ends"]
+        "comparisonFeatures": ["Everything in Full Crash + 5 Personal Writing Assessments", "TutorBook of Recalls - 10 full recall-based exams, model answers, scripts & rationales, permanent updates", "Permanent TutorBook access and updates, even after your course access ends"]
     },
     {
         "code":  "full-condensed-medicine",
-        "name":  "Full Condensed Recorded OET Course - Medicine",
+        "name":  "Classic Full Course + SAMI - Medicine",
         "description":  "A complete, condensed and exam-focused recorded Medicine course covering Listening, Reading, Writing and Speaking. It is designed for candidates who want a structured route through all four OET sub-tests with the freedom to repeat lessons throughout the access period.",
         "price":  105,
         "originalPrice":  null,
@@ -543,7 +543,7 @@
     },
     {
         "code":  "full-nursing",
-        "name":  "Full Nursing OET Course",
+        "name":  "Classic Nursing OET Course",
         "description":  "A profession-specific OET course for nurses covering Listening, Reading, Writing and Speaking with nursing-focused examples, letters and role-play scenarios.",
         "price":  65,
         "originalPrice":  null,
@@ -690,7 +690,7 @@
     },
     {
         "code":  "full-pharmacy",
-        "name":  "Full Pharmacy OET Course",
+        "name":  "Classic Full Course + SAMI - Pharmacy",
         "description":  "A profession-specific OET preparation course for pharmacists covering all four sub-tests with pharmacy-focused Writing and Speaking content. The course includes pharmacy scenarios such as complaint handling, dosage issues, drug safety, expiry-date discrepancies, interactions and counselling.",
         "price":  105,
         "originalPrice":  null,
@@ -735,7 +735,7 @@
     },
     {
         "code":  "full-physiotherapy",
-        "name":  "Full Physiotherapy OET Course",
+        "name":  "Classic Full Course + SAMI - Physiotherapy",
         "description":  "A complete, condensed and exam-focused recorded Physiotherapy course covering Listening, Reading, Writing and Speaking. It is designed for candidates who want a structured route through all four OET sub-tests with the freedom to repeat lessons throughout the access period.",
         "price":  105,
         "originalPrice":  null,
@@ -783,7 +783,7 @@
     },
     {
         "code":  "full-allied-health",
-        "name":  "Full Allied Health Profession OET Course",
+        "name":  "Classic Full Course + SAMI - Modified Allied Health",
         "description":  "A complete, condensed and exam-focused recorded Allied Health Profession course covering Listening, Reading, Writing and Speaking. It is designed for candidates who want a structured route through all four OET sub-tests with the freedom to repeat lessons throughout the access period.",
         "price":  105,
         "originalPrice":  null,

@@ -833,6 +833,17 @@ public class Subscription
     public int SpeakingSessionsRemaining { get; set; }
     public int AiCreditsRemaining { get; set; }
     public bool TutorBookUnlocked { get; set; }
+
+    /// <summary>
+    /// Final Master brief (30 Oct 2026): the owner hands the TutorBook to each entitled buyer by hand until it is fully integrated.
+    /// A subscription that holds a TutorBook (<see cref="TutorBookUnlocked"/>) and has no delivery time is "owed"; Admin > Billing >
+    /// Orders > TutorBook deliveries marks it delivered (and can put it back). In-app TutorBook access never waits on this.
+    /// </summary>
+    public DateTimeOffset? TutorBookDeliveredAt { get; set; }
+
+    [MaxLength(128)]
+    public string? TutorBookDeliveredBy { get; set; }
+
     public bool BasicEnglishUnlocked { get; set; }
 
     // PDF subscription timer/freezing contract. All math is server-side UTC;

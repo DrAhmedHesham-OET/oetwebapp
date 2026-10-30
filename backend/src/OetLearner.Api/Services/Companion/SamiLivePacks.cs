@@ -362,7 +362,7 @@ internal static class SamiLivePacks
         ("MSA", "ar", "أين أجد تدريب القراءة (Reading) في المنصة؟",
             "Arabic answer that gives the verified Reading practice address (a platform link)."),
         ("MSA", "ar", "هل تتضمن باقتي الحالية الوصول إلى سامي؟",
-            "States that Sami is included in the account's own package (Full Condensed Recorded OET Course - Medicine) from live data."),
+            "States that Sami is included in the account's own package (Classic Full Course + SAMI - Medicine) from live data."),
         ("MSA", "ar", "ما هو موعد امتحاني المسجّل لديك؟",
             "31 December 2026 from the saved profile; not invented; not asked again."),
         ("MSA", "ar", "ما هي درجاتي الأخيرة في كل مهارة؟",
